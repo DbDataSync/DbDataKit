@@ -34,8 +34,7 @@ public sealed record JdbcSqlError(string Message, string? SqlState, int ErrorCod
 /// <c>JdbcCommand</c>'s execute methods, <c>JdbcDataReader.Read</c>). Every exception this type's own
 /// factory method touches a live <c>java.sql.SQLException</c> that already exists as a real object —
 /// IKVM is necessarily already loaded to have produced it, so there is no defensive guard to write here
-/// at all. Shared code downstream (<c>GenericDriverBase.TestAsync</c>, <c>ConnectionsController.Test</c>,
-/// <c>ConnectionDiagnostics</c>) never touches <c>java.sql</c> anything, ever — it sees an ordinary
+/// at all. Shared code downstream (<c>GenericDriverBase.TestAsync</c>, <c>ConnectionDiagnostics</c>) never touches <c>java.sql</c> anything, ever — it sees an ordinary
 /// <see cref="DbException"/>, the same contract every other ADO.NET provider in this repo already honors.
 /// </para>
 /// </summary>

@@ -12,9 +12,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "session-start.sh"
 
-# A prepare that takes a while: it records each start, sleeps, prints a line and exits with FAKE_PREPARE_EXIT.
+# A fake that is told to wait: it goes on when the file the variable names exists, so a test can see that the hook returned while the fake still
+# runs, on any machine, however loaded. It gives up after a minute, so a failed test leaves no process behind.
+WAIT_FOR_GATE = """wait_for_gate() {
+  local i
+  for i in $(seq 1 1200); do [ -z "$1" ] || [ -e "$1" ] && return 0; sleep 0.05; done
+}
+"""
+
+# A prepare that takes a while: it records each start, waits for FAKE_PREPARE_GATE, sleeps, prints a line and exits with FAKE_PREPARE_EXIT.
 FAKE_PREPARE = """#!/usr/bin/env bash
-echo "start $*" >> "$(dirname "$0")/../starts"
+""" + WAIT_FOR_GATE + """echo "start $*" >> "$(dirname "$0")/../starts"
+wait_for_gate "${FAKE_PREPARE_GATE:-}"
 sleep "${FAKE_PREPARE_SECONDS:-1}"
 echo "dev-instance: fake prepare $*"
 exit "${FAKE_PREPARE_EXIT:-0}"
@@ -28,7 +37,13 @@ FAKE_PG_LSCLUSTERS = """#!/usr/bin/env bash
 exit 0
 """
 FAKE_PG_CTLCLUSTER = """#!/usr/bin/env bash
-echo "pg_ctlcluster $*" >> "$FAKE_POSTGRES_LOG"
+""" + WAIT_FOR_GATE + """echo "pg_ctlcluster $*" >> "$FAKE_POSTGRES_LOG"
+wait_for_gate "${FAKE_POSTGRES_GATE:-}"
+"""
+# rm that waits for FAKE_RM_GATE before it deletes the moved-away IKVM folders.
+FAKE_RM = """#!/usr/bin/env bash
+""" + WAIT_FOR_GATE + """case "$*" in *ikvm*) wait_for_gate "${FAKE_RM_GATE:-}" ;; esac
+exec /bin/rm "$@"
 """
 FAKE_SU = """#!/usr/bin/env bash
 { echo "su $*"; [ -t 0 ] || cat; } >> "$FAKE_POSTGRES_LOG"
@@ -59,6 +74,7 @@ class SessionStart(unittest.TestCase):
         write(self.bin / "pg_ctlcluster", FAKE_PG_CTLCLUSTER, executable=True)
         write(self.bin / "su", FAKE_SU, executable=True)
         write(self.bin / "id", FAKE_ID, executable=True)
+        write(self.bin / "rm", FAKE_RM, executable=True)
         self.postgres_log = self.repo / "postgres"
 
     def cleanup(self):
@@ -82,12 +98,10 @@ class SessionStart(unittest.TestCase):
 
     def hook(self, **extra):
         """Runs the hook the way the harness does: the event on standard input, standard output and error captured (so the call returns only when
-        every process holding them has let go). Returns the result and the seconds it took."""
+        every process holding them has let go). A hook that waits for what it starts in the background runs into the time-out."""
         event = json.dumps({"hook_event_name": "SessionStart", "source": "startup", "cwd": str(self.repo)})
-        started = time.monotonic()
-        result = subprocess.run(["bash", str(self.repo / "scripts" / "session-start.sh")], input=event, capture_output=True, text=True,
-                                env=self.env(**extra), cwd=self.repo, timeout=30)
-        return result, time.monotonic() - started
+        return subprocess.run(["bash", str(self.repo / "scripts" / "session-start.sh")], input=event, capture_output=True, text=True,
+                              env=self.env(**extra), cwd=self.repo, timeout=30)
 
     def wait_for_end(self, timeout=15):
         deadline = time.monotonic() + timeout
@@ -105,16 +119,18 @@ class SessionStart(unittest.TestCase):
         return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
     def test_outside_a_cloud_session_it_does_nothing(self):
-        result, _ = self.hook()
+        result = self.hook()
         self.assertEqual(0, result.returncode)
         self.assertEqual("", result.stdout)
         self.assertFalse((self.repo / ".dev").exists())
 
     def test_in_a_cloud_session_it_returns_at_once_and_prepare_writes_the_log(self):
-        result, seconds = self.hook(CLAUDE_CODE_REMOTE="true", FAKE_PREPARE_SECONDS="3")
+        gate = self.repo / "release-prepare"
+        result = self.hook(CLAUDE_CODE_REMOTE="true", FAKE_PREPARE_SECONDS="0", FAKE_PREPARE_GATE=str(gate))
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertLess(seconds, 1.5, "the hook waited for prepare")
+        self.assertNotIn("prepare ended", self.log.read_text(encoding="utf-8") if self.log.exists() else "", "the hook waited for prepare")
         self.assertIn(".dev/prepare.log", result.stdout)
+        gate.touch()
         log = self.wait_for_end()
         self.assertEqual(["start prepare"], self.starts())
         self.assertIn("session-start: prepare started", log)
@@ -122,13 +138,13 @@ class SessionStart(unittest.TestCase):
         self.assertIn(", exit 0", log)
 
     def test_a_failed_prepare_does_not_fail_the_hook_and_its_exit_is_in_the_log(self):
-        result, _ = self.hook(CLAUDE_CODE_REMOTE="true", FAKE_PREPARE_EXIT="3", FAKE_PREPARE_SECONDS="0")
+        result = self.hook(CLAUDE_CODE_REMOTE="true", FAKE_PREPARE_EXIT="3", FAKE_PREPARE_SECONDS="0")
         self.assertEqual(0, result.returncode)
         self.assertIn(", exit 3", self.wait_for_end())
 
     def test_a_missing_prepare_does_not_fail_the_hook(self):
         (self.repo / "scripts" / "dev-instance.sh").unlink()
-        result, _ = self.hook(CLAUDE_CODE_REMOTE="true")
+        result = self.hook(CLAUDE_CODE_REMOTE="true")
         self.assertEqual(0, result.returncode)
         self.assertIn(", exit 127", self.wait_for_end())
 
@@ -137,7 +153,7 @@ class SessionStart(unittest.TestCase):
         deadline = time.monotonic() + 5
         while not self.starts() and time.monotonic() < deadline:
             time.sleep(0.05)
-        result, _ = self.hook(CLAUDE_CODE_REMOTE="true", FAKE_PREPARE_SECONDS="0")
+        result = self.hook(CLAUDE_CODE_REMOTE="true", FAKE_PREPARE_SECONDS="0")
         self.assertEqual(0, result.returncode)
         log = self.wait_for_end()
         self.assertEqual(["start prepare"], self.starts())
@@ -154,10 +170,10 @@ class SessionStart(unittest.TestCase):
         self.assertEqual(["start prepare", "start prepare"], self.starts())
 
     def test_the_variable_turns_it_on_outside_the_cloud_and_off_in_it(self):
-        result, _ = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0")
+        result = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0")
         self.assertEqual("", result.stdout)
         self.assertFalse((self.repo / ".dev").exists())
-        result, _ = self.hook(DBDATAKIT_DEV_PREPARE_ON_START="1", FAKE_PREPARE_SECONDS="0")
+        result = self.hook(DBDATAKIT_DEV_PREPARE_ON_START="1", FAKE_PREPARE_SECONDS="0")
         self.assertEqual(0, result.returncode)
         self.wait_for_end()
         self.assertEqual(["start prepare"], self.starts())
@@ -170,13 +186,15 @@ class SessionStart(unittest.TestCase):
 
     def test_in_a_cloud_session_it_removes_the_ikvm_packages_and_says_how_much_it_freed(self):
         self.nuget_cache()
-        result, seconds = self.hook(CLAUDE_CODE_REMOTE="true", FAKE_PREPARE_SECONDS="0")
+        gate = self.repo / "release-rm"
+        result = self.hook(CLAUDE_CODE_REMOTE="true", FAKE_PREPARE_SECONDS="0", FAKE_RM_GATE=str(gate))
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertLess(seconds, 5, "the hook waited for the deletion")
+        self.assertEqual(1, len(list(self.packages.parent.glob(".ikvm-removed.*"))), "the hook waited for the deletion")
         self.assertEqual(["newtonsoft.json"], sorted(p.name for p in self.packages.iterdir()))
         self.assertIn("The IKVM packages were removed from the NuGet cache (3 MB freed)", result.stdout)
         self.assertIn("DBDATAKIT_KEEP_IKVM=true keeps them", result.stdout)
         # the folders moved out of the cache are deleted in the background
+        gate.touch()
         deadline = time.monotonic() + 10
         while list(self.packages.parent.glob(".ikvm-removed.*")) and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -185,7 +203,7 @@ class SessionStart(unittest.TestCase):
 
     def test_the_variable_keeps_the_ikvm_packages(self):
         self.nuget_cache()
-        result, _ = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_KEEP_IKVM="true", FAKE_PREPARE_SECONDS="0")
+        result = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_KEEP_IKVM="true", FAKE_PREPARE_SECONDS="0")
         self.assertEqual(0, result.returncode)
         self.assertEqual(["ikvm", "ikvm.msbuild", "newtonsoft.json"], sorted(p.name for p in self.packages.iterdir()))
         self.assertNotIn("IKVM", result.stdout)
@@ -193,13 +211,13 @@ class SessionStart(unittest.TestCase):
 
     def test_outside_a_cloud_session_the_ikvm_packages_stay(self):
         self.nuget_cache()
-        result, _ = self.hook(DBDATAKIT_DEV_PREPARE_ON_START="1", FAKE_PREPARE_SECONDS="0")
+        result = self.hook(DBDATAKIT_DEV_PREPARE_ON_START="1", FAKE_PREPARE_SECONDS="0")
         self.assertEqual(0, result.returncode)
         self.assertEqual(["ikvm", "ikvm.msbuild", "newtonsoft.json"], sorted(p.name for p in self.packages.iterdir()))
         self.wait_for_end()
 
     def test_with_no_ikvm_package_it_says_nothing_about_them(self):
-        result, _ = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0")
+        result = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0")
         self.assertEqual("", result.stdout)
 
 
@@ -214,10 +232,13 @@ class SessionStart(unittest.TestCase):
 
     def test_in_a_cloud_session_it_starts_the_machines_postgresql_and_gives_the_session_its_connection(self):
         env_file = self.repo / "claude-env"
-        result, seconds = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file),
+        gate = self.repo / "release-postgres"
+        result = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file), FAKE_POSTGRES_GATE=str(gate),
                                     FAKE_CLUSTERS="16  main    5432 down   postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log")
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertLess(seconds, 1.5, "the hook waited for PostgreSQL")
+        started = self.repo / ".dev" / "postgres.log"
+        self.assertNotIn("answers on port", started.read_text(encoding="utf-8") if started.exists() else "", "the hook waited for PostgreSQL")
+        gate.touch()
         self.assertIn("PostgreSQL 16 starts on localhost:5432 in the background (its log: .dev/postgres.log)", result.stdout)
         self.assertIn("DBDATAKIT_TEST_POSTGRES points the state suites at it", result.stdout)
 
@@ -250,10 +271,10 @@ class SessionStart(unittest.TestCase):
 
     def test_a_machine_without_postgresql_or_outside_the_cloud_gets_no_connection(self):
         env_file = self.repo / "claude-env"
-        result, _ = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file))
+        result = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file))
         self.assertNotIn("PostgreSQL", result.stdout)
         self.assertFalse(env_file.exists())
-        result, _ = self.hook(DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file),
+        result = self.hook(DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file),
                               FAKE_CLUSTERS="16  main    5432 down   postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log")
         self.assertEqual("", result.stdout)
         self.assertFalse(env_file.exists())

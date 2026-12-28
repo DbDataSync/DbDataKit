@@ -139,7 +139,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_preview_instance_is_served_at_its_own_address_to_the_people_who_may_open_the_instance_and_says_it_is_a_preview()
+    public async Task A_preview_instance_is_served_at_its_own_address_to_the_people_who_may_open_the_instance_it_previews_and_says_it_is_a_preview()
     {
         appsPort = FreePort();
         var (clientId, ada, bob, database) = Prepare();
@@ -147,30 +147,34 @@ public sealed class AppsModuleTests : IAsyncLifetime
         store.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]>
         {
             ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>preview notes</body></html>"), ["app.js"] = "2"u8.ToArray(),
-        }), "ada", "preview");
-        store.Save(new AppInstance("acme", "notes"), "ada", "preview");
+        }), "ada", "test");
+        store.Save(new AppInstance("acme-fix", "notes", Channel: "test", Previews: "acme"), "ada");
         var (apps, home) = await StartAsync(clientId);
 
-        var session = await SignInAsync(apps, home, database, ada, "/apps/acme~preview/");
-        var shell = await GetAsync(apps, "/apps/acme~preview/", session);
+        var session = await SignInAsync(apps, home, database, ada, "/apps/acme-fix/");
+        var shell = await GetAsync(apps, "/apps/acme-fix/", session);
         Assert.Equal(HttpStatusCode.OK, shell.StatusCode);
         var body = await shell.Content.ReadAsStringAsync();
-        Assert.Contains("src=\"/apps/acme~preview/_app/\"", body);                    // the frame is the preview's, never production's
-        Assert.Contains("data-instance=\"acme~preview\"", body);
-        Assert.Contains("Preview of acme", body);
-        Assert.Contains("preview notes", await (await GetAsync(apps, "/apps/acme~preview/_app/")).Content.ReadAsStringAsync());
+        Assert.Contains("src=\"/apps/acme-fix/_app/\"", body);                    // the frame is the preview's, never production's
+        Assert.Contains("data-instance=\"acme-fix\"", body);
+        Assert.Contains("Preview of acme (test channel", body);
+        Assert.Contains("preview notes", await (await GetAsync(apps, "/apps/acme-fix/_app/")).Content.ReadAsStringAsync());
         Assert.Contains("hello notes", await (await GetAsync(apps, "/apps/acme/_app/")).Content.ReadAsStringAsync());   // production serves what it served
 
         // the token the shell asks for is the preview's own; Bob has no role on acme, so he has none on its preview
-        var token = new HttpRequestMessage(HttpMethod.Post, "/apps/acme~preview/_token");
+        var token = new HttpRequestMessage(HttpMethod.Post, "/apps/acme-fix/api/v1/token");
         token.Headers.Add("Cookie", $"{AppsEndpoints.SessionCookie}={session}");
         token.Headers.Add("X-DbData-Shell", "1");
         var issued = await apps.SendAsync(token);
         Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
-        Assert.Equal("app:acme~preview", (string?)JsonNode.Parse(await issued.Content.ReadAsStringAsync())!["audience"]);
-        var bobSession = await SignInAsync(apps, home, database, bob, "/apps/acme~preview/");
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(apps, "/apps/acme~preview/", bobSession)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(apps, "/apps/acme~test/", session)).StatusCode);
+        Assert.Equal("app:acme-fix", (string?)JsonNode.Parse(await issued.Content.ReadAsStringAsync())!["audience"]);
+        var bobSession = await SignInAsync(apps, home, database, bob, "/apps/acme-fix/");
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(apps, "/apps/acme-fix/", bobSession)).StatusCode);
+
+        // the old address of a preview names nothing, and says so
+        var old = await GetAsync(apps, "/apps/acme~test/", session);
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+        Assert.Contains("'acme~test' names an app instance in the old '<instance>~<channel>' form", await old.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -185,7 +189,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
         Assert.NotNull(instanceClient);
         Assert.False(instanceClient!.Confidential);                                                           // public, PKCE
         Assert.Equal([$"https://localhost:{appsPort}{AppsEndpoints.CallbackPath}"], instanceClient.RedirectUris);
-        Assert.Empty(AppInstanceClients.Reconcile(database, new AppInstanceStore(new DefinitionStore(database)), AppInstanceClients.CallbackOf(new Uri($"https://localhost:{appsPort}/"))));   // nothing left to make
+        Assert.Empty(AppInstanceClients.Reconcile(database, new AppInstanceStore(new DefinitionStore(database)), HostBindingList.Empty.NamesOf, new Uri($"https://localhost:{appsPort}/")));   // nothing left to make
         Assert.True(AppInstanceClients.Remove(clients, "acme"));
         Assert.Null(clients.AppClientOf("acme"));
     }
@@ -228,7 +232,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
 
     private static async Task<HttpResponseMessage> PostTokenAsync(HttpClient http, string instance, string? session, bool header = true)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/apps/{instance}/_token");
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/apps/{instance}/api/v1/token");
         if (session is not null) request.Headers.Add("Cookie", $"{AppsEndpoints.SessionCookie}={session}");
         if (header) request.Headers.Add("X-DbData-Shell", "1");
         return await http.SendAsync(request);
@@ -301,19 +305,19 @@ public sealed class AppsModuleTests : IAsyncLifetime
         appsPort = FreePort();
         var (clientId, ada, bob, database) = Prepare(PagesManifest);
         var (apps, home) = await StartAsync(clientId);
-        Assert.Equal(HttpStatusCode.Redirect, (await GetAsync(apps, "/apps/acme/_views/plain")).StatusCode);   // nobody signed in: to the home
+        Assert.Equal(HttpStatusCode.Redirect, (await GetAsync(apps, "/apps/acme/views/plain")).StatusCode);   // nobody signed in: to the home
         var session = await SignInAsync(apps, home, database, ada, "/apps/acme/");
 
-        var page = await GetAsync(apps, "/apps/acme/_views/plain?x=1", session);
+        var page = await GetAsync(apps, "/apps/acme/views/plain?x=1", session);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         var html = await page.Content.ReadAsStringAsync();
         Assert.Contains("data-view-page=\"plain\"", html);
         Assert.Contains("src=\"/apps/acme/_app/#view=Plain&amp;mode=screen\"", html);
         Assert.Contains("frame-src 'self'", string.Join(' ', page.Headers.GetValues("Content-Security-Policy")));
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(apps, "/apps/acme/_views/orders-grid", session)).StatusCode);   // a widget has no address
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(apps, "/apps/acme/_views/nothing", session)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(apps, "/apps/globex/_views/plain", session)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(apps, "/apps/acme/_views/plain", await SignInAsync(apps, home, database, bob, "/apps/acme/"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(apps, "/apps/acme/views/orders-grid", session)).StatusCode);   // a widget has no address
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(apps, "/apps/acme/views/nothing", session)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(apps, "/apps/globex/views/plain", session)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(apps, "/apps/acme/views/plain", await SignInAsync(apps, home, database, bob, "/apps/acme/"))).StatusCode);
 
         async Task<HttpResponseMessage> Rows(string path, string? cookie, bool shell = true)
         {
@@ -322,18 +326,18 @@ public sealed class AppsModuleTests : IAsyncLifetime
             if (shell) request.Headers.Add("X-DbData-Shell", "1");
             return await apps.SendAsync(request);
         }
-        Assert.Equal(HttpStatusCode.BadRequest, (await Rows("/apps/acme/_views/plain/_rows", session, shell: false)).StatusCode);   // not from the shell page
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Rows("/apps/acme/_views/plain/_rows", null)).StatusCode);
-        var rows = await Rows("/apps/acme/_views/plain/_rows", session);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Rows("/apps/acme/api/v1/views/plain/rows", session, shell: false)).StatusCode);   // not from the shell page
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Rows("/apps/acme/api/v1/views/plain/rows", null)).StatusCode);
+        var rows = await Rows("/apps/acme/api/v1/views/plain/rows", session);
         Assert.Equal(HttpStatusCode.OK, rows.StatusCode);
         Assert.Equal("""{"data":{},"params":{}}""", await rows.Content.ReadAsStringAsync());   // no declared query, no rows: the page's own text
         Assert.Equal("no-store", string.Join(' ', rows.Headers.GetValues("Cache-Control")));
 
-        var missing = await Rows("/apps/acme/_views/detail/_rows", session);
+        var missing = await Rows("/apps/acme/api/v1/views/detail/rows", session);
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
         Assert.Contains("needs the parameter `region`", (string)JsonNode.Parse(await missing.Content.ReadAsStringAsync())!["message"]!);
         // the declared query runs as Ada through the serving core, which has no model 'sales' on this Gateway: the core's own refusal, in its words, not an empty page
-        var refused = await Rows("/apps/acme/_views/detail/_rows?region=West", session);
+        var refused = await Rows("/apps/acme/api/v1/views/detail/rows?region=West", session);
         Assert.Contains((int)refused.StatusCode, new[] { 403, 404, 422 });
         var refusal = JsonNode.Parse(await refused.Content.ReadAsStringAsync())!;
         Assert.Contains("orders", (string)refusal["message"]!);
@@ -342,7 +346,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
         var feed = JsonNode.Parse(await (await GetAsync(apps, AppsEndpoints.CatalogPath, session)).Content.ReadAsStringAsync())!;
         var pages = feed["instances"]![0]!["pages"]!.AsArray();
         Assert.Equal(["plain", "detail"], pages.Select(p => (string)p!["name"]!));
-        Assert.Equal("/apps/acme/_views/detail", (string)pages[1]!["address"]!);
+        Assert.Equal("/apps/acme/views/detail", (string)pages[1]!["address"]!);
         Assert.Equal(["pdf", "png"], pages[1]!["formats"]!.AsArray().Select(f => (string)f!));
     }
 
@@ -704,18 +708,18 @@ public sealed class AppsModuleTests : IAsyncLifetime
         var session = await SignInAsync(apps, home, database, ada, "/apps/acme/");
 
         // no token (a session cookie is no credential here), and the preflight of a browser call from the sandboxed frame
-        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(apps, "/apps/acme/_data/api/v1/models/territories/entities/territory/rows", session)).StatusCode);
-        var preflight = await apps.SendAsync(new HttpRequestMessage(HttpMethod.Options, "/apps/acme/_data/api/v1/models/territories/changes"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(apps, "/apps/acme/api/v1/data/models/territories/entities/territory/rows", session)).StatusCode);
+        var preflight = await apps.SendAsync(new HttpRequestMessage(HttpMethod.Options, "/apps/acme/api/v1/data/models/territories/changes"));
         Assert.Equal(HttpStatusCode.NoContent, preflight.StatusCode);
         Assert.Equal("*", string.Join(' ', preflight.Headers.GetValues("Access-Control-Allow-Origin")));
 
         // a token the broker made, for a model nobody published to the group; and the path of a paired store, which is gone
         var token = (string)JsonNode.Parse(await (await PostTokenAsync(apps, "acme", session)).Content.ReadAsStringAsync())!["token"]!;
         HttpRequestMessage Get(string path) => new(HttpMethod.Get, path) { Headers = { { "Authorization", "Bearer " + token } } };
-        var missing = await apps.SendAsync(Get("/apps/acme/_data/api/v1/models/territories/entities/territory/rows"));
+        var missing = await apps.SendAsync(Get("/apps/acme/api/v1/data/models/territories/entities/territory/rows"));
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Contains("published to this group", await missing.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Gone, (await apps.SendAsync(Get("/apps/acme/_data/store-1/api/v1/models/territories/entities/territory/rows"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await apps.SendAsync(Get("/apps/acme/api/v1/data/store-1/api/v1/models/territories/entities/territory/rows"))).StatusCode);
     }
 
     [Fact]

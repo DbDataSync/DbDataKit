@@ -28,7 +28,7 @@ public sealed class PendingEnrollmentStoreTests : IDisposable
     public void Find_UnknownRequestId_ReturnsNull() =>
         Assert.Null(PendingEnrollmentStore.Find(_root, "never-submitted"));
 
-    /// <summary>Backs phase 83's admin screen: it needs to show (and hide) "Retrieve pending request"
+    /// <summary>Backs the admin screen: it needs to show (and hide) "Retrieve pending request"
     /// without already knowing a request id to look for — see <see cref="PendingEnrollmentStore.List"/>'s
     /// own doc comment.</summary>
     [Fact]

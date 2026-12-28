@@ -2,7 +2,7 @@ using DbDataKit.Sync.Core.Config;
 
 namespace DbDataKit.Sync.Core.Tests;
 
-/// <summary>Phase 201M: a mapping's stated primary key names each column once and only columns it maps.</summary>
+/// <summary>A mapping's stated primary key names each column once and only columns it maps.</summary>
 public sealed class PrimaryKeyValidationTests
 {
     private static TableMappingConfig Mapping(params string[] key) => new()

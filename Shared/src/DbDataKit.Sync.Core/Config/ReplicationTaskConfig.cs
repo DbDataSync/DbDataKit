@@ -28,7 +28,7 @@ public sealed class ReplicationTaskConfig
     public required SchedulingConfig Scheduling { get; set; }
     public required ChangeProcessingConfig ChangeProcessing { get; set; }
 
-    /// <summary>The Bulk Load pipeline — phase 133. Defaults to a working pipeline (BatchReload reader,
+    /// <summary>The Bulk Load pipeline. Defaults to a working pipeline (BatchReload reader,
     /// cache/writer inherited from <see cref="ChangeProcessing"/>) so no existing replication config needs
     /// to add anything for this to keep working.</summary>
     public BulkLoadConfig BulkLoad { get; set; } = new();
@@ -62,15 +62,15 @@ public sealed class ReplicationTaskConfig
 
     /// <summary>
     /// Automated delete reconciliation for every mapping under this replication, unless a mapping
-    /// overrides it (<see cref="TableMappingConfig.ReconcileOverride"/>) — phase 125, built on phase
-    /// 124's on-demand sweep. Disabled by default: <see cref="ReconcileConfig.Enabled"/> is false on a
+    /// overrides it (<see cref="TableMappingConfig.ReconcileOverride"/>), built on the
+    /// on-demand delete sweep. Disabled by default: <see cref="ReconcileConfig.Enabled"/> is false on a
     /// fresh <see cref="ReconcileConfig"/>, so a replication that says nothing here sweeps nothing.
     /// </summary>
     public ReconcileConfig Reconcile { get; set; } = new();
 
     /// <summary>
     /// Named ways of dividing a table for reload, referenced by name from any of this replication's
-    /// mappings — see phase 58 and <c>CustomSegment</c>.
+    /// mappings — see <c>CustomSegment</c>.
     /// <para>
     /// At the replication rather than on each mapping because that is the scope at which one is worth
     /// reusing: a set of tables replicated together usually segments by the same convention, and
@@ -87,7 +87,7 @@ public sealed class ReplicationTaskConfig
     /// always has.
     /// <para>
     /// **Nullable rather than defaulted to <see cref="ReadIntent.InitialLoad"/> outright**, for the
-    /// reason <see cref="TableMappingConfig.DefaultReadIntent"/>'s own doc gives: phase 46's <c>Enabled</c>
+    /// reason <see cref="TableMappingConfig.DefaultReadIntent"/>'s own doc gives: the <c>Enabled</c>
     /// bug is a non-nullable value at its default being omitted by the YAML serializer, so an explicit
     /// choice that happens to equal the default would silently not survive being written down.
     /// </para>
@@ -107,7 +107,7 @@ public sealed class ReplicationTaskConfig
 
     /// <summary>
     /// Whatever whoever owns this replication needs the next person to know. Markdown, git-tracked and
-    /// diffed like every other field here — see phase 64.
+    /// diffed like every other field here.
     /// <para>
     /// Config rather than state, unlike the pause note beside it, and the difference is deliberate: a
     /// pause note is about one incident and is worth nothing a month later, while this is about the

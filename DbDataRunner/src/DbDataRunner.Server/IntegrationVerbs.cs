@@ -29,7 +29,7 @@ internal static class IntegrationVerbs
         for (var i = 0; i < args.Length - 1; i++)
             if (args[i] == "--source") sources.Add(new PackageSource(args[i + 1]));
         foreach (var arg in args.Where(a => a.StartsWith("--source=", StringComparison.Ordinal))) sources.Add(new PackageSource(arg["--source=".Length..]));
-        var cache = parsed.Get("cache") ?? Path.Combine(RunnerSettings.VolumeOf(RunnerSettings.DefaultDirectory(environment), environment), "build-cache");
+        var cache = parsed.Get("cache") ?? Path.Combine(RunnerSettings.VolumeOf(RunnerSettings.DefaultDirectory(environment), environment), DbDataKit.Recovery.RecoveryFiles.RunnerBuildCacheFolder);
         return (new PackageBuildOptions
         {
             CacheDirectory = cache,

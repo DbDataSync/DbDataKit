@@ -48,6 +48,11 @@ to check the release's attestation. The host runs in a container of the release'
 on the machine; the platform's restart policy starts the host's container at each boot ([Kept running by the
 platform](#kept-running-by-the-platform)).
 
+**Rootful Podman with AppArmor.** On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a signal
+to another process in the same container, with either `network` setting. A Runner then cannot end a task's process when the task is cancelled or
+goes over its memory limit, and a service cannot end a child process it started. Use Docker on such a machine to run tasks. [What the platform
+needs](#what-the-platform-needs) says why.
+
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
 
@@ -371,6 +376,7 @@ dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the u
 dbdatakit release check <folder> [--settings <file>]   # checks a release's files and images against its attestation
 dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last lines of a service's output, or the state container's (state); 100 unless --lines says
 dbdatakit config show [<service>] [--json] [--settings <file>]   # prints the host's report of the machine and its services
+dbdatakit policy import <file|-> [--settings <file>]   # keeps a group's part of the suite's policy for a machine that cannot reach the console
 ```
 
 A machine runs the host from its image ([Install it on Linux](#install-it-on-linux)). `dbdatakit serve` also runs the host as a plain process,
@@ -393,6 +399,8 @@ $ dbdatakit status
 runner     running, healthy
 workspace  running, healthy
 master key last rotated on 2026-12-01 09:12 UTC
+link       policy (https://console.example.com:7802): last worked at 2026-12-22 09:50:00Z, deadline 2026-12-29 09:50:00Z
+link       renewal (https://console.example.com:7802): last worked at 2026-12-21 10:00:00Z, deadline 2027-01-20 10:00:00Z
 ```
 
 In the host's container, what `serve` prints is the container's log, as JSON lines that `dbdatakit journal` reads ([The host's
@@ -431,6 +439,7 @@ state:                                  # the state database of every service ("
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
 vault:                                  # the image of a zone's OpenBao node, which runs when the trust policy places one here
   image: ghcr.io/example/dbdatakit-vault@sha256:<digest>
+  backup_directory: /backup/vault       # where the host keeps a daily snapshot of the zone's cluster
 console:                                # a console on another machine, written by `dbdatakit join`, never beside services.console
   address: https://console.example.com:7802   # the console's listener for peers
   suite_root: sha256:<64 hex digits>    # the suite's root, which every call to the console checks the console's certificate against
@@ -441,8 +450,9 @@ console:                                # a console on another machine, written 
 - `services` lists the services this machine runs: any of `console`, `gateway`, `runner` and `workspace`. The host starts them in that order. A
   machine that only holds a zone's vault node names `vault:` and no service.
 - `vault.image` names the OpenBao image the host runs a zone's node from, pinned like the services' images. It is the image `vault` of the release,
-  and the install writes it. The host runs a node only where the trust policy places one ([The vault node](#the-vault-node)). Any other key under
-  `vault:` stops the host, naming the line.
+  and the install writes it. The host runs a node only where the trust policy places one ([The vault node](#the-vault-node)).
+- `vault.backup_directory` names an absolute folder of the machine where the host keeps a snapshot of its zone's cluster each day, the newest 14
+  ([vaults.md](vaults.md#snapshots-of-the-cluster)). Any other key under `vault:` stops the host, naming the line.
 - `image` is required for each service. An image pulled from a registry is named by its digest (`<name>@sha256:<digest>`). An image built on this
   machine is named by its id (`sha256:<id>`), which `docker image inspect --format '{{.Id}}' dbdatakit-runner:dev` prints. A tag such as
   `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
@@ -608,9 +618,14 @@ and a run's calls to its service still go through the host's relay ([Sandboxed r
 What a service reaches through the sidecar is the service's own outbound list, the one the service checks itself
 ([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)): the Runner's `outbound:` of its `runner.yaml`
 ([DbDataRunner/README.md](../DbDataRunner/README.md#where-the-runner-connects)), the Workspace's `outbound:` of its `workspace.yaml`
-([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)). An administrator sets it on the service's page in the
-console, and the console's repository keeps it in the service's part. The Runner's list also names port 8200 of the OpenBao nodes of its group's
+([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)), the Gateway's `gateway/outbound.yaml`
+([DbDataGateway/README.md](../DbDataGateway/README.md#where-the-gateway-connects)). An administrator sets it on the service's page in the
+console, and the console's repository keeps it in the service's configuration folder (`servers/<instance id>/`). The Runner's list also names port 8200 of the OpenBao nodes of its group's
 zones, where it reads its secrets ([vaults.md](vaults.md#a-zones-vault)).
+
+The console's own list is its `outbound.yml` ([DbDataKit/README.md](../DbDataKit/README.md#where-the-console-connects)), with the destinations
+the console adds itself: the servers it manages on other machines, the identity home and its telemetry endpoint, each as `tcp://host:port`. A
+service beside the console is left out of it, because the console reaches that service over the networks between them.
 
 The console gives the host each list with the host API's call `outbound`, which only the console's container may make. A service cannot widen what
 it reaches by changing its own copy: the sidecar applies only what the console gives. The console gives every list once after it starts, and a
@@ -653,7 +668,7 @@ An address that is not on the list does not answer: the connection times out, si
 ### How a service's connections reach the sidecar
 
 The service containers hold no capability, so they cannot change their own routes or DNS server. The host makes Docker set both when it starts the
-container:
+container (on Podman, see [The gateway network on Podman](#the-gateway-network-on-podman)):
 
 - Each service gets a network of its own, `dbdatakit-egress-<service>`, which it shares with the sidecar alone. The network is made with Docker's
   option `com.docker.network.bridge.inhibit_ipv4`: Docker gives the service a default route to the network's gateway address, and the machine
@@ -674,7 +689,7 @@ The sidecar's container has these options, and only the sidecar has `NET_ADMIN`:
 - it runs as root with every capability dropped but `NET_ADMIN`, which nftables and the routes need, with `no-new-privileges`;
 - its root file system is read-only, with an in-memory `/tmp` and `/run`;
 - forwarding is on in its own network namespace, which changes nothing on the machine;
-- its interface on each service's network is named `svc-<service>` and its interface toward the machine `outside`, so its rules name them;
+- its interface on each service's network is named `svc-<service>` and its interface toward the machine `outside`, so its rules name them (on Docker; on Podman the sidecar finds them by their addresses);
 - on each service's network its hardware address is made from the gateway address (`02:dd:ac:19:00:01` for 172.25.0.1), so a sidecar the
   host starts again takes over at once: the services' kernels remember the gateway's hardware address;
 - it publishes every port the services publish ([Published ports](#published-ports)), and the services publish none themselves.
@@ -686,8 +701,8 @@ and the host logs why.
 ### The DNS server and the firewall
 
 For each service the sidecar runs dnsmasq on the gateway address of the service's network. It answers the names on the service's list. For any
-other name it answers that the name does not exist (NXDOMAIN). It asks Docker's DNS server inside the sidecar for the listed names, and Docker
-asks the machine's DNS servers.
+other name it answers that the name does not exist (NXDOMAIN). For the listed names it asks the DNS servers of the sidecar's own `/etc/resolv.conf`:
+on Docker, Docker's DNS server inside the sidecar; on Podman, Podman's DNS server on the outside network. Either one asks the machine's DNS servers.
 
 Each address an answer holds goes into the nftables set for that service and port before the answer leaves the sidecar, so the firewall allows
 the address by the time the service connects. dnsmasq does this itself (`nftset=`). CoreDNS has no nftables support in its own build: a second
@@ -741,22 +756,65 @@ The sidecar publishes the ports of every service, at the same numbers, and forwa
 another machine keeps its own address: the console sees the address of the browser that signed in. A connection from the machine itself, or from
 a container on the machine, reaches the service from the sidecar's address. Docker would otherwise send the service's answer past the sidecar.
 
+### The gateway network on Podman
+
+Rootful Podman carries the gateway network too. Its bridge networks (netavark) have none of the Docker options above, so the host makes the
+networks through Podman's own API, on the same socket, from what netavark has:
+
+- Each service's own network, `dbdatakit-egress-<service>`, is internal and has no DNS server. Podman then puts no address of the machine on it.
+  The network has a static route to everything (`0.0.0.0/0`) through its first address, for example 10.89.3.1 on 10.89.3.0/24. The sidecar
+  takes that address, and the service takes the second one.
+- The networks between services and the networks to the state container are internal with no DNS server too, so the machine holds no address on
+  them either.
+- With no DNS server on these networks, each container takes a fixed address by its place on the network, and the host writes the other
+  containers' names into its `/etc/hosts`. On `dbdatakit-internal-console-runner`, the console takes the first address and the runner the second;
+  the console's `/etc/hosts` names `runner`, and the runner's names `console`.
+- The outside network, `dbdatakit-egress`, is a plain bridge with Podman's DNS server, which the sidecar asks for the listed names.
+- Podman does not name the sidecar's interfaces as the host asks, and it needs its own names to remove the container. The sidecar finds each
+  interface when the host gives it its settings: a service's is the one that holds that network's first address, and the outside one is the one
+  on the machine's network. Its firewall rules name those interfaces, for example `eth1`, where on Docker the rule names `svc-runner`.
+- Podman gives the sidecar a default route on each of its networks, each with the metric 100. The sidecar adds its own default route through the
+  outside network with the metric 0, so every connection out leaves that way.
+- The sidecar currently runs without an AppArmor profile on Podman (`apparmor=unconfined`); every other security option of its container is as on
+  Docker. On Ubuntu, Podman's AppArmor profile refuses every signal between two processes of the same container ([What the platform
+  needs](#what-the-platform-needs)). The sidecar stops a service's DNS server with a signal when that service's list changes, so under Podman's
+  profile the new list never takes effect: the host's log says `The egress sidecar could not put its settings in force (exit code 1):
+  dbdatakit-egress: the workspace's DNS server (process 135) did not end within 10 seconds (kill: ... Permission denied ...)`. A machine without
+  AppArmor (Podman on Fedora) accepts `apparmor=unconfined` and runs the sidecar the same way.
+
+What a service reaches, the sidecar's firewall and the commands to look at it are the same as on Docker, with `podman` in place of `docker`:
+
+```
+$ sudo podman network inspect dbdatakit-egress-runner --format '{{.Internal}} {{.DNSEnabled}} {{range .Routes}}{{.Destination}} via {{.Gateway}}{{end}}'
+true false 0.0.0.0/0 via 10.89.3.1
+```
+
 ### What the platform needs
 
 - **Docker 28 or later** (API 1.48). The host names the sidecar's interfaces and makes the outside network with Docker's
   `com.docker.network.bridge.gateway_mode_ipv4=nat-unprotected`. Docker's default mode drops a packet that reaches a container's address from
   another bridge, which is the path every connection of the gateway network takes through the sidecar. The sidecar's own firewall guards that
   network instead.
-- **Podman cannot carry it.** Its bridge networks have none of these options. With Podman, `dbdatakit check` and `dbdatakit serve` stop with the
-  reason, and the host starts no service:
+- **Rootful Podman 5 or later.** Podman 5 makes its networks with netavark, whose static routes and internal networks the gateway network is made
+  of. With an older Podman, `dbdatakit check` and `dbdatakit serve` stop with the reason, and the host starts no service:
 
   ```
   $ dbdatakit check
-  /etc/dbdatakit/host.yaml: `network` is gateway, and the container platform on /run/podman/podman.sock is Podman, and the gateway network is
-  built on options of Docker's bridge networks that Podman does not have. Use `network: relay` on this platform.
+  /etc/dbdatakit/host.yaml: `network` is gateway, and the gateway network needs Podman 5 or later, and the Podman on /run/podman/podman.sock is
+  4.9.3. Use `network: relay` on this platform.
   ```
 
+  On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a signal to another process in the same
+  container, with either `network` setting. A Runner then cannot end a task's process when the task is cancelled or goes over its memory limit, and
+  a service cannot end a child process it started. Use Docker on such a machine to run tasks, until the profile below is built ([Planned
+  changes](#planned-changes)). With `no-new-privileges`, which the host sets on every container, Podman on Ubuntu runs each process under its own
+  profile stacked on the profile of its runtime, crun, and the process carries the label `containers-default-0.66.0//&crun`. Podman's profile allows
+  a signal only to the label `containers-default-0.66.0`, so it refuses every signal between two processes of the same container. Podman's own stop
+  of a container works.
 - With an older Docker the message names its version.
+- Run one container platform on the machine. Docker sets the firewall's policy for forwarded packets to drop, and the policy stays after Docker
+  stops. The gateway network on Podman is tested on a machine where Docker is stopped and the policy is set back with
+  `sudo iptables -P FORWARD ACCEPT`.
 
 The networks of the two settings have different names. After you change `network`, the host makes the new networks and starts every container
 again on them; the old networks stay until you remove them with `docker network rm`.
@@ -873,7 +931,7 @@ served from 09:04, and one made at 09:08 from 10:04.
 
 ### Signing in with Windows
 
-A person signs in with Windows at the Gateway's identity home, `https://suite.example.com:7820/identity/upstream/windows`. The browser
+A person signs in with Windows at the Gateway's identity home, `https://suite.example.com:7820/-/identity/upstream/windows`. The browser
 negotiates with the front: Kerberos in a domain, and NTLM where the browser falls back to it. The front then tells the identity home who the person
 is, with their user principal name and the SIDs of their groups, and the home gives them a session as it does after any Windows sign-in.
 
@@ -901,12 +959,12 @@ identity:
 A Gateway in a container of the host service takes the sign-in from the front and needs no `kerberosAccount` and no `ldap`; the front reads the
 person's groups from Windows. The Gateway reads the setting when it starts, so run `Restart-Service DbDataKit` on Windows after the change: the
 VM shuts down and starts again, and the services are back about two minutes later. Before the restart,
-`/identity/upstream/windows` answers with the identity home's plain text page; after it, the front answers `401` with `WWW-Authenticate: Negotiate`
+`/-/identity/upstream/windows` answers with the identity home's plain text page; after it, the front answers `401` with `WWW-Authenticate: Negotiate`
 and `NTLM`, and the Gateway's log says `Identity home on ...; sign-in with a passkey, with Windows.`
 
 #### What a sign-in leaves behind
 
-Ana is `LAB\spike-user`, in the group `LAB\spike-users`, signed in on `dc1` and calling `https://srv1.lab.test:7820/identity/upstream/windows`:
+Ana is `LAB\spike-user`, in the group `LAB\spike-users`, signed in on `dc1` and calling `https://srv1.lab.test:7820/-/identity/upstream/windows`:
 
 - Ana's machine holds a ticket for `HTTP/srv1.lab.test` (`klist`), encrypted with AES-256: the sign-in used Kerberos.
 - The machine of the front logs event 4624 in its Security log: logon type 3, authentication package `Kerberos`, account `spike-user`,
@@ -916,7 +974,7 @@ Ana is `LAB\spike-user`, in the group `LAB\spike-users`, signed in on `dc1` and 
   each as its SID and as `lab\spike-users`, `lab\domain users` and so on, which `identity map-group --source windows` maps to roles.
 
 A client that reaches the front by its IP address has no `HTTP/` name to ask a ticket for, and falls back to NTLM. Calling
-`https://192.168.150.20:7820/identity/upstream/windows` signs Ana in as well: the 4624 event names the package `NTLM` and `NTLM V2`, the Gateway's
+`https://192.168.150.20:7820/-/identity/upstream/windows` signs Ana in as well: the 4624 event names the package `NTLM` and `NTLM V2`, the Gateway's
 log has the same line with her address, and the person is the same one.
 
 A client that cannot send a Kerberos token the front accepts gets `401` again. `curl.exe` on Windows (Schannel) is such a client: HTTP.sys refuses
@@ -938,7 +996,7 @@ Each service checks the header before anything else on its listeners:
 - The header is missing, or its signature or age is wrong: the service removes it, uses the connection's own address, and signs nobody in from
   it. A program on the machine that reaches a service's port directly cannot sign anyone in.
 
-A request that reaches a service's port without the front, such as `curl.exe -k https://10.78.70.70:7820/identity/upstream/windows` from the machine
+A request that reaches a service's port without the front, such as `curl.exe -k https://10.78.70.70:7820/-/identity/upstream/windows` from the machine
 to the VM's address, is answered `403` with the sign-in page, and nobody is signed in. A made-up `X-DbDataKit-Front` header changes nothing.
 
 The front asks the host in the VM for the header's keys every minute. When the master key is rotated ([Rotating the master
@@ -1083,7 +1141,7 @@ PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Db
 
 On Windows, `dbdatakit` runs `service`, `serve`, `check`, `status` and `upgrade` itself, and [`vm`](vm-keeper.md#its-commands) as the keeper. It passes
 every other command to the host in the VM through the keeper's channel and prints its answer: `logs`, `config show`, `join`, `key`, `state`,
-`secret` and the console's commands.
+`secret`, a service's own commands ([A service's own commands](#a-services-own-commands)) and the console's commands.
 
 ```
 PS> dbdatakit status
@@ -1095,7 +1153,8 @@ PS> dbdatakit logs gateway --lines 20
 ```
 
 A command that asks for a passphrase or a password asks it here, without echo, and passes it to the host in the VM on its standard input:
-`key export` and `key import`, `state password`, `state logins --admin`, `join --token -` and the console's `secret` commands. A single-use join
+`key export` and `key import`, `state password`, `state logins --admin`, `join --token -`, and the `secret` commands of the console and of each
+service (`runner secret set ...`). A single-use join
 token may be given on the command line.
 
 ### Upgrade the host in the VM
@@ -1236,7 +1295,7 @@ info: DbDataKit.Host.ServiceHost[0] The host started the console (sha256:5b1f…
 info: DbDataKit.Host.ServiceHost[0] The host wrote the runner's join request into /etc/dbdatakit/runner; the runner joins the console at https://console:7802 at its start.
 info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:9c1e…) in the container dbdatakit-runner.
 
-$ docker exec dbdatakit-console dbdatakit-console instance list
+$ sudo dbdatakit console instance list
 runner  https://runner:7840  dbdatakit-runner 0.9.0  ready  id runner-0f3c9a…
 ```
 
@@ -1300,7 +1359,9 @@ After that the host joins each service at its start, and a service added to `ser
    services as they are and says to start the host of the other file.
 3. At each start of a service, the host asks the console for that service's join token, signed with the machine's key, and writes the join request
    into the service's host folder as it does for a console on the same machine. The request names the address the console calls the service back
-   at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already gets no token.
+   at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already at that address gets no
+   token. A service the console lists at another address, a further instance of a group or one whose machine moved, gets one and joins from this
+   address, which the console adds to its group ([install.md](install.md#joining-the-console), "Which instance of a group the console calls").
 
 The machine's key is an Ed25519 key the host makes at the first join, in `host-keys/machine` beside the master key and kept the same way (a file
 only root reads, or sealed to the TPM with `master_key: tpm`). The console records the machine by the public half. A rotation of the master key
@@ -1341,6 +1402,34 @@ The console's audit records each machine's join as `host.join`, each refused req
 forgotten as `host.forget`; the token's value is never in it.
 
 With `network: gateway`, the console's address and port are on the list of every service that joins it, beside the service's own outbound list.
+
+### The host's links
+
+A host that joined a console keeps its suite certificate and the hosts' part of the policy fresh, as every trusted suite peer does
+([suite-trust.md](suite-trust.md#link-health)), and records its links to the console, `policy` and `renewal`, in `host-keys/suite/links.json`, with `raft` and `snapshot` on a machine that runs a zone's OpenBao node ([vaults.md](vaults.md)). The host of the console's machine also gives them to the console with its health.
+`dbdatakit status` reads that file and prints a line for each link: when it last worked and its deadline, or what Monitoring says of it once it has
+failed for an hour or is within a day of its deadline:
+
+```
+link       warning: renewal (https://console.example.com:7802): failing for 3 hours (last failure: network, Connection refused); last worked at 2026-12-21 10:00:00Z; its deadline is at 2027-01-20 10:00:00Z.
+```
+
+A host that has joined no console prints no link.
+
+### A machine that cannot reach the console
+
+A machine whose services cannot reach the console takes the suite's policy from a file. On the console's machine, `dbdatakit signer export-policy
+<part> <file>` writes the part of a group (`runner/eu`) or the hosts' part (`host`); on the machine, root runs `dbdatakit policy import <file>`:
+
+```
+$ sudo dbdatakit policy import /etc/dbdatakit/runner-eu.json
+The part for runner/eu is imported: number 42, issued 2026-12-22 10:00:00Z. The services of runner/eu on this machine take it at their next check, within ten minutes, unless they hold a newer one.
+```
+
+The host checks the file against the suite's root it holds and keeps it in `host-keys/suite/imported/`, one file a part; each service asks for its
+own group's part with the host API call `policy`. A part signed by another suite, the whole policy and a part older than the one kept are refused,
+naming the file. On Windows, the host service reads the file and passes it to the host in the keeper's VM
+([suite-trust.md](suite-trust.md#a-peer-that-cannot-reach-the-console)).
 
 ## The state database
 
@@ -1608,9 +1697,10 @@ same fixed options as a service container: a read-only root, no capability, no n
 its volume (`dbdatakit-vault`); nothing else of it is on a disk.
 
 The node's secrets never reach a disk in the clear. The host keeps the zone's seal key and the node's certificate key in its key folder, wrapped under
-its master key (`vault-seal.json`, `vault-node.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
+its master key (`vault-seal.json`, `vault-node.json`, and on the zone's first node the cluster's recovery key, `vault-recovery.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
 configuration, the seal key, the node's certificate and key and the zone's authority into that folder through standard input, and the server starts
-on them. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
+on them. Each file is written by a command that reads exactly the file's length; one that has not ended after 30 seconds fails, and the host
+gives the files again at its next look rather than wait. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
 in-memory folder is empty, and it waits until the host gives it the files again at its next look.
 
 For example, after a power cut the host starts, starts the node, gives it its files, and the node unseals and answers; the services on the machine
@@ -1623,9 +1713,19 @@ OpenBao's configuration of the node:
 - The static seal reading the seal key from the in-memory folder.
 - No user interface.
 
-A host that holds no seal key of the zone, or no certificate for the node, does not start the node, and its log says which is missing.
+The host asks the console for the node's certificate of the kind `vault`, and renews it
+([vaults.md](vaults.md#the-nodes-certificate)). It gets the zone's seal key the same way, and gives it to the other hosts of the cluster
+([vaults.md](vaults.md#the-seal-key)). The host of the zone's first node initialises the cluster
+([vaults.md](vaults.md#setting-up-the-cluster)). The host signs in to the cluster with its node's certificate only to read the cluster's health and
+take its snapshots, and that sign-in cannot read a secret or change a rule ([vaults.md](vaults.md#what-a-node-may-do-when-it-signs-in)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
+node, and its log says which is missing.
 
 `dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
+
+The host looks at its zone's cluster every 10 minutes as the node, and keeps a snapshot of it each day in the folder `vault.backup_directory`
+names. Both are links of the host, `raft` and `snapshot`, which `dbdatakit status` prints and the console's Monitoring shows for the host of the
+console's machine ([vaults.md](vaults.md#the-clusters-health-in-monitoring), [Snapshots of the cluster](vaults.md#snapshots-of-the-cluster)).
+The host's container mounts the snapshots' folder at the same path, as it mounts the signer's copies.
 
 ## The host of the console's machine
 
@@ -1638,7 +1738,8 @@ The host of the machine that runs the console holds a suite certificate of its o
    under the machine's full host name. The console issues the host its certificate and gives it the policy. The host keeps both in
    `host-keys/suite`.
 3. Every 10 minutes the host fetches the policy and renews its certificate when it is due, as every trusted suite peer does
-   ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)). `dbdatakit status` shows the host's links to the console.
+   ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)). The host gives its links to the console with its health, and the console's
+   Monitoring shows them on the console's rows ([The host API](#the-host-api)).
 
 The host reaches the console's listener for peers at the port the console publishes, so keep 7802 in `services.console.publish`. The services beside
 the console keep joining it as before, each with a token the host has the console make for it ([Joining the services](#joining-the-services)).
@@ -1648,7 +1749,8 @@ names it by that name ([vaults.md](vaults.md#a-zones-vault)).
 
 ## The signer
 
-The signer holds the suite's keys: the root, the issuing key and the policy key ([suite-trust.md](suite-trust.md#the-signer)). On the machine
+The signer holds the suite's keys: the root, the issuing key, the policy key and the publisher key ([suite-trust.md](suite-trust.md#the-signer)).
+The console holds none of them: it asks the signer for a management key each hour and for each version's signature. On the machine
 whose settings run the console, a host service that runs from its own image also runs the signer, in a container of its own:
 
 - **The container**: `dbdatakit-signer`, made from the image the host service runs, which runs `dbdatakit signer serve`. It runs as the account
@@ -1708,7 +1810,7 @@ recorded after the copy is gone, and its machine is given a new one.
 
 ### The signer's commands
 
-The root's export and the keys' replacement are commands of the signer's machine. Root runs them on that machine, and the host runs each one in
+The root's export, the keys' replacement and the revocation of the console's certificate are commands of the signer's machine. Root runs them on that machine, and the host runs each one in
 the signer's container. The signer answers them on a socket of their own, `/tmp/dbdatakit-signer/machine.sock`, outside the folder the host's
 relay serves, so only a process the host starts in the signer's container reaches it. The console cannot run them, and no call of the signer's
 protocol does what they do. A passphrase is typed without echo,
@@ -1716,10 +1818,12 @@ or read from the first line of piped standard input:
 
 ```
 dbdatakit signer export-root <file>        # the root, sealed with a passphrase, written to a new file and then taken out of the signer
-dbdatakit signer replace-keys <file>       # a new issuing key and policy key, made with the root in an export file
+dbdatakit signer replace-keys <file>       # a new issuing key, policy key and publisher key, made with the root in an export file
 dbdatakit signer restore <file>            # put back the records of a copy the host kept (- reads it from standard input)
 dbdatakit signer confirm-restore           # after a restore from a backup, let the signer renew certificates again
-dbdatakit signer status                    # the root, whether the signer still holds it, the policy's number and the certificates
+dbdatakit signer revoke-console            # the console lost the key of its certificate: revoke it, so the console is issued a new one
+dbdatakit signer export-policy <part> <file>   # a group's part of the last policy (runner/eu, or host), signed again, for `dbdatakit policy import` (- writes to standard output)
+dbdatakit signer status                    # the root, whether the signer still holds it, the policy's number, the certificates and the publisher key
 ```
 
 For example, at setup:
@@ -1850,6 +1954,21 @@ state database. On PostgreSQL it needs to create a database and own the state da
 $ sudo dbdatakit upgrade --images /etc/dbdatakit/releases/2026.12.20.0900/images.json --admin dbadmin
 Password of dbadmin:
 ```
+
+Each statement of the way back, on every engine, runs for at most 30 minutes, which leaves room to copy, snapshot or revert a large state
+database. A statement that waits for a lock another session of the server holds waits at most 60 seconds, then the upgrade or the rollback stops
+with a message that names the statement. On PostgreSQL, in the state container or on an external server, the message is:
+
+```
+`ALTER DATABASE "dbdatakit" RENAME TO "dbdatakit_after_upgrade"` waited more than 60 seconds for a lock another session of the state server holds; end that session, then try again.
+```
+
+On SQL Server it says "another session of the SQL Server holds". Find the session in `pg_stat_activity` (PostgreSQL) or
+`sys.dm_exec_requests` (SQL Server), end it, and run the command again.
+
+A statement that runs past 30 minutes stops the same way, with a message such as
+`` `CREATE DATABASE "dbdatakit_before_upgrade" TEMPLATE "dbdatakit"` did not finish within 30 minutes on the state server.`` Find what slows
+the server, then run the command again.
 
 `dbdatakit status` shows the way back the machine keeps:
 
@@ -2093,11 +2212,16 @@ not start it, if it did not. The console's container is told of every service th
                                "state":"running","health":"healthy","problem":null}]}
 ```
 
-The console's container is also told when the master key was last rotated (`null` when it never was):
+The console's container is also told when the master key was last rotated (`null` when it never was), and the host's own links: its `policy`
+and `renewal` at the console, and its vault node's `raft` and `snapshot` ([vaults.md](vaults.md#the-clusters-health-in-monitoring)), each as
+`GET /api/v1/links` answers a link ([suite-trust.md](suite-trust.md#link-health)):
 
 ```
-{"api":2,"call":"health"}   -> from the console's container: {"services":[...],"master_key":{"rotated":"2026-12-01T09:12:00+00:00"}}
+{"api":2,"call":"health"}   -> from the console's container: {"services":[...],"master_key":{"rotated":"2026-12-01T09:12:00+00:00"},
+                               "links":[{"link":"raft","peer":"https://console-1.example.com:8200","last_success":"2026-12-24T10:00:00+00:00",...}]}
 ```
+
+The console adds the host's links to its own `GET /api/v1/links`, each peer starting with `host:`.
 
 The console shows the answer on its Bindings page, in the section "What the host runs": each service with its image's digest, its state and the result of
 the checks the host makes before it starts the service: its image, its image's user and its host folder. The settings file is changed on the host's
@@ -2121,7 +2245,8 @@ to 1000. An answer that would be longer than a line takes keeps the end of the o
                                                        gateway's own output only, never the runner's"}
 ```
 
-The call `config` gives a container the host's report of the machine and of its own service: the host's settings file, the platform, the folders,
+The call `config` gives a container the host's report of the machine and of its own service: the host's suite name (`host`, null until it holds a
+suite certificate), the host's settings file, the platform, the folders,
 the master key's folder and protection, the network, the state database without a login, the way back folder and the trusted commits, and for the
 service its image, its host folder and volume with where each is mounted, its published ports and its outbound list. The console's container is
 told of every service. The host reads `host.yaml` again for each call, and the report holds no key or password. Each service adds it to its own
@@ -2129,14 +2254,14 @@ report of what restoring it depends on, which the console's Restore page shows
 ([configuration.md](configuration.md#the-consoles-restore-screens)):
 
 ```
-{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
+{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","host":"dbdatakit:host::h-4f2c","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
                                "folders":"/etc/dbdatakit","master_key":{"folder":"/etc/dbdatakit/host-keys","protection":"file","rotated":null},
                                "network":"relay",...},"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
                                "host_folder":"/etc/dbdatakit/runner","data_mount":"/data","volume":"dbdatakit-runner","volume_mount":"/volume",
                                "publish":[],"outbound":[]}]}
 ```
 
-The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs").
+The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share`, `run` and `unshare` ("Sandboxed runs").
 
 The console's container asks for an upgrade, a rollback or a finish with the call `upgrade` ([Upgrade from the console](#upgrade-from-the-console)).
 Without `action`, it asks where the upgrades stand:
@@ -2168,6 +2293,8 @@ The calls are the whole of what a container can ask the host. Each container may
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
 | `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
 | `signer` | 2 | the console | a connection to the signer, which holds the suite's keys ([The signer](#the-signer)) |
+| `unshare` | 2 | the Runner and the Workspace | the removal of a folder it shared, once no run of its own reads it |
+| `policy` | 2 | every service but the console | the part of the suite's policy imported on the machine for a group of its own kind ([A machine that cannot reach the console](#a-machine-that-cannot-reach-the-console)) |
 
 The signer's container may ask for `key` only, for its own key.
 
@@ -2185,7 +2312,7 @@ refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health`, `logs`, `config` and `upgrade`.
+`share` and `run`, and version 2 adds `health`, `logs`, `config`, `upgrade`, `outbound`, `signer`, `unshare` and `policy`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
@@ -2210,7 +2337,8 @@ same container platform as the services. The container of a run has:
 - no network: the container has only a loopback interface;
 - the account 65534 (`nobody`), a read-only root and an in-memory `/tmp`;
 - no capabilities, `no-new-privileges` and a small init as its first process;
-- the limits on memory, CPUs, processes and time that the request asks for, within the same ceilings as the launcher's defaults;
+- the limits on memory, CPUs, processes and time that the request asks for, within the same ceilings as the launcher's defaults (a time limit of
+  one hour at most), which no setting of the host changes;
 - a fresh volume of its own at `/work`, and each folder the service shared at `/input/<path>`, read only;
 - the host's `relay` folder at `/host/relay`, read only, for the run's relay.
 
@@ -2238,7 +2366,20 @@ At its time limit the host kills the run and answers that it timed out, and the 
 A service shares the files its runs read, such as a package version or the Bun program of the app builds, with the call `share`. The host keeps
 each shared folder in a volume of its own, filled once by a container that runs `tar -x` and then mounted read only into each run that names it. A
 share belongs to the service that made it: the Runner's runs never see the Workspace's shares. A second `share` of the same path answers
-`{"shared":true}` without taking any files, so every run reads the same files until the host restarts.
+`{"shared":true}` without taking any files, so every run reads the same files until the service removes the share or the host restarts.
+
+A service removes a share it no longer needs with the call `unshare`; the Runner does so when it retires a package version
+([integrations.md](integrations.md#how-a-package-runs)). The host removes the share's volume when no run of that service mounts it. Otherwise it
+refuses, and the service asks again after the run ends. A service names only its own shares: the Workspace asking for the Runner's path removes
+nothing, since that path is another volume, and is answered `"not_shared"`.
+
+```
+{"api":2,"call":"unshare","path":"runner/packages/9b2e..."}   -> {"unshare":"removed","message":"The folder 'runner/packages/9b2e...' is no
+                                                                  longer shared for the runner's runs."}
+{"api":2,"call":"unshare","path":"runner/packages/9b2e..."}   -> while a run reads it: {"unshare":"in_use","message":"A run of the runner
+                                                                  reads the folder 'runner/packages/9b2e...'; it is removed once no run reads
+                                                                  it, so ask again after the run ends."}
+```
 
 The host checks a share's files as the launcher checks a folder it seals ([sandbox.md](sandbox.md#sharing-files-with-runs)). It reads the service's
 archive entry by entry and passes only folders and regular files on to `tar -x`. Folders, and files with an execute bit, get mode 0755; other files
@@ -2313,34 +2454,78 @@ folder.
 ## Other commands through the console
 
 The host's own commands are `serve`, `check`, `status`, `key`, `settings`, `state`, `upgrade`, `release`, `join`, `vm`, `seed`, `container` and
-`journal` ([vm-keeper.md](vm-keeper.md)). Any other command given to `dbdatakit`
-is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
-the console answers. The console's exit code is the command's exit code.
+`journal` ([vm-keeper.md](vm-keeper.md)). Any other command given to `dbdatakit` goes to a service:
+
+- The first word names a service the machine runs (`console`, `gateway`, `runner` or `workspace`): the host runs that service's program with the other
+  words in the service's running container, as the service's account. `sudo dbdatakit runner secret list` runs `dbdatakit-runner secret list` in the
+  container `dbdatakit-runner`.
+- Any other first word: the host runs `dbdatakit-console` with all the words in the console's running container, as the console's account.
+
+The program's exit code is the command's exit code.
 
 For example, `sudo dbdatakit instance list` runs `dbdatakit-console instance list` in the container `dbdatakit-console` and prints the servers the <!-- retired-name-ok -->
 console lists, such as `runner  https://runner:7840  dbdatakit-runner 0.9.0  ready`. `--settings <file>` among the words names the host's settings
 file and is not passed on.
 
-The console's answer is text that the host prints, never a command that the host runs. Before printing it, the host removes every control character
+The program's answer is text that the host prints, never a command that the host runs. Before printing it, the host removes every control character
 except the newline and the tab, and the characters that reverse the direction of text, so an answer cannot move the terminal's cursor, change its
 title or hide part of a line. The host prints at most 4,194,304 characters of each stream and says when it cut one.
 
 A secret is never an argument. A `secret` command that takes a value (`set`, `protect`, `kerberos`, and the passphrase of `export`, `import`,
-`key-backup` and `key-restore`) is asked by the host at the terminal, without echo, since the console's container has no terminal, and the answer is
-piped into the console's command. For example, `sudo dbdatakit secret set dbdatakit:server:state:host` asks `Secret value:` and `Confirm <!-- retired-name-ok -->
-value:` and stores the console's state password in its own store.
+`key-backup` and `key-restore`) is asked by the host at the terminal, without echo, since the service's container has no terminal, and the answer is
+piped into the service's command. For example, `sudo dbdatakit secret set dbdatakit:server:state:host` asks `Secret value:` and `Confirm <!-- retired-name-ok -->
+value:` and stores the console's state password in its own store; `sudo dbdatakit runner secret set dbdatakit:server:state:host` does the same for
+the Runner.
 
-What is piped into the command reaches the console's command on its standard input instead, up to 1 MiB, so a script gives the value that way.
-When standard input is a terminal, any other console command gets nothing on it, and a command that asks a question cannot be answered.
+What is piped into the command reaches the program on its standard input instead, up to 1 MiB, so a script gives the value that way.
+When standard input is a terminal, any other command gets nothing on it, and a command that asks a question cannot be answered.
 
 The command fails, and the host says why, when:
 
-- the host's settings do not list `console`: this machine runs no console to ask;
-- the console's container is not running: start the host service, and see `dbdatakit status`;
+- the host's settings do not list the service, or do not list `console` for a command of the console: this machine does not run it;
+- the service's container is not running: start the host service, and see `dbdatakit status`;
 - no container platform answers on the settings' `platform`.
 
 The host's commands, these included, are for the machine's administrator. They read the host's settings and use the container platform's socket,
 which only root can use, so they run with `sudo`.
+
+### A service's own commands
+
+The console, the Runner and the Workspace each answer a few commands of their own on a local channel: a Unix socket in the service's volume
+(`/volume/run/local/channel.sock` in its container), which only the service's account can open. These are the commands a service needs before it can
+reach the console, or when the console cannot be used:
+
+- `secret set`, `secret list`, `secret delete` and `secret check`: the secrets of the service's own store, such as its state login's password
+  (`dbdatakit:server:state:host`) and its TLS certificate's password. Every other secret is set from the console.
+- `user invite` (the console only): an invitation link for a person, made by the operation `invite create`, as the Users page makes it.
+
+The service's program, run with one of these commands, sends it on the channel to the service that is running, which makes the change and answers.
+The service starts the channel before it opens its state, so `secret set` reaches a service that waits at its start for its state password. While
+the service is starting, the command waits up to 10 seconds for the channel to answer.
+
+```
+$ echo -n 'the password' | sudo dbdatakit runner secret set dbdatakit:server:state:host
+stored dbdatakit:server:state:host
+```
+
+The program can also open the service's files itself, when the service does not run, with `--recovery`:
+
+- The service runs: a command with `--recovery` is refused, and says to run it without `--recovery`, or to stop the service first.
+- The service does not run: a command without `--recovery` fails, says that nothing answered on the service's local channel, and names
+  `--recovery`. With `--recovery` the program opens the store, or the state for `user invite`, itself.
+- The other `secret` commands (`rotate-key`, `export`, `import`, `key-backup`, `key-restore`, `rewrap-keys`, `protect`, `kerberos`) always open the
+  store's files, so they run only with `--recovery`, while the service is stopped.
+
+```
+$ echo -n 'the password' | sudo dbdatakit runner secret set dbdatakit:server:state:host --recovery
+The runner is running, so --recovery would change its store under it: run `secret set` without --recovery, and the running runner does it.
+```
+
+The host itself uses `--recovery` when it changes a store in a container of the service's image that runs nothing of the service, as it does while it
+rotates the master key or when a service keeps stopping at its state step. It calls a running service on its channel.
+
+The channel never leaves the service's container. On Windows the host in the keeper's VM runs these commands as it does on Linux, so
+`dbdatakit runner secret set ...` typed in PowerShell reaches the Runner in the VM.
 
 ## The key of each service
 
@@ -2405,6 +2590,7 @@ runner     key ring under the new key
 workspace  key ring under the new key
 signer     key ring under the new key
 signer-copies key ring under the new key
+vault-node key ring under the new key
 The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
 ```
 
@@ -2419,6 +2605,11 @@ The host does this for each service in turn:
 
 On the console's machine the host does the same for the signer after the services, with `dbdatakit signer rewrap-keys` in a container of the
 signer's image, then seals each copy of the signer's records again under the new key ([Copies of the signer's records](#copies-of-the-signers-records)).
+
+On every machine the host then wraps the vault node's keys in its key folder again under the new key: the zone's seal key (`vault-seal.json`),
+the node's certificate key (`vault-node.json`) and, on the zone's first node, the cluster's recovery key (`vault-recovery.json`)
+([The vault node](#the-vault-node)). A host that runs no node keeps none of these files, and the step has nothing to do. Without it, the node could
+not start once the old key is deleted, and a zone of one node would lose its seal key and its recovery key.
 
 The rotation holds the service's lock from step 2 until the service runs again
 ([Commands that stop a service](#commands-that-stop-a-service)). The host service keeps running meanwhile, and its watch leaves that service alone,
@@ -2817,4 +3008,12 @@ account.
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
 - **Planned:** sandboxed runs on wslc, once wslc is stable. On Windows they run in the keeper's VM today, on gVisor ([gVisor](#gvisor)).
-- **Planned:** the gateway network on rootful Podman, and on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.
+- **Planned:** a profile of our own for Podman with AppArmor. Where AppArmor is enabled, `install.sh` writes `/etc/apparmor.d/dbdatakit-container`
+  and loads it with `apparmor_parser -r`; it is the one file the install puts on the machine, and the system's AppArmor service loads it again at
+  each boot. An upgrade that changes the profile needs `install.sh` again. The profile keeps the rules of Podman's own profile and allows signals
+  between the processes of one container under both labels, `dbdatakit-container` and `crun//&dbdatakit-container`. Where Podman reports AppArmor
+  enabled (`host.security.apparmorEnabled` in `/libpod/info`), the host starts every container with `apparmor=dbdatakit-container`, the egress
+  sidecar included in place of `apparmor=unconfined`; without AppArmor, Podman refuses a named profile, so the host leaves the option out there.
+  `dbdatakit check` starts a short container with the profile and reports Podman's error when the profile is not loaded. A Runner can then end a
+  task's process, and a service a child process, on Podman on Ubuntu. The keeper's VM (Fedora CoreOS, Docker, SELinux) gets no profile.
+- **Planned:** the gateway network on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

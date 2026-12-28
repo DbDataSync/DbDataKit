@@ -1,4 +1,4 @@
-import { request } from '@dbdatakit/shell'
+import { PRODUCTION, request } from '@dbdatakit/shell'
 
 /** What a delivery channel name is bound to in one release channel: the connection (its address is never here, only its template), whether it was bound for this release channel or by `*`, and whether it can be used now (plan 22a GP18 fold). */
 export interface ChannelBinding {
@@ -193,7 +193,7 @@ const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'cont
 
 export const deliveryApi = {
   overview: () => request<DeliveryOverview>('/api/delivery'),
-  test: (channel: string, recipient: string, release = 'prod') =>
+  test: (channel: string, recipient: string, release = PRODUCTION) =>
     request<{ id: string; releaseChannel: string; connection: string; message: DeliveryMessage; attempts: DeliveryAttempt[] }>(`/api/delivery/channels/${encodeURIComponent(channel)}/test`, json({ recipient: recipient.trim() === '' ? null : recipient.trim(), channel: release })),
   messages: (status: string, channel: string) => request<{ messages: DeliveryMessage[] }>(`/api/delivery/messages?${new URLSearchParams({ ...(status ? { status } : {}), ...(channel ? { channel } : {}), limit: '200' })}`),
   message: (id: string) => request<{ message: DeliveryMessage; attempts: DeliveryAttempt[] }>(`/api/delivery/messages/${id}`),

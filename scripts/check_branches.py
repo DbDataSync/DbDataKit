@@ -30,6 +30,9 @@ import re
 import shlex
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
 # The branches only the promotion run writes, and the one branch a workflow's pull request and push triggers may name.
 PROTECTED = ("main", "test")
 DEV = "dev"
@@ -48,7 +51,7 @@ STATUS_BRANCH = "status"
 ACTIONS_THAT_PUSH = ("ad-m/github-push-action", "stefanzweifel/git-auto-commit-action", "EndBug/add-and-commit")
 
 EXTENSIONS = (".yml", ".yaml", ".sh", ".bash", ".ps1", ".psm1", ".py", ".cmd", ".bat")
-SKIP_DIRS = {".git", "node_modules", "bin", "obj", "tests", ".native-archives", ".duckdb"}
+SKIP_DIRS = {"tests", ".native-archives", ".duckdb"}
 SELF = "scripts/check_branches.py"
 
 GIT_PUSH = re.compile(r"\bgit\s+(?:(?:-C|-c)\s+\S+\s+)*push\b(.*)")
@@ -275,13 +278,9 @@ def workflow_problems(rel, text):
 
 
 def files(root):
-    for current, dirs, names in os.walk(root):
-        rel_dir = os.path.relpath(current, root).replace(os.sep, "/")
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (rel_dir == ".claude" and d == "worktrees"))
-        for name in sorted(names):
-            if name.endswith(EXTENSIONS):
-                rel = (name if rel_dir == "." else f"{rel_dir}/{name}")
-                yield rel, os.path.join(current, name)
+    for rel in repo_files.list_files(root, skip=SKIP_DIRS):
+        if rel.endswith(EXTENSIONS):
+            yield rel, os.path.join(root, rel)
 
 
 def problems(root):

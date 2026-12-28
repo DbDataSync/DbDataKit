@@ -14,6 +14,11 @@ requireReferencedSecrets: false
 # error number or SQLSTATE, a fixed sentence and the failure's id, e.g. "The login was rejected. [sqlserver 18456] (failure 7f3a2c...)".
 # The driver's text is in the failure's detail, which an administrator of the Gateway reads by the id on the Activity page or with `failure show`.
 
+# The Gateway keeps its log and each failure's detail in logs.db beside its state file; `log search` searches it. Left out: 14 days at information.
+logs:
+  keep_days: 14
+  level: information
+
 # Every listener has one `listen` setting: an address written with its scheme and port, or a list of addresses. `https` is the Gateway's certificate; `http` only with tls.mode: none.
 # Left out, a listener takes a free port of the Gateway's block (7820 to 7839) at the first start and the Gateway writes it here; a port you write is never moved.
 # This one is Flight SQL (`flightsql.listen`); the public listener is `public.listen`, the management API `management.listen`, and a module may have addresses of its own (`apps.listen`, `rest.listen` ...).
@@ -53,22 +58,18 @@ compression: { mode: arrow, codec: zstd, level: 3, allowClientOverride: true }
 # Its address (the token issuer) is the sign-in host of the host-name list; it must not change once people have signed in. The first administrator redeems identity/FIRST-RUN.txt in the data directory.
 # Administer it with:  dbdatakit-gateway identity invite | user-list | client-add | client-list | assign | map-group
 # modules: [flightsql, apps]   # what this instance serves; flightsql is the default
-# Each module on the public listener has a path, set by its `path` (identity, apps, store, views, rest for feeds, mcp); these are the defaults, and a module with a `listen` of its own has none:
-# identity: { path: /identity }   # the issuer is <public address>/identity; discovery is at <issuer>/.well-known/openid-configuration
-# apps: { path: /apps }   # the redirect URI of the host is <public address>/apps/-/callback
-# store: { path: /store }
-# views: { path: /views }
-# rest: { path: /feeds }
-# mcp: { path: /mcp }
-# public: { listen: https://0.0.0.0:7820 }   # the public listener: identity, apps, store, views, feeds and mcp answer here, each under its path (/identity, /apps, /store, /views, /feeds, /mcp), unless a module has a `listen` of its own; `/` answers 404
-# apps:                                 # the apps host (module "apps"): published apps at https://<host>:<public port>/apps/<instance>/; https only
+# Each module on the public listener is at /-/<module> (/-/identity, /-/apps, /-/store, /-/views, /-/feeds, /-/mcp), and the health checks at /-/health/live and /-/health/ready;
+# the issuer is <public address>/-/identity, discovery is at <issuer>/.well-known/openid-configuration, and the identity home's API is at <issuer>/api/v1/...
+# public: { listen: https://0.0.0.0:7820 }   # the public listener: every module answers here under /-/, unless it has a `listen` of its own; any other path answers 404
+# public: { basePath: /data }   # behind a proxy that serves the Gateway at https://example.com/data/: the modules are at /data/-/<module>
+# apps:                                 # the apps host (module "apps"): published apps at https://<host>:<public port>/-/apps/<instance>/; https only
 #   listen: https://0.0.0.0:7824       # a listener of its own; leave it out to be served on the public listener
 #   rolesRefreshSeconds: 300           # how old the home's answer about a person may be before the host asks again (a role taken away stops working within this)
 #   storageCapMb: 50                   # the most storage one app instance may keep in the host (1 to 1024); a manifest's storage.quota_mb is limited to it
-#   home: { clientId: <id from identity client-add> }   # signs people in through the identity home (this instance's, or home.authority); redirect URI <public url>/apps/-/callback
-# The identity home (module "identity") is on in every Gateway that serves https, under /identity on the public listener; a console that joins signs people in through it.
+#   home: { clientId: <id from identity client-add> }   # signs people in through the identity home (this instance's, or home.authority); redirect URI <public address>/-/apps/-/callback
+# The identity home (module "identity") is on in every Gateway that serves https, under /-/identity on the public listener; a console that joins signs people in through it.
 # identity: { listen: https://0.0.0.0:7823 }   # a listener of its own; leave it out to be served on the public listener
-# People may also sign in at the home through an Entra ID tenant (an app registered there with the redirect URI <the home's address>/identity/upstream/entra/callback and the groups claim), and with Windows (Negotiate):
+# People may also sign in at the home through an Entra ID tenant (an app registered there with the redirect URI <issuer>/upstream/entra/callback and the groups claim), and with Windows (Negotiate):
 #   entra: { authority: https://login.microsoftonline.com/<tenant id>/v2.0, clientId: <app id>, clientSecret: secret:dbdatakit:gateway:identity:entra }
 #   windows: { enabled: true }
 # A person's personal access tokens last at most accessTokenMaxDays (1 to 365; 365 unless lowered here):

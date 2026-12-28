@@ -25,6 +25,7 @@ public static class FileLinks
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or MarshalDirectiveException)
         {
+            // recovery: a system with no link call of this shape refuses, and the caller copies
             return false;
         }
     }
@@ -52,6 +53,7 @@ public static class FileLinks
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or MarshalDirectiveException)
         {
+            // recovery: a Windows without the delete that ignores the attribute: the caller clears the attribute and deletes
             return false;
         }
     }

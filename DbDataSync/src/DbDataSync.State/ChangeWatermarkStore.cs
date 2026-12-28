@@ -5,16 +5,16 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataSync.State;
 
 /// <summary>Where one mapping's last completed pass got to, and when the source says that position
-/// committed — see phase 87.</summary>
+/// committed.</summary>
 /// <param name="Watermark">
-/// Null for a mapping that has an intent stored but has not yet completed a pass under it — phase 100's
+/// Null for a mapping that has an intent stored but has not yet completed a pass under it — a
 /// <c>ChangesFromEarliest</c>, say, before its first read. Every existing caller already treats "no
 /// applied position" as "nothing to measure from" (see <c>ReaderLagService</c>), which is exactly the
 /// right reading here too.
 /// </param>
 /// <param name="WatermarkTimeUtc">
 /// Null for three distinguishable-in-cause but identical-in-answer reasons: the row was written
-/// before phase 87 added the column and the mapping has not run since, its reader has no
+/// before the column was added and the mapping has not run since, its reader has no
 /// position-to-time mapping at all, or the engine declined to place the position on the pass that
 /// stored it. All three mean the same thing to a report — no figure yet — which is why they are one
 /// null rather than a state code.
@@ -24,7 +24,7 @@ public sealed record AppliedPosition(string? Watermark, DateTimeOffset? Watermar
 /// <summary>
 /// A mapping's full stored row — what it should do next, whether it is allowed to, and where it got to —
 /// read together for the reason <see cref="AppliedPosition"/> already pairs a position with its time:
-/// three separate reads of the same row could straddle a pass that ran between them. See phase 100.
+/// three separate reads of the same row could straddle a pass that ran between them.
 /// </summary>
 /// <param name="Intent">This mapping's own stored intent. There is no fallback here — a mapping with no
 /// row at all (nothing in <see cref="ChangeWatermarkStore.GetReadState"/>) is the case
@@ -39,7 +39,7 @@ public sealed record MappingReadState(ReadIntent Intent, ReadHold Hold, string? 
 /// <para>
 /// **The mapping is part of the key, not the table alone.** A replication may have any number of table mappings pointing at the same physical source table, and nothing requires them to read it the same way.
 /// Two that disagree — one on Change Tracking and one on the generic Watermark reader, or two generic ones with different <c>watermarkColumn</c> options — were previously one row, each pass overwriting a
-/// position the other could not interpret (phase 74). The table stays in the key beside it: it is what makes a mapping repointed at a different source table start from the beginning rather than resume from a
+/// position the other could not interpret. The table stays in the key beside it: it is what makes a mapping repointed at a different source table start from the beginning rather than resume from a
 /// position belonging to a table it no longer reads.
 /// </para>
 /// </summary>
@@ -97,7 +97,7 @@ public sealed class ChangeWatermarkStore(StateDatabase database)
     }
 
     /// <param name="watermarkTimeUtc">
-    /// When the source says <paramref name="watermark"/> committed, where the reader that produced it could say — see phase 87. **In this call rather than a call of its own**, because a position and its
+    /// When the source says <paramref name="watermark"/> committed, where the reader that produced it could say. **In this call rather than a call of its own**, because a position and its
     /// commit time are one fact: written separately they could end up describing two different passes, and a lag figure computed from a mismatched pair is confidently wrong rather than merely absent.
     /// Overwritten on every pass including a null one, so a reader that stops being able to state a time clears the stale one instead of leaving it to be read as current.
     /// </param>
@@ -131,7 +131,7 @@ public sealed class ChangeWatermarkStore(StateDatabase database)
     public string? GetWatermark(string taskName, string mappingName, string sourceTable) =>
         Read(taskName, mappingName, sourceTable) is { } checkpoint ? Text(checkpoint, WatermarkCheckpoint.Position) : null;
 
-    /// <summary>A mapping's whole stored state, read together so that three reads cannot straddle a pass that ran between them (phase 100); null for a mapping with no row.</summary>
+    /// <summary>A mapping's whole stored state, read together so that three reads cannot straddle a pass that ran between them; null for a mapping with no row.</summary>
     public MappingReadState? GetReadState(string taskName, string mappingName, string sourceTable) =>
         Read(taskName, mappingName, sourceTable) is { } checkpoint
             ? new MappingReadState(

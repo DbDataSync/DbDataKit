@@ -20,7 +20,9 @@ public sealed record DeployRunOutcome(int Status, JsonObject Body)
 /// Runner as the signed-in person (<see cref="ConsolePromotions.LinkFor"/>), who must hold the role the Runner asks for there (operator to run, administrator to test a login or activate); of the Workspace server the console asks only
 /// that the person may read the project the deploy came from (<see cref="ConsoleDeploys.ProjectRefusalAsync"/>).
 /// </summary>
-public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, AuditLog audit)
+/// A task that creates, alters or drops tables starts through the Runner's operation <c>task run</c> with the statements the person approved (<see cref="DdlApproval"/>), which the console signs; its dry run, which needs no approval, goes as
+/// any other run.
+public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, AuditLog audit, ConsoleServerOperations operations, DbDataKit.Operations.OperationPipeline pipeline)
 {
     /// <summary>The audit verbs (the words of the Workspace server's own run routes, in the form an audit verb takes).</summary>
     public const string RunVerb = "build.run";
@@ -64,10 +66,14 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
 
     /// <summary>
     /// Starts <paramref name="task"/> with <paramref name="inputs"/>: of the version the deploy staged (a manual-only task, such as a Sync set's <c>provision</c> or a Store model's <c>deploy</c>), or with <paramref name="served"/> of the
-    /// version the deploy's channel serves now (a replication's drain, a refresh). An approved <c>contract</c> goes through <see cref="ContractAsync"/>, which asks the Gateways first.
+    /// version the deploy's channel serves now (a replication's drain, a refresh). An approved <c>contract</c> goes through <see cref="ContractAsync"/>, which asks the Gateways first. With <paramref name="dryRun"/> it is a dry run of the staged
+    /// version (a task that declares one); with <paramref name="statements"/> the person approved those statements, and the run goes through the Runner's <c>task run</c> as <paramref name="caller"/>, signed by the console.
     /// </summary>
-    public async Task<DeployRunOutcome> StartAsync(string deployId, string task, IReadOnlyDictionary<string, string> inputs, bool served, RelayPerson person, CancellationToken ct, bool answer = false)
+    public async Task<DeployRunOutcome> StartAsync(string deployId, string task, IReadOnlyDictionary<string, string> inputs, bool served, RelayPerson person, CancellationToken ct, bool answer = false, bool dryRun = false,
+        string? statements = null, DbDataKit.Operations.OperationCaller? caller = null)
     {
+        if (served && dryRun) return DeployRunOutcome.Error(400, "A dry run is of the version the deploy staged; leave out \"served\".");
+        if (dryRun && statements is not null) return DeployRunOutcome.Error(400, "A dry run changes nothing, so it has no statements to approve; leave out \"statements\".");
         if (task == ContractPlans.Task && inputs.TryGetValue("approve", out var approval) && approval.Trim().Length > 0)
             return DeployRunOutcome.Error(409, "An approved contract is run through .../contract, which checks with the Gateways the console manages that no published consumer reads what it drops. Run contract here without \"approve\" to read its plan.");
         Deployed? deployed = null;
@@ -76,9 +82,11 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
         {
             deployed = await FindAsync(deployId, person, ct);
             var calls = CallsOf(deployed, person);
-            var run = served
+            var run = statements is not null
+                ? await StartApprovedAsync(deployed, task, inputs, served, statements, caller, person, steps.Add, ct)
+                : served
                 ? await calls.RunServedTaskAsync(deployed.Package, deployed.Channel, task, inputs, Actor(person), steps.Add, ct)
-                : await calls.RunStagedTaskAsync(deployed.Package, deployed.Channel, deployed.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), task, inputs, Actor(person), steps.Add, ct);
+                : await calls.RunStagedTaskAsync(deployed.Package, deployed.Channel, deployed.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), task, inputs, Actor(person), steps.Add, ct, dryRun);
             Audit(person, RunVerb, deployed, task, served, AuditEvent.Ok, new { run = (string?)run["run_id"] });
             if (answer && Guid.TryParse((string?)run["run_id"], out var started))
                 return await WaitForAnswerAsync(deployed, calls, started, person, AnswerWait, ct);
@@ -89,6 +97,27 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
             if (deployed is not null) Audit(person, RunVerb, deployed, task, served, AuditEvent.Refused, new { error = ex.Message });
             return new(StatusOf(ex), new JsonObject { ["error"] = ex.Message, ["steps"] = Steps(steps) });
         }
+    }
+
+    /// <summary>
+    /// Starts <paramref name="task"/> of the deploy through the Runner's <c>task run</c> with the <paramref name="statements"/> the person approved, as <paramref name="caller"/>: the console signs them with the run, and the Runner starts
+    /// a task that creates, alters or drops tables only so. The answer has the shape of the Runner's run route's.
+    /// </summary>
+    private async Task<JsonObject> StartApprovedAsync(Deployed deployed, string task, IReadOnlyDictionary<string, string> inputs, bool served, string statements, DbDataKit.Operations.OperationCaller? caller, RelayPerson person,
+        Action<string> step, CancellationToken ct)
+    {
+        if (caller is null) throw new Refusal(401, "Sign in first.");
+        var version = served ? null : deployed.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var result = await DdlApproval.StartAsync(operations, pipeline, deployed.Runner, caller, new DdlApproval.Run(new DbDataKit.Runner.TaskRef(deployed.Package, deployed.Channel, task), version, inputs, statements), ct)
+            ?? throw new Refusal(502, $"{deployed.Runner.Name} did not list its operation task run, so the run was not started.");
+        if (result.Error is { } error) throw new Refusal(OperationEndpoints.HttpStatusOf(error), error.Message);
+        var runId = (string?)result.Output?["run"] ?? throw new Refusal(502, $"{deployed.Runner.Name} started {task} and did not say which run.");
+        step($"Started {task} of {deployed.Package} {(version is null ? "as served" : "version " + version)} on {deployed.Channel} with the statements you approved: run {runId}.");
+        return new JsonObject
+        {
+            ["run_id"] = runId, ["task"] = task, ["package"] = deployed.Package, ["channel"] = deployed.Channel, ["version"] = version ?? "served", ["target"] = deployed.Target.Name, ["runner"] = deployed.Target.Url,
+            ["instance"] = deployed.Target.InstanceId, ["on_behalf_of"] = Actor(person),
+        };
     }
 
     /// <summary>How long a run started for its answer is waited for before the call answers that it is still going.</summary>
@@ -127,7 +156,7 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
                 var outcome = new JsonObject
                 {
                     ["state"] = failedAnswer ? "failed" : state, ["run_id"] = runId.ToString("D"), ["runner"] = deployed.Runner.InstanceId, ["runner_name"] = deployed.Runner.Name, ["channel"] = deployed.Channel,
-                    ["production"] = deployed.Channel == ConsoleCatalogRead.Production, ["link"] = $"/servers/{Uri.EscapeDataString(deployed.Runner.InstanceId)}/runs?run={runId:D}",
+                    ["production"] = DbDataKit.Dialect.ReleaseChannelNames.IsProduction(deploys.ReleaseChannels, deployed.Channel), ["link"] = $"/servers/{Uri.EscapeDataString(deployed.Runner.InstanceId)}/runs?run={runId:D}",
                 };
                 if (state == "done" && !failedAnswer) outcome["answer"] = given;
                 else if (error is not null) outcome["error"] = error;
@@ -236,7 +265,8 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
     /// checked against the lineage of every Gateway the console manages, read as the person: a published consumer that reads one refuses the step by name, unless <paramref name="allowed"/> names it (<c>&lt;name&gt;@&lt;channel&gt;</c>,
     /// recorded in the audit); a Gateway that does not answer refuses it too (<c>gateway:&lt;name&gt;</c> allows that). Then <c>contract</c> runs with that hash on the version the deploy staged, which runs exactly that plan or nothing.
     /// </summary>
-    public async Task<DeployRunOutcome> ContractAsync(string deployId, Guid planRun, string approve, IReadOnlyCollection<string> allowed, RelayPerson person, CancellationToken ct)
+    public async Task<DeployRunOutcome> ContractAsync(string deployId, Guid planRun, string approve, IReadOnlyCollection<string> allowed, RelayPerson person, CancellationToken ct, string? statements = null,
+        DbDataKit.Operations.OperationCaller? caller = null)
     {
         Deployed? deployed = null;
         var steps = new List<string>();
@@ -255,6 +285,10 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
                 return new(409, refused);
             }
 
+            // the statements the person approved are the plan's, as the run that read it reported them; the task runs exactly those or nothing
+            if (statements is null || !string.Equals(statements, plan.Statements, StringComparison.Ordinal))
+                throw new Refusal(409, $"The statements sent are not the ones the run {planRun} read for the plan {approve[..Math.Min(12, approve.Length)]}. Read the plan again and approve its statements.");
+
             var (graphs, unreachable) = plan.Dropped.Count == 0 ? ([], []) : await GatewayCalls.LineageAsync(await GatewaysAsync(person, ct), ct);
             var verdict = ContractPlans.CheckConsumers(plan, graphs, unreachable, allowed);
             if (verdict.Refusals.Count > 0)
@@ -264,7 +298,7 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
             }
             foreach (var used in verdict.AllowancesUsed) Audit(person, AllowConsumerVerb, deployed, ContractPlans.Task, false, AuditEvent.Ok, new { allowed = used });
 
-            var run = await calls.RunStagedTaskAsync(deployed.Package, deployed.Channel, deployed.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), ContractPlans.Task, ContractPlans.Inputs(plan, approve), Actor(person), steps.Add, ct);
+            var run = await StartApprovedAsync(deployed, ContractPlans.Task, ContractPlans.Inputs(plan, approve), false, statements, caller, person, steps.Add, ct);
             Audit(person, ContractVerb, deployed, ContractPlans.Task, false, AuditEvent.Ok, new { run = (string?)run["run_id"], approve = approve[..Math.Min(12, approve.Length)] });
             return new(202, new JsonObject { ["steps"] = Steps(steps), ["run"] = run, ["checked"] = plan.Dropped.Count, ["gateways"] = graphs.Count });
         }

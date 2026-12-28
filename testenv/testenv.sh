@@ -2,7 +2,7 @@
 # The shared test engines (docs/ci-and-testing.md): start, stop, and print the connection variables every suite needs.
 #
 #   testenv/testenv.sh up mssql postgres         start the engines and wait until they are healthy (`up` alone: the seven everyday ones;
-#                                                `up all`: also the slow ones, mssql2025 spark bigquery flight flight-tls, the file servers sftp ssh ftps, the object stores s3 azurite, and the
+#                                                `up all`: also the slow ones, mssql2025 spark bigquery flight flight-tls, the file servers sftp ssh ftps, the object stores s3 azurite, the HTTP test API http-api, and the
 #                                                previous releases mssql2022 postgres16, and the test domain samba-ad)
 #   testenv/testenv.sh up state                  start the state engine of the test run, DBDATAKIT_TEST_STATE_ENGINE (postgres when it is not set,
 #                                                mssql, or sqlite, which is a file and starts nothing); it may be named beside other engines
@@ -45,6 +45,8 @@
 #   flight    DBDATAKIT_TEST_FLIGHT           grpc://127.0.0.1:31337;user=sqlflite_username;password=...
 #   flight-tls DBDATAKIT_TEST_FLIGHT_TLS      grpc+tls://localhost:31338;user=...;password=...
 #             DBDATAKIT_TEST_FLIGHT_TLS_CA    the server's CA certificate, copied out of the container into $DBDATAKIT_TEST_CACHE (default ~/.cache/dbdatakit-testenv)
+# The HTTP test API (`up http-api`; `up` with no engine named leaves it out):
+#   http-api  DBDATAKIT_TEST_HTTP_API         http://127.0.0.1:13180/api/v3, the Swagger Petstore's base address (its description is openapi.json there)
 # A test Active Directory domain (`up samba-ad`; `up` with no engine named leaves it out):
 #   samba-ad  DBDATAKIT_TEST_SAMBA_AD_REALM   DBKIT.TEST      DBDATAKIT_TEST_SAMBA_AD_DOMAIN   dbkit.test
 #             DBDATAKIT_TEST_SAMBA_AD_KDC     127.0.0.1:10088 (from the host, TCP only: udp_preference_limit = 1 in krb5.conf)    DBDATAKIT_TEST_SAMBA_AD_LDAP   ldap://127.0.0.1:10389
@@ -65,7 +67,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 compose=(docker compose -f "$here/docker-compose.yml")
 password="${DBDATAKIT_TEST_PASSWORD:-DbKit_Test_Pw1}"
 host=127.0.0.1
-engines_all=(mssql mssql-target postgres postgres-logical mysql mariadb oracle mssql2025 spark bigquery flight flight-tls mssql2022 postgres16 sftp ssh ftps s3 azurite samba-ad)
+engines_all=(mssql mssql-target postgres postgres-logical mysql mariadb oracle mssql2025 spark bigquery flight flight-tls mssql2022 postgres16 sftp ssh ftps s3 azurite http-api samba-ad)
 engines_default=(mssql mssql-target postgres postgres-logical mysql mariadb oracle)   # what `up` with no engine named starts
 cache="${DBDATAKIT_TEST_CACHE:-$HOME/.cache/dbdatakit-testenv}"
 
@@ -204,6 +206,10 @@ canonical() {
     echo "DBDATAKIT_TEST_AZURITE_KEY=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw=="
     echo "DBDATAKIT_TEST_AZURITE_CONTAINER=dbkit"
   fi
+  if grep -qx http-api <<<"$up"; then
+    # the Swagger Petstore's base address, where its paths and its description (openapi.json) are
+    echo "DBDATAKIT_TEST_HTTP_API=http://$host:13180/api/v3"
+  fi
   if grep -qx ftps <<<"$up"; then
     echo "DBDATAKIT_TEST_FTPS_HOST=$host"
     echo "DBDATAKIT_TEST_FTPS_PORT=13021"
@@ -263,19 +269,38 @@ prepare() {
   done
 }
 
-# What an engine that did not start left behind, for the log of the run. A SQL Server that ends at start writes a core dump, and its
-# container log is then the dump collector's lines (`find: '/proc/...': Permission denied`, `Capturing program information`), so the
-# server's own error log is read from the stopped container, with what the machine had that can stop it: memory, kernel AIO
-# contexts (SQL Server, MySQL, MariaDB and Oracle each reserve some, from one limit per machine) and the processor.
+# What an engine that did not start left behind, for the log of the run. A SQL Server that ends writes a core dump, and the dump collector
+# that runs then prints its own lines (`find: '/proc/...': Permission denied`, `Capturing program information`) after the server's, so the
+# last lines of the container's log are the collector's: the server's own lines (the fatal error, its reason, the assertion or the last
+# errno) are the ones before `Capturing program information`, printed here from the whole log. The collector also moves the log folder into
+# the dump's folder (`core.sqlservr.<time>.d/log/`), so the error log is looked for there as well as in its own place. Then what the
+# machine had that can stop a server: the processor and its topology (SQL Server 2025 asserts at its start when the processors it sees do
+# not fit the sockets and cores it detects), memory, and kernel AIO contexts (SQL Server, MySQL, MariaDB and Oracle each reserve some,
+# from one limit per machine).
 explain_failed_start() {
   "${compose[@]}" "${PROFILES[@]}" ps -a >&2 || true
   "${compose[@]}" "${PROFILES[@]}" logs --tail 40 2>&1 | grep -v "find: '/proc/" >&2 || true
-  local c
+  local c folder
   for c in $(docker ps -a --filter status=exited --filter "name=^dbkit-test-mssql" --format '{{.Names}}'); do
-    echo "testenv: the end of $c's SQL Server error log" >&2
-    { docker cp "$c:/var/opt/mssql/log/errorlog" - 2>/dev/null | tar -xO 2>/dev/null | tail -n 40 >&2; } || echo "testenv: $c has no error log" >&2
+    echo "testenv: $c's own lines, before its dump collector's" >&2
+    docker logs "$c" 2>&1 | grep -v "find: '/proc/" | grep -v '^[[:space:]]*$' | sed '/Capturing program information/,$d' | tail -n 60 >&2 || true
+    folder=$(mktemp -d)
+    if docker cp "$c:/var/opt/mssql/log" "$folder" >/dev/null 2>&1 && [ -n "$(find "$folder" -name errorlog -type f)" ]; then
+      while IFS= read -r f; do
+        echo "testenv: the end of $c's SQL Server error log (${f#"$folder"/})" >&2
+        tail -n 40 "$f" >&2 || true
+      done < <(find "$folder" -name errorlog -type f)
+    else
+      echo "testenv: $c has no error log in /var/opt/mssql/log or in a dump's folder there" >&2
+    fi
+    rm -rf "$folder"
   done
-  echo "testenv: the machine: $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2-); $(free -m 2>/dev/null | awk '/^Mem:/ {print $7 " MB of " $2 " MB available"}'); kernel AIO contexts $(cat /proc/sys/fs/aio-nr 2>/dev/null) of $(cat /proc/sys/fs/aio-max-nr 2>/dev/null)" >&2
+  machine
+}
+
+# The machine, printed at every start and with every failed one: which runners a failure comes on is read from the starts that went well too.
+machine() {
+  echo "testenv: the machine: $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2-); $(nproc 2>/dev/null) processors ($(lscpu 2>/dev/null | grep -E '^(Socket\(s\)|Core\(s\) per socket|Thread\(s\) per core|NUMA node\(s\)):' | sed 's/  */ /g' | paste -sd ';' -)); $(free -m 2>/dev/null | awk '/^Mem:/ {print $7 " MB of " $2 " MB available"}'); kernel AIO contexts $(cat /proc/sys/fs/aio-nr 2>/dev/null) of $(cat /proc/sys/fs/aio-max-nr 2>/dev/null)" >&2
 }
 
 # Readiness of the engines that have no compose healthcheck: wait_ready <engine> returns when it answers, or exits 1 after its timeout.
@@ -293,6 +318,7 @@ wait_ready() {
     flight-tls) wait_until 90 "Flight SQL (TLS)" logged flight-tls "SQLFlite server - started" ;;
     s3) wait_until 90 "the S3 mock" curl -fs "http://$host:13090/" ;;
     azurite) wait_until 60 "Azurite" curl -s -o /dev/null "http://$host:13100/" ;;
+    http-api) wait_until 120 "the HTTP test API" curl -fs "http://$host:13180/api/v3/openapi.json" ;;
   esac
 }
 
@@ -357,6 +383,7 @@ case "$cmd" in
     set -- "${named[@]}"
     profiles_for "$@"
     prepare "$@"
+    machine
     # --build: postgres-logical is built from testenv/postgres-logical (a no-op for the engines that are pulled).
     # One retry: a container that exits at start before answering (SQL Server 2025 in CI, docs/ci-lessons.md) is removed and started again.
     if ! "${compose[@]}" "${PROFILES[@]}" up -d --build --wait --wait-timeout 240; then

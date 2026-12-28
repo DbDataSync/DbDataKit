@@ -5,7 +5,8 @@ const by = (page: Page, id: string) => page.getByTestId(id)
 /**
  * Actions from a visual (plan 32 DBR53), on the fixture source's sample `retail-order-actions` (a table of orders whose status icon closes the order, a click on a row deletes it; the answers a Store would give are recorded).
  * Console only: no server, no port. A click on a status icon opens the shell's popup in the declaration's words, with the values to be written listed; confirming reports what the Store answered: waiting for approval (the
- * Store's 202), a stale version as a conflict, a broken rule by field; a double click is one call; a delete is destructive and Enter does not confirm it; the page behind the popup is inert and Escape cancels.
+ * Store's 202), a stale version as a conflict, a broken rule by field; a double click is one call; a delete is destructive and Enter does not confirm it; the page behind the popup is inert and Escape cancels. A task the app's manifest lists runs on the linked Runner group in the
+ * person's name: its result within the wait, or its run, checked again until it ended; a task the manifest does not list is refused, and a row whose link the person's rules leave out has no button.
  */
 export async function actionsStory(page: Page) {
   await page.setViewportSize({ width: 1440, height: 1000 })
@@ -86,7 +87,41 @@ export async function actionsStory(page: Page) {
   await expect(by(page, 'vz-pending-bar')).toHaveCount(0)
   await by(page, 'vz-pending-close').click()
 
-  // 7. Leaving the page with changes pending asks.
+  // 7. A task: the invoice icon starts the app's listed task on the linked Runner group in the person's name; the answer within the wait is the run's result.
+  await page.reload()
+  await expect(table).toBeVisible()
+  await order('SO-1001').locator('[data-link="resend-invoice"]').click()
+  await expect(by(page, 'vz-action-title')).toHaveText('Resend the invoice of SO-1001')
+  await expect(by(page, 'vz-action-forecast')).toContainText('in your name')
+  await expect(by(page, 'vz-action-write-order')).toHaveText('orderSO-1001')
+  await by(page, 'vz-action-confirm').click()
+  await expect(by(page, 'vz-action-done')).toHaveAttribute('data-status', 'applied')
+  await expect(by(page, 'vz-action-done')).toContainText('finished: succeeded')
+  await by(page, 'vz-action-cancel').click()
+
+  //    A run still going when the answer comes shows its run; Check again reads it until it ended.
+  await order('SO-1002').locator('[data-link="resend-invoice"]').click()
+  await by(page, 'vz-action-confirm').click()
+  await expect(by(page, 'vz-action-done')).toHaveAttribute('data-status', 'started')
+  await expect(by(page, 'vz-action-run')).toContainText('6f1c2a7e-0d4b-8c3e-9a51-2b7d4e6f8a10')
+  await by(page, 'vz-action-check').click()
+  await expect(by(page, 'vz-action-run')).toHaveText('The task billing/prod/resend-invoice is running.')
+  await by(page, 'vz-action-check').click()
+  await expect(by(page, 'vz-action-run')).toHaveAttribute('data-status', 'applied')
+  await expect(by(page, 'vz-action-check')).toHaveCount(0)
+  await by(page, 'vz-action-cancel').click()
+
+  //    A task the app's manifest does not list is refused before the Runner group is asked, and the popup says why.
+  await order('SO-1001').locator('[data-link="reprice"]').click()
+  await by(page, 'vz-action-confirm').click()
+  await expect(by(page, 'vz-action-failed')).toHaveAttribute('data-status', 'denied')
+  await expect(by(page, 'vz-action-failed')).toContainText('does not list it under `runner`')
+  await page.keyboard.press('Escape')
+
+  //    A row the person's access rules give no invoice link shows none.
+  await expect(order('SO-1004').locator('[data-link="resend-invoice"]')).toHaveCount(0)
+
+  // 8. Leaving the page with changes pending asks.
   await order('SO-1004').locator('[data-link="hold-order"]').click()
   await expect(by(page, 'vz-pending-count')).toHaveText('1 change')
   expect(await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented })).toBe(true)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
+import { ErrorBanner, OutboundList, useIsAdmin } from '@dbdatakit/shell'
 import { consoleApi, type TrustPolicyText, type ZoneList } from '../api'
 import { ConsoleShell } from '../ConsoleShell'
 
@@ -110,6 +110,7 @@ export function TrustPolicyPage() {
           <TrustPolicyView policy={policy.data} text={text} isAdmin={isAdmin} saving={save.isPending} saved={save.isSuccess && text === null}
             failure={failure} onChange={(t) => { setText(t); save.reset() }} onSave={() => save.mutate()} />
         )}
+        <OutboundList api={consoleApi.outbound} canEdit={isAdmin} server="the console" queryKey={['console']} />
       </div>
     </ConsoleShell>
   )

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appendAt, keysAt, moveIn, parseYaml, removeAt, setAt, toYaml } from './yamlText'
+import { appendAt, keysAt, moveIn, parseYaml, removeAt, renameKey, setAt, toYaml } from './yamlText'
 
 const SAMPLE = `# the orders model
 name: marts.fct_orders   # keep this
@@ -51,5 +51,24 @@ describe('editing YAML text through a form', () => {
     expect(keysAt(SAMPLE, [])).toEqual(['name', 'kind', 'columns'])
     expect(keysAt(SAMPLE, ['columns', 0])).toEqual(['name', 'type'])
     expect(toYaml({ a: [1, 2] })).toBe('a:\n  - 1\n  - 2')
+  })
+})
+
+describe('editing a block of text and renaming a key', () => {
+  const block = 'queries:\n  a:\n    sql: |-\n      SELECT 1\n      FROM x\n    description: d\n'
+
+  it('replaces a block scalar without joining it to the next key', () => {
+    expect(parseYaml(setAt(block, ['queries', 'a', 'sql'], 'SELECT 2')).value).toEqual({ queries: { a: { sql: 'SELECT 2', description: 'd' } } })
+  })
+
+  it('gives an empty mapping its first content in block style', () => {
+    expect(setAt('queries: {}\n', ['queries', 'a'], { sql: 'SELECT 1' })).toBe('queries:\n  a:\n    sql: SELECT 1\n')
+  })
+
+  it('renames a key in its place, and leaves the text when the name is taken or missing', () => {
+    const text = 'queries:\n  a: {sql: x}   # kept\n  b: {sql: y}\n'
+    expect(renameKey(text, ['queries'], 'a', 'c')).toBe('queries:\n  c: {sql: x}   # kept\n  b: {sql: y}\n')
+    expect(renameKey(text, ['queries'], 'a', 'b')).toBe(text)
+    expect(renameKey(text, ['queries'], 'z', 'c')).toBe(text)
   })
 })

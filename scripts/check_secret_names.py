@@ -10,13 +10,15 @@ as it shows in an environment variable (`DBDATAKIT_SECRET_DBDATA_SYNC_CONNECTION
     DbDataProxy to DbDataGateway, the tests of the refusal of old environment variables, and this script, the script that renamed the names and their tests.
 
 `{dbdata: 'app/1'}`, the message between an app and its shell, is not a secret and is not found (it has a space after the colon, or sits right after `{`).
-Binary files are skipped. Tracked files come from `git ls-files`; a folder that is not a repository is walked.
+Binary files are skipped. Files come from `repo_files.list_files`; a folder that is not a repository is walked.
 Run from anywhere: python3 -I scripts/check_secret_names.py [root]
 """
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 #: `dbdata:` as the root of a secret name: not inside a word, not the key of a message, something follows it.
 OLD_ROOT = re.compile(r"(?<![A-Za-z0-9_\-~{])dbdata:(?=\S)(?!['\"]app/)")
@@ -41,19 +43,8 @@ EXEMPT_FILES = {
 
 
 def tracked_files(root):
-    """Relative paths ('/'), from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return [p for p in out.split("\0") if p]
-        except (OSError, subprocess.CalledProcessError):
-            pass
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d != ".git"]
-        for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return files
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 def check(root):

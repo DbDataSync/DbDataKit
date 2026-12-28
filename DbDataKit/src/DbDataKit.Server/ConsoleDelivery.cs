@@ -103,8 +103,13 @@ public sealed class ConsoleDelivery
 
     private readonly ConsoleBindings _bindings;
 
-    public ConsoleDelivery(ConsoleSettings settings, StateDatabase state, ConsoleConnections connections, ConsoleBindings bindings, IUserAccounts users, ISubscriptionRenderer? renderer = null, TimeProvider? time = null, DbDataKit.Monitoring.INotificationFeed? notifications = null)
+    // the console's outbound gate: a channel's mail server or webhook is checked against it before each connection; null in a test without one
+    private readonly DbDataKit.Outbound.OutboundGate? _outbound;
+
+    public ConsoleDelivery(ConsoleSettings settings, StateDatabase state, ConsoleConnections connections, ConsoleBindings bindings, IUserAccounts users, ISubscriptionRenderer? renderer = null, TimeProvider? time = null, DbDataKit.Monitoring.INotificationFeed? notifications = null,
+        DbDataKit.Outbound.OutboundGate? outbound = null)
     {
+        _outbound = outbound;
         _directory = settings.Directory;
         _bindings = bindings;
         bindings.Changed += Reload;
@@ -163,7 +168,11 @@ public sealed class ConsoleDelivery
     {
         _bindingsStamp = _bindings.Stamp();
         (_settings, _problem) = ConsoleDeliverySettings.Load(_directory, _bindings.Current);
-        _channels = new DeliveryChannels(_settings, new ConsoleDeliveryConnections(Connections), Kinds, Resolver, Scrubber, Time, _bindings);
+        _channels = new DeliveryChannels(_settings, new ConsoleDeliveryConnections(Connections), Kinds, Resolver, Scrubber, Time, _bindings)
+        {
+            Outbound = _outbound is null ? null : (host, port) => _outbound.Check(ConsoleOutbound.DeliveryOperation, host, port),
+            ReleaseChannels = () => _bindings.ReleaseChannels,
+        };
     }
 
     /// <summary>The connections a message can be sent through, for the screen's choice: name, the channel kind it makes and where it reaches (its template, never the address).</summary>
@@ -215,18 +224,27 @@ public sealed class ConsoleDelivery
     /// <summary>Whether this process can draw a subscription's document (it has a renderer of the views module).</summary>
     public bool CanRender { get; }
 
-    /// <summary>The release channels that any channel is bound in, in order of first use (<c>prod</c> first).</summary>
-    public IReadOnlyList<string> ReleaseChannels => [.. Settings.Channels.SelectMany(c => c.Connections.Keys).Where(k => k != ChannelBinding.AnyReleaseChannel).Prepend(State.DefinitionStore.Production).Distinct(StringComparer.Ordinal)];
+    /// <summary>Every release channel of the install's list, then any other a channel is bound in; production channels first.</summary>
+    public IReadOnlyList<string> ReleaseChannels
+    {
+        get
+        {
+            var listed = _bindings.ReleaseChannels;
+            return [.. listed.Names.Concat(Settings.Channels.SelectMany(c => c.Connections.Keys).Where(k => k != ChannelBinding.AnyReleaseChannel)).Distinct(StringComparer.Ordinal)
+                .OrderBy(listed.ListOrder).ThenBy(r => r, StringComparer.Ordinal)];
+        }
+    }
 
     /// <summary>The delivery channels with, per release channel, the connection each uses, whether every secret reference it holds can be read now, and what the outbox holds for each name.</summary>
     public async Task<IReadOnlyList<ChannelView>> ChannelViewsAsync(CancellationToken cancellationToken)
     {
         var counts = Outbox.List(limit: 1000).GroupBy(m => m.Channel, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.GroupBy(m => m.Status).ToDictionary(s => s.Key, s => s.Count()), StringComparer.OrdinalIgnoreCase);
         var views = new List<ChannelView>();
+        var listed = _bindings.ReleaseChannels;
         foreach (var binding in Settings.Channels)
         {
             var bindings = new List<ChannelBindingView>();
-            foreach (var (release, connection) in binding.Connections.OrderBy(c => c.Key == State.DefinitionStore.Production ? "" : c.Key, StringComparer.Ordinal))
+            foreach (var (release, connection) in binding.Connections.OrderBy(c => c.Key == ChannelBinding.AnyReleaseChannel ? int.MaxValue : listed.ListOrder(c.Key)).ThenBy(c => c.Key, StringComparer.Ordinal))
             {
                 var missing = new List<string>();
                 string? kind = null, target = null, problem = null;
@@ -250,7 +268,8 @@ public sealed class ConsoleDelivery
                 bindings.Add(new ChannelBindingView(release, connection, release == ChannelBinding.AnyReleaseChannel || binding.IsOwn(release), kind, target, problem is null && missing.Count == 0, missing, problem));
             }
 
-            var prod = bindings.FirstOrDefault(b => b.Release == State.DefinitionStore.Production) ?? bindings.FirstOrDefault(b => b.Release == ChannelBinding.AnyReleaseChannel);
+            // what the card's state shows: the first production channel's binding, or the `*` entry production falls to
+            var prod = bindings.FirstOrDefault(b => listed.IsProduction(b.Release)) ?? bindings.FirstOrDefault(b => b.Release == ChannelBinding.AnyReleaseChannel);
             views.Add(new ChannelView(binding.Name, prod?.Kind ?? "", binding.LimitPerMinute, prod is { Ready: true }, prod?.Missing ?? [], bindings, counts.GetValueOrDefault(binding.Name) ?? []));
         }
 
@@ -291,6 +310,7 @@ public sealed class ConsoleDeliverySender(ConsoleDelivery delivery) : Background
 /// <summary>Runs the alert service every minute (plan 22a GP16): what is failing is told once per rule's cool-down, a recovery once. It does nothing for a kind whose rule is off, so an install that set no rule sends and records nothing.</summary>
 public sealed class ConsoleAlertSender(ConsoleDelivery delivery, Microsoft.Extensions.Logging.ILogger<ConsoleAlertSender>? log = null) : BackgroundService
 {
+    [DbDataKit.Failures.FailureEdge("each pass of the delivery loop")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
@@ -304,7 +324,7 @@ public sealed class ConsoleAlertSender(ConsoleDelivery delivery, Microsoft.Exten
                     foreach (var problem in result.Problems) log?.LogWarning("Alerts: {Problem}", problem);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-                catch (Exception ex) { log?.LogWarning("Alerts: the pass failed: {Message}", ex.Message); }
+                catch (Exception ex) { if (log is not null) DbDataKit.Failures.FailureLog.Fail(log, ex, "a pass of the alerts", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             }
             while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
         }

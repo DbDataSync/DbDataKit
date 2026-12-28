@@ -127,13 +127,16 @@ export function statusWord(status: string): string {
 
 // ---- builds, preview and publish (plan 22a GP35b) ----
 
-const BUILD_WORDS: Record<string, string> = { queued: 'waiting', running: 'building', succeeded: 'built', failed: 'failed', canceled: 'canceled' }
+/** The statuses a build has, as the Workspace answers them (`WorkspaceBuildStatus` in DbDataKit.State spells the same words). */
+export const BUILD_STATUS = { queued: 'queued', running: 'running', succeeded: 'succeeded', failed: 'failed', canceled: 'canceled' } as const
+
+const BUILD_WORDS: Record<string, string> = { [BUILD_STATUS.queued]: 'waiting', [BUILD_STATUS.running]: 'building', [BUILD_STATUS.succeeded]: 'built', [BUILD_STATUS.failed]: 'failed', [BUILD_STATUS.canceled]: 'canceled' }
 
 /** A build's status as a person reads it. */
 export const buildWord = (status: string) => BUILD_WORDS[status] ?? status
 
 /** Whether a build is still going (the list is polled while one is). */
-export const buildBusy = (status: string) => status === 'queued' || status === 'running'
+export const buildBusy = (status: string) => status === BUILD_STATUS.queued || status === BUILD_STATUS.running
 
 /** What the Build button is: the author role, a server that can build, and no build already going for this draft. */
 export function buildButton(input: { canWrite: boolean; ready: boolean; problems: readonly string[]; busy: boolean; closed?: boolean }): { enabled: boolean; why: string | null } {
@@ -159,7 +162,7 @@ export const productWord = (product: string | null | undefined) => (product === 
  */
 export function publishButton(input: { canWrite: boolean; status: string; target: string; targets: readonly { id: string; name: string; product: string; reachable: boolean; accepts: boolean }[]; busy: boolean; channel?: string }): { enabled: boolean; why: string | null } {
   if (!input.canWrite) return { enabled: false, why: 'Publishing needs the approver or administrator role.' }
-  if (input.status !== 'succeeded') return { enabled: false, why: 'Only a build that succeeded is published.' }
+  if (input.status !== BUILD_STATUS.succeeded) return { enabled: false, why: 'Only a build that succeeded is published.' }
   if (input.target === '') return { enabled: false, why: input.targets.some((t) => t.accepts) ? null : 'The console manages no Runner or Gateway that this kind of project goes to: an administrator adds one under Servers.' }
   const known = input.targets.find((t) => t.id === input.target)
   if (!known) return { enabled: false, why: 'Choose a Runner or a Gateway the console manages.' }
@@ -222,10 +225,10 @@ export function catalogAdoptionSentence(a: AdoptionRequest): string {
 }
 
 /** What a publish came to, as one sentence, whatever it was: an app on a Gateway, a package staged or served on a Runner's channel, models on a Gateway's data sources. */
-export function publishedLine(p: { app?: string; instance?: string; version?: number; gateway?: string; package?: string; channel?: string; mode?: string; changed?: boolean; runner?: string; models?: { model: string; data_source?: string; data_sources?: Record<string, string>; version?: number | null; unchanged?: boolean | null; adopted?: string | string[] | null }[] }): string {
+export function publishedLine(p: { app?: string; instance?: string; previews?: string; version?: number; gateway?: string; package?: string; channel?: string; mode?: string; changed?: boolean; runner?: string; models?: { model: string; data_source?: string; data_sources?: Record<string, string>; version?: number | null; unchanged?: boolean | null; adopted?: string | string[] | null }[] }): string {
   if (p.package) return `${p.mode === 'serve' ? 'Published' : 'Staged'} ${p.package} on ${p.channel} of ${p.runner ?? 'the Runner'} as version ${p.version}${p.changed === false ? ' (the same content as before, nothing changed)' : ''}.`
   if (p.models) return `Published ${p.models.map((m) => `${m.model} on the data source ${modelDataSources(m)}${m.version ? ` as version ${m.version}${m.unchanged ? ' (unchanged)' : ''}` : ''}${m.adopted && [m.adopted].flat().length > 0 ? ` (adopted ${[m.adopted].flat().join(', ')}, made by hand)` : ''}`).join(', ')} to ${p.gateway ?? 'the Gateway'}.`
-  if (p.instance) return `Sent ${p.app} to ${p.gateway ?? 'the Gateway'} as the preview of ${p.instance}${p.version ? ` (version ${p.version} of the preview channel)` : ''}.`
+  if (p.instance) return `Sent ${p.app} to ${p.gateway ?? 'the Gateway'} as ${p.instance}, a preview of ${p.previews ?? 'an instance'}${p.version ? ` (version ${p.version} in ${p.channel ?? 'its channel'})` : ''}.`
   return `Published ${p.app} to ${p.gateway}${p.version ? ` as version ${p.version}` : ''}.`
 }
 

@@ -42,7 +42,7 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public bool OnVm => Platform == VmPlatform;
 
     /// <summary>The folder of the VM keeper's VM when the services run in it, <c>&lt;Folders&gt;\vm</c>.</summary>
-    public string VmFolder => Path.Combine(Folders, "vm");
+    public string VmFolder => Path.Combine(Folders, DbDataKit.Hosting.Startup.HostFolderNames.VmFolder);
 
     /// <summary>The prefix of a host whose settings name none.</summary>
     public const string DefaultPrefix = "dbdatakit";
@@ -66,7 +66,7 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// The folder of the host's master key, <c>&lt;Folders&gt;/host-keys</c> (<c>/etc/dbdatakit/host-keys</c>): only root reaches it, and no container
     /// mounts it (<see cref="HostMasterKey"/>).
     /// </summary>
-    public string KeyFolder => Path.Combine(Folders, "host-keys");
+    public string KeyFolder => Path.Combine(Folders, DbDataKit.Hosting.Startup.HostFolderNames.KeyFolder);
 
     /// <summary>
     /// The host's suite trust: its certificate (<c>dbdatakit:host::&lt;id&gt;</c>), the suite's root and the published policy in <c>suite/</c> of
@@ -75,13 +75,20 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// Design: docs/host-service.md#joining-a-console-on-another-machine
     /// </summary>
     public DbDataKit.Trust.SuiteTrustFolder SuiteTrust() =>
-        new(Path.Combine(KeyFolder, "suite"), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(KeyFolder, "suite", "key.pem")));
+        new(Path.Combine(KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteKeyFile)));
+
+    /// <summary>
+    /// The file of the host's links (its policy and renewal with the console it joined), beside its suite certificate: the serving host writes it, and
+    /// <c>dbdatakit status</c> prints it.
+    /// Design: docs/host-service.md#the-hosts-links
+    /// </summary>
+    public string LinksPath => Path.Combine(KeyFolder, DbDataKit.Hosting.Startup.HostFolderNames.SuiteFolder, DbDataKit.Monitoring.LinkBook.FileName);
 
     /// <summary>The folder of an upgrade's way back, <c>&lt;Folders&gt;/rollback</c>: the record and the copies of the host folders. Only root reaches it.</summary>
     public string RollbackFolder => Path.Combine(Folders, RollbackFolderName);
 
     /// <summary>The name of the way back's folder in <see cref="Folders"/>.</summary>
-    public const string RollbackFolderName = "rollback";
+    public const string RollbackFolderName = DbDataKit.Hosting.Startup.HostFolderNames.RollbackFolder;
 
     /// <summary>The name of the way back's record in <see cref="RollbackFolder"/> (<c>host-rollback/1</c>).</summary>
     public const string WayBackRecordName = "rollback.json";
@@ -100,6 +107,12 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// (<see cref="HostVaultPlace"/>); null when the file names none, and the host then runs no node.
     /// </summary>
     public string? VaultImage { get; init; }
+
+    /// <summary>
+    /// The folder of the machine the host keeps a snapshot of its zone's OpenBao cluster in each day (<c>vault.backup_directory</c>,
+    /// <see cref="HostVaultSnapshots"/>); null when the file names none, and no snapshots are kept.
+    /// </summary>
+    public string? VaultBackupDirectory { get; init; }
 
     /// <summary>
     /// Where the host keeps a sealed copy of the signer's records each day (<see cref="HostSignerCopies"/>); null when the file names none, and

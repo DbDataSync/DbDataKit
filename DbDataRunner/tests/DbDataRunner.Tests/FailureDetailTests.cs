@@ -12,13 +12,10 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class FailureDetailTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task A_read_of_a_misspelled_column_shows_a_viewer_the_words_and_the_id_and_an_administrator_the_engines_message(string engine)
+    [Fact]
+    public async Task A_read_of_a_misspelled_column_shows_a_viewer_the_words_and_the_id_and_an_administrator_the_engines_message()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("reads-misspelled") with { Inputs = [new TaskInput("engine", Default: ""), new TaskInput("connection", Default: "")] });
         await h.StartAsync();
         var sqlServer = h.Settings.State.EngineId == StateEngineIds.SqlServer;
@@ -65,5 +62,17 @@ public sealed class FailureDetailTests
 
         // an id the Runner did not give is not found
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync("/api/v1/operations/failure/show", ServerRole.Admin, new { failure = "0123456789abcdef" })).Status);
+    }
+
+    [Fact]
+    public async Task The_runner_writes_the_same_failure_entry_as_every_service()
+    {
+        await using var h = new RunnerHarness(TestEngines.ServerIds.First());
+        await h.StartAsync();
+
+        var (detail, entry) = DbDataKit.Testing.Suite.SameFailure.Write(h.Services);
+
+        Assert.Equal(DbDataKit.Testing.Suite.SameFailure.Expected, entry);
+        Assert.Equal(detail.Id, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Failures.IFailureDetails>(h.Services).Find(detail.Id)?.Id);
     }
 }

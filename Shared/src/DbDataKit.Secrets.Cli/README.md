@@ -29,3 +29,16 @@ stdin is piped, it is read from there, which is how a script or the host service
 `--passphrase-stdin` are refused, naming the switch. `SecretCli.PromptFor` names what a command asks for, so a caller that runs the command where
 no terminal is (the host service passing a `secret` command to the console's container) asks the person itself and pipes the answer in.
 `get --reveal` and `test` of earlier versions are gone (`check` replaces `test`).
+
+## A running service's store
+
+A service whose store its running server has open mounts the noun with its local channel:
+`SecretNoun.Create(() => cli, console, (new LocalOperationClient(options, "runner"), "runner"))`. Then:
+
+- `set`, `list`, `delete` and `check` are calls to the running service (`SecretOperations`, the operations `secret set` and the others), which
+  changes its own store. The value of `set` is still asked without echo or read from stdin, and goes to the service in the call.
+- `--recovery` opens the store's files directly. It is refused while the service answers on its channel, and needed when it does not.
+- The other commands open the store's files, so they run only with `--recovery`, while the service is stopped.
+
+The console, the Runner and the Workspace mount it this way ([docs/host-service.md](../../../docs/host-service.md#a-services-own-commands)).
+

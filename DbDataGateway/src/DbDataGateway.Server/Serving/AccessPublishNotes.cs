@@ -53,7 +53,7 @@ internal static class AccessPublishNotes
         if (tables.Count == 0) return masks.Count == 0 ? null : new JsonArray([.. masks]);
         var checkedText = readOnDataSource ? "It was checked that the data source reads the table and the columns the rules name, nothing more." : "Nothing was read on the data source.";
         var notes = tables.Select(t => (JsonNode)$"The rules table '{t}' is not known to be built by a published Build model: the group holds no build-metadata to check it against (plan 27a KN13). {checkedText}").Concat(masks).ToList();
-        // QR6 (owner, 2026-11-12): an entity model's row rules limit reads only
+        // an entity model's row rules limit reads only
         if (!readOnDataSource && access.Row.Count > 0) notes.Add(EntityWritesWarning);
         return new JsonArray([.. notes]);
     }

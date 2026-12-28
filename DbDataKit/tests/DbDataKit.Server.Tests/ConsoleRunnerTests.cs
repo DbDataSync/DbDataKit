@@ -100,7 +100,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         var sent = Assert.Single(reached, r => r.StartsWith("approval ", StringComparison.Ordinal))["approval ".Length..];
 
         var parts = sent.Split('.');
-        var identity = await app.Services.GetRequiredService<ConsoleKeyStore>().GetOrCreateAsync();
+        var identity = await app.Services.GetRequiredService<IConsoleKeys>().IdentityAsync();
         var claims = JsonNode.Parse(Convert.FromBase64String(parts[1].Replace('-', '+').Replace('_', '/') + new string('=', (4 - parts[1].Length % 4) % 4)))!;
         Assert.True(ConsoleSigningKey.Verify(identity.Key.PublicKey, Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), Convert.FromBase64String(parts[2].Replace('-', '+').Replace('_', '/') + new string('=', (4 - parts[2].Length % 4) % 4))));
         Assert.Equal("sample/dev/ddl", (string)claims["task"]!);
@@ -113,6 +113,23 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
 
         // a viewer cannot have a run signed
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, path, viewer, JsonSerializerBody(statements))).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_operation_the_console_passes_to_a_runner_that_does_not_answer_is_a_502_and_recorded_as_failed()
+    {
+        const string statements = "CREATE TABLE t (id int);";
+        var path = $"/api/runner-runs/{Id}/sample/dev/ddl";
+        // the console lists the runner's operations while it answers, then the runner stops
+        Assert.Equal(HttpStatusCode.Accepted, (await Send(HttpMethod.Post, path, admin, JsonSerializerBody(statements))).StatusCode);
+        await runner.StopAsync();
+
+        var refused = await Send(HttpMethod.Post, path, admin, JsonSerializerBody(statements));
+        Assert.Equal(HttpStatusCode.BadGateway, refused.StatusCode);
+        Assert.StartsWith("Runner did not answer.", (string)JsonNode.Parse(await refused.Content.ReadAsStringAsync())!["error"]!, StringComparison.Ordinal);
+        var entries = app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "task.run.on.runner", Limit: 10)).Select(e => e.Entry).ToList();
+        Assert.Equal([AuditEvent.Failed, AuditEvent.Ok], entries.Select(e => e.Outcome));
+        Assert.Equal("sample", entries[0].TargetId);
     }
 
     private static string JsonSerializerBody(string statements) => System.Text.Json.JsonSerializer.Serialize(new { approved = true, statements, inputs = new Dictionary<string, string> { ["plan"] = "p1" } });
@@ -178,6 +195,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("GET", "api/v1/failures/{name}", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/secrets/overview", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/secrets/{secret}", ServerRole.Admin, ServerRole.None), ("GET", "api/v1/group/key", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/definitions", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/definitions/integration", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/instances/{id}/labels", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/schedule", ServerRole.Viewer, ServerRole.None),
@@ -185,10 +203,11 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/trust/integration", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/runs/{id}/units", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/runs/{id}/http-recordings", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/steps/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/in-doubt", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/tasks/{name}/{name}/{name}/dead-letters", ServerRole.Operator, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints/{name}/history", ServerRole.Operator, ServerRole.None),
-        ("POST", "api/v1/tasks/{name}/{name}/{name}/run", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/runs/{id}/answer", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/quality/run", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/tasks/{name}/{name}/{name}/pause", ServerRole.Operator, ServerRole.None),
+        ("POST", "api/v1/tasks/{name}/{name}/{name}/run", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/runs/{id}/answer", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/runs/{id}/http-recordings/{name}", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/quality/run", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/tasks/{name}/{name}/{name}/pause", ServerRole.Operator, ServerRole.None),
         ("POST", "api/v1/tasks/{name}/{name}/{name}/resume", ServerRole.Operator, ServerRole.None),
         ("POST", "api/v1/tasks/{name}/{name}/{name}/steps/{name}/resolve", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/tasks/{name}/{name}/{name}/dead-letters/{name}/replay", ServerRole.Operator, ServerRole.None),
         ("POST", "api/v1/tasks/{name}/{name}/{name}/dead-letters/{name}/discard", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/tasks/{name}/{name}/{name}/checkpoints/{name}/rewind", ServerRole.Operator, ServerRole.None),
@@ -196,7 +215,6 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("POST", "api/v1/definitions/integration/{name}/rollback", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/integration/{name}/retire", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/artifacts/{sha}", ServerRole.Admin, ServerRole.Publisher), ("PUT", "api/v1/definitions/integration/{name}", ServerRole.Admin, ServerRole.Publisher),
         ("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher), ("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_signatures", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/channels", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/limits", ServerRole.Admin, ServerRole.None),
-        ("PUT", "api/v1/trust/integration/keys", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/outbound", ServerRole.Viewer, ServerRole.None), ("POST", "api/v1/outbound/check", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/outbound", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/kerberos/accounts", ServerRole.Admin, ServerRole.None), ("GET", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None),
         ("DELETE", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/kerberos/accounts/{name}/check", ServerRole.Admin, ServerRole.None),
@@ -413,6 +431,8 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPut("/api/v1/run-without-sandbox", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapGet("/api/v1/runs/{id}/units", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, units = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs/{id}/steps", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, steps = Array.Empty<object>() })));
+        server.MapGet("/api/v1/runs/{id}/http-recordings", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run = id, recordings = Array.Empty<object>() })));
+        server.MapGet("/api/v1/runs/{id}/http-recordings/{slot}", (HttpContext c, string slot) => Needs(c, ServerRole.Operator, () => Results.Json(new { schema = "http-recording/1", entries = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs/{id}/answer", (HttpContext c, string id) => Needs(c, ServerRole.Operator, () => Results.Json(new { state = "gone", run = new { id } }, statusCode: 410)));
         server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/steps/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { step = name, steps = Array.Empty<object>() })));
         server.MapGet("/api/v1/tasks/{package}/{channel}/{task}/in-doubt", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { steps = Array.Empty<object>() })));
@@ -423,8 +443,18 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/dead-letters/{id}/{act}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { done = true })));
         server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/checkpoints/{name}/rewind", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { version = 1 })));
         server.MapGet("/api/v1/runs/{id}/logs", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run = id, lines = Array.Empty<object>() })));
+        server.MapGet("/api/v1/definitions", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { channels = Array.Empty<object>() })));
         server.MapGet("/api/v1/definitions/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", definitions = Array.Empty<object>() })));
         server.MapGet("/api/v1/definitions/integration/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name })));
+        // the Runner's operation task run, the one way a DDL task starts: the console lists it, and its call carries the console's signature of the statements a person approved
+        // the listing is the console's own upkeep, asked whenever the console starts or wants it, so it is not one of the calls a test counts
+        server.MapGet(ServerOperations.Route, () => Results.Json(DbDataKit.Operations.OperationDescriptions.Listing(
+            [new DbDataKit.Runner.Api.RunnerOperations(null!, null!, null!, DbDataKit.Runner.Api.RunnerOperationCallers.FromToken(() => null)).TaskRun])));
+        server.MapPost(ServerOperations.RouteOf("task", "run"), (HttpContext c) =>
+        {
+            if (c.Request.Headers.TryGetValue(DbDataKit.Runner.Api.ControlRunApprovals.Header, out var approval)) Reached.Enqueue("approval " + approval);
+            return Needs(c, ServerRole.Operator, () => Results.Json(new { task = "sample/dev/ddl", run = Guid.NewGuid().ToString() }));
+        });
         server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/{act}", (HttpContext c, string act) =>
         {
             if (c.Request.Headers.TryGetValue(DbDataKit.Runner.Api.ControlRunApprovals.Header, out var approval)) Reached.Enqueue("approval " + approval);
@@ -467,12 +497,6 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapMethods("/api/v1/artifacts/{sha}", ["HEAD"], (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.NotFound()));
         server.MapGet("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Bytes([1, 2, 3], "application/octet-stream")));
         server.MapGet("/api/v1/trust/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", required = false, keys = Array.Empty<object>() })));
-        // the console's own pass over its servers (ConsoleTrustService, 15 s after it starts, and again after a failure) lists the kinds a runner trusts and adds its publisher key, as
-        // itself: a runner of this release answers both, so the pass ends at once; its add of a key is made with the console's own token and is not recorded, so the calls recorded are the relay's alone
-        server.MapGet("/api/v1/trust", () => Results.Json(new { kinds = new[] { new { kind = "integration", required = false, keys = Array.Empty<object>() } } }));
-        // a person's add of a key comes through the relay (the Publishing card) and is recorded like any row of the table
-        server.MapPut("/api/v1/trust/{kind}/keys", (HttpContext c) => c.ManagementToken().IsConsole ? Results.Json(new { added = true }) : Needs(c, ServerRole.Admin, () => Results.Json(new { added = true })));
-        server.MapPost("/api/v1/trust/{kind}/{keyId}/revoke", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { revoked = true })));
         // the outbound list of the runner's group (the Outbound list card of the Packages page)
         server.MapGet("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
         server.MapPost("/api/v1/outbound/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { cut_off = Array.Empty<object>() })));

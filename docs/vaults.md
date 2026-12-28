@@ -142,11 +142,183 @@ list with port 8200 of each node of the Runner group's zones added. A node on th
 The nodes of a zone reach each other on ports 8200 and 8201. Open both between the machines of a zone, and 8200 from the machines of the zone's
 services.
 
+### The node's certificate
+
+Each OpenBao node presents a suite certificate of the kind `vault`, which names its zone and its machine:
+`dbdatakit:vault:work:runner-2.example.com`. The zone's services check it before they sign in ([OpenBao](#openbao)), and the nodes check each
+other's when they join.
+
+The host of the node's machine asks the console for it, with its own suite certificate:
+
+1. The host makes a new key, and signs the request with the key of its own certificate.
+2. The console finds the zone whose node the policy places on the machine the host's certificate names. A zone that names no machine has its node
+   on the console's machine: the console takes the host that runs it, as that host's report of the machine names it.
+3. The signer checks the same against the policy it signed last, and issues the certificate for the machine's name.
+
+The host keeps the certificate in its key folder with the key wrapped under its master key (`vault-node.json`). It asks for a new one two thirds
+of the way through the certificate's 30 days, and at once when the policy moves the machine to another zone. It writes a new certificate into the
+running node, which reads it again with no restart.
+
+A refused request is in the host's log with the console's reason, and the host asks again after 10 minutes:
+
+```
+warn: DbDataKit.Host.HostVaultCertificate[0] The host could not get a certificate for its vault node dbdatakit:vault:work:runner-2.example.com: The console at https://console.example.com:7802 refused: the trust policy places no zone's OpenBao node on the machine runner-2.example.com
+```
+
+When the signer signs a policy that no longer places a node on a machine, it revokes that node's certificate, and forgetting a machine's host
+revokes the certificate of its node. The zone's services and nodes refuse a revoked certificate from the next policy on.
+
+### The seal key
+
+A zone's OpenBao nodes share one seal key, with which each node unseals itself at its start (OpenBao's static seal), so no person types a key
+after a restart. Each host keeps it in its key folder, wrapped under its master key (`vault-seal.json`). No one else keeps it: the signer makes it
+and keeps only that it did, and the console carries it only sealed for one host. A host that loses it gets it again from a host of the cluster.
+
+The signer makes the key for the host of the cluster's first node: the zone's first node with a vote, or its one node on the console's machine.
+
+1. The host makes a P-256 key for the request, and signs a request naming the zone, its node and that key's public half with the key of its suite
+   certificate.
+2. The console checks that the policy places the zone's node on the host's machine, and passes the request to the signer.
+3. The signer checks the same against the policy it signed last, makes a key of 32 random bytes, and seals it for the request's key (ECDH with a
+   key of its own made for this answer, then AES-256-GCM). It records that it gave the zone's key, to which machine and when.
+4. The host opens it with its request key and keeps it.
+
+Until the cluster is set up, the first node's host that asks again gets a new key, so an answer lost on its way does not leave the cluster without
+one. A policy that no longer runs the zone's cluster ends the record: a zone named again starts a new cluster with a new key.
+
+Every other host gets the key from a host of the cluster, through the console:
+
+1. The host signs a request in the same way, and the console keeps it in memory for an hour. The host asks again at each of its looks with the
+   same request key.
+2. Each host that keeps the key asks the console for the requests of its zone at each of its looks. It checks each one itself: the requesting
+   host's certificate chains to the suite's root, is not revoked, and is of a machine the policy it holds places a node of the zone on, and the
+   request is signed with that certificate's key. It then seals the key for the request's key and gives it to the console.
+3. The requesting host takes the sealed key at its next look and keeps it.
+
+A request that fails one of those checks is not answered, and the giving host's log says why:
+
+```
+warn: DbDataKit.Host.HostVaultSealKey[0] The host did not give the seal key of the zone work for a request that waits at the console: the policy this host holds places no node of the zone 'work' on the machine m9.example.com of dbdatakit:host::h-9
+```
+
+The console sees only sealed keys, and cannot change a request's key without the requesting host's signature failing. A new host's node starts
+once the host keeps the seal key and the node's certificate; until then its log says which it waits for.
+
+### Setting up the cluster
+
+A new OpenBao cluster is empty until someone initialises it: OpenBao's `sys/init` answers once with a root token, which may do anything in the
+cluster, and a recovery key, with which a person can later make a new root token. The host of the zone's first node does it, with no person, at
+the first look after its node answers:
+
+1. It calls `PUT /v1/sys/init` on the node's API address over TLS, checking that the node presents the certificate of the zone's node on its
+   machine, and asks for one recovery key.
+2. It keeps the recovery key in its key folder, wrapped under its master key (`vault-recovery.json`), before it does anything else.
+3. With the root token, which stays in the host's memory and is never written, an argument or an environment variable, it turns on OpenBao's
+   certificate sign-in (`auth/cert`) with two roles, each with a policy of the same name
+   ([What a node may do when it signs in](#what-a-node-may-do-when-it-signs-in)):
+   - `dbdatakit-nodes`: a client certificate issued under the suite's root whose suite name is a node of the zone (`dbdatakit:vault:work:*`) signs
+     in, for an hour at most.
+   - `dbdatakit-reconciler`: a client certificate issued under the suite's root whose suite name is a reconciler of the zone
+     (`dbdatakit:reconciler:work:*`) signs in, for an hour at most.
+4. It revokes the root token (`auth/token/revoke-self`).
+5. It tells the signer, through the console (`POST /api/v1/trust/vault/seal/set-up`), that the zone's cluster is set up. From then on the signer makes no second seal key for the zone, and
+   a host that lost its key gets it from a host of the cluster.
+
+A set-up that fails is in the host's log and is tried again a minute later, from the step where it stopped. The first try often fails: it comes
+as soon as the node has its files, before OpenBao's server answers on its address. Once the set-up finishes, the host looks at the cluster at
+once ([The cluster's health in Monitoring](#the-clusters-health-in-monitoring)), so its health and its first snapshot are there a few seconds
+later rather than at the watch's next look.
+
+The other nodes join the first one with their own certificates and unseal themselves with the seal key; nothing more is done on their machines.
+
+The recovery key stays in the first node's host's key folder until the suite's key backup exists; nothing yet copies it off the machine. A person
+who needs a root token makes one from it with OpenBao's own `generate-root` calls. The console never sees the root token or the recovery key.
+
+When the host stops between the initialisation and the revocation, its next look finds the cluster initialised with its recovery key kept and not
+yet set up: it makes a new root token from the recovery key (`sys/generate-root`), finishes the steps, and revokes that token. For this each
+node's listener allows `sys/generate-root` without a token (`disable_unauthed_generate_root_endpoints = false`); a caller still needs the recovery
+key to finish one. A host whose node's
+volume was lost finds a cluster that is not initialised and initialises it again, replacing the recovery key it kept.
+
+### Snapshots of the cluster
+
+A one-node cluster whose disk is lost loses every secret of its zone, and a cluster of three loses them all when its machines go together. The host
+of a node therefore keeps a snapshot of its zone's cluster once a day in a folder its settings name:
+
+```yaml
+vault:
+  image: ghcr.io/<owner>/dbdatakit-vault@sha256:<digest>
+  backup_directory: /backup/vault   # an absolute folder of the machine, best on another disk or a mounted share
+```
+
+Each snapshot is `vault-<zone>-<date>.snap`, OpenBao's own Raft snapshot (`GET /v1/sys/storage/raft/snapshot`), readable by root alone. The host
+takes the first one of a day at its first look once its zone's cluster is set up, signed in as its node (below), and keeps the newest 14. Every
+host whose settings name a folder takes its own; one is enough for a cluster.
+
+A snapshot holds the cluster's data as the cluster stores it: encrypted under the cluster's keys, which the zone's seal key protects. It opens only
+in a cluster unsealed with that seal key, so a copy of the folder alone reads no secret. Keep the seal key's host (its key folder and its master
+key) backed up as well: a snapshot without the seal key opens nowhere.
+
+The host's container mounts the folder at the same path. A folder added to `host.yaml` after the host's container was made is not mounted until the
+container is made again with `dbdatakit container handover --image <the host image it runs>`
+([host-service.md](host-service.md#a-handover)); until then no snapshot is taken, and the link `snapshot` says why.
+
+To restore one, a person makes a root token from the recovery key with OpenBao's `generate-root` calls and posts the snapshot to
+`/v1/sys/storage/raft/snapshot-force` on a node unsealed with the zone's seal key. No command hands a person the recovery key yet: it stays wrapped
+under the master key of the first node's host until the suite's key backup exists (BACKUPRESTORE-2).
+
+### What a node may do when it signs in
+
+A host signs in to its zone's cluster with its node's certificate only to look after the cluster. The policy `dbdatakit-nodes` grants exactly these
+calls, and nothing else:
+
+| Path | Capability | What the host does with it |
+| --- | --- | --- |
+| `sys/storage/raft/autopilot/state` | `read` | reads the cluster's health: which servers are healthy and how many voters may still fail |
+| `sys/storage/raft/snapshot` | `read` | takes the day's snapshot of the cluster into the folder its settings name |
+| `auth/token/revoke-self` | `update` | ends its sign-in when it is done, rather than at the end of its hour |
+
+The sign-in carries no other policy, OpenBao's `default` included. A machine that holds a node's certificate therefore cannot read or write a
+secret, write a policy or a certificate role, mount an engine, restore a snapshot or remove a node from the cluster. OpenBao answers each such call
+`403 permission denied`. A person who must do one of these makes a root token from the recovery key with OpenBao's `generate-root` calls, and
+revokes it afterwards.
+
+The other steps need no node sign-in:
+
+- The set-up runs with the root token, which the host revokes at its end.
+- The host's check that its node answers is `GET /v1/sys/health`, which OpenBao answers without a token.
+- A node joins the cluster through Raft's own join (`retry_join`): it proves itself with its certificate over TLS and answers the leader's
+  challenge, without a token.
+
+The policy `dbdatakit-reconciler` is for the program that writes the cluster's rules from the suite's signed policy: a policy for each group that
+reads secrets, and the certificate roles that map a suite certificate to those policies. It grants only these:
+
+| Path | Capability | Why |
+| --- | --- | --- |
+| `sys/policies/acl` | `list` | to find the policies the signed policy no longer names |
+| `sys/policies/acl/*` | `create`, `read`, `update`, `delete`, `list` | to write each group's policy |
+| `auth/cert/certs` | `list` | to find the certificate roles the signed policy no longer names |
+| `auth/cert/certs/*` | `create`, `read`, `update`, `delete`, `list` | to write each certificate role |
+| `auth/token/revoke-self` | `update` | to end its sign-in when it is done |
+
+Its role takes a certificate whose suite name is of the kind `reconciler` with the zone as its group (`dbdatakit:reconciler:work:runner-1.example.com`),
+never a node's certificate. The signer issues one to the host of each machine that holds a node of the zone, and the host renews it, as it does the
+node's certificate ([The node's certificate](#the-nodes-certificate)); it is revoked with the node or the host. Its key stays in the host's key
+folder, wrapped under the host's master key, and never enters the node's container. For example, someone who breaks into the OpenBao container on
+`runner-2` and reads the node's key can read the cluster's health and take a snapshot, which opens only with the seal key, but cannot change the
+cluster's rules: for that they must also take the host, which is root on the machine. The signer does not issue certificates of the kind
+`reconciler` yet, so currently no one signs in with this role.
+
+Writing policies and certificate roles is as strong as the root token: a program that may write both can grant itself any path. The role is kept
+apart from the nodes' so that this right belongs to one certificate, of one kind, kept on the host.
+
 ### OpenBao
 
 The suite runs OpenBao itself, one cluster per DbDataKit security zone. The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with
 `?version=<n>` for a pinned version), after signing in with its suite certificate through OpenBao's certificate method (`auth/cert/login`).
-`vault.role` names the role when the method has several; `vault.auth_mount` names the method's mount when it is not `cert`.
+The service presents the issuing certificate its own was issued under beside it, since the zone's roles trust only the suite's root and OpenBao
+finds no issuing certificate of its own. `vault.role` names the role when the method has several; `vault.auth_mount` names the method's mount when
+it is not `cert`.
 
 Before it signs in, the service checks the node it reached with the suite's trust library: the node's certificate must chain to the suite's root,
 be on the console's published list of issued certificates, not be revoked, and be of the kind `vault` with the connection's zone as its group
@@ -242,6 +414,36 @@ Each time a service asks a vault, it records the link `vault` to that vault conn
 The service answers the link in `GET /api/v1/links` beside its `policy` and `renewal` links, and the console's Monitoring shows it. Example: a Gateway
 whose vault `corp` stopped answering at 10:00 shows, after an hour, a warning that the link `vault` to `corp` has failed since 10:00 with the reason
 `network`, and its deadline, "reads of 'db/orders' stop", at 10:00 the next day.
+
+## The cluster's health in Monitoring
+
+The host of each node looks at its zone's cluster every 10 minutes, as the node: it signs in with the node's certificate under the role
+`dbdatakit-nodes` ([Setting up the cluster](#setting-up-the-cluster)), presenting the issuing certificate it was issued under beside it, since the
+role trusts only the suite's root, reads what OpenBao's autopilot says of the cluster
+(`GET /v1/sys/storage/raft/autopilot/state`), takes the day's snapshot when one is due, and revokes the sign-in. It records two links with its
+other links ([link health](suite-trust.md#link-health)):
+
+- `raft`, to its node's address: the last time the autopilot called the cluster healthy, or why not. A cluster the autopilot calls unhealthy fails
+  the link with the reason `answer`, naming how many more voters it can lose and each server that is not healthy:
+
+  ```
+  raft (https://runner-1.example.com:8200): failing for 2 hours (last failure: answer, the autopilot of the zone 'work''s cluster says it is not healthy: it can lose 0 more voters; not healthy: runner-3.example.com (voter, last contact 2h0m0s)); last worked at 2026-12-24 08:00:00Z.
+  ```
+
+- `snapshot`, to the folder (or `vault.backup_directory` when none is named): the deadline is when the newest snapshot becomes three days old, so Monitoring raises an error once it is two days
+  old. When the settings name no folder, the host of the zone's first node fails the link with the reason `answer` and a warning after an hour:
+  `no snapshots of the zone 'work''s OpenBao cluster are kept: name a folder of the machine in the host's settings, `vault: {backup_directory: /backup/vault}``.
+  The hosts of the zone's other nodes record no `snapshot` link when they keep none.
+
+The host of the console's machine gives its links to the console with its health ([host-service.md](host-service.md#the-host-api)), and the
+console answers them in its own `GET /api/v1/links`, each peer marked `host:`, so Monitoring shows them on the console's rows. The hosts of
+other machines give the console no links: their cluster's health shows in their own `dbdatakit status`. On any machine,
+`dbdatakit status` looks at the cluster in the same way and prints its health and snapshots, without taking one:
+
+```
+raft       the zone work's cluster is healthy, as its node https://runner-1.example.com:8200 sees it
+snapshots  of the zone work's cluster in /backup/vault: 14, the newest of 2026-12-24
+```
 
 ## When a read fails
 

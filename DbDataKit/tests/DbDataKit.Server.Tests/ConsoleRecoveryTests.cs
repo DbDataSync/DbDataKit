@@ -161,7 +161,7 @@ public sealed class ConsoleRecoveryTests : IAsyncLifetime
         var copy = Server(answer, RunnerId)["config_copy"]!;
         Assert.Equal(sha, copy["expected"]!.GetValue<string>());
         Assert.NotNull(copy["keeps_copy"]);
-        // a server whose part was never committed is shown with no newest commit, not left out
+        // a server whose configuration folder was never committed is shown with no newest commit, not left out
         Assert.Null(Server(answer, GatewayId)["config_copy"]!["expected"]);
         var repository = Server(answer, "")["report"]!["configuration"]!.AsArray().Single(c => c!["kind"]!.GetValue<string>() == RecoveryConfigKinds.ConfigRepository)!;
         Assert.Equal(sha, repository["commit"]!.GetValue<string>());

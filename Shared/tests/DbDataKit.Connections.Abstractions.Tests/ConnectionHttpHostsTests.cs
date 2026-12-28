@@ -12,31 +12,40 @@ public sealed class ConnectionHttpHostsTests
     private static string[] Problems(string yaml) => [.. ConnectionDefinitionLoader.LoadConnectionOfAnyKind(yaml, "connections/vendor.yml").Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.Message)];
 
     [Fact]
-    public void An_api_connection_reads_its_extra_hosts_deny_entries_and_signed_in_hosts()
+    public void An_api_connection_reads_its_extra_addresses_deny_entries_and_signed_in_addresses()
     {
-        var result = Load("hosts:\n  extra: [files.vendor-cdn.net, \"*.blob.core.windows.net\", api2.vendor.com]\n  deny: [backup.blob.core.windows.net]\n  sign_in: [api2.vendor.com]\n");
+        var result = Load("hosts:\n  extra: [\"https://files.vendor-cdn.net/exports/*\", \"https://*.blob.core.windows.net\", \"https://api2.vendor.com\"]\n  deny: [\"https://backup.blob.core.windows.net\"]\n  sign_in: [\"https://api2.vendor.com\"]\n");
         Assert.Empty(result.Diagnostics);
         var hosts = result.Definition!.Hosts!;
-        Assert.Equal(["files.vendor-cdn.net", "*.blob.core.windows.net", "api2.vendor.com"], hosts.Extra);
-        Assert.Equal(["backup.blob.core.windows.net"], hosts.Deny);
-        Assert.Equal(["api2.vendor.com"], hosts.SignIn);
+        Assert.Equal(["https://files.vendor-cdn.net/exports/*", "https://*.blob.core.windows.net", "https://api2.vendor.com"], hosts.Extra);
+        Assert.Equal(["https://backup.blob.core.windows.net"], hosts.Deny);
+        Assert.Equal(["https://api2.vendor.com"], hosts.SignIn);
     }
 
     [Theory]
-    [InlineData("hosts:\n  extra: [\"https://files.vendor-cdn.net\"]\n", "is not a host name or a wildcard")]
-    [InlineData("hosts:\n  extra: [\"files.vendor-cdn.net:8443\"]\n", "is not a host name or a wildcard")]
-    [InlineData("hosts:\n  extra: [files.vendor-cdn.net, FILES.vendor-cdn.net]\n", "is listed twice")]
-    [InlineData("hosts:\n  deny: [\"*\"]\n", "`*` (any host) belongs only to `hosts.extra`")]
-    [InlineData("hosts:\n  extra: [\"*\"]\n  sign_in: [\"*\"]\n", "`*` (any host) belongs only to `hosts.extra`")]
-    [InlineData("hosts:\n  extra: [\"*.vendor.com\"]\n", "")]
-    [InlineData("hosts:\n  deny: [\"*.vendor.com\"]\n", "denies the endpoint's own host")]
-    [InlineData("hosts:\n  sign_in: [files.vendor-cdn.net]\n", "is not a host the connection reaches")]
-    [InlineData("hosts:\n  extra: [\"*.vendor-cdn.net\"]\n  sign_in: [\"*.example.com\"]\n", "is not a host the connection reaches")]
-    public void A_host_entry_that_is_not_right_is_refused_with_the_reason(string hosts, string expected)
+    [InlineData("hosts:\n  extra: [files.vendor-cdn.net]\n", "hosts.extra[0]", "`files.vendor-cdn.net` is not an address pattern: write a scheme, a host and an optional port and path, such as `https://files.vendor-cdn.net/exports/*`")]
+    [InlineData("hosts:\n  deny: [\"*.blob.core.windows.net\"]\n", "hosts.deny[0]", "is not an address pattern")]
+    [InlineData("hosts:\n  extra: [\"https://files.vendor-cdn.net\"]\n  sign_in: [files.vendor-cdn.net]\n", "hosts.sign_in[0]", "is not an address pattern")]
+    [InlineData("hosts:\n  extra: [\"ftp://files.vendor-cdn.net\"]\n", "hosts.extra[0]", "has the scheme `ftp`")]
+    [InlineData("hosts:\n  extra: [\"https://files.vendor-cdn.net:99999\"]\n", "hosts.extra[0]", "has a port that is not a number")]
+    [InlineData("hosts:\n  extra: [\"https://files.vendor-cdn.net/*/orders\"]\n", "hosts.extra[0]", "a `*` before its end")]
+    [InlineData("hosts:\n  extra: [\"https://files.vendor-cdn.net/x?key=1\"]\n", "hosts.extra[0]", "a query")]
+    [InlineData("hosts:\n  extra: [\"https://user@files.vendor-cdn.net\"]\n", "hosts.extra[0]", "holds a user name")]
+    [InlineData("hosts:\n  extra: [\"https://files.vendor-cdn.net\", \"HTTPS://FILES.vendor-cdn.net:443/\"]\n", "hosts.extra[1]", "is listed twice")]
+    [InlineData("hosts:\n  deny: [\"*\"]\n", "hosts.deny[0]", "`*` (any address) belongs only to `hosts.extra`")]
+    [InlineData("hosts:\n  extra: [\"*\"]\n  sign_in: [\"*\"]\n", "hosts.sign_in[0]", "`*` (any address) belongs only to `hosts.extra`")]
+    [InlineData("hosts:\n  extra: [\"https://*.vendor.com\", \"http://legacy.vendor.com:8080/feed/*\"]\n", "", "")]
+    [InlineData("hosts:\n  deny: [\"https://*.vendor.com\"]\n", "hosts.deny[0]", "denies the endpoint's own address")]
+    [InlineData("hosts:\n  deny: [\"https://api.vendor.com/v1/admin/*\"]\n", "", "")]
+    [InlineData("hosts:\n  sign_in: [\"https://files.vendor-cdn.net\"]\n", "hosts.sign_in[0]", "is not an address the connection reaches")]
+    [InlineData("hosts:\n  extra: [\"https://files.vendor-cdn.net/exports/*\"]\n  sign_in: [\"https://files.vendor-cdn.net\"]\n", "hosts.sign_in[0]", "is not an address the connection reaches")]
+    [InlineData("hosts:\n  extra: [\"https://*.vendor-cdn.net\"]\n  sign_in: [\"https://eu.files.vendor-cdn.net/x/*\"]\n", "", "")]
+    [InlineData("hosts:\n  sign_in: [\"https://api.vendor.com/v1/*\"]\n", "", "")]
+    public void An_entry_that_is_not_a_full_address_pattern_is_refused_naming_the_entry_and_the_form(string hosts, string path, string expected)
     {
-        var problems = Problems(Api + hosts);
-        if (expected.Length == 0) Assert.Empty(problems);
-        else Assert.Contains(problems, p => p.Contains(expected, StringComparison.Ordinal));
+        var errors = Load(hosts).Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).ToList();
+        if (expected.Length == 0) Assert.Empty(errors);
+        else Assert.Contains(errors, e => e.KeyPath == path && e.Message.Contains(expected, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -62,22 +71,49 @@ public sealed class ConnectionHttpHostsTests
     }
 
     [Fact]
-    public void A_host_list_reaches_the_endpoints_host_and_the_listed_ones_and_signs_in_to_the_marked_ones_only()
+    public void A_host_list_reaches_the_endpoint_and_the_addresses_its_patterns_cover_and_signs_in_to_the_marked_ones_only()
     {
-        var list = new HttpHostList(new Uri("https://API.vendor.com/v1/"), new HttpHostsSpec { Extra = ["files.vendor-cdn.net", "*.blob.core.windows.net"], Deny = ["backup.blob.core.windows.net"], SignIn = ["*.blob.core.windows.net"] });
+        var list = new HttpHostList(new Uri("https://API.vendor.com/v1/"), new HttpHostsSpec
+        {
+            Extra = ["https://files.vendor-cdn.net/exports/*", "https://*.blob.core.windows.net", "http://legacy.vendor.com:8080/feed", "https://api.vendor.com/status"],
+            Deny = ["https://backup.blob.core.windows.net"],
+            SignIn = ["https://*.blob.core.windows.net"],
+        });
 
         Assert.Equal(HttpHostVerdict.Allowed, list.Check(new Uri("https://api.vendor.com/v1/orders")));
-        Assert.Equal(HttpHostVerdict.Allowed, list.Check(new Uri("https://files.vendor-cdn.net./x")));
+        Assert.Equal(HttpHostVerdict.Allowed, list.Check(new Uri("https://api.vendor.com:8443/v1/orders")));
+        Assert.Equal(HttpHostVerdict.Allowed, list.Check(new Uri("https://api.vendor.com/status?x=1")));
+        Assert.Equal(HttpHostVerdict.OutsidePath, list.Check(new Uri("https://api.vendor.com/admin")));
+        Assert.Equal(HttpHostVerdict.Scheme, list.Check(new Uri("http://api.vendor.com/v1/orders")));
+        Assert.Equal(HttpHostVerdict.Allowed, list.Check(new Uri("https://files.vendor-cdn.net./exports/orders.csv")));
+        Assert.Equal(HttpHostVerdict.NotListed, list.Check(new Uri("https://files.vendor-cdn.net/private/x")));
+        Assert.Equal(HttpHostVerdict.NotListed, list.Check(new Uri("https://files.vendor-cdn.net:444/exports/orders.csv")));
+        Assert.Equal(HttpHostVerdict.NotListed, list.Check(new Uri("http://files.vendor-cdn.net/exports/orders.csv")));
         Assert.Equal(HttpHostVerdict.Allowed, list.Check(new Uri("https://a.b.blob.core.windows.net/x")));
         Assert.Equal(HttpHostVerdict.NotListed, list.Check(new Uri("https://blob.core.windows.net/x")));
         Assert.Equal(HttpHostVerdict.NotListed, list.Check(new Uri("https://evilblob.core.windows.net/x")));
         Assert.Equal(HttpHostVerdict.Denied, list.Check(new Uri("https://backup.blob.core.windows.net/x")));
-        Assert.Equal(HttpHostVerdict.Scheme, list.Check(new Uri("http://files.vendor-cdn.net/x")));
+        Assert.Equal(HttpHostVerdict.Allowed, list.Check(new Uri("http://legacy.vendor.com:8080/feed")));
+        Assert.Equal(HttpHostVerdict.NotListed, list.Check(new Uri("http://legacy.vendor.com:8080/feed/2")));
+        Assert.Equal(HttpHostVerdict.NotListed, list.Check(new Uri("http://legacy.vendor.com/feed")));
         Assert.False(list.IsOpen);
 
         Assert.True(list.SignsIn(new Uri("https://api.vendor.com/v1/orders")));
         Assert.True(list.SignsIn(new Uri("orders", UriKind.Relative)));
         Assert.True(list.SignsIn(new Uri("https://acct.blob.core.windows.net/x")));
-        Assert.False(list.SignsIn(new Uri("https://files.vendor-cdn.net/x")));
+        Assert.False(list.SignsIn(new Uri("http://acct.blob.core.windows.net/x")));
+        Assert.False(list.SignsIn(new Uri("https://files.vendor-cdn.net/exports/x")));
+        Assert.True(list.SignsInHost("acct.blob.core.windows.net"));
+        Assert.False(list.SignsInHost("files.vendor-cdn.net"));
+    }
+
+    [Fact]
+    public void An_open_list_covers_any_https_address_but_a_denied_one()
+    {
+        var list = new HttpHostList(new Uri("https://api.example/v1/"), new HttpHostsSpec { Extra = ["*"], Deny = ["https://*.internal.example"] });
+        Assert.True(list.IsOpen);
+        Assert.Equal(HttpHostVerdict.Allowed, list.Check(new Uri("https://anywhere.example:8443/x")));
+        Assert.Equal(HttpHostVerdict.NotListed, list.Check(new Uri("http://anywhere.example/x")));
+        Assert.Equal(HttpHostVerdict.Denied, list.Check(new Uri("https://db.internal.example/x")));
     }
 }

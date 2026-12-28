@@ -28,7 +28,7 @@ public sealed class Scratch : IDisposable
         schema: package/1
         name: greeting
         launch: { kind: assembly, assembly: bin/greeting.dll }
-        built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+        built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
         tasks:
           - name: greet
             entry: { type: Greeting.Greet }

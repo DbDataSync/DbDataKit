@@ -88,6 +88,7 @@ public sealed class EmailChannel : IDeliveryChannel
         deadline.CancelAfter(_smtp.Timeout);
         try
         {
+            _context.Outbound?.Invoke(_smtp.Host, _smtp.Port);
             await SmtpClientLite.SendAsync(_smtp, password, _from.Address, recipients, text, deadline.Token).ConfigureAwait(false);
             return DeliveryResult.Sent($"250 accepted by {_smtp.Host} for {recipients.Count} recipient{(recipients.Count == 1 ? "" : "s")}");
         }
@@ -97,6 +98,11 @@ public sealed class EmailChannel : IDeliveryChannel
         }
         catch (SmtpTlsException e)
         {
+            return DeliveryResult.Permanent(e.Message);
+        }
+        catch (DbDataKit.Outbound.OutboundRefusedException e)
+        {
+            // recovery: a refusal is the channel's answer, permanent because trying again does not help until the mail server is on the outbound list
             return DeliveryResult.Permanent(e.Message);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

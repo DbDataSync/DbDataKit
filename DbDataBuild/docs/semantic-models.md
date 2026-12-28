@@ -12,6 +12,15 @@ A semantic model is the vocabulary people ask questions in: dimensions and attri
 - `queries:` in a file are **saved queries** owned by the model: a stored request or semantic SQL with a signature (`parameters`). They are checked when the file compiles (one that does not translate is reported at its own line), and they publish, version and roll back with the model.
 - A file may carry `cache:` and `checks:` sections; a file that has either is format 2 of the semantic package (`docs/semantic/catalog.md`).
 
+## Editing in the Workspace
+
+A semantic file opens in a build project as a form made from its schema, with the YAML one click away; both are one file, and the draft is checked a moment after you stop typing.
+
+- **Saved queries** are one card each: name, description, semantic SQL or a request (as YAML), and parameters (the attribute, type, list, required, "empty matches none", default). **New query** starts with `SELECT MEASURE(<first measure>) FROM <model>`, which translates, when the file has a measure, and otherwise with `SELECT`. **Add pasted queries** takes the text a Gateway offers as **Promote to the model**, and refuses a query name the file already has. A query that does not translate is listed with its line.
+- **Access rules** (`access:`) are row rules by dataset (groups of include and exclude rules over a rules table, with the matched columns) and column rules (hide, mask or null a column for a person or group). The dataset and column boxes suggest the models and columns the file binds. A rules table that is no model of the project is a finding at its line. A Store model's file has the same editor, where a dataset is an entity and a rules table is `schema.table` on the model's connection.
+
+To add `queries:` or `access:` to a file that has none, use **Add:** at the foot of the form. A rename of a query, parameter or matched column is made when you leave the box.
+
 ## What Build checks
 
 | Where | What | How to run |

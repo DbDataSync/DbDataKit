@@ -12,8 +12,7 @@ public sealed class GroupAppData(GroupStoreApi api) : IAppData
 {
     public async Task<AppResponse> SendAsync(AppDataCall call, CancellationToken cancellationToken)
     {
-        if (call.Copy is { } copy && copy != GroupStoreApi.DefaultCopy)
-            return Answer(StoreAnswer.Error(404, $"The group serves the model's default copy, and this app is bound to '{copy}'; bind it to '{GroupStoreApi.DefaultCopy}', or leave the binding out."));
+        if (CopyProblem(call.Copy) is { } problem) return Answer(StoreAnswer.Error(404, problem));
         if (call.Entity is { } entity && !call.Allows(entity, write: false))
             return Answer(StoreAnswer.Error(403, $"This app may not read `{entity}`: its manifest does not list that entity of '{call.Model}'."));
         // the schema is asked of a model as a whole: the scope is asked before the group, so nothing says whether a model the manifest does not list exists
@@ -29,6 +28,10 @@ public sealed class GroupAppData(GroupStoreApi api) : IAppData
         };
         return Answer(answer);
     }
+
+    /// <summary>Why the group cannot answer a call for <paramref name="copy"/> of a model's data, or null when it can.</summary>
+    internal static string? CopyProblem(string? copy) => copy is null || copy == GroupStoreApi.DefaultCopy ? null
+        : $"The group serves the model's default copy, and this app is bound to '{copy}'; bind it to '{GroupStoreApi.DefaultCopy}', or leave the binding out.";
 
     private static AppResponse Answer(StoreAnswer answer) =>
         new(answer.Status, "application/json; charset=utf-8", AppDataGateway.Cors, Encoding.UTF8.GetBytes(answer.Body.ToJsonString()));

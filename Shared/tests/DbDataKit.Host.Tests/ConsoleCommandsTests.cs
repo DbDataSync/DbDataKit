@@ -3,8 +3,8 @@ using DbDataKit.Hosting.Startup;
 namespace DbDataKit.Host.Tests;
 
 /// <summary>
-/// A command the host does not know is asked of the console: the host runs the console's program with the same words in the console's container, and
-/// what it answers is text the host cleans and prints, never something it runs.
+/// A command the host does not know is asked of the service its first word names, or else of the console: the host runs that service's program with
+/// the words in the service's container, and what it answers is text the host cleans and prints, never something it runs.
 /// </summary>
 public sealed class ConsoleCommandsTests
 {
@@ -14,7 +14,7 @@ public sealed class ConsoleCommandsTests
     private static HostSettings Settings(params SuiteService[] services) =>
         new("/var/run/docker.sock", "/etc/dbdatakit", [.. services.Select(s => new HostedService(s, Digest, []))]);
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_command_the_host_does_not_know_is_answered_by_the_console_s_program_in_its_container()
     {
         var platform = new Platform { Console = new ServiceContainer("c1", "dbdatakit-console", Labels("console"), ServiceContainerState.Running, "healthy", 0) };
@@ -30,7 +30,7 @@ public sealed class ConsoleCommandsTests
         Assert.Equal("a warning\n", answer.Errors);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task What_was_piped_into_the_command_reaches_the_console_s_standard_input()
     {
         var platform = new Platform { Console = new ServiceContainer("c1", "dbdatakit-console", Labels("console"), ServiceContainerState.Running, null, 0) };
@@ -41,7 +41,26 @@ public sealed class ConsoleCommandsTests
         Assert.Equal(["dbdatakit-console", "secret", "set", "dbdatakit:server:state:host"], platform.Ran!.Value.Command);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task A_command_that_names_a_service_is_answered_by_that_service_s_program_in_its_container()
+    {
+        var platform = new Platform { Console = new ServiceContainer("r1", "dbdatakit-runner", Labels("runner"), ServiceContainerState.Running, null, 0) };
+
+        await ConsoleCommands.AskAsync(Settings(SuiteServices.Console, SuiteServices.Runner), platform, ["runner", "secret", "set", "dbdatakit:runner:x"], Cancel, "v\n"u8.ToArray());
+
+        Assert.Equal("r1", platform.Ran!.Value.Id);
+        Assert.Equal(["dbdatakit-runner", "secret", "set", "dbdatakit:runner:x"], platform.Ran.Value.Command);
+        Assert.Equal("v\n", platform.Input);
+
+        // a service of the suite this machine does not run is named, and nothing runs
+        var absent = await Assert.ThrowsAsync<ConsoleCommandException>(() => ConsoleCommands.AskAsync(Settings(SuiteServices.Console, SuiteServices.Runner), platform, ["workspace", "secret", "list"], Cancel));
+        Assert.Equal("This machine runs no workspace: its settings name console, runner.", absent.Message);
+        platform.Console = platform.Console with { State = ServiceContainerState.Exited };
+        var stopped = await Assert.ThrowsAsync<ConsoleCommandException>(() => ConsoleCommands.AskAsync(Settings(SuiteServices.Runner), platform, ["runner", "secret", "list"], Cancel));
+        Assert.Equal("The runner's container dbdatakit-runner is not running to answer it; start the host service, or see `dbdatakit status`.", stopped.Message);
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_machine_without_a_running_console_says_so_and_runs_nothing()
     {
         var platform = new Platform();

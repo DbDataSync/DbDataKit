@@ -19,6 +19,7 @@ public sealed class GatewayDraftSweeper(GroupStoreApi api, INotificationFeed fee
         return await api.SweepDraftsAsync(feed, current.IdleDays, current.NoticeDays, now, sincePrevious, cancellationToken);
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the draft sweep")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -31,7 +32,7 @@ public sealed class GatewayDraftSweeper(GroupStoreApi api, INotificationFeed fee
                     var result = await RunOnceAsync((clock ?? TimeProvider.System).GetUtcNow(), Interval, stoppingToken);
                     if (result.Removed + result.Warned > 0) log.LogInformation("Preview expiry: {Removed} removed, {Warned} warned.", result.Removed, result.Warned);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException) { log.LogWarning("Preview expiry failed: {Message}", ex.Message); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { DbDataKit.Failures.FailureLog.Fail(log, ex, "the expiry of previews", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
             }
         }
         catch (OperationCanceledException) { }

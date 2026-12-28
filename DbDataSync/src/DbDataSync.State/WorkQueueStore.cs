@@ -24,7 +24,7 @@ public sealed record WorkItem(
     Guid RunId,
     WorkItemStatus Status,
     WorkItemKinds Kinds,
-    /// <summary>Phase 124: a serialized <c>DeleteGuard</c> override for this
+    /// <summary>A serialized <c>DeleteGuard</c> override for this
     /// <see cref="RunKind.ReconcileDeletes"/> item — null for every other kind, and null for a
     /// reconcile item that didn't override the writer's configured/default guard.</summary>
     string? DeleteGuardJson = null,
@@ -111,7 +111,7 @@ public sealed class WorkQueueStore(StateDatabase database)
         string? segmentJson = null,
         WorkItemKinds? kinds = null,
         string? bulkLoadBatchId = null,
-        // Phase 124: a serialized DeleteGuard override — see WorkItem.DeleteGuardJson.
+        // A serialized DeleteGuard override — see WorkItem.DeleteGuardJson.
         string? deleteGuardJson = null,
         SegmentOrder segments = SegmentOrder.OneAtATime) =>
         EnqueueCore(
@@ -161,7 +161,7 @@ public sealed class WorkQueueStore(StateDatabase database)
         var lane = shape.Lane;
 
         void WriteRun(DbConnection connection, DbTransaction transaction, Guid runId) =>
-            // EnqueuedAt, and nothing else: a queued run has not been claimed and has not started, so claimed_at and began_at stay null until the moments they name actually happen (phase 73).
+            // EnqueuedAt, and nothing else: a queued run has not been claimed and has not started, so claimed_at and began_at stay null until the moments they name actually happen.
             SyncRunRows.Insert(database, connection, transaction, runId, taskName, runKind, mappingName, segmentLabel == NoSegment ? null : segmentLabel, bulkLoadBatchId, database.Time.GetUtcNow());
 
         try
@@ -183,7 +183,7 @@ public sealed class WorkQueueStore(StateDatabase database)
     /// a substitute for it).
     /// <para>
     /// The claim itself writes two rows in one transaction: the queue item, and <c>ClaimedAtUtc</c> on
-    /// the run it belongs to (phase 73). This is the genuine claim moment — <c>TaskRunStore.BeginRun</c>
+    /// the run it belongs to. This is the genuine claim moment — <c>TaskRunStore.BeginRun</c>
     /// happens later, once the worker is actually starting the work, and writes <c>StartedAtUtc</c>.
     /// </para></summary>
     /// <param name="lane">Restrict the claim to one lane's <see cref="RunKind"/>s. Null claims from
@@ -200,7 +200,7 @@ public sealed class WorkQueueStore(StateDatabase database)
             taskName, workerId, lane?.ToString(), runId: runId,
             alsoWrite: (connection, transaction, item, at) =>
             {
-                // In the same transaction as the claim, and that is the point of the transaction (phase 73): a run must never be Claimed in the queue with no claim time in its run detail, which is exactly
+                // In the same transaction as the claim, and that is the point of the transaction: a run must never be Claimed in the queue with no claim time in its run detail, which is exactly
                 // what two independent statements would allow on a crash between them. One claim moment, written to both from one variable.
                 using var cmd = database.Command(SyncStateModule.Name, connection, transaction, "UPDATE {table:run_detail} SET claimed_at = $now WHERE run_id = $run;");
                 cmd.Bind(database, "now", at).Bind(database, "run", item.RunId);
@@ -264,7 +264,7 @@ public sealed class WorkQueueStore(StateDatabase database)
     public bool HasOutstandingWork(string taskName, RunLane? lane = null) => _queue.HasOutstandingWork(taskName, lane?.ToString());
 
     /// <summary>Whether this mapping already has a <see cref="RunKind.ReconcileDeletes"/> item
-    /// in flight — phase 125's scheduler dedup, mapping-scoped rather than lane-scoped like
+    /// in flight — the scheduler dedup, mapping-scoped rather than lane-scoped like
     /// <see cref="HasOutstandingWork"/> (which cannot distinguish "some other mapping's bulk load is
     /// running" from "this mapping's own sweep already is").</summary>
     public bool HasPendingReconcile(string taskName, string mappingName) =>

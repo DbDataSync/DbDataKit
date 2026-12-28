@@ -82,15 +82,18 @@ public static partial class ConsoleAuditTrail
 
     /// <summary>
     /// Whether the route calls one of the console's operations (making an invitation, changing a person, removing a way in, and every write of the servers
-    /// area: linking, joining and forgetting a server, what an agent would be given of the knowledge, every write of the releases and of the connections of outside systems but the start of a provider's consent, and every call of the Delivery page), which records the call itself.
+    /// area: linking, joining and forgetting a server, what an agent would be given of the knowledge, every write of the releases and of the connections of outside systems but the start of a provider's consent, every call of the Delivery page, and the approved run of a task that changes table structure), which records the call itself.
+    /// The Logs screen's calls run an operation of the console or of the server whose log they read, which records the call on that service.
     /// </summary>
     public static bool OperationRoute(string method, string path) =>
         (HttpMethods.IsPost(method) && path.Equals("/api/invites", StringComparison.OrdinalIgnoreCase))
         || (HttpMethods.IsPost(method) && path.Equals("/api/knowledge/context", StringComparison.OrdinalIgnoreCase))
         || path.Equals("/api/instances", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/instances/", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/api/releases", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/releases/", StringComparison.OrdinalIgnoreCase)
+        || (HttpMethods.IsPost(method) && path.StartsWith("/api/runner-runs/", StringComparison.OrdinalIgnoreCase))
         || OutsideConnectionOf().IsMatch(path)
         || path.Equals("/api/delivery", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/delivery/", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/api/logs/", StringComparison.OrdinalIgnoreCase)
         || (HttpMethods.IsPut(method) && UserOf().IsMatch(path))
         || (HttpMethods.IsDelete(method) && UserCredential().IsMatch(path));
 
@@ -161,7 +164,8 @@ public static partial class ConsoleAuditTrail
         }
         catch (Exception ex)
         {
-            services.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Audit").LogWarning("The console could not record {Verb} in the audit: {Reason}", rule.Verb, ex.Message);
+            // recovery: the change is made; only its audit entry is missing
+            services.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Audit").LogWarning(ex, "The console could not record {Verb} in the audit: {Reason}", rule.Verb, ex.Message);
         }
     }
 

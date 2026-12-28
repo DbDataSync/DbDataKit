@@ -73,7 +73,7 @@ limits:                                      # the ceilings of a request, and th
   cpus: 2
   processes: 512                             # the container's process limit, gVisor's allowance included
   gvisor_processes: 256                      # added to a run's process limit under runsc
-  timeout_seconds: 600
+  timeout_seconds: 3600                      # one hour, the Runner's default time limit of a task
   variables: 64
   variable_bytes: 65536
   output_bytes: 1048576                      # kept of each output stream; the rest is cut and the result says so
@@ -124,9 +124,12 @@ The launcher refuses a request before it calls the container platform when it ho
 The refusal names the field or the folder: `The launcher does not take the field 'privileged'; a request may name only run, runtime, …`.
 
 A caller can ask for the ceilings before it sends a request: it sends `{"limits":true}` instead, and the launcher answers with the ceilings of the
-settings file and closes the connection, for example `{"limits":{"memoryMb":2048,"cpus":2,"processes":512,"timeoutSeconds":600}}`. Under gVisor,
-`processes` is what a request may ask for, with `gvisor_processes` already taken off. The Workspace asks before each app build and lowers a time
-limit that is over the ceiling.
+settings file and closes the connection, for example
+`{"limits":{"memoryMb":2048,"cpus":2,"processes":512,"timeoutSeconds":3600,"machine":"runner-01"}}`. Under gVisor, `processes` is what a request
+may ask for, with `gvisor_processes` already taken off. `machine` is the name of the machine the launcher runs on, which a caller in a container
+cannot learn by itself; it names it in its messages. The Workspace asks before each app build and lowers a time limit that is over the ceiling.
+The Runner asks before each sandboxed task and refuses a task whose time limit is over the ceiling, naming the task, the launcher, the machine and
+the setting to raise ([integrations.md](integrations.md#how-a-package-runs)).
 
 ## A run and its folder
 
@@ -168,9 +171,19 @@ await share.SealAsync(cancel);                                          // the l
 When the caller seals the share, the launcher first makes the staging folder and everything in it its own, so the caller can no longer change it.
 It then refuses the share if the folder holds a link or anything that is not a file or a folder. Otherwise it copies the files into
 `shared/<path>`, folders with mode 0755 and files with mode 0644 (0755 when they were executable). A shared folder does not change afterwards: a
-second share of the same path is refused, and no request removes it, so every run of a version reads the same files. Example: the Runner shares
-a package version once under `runner/packages/<hash of its files>`, and each run of that version reads it. An administrator removes the folders of old versions by hand, under
-`/var/lib/dbdatakit-sandbox/shared`.
+second share of the same path is refused, so every run of a version reads the same files. Example: the Runner shares a package version once
+under `runner/packages/<hash of its files>`, and each run of that version reads it.
+
+The launcher records which account shared each folder, in its `owners` folder beside `shared`. That account removes the folder when it no longer
+needs it, with the request `{"unshare":"<path>"}`; the Runner does so for a package version no channel serves any more
+([integrations.md](integrations.md#how-a-package-runs)). The launcher answers:
+
+- `{"unshare":"removed","message":...}`: the folder is gone, and a later run that names it is refused as for a folder never shared.
+- `{"unshare":"in_use","message":...}`: an open run reads the folder (or a folder under it), so nothing is removed; the caller asks again after
+  the run ends.
+- `{"unshare":"not_shared","message":...}`: nothing is shared under the path.
+- A refusal when another account shared the folder, or when the launcher has no record of who shared it. A folder put in `shared` by hand has no
+  record, and an administrator removes it by hand, under `/var/lib/dbdatakit-sandbox/shared`.
 
 ## The container
 
@@ -314,7 +327,7 @@ relay:                    # the relay that carries a run's connections to its ca
   program: C:\Program Files\DbDataKit\sandbox\relay   # the folder of dbdatakit-sandbox-relay.dll
   start_seconds: 30       # how long a run's relay may take to listen
 limits:
-  timeout_seconds: 600
+  timeout_seconds: 3600
 ```
 
 The values above, apart from `runtimes` and `serve`, are the defaults. The default of `relay.program` is the folder `relay` beside the
@@ -515,5 +528,3 @@ reg add HKLM\Software\Policies\WSL\WSLContainerRegistryAllowlist /v AllowedRegis
   through it, on Linux and on Windows ([integrations.md](integrations.md#how-a-package-runs)), and the Workspace runs an integration's tests and
   a Sync script's Test through it ([integrations.md](integrations.md#running-the-tests-in-the-sandbox),
   [authoring-metadata.md](authoring-metadata.md#a-scripts-test-runs-in-the-workspaces-sandbox)); `sandbox.missing` applies to each.
-- **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
-  prunes a package version that no run uses any more, so old versions no longer need removing by hand.

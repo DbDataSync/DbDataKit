@@ -1,8 +1,8 @@
 name: Cache the pinned polyglot library
 description: >
-  Puts the polyglot-sql FFI archives of DbDataBuild/scripts/polyglot.pin into .native-archives/ (restored from the Actions cache, keyed on the hash of
+  Puts the polyglot-sql FFI archives of polyglot.pin (root of the repository) into .native-archives/ (restored from the Actions cache, keyed on the hash of
   the pin, or downloaded once on a miss with retries and saved) and sets POLYGLOT_RELEASE_BASE=file://<that folder> for the rest of the job, so
-  DbDataBuild/scripts/fetch-native.sh reads the cache, hash-checked against the pin as ever. A Docker build sees the folder too: it is inside the build
+  scripts/fetch-polyglot.sh reads the cache, hash-checked against the pin as ever. A Docker build sees the folder too: it is inside the build
   context. Needs the repository checked out. GitHub's release downloads fail now and then (docs/ci-lessons.md, "GitHub release downloads fail").
 
 inputs:
@@ -18,7 +18,7 @@ runs:
       shell: bash
       env:
         RIDS: ${{ inputs.rids }}
-        PIN_HASH: ${{ hashFiles('DbDataBuild/scripts/polyglot.pin') }}
+        PIN_HASH: ${{ hashFiles('polyglot.pin') }}
       run: |
         # the key names the platforms and the pin's hash: a changed pin is a miss, never a stale hit
         rids="${RIDS:-host}"
@@ -42,7 +42,7 @@ runs:
       # --retry-all-errors, growing waits, three rounds) and the step fails with one message naming the URLs and the cache key
       run: |
         # shellcheck disable=SC2086
-        DbDataBuild/scripts/fetch-native.sh --archives .native-archives $RIDS
+        scripts/fetch-polyglot.sh --archives .native-archives $RIDS
     - name: Save the polyglot archives
       if: ${{ steps.restore.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@v4

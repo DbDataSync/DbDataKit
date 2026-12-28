@@ -8,8 +8,8 @@ namespace DbDataSync.Drivers.MySql.Tests;
 /// and drops it afterwards — the same shape <c>PostgresTestDatabase</c> uses. Abstract over the server
 /// connection string so the identical test bodies in <c>MySqlPipelineTests</c>/<c>MariaDbPipelineTests</c>
 /// and <c>MySqlTriggerAuditReaderTests</c>/<c>MariaDbTriggerAuditReaderTests</c> run against both forks
-/// without duplicating anything but which server they point at — the empirical half of
-/// <c>change-tracking-mysql-and-mariadb-triggers.md</c>'s own "identical DDL, both engines" claim.
+/// without duplicating anything but which server they point at — the proof that the identical
+/// trigger DDL behaves the same on both engines.
 /// </summary>
 public abstract class MySqlFamilyTestDatabase : IAsyncLifetime
 {

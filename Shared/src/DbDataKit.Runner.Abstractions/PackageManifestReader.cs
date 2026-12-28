@@ -34,7 +34,7 @@ public sealed class PackageManifestException(IReadOnlyList<ConfigDiagnostic> dia
 /// schema: package/1
 /// name: orders-sync
 /// launch: { kind: assembly, assembly: bin/Orders.dll }          # or { kind: executable, command: bin/orders, args: [--quiet] }
-/// built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+/// built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
 /// # a definition package is run by a runtime package: launch: { runtime: { name: dbdatabuild-runtime, range: "2.x" } }
 /// # a runtime package: runtime: true, version: 2.1.0, platform: linux-x64 (one package per platform), an executable launch and no tasks
 /// tasks:
@@ -102,14 +102,12 @@ public static class PackageManifestReader
     /// <summary>The word of an after-run trigger's <c>on</c> that stands for every outcome a run ends with (a failed run, a stopped one, an interrupted one and a succeeded one alike).</summary>
     public const string AnyOutcome = "any";
 
-    internal static readonly (string Word, RunOutcome Outcome)[] OutcomeWords =
-    [
-        ("succeeded", RunOutcome.Succeeded),
-        ("completed_with_failures", RunOutcome.CompletedWithFailures),
-        ("failed", RunOutcome.Failed),
-        ("stopped", RunOutcome.Stopped),
-        ("interrupted", RunOutcome.Interrupted),
-    ];
+    /// <summary>
+    /// The words of the outcomes a run ends with, as an after-run trigger's <c>on</c> lists them (<see cref="RunOutcomeNames"/>, every outcome but
+    /// running), in the order a list of them is written: read by the manifest's reader and writer and by the Runner's stored copy of a task's triggers.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Word, RunOutcome Outcome)> OutcomeWords =
+        [.. Enum.GetValues<RunOutcome>().Where(o => o != RunOutcome.Running).Select(o => (RunOutcomeNames.Of(o), o))];
 
     internal static readonly (string Word, ProgressType Type)[] TypeWords = [.. Enum.GetValues<ProgressType>().Select(t => (PackageManifestValidator.TypeWord(t), t))];
 
@@ -306,7 +304,7 @@ public static class PackageManifestReader
             if (version != PackageManifest.FormatVersion)
             {
                 Report(version > PackageManifest.FormatVersion ? SharedCodes.SchemaVersionNewer : SharedCodes.SchemaVersionInvalid, "schema", any.Value,
-                    $"{file} is format '{text}', and this reader understands only `{PackageManifest.FormatId}`." + (version > PackageManifest.FormatVersion ? " The file was written by a newer version; upgrade the tool." : " Republish the package with a current kit."));
+                    $"{file} is format '{text}', and this reader understands only `{PackageManifest.FormatId}`." + (version > PackageManifest.FormatVersion ? " The file was written by a newer version; upgrade the tool." : " Build the package again with a current version of the suite."));
                 return false;
             }
 
@@ -369,11 +367,22 @@ public static class PackageManifestReader
             return name is null || range is null ? null : new RuntimeReference(name, range);
         }
 
+        private const string JobsKey = DbDataKit.Runner.BuiltAgainst.JobsKey;
+        private const string RenamedJobsKey = "kit";
+
         private BuiltAgainst BuiltAgainst(YamlMapping root)
         {
             if (Map(Child(root, "built_against", ""), "built_against", "{dotnet: \"10.0\", protocol: dbdatakit.runner.v1}") is not { } map) return new(null, null, null);
-            Keys(map, "built_against", "dotnet", "kit", "protocol");
-            return new BuiltAgainst(Text(map, "dotnet", "built_against", false), Text(map, "kit", "built_against", false), Text(map, "protocol", "built_against", false));
+            // The key was `kit` before it was named after the library it versions; a manifest that still says so was built by an older Workspace.
+            if (map.GetEntry(RenamedJobsKey) is { } renamed)
+            {
+                positions.TryAdd("built_against." + RenamedJobsKey, renamed.Key);
+                Bad("built_against." + RenamedJobsKey, renamed.Key,
+                    $"{file}: `built_against.{RenamedJobsKey}` is now `built_against.{JobsKey}`; build the project again in the Workspace.");
+            }
+
+            Keys(map, "built_against", "dotnet", JobsKey, "protocol", RenamedJobsKey);
+            return new BuiltAgainst(Text(map, "dotnet", "built_against", false), Text(map, JobsKey, "built_against", false), Text(map, "protocol", "built_against", false));
         }
 
         private List<PackageTask> Tasks(YamlMapping root)

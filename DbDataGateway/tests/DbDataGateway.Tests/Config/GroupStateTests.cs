@@ -512,7 +512,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_semantic_package_a_build_server_deploys_once_through_one_instance_is_served_by_every_instance()
+    public async Task A_semantic_package_deployed_once_through_one_instance_is_served_by_every_instance()
     {
         // plan 20 O04: the login, the data source and the model a publishing client sends through one instance are the group's
         var (state, drop, engine) = ScratchState();
@@ -607,7 +607,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_rule_a_store_server_publishes_is_enforced_by_every_instance_of_the_group()
+    public async Task A_rule_a_published_entity_model_carries_is_enforced_by_every_instance_of_the_group()
     {
         // plan 20 O10: the master data models published to the group, with their rules, are the group's; each instance loads the version published and keeps the last one it could
         var (state, drop, engine) = ScratchState();
@@ -748,7 +748,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_store_module_reads_and_writes_master_data_through_any_instance_with_no_store_server_running()
+    public async Task The_store_module_reads_and_writes_master_data_through_any_instance_with_no_publisher_running()
     {
         // plan 20 O08a: the serving layer's store module, called with identity home tokens, reads and writes through the model the store's server published; that server is not running here at all
         var (state, drop, engine) = ScratchState();
@@ -861,7 +861,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_app_reads_and_writes_the_groups_published_model_through_the_apps_host_with_no_store_module_or_store_server()
+    public async Task An_app_reads_and_writes_the_groups_published_model_through_the_apps_host_with_no_store_module_running()
     {
         // plan 20 O08c: the apps host answers an app's data calls from the model published to the group, in its own process; no store module listens
         var (state, drop, engine) = ScratchState();
@@ -935,14 +935,14 @@ public sealed class GroupStateTests : IAsyncLifetime
             async Task<(HttpStatusCode Status, JsonNode? Body)> Data(HttpMethod method, string path, string token, object? body = null, string instance = "acme")
             {
                 using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
-                using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{appsPort}/apps/{instance}/_data/{path}");
+                using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{appsPort}/apps/{instance}/api/v1/data/{path}");
                 request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
                 if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
                 var response = await http.SendAsync(request);
                 var text = await response.Content.ReadAsStringAsync();
                 return (response.StatusCode, response.Content.Headers.ContentType?.MediaType == "application/json" && text.Length > 0 ? JsonNode.Parse(text) : JsonValue.Create(text));
             }
-            const string Territories = "api/v1/models/territories";
+            const string Territories = "models/territories";
             object Insert(string entity, string code, string? name = null) => new { changes = new[] { new { action = "insert", entity, values = name is null ? (object)new { code } : new { code, name } } } };
 
             // the author's app writes, and reads it back as one row and a page; the row is in the model's tables, written as the person
@@ -969,20 +969,20 @@ public sealed class GroupStateTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Forbidden, regionWrite.Status);
             Assert.Contains("region", (string)regionWrite.Body!["error"]!);
             Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, Territories + "/entities/district/rows", author)).Status);
-            Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, "api/v1/models/elsewhere/entities/x/rows", author)).Status);   // the scope is asked before the group, so nothing says what else is published
+            Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, "models/elsewhere/entities/x/rows", author)).Status);   // the scope is asked before the group, so nothing says what else is published
 
             // the schema (the shared controls read it): the entities the manifest lists with their keys and attributes, never the others, and nothing for a model it does not list (AP25)
             var schema = await Data(HttpMethod.Get, Territories + "/schema", viewer);
             Assert.Equal(HttpStatusCode.OK, schema.Status);
             Assert.Equal(["territory", "region"], schema.Body!["entities"]!.AsArray().Select(e => (string)e!["name"]!).OrderByDescending(n => n).ToArray());
             Assert.Equal(["code"], schema.Body["entities"]!.AsArray().First(e => (string)e!["name"]! == "territory")!["key"]!.AsArray().Select(k => (string)k!).ToArray());
-            Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, "api/v1/models/elsewhere/schema", author)).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Data(HttpMethod.Get, "models/elsewhere/schema", author)).Status);
 
             // an instance bound to a copy the group does not serve, and the path apps used with a paired store, are refused with the reason
             var bound = await Data(HttpMethod.Get, Territories + "/entities/territory/rows", Token("globex", "author"), instance: "globex");
             Assert.Equal(HttpStatusCode.NotFound, bound.Status);
             Assert.Contains("globex-data", (string)bound.Body!["error"]!);
-            Assert.Equal(HttpStatusCode.Gone, (await Data(HttpMethod.Get, "store-1/" + Territories + "/entities/territory/rows", author)).Status);
+            Assert.Equal(HttpStatusCode.Gone, (await Data(HttpMethod.Get, "store-1/api/v1/" + Territories + "/entities/territory/rows", author)).Status);
 
         }
         finally
@@ -998,7 +998,7 @@ public sealed class GroupStateTests : IAsyncLifetime
     [Fact]
     public async Task A_part_the_console_sends_to_one_instance_of_a_group_is_taken_by_every_instance_and_both_report_the_new_commit()
     {
-        // the console reaches a group at one instance; that instance keeps the part in the group's state and every other instance follows it there
+        // the console reaches a group at one instance; that instance keeps the configuration folder in the group's state and every other instance follows it there
         var (state, drop, _) = ScratchState();
         try
         {
@@ -1029,7 +1029,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(files);
             await Call(HttpMethod.Put, new { commit, digest, basis = (string)read["local_digest"]!, from = "console-1", files });
 
-            // B takes the part when it next looks, and A's read lists both instances on the new commit
+            // B takes the folder when it next looks, and A's read lists both instances on the new commit
             var atB = Path.Combine(GatewayConfigFile.DirectoryIn(dirB), "connections", "sent.yaml");
             JsonArray instances = [];
             for (var i = 0; i < 300; i++)

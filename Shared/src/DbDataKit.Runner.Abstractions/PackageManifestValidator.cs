@@ -154,7 +154,7 @@ public static class PackageManifestValidator
         else if (!ProtocolRule.IsMatch(built.Protocol)) add("built_against.protocol", $"'{built.Protocol}' is not a protocol name: write it as dbdatakit.runner.v1.");
         if (built.Dotnet is null) { if (manifest.Launch.Kind == LaunchKind.Assembly) add("built_against.dotnet", "An assembly package says which .NET runtime it was built for, for example `dotnet: \"10.0\"`."); }
         else if (!VersionRule.IsMatch(built.Dotnet)) add("built_against.dotnet", $"'{built.Dotnet}' is not a .NET version: write it as 10.0.");
-        if (built.Jobs is not null && !VersionRule.IsMatch(built.Jobs)) add("built_against.kit", $"'{built.Jobs}' is not a DbDataKit.Jobs version: write it as 1 or 1.2.");
+        if (built.Jobs is not null && !VersionRule.IsMatch(built.Jobs)) add("built_against." + BuiltAgainst.JobsKey, $"'{built.Jobs}' is not a DbDataKit.Jobs version: write it as 1 or 1.2.");
     }
 
     private static void Task(PackageManifest manifest, PackageTask task, string at, Action<string, string> add)

@@ -65,6 +65,26 @@ public sealed class OutboundGate(OutboundList list, string service, IOutboundAud
         if (OutboundDestination.FromUri(address) is { } destination) Add(reason, destination);
     }
 
+    /// <summary>
+    /// Makes <paramref name="destinations"/> the additions of <paramref name="reason"/>, in place of those it had: for a set the service follows, such as the
+    /// servers a console manages, where one that leaves the set leaves the list too. The additions of other reasons stay.
+    /// </summary>
+    public void Reset(string reason, IEnumerable<OutboundDestination> destinations)
+    {
+        ArgumentNullException.ThrowIfNull(destinations);
+        lock (sync)
+        {
+            var kept = additions.Where(a => a.Reason != reason).ToList();
+            foreach (var destination in destinations)
+            {
+                var addition = new OutboundAddition(reason, destination with { Host = OutboundDestination.NormalizeHost(destination.Host) });
+                if (!kept.Contains(addition)) kept.Add(addition);
+            }
+            additions = kept;
+            Volatile.Write(ref effective, configured.With(additions.Select(a => a.Destination)));
+        }
+    }
+
     /// <summary>Checks against <paramref name="replacement"/> from now on (the setting was edited); the additions stay.</summary>
     public void Replace(OutboundList replacement)
     {
@@ -86,6 +106,7 @@ public sealed class OutboundGate(OutboundList list, string service, IOutboundAud
         var refusal = new OutboundRefusal((time ?? TimeProvider.System).GetUtcNow(), Service, operation, destination.Host, destination.Port);
         logger?.LogWarning("Outbound refused: the {Service} service may not connect to {Destination} for {Operation}.", Service, destination.ToString(), operation);
         try { audit?.Refused(refusal); }
+        // recovery: the connection is refused all the same
         catch (Exception ex) { logger?.LogError(ex, "The outbound refusal of {Destination} for {Operation} could not be written to the audit.", destination.ToString(), operation); }
         throw new OutboundRefusedException(Service, operation, destination);
     }
@@ -99,6 +120,7 @@ public sealed class OutboundGate(OutboundList list, string service, IOutboundAud
         var refusal = new OutboundRefusal((time ?? TimeProvider.System).GetUtcNow(), Service, operation, actual.Host, actual.Port, stored.ToString());
         logger?.LogWarning("Outbound refused: the connection {Connection} of the {Service} service names {Actual} in its secret and {Stored} in its definition ({Operation}).", connection, Service, actual.ToString(), stored.ToString(), operation);
         try { audit?.Refused(refusal); }
+        // recovery: the connection is refused all the same
         catch (Exception ex) { logger?.LogError(ex, "The outbound refusal of {Destination} for {Operation} could not be written to the audit.", actual.ToString(), operation); }
         throw new OutboundRefusedException(Service, operation, actual,
             $"The connection '{connection}' was refused: its secret names {actual}, and the connection was saved with {stored}. Save the connection again so its address is read from the secret, then check that address is on the outbound list.");
@@ -149,6 +171,24 @@ public sealed class OutboundGate(OutboundList list, string service, IOutboundAud
     }
 }
 
+/// <summary>
+/// The audit of a gate made before the service's audit exists (a gate the shared host needs before the service's container is built): refusals go to <see cref="Target"/> once the service
+/// sets it. A refusal before then is logged by the gate and not audited.
+/// </summary>
+public sealed class OutboundAuditLater : IOutboundAudit
+{
+    private IOutboundAudit? target;
+
+    /// <summary>Where refusals go from now on.</summary>
+    public IOutboundAudit? Target
+    {
+        get => Volatile.Read(ref target);
+        set => Volatile.Write(ref target, value);
+    }
+
+    public void Refused(OutboundRefusal refusal) => Target?.Refused(refusal);
+}
+
 /// <summary>The reasons and operations the suite's shared host code names on the gate.</summary>
 public static class OutboundReasons
 {
@@ -166,6 +206,9 @@ public static class OutboundReasons
 
     /// <summary>A restore of NuGet packages: an integration's build, a Sync draft's libraries and drivers.</summary>
     public const string NuGetRestoreOperation = "nuget.restore";
+
+    /// <summary>A download of a dependency an integration project declares in <c>downloaded-dependencies.yaml</c>, for its build.</summary>
+    public const string DependencyDownloadOperation = "dependency.download";
 }
 
 public static class OutboundGateExtensions

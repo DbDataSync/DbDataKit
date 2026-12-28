@@ -26,6 +26,31 @@ public class EngineRegistryTests
     }
 
     [Fact]
+    public void EveryEnginesDefaultPortIsItsUsualPortAndNoBuiltInFileWritesItAgain()
+    {
+        foreach (var engine in Registry.Engines)
+            Assert.True(EnginePorts.Usual(engine.Id) == engine.DefaultPort, $"{engine.Id}: {engine.DefaultPort}");
+        var assembly = typeof(EngineRegistry).Assembly;
+        var files = assembly.GetManifestResourceNames().Where(n => n.EndsWith(".engine.yaml", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(files);
+        foreach (var file in files)
+        {
+            using var reader = new StreamReader(assembly.GetManifestResourceStream(file)!);
+            Assert.DoesNotContain("default_port:", reader.ReadToEnd(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ADescriptorThatNamesItsOwnPortKeepsIt()
+    {
+        var assembly = typeof(EngineRegistry).Assembly;
+        using var reader = new StreamReader(assembly.GetManifestResourceStream($"DbDataKit.Connections.Descriptor.engines.{EngineNames.Postgres}.engine.yaml")!);
+        var result = DescriptorLoader.Load(reader.ReadToEnd() + "default_port: 6432\n", "postgres.engine.yaml");
+        Assert.True(result.Ok, string.Join("; ", result.Diagnostics));
+        Assert.Equal(6432, result.Descriptor!.DefaultPort);
+    }
+
+    [Fact]
     public void AnIdAnAliasAndAnOdbcNameFindTheirEngine()
     {
         foreach (var (alias, name) in EngineNames.Aliases)

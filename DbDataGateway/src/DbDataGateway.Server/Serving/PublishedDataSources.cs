@@ -24,7 +24,7 @@ public sealed class PublishedDataSources(DefinitionStore store, string dataDirec
     /// <summary>Always: every instance is one of a group, whose state holds the published data sources.</summary>
     public bool Enabled => true;
 
-    public static string FolderIn(string dataDirectory) => Path.Combine(dataDirectory, "group", "connections");
+    public static string FolderIn(string dataDirectory) => Path.Combine(dataDirectory, DbDataKit.Recovery.RecoveryFiles.GatewayGroupFolder, "connections");
 
     private string FileOf(string name) => Path.Combine(FolderIn(dataDirectory), name + ".yaml");
 

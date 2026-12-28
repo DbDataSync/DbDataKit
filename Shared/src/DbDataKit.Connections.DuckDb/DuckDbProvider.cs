@@ -8,8 +8,11 @@ namespace DbDataKit.Connections.DuckDb;
 /// DuckDB composer: <c>address.database</c> is the file path (or <c>:memory:</c>); there is no host, port, TLS or login. A login that
 /// carries credentials is refused rather than ignored. A read-only context adds <c>access_mode=READ_ONLY</c>.
 /// </summary>
-public sealed class DuckDbComposer(ReadOnlySession? recipe = null) : BuilderComposer(EngineId.DuckDb)
+public sealed class DuckDbComposer(ReadOnlySession? recipe = null) : BuilderComposer(EngineId.DuckDb), IConnectionStringComposer
 {
+    /// <summary>A DuckDB database is a file this process opens: it connects nowhere an outbound list could name.</summary>
+    public bool OpensLocalFile => true;
+
     private readonly ReadOnlySession _recipe = recipe ?? DuckDbProvider.ReadOnlyRecipe;
 
     protected override DbConnectionStringBuilder NewBuilder() => new DuckDBConnectionStringBuilder();

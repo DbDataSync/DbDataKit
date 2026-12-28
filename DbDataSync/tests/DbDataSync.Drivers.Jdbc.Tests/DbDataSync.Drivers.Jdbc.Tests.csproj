@@ -12,7 +12,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
-    <!-- The "known-good" side of every parity test in this project — see phase 109h's identical
+    <!-- The "known-good" side of every parity test in this project — see the identical
          un-excluded reference in DbDataSync.Drivers.Postgres.Tests.csproj. -->
     <PackageReference Include="Npgsql" />
     <!-- DbDataSync.Drivers.Jdbc now excludes IKVM's runtime/build/native assets (resolved instead from
@@ -42,10 +42,10 @@
     <ProjectReference Include="..\..\src\DbDataSync.Drivers.Postgres\DbDataSync.Drivers.Postgres.csproj" />
   </ItemGroup>
 
-  <!-- Phase 165V's own "Open question 2": every other engine's client library in this repo comes
+  <!-- Every other engine's client library in this repo comes
        through NuGet (ExcludeAssets="runtime") or LibraryRegistry, never a committed binary — a .jar is
        neither. Downloaded here at build time (Maven Central, confirmed reachable) into an ignored obj/
-       path, rather than committed, per that same convention — see the phase doc's own reasoning. -->
+       path, rather than committed, per that same convention. -->
   <!-- The folder the jars are kept in: DBDATAKIT_TEST_JDBC_JARS when it is set (CI's .github/actions/jdbc-cache restores the jars there from the
        Actions cache, so a build with the cache filled makes no request to Maven Central), else an ignored obj/ folder. A jar already in the folder
        is not downloaded again. -->
@@ -54,11 +54,10 @@
     <JdbcJarFolder Condition="'$(JdbcJarFolder)' == '' and '$(DBDATAKIT_TEST_JDBC_JARS)' != ''">$([MSBuild]::EnsureTrailingSlash('$(DBDATAKIT_TEST_JDBC_JARS)'))</JdbcJarFolder>
     <JdbcJarFolder Condition="'$(JdbcJarFolder)' == ''">$(BaseIntermediateOutputPath)jdbc-jars\</JdbcJarFolder>
     <JdbcTestJarPath>$(JdbcJarFolder)postgresql-$(JdbcTestJarVersion).jar</JdbcTestJarPath>
-    <!-- Phase 169V's own "how to verify" fixture: a second, genuinely distinct jar with nothing pgJDBC
+    <!-- A second, genuinely distinct jar with nothing pgJDBC
          needs, proving JdbcProviderFactory.FromJarPaths' combined classpath actually spans more than one
-         file — not just tolerates a one-element list. A true two-interdependent-classes fixture (the doc's
-         first choice) needs javac/jar, unavailable in this environment (confirmed: `which javac` — not
-         found) — this decoy jar is the fallback the doc named, real rather than hand-waved. -->
+         file — not just tolerates a one-element list. A true two-interdependent-classes fixture would need javac/jar at build time, so
+         this decoy jar stands in for it. -->
     <JdbcDecoyJarPath>$(JdbcJarFolder)commons-logging-1.2.jar</JdbcDecoyJarPath>
   </PropertyGroup>
 

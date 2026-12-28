@@ -3,8 +3,9 @@
 
 A product's CI workflow (`.github/workflows/<product>-ci.yml`) starts on no pull request and no push: the workflow Pull request runs for both and
 calls it with what scripts/affected.py chose, and affected.py runs no product suite for a change of planning, documentation, Markdown or the data of
-the repository checks alone (PRODUCT_IGNORE below). What a build reads from those files is checked without a build by scripts/check_doc_inputs.py,
-in Repository checks.
+the repository checks alone (PRODUCT_IGNORE below), unless a test project names the file as one it reads (`TestReadsDoc`) or a project compiles it in,
+when it runs the unit tests only. What a build reads from those files is also checked without a build by scripts/check_doc_inputs.py, in
+Repository checks.
 
 A release asks that its commit was tested:
 

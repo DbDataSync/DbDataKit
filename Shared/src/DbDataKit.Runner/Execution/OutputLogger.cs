@@ -15,6 +15,7 @@ internal sealed class OutputLogger
     private readonly IRedactor? _redactor;
     private readonly int _maxChars;
     private readonly int _maxLines;
+    private readonly Microsoft.Extensions.Logging.ILogger? _failureLog;
     private readonly Channel<(string Level, string Text)> _lines = Channel.CreateUnbounded<(string, string)>(new UnboundedChannelOptions { SingleReader = true });
     private readonly Task _writer;
     private long _stdout;
@@ -23,8 +24,9 @@ internal sealed class OutputLogger
     private long _dropped;
     private long _truncated;
 
-    public OutputLogger(RunStore runs, Guid runId, IRedactor? redactor, int maxChars, int maxLines)
+    public OutputLogger(RunStore runs, Guid runId, IRedactor? redactor, int maxChars, int maxLines, Microsoft.Extensions.Logging.ILogger? failureLog = null)
     {
+        _failureLog = failureLog;
         _runs = runs;
         _runId = runId;
         _redactor = redactor;
@@ -62,11 +64,13 @@ internal sealed class OutputLogger
     /// by everyone who may read the run. A line that does not hold a detail is written as it came.
     /// Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a failure the task host wrote")]
     private string KeepHostFailure(string line)
     {
         var json = line[DbDataKit.Runner.Protocol.RunnerProtocolNames.FailureLinePrefix.Length..];
         if (DbDataKit.Failures.FailureDetailJson.Read(json) is not { } sent) return "[a line that named a failure of the task host was withheld: it held no failure's detail]";
         var detail = DbDataKit.Failures.FailureDetailJson.Redacted(sent, _redactor);
+        if (_failureLog is not null) DbDataKit.Failures.FailureLog.Received(_failureLog, detail);
         try
         {
             if (_runs.KeepFailure(_runId, detail.Id, DbDataKit.Failures.FailureDetailJson.Write(detail), detail.At)) HostFailureId ??= detail.Id;

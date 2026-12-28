@@ -13,7 +13,7 @@ namespace DbDataBuild.Tests.Unit;
 public class PolyglotKnownGapsTests
 {
     public PolyglotKnownGapsTests() =>
-        Assert.True(PolyglotSql.IsAvailable(), "Native polyglot library not found. Run scripts/fetch-native.sh.");
+        Assert.True(PolyglotSql.IsAvailable(), "Native polyglot library not found. Run ../scripts/fetch-polyglot.sh.");
 
     private static string To(string target, string sql, string options = "{}")
     {

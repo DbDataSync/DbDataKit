@@ -12,7 +12,7 @@ namespace DbDataSync.Drivers.MsSql.Tests;
 /// <summary>
 /// SQL Server's own typed value binding (<see cref="MsSqlValueBinding"/>) through the engine-neutral
 /// <see cref="SegmentScope"/>, without a live server — this is the layer where a segment stops being a
-/// description and becomes SQL, so it's worth pinning exactly. Phase 191S: called directly rather than
+/// description and becomes SQL, so it's worth pinning exactly. Called directly rather than
 /// through the retired <c>MsSqlSegmentScope</c>, a one-line wrapper that added nothing
 /// <see cref="SegmentScope.Build"/>'s own dialect/binder parameters didn't already cover.
 /// </summary>

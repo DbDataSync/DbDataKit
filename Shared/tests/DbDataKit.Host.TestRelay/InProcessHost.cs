@@ -19,6 +19,7 @@ internal sealed class InProcessHost : IAsyncDisposable
     private readonly Socket listener;
     private readonly CancellationTokenSource stop = new();
     private readonly Task serving;
+    private readonly HostApi api;
 
     /// <param name="containerRuntime">The platform's runtime of the runs: <c>runc</c>, or <c>runsc</c> as the host chooses it where gVisor is registered (<see cref="HostRuns.ContainerRuntimeAsync"/>).</param>
     public InProcessHost(DockerApi docker, string image, string folder, string service, string containerRuntime = SandboxLauncherSettings.RuncRuntime)
@@ -33,6 +34,7 @@ internal sealed class InProcessHost : IAsyncDisposable
             ContainerRuntime = containerRuntime,
         };
         var api = new HostApi(_ => new byte[32]) { Runs = Runs, Stopping = stop.Token };
+        this.api = api;
         listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         listener.Bind(new UnixDomainSocketEndPoint(socket));
         listener.Listen();
@@ -49,6 +51,15 @@ internal sealed class InProcessHost : IAsyncDisposable
     public string CallerSocket { get; }
 
     public HostRuns Runs { get; }
+
+    /// <summary>Asks the host one call as the container of <paramref name="service"/> would, and returns its answer: another service's container on the same host.</summary>
+    public async Task<JsonObject> AskAsAsync(string service, JsonObject call, CancellationToken cancel)
+    {
+        await using var connection = api.Accept(service);
+        await HostRunProtocol.WriteLineAsync(connection, call, cancel);
+        var line = await HostRunProtocol.ReadLineAsync(connection, HostRunProtocol.MaxAnswerLine, cancel) ?? throw new IOException("the host closed the connection without an answer");
+        return (JsonObject)JsonNode.Parse(line)!;
+    }
 
     /// <summary>The service's client of the host's runs, keeping its run folders in <paramref name="folder"/>.</summary>
     public HostSandboxClient Client(string folder) => new(Endpoint, folder, CallerSocket);

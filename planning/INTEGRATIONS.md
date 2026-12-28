@@ -9,13 +9,13 @@ SANDBOX's.
 ## What exists today
 
 - `DbDataKit.Jobs` (`DbDataKit.Jobs` and its parts), the `integration` project kind, templates, the file and HTTP connections, landing, change
-  detection, outbound patterns, recorded HTTP and a fake file share (`docs/integrations.md`).
+  detection, outbound patterns, recorded HTTP and a fake file share, native libraries for one platform stored once, and downloaded dependencies that are
+  not NuGet packages (`downloaded-dependencies.yaml`) (`docs/integrations.md`).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| INTEGRATIONS-3 | Dependencies that are not NuGet packages: a project names an archive (`.zip` or `.tar.gz`) by address and SHA-256, or a file in the project, fetched through the Workspace's outbound gate, checked against its hash and unpacked for the build's platform into the package beside the assemblies. This covers natives a NuGet package does not carry, system libraries the Runner's image lacks (a library SkiaSharp needs, such as fontconfig) and libraries that expect a fixed folder of their own; the task host makes the package's folder the place the system's loader looks for a native's own dependencies. Where it is declared (`package.yaml` or the project), its editor row (`docs/ui-editors.md`) and its entry in `docs/formats.json` come with it | none | M | an integration whose native needs a shared library the Runner's image lacks runs once that library comes from a declared archive; an archive whose hash differs is refused naming it; the archive's files are stored once, as every file of a package is (`docs/integrations.md`, "A native library is stored once") |
 
 ## Open designs
 

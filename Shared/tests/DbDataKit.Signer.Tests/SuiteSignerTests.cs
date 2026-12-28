@@ -162,25 +162,25 @@ public sealed class SuiteSignerTests : IDisposable
     [Fact]
     public async Task The_policy_number_grows_with_each_change_and_a_peer_holding_a_higher_one_stops_renewals_until_a_person_confirms()
     {
-        var first = await _client.PublishAsync(null, null, null, Ct);
+        var first = await _client.PublishAsync(null, null, Ct);
         Assert.True(first.Sequence >= _clock.GetUtcNow().ToUnixTimeSeconds());
         _clock.Advance(TimeSpan.FromHours(1));
-        var same = await _client.PublishAsync(null, null, null, Ct);
+        var same = await _client.PublishAsync(null, null, Ct);
         Assert.Equal(first.Sequence, same.Sequence);
 
-        var wider = await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\nrules:\n  - caller: runner/eu\n    read_secrets: [db/login]\n", null, null, Ct);
+        var wider = await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\nrules:\n  - caller: runner/eu\n    read_secrets: [db/login]\n", null, Ct);
         Assert.True(wider.Sequence > first.Sequence);
         Assert.Equal(["runner/eu read the secret db/login"], wider.Widened);
         // the text it signs next, with none given, is the last one
-        Assert.Empty((await _client.PublishAsync(null, null, null, Ct)).Widened);
+        Assert.Empty((await _client.PublishAsync(null, null, Ct)).Widened);
         // a zone's vault widens: another place, and a machine, that will hold the zone's secrets
-        var nodes = await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes: [{machine: m1}]\nrules:\n  - caller: runner/eu\n    read_secrets: [db/login]\n", null, null, Ct);
+        var nodes = await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes: [{machine: m1}]\nrules:\n  - caller: runner/eu\n    read_secrets: [db/login]\n", null, Ct);
         Assert.Equal(["the zone work keep its secrets in openbao", "the machine m1 hold a vault node of the zone work"], nodes.Widened);
 
-        Assert.Contains("trust-policy", await RefusedAsync(() => _client.PublishAsync("schema: nonsense/9\n", null, null, Ct)));
+        Assert.Contains("trust-policy", await RefusedAsync(() => _client.PublishAsync("schema: nonsense/9\n", null, Ct)));
 
         // a peer holds a number at or above the signer's: its records were restored
-        var restored = await _client.PublishAsync(null, null, wider.Sequence + 100, Ct);
+        var restored = await _client.PublishAsync(null, wider.Sequence + 100, Ct);
         Assert.NotNull(restored.RestoredAt);
         Assert.True(restored.Sequence > wider.Sequence + 100);
         var (join, key) = await JoinAsync(await RecordAsync());
@@ -189,6 +189,122 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Contains("restored from a backup", await RefusedAsync(() => _client.RenewAsync(certificate, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct)));
         Assert.True(await _signer.ConfirmRestoreAsync(Ct));
         await _client.RenewAsync(certificate, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct);
+    }
+
+    // a machine's join by its host, as the host's join client makes it; the host's certificate names the machine
+    private async Task<(X509Certificate2 Certificate, ECDsa Key)> HostAsync(string machine, string id)
+    {
+        var token = await RecordAsync(HostJoinPaths.Product);
+        var key = SuiteCredential.NewKey();
+        var join = new HostJoinRequest(JoinTokenText.VerifierFor(token), null, machine, Base64Url.Encode(RandomNumberGenerator.GetBytes(32)), [],
+            Convert.ToBase64String(SuiteCredential.Request(key)));
+        var proof = JoinTokenText.KeyFor(token)!.Sign(HostJoinProof.Join((await _client.AuthorityAsync(Ct)).Fingerprint, join));
+        var issued = await _client.HostJoinAsync(join with { Proof = Base64Url.Encode(proof) }, SuiteName.Of(SuiteKinds.Host, null, id), Ct);
+        return (X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)), key);
+    }
+
+    private const string ThreeNodes = "schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes: [{machine: m1.example.com}, {machine: m2.example.com}, {machine: m3.example.com}]\n";
+
+    [Fact]
+    public async Task A_vault_node_s_certificate_goes_to_the_host_of_a_machine_the_policy_places_the_node_on_and_is_revoked_with_the_host_or_the_node()
+    {
+        await _client.PublishAsync(ThreeNodes, null, Ct);
+        var (host, key) = await HostAsync("m2.example.com", "h-2");
+        using var _ = host;
+        var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+        var node = SuiteName.Of(SuiteKinds.Vault, "work", "m2.example.com");
+
+        var issued = await _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), node, consoleMachine: false, Ct);
+        using (var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)))
+        {
+            Assert.Equal(node, SuiteCertificates.NameOf(certificate));
+            Assert.Equal(["m2.example.com"], SuiteCertificates.AddressesOf(certificate));
+        }
+
+        // the request is signed with the host's key, for the machine its certificate names, of the zone that places a node there
+        Assert.Contains("not signed with the key", await RefusedAsync(() => _client.VaultAsync(host, request, RenewalProof.Make(SuiteCredential.NewKey(), request, _clock.GetUtcNow()), node, false, Ct)));
+        Assert.Contains("of the machine m2.example.com", await RefusedAsync(() =>
+            _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), SuiteName.Of(SuiteKinds.Vault, "work", "m1.example.com"), false, Ct)));
+        Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
+            _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), SuiteName.Of(SuiteKinds.Vault, "other", "m2.example.com"), false, Ct)));
+        var (outside, outsideKey) = await HostAsync("m9.example.com", "h-9");
+        using (outside)
+            Assert.Contains("places no node of the zone 'work' on the machine m9.example.com", await RefusedAsync(() =>
+                _client.VaultAsync(outside, request, RenewalProof.Make(outsideKey, request, _clock.GetUtcNow()), SuiteName.Of(SuiteKinds.Vault, "work", "m9.example.com"), false, Ct)));
+        // only a host asks for one
+        var (join, runnerKey) = await JoinAsync(await RecordAsync());
+        using var runner = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.JoinAsync(join, Runner(), Ct)).Certificate));
+        Assert.Contains("is not a host", await RefusedAsync(() => _client.VaultAsync(runner, request, RenewalProof.Make(runnerKey, request, _clock.GetUtcNow()), node, false, Ct)));
+
+        // a policy that no longer places the node revokes its certificate; forgetting the host revokes the one issued after
+        var dropped = await _client.PublishAsync(ThreeNodes.Replace("m2.example.com", "m4.example.com", StringComparison.Ordinal), null, Ct);
+        using var authority = await _client.AuthorityAsync(Ct);
+        var policy = PublishedPolicy.Verify(dropped.Text, authority.Root, "the test", _clock.GetUtcNow());
+        Assert.Contains(policy.Revoked, r => r.Name == node.ToString());
+        await _client.PublishAsync(ThreeNodes, null, Ct);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), node, false, Ct);
+        Assert.Equal(2, await _client.RevokeAsync("h-2", Ct));
+        Assert.Equal(2, (await _client.CertificatesAsync(null, Ct)).Count(c => c.Name == node.ToString() && c.RevokedAt is not null));
+    }
+
+    [Fact]
+    public async Task A_zone_s_seal_key_is_made_for_the_host_of_its_first_node_sealed_for_its_request_and_the_other_hosts_are_told_to_ask_the_cluster()
+    {
+        await _client.PublishAsync(ThreeNodes, null, Ct);
+        var (first, firstKey) = await HostAsync("m1.example.com", "h-1");
+        var (second, secondKey) = await HostAsync("m2.example.com", "h-2");
+        using var _ = first;
+        using var __ = second;
+        using var request = VaultSealKey.NewRequestKey();
+        var asked = new VaultSealRequest("work", "m1.example.com", Convert.ToBase64String(request.ExportSubjectPublicKeyInfo())).Text();
+
+        var answer = await _client.SealAsync(first, asked, RenewalProof.Make(firstKey, asked, _clock.GetUtcNow()), consoleMachine: false, Ct);
+        var key = VaultSealKey.Unwrap(answer.SealKey!, request, "work");
+        Assert.Equal(VaultSealKey.Length, key.Length);
+        // the signer keeps that it gave it, never the key
+        var records = await File.ReadAllTextAsync(Directory.GetFiles(_folder, SignerRecords.FileName, SearchOption.AllDirectories).Single(), Ct);
+        Assert.Contains("\"zone\": \"work\"", records);
+        Assert.DoesNotContain(Convert.ToBase64String(key), records);
+
+        // a node that is not the first gets it from a host of the cluster
+        var other = new VaultSealRequest("work", "m2.example.com", Convert.ToBase64String(request.ExportSubjectPublicKeyInfo())).Text();
+        var held = await _client.SealAsync(second, other, RenewalProof.Make(secondKey, other, _clock.GetUtcNow()), false, Ct);
+        Assert.True(held.SealHeld);
+        Assert.Null(held.SealKey);
+        // the request names the host's own machine, in a zone that places a node there, signed with its key
+        Assert.Contains("the host's certificate is of the machine m2.example.com", await RefusedAsync(() =>
+            _client.SealAsync(second, asked, RenewalProof.Make(secondKey, asked, _clock.GetUtcNow()), false, Ct)));
+        Assert.Contains("not signed with the key", await RefusedAsync(() =>
+            _client.SealAsync(second, other, RenewalProof.Make(SuiteCredential.NewKey(), other, _clock.GetUtcNow()), false, Ct)));
+        var elsewhere = new VaultSealRequest("other", "m2.example.com", Convert.ToBase64String(request.ExportSubjectPublicKeyInfo())).Text();
+        Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
+            _client.SealAsync(second, elsewhere, RenewalProof.Make(secondKey, elsewhere, _clock.GetUtcNow()), false, Ct)));
+
+        // once the first node's host says the cluster is set up, the signer makes no second key for the zone, and only that host may say so
+        Assert.Contains("places no first node of the zone 'work'", await RefusedAsync(() =>
+            _client.SealSetUpAsync(second, "work", RenewalProof.Make(secondKey, "work", _clock.GetUtcNow()), false, Ct)));
+        await _client.SealSetUpAsync(first, "work", RenewalProof.Make(firstKey, "work", _clock.GetUtcNow()), false, Ct);
+        var again = await _client.SealAsync(first, asked, RenewalProof.Make(firstKey, asked, _clock.GetUtcNow()), false, Ct);
+        Assert.True(again.SealHeld);
+        Assert.Null(again.SealKey);
+
+        // a policy that no longer runs the zone's cluster forgets the key was given
+        await _client.PublishAsync("schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      provider: azure-key-vault\n", null, Ct);
+        Assert.DoesNotContain("\"zone\": \"work\"", await File.ReadAllTextAsync(Directory.GetFiles(_folder, SignerRecords.FileName, SearchOption.AllDirectories).Single(), Ct));
+    }
+
+    [Fact]
+    public async Task A_zone_that_names_no_machine_has_its_node_s_certificate_go_to_the_host_the_console_says_is_of_its_own_machine()
+    {
+        var (host, key) = await HostAsync("console.example.com", "h-1");
+        using var _ = host;
+        var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+        var node = SuiteName.Of(SuiteKinds.Vault, TrustPolicy.DefaultZone, "console.example.com");
+        Assert.Contains("places no node of the zone 'main'", await RefusedAsync(() => _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), node, false, Ct)));
+        var issued = await _client.VaultAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), node, consoleMachine: true, Ct);
+        using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
+        Assert.Equal(node, SuiteCertificates.NameOf(certificate));
     }
 
     [Fact]
@@ -205,16 +321,43 @@ public sealed class SuiteSignerTests : IDisposable
             // the issued instance under another group
             new("winsrv01-other", "proxy-1", "other", new Uri("https://winsrv01:7882")),
         ];
-        var signed = await _client.PublishAsync(null, null, null, Ct, named);
+        var signed = await _client.PublishAsync(null, null, Ct, named);
         var authority = await _client.AuthorityAsync(Ct);
         var policy = PublishedPolicy.Verify(signed.Text, authority.Root, "the test", _clock.GetUtcNow());
         Assert.Equal([named[0]], policy.Proxies);
 
         // the proxy is forgotten: its certificate is revoked and the next policy lists it no more
         await _client.RevokeAsync("proxy-1", Ct);
-        var after = await _client.PublishAsync(null, null, null, Ct, named);
+        var after = await _client.PublishAsync(null, null, Ct, named);
         Assert.True(after.Sequence > signed.Sequence);
         Assert.Empty(PublishedPolicy.Verify(after.Text, authority.Root, "the test", _clock.GetUtcNow()).Proxies);
+    }
+
+    [Fact]
+    public async Task Each_group_s_part_is_signed_with_the_whole_policy_and_the_signer_s_machine_exports_it_again_for_a_peer_that_cannot_reach_the_console()
+    {
+        const string text = "schema: trust-policy/1\ngroups:\n  gateway/dmz:\n    stale_days: 2\nzones:\n  - name: work\n    groups: [runner/eu, gateway/main]\n    secrets: [db/*]\n" +
+            "  - name: dmz\n    groups: [gateway/dmz]\n    secrets: [web/*]\n    vault:\n      nodes: [{machine: m1}]\nrules:\n  - caller: runner/eu\n    call: gateway/main\n  - caller: gateway/dmz\n    read_secrets: [web/login]\n";
+        Assert.Contains("signed no policy yet", (await SignerService.AnswerMachineAsync(_signer, """{"call":"export-policy","part":"runner/eu"}""", Ct))["error"]!.GetValue<string>());
+        var signed = await _client.PublishAsync(text, null, Ct, parts: ["runner/eu", "gateway/dmz", PolicyParts.Hosts]);
+        var root = (await _client.AuthorityAsync(Ct)).Root;
+        var now = _clock.GetUtcNow();
+        var runner = PublishedPolicy.Verify(signed.Parts["runner/eu"], root, "the test", now);
+        Assert.Equal(("runner/eu", signed.Sequence), (runner.For, runner.Sequence));
+        Assert.Equal(["work"], runner.Policy.Zones.Select(z => z.Name));
+        Assert.DoesNotContain("web/*", runner.Policy.Zones.SelectMany(z => z.Secrets));
+        var dmz = PublishedPolicy.Verify(signed.Parts["gateway/dmz"], root, "the test", now);
+        Assert.Equal(now + TimeSpan.FromDays(2), dmz.ExpiresAt);
+        Assert.Empty(PublishedPolicy.Verify(signed.Parts[PolicyParts.Hosts], root, "the test", now).Policy.Rules);
+        Assert.Contains("is not a part of the policy", await RefusedAsync(() => _client.PublishAsync(null, null, Ct, parts: ["runner/eu/x"])));
+
+        // the signer's machine signs the part of the last policy again, later, with the same number
+        _clock.Advance(TimeSpan.FromHours(3));
+        var exported = await SignerService.AnswerMachineAsync(_signer, """{"call":"export-policy","part":"gateway/dmz"}""", Ct);
+        var again = PublishedPolicy.Verify(exported["policy"]!.GetValue<string>(), root, "the export", _clock.GetUtcNow());
+        Assert.Equal(("gateway/dmz", signed.Sequence, _clock.GetUtcNow()), (again.For, again.Sequence, again.Issued));
+        Assert.Equal(["dmz"], again.Policy.Zones.Select(z => z.Name));
+        Assert.Contains("needs the part", (await SignerService.AnswerMachineAsync(_signer, """{"call":"export-policy"}""", Ct))["error"]!.GetValue<string>());
     }
 
     [Fact]
@@ -225,6 +368,94 @@ public sealed class SuiteSignerTests : IDisposable
         using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
         Assert.Equal(SuiteKinds.Console, SuiteCertificates.NameOf(certificate)!.Kind);
         Assert.Contains("holds a current certificate", await RefusedAsync(() => _client.ConsoleAsync("console-1", SuiteCredential.Request(SuiteCredential.NewKey()), [], Ct)));
+    }
+
+    [Fact]
+    public async Task A_console_that_lost_its_key_is_issued_a_new_certificate_once_the_command_on_the_signer_s_machine_revokes_its_own()
+    {
+        var issued = await _client.ConsoleAsync("console-1", SuiteCredential.Request(SuiteCredential.NewKey()), ["console.example.com"], Ct);
+        Assert.Contains("holds a current certificate", await RefusedAsync(() => _client.ConsoleAsync("console-1", SuiteCredential.Request(SuiteCredential.NewKey()), [], Ct)));
+        var (join, _) = await JoinAsync(await RecordAsync());
+        await _client.JoinAsync(join, Runner(), Ct);
+
+        // the command revokes the console's certificate alone, and the next policy lists it
+        Assert.Equal(["dbdatakit:console::console-1"], await _signer.RevokeConsoleAsync(Ct));
+        using var old = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
+        var authority = await _client.AuthorityAsync(Ct);
+        var policy = PublishedPolicy.Verify((await _client.PublishAsync(null, null, Ct)).Text, authority.Root, "the test", _clock.GetUtcNow());
+        Assert.Equal([old.SerialNumber], policy.Revoked.Select(r => r.Serial));
+
+        var again = await _client.ConsoleAsync("console-1", SuiteCredential.Request(SuiteCredential.NewKey()), ["console.example.com"], Ct);
+        using var renewed = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(again.Certificate));
+        Assert.Equal("console-1", SuiteCertificates.NameOf(renewed)!.Instance);
+        // the machine's command (`dbdatakit signer revoke-console`) revokes the new certificate; with none current it revokes nothing
+        var command = await SignerService.AnswerMachineAsync(_signer, """{"call":"revoke-console"}""", Ct);
+        Assert.Equal(["dbdatakit:console::console-1"], command["revoked"]!.AsArray().Select(n => (string?)n));
+        Assert.Empty((await SignerService.AnswerMachineAsync(_signer, """{"call":"revoke-console"}""", Ct))["revoked"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task The_console_s_management_key_is_signed_for_an_hour_only_against_its_current_certificate_and_its_key()
+    {
+        var key = SuiteCredential.NewKey();
+        var issued = await _client.ConsoleAsync("console-1", SuiteCredential.Request(key), ["console.example.com"], Ct);
+        using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
+        var management = ConsoleSigningKey.Generate();
+        var text = Base64Url.Encode(management.PublicKey);
+        var root = (await _client.AuthorityAsync(Ct)).Root;
+
+        var (signed, notAfter) = await _client.ManagementKeyAsync(certificate, text, RenewalProof.Make(key, text, _clock.GetUtcNow()), Ct);
+        var read = ManagementKey.Verify(signed, root, _clock.GetUtcNow());
+        Assert.Equal("console-1", read.Console);
+        Assert.Equal(management.PublicKey, read.PublicKey);
+        Assert.Equal(_clock.GetUtcNow() + ManagementKey.Lifetime, notAfter);
+
+        // a copy of the console's volume holds the certificate and not its key: the proof fails
+        Assert.Contains("not signed with the key", await RefusedAsync(() => _client.ManagementKeyAsync(certificate, text, RenewalProof.Make(SuiteCredential.NewKey(), text, _clock.GetUtcNow()), Ct)));
+        // a server's certificate is not the console's
+        var (join, serverKey) = await JoinAsync(await RecordAsync());
+        using var server = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.JoinAsync(join, Runner(), Ct)).Certificate));
+        Assert.Contains("not a console", await RefusedAsync(() => _client.ManagementKeyAsync(server, text, RenewalProof.Make(serverKey, text, _clock.GetUtcNow()), Ct)));
+        // a revoked console certificate gets none
+        await _signer.RevokeConsoleAsync(Ct);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Contains("was revoked", await RefusedAsync(() => _client.ManagementKeyAsync(certificate, text, RenewalProof.Make(key, text, _clock.GetUtcNow()), Ct)));
+
+        // the key is taken for its hour and no longer
+        _clock.Advance(ManagementKey.Lifetime + TimeSpan.FromMinutes(10));
+        Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(signed, root, _clock.GetUtcNow()));
+    }
+
+    [Fact]
+    public async Task The_publisher_key_signs_only_a_version_s_message_the_policy_names_it_and_a_new_one_leaves_the_old_named_as_replaced()
+    {
+        var message = System.Text.Encoding.UTF8.GetBytes(VersionMessage.Plain + "\nintegration\nsales\n" + new string('a', 64) + "\n");
+        var signature = await _client.SignVersionAsync(message, Ct);
+        var parts = signature.Split(':');
+        Assert.Equal(VersionMessage.Scheme, parts[0]);
+        var authority = await _client.AuthorityAsync(Ct);
+        var policy = PublishedPolicy.Verify((await _client.PublishAsync(null, null, Ct)).Text, authority.Root, "the test", _clock.GetUtcNow());
+        var named = Assert.Single(policy.Publishers);
+        Assert.Equal(parts[1], named.KeyId);
+        Assert.False(named.Retired);
+        Assert.True(ConsoleSigningKey.Verify(Base64Url.Decode(named.PublicKey)!, message, Base64Url.Decode(parts[2])!));
+        Assert.Equal(parts[1], (await _signer.StatusAsync(Ct)).Publisher);
+
+        // a token, a policy or any other text is refused
+        Assert.Contains("only a version's message", await RefusedAsync(() => _client.SignVersionAsync("eyJhbGciOiJFZERTQSJ9.e30"u8.ToArray(), Ct)));
+
+        // new keys: the old publisher key stays named, as replaced
+        var sealedRoot = await _signer.ExportRootAsync("a long passphrase for the test", Ct);
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        await _signer.ReplaceKeysAsync(sealedRoot, "a long passphrase for the test", Ct);
+        authority = await _client.AuthorityAsync(Ct);
+        policy = PublishedPolicy.Verify((await _client.PublishAsync(null, null, Ct)).Text, authority.Root, "the test", _clock.GetUtcNow());
+        Assert.Equal(2, policy.Publishers.Count);
+        Assert.False(policy.Publishers[0].Retired);
+        Assert.NotEqual(parts[1], policy.Publishers[0].KeyId);
+        Assert.Equal(parts[1], policy.Publishers[1].KeyId);
+        Assert.Equal(_clock.GetUtcNow(), policy.Publishers[1].RetiredAt);
+        Assert.Equal(policy.Publishers[0].KeyId, (await _client.SignVersionAsync(message, Ct)).Split(':')[1]);
     }
 
     [Fact]
@@ -283,9 +514,16 @@ public sealed class SuiteSignerTests : IDisposable
             var (join, key) = await JoinAsync(token, root: own);
             using var issued = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await remote.JoinAsync(join, Runner(), Ct)).Certificate));
             Assert.Equal([issued.SerialNumber.ToLowerInvariant()], (await remote.CertificatesAsync(null, Ct)).Select(c => c.Serial.ToLowerInvariant()));
-            Assert.True((await remote.PublishAsync(null, null, null, Ct)).Sequence > 0);
+            Assert.True((await remote.PublishAsync(null, null, Ct)).Sequence > 0);
             var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
             await remote.RenewAsync(issued, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct);
+
+            // a package that carries its libraries has hundreds of files with long paths: its version's message is signed over the socket too
+            var lines = new System.Text.StringBuilder(VersionMessage.Plain + "\nrunner-package\nsync-libraries\n" + new string('a', 64) + "\n");
+            for (var i = 0; i < 2000; i++) lines.Append($"repo/libraries/microsoft-data-sqlclient/lib/some.package.name/9.0.13/lib/net10.0/file-{i:D4}.dll\t").Append(new string('b', 64)).Append('\n');
+            var message = System.Text.Encoding.UTF8.GetBytes(lines.ToString());
+            Assert.True(message.Length > 256 * 1024);
+            Assert.StartsWith(VersionMessage.Scheme + ":", await remote.SignVersionAsync(message, Ct));
         }
         finally
         {

@@ -7,7 +7,7 @@ using Xunit;
 namespace DbDataSync.Drivers.Postgres.Tests;
 
 /// <summary>
-/// Phase 34's statements and its two configuration-time refusals, without a server.
+/// The statements and its two configuration-time refusals, without a server.
 /// <para>
 /// The first test here is the one that matters most in this whole phase, and it is four characters
 /// long: <c>peek</c>, not <c>get</c>. <c>pg_logical_slot_get_changes</c> consumes — once read, those
@@ -181,7 +181,7 @@ public sealed class PgLogicalSlotStatementTests
     /// every reader Kind that needs nothing of the source, and that blanket answer is the *default*.
     /// A Kind whose dispatch line is missing therefore does not fail — it silently reports that there
     /// is nothing to provision, which for this reader means no slot, which means every pass failing
-    /// later with a message about a slot that does not exist. Phase 34 shipped exactly that: the
+    /// later with a message about a slot that does not exist. The first version shipped exactly that: the
     /// dispatch line never landed, an unreferenced private method is not a compiler warning, and the
     /// only thing that could catch it was an integration test needing a real server.
     /// </para>

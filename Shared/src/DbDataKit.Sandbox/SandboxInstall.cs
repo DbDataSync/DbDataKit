@@ -11,6 +11,9 @@ namespace DbDataKit.Sandbox;
 /// </summary>
 public static class SandboxInstall
 {
+    /// <summary>The launcher's program, as a person types it, and the name of its service.</summary>
+    public const string ProgramName = "dbdatakit-sandbox";
+
     /// <summary>The settings text after the install of the service whose account is <paramref name="account"/>; a new file when <paramref name="existing"/> is null.</summary>
     public static string Settings(string? existing, string path, string account, IReadOnlyDictionary<string, string> runtimes, string? runtime)
     {
@@ -95,7 +98,7 @@ public static class SandboxInstall
     /// </summary>
     public static string Unit(string program, string settingsFile, SandboxProgramSettings settings) => SystemdUnitGenerator.Generate(new SystemdUnitOptions
     {
-        Name = "dbdatakit-sandbox",
+        Name = ProgramName,
         Description = "DbDataKit sandbox launcher: runs author code in containers for the Runner and the Workspace",
         ExecStart = $"{program} serve --settings {settingsFile}",
         DynamicUser = false,

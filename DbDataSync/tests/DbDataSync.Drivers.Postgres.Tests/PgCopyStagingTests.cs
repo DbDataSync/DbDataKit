@@ -8,10 +8,10 @@ using Xunit;
 namespace DbDataSync.Drivers.Postgres.Tests;
 
 /// <summary>
-/// Phase 38's binary <c>COPY</c> staging against a real server, and — in the same test body, run twice —
+/// The binary <c>COPY</c> staging against a real server, and — in the same test body, run twice —
 /// the batched-<c>INSERT</c> provider it is an alternative to.
 /// <para>
-/// One body, two Kinds, is the whole design of this file. The claim phase 38 makes is not "COPY works"
+/// One body, two Kinds, is the whole design of this file. The claim is not "COPY works"
 /// but "COPY is interchangeable with the generic provider": same staging table, same DDL, same columns,
 /// so every reader and writer either side of it is unaffected. A test that only exercised the new
 /// provider could pass while the two quietly disagreed about, say, whether a <c>numeric</c> comes back
@@ -38,7 +38,7 @@ public sealed class PgCopyStagingTests(PostgresTestDatabase db) : IClassFixture<
     private const string MappingName = "pg-copy-staging";
 
     /// <summary>
-    /// Deliberately wider than the pipeline tests' four columns: the types phase 38 named as the ones
+    /// Deliberately wider than the pipeline tests' four columns: the types named as the ones
     /// to cover, because each is written through a different Npgsql converter and a wrong
     /// <c>NpgsqlDbType</c> for any one of them is a defect that only shows up on the wire.
     /// </summary>
@@ -172,7 +172,7 @@ public sealed class PgCopyStagingTests(PostgresTestDatabase db) : IClassFixture<
         """);
 
     /// <summary>
-    /// The interchangeability claim, for the types phase 38 named. Both providers stage the same rows
+    /// The interchangeability claim, for those types. Both providers stage the same rows
     /// into the same table shape, and the writer downstream of them produces a target that matches the
     /// source column for column.
     /// </summary>

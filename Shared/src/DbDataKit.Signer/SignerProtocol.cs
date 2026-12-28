@@ -16,8 +16,8 @@ public static class SignerProtocol
 {
     public const string Schema = "signer/1";
 
-    /// <summary>The longest line either side takes.</summary>
-    public const int MaxLine = 256 * 1024;
+    /// <summary>The longest line either side takes: room for a version's longest message (<see cref="DbDataKit.Trust.VersionMessage.MaxLength"/>) in base64.</summary>
+    public const int MaxLine = DbDataKit.Trust.VersionMessage.MaxLength / 3 * 4 + 64 * 1024;
 
     /// <summary>The suite's root, the issuing key's certificate and the policy key's certificate.</summary>
     public const string Authority = "authority";
@@ -40,6 +40,24 @@ public static class SignerProtocol
     /// <summary>A renewal, signed with the key of the certificate it renews.</summary>
     public const string Renew = "renew";
 
+    /// <summary>
+    /// A vault node's certificate (<c>dbdatakit:vault:&lt;zone&gt;:&lt;machine&gt;</c>), asked by the host of the node's machine with its own certificate
+    /// and signed with its key, for a node the policy the signer signed last places on that machine.
+    /// </summary>
+    public const string Vault = "vault";
+
+    /// <summary>
+    /// A zone's seal key for the host of the cluster's first node, asked with the host's certificate and signed with its key, sealed for the key the
+    /// request names. The signer makes it and keeps only that it gave one; once the cluster is set up, a host of the cluster gives it to the others.
+    /// </summary>
+    public const string Seal = "seal";
+
+    /// <summary>
+    /// The host of a zone's first node says it set the zone's cluster up (initialised it and revoked its root token): asked with its certificate and
+    /// signed with its key, the zone in the request. The signer records it and makes no second seal key for the zone.
+    /// </summary>
+    public const string SealSetUp = "seal-set-up";
+
     /// <summary>Revokes every current certificate of an instance.</summary>
     public const string Revoke = "revoke";
 
@@ -48,6 +66,15 @@ public static class SignerProtocol
 
     /// <summary>The certificates the signer issued that have not ended.</summary>
     public const string Certificates = "certificates";
+
+    /// <summary>
+    /// The console's management key for the next hour (<see cref="DbDataKit.Trust.ManagementKey"/>): asked with the console's current certificate and
+    /// signed with its key, the public half in the request; the key names the console that certificate names.
+    /// </summary>
+    public const string ManagementKey = "management-key";
+
+    /// <summary>A version's message signed with the signer's publisher key; the signer signs only a version's message (<see cref="DbDataKit.Trust.VersionMessage"/>).</summary>
+    public const string SignVersion = "sign-version";
 
     /// <summary>The signer's numbers: its root, whether it still holds the root, the policy's number, the certificates.</summary>
     public const string Status = "status";
@@ -81,17 +108,25 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// <summary>The name the console expects the certificate to carry (<c>dbdatakit:runner:eu:runner-1</c>); the signer refuses a join whose token gives another.</summary>
     public string? Name { get; init; }
 
-    /// <summary><see cref="SignerProtocol.Console"/>, <see cref="SignerProtocol.Renew"/>: the certificate request, base64 DER.</summary>
+    /// <summary><see cref="SignerProtocol.Console"/>, <see cref="SignerProtocol.Renew"/>, <see cref="SignerProtocol.Vault"/>: the certificate request, base64 DER;
+    /// <see cref="SignerProtocol.ManagementKey"/>: the management key's public half, base64url; <see cref="SignerProtocol.SignVersion"/>: the message, base64.</summary>
     public string? Request { get; init; }
 
     /// <summary><see cref="SignerProtocol.Console"/>: the DNS names and addresses the console's certificate names.</summary>
     public string[]? Addresses { get; init; }
 
-    /// <summary><see cref="SignerProtocol.Renew"/>: the certificate the peer presented, base64 DER.</summary>
+    /// <summary><see cref="SignerProtocol.Renew"/>, <see cref="SignerProtocol.Vault"/>: the certificate the peer presented, base64 DER;
+    /// <see cref="SignerProtocol.ManagementKey"/>: the console's own.</summary>
     public string? Certificate { get; init; }
 
-    /// <summary><see cref="SignerProtocol.Renew"/>: the proof signed with that certificate's key.</summary>
+    /// <summary><see cref="SignerProtocol.Renew"/>, <see cref="SignerProtocol.Vault"/>: the proof signed with that certificate's key.</summary>
     public RenewalProof? Proof { get; init; }
+
+    /// <summary>
+    /// <see cref="SignerProtocol.Vault"/>: true when the console says the host is the host of the console's own machine, which holds the node of a zone
+    /// that names no machine.
+    /// </summary>
+    public bool? ConsoleMachine { get; init; }
 
     /// <summary><see cref="SignerProtocol.Revoke"/>, <see cref="SignerProtocol.Certificates"/>: the instance (every instance when null for the list);
     /// <see cref="SignerProtocol.Console"/>: the console's id.</summary>
@@ -99,9 +134,6 @@ public sealed record SignerRequest(string? Schema, string? Call)
 
     /// <summary><see cref="SignerProtocol.Publish"/>: the text of <c>trust-policy.yaml</c>; null to sign the text the signer signed last.</summary>
     public string? PolicyText { get; init; }
-
-    /// <summary><see cref="SignerProtocol.Publish"/>: the console's token key, base64url Ed25519, which the policy carries.</summary>
-    public string? ConsoleKey { get; init; }
 
     /// <summary><see cref="SignerProtocol.Publish"/>, <see cref="SignerProtocol.Renew"/>: the number of the policy a peer holds, when a peer asked.</summary>
     public long? Held { get; init; }
@@ -111,6 +143,9 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// current certificate for, of the same group.
     /// </summary>
     public JoinedProxy[]? Proxies { get; init; }
+
+    /// <summary><see cref="SignerProtocol.Publish"/>: the parts of the policy to sign beside the whole (<see cref="DbDataKit.Trust.PolicyParts.KeyOf"/>).</summary>
+    public string[]? Parts { get; init; }
 }
 
 /// <summary>A join token, as the console tells the signer of it.</summary>
@@ -155,11 +190,32 @@ public sealed record SignerAnswer(string? Schema)
     /// <summary>The reads of a secret or a source the new policy grants that the one the signer signed before did not.</summary>
     public string[]? Widened { get; init; }
 
+    /// <summary><see cref="SignerProtocol.Publish"/>: each part asked for, signed, by its key.</summary>
+    public Dictionary<string, string>? Parts { get; init; }
+
+    /// <summary><see cref="SignerProtocol.Seal"/>: the zone's seal key, sealed for the request's key.</summary>
+    public DbDataKit.Trust.WrappedSealKey? SealKey { get; init; }
+
+    /// <summary><see cref="SignerProtocol.Seal"/>: true when the signer gave the zone's seal key before and its cluster is set up, so a host of the cluster gives it.</summary>
+    public bool? SealHeld { get; init; }
+
     /// <summary>How many certificates a revocation revoked.</summary>
     public int? Revoked { get; init; }
 
     /// <summary>The certificates asked for.</summary>
     public SignerCertificate[]? Certificates { get; init; }
+
+    /// <summary><see cref="SignerProtocol.ManagementKey"/>: the signed key (<c>management-key/1</c>).</summary>
+    public string? ManagementKey { get; init; }
+
+    /// <summary><see cref="SignerProtocol.ManagementKey"/>: when the key stops being taken.</summary>
+    public DateTimeOffset? NotAfter { get; init; }
+
+    /// <summary><see cref="SignerProtocol.SignVersion"/>: the signature, <c>ed25519:&lt;key id&gt;:&lt;base64url&gt;</c>.</summary>
+    public string? Signature { get; init; }
+
+    /// <summary><see cref="SignerProtocol.Status"/>: the id of the publisher key the signer signs versions with.</summary>
+    public string? Publisher { get; init; }
 
     public static SignerAnswer Ok() => new(SignerProtocol.Schema);
 

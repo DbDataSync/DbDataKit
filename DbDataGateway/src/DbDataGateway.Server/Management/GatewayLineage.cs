@@ -28,11 +28,14 @@ namespace DbDataGateway.Server.Management;
 /// </list>
 /// A data source whose connection string cannot be read (a secret that is not there, an address that holds no server or database) is named by itself, so two of them never become one node and nothing joins wrongly; it is said in <paramref name="notes"/>.
 /// </summary>
-/// <summary>A dashboard, a report or an app instance as the lineage's consumer (plan 18, G12): what it reads, as the registry writes a dependency (<c>semantic-model:sales</c>, <c>entity-model:territories</c>), and the channel it is published in (plan 21 CH06: one node per channel, with the property <c>channel</c>; production's node keeps its address and the others are <c>name~channel</c>).</summary>
-public sealed record GatewayConsumer(string Kind, string Name, IReadOnlyList<string> Reads, string Channel = "prod");
+/// <summary>A dashboard, a report or an app instance as the lineage's consumer (plan 18, G12): what it reads, as the registry writes a dependency (<c>semantic-model:sales</c>, <c>entity-model:territories</c>), and the channel it is published in (plan 21 CH06: one node per channel, with the property <c>channel</c>; the node of the install's only production channel keeps its address and the others are <c>name~channel</c>).</summary>
+public sealed record GatewayConsumer(string Kind, string Name, IReadOnlyList<string> Reads, string Channel = DbDataKit.Dialect.ReleaseChannelNames.Production);
 
 public static class GatewayLineageGraph
 {
+    /// <summary>The kind of a consumer that is an app instance.</summary>
+    public const string AppConsumerKind = "app";
+
     private static readonly Regex Plain = new(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <param name="dataSources">The data sources the Gateway serves (its configuration, and what was published to the group), by name.</param>
@@ -40,9 +43,13 @@ public static class GatewayLineageGraph
     /// <param name="resolve">The connection string of a data source with its secret references resolved (<c>name</c>, as written); a failure is a data source with no address.</param>
     /// <param name="reads">What statements have read (<see cref="TableReadStore.Summaries"/>).</param>
     /// <param name="readers">Whether the names of the readers are told (an administrator's call).</param>
+    /// <param name="channels">The install's channels list: a consumer in its only production channel keeps its plain address; null: <see cref="DbDataKit.Dialect.ReleaseChannelList.Default"/>.</param>
     public static LineageGraph Design(string instanceId, IReadOnlyDictionary<string, DataSourceOptions> dataSources, IEnumerable<SemanticModel> models, Func<string, string, string> resolve,
-        IReadOnlyList<TableReadSummary> reads, bool readers, List<string>? notes = null, IEnumerable<ServedEntityModel>? entityModels = null, IEnumerable<GatewayConsumer>? consumers = null)
+        IReadOnlyList<TableReadSummary> reads, bool readers, List<string>? notes = null, IEnumerable<ServedEntityModel>? entityModels = null, IEnumerable<GatewayConsumer>? consumers = null,
+        DbDataKit.Dialect.ReleaseChannelList? channels = null)
     {
+        // with one production channel, its consumers keep their plain address; with several, every consumer's address names its channel, so two production channels never share a node
+        var plainChannel = (channels ?? DbDataKit.Dialect.ReleaseChannelList.Default).ProductionChannels is [var onlyProduction] ? onlyProduction : null;
         var nodes = new Dictionary<string, LineageNode>(StringComparer.Ordinal);
         var edges = new List<LineageEdge>();
         var definitions = new Dictionary<string, ConnectionDefinition?>(StringComparer.OrdinalIgnoreCase);
@@ -127,7 +134,8 @@ public static class GatewayLineageGraph
         // dashboards, reports and app instances read what they depend on: an edge from the model or the tables to the consumer
         foreach (var consumer in consumers ?? [])
         {
-            var id = LineageIdentity.SuiteObject(instanceId, consumer.Kind, consumer.Channel == "prod" ? consumer.Name : consumer.Name + "~" + consumer.Channel);
+            // an app instance's name is unique in the group whatever channel it runs; a dashboard or report has a version per channel
+            var id = LineageIdentity.SuiteObject(instanceId, consumer.Kind, consumer.Kind == AppConsumerKind || consumer.Channel == plainChannel ? consumer.Name : consumer.Name + "~" + consumer.Channel);
             var sources = new List<string>();
             foreach (var reference in consumer.Reads)
             {
@@ -265,7 +273,8 @@ public static class GatewayLineageGraph
 /// <c>GET /api/v1/lineage</c> (plan 18, G08; viewer role): the Gateway's graph in the wire form every server's lineage has (<see cref="LineageJson"/>), so the console joins it with the others. The graph is built on request from the
 /// data sources and models in force and the counted reads (<see cref="TableReadStore"/>), which are written first so a read a moment ago is in the answer. An administrator also gets the names of the readers.
 /// </summary>
-public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerable<SemanticModel>> models, Func<IEnumerable<ServedEntityModel>> entityModels, Func<IEnumerable<GatewayConsumer>> consumers, Func<string, string, string> resolve, TableReadRecorder recorder, TableReadStore reads, string instanceId)
+public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerable<SemanticModel>> models, Func<IEnumerable<ServedEntityModel>> entityModels, Func<IEnumerable<GatewayConsumer>> consumers, Func<string, string, string> resolve, TableReadRecorder recorder, TableReadStore reads, string instanceId,
+    Func<DbDataKit.Dialect.ReleaseChannelList>? channels = null)
 {
     public const string Route = GatewayManagement.Prefix + "/lineage";
 
@@ -292,6 +301,6 @@ public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerabl
     {
         recorder.Flush();
         notes = [];
-        return GatewayLineageGraph.Design(instanceId, options().DataSources, models(), resolve, reads.Summaries(), readers, notes, entityModels(), consumers());
+        return GatewayLineageGraph.Design(instanceId, options().DataSources, models(), resolve, reads.Summaries(), readers, notes, entityModels(), consumers(), channels?.Invoke());
     }
 }

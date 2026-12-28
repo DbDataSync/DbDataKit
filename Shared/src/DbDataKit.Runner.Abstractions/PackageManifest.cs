@@ -25,9 +25,13 @@ public sealed record RuntimeReference(string Name, string Range);
 
 /// <summary>The contracts a package was built against, so staging can refuse one a runner cannot serve (plan 28a DR4). Versions are as the contract writes them: <c>10.0</c>, <c>1</c>, <c>dbdatakit.runner.v1</c>.</summary>
 /// <param name="Dotnet">The .NET runtime (<c>10.0</c>); required for an assembly package.</param>
-/// <param name="Jobs">The contract version of DbDataKit.Jobs (<c>1</c>, <c>1.2</c>), when the package uses it; the manifest key is <c>built_against.kit</c>, kept because <c>package/1</c> is frozen.</param>
+/// <param name="Jobs">The contract version of DbDataKit.Jobs (<c>1</c>, <c>1.2</c>), when the package uses it; the manifest key is <c>built_against.jobs</c>.</param>
 /// <param name="Protocol">The runner protocol's package name and version, <c>dbdatakit.runner.v1</c>.</param>
-public sealed record BuiltAgainst(string? Dotnet, string? Jobs, string? Protocol);
+public sealed record BuiltAgainst(string? Dotnet, string? Jobs, string? Protocol)
+{
+    /// <summary>The manifest key under <c>built_against</c> that holds <see cref="Jobs"/>.</summary>
+    public const string JobsKey = "jobs";
+}
 
 /// <summary>What starts a task inside the package: the type and method of an assembly package, extra arguments of an executable one.</summary>
 public sealed record TaskEntry(string? Type = null, string Method = TaskEntry.DefaultMethod, IReadOnlyList<string>? Args = null)
@@ -219,6 +223,12 @@ public static class TaskCapabilities
 /// <summary>A package manifest, <c>package/1</c>: what the package is, how it starts, what it was built against and the tasks it holds.</summary>
 public sealed record PackageManifest(string Name, string? Description, PackageLaunch Launch, BuiltAgainst BuiltAgainst, IReadOnlyList<PackageTask> Tasks, bool IsRuntime = false, string? Version = null, string? Platform = null)
 {
+    /// <summary>
+    /// The definition kind a Runner package is published, signed, trusted and promoted under (<c>integration</c>): the kind of its row in a group's
+    /// definitions, of the publisher keys a Runner group trusts for it, and of the console's promotions and releases.
+    /// </summary>
+    public const string DefinitionKind = "integration";
+
     /// <summary>The key (<c>runtime: true</c>) of a runtime package: no tasks of its own, a <see cref="Version"/>, and a launch that is an executable (plan 28c E04).</summary>
     public const string RuntimeKey = "runtime";
 

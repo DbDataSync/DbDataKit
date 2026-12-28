@@ -8,9 +8,9 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Runner.Api;
 
 /// <summary>
-/// The Runner group's settings that a person chooses, in <c>runner.yaml</c> of the runner's copy of its part of the console's configuration (format
+/// The Runner group's settings that a person chooses, in <c>runner.yaml</c> of the runner's copy of its configuration folder in the console's configuration repository (format
 /// <c>runner/2</c>): the channels it serves, its outbound list, whether it requires signed versions and a trial run before production, the limits
-/// of its tasks, and the labels an administrator gives the runners of each machine. The console's
+/// of its tasks, the labels an administrator gives the runners of each machine, and the group's <c>logs:</c> section (<see cref="LogsSection"/>). The console's
 /// repository keeps the file in <c>servers/&lt;instance id&gt;/runner.yaml</c> and sends it to every instance of the group; each instance reads it from its
 /// copy, so it applies them while the console is down.
 /// <code>
@@ -30,13 +30,19 @@ namespace DbDataKit.Runner.Api;
 ///   build-01: [gpu, site:oslo]
 /// gateways:                                 # the Gateway groups its tasks' data changes are told to
 ///   - gateway/edge https://gateway.example.com:7810
+/// logs:                                     # the level and the days of every runner's log, set on the console's Logs page
+///   level: warning
+///   keep_days: 30
 /// </code>
 /// Design: DbDataRunner/README.md#the-groups-settings
 /// </summary>
 public static class RunnerGroupConfig
 {
     /// <summary>The file's path in the copy.</summary>
-    public const string FileName = "runner.yaml";
+    public const string FileName = DbDataKit.Recovery.RecoveryFiles.RunnerGroupFile;
+
+    /// <summary>Where a Runner's <c>logs:</c> section is kept, as a refusal of a section left in its <c>server.yaml</c> names it (<see cref="DbDataKit.Logs.LogSettings.RefuseIn"/>).</summary>
+    public const string LogsKept = "runner.yaml of the Runner group's configuration folder in the console's configuration repository";
 
     /// <summary>The format the file names (<c>schema: runner/1</c>).</summary>
     public const string Format = "runner/2";
@@ -65,19 +71,38 @@ public static class RunnerGroupConfig
         [LimitsKey] = GroupConfigKind.Mapping,
         [LabelsKey] = GroupConfigKind.Mapping,
         [GatewaysKey] = GroupConfigKind.List,
+        [LogsSection.Key] = GroupConfigKind.Mapping,
     };
 
     /// <summary>The entries of the Gateways the file links the group with (<see cref="DbDataKit.Trust.SuiteAddress"/>); none when it names none.</summary>
     public static IReadOnlyList<string> Gateways(GroupConfigFile file) => file.List(GatewaysKey) ?? [];
 
-    /// <summary>The channels a runner serves when the file names none.</summary>
-    public static IReadOnlyList<string> DefaultChannels { get; } = ["prod", "dev"];
-
     /// <summary>The file in the copy <paramref name="copy"/>.</summary>
     public static GroupConfigFile Open(LocalConfigCopy copy) => new(copy, FileName, Format, Keys, Check);
 
-    /// <summary>The channels the file names, or <see cref="DefaultChannels"/> when it names none.</summary>
-    public static IReadOnlyList<string> Channels(GroupConfigFile file) => file.List(ChannelsKey) is { Count: > 0 } channels ? channels : DefaultChannels;
+    /// <summary>The channels the file names, or every channel of the install's channels list <paramref name="list"/> when it names none.</summary>
+    public static IReadOnlyList<string> Channels(GroupConfigFile file, DbDataKit.Dialect.ReleaseChannelList list)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(list);
+        return file.List(ChannelsKey) is { Count: > 0 } channels ? channels : list.Names;
+    }
+
+    /// <summary>The channels <paramref name="text"/> names under <c>channels</c>, or none when it names none or does not read (<see cref="Check"/> says why).</summary>
+    public static IReadOnlyList<string> NamedChannels(string text, string source)
+    {
+        var (values, problem) = GroupConfigFile.Parse(text, source, Format, Keys);
+        return problem is null && values.GetValueOrDefault(ChannelsKey) is IReadOnlyList<string> channels ? channels : [];
+    }
+
+    /// <summary>Why the channels <paramref name="text"/> names are not all on the install's channels list <paramref name="list"/>, naming <paramref name="source"/> and the channel; null when they are, or when the file names none.</summary>
+    public static string? CheckChannels(string text, string source, DbDataKit.Dialect.ReleaseChannelList list)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        var (values, problem) = GroupConfigFile.Parse(text, source, Format, Keys);
+        if (problem is not null || values.GetValueOrDefault(ChannelsKey) is not IReadOnlyList<string> channels) return null;
+        return channels.Select(c => list.NotOnList(c, $"{source}: `{ChannelsKey}`")).FirstOrDefault(p => p is not null);
+    }
 
     /// <summary>
     /// Why <paramref name="text"/> is not a <c>runner.yaml</c> a runner can run from, naming the file and the line or the setting; null when it is. Besides the
@@ -97,8 +122,8 @@ public static class RunnerGroupConfig
             AdminLabels(values.GetValueOrDefault(LabelsKey) as IReadOnlyDictionary<string, string>, source);
         }
         catch (GroupConfigException ex) { return ex.Message; }
-        if (values.GetValueOrDefault(ChannelsKey) is IReadOnlyList<string> channels && channels.FirstOrDefault(c => !PackageManifestValidator.NameRule.IsMatch(c)) is { } bad)
-            return $"{source}: '{bad}' in `{ChannelsKey}` is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.";
+        if (values.GetValueOrDefault(ChannelsKey) is IReadOnlyList<string> channels && channels.FirstOrDefault(c => !DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(c)) is { } bad)
+            return $"{source}: '{bad}' in `{ChannelsKey}` is not a channel name: use {DbDataKit.Dialect.ReleaseChannelNames.ChannelNameRuleText}.";
         if (values.GetValueOrDefault(GatewaysKey) is IReadOnlyList<string> gateways
             && gateways.Select(g => DbDataKit.Trust.SuiteAddress.Parse(g, DbDataKit.Trust.SuiteKinds.Gateway).Problem).FirstOrDefault(p => p is not null) is { } notGateway)
             return $"{source}: an entry in `{GatewaysKey}` is not a Gateway group's address: {notGateway}.";
@@ -107,7 +132,7 @@ public static class RunnerGroupConfig
             try { OutboundList.Parse(entries, source); }
             catch (OutboundSettingsException ex) { return ex.Message; }
         }
-        return null;
+        return LogsSection.Check(values, source);
     }
 
     /// <summary>The format before this one, which a file is refused for.</summary>

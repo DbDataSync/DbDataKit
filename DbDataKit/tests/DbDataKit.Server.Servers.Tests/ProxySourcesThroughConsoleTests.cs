@@ -312,9 +312,9 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         var config = console.Services.GetRequiredService<ConsoleConfigRepository>();
         var history = config.History(ConsoleConfigDistribution.FolderOf(proxyId) + "sources/sales.yaml");
         Assert.Contains(history, c => c.Message.Contains("Publish the source 'sales'", StringComparison.Ordinal) && c.AuthorName.StartsWith("Ada Admin", StringComparison.Ordinal));
-        var (commit, part) = distribution.PartOf(proxyId);
-        Assert.Contains(reference, part["sources/sales.yaml"], StringComparison.Ordinal);
-        Assert.DoesNotContain("Pa55-word", part["sources/sales.yaml"], StringComparison.Ordinal);
+        var (commit, folder) = distribution.ConfigFolderOf(proxyId);
+        Assert.Contains(reference, folder["sources/sales.yaml"], StringComparison.Ordinal);
+        Assert.DoesNotContain("Pa55-word", folder["sources/sales.yaml"], StringComparison.Ordinal);
         var status = distribution.Statuses().Single(s => s.Server == proxyId);
         Assert.True(status.KeepsCopy && !status.Behind, status.Problem);
         Assert.Equal(commit, status.Held);
@@ -362,7 +362,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         Assert.Equal(ConfigBlock.SecretKind, status.Block?.Kind);
         Assert.Contains("sources/sales.yaml at line 6 (connection_string: Pwd)", status.Problem, StringComparison.Ordinal);
         Assert.DoesNotContain("Typed-by-hand", status.Problem, StringComparison.Ordinal);
-        Assert.Empty(distribution.PartOf(proxyId).Files);
+        Assert.Empty(distribution.ConfigFolderOf(proxyId).Files);
     }
 
     /// <summary>Opens a DuckDB file where the proxy would open an ODBC source, and keeps the login the proxy resolved for it.</summary>

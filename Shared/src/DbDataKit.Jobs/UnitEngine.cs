@@ -161,6 +161,7 @@ internal sealed class UnitEngine(RunContext run, StepEngine steps)
         }
         catch (Exception ex)
         {
+            // recovery: the unit is recorded as failed with the words and id of its kept failure, and the run goes on with the other units unless it stops at the first failure
             var told = run.Told(ex, $"the unit '{unit.Name}'");
             await Backend.FailUnitAsync(unit.Name, key, told, scope.Snapshot(), CancellationToken.None).ConfigureAwait(false);
             run.AddUnit(new UnitReport(unit.Name, key, UnitState.Failed, clock.Elapsed, scope.Snapshot(), ex.Message));

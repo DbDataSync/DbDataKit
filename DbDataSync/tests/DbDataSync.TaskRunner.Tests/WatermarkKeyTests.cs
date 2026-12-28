@@ -29,7 +29,7 @@ public sealed class WatermarkKeyTests
     /// <summary>
     /// The collision the old interpolated format could not tell apart: schema <c>a.b</c> table
     /// <c>c</c> and schema <c>a</c> table <c>b.c</c> both produced <c>conn/db/a.b.c</c>. Quoting is
-    /// what makes them two strings, and it is the reason this phase's migration exists.
+    /// what makes them two strings, and it is the reason the key migration exists.
     /// </summary>
     [Fact]
     public void Build_DistinguishesADottedSchemaFromADottedTable()

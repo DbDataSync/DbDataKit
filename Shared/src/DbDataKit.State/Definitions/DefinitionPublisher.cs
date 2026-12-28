@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DbDataKit.Dialect;
 
 namespace DbDataKit.State;
 
@@ -94,6 +95,12 @@ public sealed partial class DefinitionPublisher
         _store = new DefinitionStore(database);
         Status = new InstanceStatusStore(database);
     }
+
+    /// <summary>
+    /// The install's channels list, which says which channels are production and which production channel each other channel's read slots fall back to
+    /// (<see cref="ResolveSlots(string, string, string, string)"/>); the server sets it from its <c>channels.yaml</c>, and a publisher given none uses <see cref="ReleaseChannelList.Default"/>.
+    /// </summary>
+    public Func<ReleaseChannelList> ReleaseChannels { get; init; } = () => ReleaseChannelList.Default;
 
     /// <summary>What this publisher's program reads of a kind (24a UC01); format 1 only when it has no registry or the kind is not in it.</summary>
     public DefinitionFormats FormatsOf(string kind) => _kinds?.Find(kind)?.Formats ?? DefinitionFormats.One;
@@ -673,8 +680,9 @@ public sealed partial class DefinitionPublisher
     }
 
     /// <summary>
-    /// How each slot of a version resolves in a channel (plan 21 CH03): its own binding when it has one; production's when the slot is a <see cref="SlotAccess.Read"/> slot and the channel is not production (reads are inherited, writes
-    /// never); otherwise missing. The console's table of connections by channel marks each cell by <see cref="ResolvedSlot.Source"/>.
+    /// How each slot of a version resolves in a channel: its own binding when it has one; when the slot is a <see cref="SlotAccess.Read"/> slot and the channel is
+    /// not production, the binding of the production channel it reads from (its <c>reads_from</c> on the channels list; reads are inherited, writes never);
+    /// otherwise missing. The console's table of connections by channel marks each cell by <see cref="ResolvedSlot.Source"/>.
     /// </summary>
     public IReadOnlyList<ResolvedSlot> ResolveSlots(string kind, string name, string channel, string manifest)
     {
@@ -687,13 +695,29 @@ public sealed partial class DefinitionPublisher
         });
     }
 
+    /// <summary>
+    /// How each of <paramref name="slots"/> resolves in a channel, by the same rule as <see cref="ResolveSlots(string, string, string, string)"/>: what a run of a
+    /// version resolves when it starts, so a version that publishes in a channel also runs there.
+    /// </summary>
+    public IReadOnlyList<ResolvedSlot> ResolveSlots(string kind, string name, string channel, IReadOnlyList<DefinitionSlot> slots)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        if (slots.Count == 0) return [];
+        return _database.Retry(() =>
+        {
+            using var connection = _database.OpenConnection();
+            return Resolve(connection, null, kind, name, channel, slots);
+        });
+    }
+
     private IReadOnlyList<ResolvedSlot> Resolve(DbConnection connection, DbTransaction? transaction, string kind, string name, string channel, IReadOnlyList<DefinitionSlot> slots)
     {
         var own = BoundTo(connection, transaction, channel, kind, name);
-        var production = channel == DefinitionStore.Production ? own : BoundTo(connection, transaction, DefinitionStore.Production, kind, name);
+        var readsFrom = ReleaseChannels().ReadsFrom(channel);
+        var inheritedFrom = readsFrom is null ? new Dictionary<string, string>() : BoundTo(connection, transaction, readsFrom, kind, name);
         return [.. slots.Select(s =>
             own.TryGetValue(s.Name, out var mine) ? new ResolvedSlot(s.Name, s.Access, mine, SlotSource.Own, channel)
-            : s.Access == SlotAccess.Read && channel != DefinitionStore.Production && production.TryGetValue(s.Name, out var inherited) ? new ResolvedSlot(s.Name, s.Access, inherited, SlotSource.Inherited, DefinitionStore.Production)
+            : s.Access == SlotAccess.Read && readsFrom is not null && inheritedFrom.TryGetValue(s.Name, out var inherited) ? new ResolvedSlot(s.Name, s.Access, inherited, SlotSource.Inherited, readsFrom)
             : new ResolvedSlot(s.Name, s.Access, null, SlotSource.Missing, channel))];
     }
 
@@ -711,7 +735,7 @@ public sealed partial class DefinitionPublisher
         var message = $"The {kind} '{name}' version {version.Version} needs {(unbound.Count == 1 ? "the slot" : "the slots")} {names} bound in channel '{channel}', and {(unbound.Count == 1 ? "it has" : "they have")} no binding there.";
         if (_kinds.Require(kind).HowToBind is { } how) throw new PublishRefusedException(PublishRefusal.UnboundSlot, message + " " + how(name, channel, [.. unbound.Select(r => r.Slot)]));
         // a write slot (and a slot that does not say it is only read) is never inherited from production
-        if (channel != DefinitionStore.Production && unbound.Where(r => r.Access == SlotAccess.Write).Select(r => $"'{r.Slot}'").ToList() is { Count: > 0 } writes)
+        if (!ReleaseChannels().IsProduction(channel) && unbound.Where(r => r.Access == SlotAccess.Write).Select(r => $"'{r.Slot}'").ToList() is { Count: > 0 } writes)
             message += $" No write binding in this channel: {string.Join(", ", writes)} {(writes.Count == 1 ? "is" : "are")} not declared `access: read`, and a write is never inherited from production.";
         throw new PublishRefusedException(PublishRefusal.UnboundSlot, message);
     }

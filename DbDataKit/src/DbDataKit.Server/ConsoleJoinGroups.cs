@@ -188,6 +188,13 @@ public sealed class ConsoleJoinGroups(StateDatabase state, EncryptedFileSecretSt
     }
 
     /// <summary>
+    /// Where a further instance of a group listens once it has joined: an instance handed the first instance's listen settings (a Gateway) moves to the
+    /// group's management port, <paramref name="group"/>'s, on its own host; any other listens where it joined from.
+    /// </summary>
+    public Uri InstanceAddress(JoinedServer server, Uri group) =>
+        TakesListeners(server.Product) && Find(server.InstanceId) is { Listeners: not null } ? new UriBuilder(server.Address) { Port = group.Port }.Uri : server.Address;
+
+    /// <summary>
     /// Records a server that joined: the group's first instance (or the first instance joining again from its address, with the listen settings it reports now) and,
     /// for a named group, which instance id it is. A further instance of the group changes nothing.
     /// </summary>

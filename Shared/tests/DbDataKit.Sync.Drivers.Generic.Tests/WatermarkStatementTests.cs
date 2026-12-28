@@ -219,7 +219,7 @@ public sealed class WatermarkStatementTests
             "SELECT MAX([ModifiedAt]) FROM [Orders]",
             WatermarkStatement.BuildMaxWatermark(BracketDialect.Instance, "", "Orders", null, "ModifiedAt", filter: null));
 
-    // ---- Phase 191S: query-shaped sources -------------------------------------------------------
+    // ---- Query-shaped sources -------------------------------------------------------
 
     [Fact]
     public void Read_AQuery_AlwaysWraps_EvenWithNoPreviousWatermarkAndNoRelationships()
@@ -268,7 +268,7 @@ public sealed class WatermarkStatementTests
             WatermarkStatement.BuildMaxWatermark(
                 BracketDialect.Instance, "dbo", "Orders", "SELECT * FROM Orders", "ModifiedAt", filter: null));
 
-    // ---- Phase 195S: relationship-sourced watermark columns ---------------------------------------
+    // ---- Relationship-sourced watermark columns ---------------------------------------
 
     [Fact]
     public void Read_ARelationshipSourcedWatermarkColumn_FiltersAndOrdersThroughItsOwnJoinAlias()

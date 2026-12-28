@@ -27,6 +27,12 @@ public sealed class HostSandboxClient(string endpoint, string folder, string cal
     public string Name => "the host service";
 
     /// <inheritdoc />
+    public string Program => HostRunProtocol.HostProgram;
+
+    /// <summary>Null: the host service's ceilings are its fixed defaults, which no setting changes.</summary>
+    public string? CeilingSettings => null;
+
+    /// <inheritdoc />
     public string Address => HostApiProtocol.SocketPath(endpoint);
 
     /// <inheritdoc />
@@ -72,6 +78,14 @@ public sealed class HostSandboxClient(string endpoint, string folder, string cal
             await stream.DisposeAsync();
             throw;
         }
+    }
+
+    /// <inheritdoc />
+    public async Task<SandboxUnshareAnswer> UnshareAsync(string path, CancellationToken cancel)
+    {
+        await using var stream = await ConnectAsync(cancel);
+        var answer = await CallAsync(stream, new JsonObject { ["api"] = HostApiProtocol.Version, ["call"] = "unshare", ["path"] = path }, cancel);
+        return SandboxUnshareAnswer.From(answer) ?? throw new SandboxRefusedException($"The host service answered the removal of {path} with {answer.ToJsonString()}.");
     }
 
     /// <inheritdoc />

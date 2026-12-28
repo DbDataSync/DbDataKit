@@ -26,6 +26,7 @@ namespace DbDataKit.Views.Hosting;
 /// GET  /api/v1/dashboards/{name}          {kind, name, title, version, as_of, text, document, layouts: [{name, type, default}]}
 /// POST /api/v1/dashboards/{name}/render   {parameters?, layout?, only?, viewport?: {width, height}, medium?} gives the rendered-widgets document
 /// POST /api/v1/dashboards/{name}/actions/{link}   {widget, row, parameters?, answers?, idempotency_key} runs an action link's change or task as the caller (plan 32 DBR53); .../forecast says what will happen
+/// GET  /api/v1/dashboards/{name}/actions/{link}/runs/{run}   where a run the caller's task action started is now
 /// POST /api/v1/dashboards/{name}/batches   {lines: [{link, widget, row, parameters?, answers?}], idempotency_key} submits a staged set as one batch, one transaction (DBR53b); .../batches/forecast says what will happen
 /// POST /api/v1/views/preview              {document|text|widget, widget_id?, layout?, only?, parameters?} the rendered widgets of an unsaved draft, as the caller, stored nowhere (plan 32 DBR28)
 /// GET  /api/v1/dashboards/{name}/export?format=pdf&amp;layout=&amp;p.name=   the PDF (501 export_unavailable naming the setting when the host has no browser)
@@ -77,6 +78,7 @@ public sealed class ViewsModule(ViewsOptions options, ViewsPublications publishe
         {
             // the browser is looked at once now (it starts, is the pinned version, the fonts match); a host that cannot export says why in /health and keeps serving screens
             try { await exporter.CheckAsync(cancellationToken).ConfigureAwait(false); }
+            // recovery: the host keeps serving screens and says in /health why it cannot export
             catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException)) { loggers?.CreateLogger("Views").LogWarning(e, "The export browser could not be checked."); }
             if (!exporter.Availability.Available) loggers?.CreateLogger("Views").LogWarning("Export is not available: {Reason}", exporter.Availability.Reason);
         }
@@ -148,7 +150,7 @@ public sealed class ViewsModule(ViewsOptions options, ViewsPublications publishe
     private async Task ListenAsync(ViewsListen listen, CancellationToken cancellationToken)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
-        builder.Logging.ClearProviders();
+        builder.Logging.ForwardTo(loggers);
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
@@ -235,6 +237,7 @@ public sealed class ViewsModule(ViewsOptions options, ViewsPublications publishe
                 var (body, refusal) = await ReadBodyAsync(c, options.MaxBatchBytes, "A batch request").ConfigureAwait(false);
                 return refusal ?? await api!.ForecastBatchAsync(who, kind, name, body, trace, c.RequestAborted).ConfigureAwait(false);
             })));
+            routes.MapGet(prefix + "/{name}/actions/{link}/runs/{run}", (Func<string, string, string, HttpContext, Task<IResult>>)((name, link, run, c) => As(c, (who, trace) => api!.TaskRunAsync(who, kind, name, link, run, trace, c.RequestAborted))));
             routes.MapPost(prefix + "/{name}/actions/{link}/forecast", (Func<string, string, HttpContext, Task<IResult>>)((name, link, c) => As(c, (who, trace) => api!.ForecastActionAsync(who, kind, name, link, trace, c.RequestAborted))));
             routes.MapPost(prefix + "/{name}/render", (Func<string, HttpContext, Task<IResult>>)((name, c) => As(c, async (who, trace) =>
             {
@@ -311,6 +314,7 @@ public sealed class ViewsModule(ViewsOptions options, ViewsPublications publishe
         }
         catch (Exception e) when (ViewsApi.IsAuditFailure(e))
         {
+            // recovery: a request that cannot be audited is refused, and the person is told why
             loggers?.CreateLogger("Views").LogError(e.InnerException, "An audit entry could not be written; the answer was not given.");
             return Json(ViewsAnswer.Error(500, "audit_unavailable", "The request was not answered because it could not be recorded in the audit."), null);
         }

@@ -7,17 +7,18 @@ using DbDataKit.Sync.Core.Config;
 namespace DbDataKit.Sync.Core.Sql;
 
 /// <summary>
-/// What an operator sees when a database says no (plan 13, A10). A failure that came from a driver is classified by the shared
+/// What an operator sees when a database says no. A failure that came from a driver is classified by the shared
 /// <see cref="FailureClassifier"/> and shown as its fixed public message plus the engine's error code
-/// (<c>A secure connection could not be established. [sqlserver -2146893019]</c>); the driver's own text is logged, redacted, and
-/// shown only in an answer to the person who asked (<see cref="DescribeForThePerson"/>), never in a run's record. Anything that did not
-/// come from a driver (Sync's own validation messages) passes through unchanged.
+/// (<c>A secure connection could not be established. [sqlserver -2146893019]</c>); the driver's own text is shown, redacted, only in an
+/// answer to the person who asked (<see cref="DescribeForThePerson"/>), never in a run's record. The whole exception reaches the log through
+/// the edge that handles it: a failed pass of a Runner task is kept with the run and written to the Runner's log with its id.
+/// Anything that did not come from a driver (Sync's own validation messages) passes through unchanged.
+/// Design: docs/error-handling.md#one-path-for-every-failure
 /// </summary>
 public static class DriverFailures
 {
     private static readonly Dictionary<string, IFailureMapper> Mappers = new(StringComparer.OrdinalIgnoreCase);
     private static volatile FailureClassifier _classifier = new();
-    private static volatile Action<string>? _log;
     private static Redactor Redaction => Redactor.Process;
 
     /// <summary>Engine id (the shared <see cref="EngineId"/> value) for a Sync driver id.</summary>
@@ -40,8 +41,6 @@ public static class DriverFailures
         }
     }
 
-    /// <summary>Where the driver's own redacted text goes (the host's log), once there is one.</summary>
-    public static void SetLog(Action<string>? log) => _log = log;
 
     /// <summary>Makes a literal secret (a resolved credential) scrub from the logged and detailed text.</summary>
     public static void Register(string? secret)
@@ -60,9 +59,6 @@ public static class DriverFailures
         // A SQLSTATE the shared map does not know is still the most useful code to show: better than the exception's type name.
         if (failure.Kind == ConnectionFailureKind.Other && Innermost(exception) is DbException { SqlState: { Length: > 0 } state })
             failure = new ConnectionFailure(ConnectionFailureKind.Other, state, engine);
-        string detail = Redaction.Redact(exception.ToString());
-        // logging must never turn a classified failure into a different one (a host that is shutting down has a disposed logger)
-        try { _log?.Invoke($"Database failure {failure.PublicMessage}: {detail}"); } catch (ObjectDisposedException) { } catch (AggregateException) { }
         return failure.PublicMessage;
     }
 

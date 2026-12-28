@@ -146,6 +146,7 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
         _stop = null;
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the housekeeping")]
     private async Task LoopAsync(CancellationToken ct)
     {
         // nothing is read or written at the start: the first look at the state is one first-run delay later (a server that starts, or a test that removes its state right after, is left alone)
@@ -170,7 +171,7 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
                     {
                         try { await RunBackupAsync(ct).ConfigureAwait(false); }
                         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-                        catch (Exception ex) { _log.LogWarning("The snapshot of {Service}'s state failed: {Message}", Service, ex.Message); }
+                        catch (Exception ex) { DbDataKit.Failures.FailureLog.Fail(_log, ex, $"the snapshot of {Service}'s state", level: Microsoft.Extensions.Logging.LogLevel.Warning); }
                     }
                 }
 
@@ -182,7 +183,7 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // the state could not be read (a database that is down): try again in a minute
-                _log.LogWarning("The housekeeping of {Service} could not read its runs: {Message}", Service, ex.Message);
+                DbDataKit.Failures.FailureLog.Fail(_log, ex, $"reading the runs of {Service}'s housekeeping (it tries again in a minute)", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             }
 
             if (wait < TimeSpan.FromSeconds(1)) wait = TimeSpan.FromSeconds(1);
@@ -195,7 +196,8 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
     private void Try(string job, Func<RetentionResult> run)
     {
         try { run(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning("The {Job} of {Service}'s state failed: {Message}", job, Service, ex.Message); }
+        // recovery: the job's failure is recorded with its run
+        catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "The {Job} of {Service}'s state failed: {Message}", job, Service, ex.Message); }
     }
 
     private void Fail(Guid runId, string job, Exception ex)
@@ -207,7 +209,8 @@ public sealed class StateHousekeeping : IHostedService, IAsyncDisposable
         }
         catch (Exception recording) when (recording is not OperationCanceledException)
         {
-            _log.LogWarning("The failed {Job} of {Service} could not be recorded: {Message}", job, Service, recording.Message);
+            // recovery: the housekeeping goes on
+            _log.LogWarning(recording, "The failed {Job} of {Service} could not be recorded: {Message}", job, Service, recording.Message);
         }
     }
 

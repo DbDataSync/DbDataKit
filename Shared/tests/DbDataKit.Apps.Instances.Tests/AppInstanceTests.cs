@@ -106,7 +106,7 @@ public sealed class AppInstanceTests : IDisposable
         instances.Save(new AppInstance("acme", "sales-planning", Settings: Map(("theme", "blue"))), "ada");
         instances.Save(new AppInstance("acme", "sales-planning", Settings: Map(("theme", "red"))), "ada");
 
-        definitions.Rollback(AppInstanceStore.InstanceKind, "acme", "ada");
+        definitions.Rollback(AppInstanceStore.InstanceKind, "acme", "ada", AppInstanceStore.Kept);
 
         Assert.Equal("blue", instances.Get("acme")!.Settings["theme"]);
         Assert.Equal(1, instances.Resolve("acme")!.InstanceVersion);

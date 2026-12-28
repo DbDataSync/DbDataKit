@@ -8,12 +8,12 @@ using Npgsql;
 namespace DbDataSync.Drivers.Jdbc.Tests;
 
 /// <summary>
-/// Phase 172V — the write-side counterpart to <see cref="JdbcReaderParityTests"/>. Reads once from a real
+/// The write-side counterpart to <see cref="JdbcReaderParityTests"/>. Reads once from a real
 /// Postgres source table (Npgsql, the same known-good side every parity test here uses), then stages and
 /// writes the same change set into two target tables — one through <see cref="PostgresDialect"/>'s own
 /// native path, one through <see cref="JdbcGenericDriver"/>'s <c>java.sql.Connection</c> — and asserts the
 /// two targets end up identical. Every writer component (<see cref="BatchInsertStagingProvider"/>,
-/// <see cref="DeleteInsertWriter"/>) is <c>DbDataKit.Sync.Drivers.Generic</c>'s own, unchanged — this phase's
+/// <see cref="DeleteInsertWriter"/>) is <c>DbDataKit.Sync.Drivers.Generic</c>'s own, unchanged — the JDBC side's
 /// entire scope was making <see cref="Ado.JdbcConnection.BeginDbTransaction"/> real, so what these
 /// tests actually pin is that a real <c>java.sql.Connection</c> transaction round-trips through it
 /// correctly, not any new SQL-generation logic.
@@ -203,7 +203,7 @@ public sealed class JdbcWriterParityTests(JdbcTestDatabase db) : IClassFixture<J
         Assert.Equal(native, jdbc);
     }
 
-    /// <summary>The regression this phase's transaction primitive actually has to prevent: a batch that
+    /// <summary>The regression the JDBC transaction primitive actually has to prevent: a batch that
     /// fails partway through must not leave the delete's half of the pair applied. Forced by a source row
     /// with a NULL name against a target column staging deliberately leaves nullable regardless of the
     /// target's own constraint (<c>BatchInsertStagingProvider</c>'s own doc comment) — the violation

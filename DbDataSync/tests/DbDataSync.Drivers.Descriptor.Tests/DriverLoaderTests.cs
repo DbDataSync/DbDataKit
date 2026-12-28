@@ -7,8 +7,8 @@ namespace DbDataSync.Drivers.Descriptor.Tests;
 
 /// <summary>
 /// A descriptor naming a library nobody installed must not take the whole host down with it — the
-/// existing <c>onError</c>-log-and-skip contract <see cref="DriverLoader.LoadDescriptorDrivers"/> has
-/// held since 109d, exercised here specifically against phase 116's <c>library:</c> reference (as
+/// existing <c>onError</c>-log-and-skip contract of <see cref="DriverLoader.LoadDescriptorDrivers"/>,
+/// exercised here specifically against the <c>library:</c> reference (as
 /// opposed to the old inline <c>provider:</c> block, which could never name a library that "wasn't
 /// installed" since it always carried its own factory type).
 /// </summary>

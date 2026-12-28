@@ -297,7 +297,7 @@ of your choice, which is how the tests run it.
 
 The proxy is managed by a console on another machine. A person who administers the console joins the proxy to it:
 
-1. In the console, open the Add server page and choose **ODBC proxy (64-bit)**, or run `dbdatakit-console setup invite proxy-x64` on the console's
+1. In the console, open the Add server page and choose **ODBC proxy (64-bit)**, or run `sudo dbdatakit console setup invite proxy-x64` on the console's
    machine. The console prints a command that works once.
 2. Run that command on the proxy's machine, in an elevated prompt:
 
@@ -308,7 +308,7 @@ The proxy is managed by a console on another machine. A person who administers t
    It writes the join request into the proxy's data folder and restarts the service. At its start the service calls the console, the console calls
    it back at its address and issues its suite certificate, which names its group (`windows` unless the join token names another). The join also
    tells the console the proxy's name and its Flight listener (see "Its two listeners").
-3. The console lists the proxy with `dbdatakit-console instance list`, as `winsrv01  https://winsrv01:7880/  dbdatakit-proxy-x64 ... ready`. The
+3. The console lists the proxy with `sudo dbdatakit console instance list`, as `winsrv01  https://winsrv01:7880/  dbdatakit-proxy-x64 ... ready`. The
    first word is the name a connection names the proxy by: the machine's name for the 64-bit program, and the machine's name with `-x32` for the 32-bit
    program, so the two programs of one machine are told apart.
 
@@ -342,8 +342,9 @@ The proxy keeps no database. Its data folder holds:
 - `server.yaml`: the instance id and the two addresses.
 - `trust\`: the suite's root, its suite certificate and the trust policy it holds ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)).
 - `sources\`: one file for each source the console published (see "Its sources").
-- `.config-copy.json`: the console's commit the sources are, and the changes made on the proxy that the console has not taken yet.
-- `audit.log`: each change to the sources and each read (see "Its audit").
+- `proxy.yaml`: the proxy's `logs:` section, a copy of `servers/<instance id>/proxy.yaml` (see "Its sources in the console's configuration").
+- `.config-copy.json`: the console's commit the sources and `proxy.yaml` are, and the changes made on the proxy that the console has not taken yet.
+- `audit.log`: each change to the sources, each read, and each call of the operations on its failures and log (see "Its audit").
 - `tls.pfx` and `tls.cer`: the certificate both listeners present until the proxy has joined. Only the service's account, SYSTEM and Administrators can read the PFX.
 - `secrets\`: the proxy's own encrypted secret store. It holds the certificate's password as `dbdatakit:server:tls:pfx-password`, and its key is
   protected with Windows DPAPI for the machine, so a copy of the folder on another machine cannot open the certificate. The password belongs to the
@@ -397,15 +398,21 @@ A source is read with the drivers of its program's bitness. A source on `dbdatak
 To change a source, choose **Edit** on its row. Leave a password field empty to keep the password the proxy holds. A change is made over the version
 the screen read; when someone changed the source since, the proxy refuses the change and the screen asks you to read it again. **Remove** deletes
 the source's file and its logins from the store. **Test** signs in with the source's login and shows the database's product and version, or the
-classified failure in words. The driver's own message stays in the proxy's log, because it can hold values from the data.
+classified failure in words and the failure's id, for example `The login was rejected. [odbc 28000] (failure 7f3a2c...)`. The driver's own message
+can hold values from the data, so it stays in the proxy's log entry and in the failure's detail, which an administrator of the proxy reads by
+the id.
 
 The proxy reads a source's file on each call. A change applies to the next read without a restart. The proxy serves its sources after a restart
 from its folder, also while the console is stopped.
 
 ### Its sources in the console's configuration
 
-The proxy's `sources\` folder is its part of the console's configuration ([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)).
-The console's repository keeps it in `servers/<instance id>/sources/`, and the proxy keeps a local copy, recorded in `.config-copy.json` of its data folder.
+The proxy's `sources\` folder and its `proxy.yaml` are its configuration folder in the console's configuration repository ([The servers' configuration](../DbDataKit/README.md#the-servers-configuration)).
+The console's repository keeps them in `servers/<instance id>/sources/` and `servers/<instance id>/proxy.yaml`, and the proxy keeps a local copy,
+recorded in `.config-copy.json` of its data folder. `proxy.yaml` (`schema: proxy/1`) holds the proxy's `logs:` section, the level of its log and
+the days it keeps it, which an administrator sets on the console's Logs page under Keep
+([docs/error-handling.md](error-handling.md#the-log-a-service-keeps)). The proxy reads it again each time the folder arrives, without a restart;
+with no `proxy.yaml` it writes `information` and up and keeps 14 days.
 
 - A source published, changed or removed on the proxy's screen is recorded with the person who did it. At its next pass the console commits it in
   that person's name: `Access proxy: Publish the source 'sales'` by Ada. The history of one source is **History** narrowed to its file.
@@ -421,7 +428,7 @@ When the proxy's machine is lost, its sources come back from the console; only t
 
 1. Install a new proxy and join it to the console, as above. It gets a new instance id.
 2. Forget the lost proxy on the Servers page.
-3. On **History**, in the new proxy's row of the Servers card, type the lost proxy's instance id and choose **Take its part**
+3. On **History**, in the new proxy's row of the Servers card, type the lost proxy's instance id and choose **Take over its configuration**
    (`POST /api/config/servers/<new id>/replace?from=<lost id>`). The console commits the lost proxy's sources into the new proxy's folder in your name
    and sends them. It refuses while the lost proxy is still registered, and when the new proxy has sources of its own.
 4. Each source is listed with its login missing, and a read of it is refused with `The proxy holds no login ...`. Choose **Edit** on each, type
@@ -441,6 +448,9 @@ The proxy writes its audit to `audit.log` in its data folder, one JSON line per 
 console. It holds:
 
 - each change to a source, and each refusal of one: the console, the person it named, what was done to which source and how it ended;
+- each call an administrator makes to read a failure's detail (`failure show`), search the log (`log search`), or set or end a level while the proxy
+  runs (`log-level set`, `log-level clear`; `docs/error-handling.md`, "The level set while a service runs"): the console, the person, the operation
+  (`log-level.set`), the logger, the level and the time, and how it ended;
 - each read a caller makes: the caller's suite name (`dbdatakit:runner:eu:runner-1`), its kind and group, the source, the call (`source.query`,
   `source.catalog` or `source.server-facts`), the run or person from `x-odbc-proxy-for`, and how it ended (`ok`, `refused: <rule>` or
   `failed: <kind>`).

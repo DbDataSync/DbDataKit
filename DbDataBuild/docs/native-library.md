@@ -9,10 +9,10 @@ binding uses twelve entry points (`polyglot_parse`, `_generate`, `_transpile_wit
 ## Where it comes from
 
 **The library the polyglot project publishes, unmodified.** Each tagged release carries `polyglot-sql-ffi-<platform>` archives
-(linux x86_64 and aarch64, macOS, windows x86_64) and a `checksums.sha256`. `scripts/polyglot.pin` records the release, the commit it was tagged
-at, and the SHA-256 of the two archives DbDataBuild uses; `scripts/fetch-native.sh` downloads them into `native/<rid>/` and refuses an archive that
+(linux x86_64 and aarch64, macOS, windows x86_64) and a `checksums.sha256`. `polyglot.pin` at the root of the repository records the release, the commit it was tagged
+at, and the SHA-256 of the two archives the suite uses; the repository's `scripts/fetch-polyglot.sh` downloads them into `.polyglot/<rid>/` at the root and refuses an archive that
 does not match the hash in this repository (not one fetched from the same release). CI, the release workflow and developers all use that script;
-`native/` is not committed. The archives are large (about 150 MB each, mostly a static library DbDataBuild does not use); only the shared library
+`.polyglot/` is not committed. The archives are large (about 150 MB each, mostly a static library DbDataBuild does not use); only the shared library
 is kept.
 
 ## Why not our own build
@@ -37,13 +37,13 @@ conformance suites run against it before a release.
 ## Moving to a newer release
 
 1. In a polyglot checkout: `git rev-parse vX.Y.Z^{commit}`. Take the two archive hashes from the release's `checksums.sha256`.
-2. Edit `scripts/polyglot.pin` and `PolyglotNative.PinnedCommit` in `Shared/src/DbDataKit.Sql.Polyglot/PolyglotNative.cs` (a unit test ties them
+2. Edit `polyglot.pin` (root of the repository) and `PolyglotNative.PinnedCommit` in `Shared/src/DbDataKit.Sql.Polyglot/PolyglotNative.cs` (a unit test ties them
    together).
-3. `scripts/fetch-native.sh all`, then `scripts/gen-ast-types.sh <polyglot checkout at the commit>` (rewrites the pin line of
+3. `../scripts/fetch-polyglot.sh all`, then `scripts/gen-ast-types.sh <polyglot checkout at the commit>` (rewrites the pin line of
    `expression-types.txt` and adds any new node tags).
 4. Run the unit suite, regenerate goldens for anything the generator changed, and run the conformance suites.
 
 ## Not covered
 
 * The Windows DLL is exercised by the Windows unit job in CI, not by the Wine harness (`scripts/test-windows-wine.sh`), which has not been re-run since the change.
-* Only linux-x64 and win-x64 are used; upstream also publishes linux aarch64 and macOS builds, which could be added to `fetch-native.sh` with a platform.
+* Only linux-x64 and win-x64 are used; upstream also publishes linux aarch64 and macOS builds, which could be added to `scripts/fetch-polyglot.sh` (root of the repository) with a platform.

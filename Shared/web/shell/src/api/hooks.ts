@@ -8,7 +8,7 @@ const keys = {
 }
 
 /**
- * The notification feed, polled — see phase 77.
+ * The notification feed, polled.
  *
  * Polled rather than pushed: the run hub exists for somebody watching one run live, and a bell is the
  * opposite case, a person who is not looking. Fifteen seconds is well inside the interval at which

@@ -48,7 +48,11 @@ public sealed record SignerAuthority(X509Certificate2 Root, X509Certificate2 Iss
 /// <param name="Sequence">Its number.</param>
 /// <param name="RestoredAt">When the signer found its records were restored; null when they were not.</param>
 /// <param name="Widened">The reads of a secret or a source, the zones' vaults and the vault nodes it grants that the policy before did not.</param>
-public sealed record SignedPolicy(string Text, long Sequence, DateTimeOffset? RestoredAt, IReadOnlyList<string> Widened);
+public sealed record SignedPolicy(string Text, long Sequence, DateTimeOffset? RestoredAt, IReadOnlyList<string> Widened)
+{
+    /// <summary>Each part of the policy asked for (<see cref="PolicyParts"/>), signed with the same number, by its key.</summary>
+    public IReadOnlyDictionary<string, string> Parts { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>
 /// The console's side of the signer's protocol: each method sends one request and reads the answer. A call the signer's rules refused throws
@@ -100,19 +104,62 @@ public sealed class SignerClient(ISignerChannel channel)
     public async Task<SuiteIssued> RenewAsync(X509Certificate2 caller, string? request, RenewalProof? proof, CancellationToken ct) =>
         Issued(await CallAsync(Call(SignerProtocol.Renew) with { Certificate = Convert.ToBase64String(caller.RawData), Request = request, Proof = proof }, ct));
 
+    /// <summary>Records that the host that presented <paramref name="host"/> set up the cluster of <paramref name="zone"/>, signed with its key.</summary>
+    public async Task SealSetUpAsync(X509Certificate2 host, string zone, RenewalProof proof, bool consoleMachine, CancellationToken ct) =>
+        await CallAsync(Call(SignerProtocol.SealSetUp) with
+        {
+            Certificate = Convert.ToBase64String(host.RawData), Request = zone, Proof = proof, ConsoleMachine = consoleMachine ? true : null,
+        }, ct);
+
+    /// <summary>
+    /// The zone's seal key for the host that presented <paramref name="host"/> and signed <paramref name="request"/> (a <see cref="DbDataKit.Trust.VaultSealRequest"/>)
+    /// with its key: the answer holds the key sealed for the request, or says a host of the cluster gives it (<see cref="SignerAnswer.SealHeld"/>).
+    /// </summary>
+    public async Task<SignerAnswer> SealAsync(X509Certificate2 host, string request, RenewalProof proof, bool consoleMachine, CancellationToken ct) =>
+        await CallAsync(Call(SignerProtocol.Seal) with
+        {
+            Certificate = Convert.ToBase64String(host.RawData), Request = request, Proof = proof, ConsoleMachine = consoleMachine ? true : null,
+        }, ct);
+
+    /// <summary>
+    /// A vault node's certificate <paramref name="node"/> for the host that presented <paramref name="host"/> and signed <paramref name="request"/> with its
+    /// key; <paramref name="consoleMachine"/> when the console says the host is of its own machine.
+    /// </summary>
+    public async Task<SuiteIssued> VaultAsync(X509Certificate2 host, string? request, RenewalProof? proof, SuiteName node, bool consoleMachine, CancellationToken ct) =>
+        Issued(await CallAsync(Call(SignerProtocol.Vault) with
+        {
+            Certificate = Convert.ToBase64String(host.RawData), Request = request, Proof = proof, Name = node.ToString(), ConsoleMachine = consoleMachine ? true : null,
+        }, ct));
+
     /// <summary>Revokes every current certificate of <paramref name="instance"/>; how many.</summary>
     public async Task<int> RevokeAsync(string instance, CancellationToken ct) => (await CallAsync(Call(SignerProtocol.Revoke) with { Instance = instance }, ct)).Revoked ?? 0;
 
     /// <summary>
     /// The policy of <paramref name="text"/> (null: the text the signer signed last) numbered and signed with the lists of the signer's records, and the
-    /// <paramref name="proxies"/> the signer holds a current certificate for.
+    /// <paramref name="proxies"/> the signer holds a current certificate for; with it, each of <paramref name="parts"/> (<see cref="PolicyParts.KeyOf"/>).
     /// </summary>
-    public async Task<SignedPolicy> PublishAsync(string? text, string? consoleKey, long? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null)
+    public async Task<SignedPolicy> PublishAsync(string? text, long? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null, IReadOnlyCollection<string>? parts = null)
     {
-        var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, ConsoleKey = consoleKey, Held = held, Proxies = proxies is null ? null : [.. proxies] }, ct);
+        var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, Held = held, Proxies = proxies is null ? null : [.. proxies], Parts = parts is null ? null : [.. parts] }, ct);
         return new SignedPolicy(answer.Policy ?? throw new SignerUnreachableException($"{channel.Where} answered a publish with no policy"), answer.Sequence ?? 0,
-            answer.RestoredAt, answer.Widened ?? []);
+            answer.RestoredAt, answer.Widened ?? []) { Parts = answer.Parts ?? [] };
     }
+
+    /// <summary>
+    /// The console's management key <paramref name="publicKey"/> signed for an hour: asked with the console's certificate <paramref name="console"/> and
+    /// <paramref name="proof"/>, signed with its key over the key's base64url text. The signed key, and when it stops being taken.
+    /// </summary>
+    public async Task<(string Key, DateTimeOffset NotAfter)> ManagementKeyAsync(X509Certificate2 console, string publicKey, RenewalProof proof, CancellationToken ct)
+    {
+        var answer = await CallAsync(Call(SignerProtocol.ManagementKey) with { Certificate = Convert.ToBase64String(console.RawData), Request = publicKey, Proof = proof }, ct);
+        return (answer.ManagementKey ?? throw new SignerUnreachableException($"{channel.Where} answered with no management key"),
+            answer.NotAfter ?? throw new SignerUnreachableException($"{channel.Where} answered a management key with no end"));
+    }
+
+    /// <summary>A version's <paramref name="message"/> signed with the signer's publisher key: <c>ed25519:&lt;key id&gt;:&lt;base64url&gt;</c>.</summary>
+    public async Task<string> SignVersionAsync(byte[] message, CancellationToken ct) =>
+        (await CallAsync(Call(SignerProtocol.SignVersion) with { Request = Convert.ToBase64String(message) }, ct)).Signature
+            ?? throw new SignerUnreachableException($"{channel.Where} answered a version's signing with no signature");
 
     /// <summary>The certificates the signer issued that have not ended, of <paramref name="instance"/> or of every instance, newest first.</summary>
     public async Task<IReadOnlyList<SignerCertificate>> CertificatesAsync(string? instance, CancellationToken ct) =>

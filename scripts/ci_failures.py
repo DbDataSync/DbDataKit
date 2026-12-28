@@ -9,9 +9,16 @@ failed run that neither docs/ci-failures.md nor docs/ci-flakes.md names:
 
   <run id>  <branch>  <commit>  <job>  <the job's URL>
 
-A job is named when a row of docs/ci-failures.md has its name in the column Job, when an entry of docs/ci-flakes.md has its name in backticks in
-the column Test, or when either file holds its job id (`job 155018748300`). A row of docs/ci-failures.md therefore covers its job in every
-later run until the row leaves the list. The jobs that only sum up the others ("Pull request passed", "Tier 3 report") are printed only when
+A job is named when:
+
+- a row of docs/ci-failures.md has its name in the column Job and no fix yet: the row covers the job in every later run;
+- a row has its name and its fix (a commit in the column Fix): the row covers the job only in runs of code without the fix, which the git
+  history at --root tells, so a failure of the job in code with the fix is printed (the fix did not work, or the job fails for another reason);
+- an entry of docs/ci-flakes.md has its name as the first name in backticks in the column Test (the whole job is what flakes); a job named
+  later in the cell, beside the test that flaked in it, is not covered, because a flake entry never leaves its list;
+- either file holds its job id (`job 155018748300`).
+
+The jobs that only sum up the others ("Pull request passed", "Tier 3 report") are printed only when
 no other job of their run failed. A run that never started its jobs (`startup_failure`) is printed as one line with the job `(the run)`.
 
 The lists are read from the checkout at --root, or from the commit --ref names (`origin/dev` after a fetch, the lists as they are on `dev`).
@@ -44,18 +51,30 @@ FAILED_RUNS = {"failure", "timed_out", "startup_failure"}
 # A job a timeout stops shows as cancelled; in a failed run that is a failure too. A run cancelled as a whole is not read.
 FAILED_JOBS = {"failure", "timed_out", "cancelled"}
 SUMMARY_JOBS = {"Pull request passed", "Tier 3 report"}
+COMMIT = re.compile(r"\b[0-9a-f]{7,40}\b")
 JOB_ID = re.compile(r"\bjob (\d{6,})\b")
 TICKED = re.compile(r"`([^`]+)`")
 
 
 def named(failures_text, flakes_text):
-    """(job names, job ids) the two lists name."""
-    names = {job for row in check_ci_failures.rows(failures_text) for job in row["jobs"]}
+    """(job names, job ids, {job name: [fix commits]}) the two lists name. The third holds the jobs of the rows whose fix is named: such a row
+    covers its job only in runs of code without the fix."""
+    names, fixed = set(), {}
+    for row in check_ci_failures.rows(failures_text):
+        for job in row["jobs"]:
+            if row["fixed"]:
+                fixed.setdefault(job, []).append(m.group(0) if (m := COMMIT.search(row["Fix"])) else "")
+            else:
+                names.add(job)
+    # An entry of the flake list never leaves it, so it names a job only when the job is what flakes (the first name in backticks of its
+    # Test cell): an entry of one test that names its job further on, for context, would otherwise hide every later failure of that job.
     for line in flakes_text.splitlines():
         if line.startswith("|") and not line.startswith("| ---"):
-            names.update(TICKED.findall(line.strip().strip("|").split("|")[0]))
+            ticked = TICKED.findall(line.strip().strip("|").split("|")[0])
+            if ticked:
+                names.add(ticked[0])
     ids = set(JOB_ID.findall(failures_text)) | set(JOB_ID.findall(flakes_text))
-    return names, ids
+    return names, ids, fixed
 
 
 def runs(api, since):
@@ -79,15 +98,20 @@ def failed_jobs(api, run):
     return real or failed
 
 
-def unnamed(api, since, failures_text, flakes_text):
-    """[(run id, branch, commit, job, URL)] of the failed jobs the lists do not name, oldest run first."""
-    names, ids = named(failures_text, flakes_text)
+def unnamed(api, since, failures_text, flakes_text, contains=None):
+    """[(run id, branch, commit, job, URL)] of the failed jobs the lists do not name, oldest run first. `contains(fix, commit)` says whether
+    a commit holds a fix (None when not known); a row with its fix named covers its job only in a run whose commit is known not to hold the fix,
+    so a failure of the job in code with the fix (the fix did not work, or the job fails for another reason) is printed."""
+    names, ids, fixed = named(failures_text, flakes_text)
     out = []
     for run, branch in runs(api, since):
         if run.get("conclusion") not in FAILED_RUNS:
             continue
+        sha = run.get("head_sha", "")
         for job, job_id, url in failed_jobs(api, run):
             if job in names or job_id in ids:
+                continue
+            if contains and any(fix and contains(fix, sha) is False for fix in fixed.get(job, ())):
                 continue
             out.append((run["id"], branch, run.get("head_sha", ""), job, url, run["created_at"]))
     out.sort(key=lambda x: (x[5], x[0]))
@@ -108,6 +132,14 @@ def main_moved(api, main_sha, pages=3):
     return None
 
 
+def git_contains(root):
+    """contains(fix, commit) for `unnamed`, read from the git history of the checkout at `root`: None when either commit is not there."""
+    def contains(fix, commit):
+        done = subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", fix, commit], capture_output=True)
+        return {0: True, 1: False}.get(done.returncode)
+    return contains
+
+
 def read_lists(root, ref):
     """(docs/ci-failures.md, docs/ci-flakes.md) of the checkout or of the commit `ref`."""
     texts = []
@@ -126,7 +158,7 @@ def lines(found):
     return [f"{run}  {branch}  {sha[:10]}  {job}  {url}" for run, branch, sha, job, url in found]
 
 
-def main(argv=None, get=None, now=None):
+def main(argv=None, get=None, now=None, contains=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""), required=not os.environ.get("GITHUB_REPOSITORY"),
                         help="owner/name")
@@ -140,7 +172,7 @@ def main(argv=None, get=None, now=None):
     since = promotion.parse_time(args.since) if args.since else now - datetime.timedelta(hours=args.hours)
     try:
         failures_text, flakes_text = read_lists(os.path.abspath(args.root), args.ref)
-        found = unnamed(status_measures.GitHub(args.repo, get=get), since, failures_text, flakes_text)
+        found = unnamed(status_measures.GitHub(args.repo, get=get), since, failures_text, flakes_text, contains or git_contains(os.path.abspath(args.root)))
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
         detail = getattr(error, "stderr", "") or ""
         print(f"ci_failures: cannot read the runs or the lists: {error} {detail}".strip(), file=sys.stderr)

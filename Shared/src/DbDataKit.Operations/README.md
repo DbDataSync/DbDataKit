@@ -36,12 +36,19 @@ var add = new Operation<NoteAddInput, Note>("note", "add", "Adds a note", Effect
 A handler that ran and has to say no throws `OperationFailedException` with the sentence the caller reads (`There is no note 'n9'.`).
 It may give a reason: `Reason = OperationFailures.NotFound` when what the input names is not there, `OperationFailures.Conflict` when it clashes
 with what is there (an address another account holds), `OperationFailures.Forbidden` when the thing belongs to someone else (another person's
-draft). A web endpoint answers those with 404, 409 and 403; the other adapters answer every failure the same way.
+draft), `OperationFailures.TooLarge` when what the input carries is larger than the operation takes (a file over a draft's limit),
+`OperationFailures.BadRequest` when the input fits the schema but asks for what the operation never does (a Runner's run input named as the
+Runner's own), `OperationFailures.Upstream` when another server the operation passes the call to did not answer (a Runner that is stopped). A web
+endpoint answers those with 404, 409, 403, 413, 400 and 502; the other adapters answer every failure the same way. Example: Ana asks for `run
+list` on `runner-1` while `runner-1` is stopped; the console answers 502 with `runner-1 did not answer.`, and the audit records the call as `failed`.
 A failure may carry data beside its sentence, and every adapter passes it on:
 
 - `Code = "stale"`: a short word that a screen or a test tells failures apart by.
 - `Diagnostics`: the problems found in what the input gave, each an `OperationDiagnostic` with its message, code, severity, file, line, column
   and fix. A screen shows each problem on its line, and an agent reads where to fix the file.
+- `Details`: a JSON object of the operation's own shape that a screen reads beside the sentence, such as the steps a deploy made before it was
+  refused. Each operation that gives it says its shape in the section that describes the operation. A web answer has it as `details`, and a reader
+  of text gets it as JSON on the line after the sentence and the diagnostics.
 
 ```csharp
 throw new OperationFailedException("connections/crm.yml has errors, so it was not saved.")
@@ -68,7 +75,7 @@ connections/crm.yml has errors, so it was not saved.
 connections/crm.yml:8:3: error DBD-CONN-006: `sign_in.key_secret` is not a secret reference. Use secret:, env:, file:, keyring: or dpapi:.
 ```
 
-The audit records the call as `failed` with its sentence and never the diagnostics, because a problem's message may quote the input.
+The audit records the call as `failed` with its sentence and never the diagnostics or the details, because both may quote the input.
 
 ## One path for every call
 
@@ -239,7 +246,7 @@ type, and the exception goes on to the adapter's host unchanged. The record leav
 | Adapter | Where | How a call answers |
 | --- | --- | --- |
 | Command-line verb | `OperationVerbs.Verb` or `OperationVerbs.Noun`, added to a product's router | the output's text (or the output as JSON), exit 0; a refusal on standard error, exit 2 for the input, 1 otherwise; `--format json` puts the output in `data` |
-| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }`, with a failure's `code` and `diagnostics` when it has them, and 400 for the input, 403 for a need, a rule, the approval or an agent's caller that names no model provider or MCP client, 404, 409 or 403 for a failure with that reason (`NotFound`, `Conflict`, `Forbidden`), 422 for any other failure, 401 with no caller |
+| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }`, with a failure's `code` and `diagnostics` when it has them, and 400 for the input, 403 for a need, a rule, the approval or an agent's caller that names no model provider or MCP client, 404, 409, 403, 413 or 400 for a failure with that reason (`NotFound`, `Conflict`, `Forbidden`, `TooLarge`, `BadRequest`), 422 for any other failure, 401 with no caller |
 | MCP tool | `OperationMcp.HandleAsync`, whatever carries the JSON-RPC messages | `structuredContent` and the output as text; a refusal as a text with `isError`, a failure's diagnostics on lines after its sentence. An error has no `structuredContent`, because an MCP client checks `structuredContent` against the tool's output schema |
 | Agent tool | `OperationTools.From` in `DbDataKit.Agents` | the output as JSON text; a refusal as an error the model reads |
 

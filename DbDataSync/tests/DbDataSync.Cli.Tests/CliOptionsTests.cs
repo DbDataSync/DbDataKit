@@ -1,7 +1,7 @@
 namespace DbDataSync.Cli.Tests;
 
 /// <summary>
-/// <see cref="CliOptions.DefaultRoot"/> — machine-wide per platform since phase 112, so an
+/// <see cref="CliOptions.DefaultRoot"/> — machine-wide per platform so an
 /// interactive <c>serve</c>/<c>setup</c> and a registered service agree on one repo with no
 /// <c>--repo</c> needed on either side.
 /// </summary>

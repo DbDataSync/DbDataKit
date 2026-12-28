@@ -56,7 +56,7 @@ public sealed class MsSqlChangeTrackingReaderTests(MsSqlTestDatabase db) : IClas
     }
 
     /// <summary>
-    /// The correctness crux phase 134 depends on. This reader no longer full-loads on
+    /// The correctness crux of routing an initial load to the Bulk Load pipeline. This reader no longer full-loads on
     /// <see cref="ReadIntent.InitialLoad"/> — <c>RunExecutor</c> routes that to the Bulk Load pipeline
     /// instead, capturing this reader's position (<see cref="IPositionCapturing.CapturePositionAsync"/>)
     /// before the load ever reads a row. What has to hold for that handover to be correct: a change
@@ -326,7 +326,7 @@ public sealed class MsSqlChangeTrackingReaderTests(MsSqlTestDatabase db) : IClas
     }
 
     /// <summary>
-    /// The other half of phase 84's change of default. Bounding stopped being opt-in for both log-based
+    /// The other half of the change of default. Bounding stopped being opt-in for both log-based
     /// readers at once, not just for CDC: the argument that decided it — the mapping nobody configured
     /// is the one that arrives with an unbounded backlog — is about the operator, not the mechanism.
     /// </summary>
@@ -362,7 +362,7 @@ public sealed class MsSqlChangeTrackingReaderTests(MsSqlTestDatabase db) : IClas
         Assert.Equal(result.NewWatermark, result.WatermarkAfterRead);
     }
 
-    // ---- The commit time captured beside the version (phase 87) ---------------------------------
+    // ---- The commit time captured beside the version ---------------------------------
 
     /// <summary>
     /// The read returns not just the version it is about to store but the engine's own time for it,
@@ -418,7 +418,7 @@ public sealed class MsSqlChangeTrackingReaderTests(MsSqlTestDatabase db) : IClas
     }
 
     /// <summary>
-    /// Phase 188J, end to end: a relationship's foreign table is <c>LEFT JOIN</c>ed in alongside the
+    /// End to end: a relationship's foreign table is <c>LEFT JOIN</c>ed in alongside the
     /// existing <c>CHANGETABLE ... base</c> join, not inner-joined — a changed row whose foreign key
     /// matches gets the looked-up value, and one with no match (including a row whose FK is <c>NULL</c>)
     /// still arrives as its own change, with the looked-up column <c>null</c> rather than the row

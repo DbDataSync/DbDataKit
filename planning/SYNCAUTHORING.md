@@ -52,7 +52,7 @@ Under `96601f27^:Shared/web/sync/src/`, with the old Sync API call each used and
 | Overview sub-tabs Notes (`components/NotesPanel.tsx`), Pipeline (`MappingPipelineCard.tsx`, and `ReconcileConfigCard.tsx` for the `reconcile:` settings), Provisioning (`ReplicationProvisioningPanel.tsx`), Custom Transforms (`components/ScriptBindings.tsx`), Bulk Load (`SegmentingStrategiesCard.tsx`) | config; `GET .../provisioning`; a connection's capabilities; `/api/scripts`, `/api/scripts/slots` | `task.yaml`; the readers, staging providers and writers as a ported service; the draft's scripts from the `scripts` route the Workspace has and their slots as a ported service; the plan from `POST .../provisioning-plan`; its apply stays the Runner's `provision` task as `SyncProvisioningPanel.tsx` starts it today; a strategy's **Try** runs the set's task `try-strategy` through the console (built: `docs/authoring-metadata.md`, "Rows and trials are answered, never kept") |
 | Table Mappings sidebar and Overview (`TableMappingsPanel.tsx`, `MappingsOverview.tsx`): the source's tables, mapping counts, ticks, **Create mappings** | `GET .../table-mappings`, metadata, `POST .../table-mappings/bulk` | the mapping files; tables from the catalog cache; bulk create as a ported service (below) |
 | Mapping editor (`TableMappingForm.tsx`, `MappingSide.tsx`, `components/InheritableToggle.tsx`, `SourceFilterCard.tsx`, `QuerySourcePanel.tsx` without its rows, `SavedMappingHeading.tsx`) | config; metadata | the mapping file; the catalog cache |
-| Column Mapping (`ColumnMappingEditor.tsx`, `suggestMappings.ts`, `PrimaryKeyCard.tsx`, `naturalKey.ts`, `RelationshipsCard.tsx`, `CachedMetadataCard.tsx`, `components/ColumnMultiPicker.tsx`) | metadata; `.../provisioning/inferred-column-types`, `inferred-natural-key`, `.../refresh-metadata` | the mapping file and the catalog cache; inferred types and key as a ported service; refresh is the shared **Refresh** from a Runner channel (AUTHORING-6); `MappingColumns.tsx` folds into it |
+| Column Mapping (`ColumnMappingEditor.tsx`, `suggestMappings.ts`, `PrimaryKeyCard.tsx`, `naturalKey.ts`, `RelationshipsCard.tsx`, `CachedMetadataCard.tsx`, `components/ColumnMultiPicker.tsx`) | metadata; `.../provisioning/inferred-column-types`, `inferred-natural-key`, `.../refresh-metadata` | the mapping file and the catalog cache; inferred types and key as a ported service; refresh is the shared **Refresh** from a Runner channel; `MappingColumns.tsx` folds into it |
 | Mapping sub-tabs Notes, Custom Transforms, Bulk Load (`DefaultSegmentingCard.tsx`), Provisioning (`ProvisioningCard.tsx`, the plan only), Pipeline (the overrides), Diagnostics (`traceTiming`), Verify (`ChecksCard.tsx`, the `verification:` list only) | config; `.../provisioning` | the mapping file; the plan |
 | Quality Checks (`ReplicationChecksPanel.tsx`, `checkForms.ts`) | `GET\|PUT .../checks` | `checks:` of `task.yaml` (`check/1`) |
 | Helpers with tests: `api/readerNotes.ts`, the writer defaults of `api/types.ts` (`writerDefaults.test.ts`), `api/resolveEndpoint.ts`, `api/canonicalJson.ts`, `api/tableExists.ts`, `mappingTabs.ts`; the shared pieces the replication's cards use: `components/CodeEditor.tsx` (a filter, a query), `ParameterForm.tsx` and `parameterValues.ts` (a script's parameters in `ScriptBindings.tsx`) | | restored with their tests |
@@ -84,7 +84,7 @@ replication, a mapping or `checks:`, and reading the draft's connections and scr
 | Old service or controller | What it answered | Composed from |
 | --- | --- | --- |
 | `ScriptsController` slots | the script slots a binding can name (Custom Transforms, `ScriptBindings.tsx`) | `DbDataKit.Sync.Scripting` (`ScriptHost`) |
-| `ConnectionsController` capabilities; `Services/SyncEngines.cs` | what a connection's driver can do: its readers, staging providers and writers (the Overview's and a mapping's Pipeline, `useReplicationCapabilities`) | `DbDataKit.Sync.Drivers.Abstractions` (`DriverRegistry`), `DbDataKit.Sync.Drivers.Descriptor`, `DbDataKit.Connections.Descriptor` (the engine registry) |
+| the Workspace's `POST /api/v1/projects/{project}/workspaces/{id}/sync/capabilities` (`Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs`, answered by `SyncDesigner.CapabilitiesAnswer`) | what a connection's driver can do: its readers, staging providers and writers (the Overview's and a mapping's Pipeline, `useReplicationCapabilities`) | `DbDataKit.Sync.Drivers.Abstractions` (`DriverRegistry`), `DbDataKit.Sync.Drivers.Descriptor`, `DbDataKit.Connections.Descriptor` (the engine registry) |
 | `MetadataController` (databases, tables, columns) | a connection's metadata | the draft's catalog cache (`DbDataKit.Catalog.Cache`); how the cache is filled and refreshed is `docs/authoring-metadata.md`, what is checked live its section "A sync project" |
 | `ProvisioningController` inferred column types and natural key; `Services/MappingMetadataService.cs`, `MappingMetadataCapture.cs`; `TableMappingsController` bulk create | the target types and key of a mapping from its source columns; a mapping file per ticked table with its columns and key | `DbDataKit.Sync.Provisioning` (`MappingColumnReader`) over the catalog cache |
 | `ProvisioningController` and `ReplicationProvisioningController` plan | a mapping's and a replication's provisioning plan | the Workspace's `provisioning-plan` route (exists) |
@@ -141,9 +141,9 @@ the slice built and names the slice task it follows. Where a slice task uses som
   done by hand; the channel picker named a channel that binds no slot and said how. **Set up for development** is built since: the channel picker
   stores the login, copies the draft's connection to the Runner and binds the slot (`docs/authoring-metadata.md`, "Before anything is published: Set
   up for development").
-- **No `facts`** (AUTHORING-17). A connection whose driver is Sync's own is read by the set's own `discover` and `describe`, with **Build and stage**
+- A connection whose driver is Sync's own is read by the set's own `discover` and `describe`, with **Build and stage**
   where the channel holds no build (`docs/authoring-metadata.md`, "Sync's own drivers: the set's `discover` and `describe`"). The set's `preflight` is built: the
-  console runs it before it serves a version in `prod`, and **Re-check** on the Runs tab runs it (`docs/publishing.md`, "Preflight before
+  console runs it before it serves a version in a production channel, and **Re-check** on the Runs tab runs it (`docs/publishing.md`, "Preflight before
   activation"; `docs/authoring-metadata.md`, "A sync project"); the Designer shows its newest run on the Provisioning sub-tabs (**Newest preflight**,
   `NewestPreflight.tsx` of `@dbdatakit/sync-ui`), and **Test** and **Describe columns** are placed on the endpoint cards and a query source's
   Column Mapping (`DbDataWorkspace/README.md`, "A project's two areas").
@@ -157,7 +157,7 @@ The stories are `sync-designer.spec.ts` in `DbDataKit/tests/DbDataKit.Server.Web
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SYNCAUTHORING-6 | Documentation and coverage: `docs/ui-coverage.md` names every Designer page and its stories; the `docs/ui-editors.md` rows of `sync-task-config`, `sync-mapping-config`, the checks and the verification checks name the Designer screens and Files (the row "Sync connections, drivers, libraries" of `docs/ui-editors.md` keeps Files until the slot form (CONNECTIONS); `sync-script-config` keeps Files); `docs/authoring-parity.md`'s Sync rows; the Sync part of `DbDataWorkspace/README.md` says what the Designer covers (inside a replication), that connections and scripts are edited in Files, and that monitoring is the Runner's screens; the shots under `DbDataSync/screenshots/golden-path/` that show a replication's authoring are retaken from the stories | none | S | `scripts/check_ui_coverage.py` and `scripts/check_ui_editors.py` pass with the new rows; the stories run in CI |
+| SYNCAUTHORING-6 | Documentation and coverage: `docs/ui-coverage.md` names every Designer page and its stories; the `docs/ui-editors.md` rows of `sync-task-config`, `sync-mapping-config`, the checks and the verification checks name the Designer screens and Files (the row "Sync connections, drivers, libraries" of `docs/ui-editors.md` keeps Files until the slot form (CONNECTIONS); `sync-script-config` keeps Files); the Sync part of `DbDataWorkspace/README.md` says what the Designer covers (inside a replication), that connections and scripts are edited in Files, and that monitoring is the Runner's screens; the shots under `DbDataSync/screenshots/golden-path/` that show a replication's authoring are retaken from the stories | none | S | `scripts/check_ui_coverage.py` and `scripts/check_ui_editors.py` pass with the new rows; the stories run in CI |
 
 ## Needs from other subjects
 
@@ -167,7 +167,6 @@ The stories are `sync-designer.spec.ts` in `DbDataKit/tests/DbDataKit.Server.Web
 - CLI: Sync's check and package are in `Shared/src` (`DbDataKit.Sync.Packaging`, beside Sync's configuration model, slot list, driver registry
   and column reader in `Shared/src/DbDataKit.Sync.*`), and the Workspace calls them in process. CLI-6 removes the program `dbdatasync`, which changes what the driver-loading adapter `DriverDescriptorReader` (in `DbDataSync.Drivers.Descriptor`) is part of, and
   the set's `preflight`, `discover` and `describe` (`SetPreflightJob` and `SetCatalogJobs.cs` in `DbDataSync.TaskRunner`) run in the program `dbdatasync-runtime` of the runtime package.
-- AUTHORING-17: `facts` (`docs/authoring-metadata.md`).
 - TESTING-1: its stories of the Sync forms stay the stories of the Files area; this subject's stories cover the Designer (no story is written twice).
 - SYNC-3: reconcile deletes and resync stay paused; they come back with the monitoring pass, not in the Designer's authoring screens.
 
@@ -179,4 +178,4 @@ The stories are `sync-designer.spec.ts` in `DbDataKit/tests/DbDataKit.Server.Web
   `DbDataKit/src/DbDataKit.Server/ServerProducts.cs` (the relay table), the console's catalog read (`ConsoleCatalogRead`).
 - `DbDataKit/tests/DbDataKit.Server.Web.Tests` (`sync-designer.spec.ts`, `workspace-fake.ts`), `DbDataWorkspace/tests/DbDataWorkspace.Tests`,
   `DbDataSync/screenshots/`.
-- `DbDataWorkspace/README.md`, `docs/ui-coverage.md`, `docs/ui-editors.md`, `docs/authoring-parity.md`.
+- `DbDataWorkspace/README.md`, `docs/ui-coverage.md`, `docs/ui-editors.md`.

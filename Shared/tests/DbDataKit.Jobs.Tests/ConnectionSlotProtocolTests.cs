@@ -26,9 +26,9 @@ public sealed class ConnectionSlotProtocolTests
         }
     }
 
-    private static string Grant(Harness h, ISlotResolver? resolver, IReadOnlyDictionary<string, string> handles, string task = "grant")
+    private static string Grant(Harness h, ISlotResolver? resolver, IReadOnlyDictionary<string, string> handles, string task = "grant", IReadOnlyCollection<string>? readLoginOnly = null)
     {
-        var start = new TaskStart(new TaskRef(Harness.Package, Harness.Channel, task), h.Database.NewId(), 1, "1.0.0", new Dictionary<string, string>(), handles, null, TimeSpan.FromSeconds(30));
+        var start = new TaskStart(new TaskRef(Harness.Package, Harness.Channel, task), h.Database.NewId(), 1, "1.0.0", new Dictionary<string, string>(), handles, null, TimeSpan.FromSeconds(30)) { ReadLoginOnlySlots = readLoginOnly ?? [] };
         return h.Host.Register(new RunGrant(start, Harness.Chain, h.Environment(), null, resolver));
     }
 
@@ -167,6 +167,31 @@ public sealed class ConnectionSlotProtocolTests
         var missing = await Assert.ThrowsAsync<RpcException>(async () => await raw.Client.ResolveConnectionAsync(new ResolveConnectionRequest { Slot = "source", Role = "write" }, raw.Headers));
         Assert.Equal(StatusCode.FailedPrecondition, missing.StatusCode);
         Assert.Contains("not in the secret store", missing.Status.Detail, StringComparison.Ordinal);
+        h.Host.Unregister(token);
+    }
+
+    [Theory]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
+    public async Task A_slot_that_reads_productions_binding_is_given_its_read_login_and_never_its_write_login(string engine)
+    {
+        using var h = new Harness(engine, remote: true);
+        var resolver = new FakeResolver { Answer = Sample };
+        var token = Grant(h, resolver, new Dictionary<string, string> { ["source"] = "sales_db", ["target"] = "sandbox_db" }, readLoginOnly: ["source"]);
+        using var raw = new RawClient(h.Host.Endpoint, token);
+        raw.Start();
+
+        // the default login of such a slot is its read login; a write login is refused before the resolver is asked
+        var given = await raw.Client.ResolveConnectionAsync(new ResolveConnectionRequest { Slot = "source", Role = "default" }, raw.Headers);
+        Assert.Equal(("read", "pw-read"), (given.Role, given.Password));
+        var write = await Assert.ThrowsAsync<RpcException>(async () => await raw.Client.ResolveConnectionAsync(new ResolveConnectionRequest { Slot = "source", Role = "write" }, raw.Headers));
+        Assert.Equal(StatusCode.PermissionDenied, write.StatusCode);
+        Assert.Contains("'source'", write.Status.Detail, StringComparison.Ordinal);
+        Assert.Contains("read login only", write.Status.Detail, StringComparison.Ordinal);
+
+        // a slot the channel binds itself gets the role asked for
+        var own = await raw.Client.ResolveConnectionAsync(new ResolveConnectionRequest { Slot = "target", Role = "write" }, raw.Headers);
+        Assert.Equal("write", own.Role);
+        Assert.Equal([("source", "sales_db", "read"), ("target", "sandbox_db", "write")], resolver.Asked);
         h.Host.Unregister(token);
     }
 

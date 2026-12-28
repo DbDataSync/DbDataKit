@@ -54,6 +54,9 @@ public sealed record TaskRunRequest
     /// <summary>Connection slot to the name of a handle; names only, never a connection string or a secret.</summary>
     public IReadOnlyDictionary<string, string> ConnectionHandles { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>The read slots that use the binding of the production channel their channel reads from (<see cref="DbDataKit.Runner.Protocol.Server.ISlotResolver.ReadLoginOnly"/>): each is given its read login only.</summary>
+    public IReadOnlyCollection<string> ReadLoginOnlySlots { get; init; } = [];
+
     /// <summary>The task's connection slots as the manifest declares them: the ones that name an injection form (<see cref="ConnectionSlot.Env"/>) have their login put in the process's environment (plan 28c E02).</summary>
     public IReadOnlyList<ConnectionSlot> Slots { get; init; } = [];
 

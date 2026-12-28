@@ -78,6 +78,8 @@
     <!-- PDF export (plan 32 DBR15): PuppeteerSharp drives the pinned Chromium over the DevTools protocol, no Node (MIT; net10.0 asset); PdfPig reads a PDF back for the page limit and the tests (Apache-2.0) -->
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="PuppeteerSharp" Version="25.15.0" />
+    <!-- xz and zstd decompression for the archive unpacker of DbDataKit.Files (.tar.xz, .tar.zst, a .deb's data.tar): managed, no dependency on net10.0 (MIT) -->
+    <PackageVersion Include="SharpCompress" Version="1.0.0" />
     <PackageVersion Include="SSH.NET" Version="2026.0.0" />
     <PackageVersion Include="System.CommandLine" Version="2.0.12" />
     <PackageVersion Include="System.Data.Odbc" Version="10.0.13" />

@@ -4,7 +4,7 @@ using Xunit;
 namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
-/// That CDC will state, itself, when a position committed — the fact the whole of phase 85's CDC lag
+/// That CDC will state, itself, when a position committed — the fact the whole of the CDC lag
 /// rests on, and the counterpart of what <c>MsSqlChangeTrackingVersionTimeTests</c> asserts for the
 /// other mechanism.
 /// <para>

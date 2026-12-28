@@ -34,7 +34,7 @@ public sealed class OracleComposer() : BuilderComposer(EngineId.Oracle)
         {
             var host = System.Text.RegularExpressions.Regex.Match(source, @"\(\s*HOST\s*=\s*([^)\s]+)\s*\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             var port = System.Text.RegularExpressions.Regex.Match(source, @"\(\s*PORT\s*=\s*(\d+)\s*\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            return host.Success ? new ConnectionEndpoint(host.Groups[1].Value.ToLowerInvariant(), port.Success ? int.Parse(port.Groups[1].Value, CultureInfo.InvariantCulture) : 1521) : null;
+            return host.Success ? new ConnectionEndpoint(host.Groups[1].Value.ToLowerInvariant(), port.Success ? int.Parse(port.Groups[1].Value, CultureInfo.InvariantCulture) : DbDataKit.Dialect.EnginePorts.Oracle) : null;
         }
 
         var scheme = source.IndexOf("://", StringComparison.Ordinal);
@@ -43,7 +43,7 @@ public sealed class OracleComposer() : BuilderComposer(EngineId.Oracle)
         if (slash < 0) return null;                                   // a TNS alias: the names file says where it goes
         var address = source[..slash];
         var colon = address.LastIndexOf(':');
-        var p = 1521;
+        var p = DbDataKit.Dialect.EnginePorts.Oracle;
         if (colon >= 0 && !int.TryParse(address[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out p)) return null;
         var name = colon >= 0 ? address[..colon] : address;
         return name.Length == 0 ? null : new ConnectionEndpoint(name.Trim('[', ']').ToLowerInvariant(), p);
@@ -53,7 +53,7 @@ public sealed class OracleComposer() : BuilderComposer(EngineId.Oracle)
     {
         if (a.Host is null) return;
         string service = a.Database ?? throw new ConnectionPolicyException("the database (the Oracle service name) is required when a host is given");
-        string port = (a.Port ?? 1521).ToString(CultureInfo.InvariantCulture);
+        string port = (a.Port ?? DbDataKit.Dialect.EnginePorts.Oracle).ToString(CultureInfo.InvariantCulture);
         string scheme = ctx.Definition.Tls.Encrypt ? "tcps://" : "";
         bag.Set("Data Source", $"{scheme}{a.Host}:{port}/{service}");
     }

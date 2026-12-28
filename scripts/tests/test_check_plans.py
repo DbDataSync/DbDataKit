@@ -87,12 +87,14 @@ class CheckPlans(unittest.TestCase):
         found = self.with_subject("SEO4", [(1, "none"), (2, "SEO4-1")], [1], needs="- ALPHABETA-1: the thing; see SEO4-P1.")
         self.assertEqual([], found)
 
-    def test_a_twelve_character_slug_passes(self):
-        self.assertEqual([], self.with_subject("ABCDEFGHIJ12", [(1, "none")]))
+    def test_a_slug_of_the_longest_allowed_length_passes(self):
+        slug = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[:check.SLUG_MAX]
+        self.assertEqual([], self.with_subject(slug, [(1, "none")]))
 
-    def test_a_new_slug_longer_than_twelve_characters_is_refused(self):
-        found = self.with_subject("ABCDEFGHIJ123")
-        self.assertIn("planning/ABCDEFGHIJ123.md: the slug 'ABCDEFGHIJ123' has 13 characters; a slug has at most 12", found)
+    def test_a_new_slug_longer_than_the_limit_is_refused(self):
+        slug = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[:check.SLUG_MAX + 1]
+        found = self.with_subject(slug)
+        self.assertIn(f"planning/{slug}.md: the slug '{slug}' has {check.SLUG_MAX + 1} characters; a slug has at most {check.SLUG_MAX}", found)
 
     def test_a_long_slug_named_before_the_limit_passes(self):
         self.assertEqual([], self.with_subject("WORKSPACEISOLATION", [(1, "none")]))

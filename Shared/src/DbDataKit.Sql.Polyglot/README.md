@@ -19,14 +19,14 @@ var decision = ReadOnlyPolicy.Check("select nextval('order_ids')", DialectCatalo
 
 ## The native library
 
-The release is pinned in `DbDataBuild/scripts/polyglot.pin` (version, upstream commit and the archive hashes). `DbDataBuild/scripts/fetch-native.sh`
-downloads it into `DbDataBuild/native/<rid>/`, and this project copies what is there beside every program that references it, as
+The release is pinned in `polyglot.pin` at the root of the repository (version, upstream commit and the archive hashes). `scripts/fetch-polyglot.sh`
+downloads it into `.polyglot/<rid>/` at the root, and this project copies what is there beside every program that references it, as
 `runtimes/<rid>/native/libpolyglot_sql_ffi.so` (or `polyglot_sql_ffi.dll` on Windows). The library looks for it, in order, at the path in
 `DBDATAKIT_BUILD_POLYGLOT_PATH`, beside the program, and under `runtimes/<rid>/native/`. `PolyglotSql.IsAvailable()` says whether it loads.
 
 ```
-DbDataBuild/scripts/fetch-native.sh          # this machine's platform
-DbDataBuild/scripts/fetch-native.sh all      # linux-x64 and win-x64, for a release
+scripts/fetch-polyglot.sh          # this machine's platform
+scripts/fetch-polyglot.sh all      # linux-x64 and win-x64, for a release
 ```
 
 The tests of this library fail when the library is missing and `DBDATAKIT_TEST_REQUIRE_POLYGLOT=true` is set (CI sets it), and skip otherwise.

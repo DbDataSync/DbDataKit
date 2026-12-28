@@ -32,4 +32,15 @@ public sealed class GroupViewsActionsTests
         var down = GroupViewsActions.Map(StoreAnswer.Error(502, "The database could not be reached."));
         Assert.Equal((ActionStatus.Failed, "The database could not be reached."), (down.Status, down.Message));
     }
+
+    [Fact]
+    public void A_change_the_apps_instance_refuses_is_forecast_as_refused_and_never_as_applying()
+    {
+        Assert.Equal(new ActionForecast(ActionWill.Refuse, "This instance is read only."), GroupViewsActions.NotTheData(new ViewsAppStore(null, "This instance is read only.", [])));
+        // a refusal wins over a draft
+        Assert.Equal(ActionWill.Refuse, GroupViewsActions.NotTheData(new ViewsAppStore("draft-1", "This instance is read only.", []))!.Will);
+        Assert.Equal(ActionWill.Apply, GroupViewsActions.NotTheData(new ViewsAppStore("draft-1", null, []))!.Will);
+        Assert.Null(GroupViewsActions.NotTheData(new ViewsAppStore(null, null, [])));
+        Assert.Null(GroupViewsActions.NotTheData(null));
+    }
 }

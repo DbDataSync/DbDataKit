@@ -13,6 +13,7 @@ public sealed partial class ManagementTests
 
     public static TheoryData<string, string, ServerRole> RelayRows => new()
     {
+        { "GET", "/api/v1/definitions", ServerRole.Viewer },
         { "GET", "/api/v1/definitions/app-nav", ServerRole.Viewer },
         { "GET", "/api/v1/definitions/app-nav/menu", ServerRole.Viewer },
         { "GET", "/api/v1/definitions/app-nav/menu/versions/1", ServerRole.Viewer },

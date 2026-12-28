@@ -3,7 +3,7 @@
 
 The open work is in planning/ (`<SLUG>-<n>`, `<SLUG>-P<n>`); the numbered plans that came before it are deleted, and a reference to one of them
 (`plan 33`, `(plan 28c E17)`, `22a QG11`, `SC23`) tells a reader nothing they can open. This check reads every tracked text file in scope and
-finds four kinds of reference:
+finds these kinds of reference:
 
   * a plan by number: `plan 33`, `Plan 28c`, `plans 13a`, with the row that follows it when there is one (`plan 13a, L06`, `plan 27a, decision
     SD13`). Only the numbers the deleted plans had count (00 to 36 and their lettered parts such as 13c, 22a, 28c), so `plan 2` or
@@ -13,7 +13,17 @@ finds four kinds of reference:
   * a row id alone whose letters only the deleted plans used: `SC23`, `GP16`, `DBR17`, `QE5`, `ED12` (the list is `ROW_PREFIXES`; a row id of one
     letter, such as `E17` or `D8`, counts only after a plan number, since `E1`, `C3` or `D8` alone is too often something else);
   * a link to a file of the old plans folder: `docs/plans/33-fewer-services.md`. The folder named as a whole (`the folder docs/plans`, where git
-    keeps the old plans) is not a reference to a plan; `check_plans.py` refuses `docs/plans/` in markdown files.
+    keeps the old plans) is not a reference to a plan; `check_plans.py` refuses `docs/plans/` in markdown files;
+  * a phase of the old Sync plans, the numbered steps its comments used to cite:
+      - by the word: `phase 109h`, `phase-90 cache`, `pre-phase-168V`. In `DbDataBuild/docs/`, `phases <n>` names the phases of Build's own
+        implementation plan and is not counted;
+      - the word and its number split over two lines of a comment (`phase` at the end of one line, `124` at the start of the next, after
+        `//`, `///`, `#`, `*`, `--` or `<!--`), and the same for `plan`;
+      - a bare id, a number of two or three digits and one capital letter (`168V`, `187J`, `185J/186J`), leaving out the letters C# puts after
+        a number (`42L`, `100M`, `7D`, `1F`, `3U`);
+      - a bare id of the 109 to 199 range and one small letter (`109h`, `109h/109i`), leaving out the letters of time units and number
+        suffixes (`100m`, `30s`, `100d`, `128u`), with `109d` named on its own because its letter is one of them;
+      - `pre-175M`: the state before a phase.
 
 A planning id of today never matches: a row id preceded by `-` is not counted, so `CODECLEANUP-6` and `CODECLEANUP-P4` pass.
 
@@ -23,7 +33,7 @@ Out of scope, for good:
   * the history files: the release notes (`docs/releases.md`, `docs/release-notes-pending.md`, `docs/release-notes/`), `docs/ci-lessons.md`
     (each entry names the plan of its day and is never rewritten), the research notes under `DbDataBuild/docs/research/`, and the scripts of
     earlier renames with their tests (`scripts/rename_*`);
-  * this check, its test and its baseline (they hold the patterns);
+  * this check, its test and its baseline, and `check_decision_text.py` with its test (they hold the patterns);
   * binary files, and the git history.
 
 The references found when the check was added are in `scripts/old_plan_refs_baseline.txt`, one `path: count` per line. A file may hold up to its
@@ -32,13 +42,15 @@ count (or any, when it is not listed). It warns, and passes, when a file holds f
 edit these files at once, and a rewritten comment should not fail their build over a baseline line they do not own. The warning says the line can
 shrink; `--shrink-baseline` lowers every count to what is left and deletes the lines at zero (it never raises a count or adds a file).
 
-Tracked files come from `git ls-files`; a folder that is not a repository is walked.
+Files come from `repo_files.list_files`; a folder that is not a repository is walked.
 Run from anywhere: python3 -I scripts/check_old_plan_refs.py [--shrink-baseline] [root]
 """
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 BASELINE = "scripts/old_plan_refs_baseline.txt"
 
@@ -66,6 +78,18 @@ PATTERN = re.compile(
     rf"|docs/plans/[0-9]"
 )
 
+_COMMENT_BREAK = r"[ \t]*\r?\n[ \t]*(?:///?|#|\*|--|<!--)?[ \t]*"
+PHASE_PATTERN = re.compile(
+    r"\b(?:pre-)?[Pp]hases?[- ][0-9]{1,3}[A-Za-z]?\b"
+    r"|(?<![\w./#:+\-'\"])(?:[3-9][0-9]|1[0-9][0-9])[ABCEG-KN-TV-Z](?:/[0-9]{2,3}[A-Z])?(?![\w\"%])"
+    r"|(?<![\w./#:+\-'\"])1[0-9][0-9][abceg-knopqrtv-z](?:/1[0-9][0-9][a-z])?(?![\w\"%(])"
+    r"|\b109d\b"
+    r"|\bpre-[0-9]{2,3}[A-Z]\b"
+)
+WRAPPED_PATTERN = re.compile(rf"\b(?:[Pp]hases?|[Pp]lans?){_COMMENT_BREAK}[0-9]{{1,3}}[A-Za-z]?\b")
+# Where `phases <n>` is not an old Sync phase: Build's docs name the phases of Build's own implementation plan.
+PHASES_OWN_PLAN = ("DbDataBuild/docs/",)
+
 # Files out of scope for good: path (relative, '/') -> why.
 EXEMPT_FILES = {
     "docs/ci-lessons.md": "each lesson names the plan of its day, and entries are not rewritten",
@@ -73,6 +97,8 @@ EXEMPT_FILES = {
     "docs/release-notes-pending.md": "release notes are never cut",
     "scripts/check_old_plan_refs.py": "this script holds the patterns",
     "scripts/tests/test_check_old_plan_refs.py": "the test of this script",
+    "scripts/check_decision_text.py": "it refuses a decision id of the deleted plans (`13c D19`) and names one as an example",
+    "scripts/tests/test_check_decision_text.py": "the test of check_decision_text.py",
     BASELINE: "the baseline names the files, not references",
 }
 EXEMPT_PREFIXES = (
@@ -90,42 +116,59 @@ def in_scope(rel):
 
 
 def tracked_files(root):
-    """Relative paths ('/'), from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return [p for p in out.split("\0") if p]
-        except (OSError, subprocess.CalledProcessError) as error:
-            print(f"git ls-files failed ({error}); walking the folder instead", file=sys.stderr)
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in (".git", "bin", "obj", "node_modules")]
-        for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return files
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 # Every reference holds one of these; the full pattern runs only on the lines that do, which keeps the check at about a second.
 CANDIDATE = re.compile(r"[A-Z][0-9]|lans? [0-9]|docs/plans/")
+PHASE_CANDIDATE = re.compile(r"hase|[0-9][A-Za-z]|pre-|lans?[ \t]*\r?\n")
 
 
-def references(text):
-    """[(line number, [matched text, ...])] for each line of `text` with a reference."""
-    out = []
+def _by_line(text, candidate, find):
+    """{line number: [matched text, ...]} for the lines holding `candidate`, with `find(line)` run on each."""
+    out = {}
     last_start, number = 0, 1
     seen = set()
-    for m in CANDIDATE.finditer(text):
+    for m in candidate.finditer(text):
         start = text.rfind("\n", 0, m.start()) + 1
         if start in seen:
             continue
         seen.add(start)
         number += text.count("\n", last_start, start)
         last_start = start
-        end = text.find("\n", m.end())
-        found = PATTERN.findall(text[start:] if end < 0 else text[start:end])
+        end = text.find("\n", start)
+        found = find(text[start:] if end < 0 else text[start:end])
         if found:
-            out.append((number, found))
+            out[number] = found
     return out
+
+
+def _phase_refs(rel, line):
+    found = PHASE_PATTERN.findall(line)
+    if rel.startswith(PHASES_OWN_PLAN):
+        found = [f for f in found if not f.lower().startswith("phases ")]
+    return found
+
+
+def references(text, rel=""):
+    """[(line number, [matched text, ...])] for each line of `text` with a reference; a reference split over two lines counts on its first."""
+    lines = _by_line(text, CANDIDATE, PATTERN.findall)
+    for number, found in _by_line(text, PHASE_CANDIDATE, lambda line: _phase_refs(rel, line)).items():
+        lines.setdefault(number, []).extend(found)
+    for m in WRAPPED_PATTERN.finditer(text):
+        first = text.count("\n", 0, m.start()) + 1
+        lines.setdefault(first, []).append(" ".join(m.group(0).split()))
+        # The number on the second line may be a bare id as well (`phase` / `195S`): one reference, counted once, on its first line.
+        number = re.search(r"[0-9]{1,3}[A-Za-z]?$", m.group(0)).group(0)
+        second = lines.get(first + 1, [])
+        for i, found in enumerate(second):
+            if found.split("/")[0] == number:
+                del second[i]
+                break
+        if first + 1 in lines and not second:
+            del lines[first + 1]
+    return sorted(lines.items())
 
 
 def hits(root):
@@ -141,7 +184,7 @@ def hits(root):
             continue  # listed by git but gone from the worktree (deleted, not yet committed): nothing to read
         if b"\0" in data:
             continue
-        lines = references(data.decode("utf-8", "replace"))
+        lines = references(data.decode("utf-8", "replace"), rel)
         if lines:
             found[rel] = lines
     return found

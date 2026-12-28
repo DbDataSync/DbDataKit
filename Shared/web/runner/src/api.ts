@@ -1,4 +1,4 @@
-import { ApiError, kerberosAccountsApi, request, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { ApiError, apiUrl, kerberosAccountsApi, request, RUN_OUTCOMES, type FailureDetailRecord, type OutboundConnectionProblem, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
 
 /** One run as `GET /api/v1/runs` and a task's `last_run` give it. */
 export interface RunRecord {
@@ -24,6 +24,7 @@ export interface RunRecord {
 }
 
 import type { RunLogLine } from './logs'
+import type { RunRecording } from './recordings'
 
 export interface TaskStatus {
   package: string
@@ -144,7 +145,7 @@ export interface RunnerConnection {
   used_by: { process: string; name: string; version: string | null; group: string | null; instance: string | null; channel: string | null; role: string }[]
 }
 
-/** `GET .../tasks/{package}/{channel}/{task}/schedule`: where a task's schedule stands. */
+/** `GET .../tasks/{package}/{channel}/{task}/schedule`: where a task's schedule stands, and the warning a recorded run of it would carry. */
 export interface TaskSchedule {
   task: string
   handled_up_to: string | null
@@ -154,11 +155,15 @@ export interface TaskSchedule {
   running: number
   queued: number
   version: string | number | null
+  /** The warning a recorded run of the task carries, in the Runner's words: what the recording holds, how long the Runner keeps it and where it can go. Null outside production. */
+  recording_warning: string | null
+  /** The warning a run carries when a read slot the task's channel leaves unbound reads the connection of a production channel: the channel, each slot, the connection and the production channel. Null when none does. */
+  production_read_warning?: string | null
 }
 
 export interface RunFilters { package?: string; channel?: string; outcome?: string }
 
-export const OUTCOMES = ['running', 'succeeded', 'completedwithfailures', 'failed', 'stopped', 'interrupted'] as const
+export const OUTCOMES = RUN_OUTCOMES
 
 /** One part of a checkpoint as `GET .../checkpoints` gives it: its type (`int`, `text`, `time`, ...) and its value as text. */
 export interface CheckpointPart { type: string; value: string }
@@ -231,8 +236,21 @@ export const runnerApi = {
   failure: (id: string) => request<FailureDetailRecord>(`/api/v1/failures/${enc(id)}`),
   /** A run's output, the lines after the one with id `after` (from the start when none), at most `limit`; read again with the last id to follow a run that is going. */
   runLog: (id: string, after?: number, limit = 200) => request<{ run: string; lines: RunLogLine[] }>(`/api/v1/runs/${enc(id)}/logs?limit=${limit}${after === undefined ? '' : `&after=${after}`}`),
-  /** Starts a run now; the inputs are the task's own (`name=value` of `tasks run`), as text. */
-  run: (task: TaskKey, inputs: Record<string, string> = {}) => post<{ run_id: string }>(`${taskPath(task)}/run`, Object.keys(inputs).length > 0 ? { inputs } : {}),
+  /** Starts a run now; the inputs are the task's own (`name=value` of `tasks run`), as text. With `recordHttp` the run keeps what each HTTP slot sends and gets, for its page; in production the answer's `warning` says what that recording holds. */
+  run: (task: TaskKey, inputs: Record<string, string> = {}, recordHttp = false) =>
+    post<{ run_id: string; warning?: string | null }>(`${taskPath(task)}/run`, { ...(Object.keys(inputs).length > 0 ? { inputs } : {}), ...(recordHttp ? { record_http: true } : {}) }),
+  /** What a recorded run kept, by slot (a viewer's). */
+  httpRecordings: (id: string) => request<{ run: string; recordings: RunRecording[] }>(`/api/v1/runs/${enc(id)}/http-recordings`).then((r) => r.recordings),
+  /** One slot's recording as the text of its `http-recording/1` file (an operator's: it holds what the API answered). */
+  httpRecording: async (id: string, slot: string): Promise<string> => {
+    const response = await fetch(apiUrl(`/api/v1/runs/${enc(id)}/http-recordings/${enc(slot)}`), { credentials: 'same-origin' })
+    if (!response.ok) {
+      let message = response.statusText
+      try { message = ((await response.json()) as { error?: string }).error ?? message } catch { /* no JSON body: the status text says it */ }
+      throw new ApiError(response.status, message)
+    }
+    return response.text()
+  },
   schedule: (task: TaskKey) => request<TaskSchedule>(`${taskPath(task)}/schedule`),
   /** Where the task got to in each outside source (plan 29a Q20): every checkpoint with its items. */
   checkpoints: (task: TaskKey) => request<{ task: string; checkpoints: TaskCheckpoint[] }>(`${taskPath(task)}/checkpoints`).then((r) => r.checkpoints),
@@ -275,11 +293,9 @@ export const runnerApi = {
   setLabels: (id: string, labels: string[]) =>
     request<{ instance: string; host: string; labels: InstanceLabel[]; added: string[]; removed: string[] }>(`/api/v1/instances/${enc(id)}/labels`, { method: 'PUT', body: JSON.stringify({ labels }) }),
   settings: () => request<PublishSettings>('/api/v1/settings'),
-  /** The publisher keys the runner trusts for integrations (plan 30 PB03); whether signatures are required is `setRequireSignatures`, not a per-kind switch. */
+  /** The publisher keys the suite's policy names, which the runner takes integrations from; whether signatures are required is `setRequireSignatures`, not a per-kind switch. */
   trust: {
     get: (kind: string) => request<TrustState>(`/api/v1/trust/${encodeURIComponent(kind)}`),
-    addKey: (kind: string, publicKey: string, label: string) => request<{ key_id: string }>(`/api/v1/trust/${encodeURIComponent(kind)}/keys`, { method: 'PUT', body: JSON.stringify({ public_key: publicKey, label: label || null }) }),
-    revoke: (kind: string, keyId: string) => request<{ revoked: boolean }>(`/api/v1/trust/${encodeURIComponent(kind)}/${encodeURIComponent(keyId)}/revoke`, { method: 'POST' }),
   } satisfies TrustApi,
   /** The Kerberos accounts the runner's tasks sign in as: the password is sent once to make the keytab, which never comes back. */
   kerberos: kerberosAccountsApi(),

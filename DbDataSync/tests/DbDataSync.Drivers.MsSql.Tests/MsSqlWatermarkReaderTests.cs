@@ -53,7 +53,7 @@ public sealed class MsSqlWatermarkReaderTests(MsSqlTestDatabase db) : IClassFixt
         Table = _tableName,
     };
 
-    /// <summary>Phase 91: the reader now reads the watermark column's shape from here rather than a
+    /// <summary>The reader now reads the watermark column's shape from here rather than a
     /// live catalog call, so every test that reaches past the first "watermarkColumn is required" check
     /// has to hand it a cache matching the table it just created.</summary>
     private const string MappingName = "watermark-probe";
@@ -272,7 +272,7 @@ public sealed class MsSqlWatermarkReaderTests(MsSqlTestDatabase db) : IClassFixt
     }
 
     /// <summary>Proves the "zero live catalog calls" and "throws before any live query" halves of
-    /// phase 91's contract directly, the same technique phase 87 used for
+    /// the contract directly, the same technique used for
     /// <c>ReaderLagService</c>/<c>IChangeCounterSource</c>: a fake that throws if
     /// <see cref="ITableCatalog.GetColumnsAsync"/> is ever invoked, wired into a reader instance built
     /// just for these two tests.</summary>
@@ -281,13 +281,13 @@ public sealed class MsSqlWatermarkReaderTests(MsSqlTestDatabase db) : IClassFixt
         public Task<IReadOnlyList<ColumnMetadata>> GetColumnsAsync(
             System.Data.Common.DbConnection connection, string schema, string table, CancellationToken cancellationToken) =>
             throw new InvalidOperationException(
-                "ITableCatalog.GetColumnsAsync was called — phase 91's cache-only readers must never do this.");
+                "ITableCatalog.GetColumnsAsync was called — the cache-only readers must never do this.");
     }
 
     [Fact]
     public async Task Incremental_WithAPopulatedCache_NeverCallsTheLiveCatalog()
     {
-        // WatermarkReader holds no ITableCatalog at all as of phase 167V — the guarantee this test
+        // WatermarkReader holds no ITableCatalog at all — the guarantee this test
         // exists to pin is now structural, not just runtime-tested.
         var reader = new WatermarkReader(MsSqlDialect.Instance, MsSqlValueBinding.Instance);
         await ExecuteAsync($"INSERT INTO dbo.[{_tableName}] (Id, Name, Version) VALUES (1, 'Alice', 1);");
@@ -310,7 +310,7 @@ public sealed class MsSqlWatermarkReaderTests(MsSqlTestDatabase db) : IClassFixt
     [Fact]
     public async Task Incremental_WithAnEmptyCache_ThrowsMetadataNotCached_AndNeverCallsTheLiveCatalog()
     {
-        // WatermarkReader holds no ITableCatalog at all as of phase 167V — the guarantee this test
+        // WatermarkReader holds no ITableCatalog at all — the guarantee this test
         // exists to pin is now structural, not just runtime-tested.
         var reader = new WatermarkReader(MsSqlDialect.Instance, MsSqlValueBinding.Instance);
         await ExecuteAsync($"INSERT INTO dbo.[{_tableName}] (Id, Name, Version) VALUES (1, 'Alice', 1);");

@@ -3,7 +3,7 @@
 An AI agent connects to the suite over MCP, as the person who registered its [MCP client](#mcp-clients), with a token the identity home issued to that client:
 
 - An agent of an administrator or an author connects to the console's endpoint, `https://<console>/mcp` ([The console's MCP endpoint](#the-consoles-mcp-endpoint)). The console offers its own operations and those of the Workspace, the Runner and the Gateway it manages.
-- An agent of an end user of an app or a data model connects to the Gateway's `mcp` module, `https://<gateway>/mcp` ([serving-layer.md](serving-layer.md#the-mcp-module)).
+- An agent of an end user of an app or a data model connects to the Gateway's `mcp` module, `https://<gateway>/-/mcp` ([serving-layer.md](serving-layer.md#the-mcp-module)).
 
 No command line serves MCP: an agent is configured with one of the two endpoints above and its client's token, as `Authorization: Bearer <token>`. The console also runs agents of its own (below). The design of the agents is in [agents/](agents/); the work left is [planning/KNOWLEDGE.md](../planning/KNOWLEDGE.md).
 
@@ -190,7 +190,7 @@ the identity home gives that person. The same token signs the person in at the G
   rules and the approval inbox apply. Tess connects Claude Code to the Gateway with the same token:
 
   ```
-  claude mcp add --transport http gateway https://gateway.example.com/mcp --header "Authorization: Bearer ddk_3f9c..."
+  claude mcp add --transport http gateway https://gateway.example.com/-/mcp --header "Authorization: Bearer ddk_3f9c..."
   ```
 - The home makes tokens only for its own people and service accounts. One of the console's own administrators is not one of them, and is told so
   when asking for a token: "No token was made: the tokens of an MCP client are tokens of the identity home, and the home does not know the client's
@@ -307,19 +307,22 @@ When Ana asks the console's chat, answered by the model provider `claude-prod`, 
 ### The console's servers
 
 The servers the console manages and the join tokens they join with are operations of the console. The Servers screens call them as the signed-in
-person, and an agent calls the same tools through `/mcp`. Every one needs `admin` on the console, because each one decides which machines the
-suite trusts or what they may do.
+person, and an agent calls the same tools through `/mcp`. Every one but `server_link_list` needs `admin` on the console, because each one decides
+which machines the suite trusts or what they may do.
 
 | Tool | What it does |
 | --- | --- |
 | `server_list` | the servers the console manages, with how each is |
-| `server_link` | link a Runner group with a Gateway group: the Gateway's address goes into the Runner group's `gateways`, and the trust policy gets the rule that lets the Runner group tell it of changed data and read its lineage |
+| `server_link` | link a Runner group with a Gateway group: each group's settings get the other's address, and the trust policy gets a rule for each direction; a Gateway group linked with another Runner group is moved |
+| `server_unlink` | remove the link of a Runner group with a Gateway group: both groups' entries and the policy's rules for the pair go |
+| `server_link_list` | the links of Runner groups with Gateway groups, with what is wrong with each, and the groups with no partner; a viewer may read it |
 | `server_join` | hand an instance the key of its Runner group |
 | `group_key_take` | replace the console's copy of a Runner or Gateway group's key with the key an instance of the group holds |
 | `server_forget` | forget a server: its screens and its calls through the console end |
+| `server_forget_instance` | forget one instance of a server's group at an address it no longer runs at; the group and its other instances stay |
 | `join_token_list`, `join_token_create`, `join_token_cancel` | the join tokens that wait, make one with the command that spends it, cancel one |
 
-An agent's `server_join`, `group_key_take`, `server_forget` and `join_token_create` ask you every time. `server_forget` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
+An agent's `server_join`, `group_key_take`, `server_forget`, `server_forget_instance` and `join_token_create` ask you every time. `server_forget`, `server_forget_instance`, `server_unlink` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id or the token's product as its target.
 
@@ -448,10 +451,13 @@ with the name the console lists the Workspace under.
 | `workspace_commit_on_workspace` | commits your own draft's changes, in your name | author in the project |
 | `workspace_merge_on_workspace` | merges a draft into its project, in your name; a conflict changes nothing | approver in the project |
 | `workspace_check_on_workspace` | checks a draft with its kind's validators, each finding with its file and line | viewer in the project |
-| `test_run_on_workspace` | runs an integration draft's tests in the Workspace's sandbox, each test's outcome and how the tests ran | author in the project |
+| `matrix_show_on_workspace` | shows how each engine of a build draft's connections supports each construct of DuckDB's SQL | viewer in the project |
+| `model_columns_on_workspace` | turns the columns a query on a build project's connection returns into the types a model declares | viewer in the project |
+| `test_run_on_workspace` | runs a draft's tests, each test's outcome and how the tests ran: an integration's in the Workspace's sandbox, a build project's metadata and model tests on a DuckDB with no database, a failing one with its violating rows | author in the project |
 | `script_test_on_workspace` | compiles a Sync draft's script and runs it against generated input in the Workspace's sandbox, with no connection: each case, the lines it logged and how it ran | author in the project |
 | `file_list_on_workspace`, `file_read_on_workspace` | list a draft's files and read one | viewer in the project |
 | `file_write_on_workspace`, `file_delete_on_workspace` | write or delete a file of your own draft | author in the project |
+| `recording_add_on_workspace` | add a Runner's recording of a run (an `http-recording/1` file) to the tests of your own draft, uncommitted; it asks you every time, and the approval shows each request and answer of the file | author in the project |
 | `build_start_on_workspace` | starts a build of a draft: the kind's check, then what the project publishes | author in the project |
 | `build_show_on_workspace` | shows a build's status and, once it ended, its findings | viewer in the project |
 
@@ -483,6 +489,8 @@ listed under the name `Plant`.
 | `task_run_on_plant` | starts a run of a task now, apart from its schedule | operator |
 | `task_pause_on_plant`, `task_resume_on_plant` | stops a task's schedule, or starts it again | operator |
 | `run_list_on_plant`, `run_show_on_plant` | lists the runs, newest first, or shows one run with up to 200 lines of its log | viewer |
+| `run_recordings_on_plant` | lists what a recorded run kept of each HTTP slot: requests, size, why recording stopped early (a viewer sees the list; the file is an operator's) | viewer |
+| `run_recording_on_plant` | reads one slot's recording (an `http-recording/1` file, with the run's `channel`), to pass to `recording_add_on_workspace`; it holds what the API answered | operator |
 | `run_cancel_on_plant` | cancels a run that has not started, or asks a running one to stop | operator |
 | `binding_set_on_plant`, `binding_remove_on_plant` | binds a package's slots to connections in a channel, or unbinds one slot | admin |
 | `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), the largest file, and the tasks' `limits` | viewer |
@@ -526,8 +534,23 @@ administrator gave the instance's machine before, so a label left out is removed
 removes `site:oslo` from the machine whose runners had `gpu` and `site:oslo`. The Runner's audit records each label added or removed as yours, as it does
 for the Runner's screen.
 
-`task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only
-from the console, after a person approves its statements, and the tool's error says so.
+A task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`) starts only through `task_run` on the console,
+with the exact statements in `statements`. The call then waits in your inbox every time, whatever the install's prompting says of `task_run`, and the
+request shows the statements. When you approve it, the console signs the statements with the run (the task, the version and every input) and sends
+the call to the Runner. The Runner starts the run only with that signature, checks that the statements it was sent are the ones signed, and records
+who approved and the SHA-256 of the statements. It gives the task that SHA-256 (the reserved input `dbdatakit.approved_statements`), and the task
+compares it with the statements it is about to run before it changes anything, so a run whose tables changed since the person read the statements
+fails and changes nothing (`RunnerJob.RequireApprovedStatements`). Build's `apply_plan`, `init`, `sample_data` and `seeds` and a Store model's
+`deploy` and `contract` are such tasks: the statements of `apply_plan` are the plan's text (`plan_text`), and those of the others are the
+`statementText` their dry run reports. A call with no statements, a call made on the Runner itself and a call from any other server are
+refused, and the error says that the task starts only from the console after a person approves its statements. The console's screen starts the
+same run with the same operation: when a person approves the statements there, the screen calls `POST /api/runner-runs/<server>/<package>/<channel>/<task>`,
+which runs `task run on <server>` as that person.
+
+Example: Ana's agent calls `task_run_on_plant` with `{"package": "orders-ops", "channel": "prod", "task": "apply_plan", "inputs": {"connection":
+"dw", "plan": "2026-11-12-0a1b2c3d", "plan_text": "ALTER TABLE sales.orders ADD region varchar(20);"}, "statements": "ALTER TABLE sales.orders ADD
+region varchar(20);"}`. The request waits in Ana's inbox with the
+statement. She approves it, and the Runner queues the run as hers; its audit entry names her and the statements' SHA-256.
 
 `channel_list` gives each channel's active versions; `package_show` gives the staged ones too. `run_show` gives up to 200 lines of the run's log,
 starting after the line its `after` input names. Example: an agent reads a run of 1,000 log lines with five calls of `run_show_on_plant`, each with

@@ -22,6 +22,7 @@ def wip_files(root):
     found = []
     if not os.path.isdir(folder):
         return found
+    # Every file counts, ignored ones too, so this walks the folder itself rather than listing it with repo_files.
     for current, _dirs, files in os.walk(folder):
         for name in files:
             found.append(os.path.join(current, name))

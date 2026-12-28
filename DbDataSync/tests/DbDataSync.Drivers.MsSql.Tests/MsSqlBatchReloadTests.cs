@@ -13,10 +13,10 @@ namespace DbDataSync.Drivers.MsSql.Tests;
 /// CTE-scoped MERGE really does leave out-of-segment rows alone, that delete+insert really is atomic,
 /// and that MERGE against a CTE is even legal T-SQL.
 /// <para>
-/// **Phase 191S**: the reader under test is the generic <see cref="BatchReloadReader"/>, not a
+/// The reader under test is the generic <see cref="BatchReloadReader"/>, not a
 /// dedicated MsSql class — <c>MsSqlBatchReloadReader</c> was retired as a leftover from before the
 /// generic pipeline existed (it duplicated the same SQL this class already builds, plus a live
-/// catalog call phase 91's cache-only migration never reached). <c>MsSqlDriver</c> now registers the
+/// catalog call the cache-only migration never reached). <c>MsSqlDriver</c> now registers the
 /// generic reader under both the generic and the MsSql-specific Kind string.
 /// </para>
 /// </summary>
@@ -99,7 +99,7 @@ public sealed class MsSqlBatchReloadTests(MsSqlTestDatabase db) : IClassFixture<
     ];
 
     /// <summary>The standard source's shape — matches the fixture's own CREATE TABLE. A List/Range
-    /// segment reader needs this cached (phase 91's cache-only rule) to type-bind the segment's bounds;
+    /// segment reader needs this cached (the cache-only rule) to type-bind the segment's bounds;
     /// an unsegmented or Full-segment reload doesn't ask for it at all.</summary>
     private static List<CachedColumn> SourceColumns() =>
     [
@@ -424,7 +424,7 @@ public sealed class MsSqlBatchReloadTests(MsSqlTestDatabase db) : IClassFixture<
     }
 
     /// <summary>
-    /// Phase 187J, end to end against a real server: a relationship's foreign table is <c>LEFT JOIN</c>ed
+    /// End to end against a real server: a relationship's foreign table is <c>LEFT JOIN</c>ed
     /// in, not inner-joined — a row whose foreign key matches gets the looked-up value, and a row whose
     /// foreign key has no match (including <c>NULL</c>) is still read, with the looked-up column
     /// <c>null</c> rather than the row silently disappearing.
@@ -476,9 +476,9 @@ public sealed class MsSqlBatchReloadTests(MsSqlTestDatabase db) : IClassFixture<
     }
 
     /// <summary>
-    /// Phase 195S, end to end against a real server: a segment scoped by a relationship's own column —
+    /// End to end against a real server: a segment scoped by a relationship's own column —
     /// not a column on the primary source at all. The reader has to join the foreign table to even
-    /// evaluate the predicate; the reconciling writer, per phase 192S's own ruling, needs no join or
+    /// evaluate the predicate; the reconciling writer, by design, needs no join or
     /// transform on its side at all, because the target already stores the resolved value under its own
     /// real column — it scopes by that column's own name and the segment's bounds, unchanged.
     /// </summary>

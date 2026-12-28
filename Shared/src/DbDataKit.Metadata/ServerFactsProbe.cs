@@ -1,3 +1,5 @@
+using DbConnection = System.Data.Common.DbConnection;
+using System.Globalization;
 using DbDataKit.Dialect;
 using DbDataKit.Odbc.Metadata;
 
@@ -55,6 +57,50 @@ public static class ServerFactsProbe
             SupportsLimit: dialect.SupportedRowLimitStyles.Contains(RowLimitStyle.LimitOffset),
             SupportsOffsetFetch: dialect.SupportedRowLimitStyles.Contains(RowLimitStyle.OffsetFetch),
             SupportsMultipleStatements: (dialect.Caps & EngineCaps.MultiStatement) != 0);
+    }
+
+    /// <summary>
+    /// The database settings the product's checks name (<see cref="ServerSettingNames"/>) of the database <paramref name="connection"/> is open on, read from the engine's catalog views and settings only; none for an engine no check names a setting of.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, string>> ReadSettingsAsync(DbConnection connection, string engine, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        async Task<object?> Scalar(string sql)
+        {
+            var command = connection.CreateCommand();
+            await using (command.ConfigureAwait(false))
+            {
+                command.CommandText = sql;
+                if (sql.Contains(ServerSettingQueries.DatabaseParameter, StringComparison.Ordinal))
+                {
+                    var parameter = command.CreateParameter();
+                    parameter.ParameterName = ServerSettingQueries.DatabaseParameter;
+                    parameter.Value = connection.Database;
+                    command.Parameters.Add(parameter);
+                }
+
+                var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                return value is DBNull ? null : value;
+            }
+        }
+
+        static string Switch(bool on) => on ? ServerSettingNames.On : ServerSettingNames.Off;
+
+        if (engine == EngineNames.SqlServer)
+        {
+            settings[ServerSettingNames.ChangeTracking] = Switch(await Scalar(ServerSettingQueries.ChangeTracking).ConfigureAwait(false) is not null);
+            settings[ServerSettingNames.ChangeDataCapture] = Switch(await Scalar(ServerSettingQueries.ChangeDataCapture).ConfigureAwait(false) is true);
+            settings[ServerSettingNames.SnapshotIsolation] = Switch(Convert.ToInt32(await Scalar(ServerSettingQueries.SnapshotIsolationState).ConfigureAwait(false) ?? 0, CultureInfo.InvariantCulture) == 1);
+        }
+        else if (engine == EngineNames.Postgres)
+        {
+            if (await Scalar(ServerSettingQueries.WalLevel).ConfigureAwait(false) is string level) settings[ServerSettingNames.WalLevel] = level;
+            if (await Scalar(ServerSettingQueries.OutputPluginLibraries).ConfigureAwait(false) is string plugins) settings[ServerSettingNames.OutputPluginLibraries] = plugins;
+        }
+
+        return settings;
     }
 
     private static IdentifierCase? Fold(OdbcIdentifierCase c) => c switch

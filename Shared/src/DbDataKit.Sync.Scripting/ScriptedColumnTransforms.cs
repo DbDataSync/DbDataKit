@@ -9,7 +9,7 @@ namespace DbDataKit.Sync.Scripting;
 /// list with the generated SQL sitting in <see cref="ColumnMapping.Transform"/>.
 /// <para>
 /// **The script produces the same thing a human types, and then nothing downstream knows the
-/// difference.** A generated expression goes through phase 22's projection exactly as a hand-written
+/// difference.** A generated expression goes through the projection exactly as a hand-written
 /// one does, including <c>{{column}}</c> substitution — which is what makes it correct in the Change
 /// Tracking reader, whose statement aliases the source table. Had the script been called from inside
 /// the reader instead, there would be two paths to the same feature and the generated one would be the

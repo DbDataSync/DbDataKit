@@ -30,9 +30,10 @@ public sealed class AppTokenExchangeTests : IDisposable
         _hosts.Add(_host.ClientId);
         _provider = new OpenIdProvider(_home.Database, _home.Users, _home.Directory, _home.Clients, _home.Keys, Issuer, _clock, _grants, appHosts: _hosts.Contains);
         _grants.Scopes["acme"] = [TokenScope.Entry("sales", "order", write: true), TokenScope.Entry("sales", "customer", write: false)];
-        _grants.Scopes["acme~preview"] = [TokenScope.Entry("sales", "order", write: true), TokenScope.Entry("sales", "invoice", write: true)];
+        _grants.Scopes["acme-fix"] = [TokenScope.Entry("sales", "order", write: true), TokenScope.Entry("sales", "invoice", write: true)];
         _grants.Scopes["globex"] = [TokenScope.Entry("sales", "order", write: true)];
-        foreach (var app in new[] { "acme", "globex" }) _home.Clients.RegisterApp(app, [Redirect]);
+        _grants.Previews["acme-fix"] = "acme";
+        foreach (var app in new[] { "acme", "globex", "acme-fix" }) _home.Clients.RegisterApp(app, [Redirect]);
         _ada = _home.Users.CreateUser("Ada", "ada@example.invalid");   // may write
         _bob = _home.Users.CreateUser("Bob", "bob@example.invalid");   // may only read
         _cy = _home.Users.CreateUser("Cy", "cy@example.invalid");      // no role on the apps
@@ -49,7 +50,11 @@ public sealed class AppTokenExchangeTests : IDisposable
     {
         public Dictionary<string, IReadOnlyList<string>> Scopes { get; } = [];
 
+        public Dictionary<string, string> Previews { get; } = [];
+
         public IReadOnlyList<string>? ScopeOf(string instance) => Scopes.GetValueOrDefault(instance);
+
+        public string RolesFrom(string instance) => Previews.GetValueOrDefault(instance) ?? instance;
     }
 
     private sealed class Clock : TimeProvider
@@ -115,15 +120,16 @@ public sealed class AppTokenExchangeTests : IDisposable
     }
 
     [Fact]
-    public void A_preview_is_the_instances_client_and_roles_with_the_scope_of_the_previews_manifest()
+    public void A_preview_has_its_own_client_and_audience_the_roles_of_the_instance_it_previews_and_the_scope_of_its_own_manifest()
     {
-        var token = new AppTokenValidator(_provider).Validate(Exchange(SignIn(_ada), "app:acme~preview").AccessToken, "acme~preview").Token!;
+        var token = new AppTokenValidator(_provider).Validate(Exchange(SignIn(_ada), "app:acme-fix").AccessToken, "acme-fix").Token!;
 
         Assert.True(token.Allows("sales", "invoice", write: true));    // the preview's manifest names the invoice, production's does not
         Assert.False(token.Allows("sales", "customer", write: false));
-        Assert.Contains("author", token.Roles);                         // the roles are those on `acme`
-        Assert.Equal(AppTokenFailure.WrongAudience, new AppTokenValidator(_provider).Validate(Exchange(SignIn(_ada), "app:acme~preview").AccessToken, "acme").Failure);
-        Refused(() => Exchange(SignIn(_cy), "app:acme~preview"));       // and a person with no role on `acme` has none on its preview
+        Assert.Contains("author", token.Roles);                         // the roles are those on `acme`, though nobody holds one on `acme-fix`
+        Assert.Equal(_home.Clients.AppClientOf("acme-fix")!.ClientId, token.ClientId);
+        Assert.Equal(AppTokenFailure.WrongAudience, new AppTokenValidator(_provider).Validate(Exchange(SignIn(_ada), "app:acme-fix").AccessToken, "acme").Failure);
+        Refused(() => Exchange(SignIn(_cy), "app:acme-fix"));           // and a person with no role on `acme` has none on its preview
     }
 
     [Fact]
@@ -154,7 +160,7 @@ public sealed class AppTokenExchangeTests : IDisposable
         Assert.Equal("invalid_target", Refused(() => Exchange(refresh, "acme")).Error);                     // not an app audience
         Assert.Equal("invalid_target", Refused(() => Exchange(refresh, "app:")).Error);
         Assert.Equal("invalid_target", Refused(() => Exchange(refresh, "app:initech")).Error);              // no client for it here
-        Assert.Equal("invalid_target", Refused(() => Exchange(refresh, "app:~preview")).Error);
+        Assert.Equal("invalid_target", Refused(() => Exchange(refresh, "app:acme~preview")).Error);    // the old form of a preview names no instance
         Assert.Equal("invalid_grant", Refused(() => Exchange("not-a-token", "app:acme")).Error);
 
         // a person with no role on the instance, and an instance with no approved version

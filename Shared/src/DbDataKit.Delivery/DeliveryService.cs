@@ -69,6 +69,7 @@ public sealed class DeliveryService(DeliveryStore store, PayloadStore payloads, 
     }
 
     /// <summary>The sender loop: handle what is due, wait <see cref="DeliveryPolicy.Idle"/> when nothing is, until cancelled.</summary>
+    [DbDataKit.Failures.FailureEdge("each pass of the delivery service")]
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
@@ -78,7 +79,7 @@ public sealed class DeliveryService(DeliveryStore store, PayloadStore payloads, 
             catch (OperationCanceledException) { return; }
             catch (Exception e)
             {
-                _log.LogWarning("delivery: a round failed: {Error}", scrubber.Scrub(e.Message));
+                DbDataKit.Failures.FailureLog.Fail(_log, e, "a round of the delivery sender", level: Microsoft.Extensions.Logging.LogLevel.Warning);
                 handled = 0;
             }
 

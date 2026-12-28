@@ -6,7 +6,7 @@ namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
 /// Reads and writes a <see cref="DeleteGuard"/> in YAML, keyed by the same <c>mode</c> discriminator its
-/// JSON form uses — phase 125, once <see cref="ReconcileConfig.DeleteGuard"/> gives a guard a persisted
+/// JSON form uses, once <see cref="ReconcileConfig.DeleteGuard"/> gives a guard a persisted
 /// home. Hand-written for the identical reason <see cref="BatchReloadSegmentYamlConverter"/> is: YamlDotNet
 /// has no notion of <c>[JsonDerivedType]</c>, so it can neither write a derived record's discriminator
 /// nor construct the abstract base type on the way back in.

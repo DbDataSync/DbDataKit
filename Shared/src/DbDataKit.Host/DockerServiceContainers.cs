@@ -65,7 +65,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         var owned = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host };
         foreach (var network in spec.Networks) await api.EnsureNetworkAsync(network, owned, cancel);
         if (spec.Volume is { } volume) await api.EnsureVolumeAsync(volume, owned, cancel);
-        return await api.CreateAsync(Body(spec), cancel, spec.Name);
+        return await api.CreateAsync(await PlaceAsync(Body(spec), spec.Service, spec.Networks, cancel), cancel, spec.Name);
     }
 
     public Task StartAsync(string id, CancellationToken cancel) => api.StartAsync(id, cancel);
@@ -128,7 +128,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         var owned = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host };
         foreach (var network in spec.Networks) await api.EnsureNetworkAsync(network, owned, cancel);
         await api.EnsureVolumeAsync(spec.Volume, owned, cancel);
-        return await api.CreateAsync(StateBody(spec), cancel, spec.Name);
+        return await api.CreateAsync(await PlaceAsync(StateBody(spec), HostStateDatabase.ContainerHost, spec.Networks, cancel), cancel, spec.Name);
     }
 
     public async Task<string> CreateAsync(VaultNodeContainerSpec spec, CancellationToken cancel)
@@ -143,6 +143,12 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     /// </summary>
     public static readonly Version GatewayApiVersion = new(1, 48);
 
+    /// <summary>
+    /// The oldest Podman that carries the gateway network: Podman 5 makes networks only with netavark, whose static routes and networks without an
+    /// address of the machine on them the gateway network is made of on Podman.
+    /// </summary>
+    public const int GatewayPodmanMajor = 5;
+
     // the options of Docker's bridge driver that make each kind of network of the gateway network (docs/host-service.md, "The gateway network")
     private const string InhibitOption = "com.docker.network.bridge.inhibit_ipv4";
     private const string GatewayModeOption = "com.docker.network.bridge.gateway_mode_ipv4";
@@ -153,7 +159,12 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     {
         var version = await api.VersionAsync(cancel);
         if (version["Components"] is JsonArray components && components.Any(c => c?["Name"]?.GetValue<string>() == "Podman Engine"))
-            return $"the container platform on {api.SocketPath} is Podman, and the gateway network is built on options of Docker's bridge networks that Podman does not have";
+        {
+            var podmanVersion = version["Version"]?.GetValue<string>() ?? "";
+            return System.Version.TryParse(podmanVersion.Split('-', '+')[0], out var parsed) && parsed.Major >= GatewayPodmanMajor
+                ? null
+                : $"the gateway network needs Podman {GatewayPodmanMajor} or later, and the Podman on {api.SocketPath} is {(podmanVersion.Length > 0 ? podmanVersion : "of an unknown version")}";
+        }
         var said = version["ApiVersion"]?.GetValue<string>() ?? "";
         if (!System.Version.TryParse(said, out var apiVersion) || apiVersion < GatewayApiVersion)
             return $"the gateway network needs Docker 28 or later, and the Docker on {api.SocketPath} is {version["Version"]?.GetValue<string>() ?? "of an unknown version"} (API {said})";
@@ -162,6 +173,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
 
     public async Task<NetworkAddress> EnsureNetworkAsync(ContainerNetworkSpec spec, CancellationToken cancel)
     {
+        if (await IsPodmanAsync(cancel)) return await EnsurePodmanNetworkAsync(spec, cancel);
         var found = await api.InspectNetworkAsync(spec.Name, cancel);
         if (found is null)
         {
@@ -196,7 +208,144 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         return new NetworkAddress(ipam?["Subnet"]?.GetValue<string>() ?? "", ipam?["Gateway"]?.GetValue<string>() ?? "");
     }
 
-    public Task<string> CreateAsync(EgressContainerSpec spec, CancellationToken cancel) => api.CreateAsync(EgressBody(spec), cancel, spec.Name);
+    // the label of a network on Podman that names its members, in the order their addresses follow (ContainerNetworkSpec.Members)
+    private const string MembersLabel = "dbdatakit.members";
+
+    /// <summary>
+    /// A network of the gateway network on Podman, through Podman's own API. Podman's bridge networks have none of the options the Docker networks are
+    /// made with, so the networks are made of what netavark has (docs/host-service.md, "The gateway network on Podman"): a service's own network and a
+    /// network between services are internal and have no DNS server, so the machine holds no address on them; a service's own network routes
+    /// everything to its first member's address, which the sidecar takes; each container takes a fixed address by its place among the members, and
+    /// <see cref="PlaceAsync"/> tells it the others' names. The outside network is a plain bridge with a DNS server.
+    /// </summary>
+    private async Task<NetworkAddress> EnsurePodmanNetworkAsync(ContainerNetworkSpec spec, CancellationToken cancel)
+    {
+        var found = await api.InspectPodmanNetworkAsync(spec.Name, cancel);
+        if (found is null)
+        {
+            var body = PodmanNetworkBody(spec, subnet: null);
+            if (spec.Kind == ContainerNetworkKind.Egress)
+            {
+                // the route needs the sidecar's address, which needs the range: Podman picks a free range for a network made without one, and the
+                // network is made again on that range with its route
+                var picked = await api.CreatePodmanNetworkAsync(body, cancel);
+                var subnet = Subnet(picked) ?? throw new InvalidOperationException($"Podman on {api.SocketPath} made the network {spec.Name} with no IPv4 range.");
+                await api.RemoveNetworkAsync(spec.Name, cancel);
+                body = PodmanNetworkBody(spec, subnet);
+            }
+            found = await api.CreatePodmanNetworkAsync(body, cancel);
+        }
+        var range = Subnet(found) ?? "";
+        var isInternal = found["internal"]?.GetValue<bool>() == true;
+        var dns = found["dns_enabled"]?.GetValue<bool>() == true;
+        var members = found["labels"]?[MembersLabel]?.GetValue<string>() ?? "";
+        var route = range.Length > 0 && spec.Kind == ContainerNetworkKind.Egress ? MemberAddress(range, 0) : null;
+        var wrong = spec.Kind switch
+        {
+            ContainerNetworkKind.Outside when isInternal => "it has no route out",
+            ContainerNetworkKind.Internal or ContainerNetworkKind.Egress when !isInternal || dns => "it is not an internal network without a DNS server",
+            _ when members != string.Join(',', spec.Members) => $"its members are '{members}', not '{string.Join(',', spec.Members)}'",
+            ContainerNetworkKind.Egress when found["routes"] is not JsonArray routes || !routes.Any(r =>
+                r?["destination"]?.GetValue<string>() == "0.0.0.0/0" && r["gateway"]?.GetValue<string>() == route) => $"it has no route to everything through {route}",
+            _ => null,
+        };
+        if (wrong is not null)
+            throw new InvalidOperationException($"The network {spec.Name} on {api.SocketPath} is not the {spec.Kind.ToString().ToLowerInvariant()} network the host makes: {wrong}. " +
+                $"Remove it (podman network rm {spec.Name}) once no container is on it, and start the host service again.");
+        return spec.Kind switch
+        {
+            ContainerNetworkKind.Outside => new NetworkAddress(range, found["subnets"]?[0]?["gateway"]?.GetValue<string>() ?? ""),
+            ContainerNetworkKind.Egress => new NetworkAddress(range, route!),
+            _ => new NetworkAddress(range, ""),
+        };
+    }
+
+    /// <summary>
+    /// The body of Podman's <c>POST /libpod/networks/create</c> for a network of the gateway network: the outside network a bridge with a DNS server,
+    /// which answers the sidecar the machine's names; every other one internal, with no DNS server and so no address of the machine on it, its members
+    /// in a label; a service's own network, once its range is known, with the route to everything through its first member, the sidecar.
+    /// </summary>
+    internal static JsonObject PodmanNetworkBody(ContainerNetworkSpec spec, string? subnet)
+    {
+        var labels = new JsonObject { [ServiceContainerSpec.HostLabel] = spec.Host };
+        if (spec.Kind != ContainerNetworkKind.Outside) labels[MembersLabel] = string.Join(',', spec.Members);
+        var body = new JsonObject
+        {
+            ["name"] = spec.Name,
+            ["driver"] = "bridge",
+            ["internal"] = spec.Kind != ContainerNetworkKind.Outside,
+            ["dns_enabled"] = spec.Kind == ContainerNetworkKind.Outside,
+            ["labels"] = labels,
+        };
+        if (subnet is not null)
+        {
+            body["subnets"] = new JsonArray(new JsonObject { ["subnet"] = subnet });
+            body["routes"] = new JsonArray(new JsonObject { ["destination"] = "0.0.0.0/0", ["gateway"] = MemberAddress(subnet, 0) });
+        }
+        return body;
+    }
+
+    /// <summary>
+    /// The address of the member at <paramref name="index"/> on a network of <paramref name="subnet"/>: the range's first address after the
+    /// network's own, then one up per member (<c>10.89.3.1</c> for the first member of 10.89.3.0/24). The machine holds none of them, since the
+    /// network has no gateway address.
+    /// </summary>
+    internal static string MemberAddress(string subnet, int index)
+    {
+        var slash = subnet.IndexOf('/', StringComparison.Ordinal);
+        var bytes = System.Net.IPAddress.Parse(slash < 0 ? subnet : subnet[..slash]).GetAddressBytes();
+        var value = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes) + 1 + (uint)index;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+        return new System.Net.IPAddress(bytes).ToString();
+    }
+
+    private static string? Subnet(JsonObject network) =>
+        network["subnets"] is JsonArray subnets ? subnets.Select(s => s?["subnet"]?.GetValue<string>()).FirstOrDefault(s => s is not null && !s.Contains(':', StringComparison.Ordinal)) : null;
+
+    /// <summary>
+    /// On Podman, gives the container <paramref name="name"/> its fixed address on each network of <paramref name="networks"/> that names its members,
+    /// and the other members' names and addresses in its <c>/etc/hosts</c>: those networks have no DNS server to answer them. On Docker, and on
+    /// networks that name no members, the body stays as it is.
+    /// </summary>
+    private async Task<JsonObject> PlaceAsync(JsonObject body, string name, IReadOnlyList<string> networks, CancellationToken cancel)
+    {
+        if (!await IsPodmanAsync(cancel)) return body;
+        var hosts = new JsonArray();
+        foreach (var network in networks)
+        {
+            if (await api.InspectPodmanNetworkAsync(network, cancel) is not { } found
+                || found["labels"]?[MembersLabel]?.GetValue<string>() is not { Length: > 0 } listed
+                || Subnet(found) is not { } subnet) continue;
+            var members = listed.Split(',');
+            var index = Array.IndexOf(members, name);
+            if (index < 0) throw new InvalidOperationException($"The network {network} on {api.SocketPath} names its members '{listed}', and {name} is not one of them.");
+            Place(body, network, MemberAddress(subnet, index));
+            for (var other = 0; other < members.Length; other++)
+                if (other != index) hosts.Add($"{members[other]}:{MemberAddress(subnet, other)}");
+        }
+        if (hosts.Count > 0) ((JsonObject)body["HostConfig"]!)["ExtraHosts"] = hosts;
+        return body;
+    }
+
+    // the container's fixed address on one network, in its endpoint's settings
+    internal static void Place(JsonObject body, string network, string address)
+    {
+        var endpoints = (JsonObject)(body["NetworkingConfig"] ??= new JsonObject { ["EndpointsConfig"] = new JsonObject() })["EndpointsConfig"]!;
+        var endpoint = (JsonObject)(endpoints[network] ??= new JsonObject());
+        endpoint["IPAMConfig"] = new JsonObject { ["IPv4Address"] = address };
+    }
+
+    public async Task<string> CreateAsync(EgressContainerSpec spec, CancellationToken cancel)
+    {
+        var body = await PlaceAsync(EgressBody(spec), GatewayNetwork.Service, [.. spec.Services.Select(a => a.Network)], cancel);
+        // With no-new-privileges, Podman on Ubuntu stacks crun's AppArmor profile on its own, and the stacked profile refuses a signal between
+        // two processes of the container; the sidecar ends a DNS server it replaces with a signal, so on Podman it runs without an AppArmor profile
+        if (await IsPodmanAsync(cancel)) ((JsonArray)body["HostConfig"]!["SecurityOpt"]!).Add(PodmanEgressAppArmor);
+        return await api.CreateAsync(body, cancel, spec.Name);
+    }
+
+    /// <summary>The egress sidecar's AppArmor setting on Podman. Design: docs/host-service.md#the-gateway-network-on-podman</summary>
+    internal const string PodmanEgressAppArmor = "apparmor=unconfined";
 
     /// <summary>
     /// The body of <c>POST /containers/create</c> for the egress sidecar: the image as root with NET_ADMIN as its one capability, which it needs for

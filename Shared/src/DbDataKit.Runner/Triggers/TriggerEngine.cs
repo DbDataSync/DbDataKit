@@ -129,6 +129,7 @@ public sealed class TriggerEngine : IDisposable
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
+                        // recovery: the pass records the trigger's problem, and the other triggers run
                         pass.Problem(task, $"The {KindWord(trigger.Kind)} trigger failed: {ex.GetType().Name}: {ex.Message}");
                         _log?.LogWarning(ex, "The {Kind} trigger of {Task} failed.", KindWord(trigger.Kind), task);
                     }
@@ -350,7 +351,7 @@ public sealed class TriggerEngine : IDisposable
                 continue;
             }
 
-            var start = new TriggerStart(AfterRunTrigger, "after:" + run.Id.ToString("N"), depth, $"run {run.Id:D} of {source} ({OutcomeWord(run.Run.Outcome)})",
+            var start = new TriggerStart(AfterRunTrigger, "after:" + run.Id.ToString("N"), depth, $"run {run.Id:D} of {source} ({RunOutcomeNames.Of(run.Run.Outcome)})",
                 AlsoWrite: (connection, transaction, _) =>
                 {
                     if (!_states.TryAdvance(connection, transaction, task.Package, task.Channel, task.Task, id, expected, next, pass.Now)) throw new TriggerClaimLostException();
@@ -374,12 +375,6 @@ public sealed class TriggerEngine : IDisposable
 
         pass.Status(task, "after", id, held ? $"following {source.Package}/{source.Task} (waiting)" : $"following {source.Package}/{source.Task}", lastFired);
     }
-
-    private static string OutcomeWord(RunOutcome outcome) => outcome switch
-    {
-        RunOutcome.CompletedWithFailures => "completed_with_failures",
-        _ => outcome.ToString().ToLowerInvariant(),
-    };
 
     private enum RunEnd
     {

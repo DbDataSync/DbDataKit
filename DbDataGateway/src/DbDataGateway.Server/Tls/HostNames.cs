@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Config.Git;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Secrets;
 using DbDataKit.Web.Trust;
 
 namespace DbDataGateway.Server.Tls;
@@ -71,7 +72,7 @@ public static class HostNames
     public const string Format = "host-names/1";
 
     /// <summary>Where a person edits the list, for the messages that send them there.</summary>
-    public const string WhereEdited = "the host-name list (the Host names card of the Gateway's Server settings screen in the console, `PUT /api/v1/host-names` on the management API, or `gateway/host-names.yaml` of the Gateway's part of the console's configuration)";
+    public const string WhereEdited = "the host-name list (the Host names card of the Gateway's Server settings screen in the console, `PUT /api/v1/host-names` on the management API, or `gateway/host-names.yaml` of the Gateway's configuration folder in the console's configuration repository)";
 
     /// <summary>A name in the form it is compared in: trimmed, lower case, without a trailing dot.</summary>
     public static string Normalize(string host) => host.Trim().TrimEnd('.').ToLowerInvariant();
@@ -139,7 +140,7 @@ public static class HostNames
         if (dns.Contains('*')) return $"{name} has a `*` that is not its whole first label; a wildcard is written `*.apps.example.com`.";
         if (name.StartsWith("*.", StringComparison.Ordinal) && !dns.Contains('.'))
             return $"{name} covers every name under a top-level domain; a wildcard needs at least two labels after `*.`, such as `*.apps.example.com`.";
-        if (name.Length > 253 || dns.Split('.').Any(label => label.Length is 0 or > 63 || !label.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') || label.StartsWith('-') || label.EndsWith('-')))
+        if (name.Length > DnsName.MaxLength || dns.Split('.').Any(label => label.Length is 0 or > 63 || !label.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-') || label.StartsWith('-') || label.EndsWith('-')))
             return $"{name} is not a DNS name: each label is letters, digits and hyphens, at most 63 characters, and does not start or end with a hyphen.";
         return null;
     }

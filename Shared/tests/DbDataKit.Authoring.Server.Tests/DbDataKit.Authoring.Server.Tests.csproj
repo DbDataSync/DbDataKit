@@ -4,6 +4,8 @@
     <!-- restores SQLite's engine into the machine's package folder, which the native probe package is made from -->
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <Using Include="Xunit" />
+    <!-- the smallest Linux library that needs another, which a test of the loader's path loads -->
+    <Compile Include="..\DbDataKit.Runner.Execution.Tests\TinyElf.cs" Link="TinyElf.cs" />
   </ItemGroup>
   <Import Project="..\..\build\TestHost.targets" />
   <Import Project="..\..\build\DuckDb.Native.targets" />

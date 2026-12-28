@@ -41,8 +41,8 @@ Before any of it was built, a spike proved the parts the design rests on, in a t
 ## Needs from other subjects
 
 - The host service (`dbdatakit`, `docs/host-service.md`) starts the images on Linux, so the install tests use it.
-- SANDBOX-32: what the LGPL asks of a redistributed Bun (it includes JavaScriptCore), checked for the base image too, which carries Bun in
-  `/opt/dbdatakit/workspace/bun` with its `LICENSE.md` in `/usr/share/licenses/dbdatakit/bun`.
+- An image that carries Bun carries its four licence files, which `dist/images/native-parts.txt` lists and `check-image.sh` checks
+  (docs/releases.md, "The licences of the native parts").
 
 ## Shared areas touched
 

@@ -46,8 +46,10 @@ namespace DbDataHost;
 /// <item><c>vm create|start|stop|status|upgrade|rollback|run --folder &lt;dir&gt; ...</c>: keeps the suite's Linux host in a VM of its own on a vendor's image of
 /// Fedora CoreOS (KVM and QEMU on Linux, Hyper-V on Windows), upgrades it by swapping the image and goes back, and passes a <c>dbdatakit</c> command to the host inside
 /// through the channel (<see cref="DbDataKit.VmKeeper.VmKeeper"/>), which the host in its container serves in the VM.</item>
-/// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
-/// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
+/// <item>A command whose first word names a service of the machine (<c>runner secret set ...</c>) is that service's: the host runs the service's program with the
+/// other words in its running container, as its account. Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the
+/// console's running container. Either way it prints what the program answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the
+/// words is the host's and is not passed on.</item>
 /// </list>
 /// The commands are for the machine's administrator: they read the host's settings and reach the container platform's socket, which root holds.
 /// Design: docs/host-service.md
@@ -72,7 +74,9 @@ public static partial class HostProgram
         "       dbdatakit join --console <address> --token <token|-> --suite-root sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
         "       dbdatakit vm create|start|stop|status|upgrade|rollback|run --folder <dir> ...   (keeps the suite's Linux host in a VM of its own; `dbdatakit vm` lists the options)\n" +
         "       dbdatakit container install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit container` lists the options)\n" +
-        "       dbdatakit signer export-root|replace-keys <file> | confirm-restore|status [--settings <file>]   (the suite's signer on the console's machine)\n" +
+        "       dbdatakit signer export-root|replace-keys <file> | export-policy <part> <file> | revoke-console|confirm-restore|status [--settings <file>]   (the suite's signer on the console's machine)\n" +
+        "       dbdatakit policy import <file> [--settings <file>]   (a group's part of the policy that `dbdatakit signer export-policy` wrote, for a machine that cannot reach the console)\n" +
+        "       dbdatakit console|gateway|runner|workspace <command> [--settings <file>]   (asked of that service: runs as `dbdatakit-<service> <command>` in its container)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
@@ -100,6 +104,7 @@ public static partial class HostProgram
         if (command == "journal") return await JournalAsync(args, output, error, stop);
         if (command == "container") return await HostAsync(args, output, error, stop, logging);
         if (command == "signer") return await SignerAsync(args, output, error, input, stop);
+        if (command == "policy") return await PolicyAsync(args, output, error, input);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -235,7 +240,9 @@ public static partial class HostProgram
             await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
             if (settings.Runtime is not null) await output.WriteLineAsync(RunsLine(HostRuns.RuntimeOf(await docker.RuntimesAsync(stop)), settings.Platform));
             await output.WriteLineAsync(MasterKeyLine(settings, path));
+            foreach (var line in LinkLines(DbDataKit.Monitoring.LinkBook.ReadFile(settings.LinksPath), DateTimeOffset.UtcNow)) await output.WriteLineAsync(line);
             if (HostSigner.RunsFor(settings)) await output.WriteLineAsync(SignerCopiesLine(settings, path));
+            foreach (var line in await VaultLinesAsync(settings, path, stop)) await output.WriteLineAsync(line);
             if (WayBack(settings, path, platform) is { } pending)
                 await output.WriteLineAsync($"{"upgrade",-10} to release {pending.Release} (commit {pending.Commit}) on {pending.Taken:yyyy-MM-dd HH:mm} UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it");
             return 0;
@@ -348,16 +355,8 @@ public static partial class HostProgram
                 runs?.Dispose();
                 if (containerRuntime is null && settings.Runtime is not null)
                 {
-                    try
-                    {
-                        containerRuntime = await HostRuns.ContainerRuntimeAsync(docker, loggers.CreateLogger<HostRuns>(), stop);
-                    }
-                    catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
-                    {
-                        loggers.CreateLogger<HostRuns>().LogError(e, "The host could not ask {Platform} which container runtimes it has.", settings.Platform);
-                        await error.WriteLineAsync($"The host could not ask {settings.Platform} which container runtimes it has: {e.Message}");
-                        return 1;
-                    }
+                    containerRuntime = await ContainerRuntimeAsync(docker, settings.Platform, loggers.CreateLogger<HostRuns>(), error, stop);
+                    if (containerRuntime is null) return 1;
                 }
                 runs = new HostRuns(settings.Prefix, settings.Runtime, relay, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
                 {
@@ -376,8 +375,10 @@ public static partial class HostProgram
                     return 1;
                 }
                 api.Runs = runs;
-                // the host's links to the console it joined: its renewal and its policy, recorded by the keeper
-                var hostLinks = new DbDataKit.Monitoring.LinkBook();
+                // the host's links: its renewal and its policy at the console it joined, recorded by the keeper, and its vault node's cluster and
+                // snapshots, kept in its links file; the console's container is given them with the host's health
+                var hostLinks = new DbDataKit.Monitoring.LinkBook(file: settings.LinksPath);
+                api.Links = () => hostLinks.Describe(DateTimeOffset.UtcNow, withMessages: true);
                 // the signer on the console's machine, in a container of the image this host runs: a host started by hand runs none, and its
                 // console keeps the suite's keys in its own process. A host in its container that cannot find its own image stops here, rather than
                 // leave the console to make keys of its own that the signer would never take
@@ -393,17 +394,27 @@ public static partial class HostProgram
                 }
                 api.Signer = signer is null ? null : ct => endpoints.OpenAsync(HostSigner.Service, ct);
                 var runsConsole = settings.Services.Any(s => s.Service == DbDataKit.Hosting.Startup.SuiteServices.Console);
+                // a host keeps its suite certificate and policy current whether its console runs here or on another machine; the host of the
+                // console's machine joins its own console first (ConsoleMachineJoin)
+                var trustKeeper = settings.Console is null && !runsConsole ? null
+                    : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
+                        fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval);
+                var vaultSecrets = new HostVaultSecrets(settings.KeyFolder, master);
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
+                    VaultSecrets = vaultSecrets,
+                    VaultCertificate = trustKeeper is null ? null : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>()),
+                    VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
+                    VaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets, node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node), trustKeeper.SealSetUpAsync,
+                        log: loggers.CreateLogger<HostVaultSetUp>()),
+                    VaultWatch = trustKeeper is null ? null : new HostVaultWatch(vaultSecrets,
+                        (node, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, vaultSecrets.ClientIntermediates()),
+                        new HostVaultSnapshots(settings.VaultBackupDirectory), hostLinks, log: loggers.CreateLogger<HostVaultWatch>()),
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
-                    // a host keeps its suite certificate and policy current whether its console runs here or on another machine; the host of the
-                    // console's machine joins its own console first (ConsoleMachineJoin)
-                    Trust = settings.Console is null && !runsConsole ? null
-                        : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
-                            fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval),
+                    Trust = trustKeeper,
                     OwnJoin = runsConsole ? new ConsoleMachineJoin(settings, containers, () =>
                     {
                         var master = HostMasterKey.For(settings, path);
@@ -414,6 +425,7 @@ public static partial class HostProgram
                 api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;
                 api.Outbound = host.OutboundAsync;
+                api.ImportedPolicy = new HostImportedPolicies(settings).Read;
 
                 IReadOnlyList<ServiceStatus> started;
                 try
@@ -465,6 +477,7 @@ public static partial class HostProgram
             }
             catch (Exception e) when (e is OperationCanceledException or IOException or System.Net.Sockets.SocketException)
             {
+                // recovery: one part of the container ended, and the others stop with it
                 loggers.CreateLogger("DbDataKit.Host.HostContainer").LogDebug(e, "A part of the host's container ended with: {Problem}", e.Message);
             }
         }
@@ -473,6 +486,23 @@ public static partial class HostProgram
     }
 
     /// <summary><c>settings init</c>, which the install runs: writes the first settings file from a release's image list.</summary>
+    // the container runtimes the platform has, asked when the host starts; a platform that does not answer ends the host's start, with the whole
+    // exception in the host's log and its words and id on the error output
+    [DbDataKit.Failures.FailureEdge("the host's start, when it asks the container platform for its runtimes")]
+    private static async Task<string?> ContainerRuntimeAsync(DockerApi docker, string platform, ILogger log, TextWriter error, CancellationToken stop)
+    {
+        try
+        {
+            return await HostRuns.ContainerRuntimeAsync(docker, log, stop);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException)
+        {
+            var failure = DbDataKit.Failures.FailureLog.Fail(log, e, "asking the container platform which runtimes it has");
+            await error.WriteLineAsync($"The host could not ask {platform} which container runtimes it has: {e.Message} (failure {failure.Id})");
+            return null;
+        }
+    }
+
     private static async Task<int> InstallAsync(string[] args, TextWriter output, TextWriter error)
     {
         var command = args[0] + (args.Length > 1 ? " " + args[1] : "");
@@ -848,9 +878,9 @@ public static partial class HostProgram
                 return 2;
             }
         }
-        else if (words[0] == "secret" && DbDataKit.Secrets.Cli.SecretCli.PromptFor(words.Skip(1).ToList()) is { } prompt && DbDataKit.Cli.HiddenInput.HasTerminal)
+        else if (SecretWords(words) is { } secret && DbDataKit.Secrets.Cli.SecretCli.PromptFor(secret) is { } prompt && DbDataKit.Cli.HiddenInput.HasTerminal)
         {
-            // the console's container has no terminal to ask on, so the host asks the person here, without echo, and pipes the answer in
+            // the service's container has no terminal to ask on, so the host asks the person here, without echo, and pipes the answer in
             var typed = DbDataKit.Secrets.Cli.SecretCli.Ask(new DbDataKit.Secrets.Cli.SystemConsole(), prompt);
             if (typed is null) return 1;
             piped = System.Text.Encoding.UTF8.GetBytes(typed + "\n");
@@ -873,6 +903,13 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: {e.Message}");
             return 1;
         }
+    }
+
+    // the words after `secret` when the command is a service's secret command (`secret set ...`, `runner secret set ...`); null for any other
+    private static List<string>? SecretWords(IReadOnlyList<string> words)
+    {
+        var skip = words.Count > 0 && DbDataKit.Hosting.Startup.SuiteServices.All.Any(s => s.ShortName == words[0]) ? 1 : 0;
+        return words.Count > skip && words[skip] == "secret" ? [.. words.Skip(skip + 1)] : null;
     }
 
     /// <summary>
@@ -1203,12 +1240,7 @@ public static partial class HostProgram
         {
             result = await new HostKeyRotation(master, settings.Services, host.HasContainerAsync, host.RewrapKeysAsync)
             {
-                // the signer's key ring, then the copies of its records, which open only under the master key's key
-                Others = signer is null ? [] :
-                [
-                    new HostKeyRotationPart(HostSigner.Service, signer.HasContainerAsync, signer.RewrapKeysAsync),
-                    new HostKeyRotationPart(HostSignerCopies.KeyPurpose, _ => Task.FromResult(true), new HostSignerCopies(settings, master).RewrapAsync),
-                ],
+                Others = HostKeyRotation.HostRings(settings, master, signer),
             }.RunAsync(stop);
         }
         catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or InvalidDataException or IOException or DbDataKit.Secrets.Store.KeyPermissionException)
@@ -1247,6 +1279,39 @@ public static partial class HostProgram
         return $"{"copies",-10} of the signer's records in {copies.Folder}: {copies.Copies().Count}, the newest of {day:yyyy-MM-dd}{late}";
     }
 
+    // the lines `status` prints about the vault node the policy places here: its cluster's health as the node sees it, and its snapshots
+    private static async Task<IReadOnlyList<string>> VaultLinesAsync(HostSettings settings, string path, CancellationToken cancel)
+    {
+        if (settings.VaultImage is null) return [];
+        var (node, why) = new HostVaultPlace(settings, settings.SuiteTrust()).Current();
+        if (node is null) return [$"{"raft",-10} no node of a zone runs here: {why}"];
+        var snapshots = new HostVaultSnapshots(settings.VaultBackupDirectory);
+        var links = new DbDataKit.Monitoring.LinkBook();
+        try
+        {
+            var secrets = new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, path));
+            await new HostVaultWatch(secrets, (placed, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), placed, certificate, secrets.ClientIntermediates()),
+                snapshots, links).LookNowAsync(node, cancel, snapshot: false);
+        }
+        catch (Exception e) when (e is InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            // recovery: status reports what it cannot read and goes on with its other lines
+            return [$"{"raft",-10} the host's keys of the vault node cannot be read: {e.Message}"];
+        }
+        var raft = links.All().FirstOrDefault(l => l.Link == DbDataKit.Monitoring.LinkNames.Raft);
+        var lines = new List<string>
+        {
+            raft is { FailingSince: null, LastSuccess: not null }
+                ? $"{"raft",-10} the zone {node.Zone}'s cluster is healthy, as its node {node.ApiAddress} sees it"
+                : $"{"raft",-10} warning: {raft?.Message ?? "the host did not reach its node"}",
+        };
+        if (snapshots.Problem(node.Zone) is { } problem) lines.Add($"{"snapshots",-10} warning: {problem}");
+        else if (snapshots.Of(node.Zone) is [.., var newest])
+            lines.Add($"{"snapshots",-10} of the zone {node.Zone}'s cluster in {snapshots.Folder}: {snapshots.Of(node.Zone).Count}, the newest of {HostVaultSnapshots.DayOf(node.Zone, newest):yyyy-MM-dd}");
+        else lines.Add($"{"snapshots",-10} none yet in {snapshots.Folder}: the host takes the first one at its next look once the cluster is set up");
+        return lines;
+    }
+
     // the line `status` prints about the master key: when it was last rotated, or the rotation that has not finished
     private static string MasterKeyLine(HostSettings settings, string path)
     {
@@ -1272,6 +1337,20 @@ public static partial class HostProgram
               (release.ByListedCommit ? ", trusted because trusted_release_commits lists it" : ""));
         if (trust.Commits.Count > 0)
             await output.WriteLineAsync($"{"trust",-10} {trust.Signer.Describe()}, and on any ref at {string.Join(", ", trust.Commits)} (trusted_release_commits in the settings)");
+    }
+
+    /// <summary>
+    /// The lines <c>status</c> prints of the host's links, as the serving host last recorded them: when each last worked and its deadline, and what
+    /// Monitoring says of it (a warning after an hour of failure, an error from a day before its deadline). None before the host joined a console.
+    /// Design: docs/host-service.md#the-hosts-links
+    /// </summary>
+    public static IEnumerable<string> LinkLines(IReadOnlyList<DbDataKit.Monitoring.LinkHealth> links, DateTimeOffset now)
+    {
+        foreach (var link in links)
+        {
+            yield return $"{"link",-10} " + (link.Evaluate(now) is { } finding ? $"{finding.Severity.ToString().ToLowerInvariant()}: {finding.Message}"
+                : $"{link.Link} ({link.Peer}): " + (link.LastSuccess is { } ok ? $"last worked at {ok:u}" : "never worked yet") + (link.Deadline is { } d ? $", deadline {d:u}" : ""));
+        }
     }
 
     private static async Task WriteAsync(TextWriter output, IReadOnlyList<ServiceStatus> statuses)

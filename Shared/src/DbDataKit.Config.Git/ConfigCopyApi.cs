@@ -9,12 +9,12 @@ namespace DbDataKit.Config.Git;
 /// <item><c>GET /api/v1/config/copy</c>: what the copy holds (<c>held</c>: <c>commit</c>, <c>digest</c>, <c>received_at</c>, <c>from</c>), the digest of the files on
 /// disk now (<c>local_digest</c>), the changes made on the server since with their author (<c>changes</c>), the files changed by hand (<c>unrecorded</c>), and the
 /// text of every changed file (<c>files</c>, null for a file removed), and for a server of a group where each of its instances stands (<c>instances</c>,
-/// <see cref="GroupConfigCopy"/>; null for a server that keeps no group) with the digest of the part the group's state holds for them to follow
+/// <see cref="GroupConfigCopy"/>; null for a server that keeps no group) with the digest of the configuration folder the group's state holds for them to follow
 /// (<c>group_digest</c>, null while it holds none; left out for a server that keeps no group).</item>
-/// <item><c>PUT /api/v1/config/copy</c> with <c>{"commit", "digest", "basis", "from", "files": {"path": "text"}}</c>: the console's part, put in place
+/// <item><c>PUT /api/v1/config/copy</c> with <c>{"commit", "digest", "basis", "from", "files": {"path": "text"}}</c>: the server's configuration folder as the console has it, put in place
 /// (<see cref="LocalConfigCopy.Apply"/>); <c>"force": true</c> also puts it in place on the group's instances that changed files of their own, because a
 /// person chose the console's version. With <c>{"problem": "..."}</c> and no files instead: why the console holds the server's configuration back (a
-/// conflict, a secret's value), which the server reports as <c>problem</c> in its read until a part comes (<see cref="LocalConfigCopy.Report"/>). The
+/// conflict, a secret's value), which the server reports as <c>problem</c> in its read until the console sends the folder again (<see cref="LocalConfigCopy.Report"/>). The
 /// answer is the same as the read's.</item>
 /// </list>
 /// Both are an administrator's: a server's files are its whole configuration, with secret references and never a value. The caller checks the role and
@@ -26,7 +26,7 @@ public static class ConfigCopyApi
     /// <summary>The route of both calls on every server.</summary>
     public const string Route = "/api/v1/config/copy";
 
-    /// <summary>The verb a server's audit records a part it took under.</summary>
+    /// <summary>The verb a server's audit records a configuration folder it took under.</summary>
     public const string ApplyVerb = "config.copy.apply";
 
     /// <summary>The body of the read: what the copy holds and what changed on the server since.</summary>
@@ -54,7 +54,7 @@ public static class ConfigCopyApi
         return read;
     }
 
-    /// <summary>The <c>held</c> part of an answer: null before the console first sent anything.</summary>
+    /// <summary>The <c>held</c> object of an answer: null before the console first sent anything.</summary>
     public static JsonObject? HeldJson(ConfigCopyHeld? held) => held is null ? null : new JsonObject
     {
         ["commit"] = held.Commit, ["digest"] = held.Digest, ["received_at"] = held.ReceivedAt, ["from"] = held.From,
@@ -62,7 +62,7 @@ public static class ConfigCopyApi
 
     /// <summary>
     /// Handles one call on <see cref="Route"/>: the status and the JSON body to answer. <paramref name="check"/> is the server's own reading of the files it
-    /// is sent; <paramref name="applied"/> runs after a part is in place (to reload what the server runs from). With <paramref name="group"/>, a part put
+    /// is sent; <paramref name="applied"/> runs after the files sent are in place (to reload what the server runs from). With <paramref name="group"/>, a folder put
     /// in place is kept in the group's state for the server's other instances, and the read lists where every instance stands (<c>instances</c>).
     /// </summary>
     public static (int Status, JsonObject Body) Handle(LocalConfigCopy copy, string method, string? body, Func<IReadOnlyDictionary<string, string>, string?>? check = null, Action<ConfigCopyHeld>? applied = null,
@@ -98,7 +98,7 @@ public static class ConfigCopyApi
 
     private sealed record Sent(string Commit, string Digest, string Basis, string? From, IReadOnlyDictionary<string, string> Files, bool Force);
 
-    // the console's reason for holding the configuration back, when that is what the body carries instead of a part
+    // the console's reason for holding the configuration back, when that is what the body carries instead of the folder's files
     private static string? ProblemIn(string? body)
     {
         try { return JsonNode.Parse(body ?? "") is JsonObject json && json["files"] is null && json["problem"] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : null; }

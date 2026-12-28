@@ -104,7 +104,7 @@ public sealed class InformationSchemaQueries(SqlDialect dialect) : IDescriptorCa
     /// length 1 and a decimal to scale 0 if used in a CREATE TABLE, which is exactly what the staging
     /// provider does with it.
     /// <para>
-    /// <c>public</c> rather than <c>private</c> — phase 167V — so <c>DbDataSync.Drivers.Jdbc</c>'s
+    /// <c>public</c> rather than <c>private</c> — so <c>DbDataSync.Drivers.Jdbc</c>'s
     /// <c>DatabaseMetaData</c>-based catalog can reuse the same length/precision/scale assembly rather
     /// than reimplementing it: <c>java.sql.DatabaseMetaData.getColumns()</c>'s single <c>COLUMN_SIZE</c>
     /// means either a length or a precision depending on the SQL type, unlike

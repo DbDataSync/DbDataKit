@@ -107,8 +107,9 @@ $ python3 -I scripts/check_formats.py --release
 Every release that is not a snapshot also needs a gate on that exact commit:
 
 - the console, Gateway, Runner, Store, Workspace, Sync and the ODBC proxy look up a successful run of the product's CI workflow for the commit (a lookup, not a re-run;
-  any successful run counts, so a flake that was re-run to green is accepted). A commit that changes only planning, documentation or Markdown starts no
-  product CI, so it has no run of its own: the nearest commit before it that has one covers it when nothing but those paths changed since, and the
+  any successful run counts, so a flake that was re-run to green is accepted). A commit that changes only planning, documentation or Markdown has no
+  product CI run of its own. Its **Pull request** run runs no product suite, except the .NET build and unit tests of a suite whose tests declare a
+  changed document (`TestReadsDoc`) or whose projects compile it in. The nearest commit before it that has a product CI run covers it when nothing but those paths changed since, and the
   commit's own Repository checks run (which checks what the builds read from those files) is green. For example, a release of `main` right after a
   planning merge is covered by the green run of the code merge before it. `scripts/ci_paths.py require-green` is that guard
   (`docs/ci-lessons.md`, "Which changes start which workflow");
@@ -189,6 +190,31 @@ The Runner's and the Workspace's packages carry the sandbox launcher, whose runt
 runtime image it pushed under `dotnet` in that file: `sandbox/runtimes.yaml` in the linux-x64 zip and `sandbox/runtimes.wslc.yaml` in the win-x64
 zip (`dist/release_images.py pin-runtime`, called by each product's `scripts/package.sh`). A product released on its own, without the suite release,
 keeps the file of the repository.
+
+## The licences of the native parts
+
+The images carry each native part's licence under `/usr/share/licenses/dbdatakit`, as `dist/images/native-parts.txt` lists them with the
+SHA-256 of each text, and `check-images.sh` fails an image that lacks one. A release zip that ships a native part carries the same files beside
+it: the Workspace's zip has Bun's in `bun/`, copied and checked by `dist/images/part-licences.sh`, and the release job checks the zip again
+before it publishes.
+
+Bun is MIT, but it links JavaScriptCore (WebKit, LGPL-2.0) and tinycc (LGPL-2.1) into its program. The LGPL asks more of a program that
+includes such a library than its licence text: a copy of the LGPL itself, and a way for the person who receives the program to get the
+library's source and to link the program again with a changed library. So Bun's licence files are four:
+
+- `LICENSE.md`, Bun's own, which says how to link Bun again;
+- `LGPL-2.0-JavaScriptCore.txt` and `LGPL-2.1-tinycc.txt`, the texts of the two licences as those projects publish them;
+- `SOURCES.md`, which names the Bun release and the WebKit and tinycc commits it was built from, and says how a relinked `bun` is made to run
+  under the Workspace (its hash in the `bun.pin` beside it).
+
+The suite offers that source by linking to it: `SOURCES.md` points at the exact commits on GitHub, the same way Bun's own `LICENSE.md` points
+at its WebKit fork. A release carries no source archives of its own and makes no written offer, since the suite ships Bun unmodified. For
+example, someone who wants the JavaScriptCore source of the `bun` in `dbdatakit-workspace-v1.4.0-linux-x64.zip` opens `bun/SOURCES.md` and
+follows the link to the WebKit commit Bun 1.3.14 was built from.
+
+`SOURCES.md` names the release `bun.pin` pins, and a test fails when the pin moves to another version without it. Moving Bun to a new release
+means taking the new WebKit and tinycc commits from Bun's build files (`scripts/build/deps/webkit.ts` and `tinycc.ts` in Bun's repository),
+and their licence texts at those commits.
 
 ## Registry notes
 

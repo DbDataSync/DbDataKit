@@ -6,7 +6,7 @@ using LibGit2Sharp;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// Phase 125's <see cref="ReconcileConfig"/> — specifically its two abstract fields,
+/// The <see cref="ReconcileConfig"/> — specifically its two abstract fields,
 /// <see cref="DeleteGuard"/> and <see cref="AfterChangeStrategy"/>, each requiring its own hand-written
 /// <c>IYamlTypeConverter</c> for the identical reason <see cref="BatchReloadSegmentYamlConverter"/> does
 /// (see <see cref="DefaultSegmentingYamlRoundTripTests"/>): YamlDotNet can neither discriminate a

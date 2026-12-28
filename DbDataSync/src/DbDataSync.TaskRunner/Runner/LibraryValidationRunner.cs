@@ -46,7 +46,10 @@ public static class LibraryValidationRunner
     /// </summary>
     private static readonly TimeSpan StaleTableAge = TimeSpan.FromMinutes(5);
 
-    private static readonly string[] SyntheticNames = ["phase-109j-alpha", "phase-109j-beta", "phase-109j-gamma"];
+    // The mapping name the staging provider and the writer are given, and the values of the three rows written; they only need to be recognisable in a log.
+    private const string MappingName = "library-validation";
+
+    private static readonly string[] SyntheticNames = ["library-validation-row-1", "library-validation-row-2", "library-validation-row-3"];
 
     /// <summary>
     /// Why <paramref name="libraryId"/> cannot be validated against <paramref name="connection"/>, or null when it can: the connection's driver (<paramref name="driver"/>, null when no built-in driver has its type) must be
@@ -147,11 +150,11 @@ public static class LibraryValidationRunner
                 var rows = BuildSyntheticRows();
 
                 staged = await stagingProvider.StageAsync(
-                    dbConnection, target, ToAsyncEnumerable(rows), columnMappings, "phase-109j-library-validation",
+                    dbConnection, target, ToAsyncEnumerable(rows), columnMappings, MappingName,
                     targetColumns, new Dictionary<string, string>(), cancellationToken);
 
                 var writeResult = await writer.ApplyAsync(
-                    dbConnection, target, staged, columnMappings, "phase-109j-library-validation", targetColumns,
+                    dbConnection, target, staged, columnMappings, MappingName, targetColumns,
                     new Dictionary<string, string>(), cancellationToken);
 
                 var landed = await CountRowsAsync(driver, dbConnection, schema, tableName, cancellationToken);
@@ -325,7 +328,7 @@ public static class LibraryValidationRunner
     /// mixed-case identifier (<c>DbDataSync_LibraryValidation_&lt;guid&gt;</c>) is silently folded to
     /// all-lowercase by Postgres's own unquoted-identifier rule at <c>CREATE TABLE</c> time, while
     /// <c>BatchInsertStagingProvider</c>/<c>DeleteInsertWriter</c> (Postgres's own first-registered,
-    /// "native" pipeline — it has no bespoke staging provider, see 109h's own table) quote the *exact*
+    /// "native" pipeline — it has no bespoke staging provider) quote the *exact*
     /// case they were given when referencing the table back — a mismatch that failed with <c>relation
     /// "public.DbDataSync_LibraryValidation_..." does not exist</c> the first time this ran for real.
     /// Quoting this method's own DDL/DML the identical way makes the two agree.
@@ -348,8 +351,7 @@ public static class LibraryValidationRunner
     /// <summary>
     /// **Must be real, engine-native type spellings, not placeholder words** — a real bug found running
     /// this against the real Postgres container: <see cref="DbDataKit.Sync.Drivers.Generic.BatchInsertStagingProvider"/>
-    /// (Postgres's own first-registered, "native" staging provider — it has no bespoke one, see 109h's
-    /// own table) reads <see cref="CachedColumn.NativeType"/> directly into its staging table's DDL,
+    /// (Postgres's own first-registered, "native" staging provider — it has no bespoke one) reads <see cref="CachedColumn.NativeType"/> directly into its staging table's DDL,
     /// unlike <c>MsSqlStagingTableProvider</c>, which re-discovers the *real* target table's column
     /// types live and ignores this value entirely. An earlier version of this method used cosmetic
     /// English words ("int"/"string"/"datetime") here, which worked against MsSql purely because MsSql

@@ -31,6 +31,7 @@ public static class RecoveryReports
             }
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException or TimeoutException or System.Net.Sockets.SocketException)
             {
+                // recovery: the report shows the problem
                 hostProblem = $"The host service did not report the machine: {ex.Message}";
                 sources.Log?.LogWarning(ex, "The host service did not report the machine to {Service}", sources.Service);
             }
@@ -73,7 +74,7 @@ public static class RecoveryReports
                 var active = Directory.Exists(folder) ? new KeyRing(folder).DescribeActive() : null;
                 keys.Add(new RecoveryKey(RecoveryKeys.ServiceKeyRing, "the key ring of its secret store", folder, active?.Protection, active?.ActiveSince, null, underHost ? null : false,
                     active is null ? "The key ring has no active key, or its files cannot be read here."
-                    : underHost ? "It opens only under a host that holds the same master key: the master key's export is its backup."
+                    : underHost ? "A copy of the volume, taken while the service is stopped, is its backup; it opens only on a host that holds the same master key or its import."
                     : "Nothing here records a backup of it: `secret key-backup <file>` writes one."));
             }
         }
@@ -97,6 +98,7 @@ public static class RecoveryReports
             }
             catch (Exception ex) when (ex is SecretStoreException or IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
             {
+                // recovery: the report shows the problem
                 problem = $"The service's store could not be read: {ex.Message}";
                 sources.Log?.LogWarning(ex, "The store of {Service} could not be read for its recovery report", sources.Service);
             }
@@ -141,6 +143,7 @@ public static class RecoveryReports
             }
             catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
             {
+                // recovery: the report shows the problem
                 problem = $"The state's record of its backups could not be read: {ex.Message}";
                 sources.Log?.LogWarning(ex, "The state backups of {Service} could not be read for its recovery report", sources.Service);
             }
@@ -148,6 +151,6 @@ public static class RecoveryReports
 
         return new RecoveryState(state.EngineId, ConnectionStringReferences.Mask(state.ConnectionString), sources.StateFrom, sources.Modules,
             folder, folder is null ? null : housekeeping.BackupEvery.TotalHours, folder is null ? null : housekeeping.BackupKeep,
-            last?.Run.Started, last?.Run.Outcome.ToString().ToLowerInvariant(), problem);
+            last?.Run.Started, last is null ? null : DbDataKit.Monitoring.RunOutcomeNames.Of(last.Run.Outcome), problem);
     }
 }

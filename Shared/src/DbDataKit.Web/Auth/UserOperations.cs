@@ -31,6 +31,10 @@ public sealed record InviteCreateInput(
     [property: Description("An existing account's id, to give that person another way in.")] string? ForUserId = null,
     [property: Description("A new person's address: required for a new person, not allowed with for_user_id.")] string? Email = null);
 
+/// <summary>The address people open the host at, for an invitation made where no web request names it, such as on the host's local channel.</summary>
+/// <param name="Base">The address, such as <c>https://console.example:7800</c>, read when an invitation is made.</param>
+public sealed record InviteLinkAddress(Func<string> Base);
+
 /// <summary>The input of <c>invite list</c>: it takes nothing.</summary>
 public sealed record InviteListInput;
 
@@ -43,7 +47,12 @@ public sealed record InviteList(IReadOnlyList<InviteSummary> Invites);
 /// person. Every one needs the <c>admin</c> role; the pipeline checks it, and nothing here does. An account holds no role: the console's own accounts are its break-glass administrators, and what
 /// anyone else may do is assigned at the identity home.
 /// </summary>
-public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, IInviteStore invites, IHttpContextAccessor http)
+/// <param name="users">The host's accounts.</param>
+/// <param name="sessions">Their sessions, ended when an account is disabled.</param>
+/// <param name="invites">The invitations.</param>
+/// <param name="http">The web request a call came with, whose address an invitation names.</param>
+/// <param name="address">The address an invitation names when the call came with no web request (the host's local channel); null: such a call is refused.</param>
+public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, IInviteStore invites, IHttpContextAccessor http, InviteLinkAddress? address = null)
 {
     public Operation<UserListInput, UserList> List => new("user", "list", "Lists the accounts of this host: whether enabled, address and the ways each signs in", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new UserList([.. users.List().Select(Summarise)])))
@@ -115,14 +124,15 @@ public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, 
             throw new OperationFailedException("An invitation for a new user needs the person's email address: it is how the same person is recognised whichever way they sign in.");
         if (input.ForUserId is not null && !string.IsNullOrWhiteSpace(input.Email))
             throw new OperationFailedException("An invitation for an existing user carries no address: the account has its own.");
-        if (http.HttpContext?.Request is not { } request)
-            throw new OperationFailedException("An invitation link names this server's address, and this call came with none; make it from the server's web address.");
+        var at = http.HttpContext?.Request is { } request ? $"{request.Scheme}://{request.Host}{request.PathBase}"
+            : address?.Base() ?? throw new OperationFailedException("An invitation link names this server's address, and this call came with none; make it from the server's web address.");
 
         MintedInvite minted;
-        try { minted = invites.Create(input.ForUserId, caller.Person, email: string.IsNullOrWhiteSpace(input.Email) ? null : input.Email); }
+        // a person on the web is an account here and is recorded as the maker; a command on the server's own machine is nobody's account
+        try { minted = invites.Create(input.ForUserId, caller.Connection == OperationConnection.CommandLine ? null : caller.Person, email: string.IsNullOrWhiteSpace(input.Email) ? null : input.Email); }
         catch (AccountConflictException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
         // the code goes in the fragment, which browsers do not send to a server and access logs therefore never record: it is a bearer credential
-        return new CreatedInvite($"{request.Scheme}://{request.Host}{request.PathBase}/invite#{minted.Code}", minted.Invite.ExpiresAtUtc);
+        return new CreatedInvite($"{at.TrimEnd('/')}/invite#{minted.Code}", minted.Invite.ExpiresAtUtc);
     }
 
     /// <summary>Whether no other account here is enabled: the console's accounts are the ones that sign in when the identity home cannot be reached, so the last one stays.</summary>

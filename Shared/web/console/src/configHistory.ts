@@ -12,8 +12,8 @@ export interface ConfigCommitDiff { sha: string; message: string; changes: Confi
 export interface UncommittedFile { path: string; kind: 'added' | 'modified' | 'deleted' | string }
 
 /**
- * Where one server stands with its part of the configuration (`servers/<server>/` in the console's repository): `expected` is the newest commit
- * of its part, `held` the commit its local copy was made from. A server with `keepsCopy` false (a Workspace) keeps no copy.
+ * Where one server stands with its configuration folder (`servers/<server>/` in the console's repository): `expected` is the newest commit
+ * of the folder, `held` the commit its local copy was made from. A server with `keepsCopy` false (a Workspace) keeps no copy.
  */
 /** Why nothing is taken from a server or sent to it until a person acts: files both sides changed, or a file that holds a secret's value. */
 export interface ConfigBlock { kind: 'conflict' | 'secret'; files: string[]; held: string | null; central: string | null }
@@ -66,7 +66,7 @@ export function instancesState(s: ServerConfigCopy): string | null {
 /** The short form of a commit's id the screen shows. */
 export const shortSha = (sha: string) => sha.slice(0, 7)
 
-/** How a server stands with its part, in a few words a person reads. */
+/** How a server stands with its configuration folder, in a few words a person reads. */
 export function copyState(s: ServerConfigCopy): string {
   if (!s.keepsCopy) return 'keeps no copy'
   if (!s.checkedAt) return 'not checked yet'

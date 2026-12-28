@@ -126,6 +126,66 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.Contains("Version 1.0.1 of 'sample'", refused.End.Failure!.Message);
     }
 
+    /// <summary>Connections kept as text, as a Runner's folder and the console's copies keep them.</summary>
+    private sealed class TextCatalog(IReadOnlyDictionary<string, string> files) : IConnectionCatalog
+    {
+        public ConnectionDefinition? Find(string name) => files.TryGetValue(name, out var text) ? ConnectionDefinitionLoader.LoadConnectionOfAnyKind(text, $"connections/{name}.yml").Require() : null;
+
+        public string? Text(string name) => files.GetValueOrDefault(name);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task An_allowed_version_given_an_open_http_connection_leaves_one_line_on_its_run_and_one_audit_row_and_a_listed_one_leaves_neither(string engine)
+    {
+        // the files a Runner keeps its connections in: the grant carries the text, which the task opens in its own process
+        var catalog = new TextCatalog(new Dictionary<string, string>
+        {
+            ["anywhere"] = "schema: connection/2\nkind: http\nname: anywhere\nendpoint: https://api.example/v1\nhosts:\n  extra: [\"*\"]\n",
+            ["vendor"] = "schema: connection/2\nkind: http\nname: vendor\nendpoint: https://api.vendor.example/v1\nhosts:\n  extra: [\"https://files.vendor-cdn.example/exports/*\"]\n",
+        });
+        foreach (var allowAnyHost in new[] { false, true })
+        {
+            DefinitionPublisher? publisher = null;
+            RunnerSlotResolver? resolver = null;
+            using var h = new ExecutorHarness(engine, s =>
+            {
+                s.AuthorCode = database => new AuthorCodePolicy
+                {
+                    Launcher = new SandboxClient(NoLauncher, Launcher),
+                    Allowance = (package, channel, version) => new DefinitionPublisher(database, null).ChannelBindingsOf(channel, DbDataKit.Runner.Staging.PackageActivator.Kind, package).RunWithoutSandbox.GetValueOrDefault(version),
+                    AuditService = "dbdatakit-runner",
+                    AllowAnyHost = allowAnyHost,
+                };
+                s.Slots = (db, redactor) =>
+                {
+                    publisher = new DefinitionPublisher(db, RunnerPackages.Kinds(), new PayloadStore(db), "runner");
+                    return resolver = new RunnerSlotResolver(publisher, catalog, new SecretResolverChain([new EnvSecretProvider(_ => null)]), redactor);
+                };
+            });
+            new DefinitionPublisher(h.Database, null).BindingStore.Change(DbDataKit.Runner.Staging.PackageActivator.Kind, ExecutorHarness.Package, ExecutorHarness.Channel,
+                e => e with { RunWithoutSandbox = new Dictionary<string, BindingGrant> { ["1.0.0"] = new("ben", DateTimeOffset.UtcNow, "scrapes the web") } }, new BindingChange("ben", "allow"));
+            publisher!.Bind(ExecutorHarness.Channel, "integration", ExecutorHarness.Package, "web", "anywhere", "test");
+            publisher.Bind(ExecutorHarness.Channel, "integration", ExecutorHarness.Package, "listed", "vendor", "test");
+            ConnectionSlot[] slots = [new("web", "http"), new("listed", "http")];
+            var request = await h.SampleRequest("grants-http") with { Code = RunCode.Author };
+            request = request with { Slots = slots, ConnectionHandles = resolver!.Handles(request.Task, slots) };
+
+            var result = await h.Executor.RunAsync(request, Cancel);
+
+            var log = Text(h, result.RunId);
+            Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{log}");
+            Assert.Contains("web again: anywhere", log);
+            Assert.Contains("listed: vendor", log);
+            var line = Assert.Single(h.Log(result.RunId), l => l.Message.Contains("open connection", StringComparison.Ordinal));
+            Assert.Equal(AuthorCodePolicy.OpenConnectionNote("web", "anywhere", allowAnyHost), line.Message);
+            Assert.Contains(allowAnyHost ? "`connections.allow_any_host` is on" : "`connections.allow_any_host` is off", line.Message, StringComparison.Ordinal);
+            var row = Assert.Single(new AuditLog(h.Database, "dbdatakit-runner").Read(new AuditQuery(Verb: AuthorCodePolicy.OpenConnectionVerb, Limit: 20)));
+            Assert.Equal(result.RunId.ToString("D"), row.Entry.TargetId);
+            var detail = System.Text.Json.Nodes.JsonNode.Parse(row.Entry.Detail!)!;
+            Assert.Equal(("grants-http", "1.0.0", "web", "anywhere", allowAnyHost), ((string)detail["task"]!, (string)detail["version"]!, (string)detail["slot"]!, (string)detail["connection"]!, (bool)detail["allow_any_host"]!));
+        }
+    }
+
     [Theory, MemberData(nameof(Engines))]
     public async Task Suite_code_runs_as_before_with_its_label(string engine)
     {
@@ -171,6 +231,98 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.Equal("no-sandbox", (string)System.Text.Json.Nodes.JsonNode.Parse(row.Entry.Detail!)!["reason"]!);
     }
 
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_task_whose_time_limit_is_over_the_launchers_default_ceiling_is_refused_naming_the_task_the_launcher_and_its_setting_and_never_starts(string engine)
+    {
+        var launcher = new CeilingOnly(new SandboxClient(NoLauncher, Launcher), "runner-01");
+        using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(launcher, SandboxMissing.Refuse));
+        var request = await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true, Limits = new TaskLimits(Timeout: TimeSpan.FromHours(2)) };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        Assert.Equal(TaskEndState.Failed, result.End.State);
+        Assert.Equal("Task `sample/prod/ok` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on `runner-01` stops " +
+            "any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the launcher's settings folder.", result.End.Failure!.Message);
+        Assert.Null(result.ExitCode);
+        Assert.Equal(0, launcher.Asked);
+        Assert.Contains(result.End.Failure.Message, Text(h, result.RunId));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task Through_the_host_service_a_task_over_the_ceiling_is_refused_naming_the_service_and_its_timeout_and_no_settings_file(string engine)
+    {
+        var host = new CeilingOnly(new HostSandboxClient("unix:" + Path.Combine(_root, "host.sock"), Path.Combine(_root, "runs")), "runner-01");
+        using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(host, SandboxMissing.Refuse));
+        var request = await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true, Limits = new TaskLimits(Timeout: TimeSpan.FromHours(2)) };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        Assert.Equal(TaskEndState.Failed, result.End.State);
+        Assert.Equal("Task `sample/prod/ok` was not started: it allows itself 2 hours (`timeout: 2h`), but the host service (`dbdatakit`) on `runner-01` stops " +
+            "any run after 1 hour. Lower the task's `timeout`.", result.End.Failure!.Message);
+        Assert.DoesNotContain("yaml", result.End.Failure.Message);
+        Assert.Equal(0, host.Asked);
+    }
+
+    [Fact]
+    public async Task With_the_launchers_defaults_a_task_of_two_hours_is_refused_and_one_of_45_minutes_runs()
+    {
+        _engine.Need();
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the launcher in the test's own process serves on Linux");
+        await using var served = Serve();
+        using var h = new ExecutorHarness(configure: s => s.AuthorCode = Policy(served.Socket, SandboxMissing.Refuse));
+
+        var refused = await h.Executor.RunAsync(await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true, Limits = new TaskLimits(Timeout: TimeSpan.FromHours(2)) }, Cancel);
+        Assert.Equal(TaskEndState.Failed, refused.End.State);
+        Assert.StartsWith("Task `sample/prod/ok` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on ", refused.End.Failure!.Message);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(Launcher, "runs")));
+
+        var ran = await h.Executor.RunAsync(await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true, Limits = new TaskLimits(Timeout: TimeSpan.FromMinutes(45)) }, Cancel);
+        Assert.True(ran.End.State == TaskEndState.Succeeded, $"{ran.End.State}: {ran.End.Failure}\n{Text(h, ran.RunId)}");
+        Assert.Contains("time limit 2700 s", Text(h, ran.RunId));
+    }
+
+    // a sandbox that answers only its ceilings, the defaults of the launcher's settings, with the words of the client it stands for; a run or a share
+    // asked of it is counted, so a test sees that a refused task never reached the sandbox
+    private sealed class CeilingOnly(ISandboxClient words, string machine) : ISandboxClient
+    {
+        public int Asked { get; private set; }
+
+        public string Name => words.Name;
+
+        public string Program => words.Program;
+
+        public string? CeilingSettings => words.CeilingSettings;
+
+        public string Address => words.Address;
+
+        public bool Relayed => false;
+
+        public Task<SandboxLimits> LimitsAsync(CancellationToken cancel)
+        {
+            var defaults = new SandboxLauncherSettings("/unused", new Dictionary<string, string>());
+            return Task.FromResult(new SandboxLimits(defaults.MaxMemoryMb, defaults.MaxCpus, defaults.MaxProcesses, defaults.MaxTimeoutSeconds, machine));
+        }
+
+        public Task<ISandboxRun> CreateRunAsync(SandboxRequest request, CancellationToken cancel)
+        {
+            Asked++;
+            throw new SandboxRefusedException("this sandbox only answers its ceilings");
+        }
+
+        public Task<string?> ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel)
+        {
+            Asked++;
+            throw new SandboxRefusedException("this sandbox only answers its ceilings");
+        }
+
+        public Task<SandboxUnshareAnswer> UnshareAsync(string path, CancellationToken cancel)
+        {
+            Asked++;
+            throw new SandboxRefusedException("this sandbox only answers its ceilings");
+        }
+    }
+
     [Fact]
     public async Task In_the_launchers_container_a_hosted_task_has_no_network_no_login_and_only_its_folders_and_reaches_its_slot_through_the_runner()
     {
@@ -201,6 +353,44 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
             Assert.DoesNotContain("DBDATAKIT_HOST_ENDPOINT", variables);
             // the run's container and volume are gone once the run ended
             await Until(async () => (await _engine.Docker.ListAsync(HostRuns.RunLabel, Cancel)).Count == 0, "the host removed the run's container");
+        }
+        finally
+        {
+            await InProcessHost.RemoveImageAsync(_engine.Docker, image);
+        }
+    }
+
+    [Fact]
+    public async Task Through_the_host_service_a_share_is_removed_only_by_its_own_service_and_not_while_a_run_mounts_it()
+    {
+        _engine.Need();
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the host service runs on Linux");
+        var image = await InProcessHost.RuntimeImageAsync(_engine.Docker, Image, Cancel);
+        try
+        {
+            await using var host = new InProcessHost(_engine.Docker, image, _root, "runner");
+            var client = host.Client(Path.Combine(_root, "runs"));
+            const string path = "runner/packages/0a1b2c";
+            await client.ShareOnceAsync(path, folder => File.WriteAllText(Path.Combine(folder, "job.txt"), "version 1"), Cancel);
+            var unshare = () => new System.Text.Json.Nodes.JsonObject { ["api"] = DbDataKit.Secrets.Store.HostApiProtocol.Version, ["call"] = "unshare", ["path"] = path };
+
+            // the Workspace names the Runner's path: that is not a share of its own, and nothing is removed
+            Assert.Equal(SandboxUnshare.NotShared, SandboxUnshareAnswer.From(await host.AskAsAsync("workspace", unshare(), Cancel))!.Outcome);
+
+            // the Runner itself, while one of its runs mounts the share
+            await using (var run = await client.CreateRunAsync(new SandboxRequest("reads-share", "dotnet", ["true"], [path], null, 256, 1, 64, 60), Cancel))
+            {
+                var busy = await client.UnshareAsync(path, Cancel);
+                Assert.Equal(new SandboxUnshareAnswer(SandboxUnshare.InUse, "A run of the runner reads the folder 'runner/packages/0a1b2c'; it is removed once no run reads it, so ask again after the run ends."), busy);
+            }
+
+            // once the run is closed the share and its volume go, and a run that names it is refused
+            SandboxUnshareAnswer? answer = null;
+            await Until(async () => (answer = await client.UnshareAsync(path, Cancel)).Outcome != SandboxUnshare.InUse, "the host saw the run close");
+            Assert.Equal(SandboxUnshare.Removed, answer!.Outcome);
+            Assert.DoesNotContain(await _engine.Docker.ListVolumesAsync($"{ServiceContainerSpec.HostLabel}={host.Prefix}", Cancel), v => v.Contains("-share-", StringComparison.Ordinal));
+            var refused = await Assert.ThrowsAsync<SandboxRefusedException>(() => client.CreateRunAsync(new SandboxRequest("late", "dotnet", ["true"], [path], null, 256, 1, 64, 60), Cancel));
+            Assert.Contains("is not shared for the runner's runs", refused.Message);
         }
         finally
         {
@@ -302,6 +492,153 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
             using (var entry = new StreamWriter(zip.CreateEntry("runtimes/unix/native/libprobe_other.so").Open())) entry.Write("not for one platform's build");
         }
         File.WriteAllText(Path.Combine(folder, "probe.native.nuspec"), nuspec);
+        File.WriteAllText(nupkg + ".sha512", DbDataKit.Scripting.PackageStore.HashOf(nupkg));
+        return feed;
+    }
+
+    [Fact]
+    public async Task In_the_launchers_container_a_native_finds_the_system_library_it_needs_in_the_package_once_an_archive_brings_it()
+    {
+        _engine.Need();
+        await using var served = _engine.WindowsLauncher is not null ? null : Serve();
+        var log = await RunArchiveAsync(Policy(_engine.WindowsLauncher?.Pipe ?? served!.Socket, SandboxMissing.Refuse), RunIsolation.Sandboxed, withArchive: true);
+        Assert.Contains("in the sandbox (run ", log);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task With_no_launcher_a_native_finds_the_system_library_it_needs_in_the_package_once_an_archive_brings_it(string engine)
+    {
+        Assert.SkipUnless(RuntimePlatforms.Current == RuntimePlatforms.LinuxX64, $"the libraries of this test are Linux x64 libraries; this machine is {RuntimePlatforms.Current}");
+        await RunArchiveAsync(Policy(NoLauncher, SandboxMissing.Allow), RunIsolation.Unsandboxed, withArchive: true, engine);
+    }
+
+    [Fact]
+    public async Task Without_the_archive_the_native_does_not_load_and_the_run_names_the_library_it_lacks()
+    {
+        Assert.SkipUnless(RuntimePlatforms.Current == RuntimePlatforms.LinuxX64, $"the libraries of this test are Linux x64 libraries; this machine is {RuntimePlatforms.Current}");
+        var log = await RunArchiveAsync(Policy(NoLauncher, SandboxMissing.Allow), RunIsolation.Unsandboxed, withArchive: false);
+        Assert.Contains("libprobe_dep.so.1", log);
+    }
+
+    // builds an integration whose NuGet package brings libprobe_needs.so, a native that needs libprobe_dep.so.1, a library the Runner's image lacks; with the archive, downloaded-dependencies.yaml names a tar.gz by address
+    // and hash that brings libprobe_dep.so.1 (as a link to libprobe_dep.so.1.0, as system libraries come); the task host's loader finds it in the package's bin/ and the job's DllImport answers
+    private async Task<string> RunArchiveAsync(Func<StateDatabase, AuthorCodePolicy> policy, string isolation, bool withArchive, string? engine = null)
+    {
+        var project = Directory.CreateDirectory(Path.Combine(_root, "archive-probe")).FullName;
+        File.WriteAllText(Path.Combine(project, "package.yaml"), $$"""
+            schema: package/1
+            name: {{ExecutorHarness.Package}}
+            launch: { kind: assembly, assembly: bin/archive-probe.dll }
+            built_against: { dotnet: "10.0", protocol: dbdatakit.runner.v1 }
+            tasks:
+              - name: native
+                entry: { type: Probe.Needs }
+            """);
+        Directory.CreateDirectory(Path.Combine(project, "src"));
+        File.WriteAllText(Path.Combine(project, "src", "needs.csx"), """
+            #r "nuget: Probe.Needs, 1.0.0"
+            using System.Runtime.InteropServices;
+
+            namespace Probe;
+
+            [RunnerTask("native")]
+            public sealed class Needs : RunnerJob<NoInput, NoProgress, NoSlots>
+            {
+                [DllImport("probe_needs")] private static extern int probe_needs_value();
+
+                protected override Task RunAsync(CancellationToken ct)
+                {
+                    try { Console.WriteLine($"native value: {probe_needs_value()}"); }
+                    catch (DllNotFoundException ex) { Console.WriteLine($"not loaded: {ex.Message}"); throw; }
+                    return Task.CompletedTask;
+                }
+            }
+            """);
+        var feed = Feed("Probe.Needs", ("runtimes/linux-x64/native/libprobe_needs.so", TinyElf.Library("libprobe_needs.so", "probe_needs_value", 42, needed: "libprobe_dep.so.1")));
+        byte[] archive;
+        using (var buffer = new MemoryStream())
+        {
+            using (var gzip = new System.IO.Compression.GZipStream(buffer, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+            using (var tar = new System.Formats.Tar.TarWriter(gzip, System.Formats.Tar.TarEntryFormat.Pax))
+            {
+                tar.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "lib/libprobe_dep.so.1.0") { DataStream = new MemoryStream(TinyElf.Library("libprobe_dep.so.1", "probe_dep_value", 7)) });
+                tar.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.SymbolicLink, "lib/libprobe_dep.so.1") { LinkName = "libprobe_dep.so.1.0" });
+            }
+
+            archive = buffer.ToArray();
+        }
+
+        const string address = "https://downloads.example/probe-dep-linux-x64.tar.gz";
+        if (withArchive)
+            File.WriteAllText(Path.Combine(project, "downloaded-dependencies.yaml"), $"""
+                schema: downloaded-dependencies/1
+                dependencies:
+                  - name: probe-dep
+                    url: {address}
+                    sha256: {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(archive))}
+                    platform: linux-x64
+                    source_path: lib
+                """);
+        var output = Path.Combine(_root, "archive-probe-out");
+        var built = await DbDataKit.Runner.Packaging.CsxPackageBuilder.BuildAsync(project, output, new DbDataKit.Runner.Packaging.PackageBuildOptions
+        {
+            CacheDirectory = Path.Combine(_root, "packages"), Sources = [new DbDataKit.Scripting.PackageSource(feed)], Platform = RuntimePlatforms.LinuxX64,
+            DownloadHandler = () => new ArchiveServer(address, archive),
+        }, Cancel);
+        Assert.True(built.Succeeded, string.Join("\n", built.Diagnostics));
+        Assert.Contains("bin/libprobe_needs.so", built.Files!);
+        Assert.Equal(withArchive, built.Files!.Contains("bin/libprobe_dep.so.1"));
+
+        var view = await PackageFixture.MaterializeFolderAsync(Path.Combine(output, "files"));
+        using var h = engine is null ? new ExecutorHarness(configure: s => s.AuthorCode = policy) : new ExecutorHarness(engine, s => s.AuthorCode = policy);
+        var request = await h.SampleRequest("native") with
+        {
+            Code = RunCode.Author, Hosted = true, PackageDirectory = view.Directory, Launch = new PackageLaunch(LaunchKind.Assembly, Assembly: "bin/archive-probe.dll"),
+            Limits = new TaskLimits(Timeout: TimeSpan.FromSeconds(120), MemoryMb: 512),
+        };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        var log = Text(h, result.RunId);
+        Assert.Equal(isolation, h.Runs.Get(result.RunId)!.Isolation);
+        if (withArchive)
+        {
+            Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{log}");
+            Assert.Contains("native value: 42", log);
+        }
+        else
+        {
+            Assert.Equal(TaskEndState.Failed, result.End.State);
+            Assert.Contains("not loaded: ", log);
+        }
+
+        return log;
+    }
+
+    /// <summary>Answers the one address of an archive with its bytes, as its publisher would; nothing reaches a network.</summary>
+    private sealed class ArchiveServer(string address, byte[] archive) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(request.RequestUri == new Uri(address)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    // a folder feed with one package of the given files at version 1.0.0
+    private string Feed(string id, params (string Path, byte[] Content)[] files)
+    {
+        var feed = Path.Combine(_root, "feed-" + id.ToLowerInvariant());
+        var folder = Directory.CreateDirectory(Path.Combine(feed, id.ToLowerInvariant(), "1.0.0")).FullName;
+        var nuspec = $"<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>{id}</id><version>1.0.0</version><authors>t</authors><description>t</description></metadata></package>";
+        var nupkg = Path.Combine(folder, $"{id.ToLowerInvariant()}.1.0.0.nupkg");
+        using (var zip = System.IO.Compression.ZipFile.Open(nupkg, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using (var entry = new StreamWriter(zip.CreateEntry($"{id}.nuspec").Open())) entry.Write(nuspec);
+            foreach (var (path, content) in files)
+                using (var entry = zip.CreateEntry(path).Open()) entry.Write(content);
+        }
+
+        File.WriteAllText(Path.Combine(folder, $"{id.ToLowerInvariant()}.nuspec"), nuspec);
         File.WriteAllText(nupkg + ".sha512", DbDataKit.Scripting.PackageStore.HashOf(nupkg));
         return feed;
     }

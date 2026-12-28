@@ -16,9 +16,9 @@ namespace DbDataKit.Sync.Drivers.Generic;
 ///
 /// <para>
 /// **A key with more than one row staged in the same pass** cannot go through that pair: both rows
-/// would compute one surrogate key and collide (phase 132). Those keys get their own two statements,
+/// would compute one surrogate key and collide. Those keys get their own two statements,
 /// ahead of the bulk pair and excluded from it — window functions over the staged set rather than the
-/// per-row loop phase 132 shipped, which cost a round trip per staged row (phase 145).
+/// per-row loop of an earlier version, which cost a round trip per staged row.
 /// </para>
 ///
 /// <para>
@@ -48,7 +48,7 @@ public sealed class Scd2Writer(SqlDialect dialect, ITableCatalog catalog) : ICha
     /// generates, so there is nothing there to read a business key from. It is inferable from the
     /// **source's** primary key, translated through the mapping's columns, which is what
     /// <see cref="NaturalKeyDerivation"/> does and what <c>RunExecutor</c> injects here when this
-    /// option is absent (phase 68). Stating it stays possible, per mapping, because which columns make
+    /// option is absent. Stating it stays possible, per mapping, because which columns make
     /// a customer the same customer is ultimately a modelling decision rather than a schema fact.
     /// </para>
     /// </summary>
@@ -79,7 +79,7 @@ public sealed class Scd2Writer(SqlDialect dialect, ITableCatalog catalog) : ICha
                 "The mapped column(s) that identify a row across its versions — the business key. " +
                 "Comma-separated for a composite one. Not the surrogate key, which this writer " +
                 "generates. Left empty it is derived from the source table's primary key.",
-            // Optional at every level since phase 68: absent means "derive it from the source's
+            // Optional at every level: absent means "derive it from the source's
             // primary key", which is the normal case, and the replication level cannot state one at
             // all. A run that can neither derive nor read a value still fails — in ApplyAsync below,
             // where the message can say which table had no primary key.
@@ -105,7 +105,7 @@ public sealed class Scd2Writer(SqlDialect dialect, ITableCatalog catalog) : ICha
         var now = DateTimeOffset.UtcNow.UtcDateTime;
         // One prefix per pass, so two versions of one key opened by the same pass cannot collide and
         // two opened by different passes cannot either. Still what every singleton-key row uses — the
-        // only keys phase 132's duplicate handling below ever touches are the ones this prefix cannot
+        // only keys the duplicate handling below ever touches are the ones this prefix cannot
         // protect: more than one staged row for the same key, in the same pass, which would compute the
         // identical surrogate key here and collide on the target's own primary key.
         var prefix = $"{now:yyyyMMddHHmmssfff}-";
@@ -129,7 +129,7 @@ public sealed class Scd2Writer(SqlDialect dialect, ITableCatalog catalog) : ICha
             }
 
             // The bulk statements: every key but the ones the two statements above just handled,
-            // exactly as before phase 132 — singleton keys, the common case, pay nothing extra. A real
+            // exactly as for a batch with no duplicate keys — singleton keys, the common case, pay nothing extra. A real
             // per-row source time is used for ValidFrom/ValidTo instead of the pass-wide @now whenever
             // the batch can state one, whether or not that particular key had a duplicate: it is
             // strictly better information when it is available.
@@ -179,7 +179,7 @@ public sealed class Scd2Writer(SqlDialect dialect, ITableCatalog catalog) : ICha
     /// <summary>
     /// Whether any natural key has more than one row staged this pass — see
     /// <see cref="HistorizedStatement.BuildFindDuplicateKeys"/>, whose result is now only read for
-    /// existence rather than for the key values themselves: phase 145's two statements find their own
+    /// existence rather than for the key values themselves: the two statements find their own
     /// keys with a window function, so nothing has to come back over the wire.
     /// <para>
     /// The query survives the rewrite because the answer is still needed, for the bulk statements
@@ -205,7 +205,7 @@ public sealed class Scd2Writer(SqlDialect dialect, ITableCatalog catalog) : ICha
     }
 
     /// <summary>
-    /// Every duplicate key's every version, in two statements — phase 145's replacement for phase 132's
+    /// Every duplicate key's every version, in two statements — the replacement for an earlier
     /// loop, which issued one query per key to find its staged rows' order and then two more per row.
     /// A batch with <c>K</c> duplicate keys of <c>R</c> rows each cost <c>1 + K + 2KR</c> round trips
     /// and now costs three, whatever <c>K</c> and <c>R</c> are.
@@ -289,7 +289,7 @@ public sealed class Scd2Writer(SqlDialect dialect, ITableCatalog catalog) : ICha
     /// why it is declared.
     /// </para>
     /// <para>
-    /// <c>internal</c> rather than <c>private</c> since phase 129: <see cref="KeyReconcileScd2CloseWriter"/>,
+    /// <c>internal</c> rather than <c>private</c>: <see cref="KeyReconcileScd2CloseWriter"/>,
     /// in the same assembly, calls this directly for its own key half rather than duplicating the
     /// required-option and unmapped-key checks. No behavior change — still invisible outside this
     /// assembly.

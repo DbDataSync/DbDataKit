@@ -251,7 +251,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         }
         catch (Exception e) when (IsWslc(e))
         {
-            // a container that ended just before its time limit cannot be stopped; its exit is already on its way
+            // recovery: a container that ended just before its time limit cannot be stopped; its exit is already on its way
             log.LogInformation(e, "wslc did not stop the container {Id}; it may have ended already.", id);
         }
         // a command started beside the relay ends with its container, whether or not wslc tells of its exit
@@ -270,7 +270,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         }
         catch (Exception e)
         {
-            // the container is removed all the same, and with it the relay
+            // recovery: the container is removed all the same, and with it the relay
             log.LogError(e, "The relay of the container {Id} did not close cleanly.", id);
         }
         run.Delete(log);
@@ -288,7 +288,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
             }
             catch (Exception e) when (IsWslc(e))
             {
-                // most run folders an earlier launcher left had no container any more
+                // recovery: most run folders an earlier launcher left had no container any more
                 log.LogDebug(e, "No container {Name} to remove.", ContainerPrefix + id);
             }
         }
@@ -316,6 +316,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
             }
             catch (Exception e)
             {
+                // recovery: the session's end goes on with its next step
                 log.LogWarning(e, "The session's end: {Step} failed after {Milliseconds} ms (0x{HResult:X8}): {Message}", name, timer.ElapsedMilliseconds, e.HResult, e.Message);
             }
         }
@@ -531,7 +532,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
             }
             catch (Exception e) when (IsWslc(e))
             {
-                // a container left behind is named after its run, and the launcher's next start removes it with the run's folder
+                // recovery: a container left behind is named after its run, and the launcher's next start removes it with the run's folder
                 log.LogError(e, "wslc could not remove the container {Id}.", Container.Id);
             }
             Exited.TrySetResult(137);

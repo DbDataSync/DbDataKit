@@ -31,7 +31,7 @@ public sealed class RunnerHarness : IAsyncDisposable
     /// <param name="staging">Whether this runner follows staged versions and activates them (R17). Off by default: the older tests drive the manual publish API and expect a staged version to stay staged until they activate it.</param>
     /// <param name="allowEveryVersion">Every version of every package runs unsandboxed, allowed by "test" (the tests of the sandbox rule turn it off).</param>
     /// <param name="sharedState">The state of another harness: a second runner of the same group.</param>
-    public RunnerHarness(string? engine = null, TimeSpan? tick = null, TimeSpan? grace = null, IReadOnlyList<string>? channels = null, StateSettings? sharedState = null, string? directory = null, long? maxArtifactBytes = null, TimeSpan? lease = null, bool staging = false, Func<PackageManifest, string?>? stagingContracts = null, TimeSpan? activationMaxWait = null, bool allowEveryVersion = true)
+    public RunnerHarness(string? engine = null, TimeSpan? tick = null, TimeSpan? grace = null, IReadOnlyList<string>? channels = null, StateSettings? sharedState = null, string? directory = null, long? maxArtifactBytes = null, TimeSpan? lease = null, bool staging = false, Func<PackageManifest, string?>? stagingContracts = null, TimeSpan? activationMaxWait = null, bool allowEveryVersion = true, IReadOnlyList<string>? strayChannels = null)
     {
         // a short path: the socket's directory is in it, and a Unix socket's path has a small limit
         Directory = directory ?? System.IO.Directory.CreateTempSubdirectory("dbdr-").FullName;
@@ -44,6 +44,7 @@ public sealed class RunnerHarness : IAsyncDisposable
             CancellationGrace = grace ?? TimeSpan.FromSeconds(10),
             InstanceHeartbeat = TimeSpan.FromSeconds(1),
             Channels = channels ?? ["dev"],
+            StrayChannels = strayChannels ?? [],
             TaskHostPath = ServerBuild.TaskHost,
             BuiltinDirectory = Path.Combine(ServerBuild.Directory, DbDataKit.Runner.BuiltInPackages.Folder),
             MaxArtifactBytes = maxArtifactBytes ?? RunnerPublishing.DefaultMaxArtifactBytes,

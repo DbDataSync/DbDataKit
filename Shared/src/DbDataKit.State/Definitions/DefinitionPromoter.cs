@@ -31,7 +31,8 @@ public sealed class DefinitionPromotionException(string message, int status = 0,
 /// <param name="Mode"><c>serve</c> or <c>stage</c>; null is the kind's default in the target group.</param>
 /// <param name="Bindings">The target group's own bindings for the channel (slot to the name of what it is bound to in that group, never a value), written before the version is published; null leaves what the channel has.</param>
 /// <param name="ExpectedVersion">The target's latest version the caller saw (the optimistic check of the publish); null does not check.</param>
-public sealed record PromoteRequest(string Kind, string Name, string FromChannel, string ToChannel, int? Version = null, string? Mode = null, IReadOnlyDictionary<string, string>? Bindings = null, int? ExpectedVersion = null, string? Note = null);
+/// <param name="Hold">For a version staged in the target (<paramref name="Mode"/> <c>stage</c>): the reason it waits for an administrator's activation instead of being activated by itself once it is prepared; null holds nothing.</param>
+public sealed record PromoteRequest(string Kind, string Name, string FromChannel, string ToChannel, int? Version = null, string? Mode = null, IReadOnlyDictionary<string, string>? Bindings = null, int? ExpectedVersion = null, string? Note = null, string? Hold = null);
 
 /// <summary>What a promotion did: the version it read, the version the target now holds (numbers are each group's own), whether the target changed, and how many files were sent and how many it already had.</summary>
 public sealed record Promotion(string Kind, string Name, string FromChannel, string ToChannel, int SourceVersion, int TargetVersion, bool Changed, string Mode, string Signature, int Sent, int Skipped, IReadOnlyList<string> Bound, JsonObject Answer);
@@ -102,6 +103,7 @@ public sealed class DefinitionPromoter
         if ((string?)read["build"] is { Length: > 0 } build) publish["build"] = build;
         if (request.Mode is { } mode) publish["mode"] = mode;
         if (request.ExpectedVersion is { } expected) publish["expected_version"] = expected;
+        if (request.Hold is { } hold) publish["hold"] = hold;
         using var response = await target.SendAsync(HttpMethod.Put, $"definitions/{kind}/{name}", JsonContent.Create(publish, options: Json), ct);
         if (!response.IsSuccessStatusCode) throw await RefusedAsync(target, response, $"{request.Kind} '{request.Name}' version {version} for {request.ToChannel}", ct);
         var answer = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!.AsObject();

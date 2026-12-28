@@ -47,6 +47,21 @@ public sealed class DbDataHostOptions
     /// </summary>
     public IList<string> Loosened { get; } = [];
 
+    /// <summary>
+    /// The service's data folder, where it keeps its log (<c>logs.db</c>, <see cref="DbDataKit.Logs.LogBook"/>): every entry at the level of <see cref="Logs"/>
+    /// and every failure's detail, which <c>failure show</c> reads. Null keeps no log and no failure's detail (a host in a test that needs neither).
+    /// </summary>
+    public string? LogFolder { get; set; }
+
+    /// <summary>
+    /// Where the service reads the <c>logs:</c> section of its configuration folder (the days the log keeps and its level): read when the log opens, and again
+    /// each time the service calls <see cref="DbDataKit.Logs.LogSettingsSource.Reload"/> after a new copy of its folder arrived.
+    /// </summary>
+    public DbDataKit.Logs.LogSettingsSource Logs { get; set; } = DbDataKit.Logs.LogSettingsSource.Fixed(DbDataKit.Logs.LogSettings.Default);
+
+    /// <summary>The loggers the service made before its host was built (<see cref="Hosting.EarlyLoggers"/>): they write through the host's logger factory once it is made.</summary>
+    public EarlyLoggers? EarlyLoggers { get; set; }
+
     /// <summary>Force a mode (tests); null = detect.</summary>
     public HostMode? ModeOverride { get; set; }
 

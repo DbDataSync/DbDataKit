@@ -41,7 +41,7 @@ public sealed partial class HostStateRotationTests : IDisposable
             State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage },
         };
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task After_a_rotation_of_the_master_key_while_the_host_watches_each_of_the_four_services_opens_its_state()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -56,7 +56,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         platform.Hook = async (container, command) =>
         {
             // while a container of the service's image rewraps its key ring, the host service's watch takes its look, as it does every few seconds
-            if (container.Helper && command is [_, "secret", "rewrap-keys"])
+            if (container.Helper && command is [_, "secret", "rewrap-keys", ..])
             {
                 helpersRan++;
                 await watch.CheckAsync(Cancel);
@@ -81,7 +81,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         Assert.All(settings.Services, s => Assert.True(platform.OpensState(s), $"the {s.Name}'s login and the password in its store match after the rotation"));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_change_of_a_login_s_password_cut_short_between_the_login_and_the_store_is_made_again_when_the_service_starts_again()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -94,7 +94,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         var runner = settings.Services.Single(s => s.Service == SuiteServices.Runner);
         // a reset whose container is stopped after the login took its new password and before the store took it
         platform.Hook = (container, command) =>
-            Task.FromResult<(int, string, string)?>(container.Helper && command is [_, "secret", "set", HostStateServer.PasswordSecret] ? (137, "", "") : null);
+            Task.FromResult<(int, string, string)?>(container.Helper && command is [_, "secret", "set", HostStateServer.PasswordSecret, ..] ? (137, "", "") : null);
 
         var problem = await new ServiceHost(settings, platform).ResetStateLoginAsync(runner, Cancel);
 
@@ -108,7 +108,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         Assert.All(settings.Services, s => Assert.True(platform.OpensState(s), $"the {s.Name} opens its state"));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_watch_leaves_a_service_alone_while_a_command_holds_its_lock()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -255,9 +255,14 @@ public sealed partial class HostStateRotationTests : IDisposable
             var text = Encoding.UTF8.GetString(input.Span);
             if (container.Service == HostStateServer.Service) return Psql(command, text);
             if (command is not [_, "secret", ..]) return (127, "", "no such command");
+            // a container of the service's image runs nothing of it, so its commands open the files with --recovery; the service's own container answers
+            // them on its local channel, where --recovery is refused
+            var recovery = command.Contains(SecretNoun.RecoveryFlag);
+            if (container.Helper != recovery)
+                return (1, "", container.Helper ? "The service is not running: nothing answered on its local channel." : "The service is running, so --recovery would change its store under it.");
             using var store = Store(container);
             var console = new CapturedConsole(input.IsEmpty ? null : text);
-            var exit = await new SecretCli(new StoreResolver(store), store, store).ExecuteAsync([.. command.Skip(2)], console, cancel);
+            var exit = await new SecretCli(new StoreResolver(store), store, store).ExecuteAsync([.. command.Skip(2).Where(w => w != SecretNoun.RecoveryFlag)], console, cancel);
             return (exit, console.Output.ToString(), console.Errors.ToString());
         }
 
@@ -266,6 +271,7 @@ public sealed partial class HostStateRotationTests : IDisposable
         {
             if (command[0] == "pg_isready") return (0, "", "");
             if (command[0] != "psql") return (127, "", "no such command");
+            if (input.StartsWith(PsqlInContainer.Limits, StringComparison.Ordinal)) input = input[PsqlInContainer.Limits.Length..];
             var asked = Role().Match(input);
             if (asked.Success) return (0, logins.ContainsKey(asked.Groups[1].Value) ? "present\n" : "", "");
             if (input.StartsWith("SELECT 'present' FROM pg_database", StringComparison.Ordinal)) return (0, "present\n", "");

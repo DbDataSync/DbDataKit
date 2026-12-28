@@ -9,7 +9,7 @@ internal static class Native
     {
         if (PolyglotSql.IsAvailable()) return;
         Assert.False(string.Equals(Environment.GetEnvironmentVariable(RequireVariable), "true", StringComparison.OrdinalIgnoreCase),
-            $"The polyglot library is required ({RequireVariable}=true) but does not load. Run DbDataBuild/scripts/fetch-native.sh.");
-        Assert.Skip("The polyglot library is not here: run DbDataBuild/scripts/fetch-native.sh.");
+            $"The polyglot library is required ({RequireVariable}=true) but does not load. Run scripts/fetch-polyglot.sh.");
+        Assert.Skip("The polyglot library is not here: run scripts/fetch-polyglot.sh.");
     }
 }

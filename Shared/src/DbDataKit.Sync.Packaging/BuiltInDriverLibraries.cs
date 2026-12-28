@@ -4,14 +4,14 @@ using DbDataKit.Sync.Libraries;
 namespace DbDataKit.Sync.Packaging;
 
 /// <summary>
-/// Phase 109h: neither <c>DbDataSync.Drivers.MsSql.MsSqlDriver</c> nor
+/// Neither <c>DbDataSync.Drivers.MsSql.MsSqlDriver</c> nor
 /// <c>DbDataSync.Drivers.Postgres.PostgresDriver</c> calls <see cref="LibraryRegistry.GetFactory"/> —
 /// they still <c>new SqlConnection</c>/<c>new NpgsqlConnection</c> directly — but since their csproj
 /// files exclude the runtime asset (see those files' own comments), the assembly is no longer physically
 /// shipped and has to be *loadable* at first touch through an installed library's armed resolver
 /// instead.
 /// <para>
-/// **Phase 144**: this used to live only in <c>DriverConnectionFactory</c> (now <c>DbDataKit.Sync.Scripting</c>), which opens a
+/// This used to live only in <c>DriverConnectionFactory</c> (now <c>DbDataKit.Sync.Scripting</c>), which opens a
 /// driver connection for schema browsing, provisioning, and bulk-load segmenting, and that was the one call site that ever
 /// auto-seeded a built-in driver's library. <c>DbDataSync.TaskRunner</c>
 /// is a genuinely separate process, spawned fresh per replication by <c>ProcessSupervisor</c>, and had no
@@ -73,9 +73,8 @@ public static class BuiltInDriverLibraries
                 repoRoot, libraryId, [new PackageRef(catalogEntry.PackageId, catalogEntry.PinnedVersion)],
                 catalogEntry.FactoryType, cancellationToken: cancellationToken);
 
-            // Arms this process's resolver immediately — the same "no restart needed" idiom
-            // POST /api/libraries already uses — so the connection-open call right after this returns
-            // can actually resolve the assembly it needs.
+            // Arms this process's resolver immediately, with no restart, so the connection-open call
+            // right after this returns can actually resolve the assembly it needs.
             libraryRegistry.RegisterInstalled(libraryId);
         }
         finally

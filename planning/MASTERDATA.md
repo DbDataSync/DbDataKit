@@ -23,7 +23,7 @@ consumers. How the Store works is `DbDataStore/README.md`.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| MASTERDATA-1 | A change feed on the store module: each committed write and decided change request as an event with a position, read by a cursor over the management API as a linked Runner (path 2) | TRUSTZONES-1 | M | a Runner's `store_change` trigger starts a task once per change; a restarted reader resumes from its position |
+| MASTERDATA-1 | A change feed on the store module: each committed write and decided change request as an event with a position, read by a cursor over the management API as a linked Runner (path 2) | none | M | a Runner's `store_change` trigger starts a task once per change; a restarted reader resumes from its position |
 | MASTERDATA-9 | The Store change trigger: a Runner task starts when data in a Store model changes ("run this export whenever a customer record is edited"), read from the change feed, once per change | MASTERDATA-1 | M | a Store change starts the task once; a second read of the same position starts nothing |
 | MASTERDATA-2 | Entity ids as UUID v7 stored as `BINARY(16)` on SQL Server and `uuid` on PostgreSQL, in `DbDataKit.DataModel`'s storage (`ModelStorage`) and the group store API; drafts keep the same ids | none | M | Store conformance on both engines: ids are time-ordered UUIDs of the native type; a draft row keeps its id when submitted |
 | MASTERDATA-3 | Consumers of inferred relationships: lineage column edges with the role, and the semantic layer reads them | none | S | the console's graph shows a key edge between two models; a semantic model joins on an inferred key without a file relationship |
@@ -34,7 +34,6 @@ consumers. How the Store works is `DbDataStore/README.md`.
 
 ## Needs from other subjects
 
-- TRUSTZONES-1: the link the Runner reads the feed over.
 
 ## Proposed decisions
 

@@ -111,9 +111,10 @@ public sealed class LibraryRegistry
 
     /// <summary>
     /// Loads and registers exactly one library already on disk (by id) into this same instance's
-    /// <see cref="Installed"/>, without rescanning — for a caller (phase 120's <c>POST /api/libraries</c>)
-    /// that just wrote it and wants this process's own view of "is it installed" to reflect that
-    /// immediately, without a restart. A silent no-op if <paramref name="id"/> isn't actually on disk.
+    /// <see cref="Installed"/>, without rescanning — for a caller that just wrote it
+    /// (<c>BuiltInDriverLibraries.EnsureInstalledAsync</c>, which installs a built-in driver's library on
+    /// first use) and wants this process's own view of "is it installed" to reflect that immediately,
+    /// without a restart. A silent no-op if <paramref name="id"/> isn't actually on disk.
     /// </summary>
     public void RegisterInstalled(string id)
     {
@@ -130,20 +131,6 @@ public sealed class LibraryRegistry
         NotRestored = problems;
         Warnings = warnings;
         Installed = new Dictionary<string, LibraryManifest>(Installed, StringComparer.Ordinal) { [manifest.Id] = manifest };
-    }
-
-    /// <summary>Drops <paramref name="id"/> from <see cref="Installed"/> — for
-    /// <c>DELETE /api/libraries/{id}</c> (phase 120), so this process's own view stops claiming a
-    /// removed library is installed. Does not (cannot) un-bind its assemblies or un-register its factory
-    /// name; <see cref="GetFactory"/> refuses by <see cref="Installed"/> membership
-    /// first, before ever reaching <see cref="DbProviderFactories.GetFactory(string)"/>.</summary>
-    public void Remove(string id)
-    {
-        if (!Installed.ContainsKey(id))
-            return;
-
-        Installed = Installed.Where(kv => kv.Key != id).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
-        NotRestored = NotRestored.Where(kv => kv.Key != id).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -190,7 +177,7 @@ public sealed class LibraryRegistry
     }
 }
 
-/// <summary>The on-disk layout every library (and, from 109d/109e on, every driver) shares — one
+/// <summary>The on-disk layout every library (and every driver) shares — one
 /// place both the installer and the registry agree on it.</summary>
 public static class LibraryPaths
 {

@@ -82,8 +82,7 @@ public sealed class LibraryLoadTests
     }
 
     /// <summary>
-    /// The scenario `follow-up-library-install-paths-disagree-on-the-resulting-library-id.md` documented:
-    /// installed via `POST /api/libraries` (keyed by package id, <c>"MySqlConnector"</c>), then looked up
+    /// A library installed under its package id (<c>"MySqlConnector"</c>), then looked up
     /// by the catalog id (<c>"mysql-connector"</c>) a driver.yaml's <c>library:</c> field or
     /// <c>from-catalog</c> would use instead. Names the installed id directly as a "did you mean" — not
     /// the generic "not installed".

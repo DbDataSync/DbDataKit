@@ -9,9 +9,9 @@ namespace DbDataSync.Drivers.MySql;
 /// MySQL cannot combine <c>INSERT OR UPDATE OR DELETE</c> in one trigger definition, unlike Postgres
 /// (which branches on <c>TG_OP</c> inside one function) or Oracle's <c>INSERTING</c>/<c>UPDATING</c>/
 /// <c>DELETING</c>. So this creates three triggers, one per event, each with an inline body — no
-/// separate function needed, like SQL Server and unlike Postgres. Confirmed identical between MySQL and
-/// MariaDB in <c>change-tracking-mysql-and-mariadb-triggers.md</c>; nothing here branches on which fork
-/// it is talking to.
+/// separate function needed, like SQL Server and unlike Postgres. The DDL is identical on MySQL and
+/// MariaDB (the trigger-audit reader tests run it on both); nothing here branches on which fork it is
+/// talking to.
 /// </para>
 /// </summary>
 public static class MySqlTriggerAudit

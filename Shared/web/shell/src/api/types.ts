@@ -14,7 +14,7 @@ export interface AuthStatus {
 }
 
 /**
- * One notification from the global feed — see phase 77.
+ * One notification from the global feed.
  *
  * `kind` is an open set: the server may write a kind this build has never heard of, which is why
  * nothing keys rendering off it. `message` is what the server said at the time, stored rather than

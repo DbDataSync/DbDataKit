@@ -24,7 +24,7 @@ public sealed record FactoryTypeDiscoveryResult(FactoryTypeDiscoveryStatus Statu
 }
 
 /// <summary>
-/// Phase 122: for a library restored without an explicit <c>factoryType</c>, scans its restored
+/// For a library restored without an explicit <c>factoryType</c>, scans its restored
 /// assemblies for a single public <see cref="System.Data.Common.DbProviderFactory"/> subclass — the
 /// ADO.NET convention every bundled provider in <see cref="KnownLibraries"/> already follows — so the
 /// operator can be handed a pre-filled guess instead of typing the assembly-qualified name by hand.
@@ -33,7 +33,7 @@ public sealed record FactoryTypeDiscoveryResult(FactoryTypeDiscoveryStatus Statu
 /// process's own <see cref="System.Runtime.Loader.AssemblyLoadContext"/> — a malformed or hostile DLL
 /// cannot run a module initializer or a static constructor during this scan, because
 /// <see cref="MetadataLoadContext"/> never executes anything, only reads metadata. The trust boundary
-/// stays where phase 120 put it: the confirmation an operator gives *before* the restore that produced
+/// stays where it is: the confirmation an operator gives *before* the restore that produced
 /// these files runs, not this scan of what the restore produced.
 /// </para>
 /// <para>

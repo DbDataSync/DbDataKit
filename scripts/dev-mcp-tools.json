@@ -1,11 +1,11 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "40b97dbb1dca0f9d6ef39a3e68a753c65ed3e51ac2eec464899e80e284e042c9",
-    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3e23340a3fd1de8a8b272d40c16d6d8b7d913b71d0d7d64632319645b48fb3ca",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "fcfbf1198df2c613673eca69ced8a7f95390036206ec925a8b7908501804da55",
+    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c1a689c4fd5a5c6da7c0c1982e8190ca20cdbcc23ac46430a8b939cf236f0e1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "46dc7b64d37892b1e9657d90db978b02ee208da53d42799d118b24dfd36ead89",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "77c52efe5ac3af00c8d0b2afb6a92186564216e066f03fd574ca8ea7d00f936a"
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "70d4f06620378de84b952c34ad28ed4b576c7ec08b9b65686d8d33079422dc59"
   },
   "tools": [
     {
@@ -393,7 +393,7 @@
       "remote": "server_list",
       "tool": {
         "name": "server_list",
-        "description": "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem [Offline only]",
+        "description": "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem, and for a group each instance's address and whether it answers [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -533,6 +533,40 @@
                     ],
                     "additionalProperties": false,
                     "default": null
+                  },
+                  "instances": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "reachable": {
+                          "type": "boolean"
+                        },
+                        "problem": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "called": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "url",
+                        "reachable",
+                        "problem",
+                        "called"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "default": null
                   }
                 },
                 "required": [
@@ -569,17 +603,17 @@
       "remote": "server_link",
       "tool": {
         "name": "server_link",
-        "description": "Links a Runner group with a Gateway group this console manages: the Gateway's address goes into the Runner group's settings and the trust policy lets the Runner group tell the Gateway group of changed data and read its lineage [Repo files only (no target connection)]",
+        "description": "Links a Runner group with a Gateway group this console manages: each group's settings get the other's address, and the trust policy lets the Runner group tell the Gateway group of changed data and read its lineage, and the Gateway group ask the Runner group to run a task. A Gateway group linked with another Runner group is moved [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
             "from": {
               "type": "string",
-              "description": "The server that tells the other (a Runner): its id or name."
+              "description": "The Runner whose group the link pairs: its id or name."
             },
             "to": {
               "type": "string",
-              "description": "The server it tells (a Gateway): its id or name."
+              "description": "The Gateway whose group the link pairs: its id or name."
             }
           },
           "required": [
@@ -600,7 +634,16 @@
             "address": {
               "type": "string"
             },
-            "rule": {
+            "runner_address": {
+              "type": "string"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "replaced": {
               "type": [
                 "string",
                 "null"
@@ -611,7 +654,9 @@
             "from",
             "to",
             "address",
-            "rule"
+            "runner_address",
+            "rules",
+            "replaced"
           ],
           "additionalProperties": false
         },
@@ -620,6 +665,180 @@
           "traits": [
             "reads-definitions",
             "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_unlink",
+      "tool": {
+        "name": "server_unlink",
+        "description": "Removes the link of a Runner group with a Gateway group: both groups' settings drop the other's address, and the trust policy's rules for the pair go, so their calls are refused [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "description": "The Runner whose group the link pairs: its id or name."
+            },
+            "to": {
+              "type": "string",
+              "description": "The Gateway whose group the link pairs: its id or name."
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "rules"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_link_list",
+      "tool": {
+        "name": "server_link_list",
+        "description": "Lists the links of Runner groups with Gateway groups, with what is wrong with each, and the groups linked with no partner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "runner_group": {
+                    "type": "string"
+                  },
+                  "gateway_group": {
+                    "type": "string"
+                  },
+                  "runner_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "runner": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "gateway_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "gateway": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "allowed": {
+                    "type": "boolean"
+                  },
+                  "problem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "runner_group",
+                  "gateway_group",
+                  "runner_id",
+                  "runner",
+                  "gateway_id",
+                  "gateway",
+                  "allowed",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "unlinked": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "server": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "string"
+                  },
+                  "warning": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "server",
+                  "kind",
+                  "group",
+                  "warning"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "links",
+            "unlinked"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
           ]
         }
       }
@@ -756,6 +975,52 @@
           },
           "required": [
             "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_forget_instance",
+      "tool": {
+        "name": "server_forget_instance",
+        "description": "Forgets one instance of a server's group, at its address, which no longer runs there: the group, its certificates and its other instances stay. The group's first instance is forgotten only with the server [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The server's instance id or name, as server list gives it."
+            },
+            "url": {
+              "type": "string",
+              "description": "The instance's address, as server list gives it under instances: https://host:port."
+            }
+          },
+          "required": [
+            "id",
+            "url"
           ],
           "additionalProperties": false
         },
@@ -1141,6 +1406,503 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channels_show",
+      "tool": {
+        "name": "channels_show",
+        "description": "Shows the install's channels list: every channel, whether it is production, the production channel each other channel reads from, and the channel a call that names none goes to [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The channel's name: 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit."
+                  },
+                  "production": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "True when the channel is production: its bindings use production's connections, and every rule that treats production differently applies to it."
+                  },
+                  "reads_from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "For a channel that is not production, the production channel its read slots fall back to; it may be left out when the list has one production channel."
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Every channel, in the list's order, each with whether it is production and, for another channel, the production channel it reads from."
+            },
+            "channel_when_none_named": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The channel a publish or a read that names no channel goes to (prod); null when the install has no channel of that name."
+            },
+            "is_default": {
+              "type": "boolean",
+              "description": "True when the console holds no channels.yaml and the list is the one a new install starts with."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why channels.yaml does not read, naming the file and the line; null when it reads. While it does not read, the list shown is the default one."
+            }
+          },
+          "required": [
+            "channels",
+            "channel_when_none_named",
+            "is_default",
+            "problem"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channels_set",
+      "tool": {
+        "name": "channels_set",
+        "description": "Stores the install's channels list and sends it to every Gateway and Runner; a list that leaves out a channel waits for confirm_leaving (what is stored under that name stays there), and a list with no production channel, a channel that names no production channel to read from while there are several, or one that leaves out a channel a Runner group serves is refused naming the channel [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The channel's name: 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit."
+                  },
+                  "production": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "True when the channel is production: its bindings use production's connections, and every rule that treats production differently applies to it."
+                  },
+                  "reads_from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "For a channel that is not production, the production channel its read slots fall back to; it may be left out when the list has one production channel."
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Every channel of the install, in the order the screens list them; at least one is production."
+            },
+            "confirm_leaving": {
+              "type": "boolean",
+              "default": false,
+              "description": "True to save a list that leaves out a channel the list holds now (a rename leaves out the old name). Without it such a save is not made: the answer is a warning, code 'confirm', naming each channel and what stays stored under it."
+            }
+          },
+          "required": [
+            "channels"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The channel's name: 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit."
+                  },
+                  "production": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "True when the channel is production: its bindings use production's connections, and every rule that treats production differently applies to it."
+                  },
+                  "reads_from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "For a channel that is not production, the production channel its read slots fall back to; it may be left out when the list has one production channel."
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Every channel, in the list's order, each with whether it is production and, for another channel, the production channel it reads from."
+            },
+            "channel_when_none_named": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The channel a publish or a read that names no channel goes to (prod); null when the install has no channel of that name."
+            },
+            "is_default": {
+              "type": "boolean",
+              "description": "True when the console holds no channels.yaml and the list is the one a new install starts with."
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why channels.yaml does not read, naming the file and the line; null when it reads. While it does not read, the list shown is the default one."
+            }
+          },
+          "required": [
+            "channels",
+            "channel_when_none_named",
+            "is_default",
+            "problem"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channel_orphan_list",
+      "tool": {
+        "name": "channel_orphan_list",
+        "description": "Lists what is left under a channel the channels list does not hold: the versions served or staged and the slot bindings on each Gateway and Runner, a Gateway's app instances, the channels a Runner group serves and the console's own bindings, each with its server and channel; a server that does not answer is named [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "server": {
+                    "type": "string",
+                    "description": "The server that holds it: a Gateway's or Runner's instance id, or 'console' for the console's bindings.yml."
+                  },
+                  "server_name": {
+                    "type": "string",
+                    "description": "The server's name as the console lists it."
+                  },
+                  "channel": {
+                    "type": "string",
+                    "description": "The channel it is kept under, which the channels list does not hold."
+                  },
+                  "what": {
+                    "type": "string",
+                    "description": "What it is: version, binding, app-instance, runner-channel or console-binding."
+                  },
+                  "kind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The definition's kind (integration, app, semantic-model, ...) for a version or a binding; the section (delivery or models) for a console binding; null otherwise."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The definition, the app instance, the console binding's slot, or for a runner channel the channel itself."
+                  },
+                  "slot": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The slot, for a binding of a definition's slot."
+                  },
+                  "detail": {
+                    "type": "string",
+                    "description": "What it holds, in words: the versions served and staged, what a slot is bound to, the app an instance runs."
+                  }
+                },
+                "required": [
+                  "server",
+                  "server_name",
+                  "channel",
+                  "what",
+                  "kind",
+                  "name",
+                  "slot",
+                  "detail"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Every item, by server and channel."
+            },
+            "not_read": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "server": {
+                    "type": "string",
+                    "description": "The server's instance id."
+                  },
+                  "server_name": {
+                    "type": "string",
+                    "description": "The server's name."
+                  },
+                  "problem": {
+                    "type": "string",
+                    "description": "Why it was not read: what it answered, or that it did not answer."
+                  }
+                },
+                "required": [
+                  "server",
+                  "server_name",
+                  "problem"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Each server that could not be asked, with why; what it holds is not in the list."
+            }
+          },
+          "required": [
+            "items",
+            "not_read"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channel_orphan_move",
+      "tool": {
+        "name": "channel_orphan_move",
+        "description": "Moves one item channel-orphan list gives to a channel of the list: a version is promoted there with its signature and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel. A move into a production channel warns, and a Runner package goes there staged, checked by its preflight and then activated [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string",
+              "description": "The item's server, as the list gives it."
+            },
+            "channel": {
+              "type": "string",
+              "description": "The channel it is kept under."
+            },
+            "what": {
+              "type": "string",
+              "description": "What it is, as the list gives it."
+            },
+            "name": {
+              "type": "string",
+              "description": "Its name, as the list gives it."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its kind, as the list gives it."
+            },
+            "slot": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its slot, as the list gives it."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For move: the channel of the list it goes to."
+            },
+            "confirm_preflight": {
+              "type": "boolean",
+              "default": false,
+              "description": "For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation."
+            }
+          },
+          "required": [
+            "server",
+            "channel",
+            "what",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "string",
+              "description": "What was done, in words."
+            },
+            "warning": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What the move put in production, naming the channel, the server and the item; null for any other move or a removal."
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "channel_orphan_remove",
+      "tool": {
+        "name": "channel_orphan_remove",
+        "description": "Moves one item channel-orphan list gives to a channel of the list: a version is promoted there with its signature and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel. A move into a production channel warns, and a Runner package goes there staged, checked by its preflight and then activated [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string",
+              "description": "The item's server, as the list gives it."
+            },
+            "channel": {
+              "type": "string",
+              "description": "The channel it is kept under."
+            },
+            "what": {
+              "type": "string",
+              "description": "What it is, as the list gives it."
+            },
+            "name": {
+              "type": "string",
+              "description": "Its name, as the list gives it."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its kind, as the list gives it."
+            },
+            "slot": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its slot, as the list gives it."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For move: the channel of the list it goes to."
+            },
+            "confirm_preflight": {
+              "type": "boolean",
+              "default": false,
+              "description": "For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation."
+            }
+          },
+          "required": [
+            "server",
+            "channel",
+            "what",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "done": {
+              "type": "string",
+              "description": "What was done, in words."
+            },
+            "warning": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What the move put in production, naming the channel, the server and the item; null for any other move or a removal."
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "writes-data",
+            "deletes"
           ]
         }
       }
@@ -7640,6 +8402,269 @@
     },
     {
       "route": "console",
+      "remote": "outbound_show",
+      "tool": {
+        "name": "outbound_show",
+        "description": "Shows the console's outbound list: the destinations its own process may connect to, those it added itself, and its connections the list leaves out [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "restricted": {
+              "type": "boolean"
+            },
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "additions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "destination"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "restricted",
+            "entries",
+            "additions",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "outbound_check",
+      "tool": {
+        "name": "outbound_check",
+        "description": "Names the connections of the console that a list would cut off; nothing is stored [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The entries of the list to check, each scheme://host[:port] such as https://api.example.com or tcp://db.internal:5432; null for no list (every destination)."
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "cut_off": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "cut_off"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "outbound_set",
+      "tool": {
+        "name": "outbound_set",
+        "description": "Stores the console's outbound list and uses it at once; a list that cuts off a connection is refused naming it unless confirm is true [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The entries of the list, each scheme://host[:port] such as https://api.example.com or tcp://db.internal:5432; an empty list for only the destinations the service adds itself; null removes the list, so the service connects anywhere."
+            },
+            "confirm": {
+              "type": "boolean",
+              "default": false,
+              "description": "True to save a list that cuts off connections the service has; outbound check names them first."
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "restricted": {
+              "type": "boolean"
+            },
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "additions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "destination"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "restricted",
+            "entries",
+            "additions",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "remote": "failure_show",
       "tool": {
         "name": "failure_show",
@@ -7748,6 +8773,447 @@
           "traits": [
             "reads-definitions",
             "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "log_search",
+      "tool": {
+        "name": "log_search",
+        "description": "Searches this service's log by time, level, logger, failure id and text; sorts the entries and counts them by level, logger or hour [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest time, exclusive, written the same way; now when left out."
+            },
+            "level": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The lowest level: trace, debug, information, warning, error or critical."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, matching every name under it (DbDataRunner matches DbDataRunner.Engine)."
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The id of a failure: its entry."
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A piece of the message or the exception, letter case ignored."
+            },
+            "sort": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "newest (the default), oldest, or level (the highest first)."
+            },
+            "count_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Count the entries found by level, category or hour; only the total when left out."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many entries: 1 to 1000, 100 when left out."
+            },
+            "before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the entries numbered below this one: the next page of a search sorted newest first."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "exception": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "failure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "level",
+                  "category",
+                  "event",
+                  "message",
+                  "exception",
+                  "failure"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "entries",
+            "total",
+            "counts"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "log_level_show",
+      "tool": {
+        "name": "log_level_show",
+        "description": "Shows the level this service writes its log at: its logs: section's, and each level set while it runs with when it ends [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "log_level_set",
+      "tool": {
+        "name": "log_level_set",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its logs: section's level is back [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "The lowest level written while it lasts: trace, debug, information, warning, error or critical."
+            },
+            "for": {
+              "type": "string",
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the service's logs: section is back."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, covering every name under it (DbDataRunner covers DbDataRunner.Engine); the whole service when left out."
+            }
+          },
+          "required": [
+            "level",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "log_level_clear",
+      "tool": {
+        "name": "log_level_clear",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its logs: section's level is back [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger whose level set while the service runs ends now; the whole service's when left out."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "writes-data"
           ]
         }
       }
@@ -10410,6 +11876,272 @@
     {
       "route": "console",
       "service": "gateway",
+      "operation": "outbound_show",
+      "tool": {
+        "name": "outbound_show_on_gateway",
+        "description": "Shows the Gateway's outbound list: the destinations its own process may connect to, those it added itself, and its connections the list leaves out, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "restricted": {
+              "type": "boolean"
+            },
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "additions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "destination"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "restricted",
+            "entries",
+            "additions",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "outbound_check",
+      "tool": {
+        "name": "outbound_check_on_gateway",
+        "description": "Names the connections of the Gateway that a list would cut off; nothing is stored, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The entries of the list to check, each scheme://host[:port] such as https://api.example.com or tcp://db.internal:5432; null for no list (every destination)."
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "cut_off": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "cut_off"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "outbound_set",
+      "tool": {
+        "name": "outbound_set_on_gateway",
+        "description": "Stores the Gateway's outbound list and uses it at once; a list that cuts off a connection is refused naming it unless confirm is true, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "The entries of the list, each scheme://host[:port] such as https://api.example.com or tcp://db.internal:5432; an empty list for only the destinations the service adds itself; null removes the list, so the service connects anywhere."
+            },
+            "confirm": {
+              "type": "boolean",
+              "default": false,
+              "description": "True to save a list that cuts off connections the service has; outbound check names them first."
+            }
+          },
+          "required": [
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "restricted": {
+              "type": "boolean"
+            },
+            "entries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "additions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "destination"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "destination": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "destination",
+                  "problem"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "restricted",
+            "entries",
+            "additions",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
       "operation": "semantic_model_definitions",
       "tool": {
         "name": "semantic_model_definitions_on_gateway",
@@ -11292,6 +13024,20 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "channel": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "previews": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
@@ -11344,7 +13090,7 @@
           "properties": {
             "name": {
               "type": "string",
-              "description": "The instance's name; it is part of its address."
+              "description": "The instance's name, unique in the Gateway group; it is served at /-/apps/<name>/."
             },
             "app": {
               "type": "string",
@@ -11387,6 +13133,38 @@
               },
               "default": null,
               "description": "What each of the app's bindings names on this Gateway, such as a semantic model, by binding."
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The channel whose app versions it runs; production when left out."
+            },
+            "previews": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The instance this one previews: who may open it, its settings and bindings are that instance's, and it writes only to its own draft layer, while its setting preview.writes is on."
+            },
+            "create": {
+              "type": "boolean",
+              "default": false,
+              "description": "Whether this makes a new instance: a name that is taken is then refused instead of changed."
+            },
+            "preview_bindings": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The models of bindings that are preview bindings: what the instance writes to them is kept in its own draft layer and the bound data is not changed."
             }
           },
           "required": [
@@ -11421,6 +13199,23 @@
                 "string",
                 "null"
               ]
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "warnings": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null
             }
           },
           "required": [
@@ -13804,6 +15599,451 @@
     },
     {
       "route": "console",
+      "service": "gateway",
+      "operation": "log_search",
+      "tool": {
+        "name": "log_search_on_gateway",
+        "description": "Searches this service's log by time, level, logger, failure id and text; sorts the entries and counts them by level, logger or hour, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest time, exclusive, written the same way; now when left out."
+            },
+            "level": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The lowest level: trace, debug, information, warning, error or critical."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, matching every name under it (DbDataRunner matches DbDataRunner.Engine)."
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The id of a failure: its entry."
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A piece of the message or the exception, letter case ignored."
+            },
+            "sort": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "newest (the default), oldest, or level (the highest first)."
+            },
+            "count_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Count the entries found by level, category or hour; only the total when left out."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many entries: 1 to 1000, 100 when left out."
+            },
+            "before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the entries numbered below this one: the next page of a search sorted newest first."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "exception": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "failure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "level",
+                  "category",
+                  "event",
+                  "message",
+                  "exception",
+                  "failure"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "entries",
+            "total",
+            "counts"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "log_level_show",
+      "tool": {
+        "name": "log_level_show_on_gateway",
+        "description": "Shows the level this service writes its log at: its logs: section's, and each level set while it runs with when it ends, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "log_level_set",
+      "tool": {
+        "name": "log_level_set_on_gateway",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its logs: section's level is back, on the development gateway [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "The lowest level written while it lasts: trace, debug, information, warning, error or critical."
+            },
+            "for": {
+              "type": "string",
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the service's logs: section is back."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, covering every name under it (DbDataRunner covers DbDataRunner.Engine); the whole service when left out."
+            }
+          },
+          "required": [
+            "level",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "log_level_clear",
+      "tool": {
+        "name": "log_level_clear_on_gateway",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its logs: section's level is back, on the development gateway [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger whose level set while the service runs ends now; the whole service's when left out."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "service": "runner",
       "operation": "package_list",
       "tool": {
@@ -14392,7 +16632,7 @@
       "operation": "task_run",
       "tool": {
         "name": "task_run_on_runner",
-        "description": "Starts a run of a task now, apart from its schedule; run show tells how it went, on the development runner [Target writes (data only)]",
+        "description": "Starts a run of a task now, apart from its schedule; run show tells how it went. A task that creates, alters or drops tables starts only when the console sends it with the statements a person approved, on the development runner [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -14423,6 +16663,27 @@
               "type": "boolean",
               "default": false,
               "description": "A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it."
+            },
+            "record_http": {
+              "type": "boolean",
+              "default": false,
+              "description": "Record what each HTTP slot sends and gets, with secrets and sign-in headers left out, for a person to review on the run's page and add to a draft's tests. In the production channel the recording holds production's answers, and the answer carries a warning."
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The version of the package to run, such as one a deploy staged and the channel does not serve yet; the served version when left out."
+            },
+            "statements": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For a task that creates, alters or drops tables: the exact statements the person read and approved. The console signs them with the run, and the Runner starts the run only with that signature."
             }
           },
           "required": [
@@ -14440,6 +16701,19 @@
             },
             "run": {
               "type": "string"
+            },
+            "warning": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -14857,6 +17131,139 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "run_recordings",
+      "tool": {
+        "name": "run_recordings_on_runner",
+        "description": "Lists what a recorded run kept of each HTTP slot: how many requests, how large, and why recording stopped early, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string",
+              "description": "The run's id."
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "recordings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "string"
+                  },
+                  "connection": {
+                    "type": "string"
+                  },
+                  "entries": {
+                    "type": "integer"
+                  },
+                  "size": {
+                    "type": "integer"
+                  },
+                  "stopped": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "recorded": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "slot",
+                  "connection",
+                  "entries",
+                  "size",
+                  "stopped",
+                  "recorded"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "run",
+            "recordings"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "run_recording",
+      "tool": {
+        "name": "run_recording_on_runner",
+        "description": "Reads one slot's recording of a recorded run, an http-recording/1 file without secrets or sign-in headers, to add to a draft's tests with recording add, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string",
+              "description": "The run's id."
+            },
+            "slot": {
+              "type": "string",
+              "description": "The HTTP slot whose recording is read, as run recordings lists it."
+            }
+          },
+          "required": [
+            "run",
+            "slot"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "slot": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "run",
+            "slot",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-data"
           ]
         }
       }
@@ -16086,6 +18493,451 @@
     },
     {
       "route": "console",
+      "service": "runner",
+      "operation": "log_search",
+      "tool": {
+        "name": "log_search_on_runner",
+        "description": "Searches this service's log by time, level, logger, failure id and text; sorts the entries and counts them by level, logger or hour, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest time, exclusive, written the same way; now when left out."
+            },
+            "level": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The lowest level: trace, debug, information, warning, error or critical."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, matching every name under it (DbDataRunner matches DbDataRunner.Engine)."
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The id of a failure: its entry."
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A piece of the message or the exception, letter case ignored."
+            },
+            "sort": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "newest (the default), oldest, or level (the highest first)."
+            },
+            "count_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Count the entries found by level, category or hour; only the total when left out."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many entries: 1 to 1000, 100 when left out."
+            },
+            "before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the entries numbered below this one: the next page of a search sorted newest first."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "exception": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "failure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "level",
+                  "category",
+                  "event",
+                  "message",
+                  "exception",
+                  "failure"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "entries",
+            "total",
+            "counts"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "log_level_show",
+      "tool": {
+        "name": "log_level_show_on_runner",
+        "description": "Shows the level this service writes its log at: its logs: section's, and each level set while it runs with when it ends, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "log_level_set",
+      "tool": {
+        "name": "log_level_set_on_runner",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its logs: section's level is back, on the development runner [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "The lowest level written while it lasts: trace, debug, information, warning, error or critical."
+            },
+            "for": {
+              "type": "string",
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the service's logs: section is back."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, covering every name under it (DbDataRunner covers DbDataRunner.Engine); the whole service when left out."
+            }
+          },
+          "required": [
+            "level",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "log_level_clear",
+      "tool": {
+        "name": "log_level_clear_on_runner",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its logs: section's level is back, on the development runner [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger whose level set while the service runs ends now; the whole service's when left out."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "service": "workspace",
       "operation": "project_list",
       "tool": {
@@ -16711,7 +19563,7 @@
       "operation": "test_run",
       "tool": {
         "name": "test_run_on_workspace",
-        "description": "Runs an integration draft's tests in the Workspace's sandbox: no network, no secrets, the slots bound to connection fakes; each test's outcome and how the tests ran, on the development workspace [Offline only]",
+        "description": "Runs a draft's tests and answers each test's outcome and how the tests ran. An integration's tests run in the Workspace's sandbox (no network, no secrets, the slots bound to connection fakes). A Build project's tests (metadata and model tests) run on an in-memory DuckDB with no database, and a failing one answers the rows that violate it, on the development workspace [Offline only]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -16761,6 +19613,45 @@
                   },
                   "milliseconds": {
                     "type": "integer"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "violations": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "columns": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "rows": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
                   }
                 },
                 "required": [
@@ -16819,6 +19710,219 @@
             "isolation",
             "tests",
             "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "matrix_show",
+      "tool": {
+        "name": "matrix_show_on_workspace",
+        "description": "Shows Build's support matrix for the engines of a Build project draft's connections: each construct of DuckDB's SQL and how each engine supports it, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "constructs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "construct": {
+                    "type": "string"
+                  },
+                  "cells": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "note"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "construct",
+                  "cells"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "others": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "engine": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "engine"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "version",
+            "targets",
+            "constructs",
+            "others"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "model_columns",
+      "tool": {
+        "name": "model_columns_on_workspace",
+        "description": "Gives the logical type a Build model declares for each column a query on a connection returns (the Runner's describe answers the engine's types); a column with none is answered with the reason, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            },
+            "connection": {
+              "type": "string",
+              "description": "A connection of the Build project."
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "nullable": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "nullable"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The columns the connection's query returns, with the engine's own type text."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "connection",
+            "columns"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "nullable": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "nullable",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "columns"
           ],
           "additionalProperties": false
         },
@@ -17190,6 +20294,70 @@
     {
       "route": "console",
       "service": "workspace",
+      "operation": "recording_add",
+      "tool": {
+        "name": "recording_add_on_workspace",
+        "description": "Adds a recording of an outside API (an http-recording/1 file, such as a Runner's recorded run gives) to the tests of the caller's own draft, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id."
+            },
+            "path": {
+              "type": "string",
+              "description": "The file's path inside the draft, under tests/ (tests/recordings/supplier.json)."
+            },
+            "content": {
+              "type": "string",
+              "description": "The recording: the text of an http-recording/1 file, such as a Runner's run page gives."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "path",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "created": {
+              "type": "boolean"
+            },
+            "size": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "path",
+            "created",
+            "size"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
       "operation": "build_start",
       "tool": {
         "name": "build_start_on_workspace",
@@ -17554,6 +20722,451 @@
           "traits": [
             "reads-definitions",
             "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "log_search",
+      "tool": {
+        "name": "log_search_on_workspace",
+        "description": "Searches this service's log by time, level, logger, failure id and text; sorts the entries and counts them by level, logger or hour, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The earliest time, inclusive: an ISO 8601 time such as 2026-12-24T09:00:00Z, or how long ago such as 1h, 30m or 2d. The last hour when no filter is given."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest time, exclusive, written the same way; now when left out."
+            },
+            "level": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The lowest level: trace, debug, information, warning, error or critical."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, matching every name under it (DbDataRunner matches DbDataRunner.Engine)."
+            },
+            "failure": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The id of a failure: its entry."
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A piece of the message or the exception, letter case ignored."
+            },
+            "sort": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "newest (the default), oldest, or level (the highest first)."
+            },
+            "count_by": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Count the entries found by level, category or hour; only the total when left out."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many entries: 1 to 1000, 100 when left out."
+            },
+            "before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the entries numbered below this one: the next page of a search sorted newest first."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "event": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "exception": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "failure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "level",
+                  "category",
+                  "event",
+                  "message",
+                  "exception",
+                  "failure"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "total": {
+              "type": "integer"
+            },
+            "counts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "key",
+                  "count"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "entries",
+            "total",
+            "counts"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "log_level_show",
+      "tool": {
+        "name": "log_level_show_on_workspace",
+        "description": "Shows the level this service writes its log at: its logs: section's, and each level set while it runs with when it ends, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "log_level_set",
+      "tool": {
+        "name": "log_level_set_on_workspace",
+        "description": "Sets the level this service writes its log at, for the whole service or one logger, for a time from 1 minute to 7 days; then its logs: section's level is back, on the development workspace [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "The lowest level written while it lasts: trace, debug, information, warning, error or critical."
+            },
+            "for": {
+              "type": "string",
+              "description": "How long it lasts: 30m, 1h or 2d, from 1 minute to 7 days. After it the level of the service's logs: section is back."
+            },
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger's name, covering every name under it (DbDataRunner covers DbDataRunner.Engine); the whole service when left out."
+            }
+          },
+          "required": [
+            "level",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "log_level_clear",
+      "tool": {
+        "name": "log_level_clear_on_workspace",
+        "description": "Ends a level set while this service runs before its time, for the whole service or one logger; its logs: section's level is back, on the development workspace [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The logger whose level set while the service runs ends now; the whole service's when left out."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "set": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "category": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "until": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "category",
+                  "level",
+                  "since",
+                  "until",
+                  "by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "level",
+            "framework",
+            "set"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "writes-data"
           ]
         }
       }

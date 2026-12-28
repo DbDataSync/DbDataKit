@@ -8,8 +8,8 @@ namespace DbDataKit.Sync.Scripting.Abstractions;
 public static class ScriptSlots
 {
     /// <summary>Generates a SQL expression in the *source's* dialect for one column, evaluated by the
-    /// source engine. The generated string goes where a literal <c>ColumnMapping.Transform</c> would —
-    /// see phase 22.</summary>
+    /// source engine. The generated string goes where a literal <c>ColumnMapping.Transform</c> would.
+    /// </summary>
     public const string SqlColumnExpression = "sqlColumnExpression";
 
     /// <summary>Transforms one column's value in this process, per cell, as rows flow from the reader
@@ -25,17 +25,17 @@ public static class ScriptSlots
     /// bound by *name* from a hook point's list (<c>HookPoints</c> in <c>DbDataKit.Sync.Core.Config</c>),
     /// never from the hierarchy below. Deliberately **not** in <see cref="All"/>: that list also drives
     /// the SPA's generic per-slot <c>ScriptBindingsCard</c>, and a hook has no binding hierarchy of its
-    /// own to show there — see phase 26. <c>ScriptsController</c> checks this one separately.</summary>
+    /// own to show there. <c>ScriptsController</c> checks this one separately.</summary>
     public const string Hook = "hook";
 
     /// <summary>Answers what a connection's databases, tables and columns are, in place of the
-    /// driver's catalog — see phase 29. <see cref="BindableAt"/> restricts it to the connection level:
+    /// driver's catalog. <see cref="BindableAt"/> restricts it to the connection level:
     /// metadata describes an engine, not a mapping, and the SPA's pickers ask before any mapping
     /// exists.</summary>
     public const string MetadataProvider = "metadataProvider";
 
     /// <summary>
-    /// Builds a source read outright — see phase 30. Bound by **name**, from the <c>ScriptedQuery</c>
+    /// Builds a source read outright. Bound by **name**, from the <c>ScriptedQuery</c>
     /// reader's own option, never from the hierarchy: which script owns a read is a property of the
     /// reader an operator chose, not something to inherit from a connection.
     /// <para>
@@ -49,19 +49,19 @@ public static class ScriptSlots
     public const string SourceQueryBuilder = "sourceQueryBuilder";
 
     /// <summary>
-    /// Generates a verification query — see phase 43. Bound by **name**, from the check that uses it,
+    /// Generates a verification query. Bound by **name**, from the check that uses it,
     /// for the same reason <see cref="SourceQueryBuilder"/> is: which script answers a particular
     /// question is a property of that question, not something to inherit from a connection.
     /// </summary>
     public const string VerificationQueryBuilder = "verificationQueryBuilder";
 
     /// <summary>
-    /// Proposes how a table divides for a reload — see phase 58. Bound by **name**, from the
+    /// Proposes how a table divides for a reload. Bound by **name**, from the
     /// strategy that uses it, for the same reason <see cref="VerificationQueryBuilder"/> is.
     /// </summary>
     public const string SegmentingStrategy = "segmentingStrategy";
 
-    /// <summary>C# that generates the SQL a lifecycle hook point runs — see phase 27. One slot for all
+    /// <summary>C# that generates the SQL a lifecycle hook point runs. One slot for all
     /// four points: <see cref="ILifecycleHook.DeclarePoints"/> is how a binding says which ones it
     /// wants, not four separate bindings.</summary>
     public const string LifecycleHook = "lifecycleHook";
@@ -79,7 +79,7 @@ public static class ScriptSlots
     /// That is a real narrowing rather than an omission. Metadata describes an engine and a connection;
     /// a table's columns do not depend on which mapping is reading them, and the SPA's pickers ask
     /// before a mapping exists. A mapping-level binding would be invisible to the picker and visible
-    /// only elsewhere, which is exactly the disagreement phase 29 exists to avoid.
+    /// only elsewhere, which is exactly the disagreement a driver-named dialect exists to avoid.
     /// </para>
     /// <para>
     /// Exposed through the API's slot list so the SPA renders each slot only where it means something,

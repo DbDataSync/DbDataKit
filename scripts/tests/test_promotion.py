@@ -66,9 +66,9 @@ def test_entry(name, result, failure="boom", suite="DbDataKit.Runner.Tests"):
 class FakeGitHub:
     """The API answers the script reads: pages of artifacts (newest first), artifact archives, a run's jobs, Promotion runs by commit."""
 
-    def __init__(self, artifacts=(), archives=None, jobs=(), green=(), started_on_dev=(), push_runs=None):
+    def __init__(self, artifacts=(), archives=None, jobs=(), green=(), started_on_dev=(), push_runs=None, dev_push_runs=()):
         self.artifacts, self.archives, self.jobs, self.green, self.calls = list(artifacts), archives or {}, list(jobs), set(green), []
-        self.started_on_dev, self.push_runs = set(started_on_dev), push_runs or {}
+        self.started_on_dev, self.push_runs, self.dev_push_runs = set(started_on_dev), push_runs or {}, list(dev_push_runs)
 
     def get(self, path):
         self.calls.append(path)
@@ -83,6 +83,9 @@ class FakeGitHub:
             runs = [{"head_branch": "test"}] if sha in self.green else []
             runs += [{"head_branch": "dev"}] if sha in self.started_on_dev else []
             return {"total_count": len(runs), "workflow_runs": runs}
+        if "/workflows/pull-request.yml/runs?" in path and "head_sha=" not in path:
+            assert "event=push" in path and "branch=dev" in path, path
+            return {"workflow_runs": self.dev_push_runs}
         if "/workflows/pull-request.yml/runs?" in path:
             assert "event=push" in path, path
             return {"workflow_runs": self.push_runs.get(re.search(r"head_sha=(\w+)", path).group(1), [])}
@@ -543,6 +546,11 @@ class PushRunsTests(unittest.TestCase):
         self.assertEqual((False, "no Pull request run of its push"), self.green([self.run_of(branch="feature")]))
         self.assertEqual((False, "its Pull request run is not finished"), self.green([self.run_of(None, "in_progress")]))
 
+    def test_a_cancelled_run_is_not_green_and_says_why(self):
+        green, reason = self.green([self.run_of("cancelled")])
+        self.assertFalse(green)
+        self.assertIn("was cancelled", reason)
+
     def test_the_newest_run_counts(self):
         runs = [self.run_of(None, "queued", created="2026-12-15T11:00:00Z"), self.run_of(created="2026-12-15T09:00:00Z")]
         self.assertEqual((False, "its Pull request run is not finished"), self.green(runs))
@@ -556,14 +564,59 @@ class GateDevRunsTests(unittest.TestCase):
 
 
 class PushConcurrency(unittest.TestCase):
-    def test_each_push_run_has_a_concurrency_group_of_its_own(self):
-        # GitHub keeps one waiting run per group and cancels the older one, so a group per branch would leave most commits of dev without
-        # a verdict, and the promotion run moves test only to a commit whose own push run is green.
-        names = [promotion.PUSH_WORKFLOW, "planning-wip.yml"] + [suite.workflow for suite in affected.SUITES.values()]
-        for name in names:
-            for group in re.findall(r"^\s*group:\s*(.+)$", workflow(name), re.M):
-                self.assertNotRegex(group, r"event_name == 'push' && github\.ref", name)
-        self.assertIn("group: pull-request-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}", workflow(promotion.PUSH_WORKFLOW))
+    def test_the_pushes_to_dev_share_one_group_and_cancel_no_running_run(self):
+        # One push run at a time, and GitHub keeps only the newest waiting one: a burst of merges costs two runs, not one each.
+        text = workflow(promotion.PUSH_WORKFLOW)
+        block = text.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("group: pull-request-${{ github.ref }}", block)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", block)
+        self.assertNotIn("run_id", block)
+
+    def test_a_called_suite_never_shares_its_callers_group(self):
+        # A called workflow whose group equals its caller's waits on its own caller; each suite's group is its own name and, outside a pull
+        # request, its own run, so a call from a push to dev or from Promotion never waits on another run's group either.
+        names = ["planning-wip.yml", "repo-checks.yml"] + [suite.workflow for suite in affected.SUITES.values()]
+        for name in sorted(set(names)):
+            groups = re.findall(r"^\s*group:\s*(.+)$", workflow(name), re.M)
+            self.assertEqual(1, len(groups), name)
+            self.assertFalse(groups[0].startswith("pull-request-"), name)
+            self.assertFalse(groups[0].startswith("promotion-"), name)
+            self.assertIn("github.run_id", groups[0], name)
+
+    def test_the_push_run_compares_with_the_last_push_that_was_not_cancelled(self):
+        self.assertIn("scripts/promotion.py push-base --before", workflow(promotion.PUSH_WORKFLOW))
+
+
+class PushBaseTests(unittest.TestCase):
+    def runs(self, *items):
+        return [{"id": i, "head_sha": sha, "head_branch": "dev", "created_at": f"2026-12-24T0{i}:00:00Z", "status": "completed",
+                 "conclusion": conclusion} for i, sha, conclusion in items]
+
+    def base(self, runs, before="c3", ancestors=("c1", "c2", "c3"), run_id=9):
+        gh = FakeGitHub(dev_push_runs=runs)
+        return promotion.push_base("o/r", "dev", run_id, before, lambda a, b: a in ancestors, gh.get)
+
+    def test_the_push_before_was_tested(self):
+        self.assertEqual("c3", self.base(self.runs((1, "c2", "success"), (2, "c3", "failure"), (9, "c4", None)))[0])
+
+    def test_cancelled_pushes_are_tested_by_the_next_run(self):
+        commit, reason = self.base(self.runs((1, "c1", "success"), (2, "c2", "cancelled"), (3, "c3", "cancelled")))
+        self.assertEqual("c1", commit)
+        self.assertIn("2 push run(s) before this one were cancelled", reason)
+
+    def test_a_run_not_on_this_line_of_dev_is_passed_over_and_none_found_gives_before(self):
+        self.assertEqual("c1", self.base(self.runs((1, "c1", "success"), (2, "x", "success")))[0])
+        self.assertEqual(("c3", "no earlier push run that was not cancelled was found; comparing with the commit before the push"),
+                         self.base(self.runs((2, "c2", "cancelled"))))
+
+    def test_an_unreadable_api_falls_back_to_the_commit_before_the_push(self):
+        def broken(path):
+            raise subprocess.CalledProcessError(1, ["gh", "api", path])
+        args = types.SimpleNamespace(repo="o/r", branch="dev", run_id="9", before="c3")
+        out = io.StringIO()
+        with unittest.mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(0, promotion.command_push_base(args, broken, out))
+        self.assertEqual("c3", out.getvalue().strip())
 
 
 if __name__ == "__main__":

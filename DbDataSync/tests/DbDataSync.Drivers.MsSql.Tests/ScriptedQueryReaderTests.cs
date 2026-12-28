@@ -266,7 +266,7 @@ public sealed class ScriptedQueryReaderTests(MsSqlTestDatabase db) : IClassFixtu
         public Task<IReadOnlyList<ColumnMetadata>> GetColumnsAsync(
             System.Data.Common.DbConnection connection, string schema, string table, CancellationToken cancellationToken) =>
             throw new InvalidOperationException(
-                "ITableCatalog.GetColumnsAsync was called — phase 91's cache-only reader must never do this.");
+                "ITableCatalog.GetColumnsAsync was called — the cache-only reader must never do this.");
     }
 
     [Fact]

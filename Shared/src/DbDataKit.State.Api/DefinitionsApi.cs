@@ -24,6 +24,7 @@ public delegate void DefinitionsAuditor(string verb, DefinitionsCaller caller, s
 /// The shared publish API (plan 30 PB02), generalised from the runner's: one set of calls for every kind a host's registry lists, relative to the host's <c>/api/v1</c>.
 /// <code>
 /// HEAD artifacts/{sha256}  |  PUT artifacts/{sha256}                           (the stream calls <see cref="HasArtifact"/> and <see cref="StoreArtifactAsync"/>)
+/// GET  definitions                                                              every channel the group holds something under: the versions served or staged there, and the bindings   (viewer)
 /// GET  definitions/{kind}                                                       what each channel serves of each definition of the kind        (viewer; a publisher alone sees the names it owns)
 /// GET  definitions/{kind}/{name}                                                versions, what each channel serves, bindings                    (viewer)
 /// PUT  definitions/{kind}/{name}      {manifest, artifacts[], depends_on[], channel, mode, expected_version, note, format}   (publisher: own definitions; admin)
@@ -31,15 +32,15 @@ public delegate void DefinitionsAuditor(string verb, DefinitionsCaller caller, s
 /// POST definitions/{kind}/{name}/activate|switch|rollback|retire|prune          {channel, expected_version, version | keep | versions, dry_run}  (admin)
 /// POST definitions/{kind}/{name}/adopt   {client, adopt}                       (admin; a kind whose hook does it: the Gateway's data-source)
 /// PUT  bindings/{channel}/{kind}/{name}  {slots: {slot: boundTo}, expected_revision}  |  DELETE bindings/{channel}/{kind}/{name}/{slot}   (publisher: own; admin)
-/// GET  trust                                                                    every kind this host takes, each with its trusted keys            (viewer; how a console finds the kinds to trust its key for)
-/// GET  trust/{kind}  |  PUT trust/{kind}/keys {public_key, label}  |  POST trust/{kind}/{keyId}/revoke   the trust store of one kind   (viewer; admin)
+/// GET  trust                                                                    every kind this host takes, each with the publisher keys the policy names   (viewer)
+/// GET  trust/{kind}                                                             whether the kind needs signatures here, and the publisher keys the policy names   (viewer)
 /// GET  settings/handovers  |  PUT settings/handovers/{client} {to}  |  DELETE settings/handovers/{client}   what one client owns belongs to another (viewer; admin; a host that keeps <see cref="OwnerHandovers"/>)
 /// </code>
 /// The caller's roles and the owner rules (a publisher changes only the definitions it created) are the API's; what a kind checks is the registry's. A host that serves a kind from what the group serves (the Gateway) is told of each change
 /// through <paramref name="changed"/> so it applies it at once. Framework-free: the host maps the routes and hands over the body text.
 /// </summary>
 public sealed partial class DefinitionsApi(DefinitionPublisher publisher, DefinitionStore store, DefinitionKinds kinds, PayloadStore payloads, IGroupSettings settings, string targetType, DefinitionsAuditor? audit = null, Action<string, string, string>? changed = null,
-    long maxArtifactBytes = 512L * 1024 * 1024, IVersionSignatureVerifier? verifier = null, SignaturePolicy? policy = null, DefinitionTrustStore? trust = null, IEnumerable<IDefinitionKindHook>? hooks = null, string payloadOwner = DefinitionsApi.PayloadOwner,
+    long maxArtifactBytes = 512L * 1024 * 1024, IVersionSignatureVerifier? verifier = null, SignaturePolicy? policy = null, IPublisherKeys? publishers = null, IEnumerable<IDefinitionKindHook>? hooks = null, string payloadOwner = DefinitionsApi.PayloadOwner,
     OwnerHandovers? handovers = null, Func<string, bool>? isClient = null)
 {
     public const string PayloadOwner = "publish";
@@ -50,9 +51,6 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
 
     [GeneratedRegex("^[0-9a-f]{64}$")]
     private static partial Regex Sha256Rule();
-
-    [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,63}$")]
-    private static partial Regex ChannelRule();
 
     public static bool Handles(string route) => route.StartsWith("definitions/", StringComparison.Ordinal) || route.StartsWith("bindings/", StringComparison.Ordinal) || route.StartsWith("artifacts/", StringComparison.Ordinal) || route == "definitions" || route == "trust" || route.StartsWith("trust/", StringComparison.Ordinal) || route.StartsWith("settings/signatures/", StringComparison.Ordinal) || route == "settings/group" || route == "settings/handovers" || route.StartsWith("settings/handovers/", StringComparison.Ordinal);
 
@@ -131,6 +129,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         var hookOfCall = parts is ["definitions", var hk, ..] ? HookOf(hk) : parts is ["bindings", _, var hk2, ..] ? HookOf(hk2) : null;
         try
         {
+            if (parts is ["definitions"] && method == "GET") return ByChannel(caller);
             if (parts is ["definitions", var kind] && method == "GET") return List(kind, caller);
             if (parts is ["definitions", var k, var name] && method == "GET") return Describe(k, name, caller);
             if (parts is ["definitions", var kv, var nv, "versions", var number] && method == "GET") return VersionOf(kv, nv, number, caller);
@@ -138,8 +137,6 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
             if (parts is ["definitions", var k3, var n3, var act] && method == "POST") return await Act(k3, n3, act, body, caller, ct).ConfigureAwait(false);
             if (parts is ["trust"] && method == "GET") return TrustOfAllKinds(caller);
             if (parts is ["trust", var tk] && method == "GET") return Trust(tk, caller);
-            if (parts is ["trust", var tk2, "keys"] && method == "PUT") return AddKey(tk2, body, caller);
-            if (parts is ["trust", var tk3, var keyId, "revoke"] && method == "POST") return RevokeKey(tk3, keyId, caller);
             if (parts is ["settings", "signatures", var sk] && method == "PUT") return RequireSignatures(sk, body, caller);
             if (parts is ["settings", "group"] && method == "PUT") return GroupMode(body, caller);
             if (parts is ["settings", "handovers"] && method == "GET") return Handovers(caller);
@@ -218,6 +215,40 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
             rows.Add(new JsonObject { ["name"] = name, ["owner"] = owner, ["channels"] = Heads(kind, name) });
         }
         return new(200, new JsonObject { ["kind"] = kind, ["definitions"] = rows });
+    }
+
+    /// <summary>
+    /// <c>GET definitions</c>: every channel the group's state holds something under, by channel, with each definition served or staged there and each
+    /// binding of a slot there, whatever its kind. A storage key that is not a channel (where the Gateway keeps its app instances) is not listed. The console
+    /// reads it to name what stays under a channel its channels list no longer holds. A viewer's or an administrator's call: it names every definition.
+    /// <code>
+    /// {"channels": [{"channel": "uat", "definitions": [{"kind": "integration", "name": "crm-sync", "active": 3, "staged": null, "held": null}],
+    ///                "bindings": [{"kind": "integration", "name": "crm-sync", "slot": "source", "bound_to": "crm-test"}]}]}
+    /// </code>
+    /// Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
+    /// </summary>
+    private DefinitionsResult ByChannel(DefinitionsCaller caller)
+    {
+        if (!caller.Admin && !caller.Viewer) return Error(403, "This needs the viewer role.");
+        var heads = publisher.AllHeads().Where(h => !DefinitionStore.IsStorageKey(h.Channel)).ToList();
+        var bindings = publisher.BindingStore.Read().Where(b => !DefinitionStore.IsStorageKey(b.Channel)).SelectMany(b => b.Rows()).ToList();
+        var channels = heads.Select(h => h.Channel).Concat(bindings.Select(b => b.Channel)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        var rows = new JsonArray();
+        foreach (var channel in channels)
+        {
+            rows.Add(new JsonObject
+            {
+                ["channel"] = channel,
+                ["definitions"] = new JsonArray([.. heads.Where(h => h.Channel == channel).Select(h =>
+                {
+                    var head = Head(h.Kind, h.Name, h);
+                    return (JsonNode)new JsonObject { ["kind"] = h.Kind, ["name"] = h.Name, ["active"] = h.Active, ["staged"] = h.Staged, ["held"] = head["held"]?.DeepClone() };
+                })]),
+                ["bindings"] = new JsonArray([.. bindings.Where(b => b.Channel == channel).OrderBy(b => b.Kind, StringComparer.Ordinal).ThenBy(b => b.Name, StringComparer.Ordinal).ThenBy(b => b.Slot, StringComparer.Ordinal)
+                    .Select(b => (JsonNode)new JsonObject { ["kind"] = b.Kind, ["name"] = b.Name, ["slot"] = b.Slot, ["bound_to"] = b.BoundTo })]),
+            });
+        }
+        return new(200, new JsonObject { ["channels"] = rows });
     }
 
     private JsonArray Heads(string kind, string name) =>
@@ -304,7 +335,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;
         var channel = Text(json, "channel") ?? DefinitionStore.Production;
-        if (!ChannelRule().IsMatch(channel)) return Error(400, $"'{channel}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_'.");
+        if (!DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(channel)) return Error(400, $"'{channel}' is not a channel name: use {DbDataKit.Dialect.ReleaseChannelNames.ChannelNameRuleText}.");
         if (Authorize("definition.publish", caller, kind, name, channel) is { } denied) return denied;
         if (Text(json, "manifest") is not { Length: > 0 } manifest) return Error(400, "The body has no manifest: {\"manifest\": \"<the definition's text>\", \"channel\": \"prod\", \"mode\": \"serve\", \"expected_version\": 3}.");
         if (!Int(json, "expected_version", out var expected) || !Int(json, "format", out var format)) return Error(400, "expected_version and format are numbers.");
@@ -372,7 +403,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;
         var channel = Text(json, "channel") ?? DefinitionStore.Production;
-        if (!ChannelRule().IsMatch(channel)) return Error(400, $"'{channel}' is not a channel name.");
+        if (!DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(channel)) return Error(400, $"'{channel}' is not a channel name.");
         if (!caller.Admin) return Refuse("definition." + act, caller, kind, name, channel, "this needs the admin role");
         if (!Int(json, "expected_version", out var expected) || !Int(json, "version", out var version) || !Int(json, "keep", out var keep)) return Error(400, "expected_version, version and keep are numbers.");
         var by = caller.Actor;
@@ -450,7 +481,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
     private DefinitionsResult Bind(string channel, string kind, string name, string? body, DefinitionsCaller caller)
     {
         if (CheckKind(kind) is { } badKind) return badKind;
-        if (!ChannelRule().IsMatch(channel)) return Error(400, $"'{channel}' is not a channel name.");
+        if (!DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(channel)) return Error(400, $"'{channel}' is not a channel name.");
         if (Authorize("definition.bind", caller, kind, name, channel) is { } denied) return denied;
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;
@@ -507,7 +538,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         return new(200, new JsonObject { ["kind"] = kind, ["name"] = name, ["channel"] = channel, ["slot"] = slot, ["removed"] = removed });
     }
 
-    // ---- the trust store and the signature policy (PB03)
+    // ---- the publisher keys the policy names and the signature settings
 
     private DefinitionsResult? NeedAdmin(string verb, DefinitionsCaller caller, string kind) => caller.Admin ? null : Refuse(verb, caller, kind, "-", "-", "this needs the admin role");
 
@@ -521,13 +552,16 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
     private JsonObject TrustOf(string kind) => new()
     {
         ["kind"] = kind, ["required"] = SignaturesRequired(kind), ["test_group"] = policy?.IsTestGroup ?? false,
-        ["keys"] = new JsonArray([.. (trust?.List(kind) ?? []).Select(k => (JsonNode)new JsonObject { ["key_id"] = k.KeyId, ["label"] = k.Label, ["added_by"] = k.AddedBy, ["added_at"] = k.AddedAt.UtcDateTime.ToString("O"), ["revoked"] = k.Revoked, ["revoked_by"] = k.RevokedBy })]),
+        ["keys"] = new JsonArray([.. (publishers?.All() ?? []).Select(k => (JsonNode)new JsonObject
+        {
+            ["key_id"] = k.KeyId, ["public_key"] = k.PublicKey, ["since"] = k.Since.UtcDateTime.ToString("O"), ["retired"] = k.Retired,
+            ["retired_at"] = k.RetiredAt?.UtcDateTime.ToString("O"),
+        })]),
     };
 
     /// <summary>
-    /// Every kind this host takes (its registry's kinds for its target type), each as <c>GET trust/{kind}</c> answers it: what a console that deploys here
-    /// reads to know which kinds to trust its key for, so a kind a later release adds is found without the console knowing it. Only for a viewer or an
-    /// administrator: a publisher learns nothing of the keys of the kinds it does not publish.
+    /// Every kind this host takes (its registry's kinds for its target type), each as <c>GET trust/{kind}</c> answers it: what the Publishers screen
+    /// shows. Only for a viewer or an administrator.
     /// </summary>
     private DefinitionsResult TrustOfAllKinds(DefinitionsCaller caller)
     {
@@ -536,30 +570,6 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         {
             ["kinds"] = new JsonArray([.. kinds.All.Where(k => k.TargetTypes.Contains(targetType)).Select(k => k.Name).Order(StringComparer.Ordinal).Select(k => (JsonNode)TrustOf(k))]),
         });
-    }
-
-    private DefinitionsResult AddKey(string kind, string? body, DefinitionsCaller caller)
-    {
-        if (CheckKind(kind) is { } bad) return bad;
-        if (NeedAdmin("definition.trust", caller, kind) is { } denied) return denied;
-        if (trust is null) return Error(404, "This host keeps no trust store.");
-        var json = Json(body, out var badJson);
-        if (json is null) return badJson!;
-        var key = Text(json, "public_key") is { } text ? Url.Decode(text) : null;
-        if (key is not { Length: 32 }) return Error(400, "The body is {\"public_key\": \"<the 32-byte Ed25519 public key, base64url>\", \"label\": \"...\"}.");
-        var added = trust.Add(kind, key, Text(json, "label"), caller.Actor);
-        audit?.Invoke("definition.trust", caller, kind, "-", "-", "ok", new { key_id = added.KeyId });
-        return new(200, new JsonObject { ["kind"] = kind, ["key_id"] = added.KeyId, ["revoked"] = added.Revoked });
-    }
-
-    private DefinitionsResult RevokeKey(string kind, string keyId, DefinitionsCaller caller)
-    {
-        if (CheckKind(kind) is { } bad) return bad;
-        if (NeedAdmin("definition.revoke", caller, kind) is { } denied) return denied;
-        if (trust is null) return Error(404, "This host keeps no trust store.");
-        var revoked = trust.Revoke(kind, keyId, caller.Actor);
-        audit?.Invoke("definition.revoke", caller, kind, "-", "-", revoked ? "ok" : "refused", new { key_id = keyId });
-        return revoked ? new(200, new JsonObject { ["kind"] = kind, ["key_id"] = keyId, ["revoked"] = true }) : Error(404, $"There is no key {keyId} of {kind} to revoke (or it is revoked already).");
     }
 
     private DefinitionsResult RequireSignatures(string kind, string? body, DefinitionsCaller caller)
@@ -618,7 +628,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         if (json is null) return badJson!;
         if (Text(json, "to") is not { Length: > 0 } to) return Error(400, "The body is {\"to\": \"<the id of the client that takes over>\"}.");
         if (string.Equals(from, to, StringComparison.Ordinal)) return Error(400, $"'{from}' is the client handed over and the client that takes over; name another client in \"to\".");
-        if (isClient is not null && !isClient(to)) return Error(404, $"There is no client '{to}': this host holds no console key from the trust policy.");
+        if (isClient is not null && !isClient(to)) return Error(404, $"There is no client '{to}': this host holds no suite certificate to know the console by.");
         var all = handovers.All();
         if (OwnerHandovers.Resolve(to, all) == from) return Error(409, $"What '{to}' owns is handed to '{from}' already, so this would hand it back in a circle; end that hand-over first (DELETE settings/handovers/{to}).");
         var moving = OwnedBy(from, all);

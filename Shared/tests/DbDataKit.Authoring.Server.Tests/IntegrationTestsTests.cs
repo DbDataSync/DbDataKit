@@ -114,6 +114,108 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
     }
 
     [Fact]
+    public async Task A_recording_of_a_trial_run_holds_no_secret_or_sign_in_header_and_replays_in_a_test_of_the_draft()
+    {
+        // the run's recording, made by the recorder a Runner puts on a recorded slot, from an API that signs in with a key and sets a session cookie
+        const string key = "k-77aa-supplier-key";
+        var recorder = new DbDataKit.Jobs.Testing.HttpRecorder(text => text.Replace(key, "***", StringComparison.Ordinal)) { InnerHandler = new Supplier(key) };
+        using (var client = new HttpClient(recorder) { BaseAddress = new Uri("https://api.supplier.example/v1/") })
+        {
+            foreach (var page in new[] { 1, 2 })
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, $"orders?page={page}");
+                request.Headers.Add("X-Api-Key", key);
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+                using var answer = await client.SendAsync(request, Cancel);
+                answer.EnsureSuccessStatusCode();
+            }
+        }
+
+        var file = recorder.Recording("https://api.supplier.example/v1/").ToJson();
+        Assert.DoesNotContain(key, file);
+        Assert.DoesNotContain("Bearer", file);
+        Assert.DoesNotContain("X-Api-Key", file, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Set-Cookie", file, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("sess-", file);
+
+        // the run's page adds it to the draft's tests; the test binds the slot to it and runs the job with no API and no network
+        Directory.CreateDirectory(Path.Combine(Project, "tests", "recordings"));
+        File.WriteAllText(Path.Combine(Project, "tests", "recordings", "supplier.json"), file);
+        File.WriteAllText(Path.Combine(Project, "src", "pull.csx"), Pull);
+        File.AppendAllText(Path.Combine(Project, "package.yaml"), "  - name: pull\n    entry: { type: Integration.Pull }\n    capabilities: [hosted-connections]\n    triggers:\n      - manual: true\n");
+        Test("pull.csx", PullTest);
+
+        var report = await RunAsync(new TestHostSettings(null, SandboxMissing.Allow));
+
+        Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
+        Assert.Contains(report.Tests, t => t.File == "tests/pull.csx" && t.Passed);
+    }
+
+    /// <summary>A supplier's API in memory: two pages of orders, each answer setting a session cookie; a request without the key is refused.</summary>
+    private sealed class Supplier(string key) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (!request.Headers.TryGetValues("X-Api-Key", out var keys) || keys.Single() != key) return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+            var page = request.RequestUri!.Query.Contains("page=2", StringComparison.Ordinal) ? 2 : 1;
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(page == 1 ? """{"orders":[{"id":1},{"id":2}],"next":2}""" : """{"orders":[{"id":3}],"next":null}""", System.Text.Encoding.UTF8, "application/json"),
+            };
+            response.Headers.Add("Set-Cookie", $"session=sess-{page}");
+            return Task.FromResult(response);
+        }
+    }
+
+    // a job that reads a supplier's orders page by page over an HTTP slot and writes how many it read; its test replays the recording a trial run made
+    private const string Pull = """
+        namespace Integration;
+
+        public sealed class PullSlots : Slots
+        {
+            public Slot<DbDataKit.Connections.Api.Http.IHttpConnection> Supplier { get; } = new("supplier", "http");
+            public Slot<DbDataKit.Connections.Api.Database.IDatabaseConnection> Warehouse { get; } = new("warehouse", "duckdb");
+        }
+
+        [RunnerTask("pull"), HostedConnections]
+        public sealed class Pull : RunnerJob<NoInput, NoProgress, PullSlots>
+        {
+            protected override async Task RunAsync(CancellationToken ct)
+            {
+                await using var supplier = await Slots.Supplier.OpenAsync(ct);
+                var count = 0;
+                int? page = 1;
+                while (page is { } p)
+                {
+                    var answer = (await supplier.SendAsync(new DbDataKit.Connections.Api.Http.HttpApiRequest("GET", "orders") { Query = [new("page", p.ToString())] }, ct)).EnsureSuccess();
+                    var json = answer.Json();
+                    count += json.GetProperty("orders").GetArrayLength();
+                    page = json.GetProperty("next").ValueKind == System.Text.Json.JsonValueKind.Number ? json.GetProperty("next").GetInt32() : null;
+                }
+
+                if (count != 3) throw new InvalidOperationException($"read {count} orders, not the three the supplier has");
+                await using var warehouse = await Slots.Warehouse.OpenAsync(ct);
+                await warehouse.ExecuteAsync(new DbDataKit.Connections.Api.Database.DatabaseCommand($"insert into pulled values ({count})"), ct);
+            }
+        }
+
+        """;
+
+    private const string PullTest = """
+        var recording = HttpRecording.Load(System.IO.Path.Combine(Project, "tests", "recordings", "supplier.json"));
+        var connections = new TestConnections("pull").Http("supplier", recording).Database("warehouse");
+        await connections.ExecuteAsync("warehouse", "create table pulled (n integer)");
+        var sim = new RunSimulator<Integration.Pull>(slots: connections.Opener);
+        await sim.RunAsync();
+        True(sim.Outcome == DbDataKit.Monitoring.RunOutcome.Succeeded, "the run did not succeed: " + sim.Failure?.Message);
+        Equal(2, connections.Calls.Count(c => c.Operation == "http.send"), "the job did not read both pages");
+        True(connections.Calls.Any(c => c.Operation == "database.execute"), "the job wrote nothing");
+        sim.Dispose();
+        await connections.DisposeAsync();
+
+        """;
+
+    [Fact]
     public async Task With_no_sandbox_at_allow_a_test_loads_the_native_library_of_a_package_from_beside_its_assemblies()
     {
         Assert.SkipUnless(DbDataKit.Runner.RuntimePlatforms.IsSupported(DbDataKit.Runner.RuntimePlatforms.Current), $"a package's native libraries are taken for a platform a Runner runs on; this machine is {DbDataKit.Runner.RuntimePlatforms.Current}");
@@ -140,6 +242,73 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
         Assert.Equal("sandboxed", report.Isolation);
         Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
         Assert.Contains(report.Tests, t => t.File == "tests/native.csx" && t.Passed);
+    }
+
+    [Fact]
+    public async Task In_the_sandbox_a_test_loads_a_native_whose_own_dependency_an_archive_brings()
+    {
+        engine.Need();
+        var build = ArchiveProbe();
+
+        await using var served = Serve();
+        var report = await RunAsync(new TestHostSettings(new SandboxClient(served.Socket, LauncherFolder), SandboxMissing.Refuse), build);
+
+        Assert.Equal("sandboxed", report.Isolation);
+        Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
+        Assert.Contains(report.Tests, t => t.File == "tests/needs.csx" && t.Passed);
+    }
+
+    [Fact]
+    public async Task With_no_sandbox_at_allow_a_test_loads_a_native_whose_own_dependency_an_archive_brings()
+    {
+        Assert.SkipUnless(DbDataKit.Runner.RuntimePlatforms.Current == DbDataKit.Runner.RuntimePlatforms.LinuxX64, $"the libraries of this test are Linux x64 libraries; this machine is {DbDataKit.Runner.RuntimePlatforms.Current}");
+        var build = ArchiveProbe();
+
+        var report = await RunAsync(new TestHostSettings(null, SandboxMissing.Allow), build);
+
+        Assert.Equal("unsandboxed-allowed", report.Isolation);
+        Assert.True(report.Ok, report.Message + "\n" + string.Join("\n", report.Tests.Select(t => $"{t.File}: {t.Message}")));
+    }
+
+    // the project's package brings libprobe_needs.so, which needs libprobe_dep.so.1; the project's downloaded-dependencies.yaml names a file of the project, a tar.gz with that library, so the test host's loader finds it in the
+    // test run's package folder
+    private IntegrationBuildSettings ArchiveProbe()
+    {
+        File.WriteAllText(Path.Combine(Project, "src", "needs.csx"), """
+            #r "nuget: Probe.Needs, 1.0.0"
+            using System.Runtime.InteropServices;
+
+            namespace Integration;
+
+            public static class NeedsProbe
+            {
+                [DllImport("probe_needs")] public static extern int probe_needs_value();
+            }
+
+            """);
+        Test("needs.csx", "Equal(42, Integration.NeedsProbe.probe_needs_value());\n");
+        var vendor = Directory.CreateDirectory(Path.Combine(Project, "vendor")).FullName;
+        using (var file = File.Create(Path.Combine(vendor, "probe-dep.tar.gz")))
+        using (var gzip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionLevel.Fastest))
+        using (var tar = new System.Formats.Tar.TarWriter(gzip, System.Formats.Tar.TarEntryFormat.Pax))
+            tar.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "libprobe_dep.so.1")
+                { DataStream = new MemoryStream(DbDataKit.Runner.Execution.Tests.TinyElf.Library("libprobe_dep.so.1", "probe_dep_value", 7)) });
+        File.WriteAllText(Path.Combine(Project, "downloaded-dependencies.yaml"), "schema: downloaded-dependencies/1\ndependencies:\n  - name: probe-dep\n    file: vendor/probe-dep.tar.gz\n    platform: linux-x64\n");
+
+        var feed = Path.Combine(root, "feed-needs");
+        var folder = Directory.CreateDirectory(Path.Combine(feed, "probe.needs", "1.0.0")).FullName;
+        var nuspec = "<?xml version=\"1.0\"?><package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Probe.Needs</id><version>1.0.0</version><authors>t</authors><description>t</description></metadata></package>";
+        var nupkg = Path.Combine(folder, "probe.needs.1.0.0.nupkg");
+        using (var zip = System.IO.Compression.ZipFile.Open(nupkg, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using (var entry = new StreamWriter(zip.CreateEntry("Probe.Needs.nuspec").Open())) entry.Write(nuspec);
+            using (var entry = zip.CreateEntry("runtimes/linux-x64/native/libprobe_needs.so").Open())
+                entry.Write(DbDataKit.Runner.Execution.Tests.TinyElf.Library("libprobe_needs.so", "probe_needs_value", 42, needed: "libprobe_dep.so.1"));
+        }
+
+        File.WriteAllText(Path.Combine(folder, "probe.needs.nuspec"), nuspec);
+        File.WriteAllText(nupkg + ".sha512", DbDataKit.Scripting.PackageStore.HashOf(nupkg));
+        return new IntegrationBuildSettings([feed], Path.Combine(root, "cache"), Platform: DbDataKit.Runner.RuntimePlatforms.LinuxX64);
     }
 
     private static string Other(string platform) => platform == DbDataKit.Runner.RuntimePlatforms.WindowsX64 ? DbDataKit.Runner.RuntimePlatforms.LinuxX64 : DbDataKit.Runner.RuntimePlatforms.WindowsX64;

@@ -7,7 +7,7 @@ public static class ConfigValidation
     /// <summary>
     /// A name that is safe to use as a file or directory name, because it becomes one.
     /// <para>
-    /// <c>.</c> is allowed, and deliberately: phase 45 infers a table mapping's name from its source as
+    /// <c>.</c> is allowed, and deliberately: mapping inference derives a table mapping's name from its source as
     /// <c>schema.table</c>, which is what an operator would have typed anyway. It costs the two checks
     /// below — a dot is the one permitted character that can mean "somewhere else" rather than "part of
     /// a name".
@@ -74,7 +74,7 @@ public static class ConfigValidation
     /// <see cref="ConnectionConfig.CredentialSecretRef"/> exists. The driver splices the resolved
     /// credential in at connect time instead.
     /// <para>
-    /// Internal rather than private since phase 79: <c>DbDataSyncConfigFile</c>'s writer calls this on
+    /// Internal rather than private: <c>DbDataSyncConfigFile</c>'s writer calls this on
     /// <c>StateConnectionString</c> too, one detector shared rather than a second copy free to drift
     /// from the first — <c>connectionName</c> doubles as whatever value's name is being checked (a
     /// connection, or a <c>DbDataSync:*</c> key).
@@ -94,7 +94,7 @@ public static class ConfigValidation
     }
 
     /// <summary>
-    /// The non-throwing half of the same check — phase 81's admin screen needs to know whether a value
+    /// The non-throwing half of the same check — the admin screen needs to know whether a value
     /// it did **not** write (an environment variable or CLI argument an operator supplied directly)
     /// carries a credential, so it can mask it before it ever reaches the browser, without treating
     /// "carries a credential" itself as an error the way a write through this codebase's own config
@@ -261,7 +261,7 @@ public static class ConfigValidation
         "reloads should use it; or read with a reload reader such as BatchReload.";
 
     /// <summary>
-    /// Phase 124's <c>KeyReconcile</c>/<c>KeyReconcileDelete</c> pair, save-time, widened by phase 129
+    /// The <c>KeyReconcile</c>/<c>KeyReconcileDelete</c> pair, save-time, widened
     /// to also accept <c>KeyReconcileScd2Close</c> as the paired writer — and, only for that ending,
     /// two more checks that need the mapping's own primary writer. Plain string literals rather than
     /// <c>DbDataKit.Sync.Drivers.Generic.GenericDriverKinds</c> constants — Core cannot reference the
@@ -350,7 +350,7 @@ public static class ConfigValidation
     }
 
     /// <summary>
-    /// Phase 125: an enabled <see cref="ReconcileConfig"/> must resolve to the
+    /// An enabled <see cref="ReconcileConfig"/> must resolve to the
     /// <c>KeyReconcile</c>/<c>KeyReconcileDelete</c> pair (reusing <see cref="ValidateKeyReconcilePairing"/>
     /// verbatim — a scheduled sweep needs exactly the same cached, fully-mapped primary key an on-demand
     /// one does), and an <see cref="AfterChangeStrategy"/> other than <see cref="NoAfterChangeStrategy"/>
@@ -384,11 +384,11 @@ public static class ConfigValidation
     }
 
     /// <summary>
-    /// Phase 190S. Every source names exactly one of a table or a query — never both, never neither —
+    /// Every source names exactly one of a table or a query — never both, never neither —
     /// and every target names a table: there is no query alternative for a write destination.
     /// </summary>
     /// <summary>
-    /// A stated primary key (phase 201M) names each column once, and only columns the mapping carries
+    /// A stated primary key names each column once, and only columns the mapping carries
     /// across: a key column the target never receives can't be matched on or created as a key. Checked
     /// against the column mappings rather than the cached source columns, which may be empty or stale.
     /// </summary>
@@ -435,7 +435,7 @@ public static class ConfigValidation
     }
 
     /// <summary>
-    /// Phase 190S. A query-shaped source has two more save-time rules than a table-shaped one, both
+    /// A query-shaped source has two more save-time rules than a table-shaped one, both
     /// needing the mapping's *effective reader* rather than being shape-only like
     /// <see cref="ValidateSources"/> above:
     /// <para>
@@ -447,7 +447,7 @@ public static class ConfigValidation
     /// </para>
     /// <para>
     /// **Reader support**: only <c>BatchReload</c>/<c>Watermark</c> (generic or MsSql's own
-    /// <c>MsSqlBatchReload</c> Kind string, which resolves to the same reader — phase 191S) know how to
+    /// <c>MsSqlBatchReload</c> Kind string, which resolves to the same reader) know how to
     /// read a query-shaped source at all; every other reader still assumes a real table it can address
     /// directly (Change Tracking, CDC, trigger-audit, Flashback, logical decoding, KeyReconcile). These are
     /// bare string literals rather than a reference to <c>DbDataKit.Sync.Drivers.Generic</c>'s own Kind
@@ -475,7 +475,7 @@ public static class ConfigValidation
     }
 
     /// <summary>
-    /// Phase 192S (190S's own deferred decision 7). A reconciling writer's delete-scope predicate is
+    /// A reconciling writer's delete-scope predicate is
     /// always built by translating the segment/watermark column's *name* to its target-side one and
     /// reusing the same bound values verbatim — see <c>DeleteInsertWriter</c>/
     /// <c>KeyReconcileDeleteWriter</c>/<c>MsSqlMergeReconcileWriter</c>/<c>MsSqlDeleteInsertWriter</c>.
@@ -495,7 +495,7 @@ public static class ConfigValidation
         if (!ReconcilingWriterKinds.Contains(writerKind))
             return;
 
-        // Phase 195S: a segment or watermark can now name a relationship's own column instead of the
+        // A segment or watermark can now name a relationship's own column instead of the
         // primary source's — the mapped-column check below has to match on that same relationship, or a
         // relationship-sourced column would either false-negative against an unrelated primary mapping
         // sharing its name, or false-positive as "mapped" when it isn't.
@@ -535,7 +535,7 @@ public static class ConfigValidation
     }
 
     /// <summary>
-    /// Phase 186J. Three checks, all shape-level — whether a <see cref="RelationshipConfig"/>'s
+    /// Three checks, all shape-level — whether a <see cref="RelationshipConfig"/>'s
     /// <see cref="RelationshipJoinKey"/> columns actually exist is a save-time metadata-refresh concern,
     /// the same way <see cref="ColumnMapping.SourceColumn"/>/<see cref="ColumnMapping.TargetColumn"/>
     /// are never checked against a live catalog here either.

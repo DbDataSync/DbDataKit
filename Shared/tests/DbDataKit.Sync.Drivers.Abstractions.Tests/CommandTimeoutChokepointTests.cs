@@ -6,7 +6,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions.Tests;
 /// The chokepoint is only worth having if everything goes through it, and nothing about the type
 /// system enforces that: <c>CreateCommand()</c> stays available on every <c>DbConnection</c>, and a
 /// call to it compiles, runs, and silently gets the provider's 30-second default. That is exactly the
-/// bug phase 76 fixed, so this is the test that stops it growing back.
+/// bug of a command with no timeout, so this is the test that stops it growing back.
 /// <para>
 /// A source scan rather than an assertion about behaviour, because the claim *is* about the source:
 /// "no source/target command is raised any other way". There was no precedent for reading <c>src/</c>

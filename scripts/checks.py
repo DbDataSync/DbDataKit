@@ -2,7 +2,8 @@
 """Run the repository checks: every scripts/check_*.py, found in the folder, never from a list kept here.
 
   python3 -I scripts/checks.py                    every check_*.py
-  python3 -I scripts/checks.py --tests            and the checks' own tests (python3 -I -m unittest discover -s scripts/tests)
+  python3 -I scripts/checks.py --tests            and the checks' own tests (the tests of python3 -I -m unittest discover -s scripts/tests,
+                                                  split into one part per processor and at least two, each part a process of its own)
   python3 -I scripts/checks.py --premerge         and every premerge_*.py: the checks that hold only for what merges into dev
                                                   (premerge_no_wip.py fails while a file exists under planning/wip/, which a task branch has)
   python3 -I scripts/checks.py --only <name>      one check, by its file name with or without `check_`, `premerge_` or `.py`
@@ -13,6 +14,9 @@
 
 Each check runs as `python3 -I <script>` from the root of the repository, several at a time. It prints one line per check, in the order of
 their names: PASS or FAIL, the name and the time it took; under a check that failed, or whose output holds a warning, its output.
+The tests are one line too (`tests`), though they run as several parts side by side: most of their time is spent waiting for the processes
+they start (a fake server's start, a git command), which one process running them in turn adds up. Each part takes every n-th test in the order
+of their ids, so the tests of one slow class are spread over the parts. Design: docs/ci-lessons.md#workflow-files
 The exit code is 1 when a check failed, 2 when --only names no check, 0 otherwise.
 """
 import concurrent.futures
@@ -21,6 +25,7 @@ import re
 import subprocess
 import sys
 import time
+import unittest
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(SCRIPTS)
@@ -44,24 +49,56 @@ def select(names, only):
     return None
 
 
-def command(scripts, name, history_optional):
+def test_parts():
+    """How many parts the tests are split into: one per processor, at least two."""
+    return max(2, os.cpu_count() or 2)
+
+
+def command(scripts, name, history_optional, part=None):
     if name == TESTS:
-        return [sys.executable, "-I", "-m", "unittest", "discover", "-s", os.path.join(scripts, TESTS)]
+        index, count = part or (0, 1)
+        return [sys.executable, "-I", os.path.abspath(__file__), "--test-part", os.path.join(scripts, TESTS), str(index), str(count)]
     args = [sys.executable, "-I", os.path.join(scripts, name + ".py")]
     if history_optional and name in HISTORY_CHECKS:
         args.append("--history-optional")
     return args
 
 
-def run(scripts, root, name, history_optional):
+def flatten(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from flatten(test)
+        else:
+            yield test
+
+
+def run_test_part(folder, index, count, stream=sys.stderr):
+    """Runs every `count`-th test of `folder`, from the `index`-th, in the order of their ids; the exit code (0 when they all passed).
+    The tests are found as `python3 -m unittest discover -s <folder>` finds them; a module that fails to import is a failing test of one part."""
+    tests = sorted(flatten(unittest.defaultTestLoader.discover(folder)), key=lambda t: t.id())
+    suite = unittest.TestSuite(tests[index::count])
+    result = unittest.TextTestRunner(stream=stream, warnings="default").run(suite)
+    return 0 if result.wasSuccessful() else 1
+
+
+def run(scripts, root, name, history_optional, part=None):
     start = time.monotonic()
-    done = subprocess.run(command(scripts, name, history_optional), cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    done = subprocess.run(command(scripts, name, history_optional, part), cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding="utf-8", errors="replace")
     return name, done.returncode, time.monotonic() - start, done.stdout
 
 
+def combined(results):
+    """One result of the test parts: failed when one failed, the time of the slowest, the output of each."""
+    code = max(r[1] for r in results)
+    output = "".join(f"part {i + 1} of {len(results)}:\n{r[3]}" for i, r in enumerate(results))
+    return TESTS, code, max(r[2] for r in results), output
+
+
 def main(argv, scripts=SCRIPTS, root=ROOT, out=sys.stdout):
     args = list(argv)
+    if args[:1] == ["--test-part"]:
+        return run_test_part(args[1], int(args[2]), int(args[3]))
     flags = {"--list", "--tests", "--premerge", "--history-optional"}
     only = None
     if "--only" in args:
@@ -94,12 +131,17 @@ def main(argv, scripts=SCRIPTS, root=ROOT, out=sys.stdout):
     history_optional = "--history-optional" in args
     started = time.monotonic()
     failed = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as pool:
+    parts = test_parts() if TESTS in names else 0
+    # the test parts mostly wait on the processes they start, so they get workers of their own beside the checks'
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2) + parts) as pool:
         # the tests take the longest, so they start first; the lines come out in the order of the names
-        order = sorted(names, key=lambda n: n != TESTS)
-        futures = {n: pool.submit(run, scripts, root, n, history_optional) for n in order}
+        test_futures = [pool.submit(run, scripts, root, TESTS, history_optional, (i, parts)) for i in range(parts)]
+        futures = {n: pool.submit(run, scripts, root, n, history_optional) for n in names if n != TESTS}
         for name in names:
-            _, code, seconds, output = futures[name].result()
+            if name == TESTS:
+                _, code, seconds, output = combined([f.result() for f in test_futures])
+            else:
+                _, code, seconds, output = futures[name].result()
             print(f"{'PASS' if code == 0 else 'FAIL'}  {name:<32} {seconds:6.2f}s", file=out, flush=True)
             if code != 0:
                 failed.append(name)

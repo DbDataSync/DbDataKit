@@ -5,7 +5,7 @@ using DbDataKit.Sync.Core.Sql;
 
 namespace DbDataSync.Drivers.Oracle.Tests;
 
-/// <summary>Pins the type-mapping table from phase 25 §2 for Oracle's half: translating a native type
+/// <summary>Pins the type-mapping table for Oracle's half: translating a native type
 /// into canonical form, and rendering a canonical type another engine produced.</summary>
 public sealed class OracleDialectCanonicalTypeTests
 {

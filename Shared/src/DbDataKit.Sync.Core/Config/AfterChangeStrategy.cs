@@ -4,7 +4,7 @@ namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
 /// Whether a mapping's <see cref="ReconcileConfig"/> should sweep in response to changes a Primary pass
-/// just found, rather than only on its own <see cref="ReconcileConfig.Every"/> cadence — phase 125. The
+/// just found, rather than only on its own <see cref="ReconcileConfig.Every"/> cadence. The
 /// same sealed-hierarchy shape <see cref="DeleteGuard"/> and <see cref="BatchReloadSegment"/> already
 /// establish: every mode carries only the fields valid for it.
 /// </summary>

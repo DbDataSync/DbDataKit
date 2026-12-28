@@ -24,6 +24,7 @@ internal sealed partial class RunnerProtocolService
     /// the runner, and the task gets the classified failure with the detail's id in its message. A refusal of the runtime's own (no inner exception) carries nothing more.
     /// Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a call of the runner protocol")]
     private static Task<T> Guard<T>(ServerCallContext context, Func<Task<T>> body) => Guard(async () =>
     {
         try
@@ -32,7 +33,7 @@ internal sealed partial class RunnerProtocolService
         }
         catch (ConnectionApiException ex) when (ex.InnerException is not null && RunTokenInterceptor.TrySessionOf(context) is { Started: true } session)
         {
-            var detail = DbDataKit.Failures.FailureDetail.From(ex, "a hosted connection's call");
+            var detail = DbDataKit.Failures.FailureLog.Detail(ex, "a hosted connection's call");
             var kept = await session.Backend.KeepFailureAsync(detail, CancellationToken.None).ConfigureAwait(false);
             if (!kept) throw;
             throw new ConnectionApiException(ex.Failure, $"{ex.Message} (failure {detail.Id})", ex);
@@ -59,8 +60,10 @@ internal sealed partial class RunnerProtocolService
         if (!session.Grant.Start.ConnectionHandles.TryGetValue(request.Slot, out var connection))
             throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "slot-not-bound"),
                 $"The slot '{request.Slot}' is not one this run was given: it is not declared by the task, or it has no binding in channel '{session.Grant.Start.Task.Channel}'.");
-        var dryRun = session.Grant.Start.Inputs.TryGetValue(RunnerProtocol.DryRunInput, out var dry) && string.Equals(dry, "true", StringComparison.OrdinalIgnoreCase);
-        var hosted = await handles.Runtime.OpenAsync(new HostedOpenRequest(session.Grant.Start.RunId, session.Grant.Start.Task, request.Slot, connection, api, role, dryRun), context.CancellationToken).ConfigureAwait(false);
+        role = ReadLoginRole(session.Grant.Start, request.Slot, role, message => new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "read-login-only"), message));
+        var dryRun = RunnerProtocol.IsSet(session.Grant.Start.Inputs, RunnerProtocol.DryRunInput);
+        var record = RunnerProtocol.IsSet(session.Grant.Start.Inputs, RunnerProtocol.RecordHttpInput);
+        var hosted = await handles.Runtime.OpenAsync(new HostedOpenRequest(session.Grant.Start.RunId, session.Grant.Start.Task, request.Slot, connection, api, role, dryRun, record), context.CancellationToken).ConfigureAwait(false);
         string handle;
         try { handle = handles.Add(hosted); }
         catch

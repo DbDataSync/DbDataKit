@@ -4,7 +4,7 @@ using DbDataKit.Sync.Drivers.Abstractions;
 namespace DbDataKit.Sync.Drivers.Generic.Tests;
 
 /// <summary>
-/// <see cref="TargetShape.FromCachedColumns"/> is the phase 91 path every one of the six writers'
+/// <see cref="TargetShape.FromCachedColumns"/> is the path every one of the six writers'
 /// <c>ApplyAsync</c> now takes — <see cref="DeleteInsertWriter"/>, <see cref="SnapshotWriter"/> and
 /// <see cref="Scd2Writer"/> here, <c>MsSqlDeleteInsertWriter</c>/<c>MsSqlMergeWriter</c>/
 /// <c>MsSqlMergeReconcileWriter</c> through <c>MsSqlTargetShape.FromCachedColumns</c>, which mirrors this

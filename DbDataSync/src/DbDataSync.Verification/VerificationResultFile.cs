@@ -9,7 +9,7 @@ namespace DbDataSync.Verification;
 /// <para>
 /// Parquet rather than rows in the state store, because a result is a **standalone artifact**: it can
 /// be large, it is never updated, and nothing reads it transactionally. Putting it in SQLite would put
-/// an arbitrarily large blob behind the single writer phase 39 exists to keep responsive, for no
+/// an arbitrarily large blob behind the single writer, which exists to stay responsive, for no
 /// benefit — the state store keeps only the index saying where this file is.
 /// </para>
 /// <para>

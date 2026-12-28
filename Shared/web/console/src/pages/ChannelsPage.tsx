@@ -1,0 +1,195 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Fragment, useState } from 'react'
+import { channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
+import { ConsoleShell } from '../ConsoleShell'
+import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
+
+export interface ChannelsViewProps {
+  list: ReleaseChannels | undefined
+  rows: ChannelRow[]
+  canEdit: boolean
+  busy: boolean
+  dirty: boolean
+  saved: boolean
+  failure: unknown
+  onChange: (rows: ChannelRow[]) => void
+  onSave: () => void
+  /** Saves again, going on with a list that leaves out a channel after the console's warning. */
+  onConfirm: () => void
+  onReset: () => void
+}
+
+/**
+ * The install's channels list as the administrator edits it: each channel, whether it is production, and the production channel each other channel reads from. Saving writes `channels.yaml` in the console's
+ * configuration repository in the person's name and sends it to every Gateway and Runner with its configuration folder. Hook-free so a test can draw it.
+ * Design: docs/publishing.md#the-channels-list
+ */
+export function ChannelsView(p: ChannelsViewProps) {
+  const problem = channelsProblem(p.rows)
+  const production = productionNames(p.rows)
+  const leaving = leavingWarning(p.failure)
+  const set = (i: number, change: Partial<ChannelRow>) => p.onChange(p.rows.map((r, j) => (j === i ? { ...r, ...change } : r)))
+  const grid = { gridTemplateColumns: '2fr 1fr 2fr 0.8fr', gap: 14 } as const
+  return (
+    <div data-testid="channels-view">
+      {p.list?.problem && <div className="banner error" role="alert" data-testid="channels-file-problem"><span className="mark">!</span><span>{p.list.problem} Until it reads, the console refuses each action that needs the list, and each Gateway and Runner keeps the list it last received. The rows below are a new install's list; saving them replaces the file.</span></div>}
+      {p.list?.is_default && <div className="hint" data-testid="channels-default">This is a new install's list: no channels.yaml is saved yet. Saving writes it.</div>}
+      <div className="card flush" role="table" aria-label="Channels" data-testid="channels-rows">
+        <div className="grid-head" role="row" style={grid}><span>Channel</span><span>Production</span><span>Reads from</span><span /></div>
+        {p.rows.map((r, i) => (
+          <div key={i} role="row" className="grid-row" style={grid} data-testid="channels-row" data-channel={r.name} data-production={r.production}>
+            {p.canEdit
+              ? <input className="input mono" aria-label="Channel name" value={r.name} onChange={(e) => set(i, { name: e.target.value })} data-testid="channels-name" />
+              : <span className="mono">{r.name}</span>}
+            <label className="row" style={{ gap: 4 }}>
+              <input type="checkbox" checked={r.production} disabled={!p.canEdit} onChange={(e) => set(i, { production: e.target.checked, readsFrom: e.target.checked ? '' : r.readsFrom })} data-testid="channels-production" /> production
+            </label>
+            {r.production
+              ? <span className="hint">itself</span>
+              : p.canEdit
+                ? (
+                  <select className="input" aria-label="Reads from" value={r.readsFrom} onChange={(e) => set(i, { readsFrom: e.target.value })} data-testid="channels-reads-from">
+                    <option value="">{production.length === 1 ? `${production[0]} (the only production channel)` : 'Choose a production channel'}</option>
+                    {production.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                  )
+                : <span className="mono">{r.readsFrom || production[0] || ''}</span>}
+            {p.canEdit ? <button type="button" className="btn btn-sm" onClick={() => p.onChange(p.rows.filter((_, j) => j !== i))} data-testid="channels-remove">Remove</button> : <span />}
+          </div>
+        ))}
+      </div>
+      {leaving && (
+        <div className="banner warn" role="status" data-testid="channels-leaving">
+          <span className="mark">!</span><span>{leaving}</span>
+          {p.canEdit && <button type="button" className="btn btn-sm" disabled={p.busy} onClick={p.onConfirm} data-testid="channels-confirm-leaving">Save the list anyway</button>}
+        </div>
+      )}
+      {p.canEdit && (
+        <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <button type="button" className="btn" onClick={() => p.onChange([...p.rows, { name: '', production: false, readsFrom: '' }])} data-testid="channels-add">Add a channel</button>
+          <button type="button" className="btn btn-primary" disabled={!p.dirty || problem !== null || p.busy} onClick={p.onSave} data-testid="channels-save">{p.busy ? 'Saving...' : 'Save the list'}</button>
+          {p.dirty && <button type="button" className="btn" onClick={p.onReset} data-testid="channels-reset">Undo the changes</button>}
+          {p.dirty && problem && <span className="hint" data-testid="channels-why">{problem}</span>}
+          {p.saved && !p.dirty && <span className="hint" data-testid="channels-saved">Saved. Each Gateway and Runner gets the list with its configuration folder.</span>}
+        </div>
+      )}
+      {!p.canEdit && <div className="hint" data-testid="channels-read-only">An administrator changes the list.</div>}
+      {!leaving && <ErrorBanner error={p.failure} />}
+    </div>
+  )
+}
+
+export interface OrphansViewProps {
+  orphans: ChannelOrphans | undefined
+  /** The channels of the list, which an item can move to. */
+  channels: string[]
+  /** The production channels of the list: a move into one shows its warning before the person presses Move. */
+  production?: string[]
+  busy: boolean
+  done: string | null
+  failure: unknown
+  /** A move again with `confirmPreflight` activates a package whose preflight found errors. */
+  onMove: (item: ChannelOrphan, to: string, confirmPreflight?: boolean) => void
+  onRemove: (item: ChannelOrphan) => void
+  /** The item and channel of the last move, so a preflight refusal can be confirmed. */
+  lastMove?: { item: ChannelOrphan; to: string } | null
+}
+
+/**
+ * What is left under a channel the list does not hold (a rename leaves everything under the old name): each item with its server and channel, which the administrator moves
+ * to a channel of the list or removes, and each server that did not answer. Hook-free so a test can draw it.
+ * Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
+ */
+export function OrphansView(p: OrphansViewProps) {
+  const [to, setTo] = useState<Record<number, string>>({})
+  if (!p.orphans) return null
+  const refusal = preflightRefusal(p.failure)
+  const grid = { gridTemplateColumns: '1.2fr 1fr 2.4fr 1.6fr 2.2fr', gap: 14 } as const
+  return (
+    <div data-testid="channels-orphans" style={{ marginTop: 18 }}>
+      <h2 className="section-title">Left under channels off the list</h2>
+      {p.orphans.items.length === 0 && p.orphans.not_read.length === 0 && <div className="hint" data-testid="channels-orphans-none">Nothing is left under a channel the list does not hold.</div>}
+      {p.orphans.items.length > 0 && (
+        <div className="card flush" role="table" aria-label="Left under channels off the list">
+          <div className="grid-head" role="row" style={grid}><span>Server</span><span>Channel</span><span>What</span><span>Holds</span><span /></div>
+          {p.orphans.items.map((item, i) => {
+            const target = to[i] ?? p.channels[0] ?? ''
+            const warning = target === '' ? null : orphanProductionWarning(item, target, p.production ?? [])
+            return (
+              <Fragment key={i}>
+              <div role="row" className="grid-row" style={grid} data-testid="channels-orphan" data-what={item.what} data-server={item.server_name}>
+                <span>{item.server_name}</span>
+                <span className="mono">{item.channel}</span>
+                <span>{orphanLabel(item)}</span>
+                <span className="hint">{item.detail}</span>
+                <span className="row" style={{ gap: 6 }}>
+                  <select className="input" aria-label="Move to" value={target} onChange={(e) => setTo({ ...to, [i]: e.target.value })} data-testid="channels-orphan-to">
+                    {p.channels.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <button type="button" className="btn btn-sm" disabled={p.busy || target === ''} onClick={() => p.onMove(item, target)} data-testid="channels-orphan-move">Move</button>
+                  <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onRemove(item)} data-testid="channels-orphan-remove">Remove</button>
+                </span>
+              </div>
+              {warning && <div className="banner warn" role="alert" data-testid="channels-orphan-production"><span className="mark">!</span><span>{warning}</span></div>}
+              </Fragment>
+            )
+          })}
+        </div>
+      )}
+      {p.orphans.not_read.map((n) => (
+        <div key={n.server} className="banner warn" role="status" data-testid="channels-orphans-not-read"><span className="mark">!</span><span>{n.problem} What it holds is not listed.</span></div>
+      ))}
+      {p.done && <div className="hint" data-testid="channels-orphan-done">{p.done}</div>}
+      {refusal && p.lastMove ? (
+        <div className="banner warn" role="alert" data-testid="channels-orphan-preflight">
+          <span className="mark">!</span>
+          <span>{refusal}</span>
+          <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onMove(p.lastMove!.item, p.lastMove!.to, true)} data-testid="channels-orphan-confirm-preflight">Activate anyway</button>
+        </div>
+      ) : <ErrorBanner error={p.failure} />}
+    </div>
+  )
+}
+
+/** The Channels page of the console's settings: the install's channels list and its editor. */
+export function ChannelsPage() {
+  const client = useQueryClient()
+  const isAdmin = useIsAdmin()
+  const list = useReleaseChannels()
+  const [rows, setRows] = useState<ChannelRow[] | null>(null)
+  const held = channelRows(list)
+  const shown = rows ?? held
+  const save = useMutation({
+    mutationFn: (confirmLeaving: boolean) => channelsApi.set(channelsBody(shown), confirmLeaving),
+    onSuccess: (answer) => { client.setQueryData(releaseChannelsKey, answer); setRows(null); void client.invalidateQueries({ queryKey: channelOrphansKey }) },
+  })
+  const orphans = useQuery({ queryKey: channelOrphansKey, queryFn: channelOrphansApi.list, enabled: isAdmin })
+  const act = useMutation({
+    mutationFn: (a: { item: ChannelOrphan; to?: string; confirmPreflight?: boolean }) => (a.to ? channelOrphansApi.move(a.item, a.to, a.confirmPreflight) : channelOrphansApi.remove(a.item)),
+    onSettled: () => { void client.invalidateQueries({ queryKey: channelOrphansKey }) },
+  })
+  const lastMove = act.variables?.to ? { item: act.variables.item, to: act.variables.to } : null
+  return (
+    <ConsoleShell crumbs={[{ label: 'Channels', heading: true }]}>
+      <div className="pane" data-testid="channels-page">
+        <div className="page-head">
+          <h1 className="page-title">Channels</h1>
+          <span className="page-note">
+            The release channels of the install. A channel marked production gets every rule that keeps work away from production: the preflight before it serves, the confirmation before another channel uses its
+            connections, the warning on its recordings. Each other channel reads the read slots it leaves unbound from the production channel it names.
+          </span>
+        </div>
+        <ChannelsView
+          list={list} rows={shown} canEdit={isAdmin} busy={save.isPending} dirty={rows !== null && JSON.stringify(rows) !== JSON.stringify(held)} saved={save.isSuccess}
+          failure={save.error} onChange={(next) => { save.reset(); setRows(next) }} onSave={() => save.mutate(false)} onConfirm={() => save.mutate(true)} onReset={() => setRows(null)}
+        />
+        {isAdmin && (
+          <OrphansView
+            orphans={orphans.data} channels={held.map((r) => r.name)} production={productionNames(held)} busy={act.isPending} done={act.data ? orphanDoneText(act.data) : null} failure={act.error ?? orphans.error}
+            onMove={(item, to, confirmPreflight) => act.mutate({ item, to, confirmPreflight })} onRemove={(item) => act.mutate({ item })} lastMove={lastMove}
+          />
+        )}
+      </div>
+    </ConsoleShell>
+  )
+}

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using DbDataKit.Dialect;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Scheduler;
 using DbDataKit.Runner.Staging;
@@ -94,17 +95,18 @@ public sealed partial class RunnerPublishing
 
     /// <param name="instanceLease">How long an instance may be silent before it is not live to the group (what activation counts as "every live instance").</param>
     /// <param name="activation">How an activation waits for runs in flight; the defaults when null.</param>
-    public RunnerPublishing(StateDatabase state, long maxArtifactBytes = DefaultMaxArtifactBytes, IVersionSignatureVerifier? verifier = null, TimeSpan? instanceLease = null, ActivationOptions? activation = null, string serviceId = RunnerNames.ServiceId)
+    public RunnerPublishing(StateDatabase state, long maxArtifactBytes = DefaultMaxArtifactBytes, IVersionSignatureVerifier? verifier = null, TimeSpan? instanceLease = null, ActivationOptions? activation = null, string serviceId = RunnerNames.ServiceId,
+        DbDataKit.State.Api.IPublisherKeys? publishers = null)
     {
         _lease = instanceLease ?? TimeSpan.FromSeconds(90);
         _instances = new RunnerInstances(state);
         _state = state;
         MaxArtifactBytes = maxArtifactBytes;
-        Trust = new DefinitionTrustStore(state);
-        _verifier = verifier ?? new DbDataKit.State.Api.TrustStoreVerifier(Trust);
+        Publishers = publishers ?? DbDataKit.State.Api.FixedPublisherKeys.None;
+        _verifier = verifier ?? new DbDataKit.State.Api.PolicyKeyVerifier(Publishers);
         _payloads = new PayloadStore(state);
         _store = new DefinitionStore(state);
-        Publisher = new DefinitionPublisher(state, RunnerPackages.Kinds(), _payloads, "runner");
+        Publisher = new DefinitionPublisher(state, RunnerPackages.Kinds(), _payloads, "runner") { ReleaseChannels = () => ReleaseChannels() };
         Activator = new PackageActivator(state, Publisher, activation);
         _projections = new TaskProjections(state);
         _audit = new AuditLog(state, serviceId);
@@ -113,8 +115,8 @@ public sealed partial class RunnerPublishing
 
     public DefinitionPublisher Publisher { get; }
 
-    /// <summary>The group's trust store of publisher keys (plan 30 PB03): what a signed version is checked against when <c>require_signatures</c> is on (and a signed version is checked against whenever it comes).</summary>
-    public DefinitionTrustStore Trust { get; }
+    /// <summary>The publisher keys the suite's policy names: what a signed version is checked against whenever it comes, and what every version needs when <c>require_signatures</c> is on; none for a command line on the state alone.</summary>
+    public DbDataKit.State.Api.IPublisherKeys Publishers { get; }
 
     private DbDataKit.State.Api.DefinitionsApi? _api;
 
@@ -122,7 +124,7 @@ public sealed partial class RunnerPublishing
     /// The shared publish API (plan 30 PB02) on this runner's state, with the <c>integration</c> kind's rules as its hook (<see cref="IntegrationKindHook"/>): the routes of <see cref="RunnerPublishApi"/> hand their calls to it.
     /// Its audit is the runner's (<c>runner.package.*</c>), its owner rules are <see cref="OwnerScope"/>'s, its upload cap and payload owner are this runner's.
     /// </summary>
-    public DbDataKit.State.Api.DefinitionsApi Api => _api ??= new DbDataKit.State.Api.DefinitionsApi(Publisher, _store, RunnerPackages.Kinds(), _payloads, _settings, "runner", AuditShared, null, MaxArtifactBytes, _verifier, null, Trust,
+    public DbDataKit.State.Api.DefinitionsApi Api => _api ??= new DbDataKit.State.Api.DefinitionsApi(Publisher, _store, RunnerPackages.Kinds(), _payloads, _settings, "runner", AuditShared, null, MaxArtifactBytes, _verifier, null, Publishers,
         [new IntegrationKindHook(this)], PayloadOwner);
 
     /// <summary>
@@ -153,6 +155,12 @@ public sealed partial class RunnerPublishing
     /// </summary>
     public DbDataKit.Web.Trust.GroupConfigFile? Config { get; init; }
 
+    /// <summary>
+    /// The install's channels list as it is now (<c>channels.yaml</c> of the runner's copy of its configuration folder): which channels are production for
+    /// the trial run and the production-connection check, which production channel each other channel reads from, and the channels a group may serve.
+    /// </summary>
+    public Func<ReleaseChannelList> ReleaseChannels { get; init; } = () => ReleaseChannelList.Default;
+
     private DbDataKit.Web.Trust.GroupConfigFile ConfigToChange() =>
         Config ?? throw new RunnerPublishException(409, $"This runner keeps no copy of the console's configuration, where its settings are kept ({RunnerGroupConfig.FileName}).");
 
@@ -166,7 +174,7 @@ public sealed partial class RunnerPublishing
     }
 
     /// <summary>
-    /// The administrator's requirement (plan 27a IX16): a version is promoted to production (<c>activate</c> or <c>switch</c> on <c>prod</c>) only after it has had a <b>trial run</b>, a run that succeeded in a channel other than production, where its connection
+    /// The administrator's requirement (plan 27a IX16): a version is promoted to production (<c>activate</c> or <c>switch</c> on a production channel of the install's channels list) only after it has had a <b>trial run</b>, a run that succeeded in a channel other than production, where its connection
     /// slots are bound to the channel's own connections. Shared by the group, kept in <c>runner.yaml</c> of its copy of the console's configuration, recorded with who and when in the audit. A <b>dry run</b> does not count: it changes nothing and proves only that the reads work.
     /// </summary>
     public bool RequireTrialRun => Config?.Flag(RequireTrialRunSetting) ?? false;
@@ -181,20 +189,23 @@ public sealed partial class RunnerPublishing
     public const string ChannelsSetting = RunnerGroupConfig.ChannelsKey;
 
     /// <summary>
-    /// The channels the group's <c>runner.yaml</c> names, or <see cref="RunnerGroupConfig.DefaultChannels"/> when it names none. Each instance reads the
+    /// The channels the group's <c>runner.yaml</c> names, or every channel of the install's channels list when it names none. Each instance reads the
     /// list at its start, so a change applies at each instance's next start.
     /// </summary>
-    public IReadOnlyList<string> GroupChannels => Config is { } config ? RunnerGroupConfig.Channels(config) : RunnerGroupConfig.DefaultChannels;
+    public IReadOnlyList<string> GroupChannels => Config is { } config ? RunnerGroupConfig.Channels(config, ReleaseChannels()) : ReleaseChannels().Names;
 
     /// <summary>Sets the group's channels in <c>runner.yaml</c>, recorded in the name of <paramref name="actor"/>; a name that is no channel name, a name given twice, or no name is refused with 400.</summary>
     public void SetChannels(IReadOnlyList<string> channels, RunnerActor actor)
     {
         ArgumentNullException.ThrowIfNull(channels);
         if (channels.Count == 0) throw new RunnerPublishException(400, "Name at least one channel.");
-        if (channels.FirstOrDefault(c => !PackageManifestValidator.NameRule.IsMatch(c)) is { } bad)
-            throw new RunnerPublishException(400, $"'{bad}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
+        if (channels.FirstOrDefault(c => !ReleaseChannelNames.IsChannelName(c)) is { } bad)
+            throw new RunnerPublishException(400, ReleaseChannelNames.ChannelNameProblem(bad)!);
         if (channels.GroupBy(c => c, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new RunnerPublishException(400, $"'{twice.Key}' is named twice.");
+        var list = ReleaseChannels();
+        if (channels.Select(c => list.NotOnList(c, "The group's channels")).FirstOrDefault(p => p is not null) is { } notOnList)
+            throw new RunnerPublishException(400, notOnList);
         ConfigToChange().SetList(ChannelsSetting, channels, $"Serve the channels {string.Join(", ", channels)}", RunnerGroupConfig.AuthorOf(actor));
         Record(SettingVerb, actor, "setting", ChannelsSetting, AuditEvent.Ok, new { value = channels });
     }
@@ -216,9 +227,6 @@ public sealed partial class RunnerPublishing
         Record(SettingVerb, actor, "setting", LimitsSetting, AuditEvent.Ok, new { value = leaves });
     }
 
-    /// <summary>The channels' names that are production: the one the definitions call production.</summary>
-    private static bool IsProduction(string channel) => string.Equals(channel, DefinitionStore.Production, StringComparison.Ordinal);
-
     /// <summary>
     /// True when the version has a trial run: a run of the package at that version that succeeded in a channel other than production and was not a dry run. Looked up in the run history, so there is nothing else to keep (and a version whose runs the
     /// retention removed needs a new one).
@@ -227,9 +235,10 @@ public sealed partial class RunnerPublishing
     {
         var runs = new RunStore(_state, RunnerNames.EngineService);
         var text = version.ToString(CultureInfo.InvariantCulture);
+        var channels = ReleaseChannels();
         foreach (var run in runs.Read(new RunQuery(RunnerNames.EngineService, Outcome: Monitoring.RunOutcome.Succeeded, Limit: 500, Package: name)))
         {
-            if (run.PackageVersion != text || run.Channel is null || IsProduction(run.Channel)) continue;
+            if (run.PackageVersion != text || run.Channel is null || ReleaseChannelNames.IsProduction(channels, run.Channel)) continue;
             if (runs.Logs(run.Id, null, 20).Any(l => l.Item == "dry-run" && l.Message.StartsWith("This is a dry run", StringComparison.Ordinal))) continue;
             return true;
         }
@@ -239,7 +248,7 @@ public sealed partial class RunnerPublishing
 
     private void RequireTrialRunFor(string name, string channel, int version)
     {
-        if (!RequireTrialRun || !IsProduction(channel) || HasTrialRun(name, version)) return;
+        if (!RequireTrialRun || !ReleaseChannelNames.IsProduction(ReleaseChannels(), channel) || HasTrialRun(name, version)) return;
         throw new RunnerPublishException(409, $"Version {version} of '{name}' has had no trial run, and this runner requires one before a version reaches production: run its tasks in another channel (tasks run {name}/<channel>/<task>), where its connections are bound to the channel's own, and promote it when a run has succeeded (a dry run does not count). An administrator can turn the requirement off ({RequireTrialRunSetting}).");
     }
 
@@ -327,7 +336,7 @@ public sealed partial class RunnerPublishing
     internal void CheckPublish(string name, string channel, string manifest)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
-        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         RequireChannelServed(channel);
         if (PackageManifestReader.Load(manifest, $"{Kind}/{name}") is { Ok: true, Manifest: { } candidate })
         {
@@ -441,7 +450,7 @@ public sealed partial class RunnerPublishing
         try
         {
             if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-            if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+            if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
             RequireChannelServed(channel);
             T result;
             try { result = await work().ConfigureAwait(false); }
@@ -485,7 +494,7 @@ public sealed partial class RunnerPublishing
         try
         {
             if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-            if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+            if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
             T result;
             try { result = work(); }
             catch (Exception ex) when (Translate(ex) is { } translated) { throw translated; }
@@ -566,7 +575,7 @@ public sealed partial class RunnerPublishing
     internal void CheckBind(string name, string channel, IReadOnlyDictionary<string, string> slots, IReadOnlyCollection<string>? confirm)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         if (slots.Count == 0) throw new RunnerPublishException(400, "The body names no slot: {\"slots\": {\"<slot>\": \"<what it is bound to>\"}}.");
         foreach (var (slot, to) in slots)
         {
@@ -610,7 +619,7 @@ public sealed partial class RunnerPublishing
     internal void CheckUnbind(string name, string channel, string slot)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         if (!SlotRule().IsMatch(slot)) throw new RunnerPublishException(400, $"'{slot}' is not a slot name.");
         if (Publisher.HeadsOf(Kind, name).FirstOrDefault(h => h.Channel == channel) is { } head)
             foreach (var version in new[] { head.Active, head.Staged }.OfType<int>().Distinct())
@@ -634,15 +643,19 @@ public sealed partial class RunnerPublishing
     // the slot of a refusal's item, which names it package/slot
     private static string SlotOf(RunnerUnconfirmedBinding u) => u.Slot[(u.Slot.IndexOf('/', StringComparison.Ordinal) + 1)..];
 
-    private static IEnumerable<RunnerUnconfirmedBinding> Unconfirmed(IReadOnlyList<DefinitionBinding> bindings)
+    // each binding of a channel that is not production to a connection a production channel binds the same slot to
+    private IEnumerable<RunnerUnconfirmedBinding> Unconfirmed(IReadOnlyList<DefinitionBinding> bindings)
     {
+        var channels = ReleaseChannels();
         foreach (var bySlot in bindings.GroupBy(b => b.Slot, StringComparer.Ordinal))
         {
-            var prod = bySlot.FirstOrDefault(b => b.Channel == DefinitionStore.Production)?.BoundTo;
-            if (prod is null) continue;
-            foreach (var other in bySlot.Where(b => b.Channel != DefinitionStore.Production && b.BoundTo == prod))
-                yield return new RunnerUnconfirmedBinding(PostureScope(other.Name, other.Slot, other.Channel), $"{other.Name}/{other.Slot}", other.Channel, prod,
-                    $"The slot '{other.Name}/{other.Slot}' would use '{prod}', which production uses, in the channel '{other.Channel}': what a task sends or writes there reaches production's far side. {PostureSetting.ProductionBindingOnNonProduction.Effect}");
+            var production = bySlot.Where(b => channels.IsProduction(b.Channel)).ToList();
+            foreach (var other in bySlot.Where(b => !channels.IsProduction(b.Channel)))
+            {
+                if (production.FirstOrDefault(p => p.BoundTo == other.BoundTo) is not { } shared) continue;
+                yield return new RunnerUnconfirmedBinding(PostureScope(other.Name, other.Slot, other.Channel), $"{other.Name}/{other.Slot}", other.Channel, shared.BoundTo,
+                    $"The slot '{other.Name}/{other.Slot}' would use '{shared.BoundTo}', which the production channel '{shared.Channel}' uses, in the channel '{other.Channel}': what a task sends or writes there reaches production's far side. {PostureSetting.ProductionBindingOnNonProduction.Effect}");
+            }
         }
     }
 
@@ -737,7 +750,7 @@ public sealed partial class RunnerPublishing
     private static void CheckUnsandboxed(string name, string channel, int version)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
-        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+        if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         if (version < 1) throw new RunnerPublishException(400, "version is the number of a version of the package, from 1.");
     }
 

@@ -46,7 +46,7 @@ public sealed class CustomPageCatalogTests : IDisposable
         public CustomAppFiles? Files(string component) => Find(component) is null ? null : files;
         public CustomPageApp? FindPage(string instance, string name) => instance == "acme" && views.FirstOrDefault(v => v.Name == name && v.Kind == CustomViewKind.Page) is { } v ? new CustomPageApp(instance, v, files) : null;
         public IEnumerable<CustomPageApp> Pages() => views.Where(v => v.Kind == CustomViewKind.Page).Select(v => new CustomPageApp("acme", v, files));
-        public string? PageAddress(string instance, string name) => address is null ? null : $"{address}apps/{instance}/_views/{name}";
+        public string? PageAddress(string instance, string name) => address is null ? null : $"{address}apps/{instance}/views/{name}";
         public bool MayOpen(ViewsPrincipal who, string instance) => who.Caller.Roles.Contains("analyst");
     }
 
@@ -105,7 +105,7 @@ public sealed class CustomPageCatalogTests : IDisposable
 
         var opening = await catalog.OpenAsync(all, "page/acme.regional-detail", new Dictionary<string, string?> { ["region"] = "West & East", ["top"] = "5" });
         Assert.Equal((ReportOpenModes.Link, "Regional detail"), (opening.Mode, opening.Title));
-        Assert.Equal("https://apps.example/apps/acme/_views/regional-detail?region=West%20%26%20East&top=5", opening.Url);
+        Assert.Equal("https://apps.example/apps/acme/views/regional-detail?region=West%20%26%20East&top=5", opening.Url);
         var wrong = await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(all, "page/acme.regional-detail", new Dictionary<string, string?> { ["nope"] = "1" }));
         Assert.Equal("invalid", wrong.Code);
         Assert.Contains("no parameter 'nope'", wrong.Message);
@@ -121,7 +121,7 @@ public sealed class CustomPageCatalogTests : IDisposable
         var lost = Catalog(h, new ViewsOptions { CustomApps = new Apps(address: null) });
         var refused = await Assert.ThrowsAsync<ReportCatalogException>(() => lost.OpenAsync(all, "page/acme.regional-detail"));
         Assert.Equal("unsupported", refused.Code);
-        Assert.Contains("/apps/acme/_views/regional-detail", refused.Message);
+        Assert.Contains("/apps/acme/views/regional-detail", refused.Message);
 
         var audited = h.Audit.Read(new AuditQuery(TargetKind: ViewsApi.PageKind, Verb: ViewsAuditVerbs.Open, Limit: 20)).Select(a => a.Entry).ToList();
         Assert.Contains(audited, a => a.TargetId == "acme.regional-detail" && System.Text.Json.Nodes.JsonNode.Parse(a.Detail!)?["catalog"]?.GetValue<bool>() == true);

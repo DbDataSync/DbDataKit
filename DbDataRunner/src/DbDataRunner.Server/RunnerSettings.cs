@@ -54,8 +54,8 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// </summary>
     public const string TaskEnvironmentVariable = "DBDATAKIT_RUNNER_TASK_ENVIRONMENT";
 
-    /// <summary>The channels a runner serves when the group's <c>runner.yaml</c> names none.</summary>
-    public static IReadOnlyList<string> DefaultChannels => RunnerGroupConfig.DefaultChannels;
+    /// <summary>The channels a runner serves when the group's <c>runner.yaml</c> names none and the install has the default channels list.</summary>
+    public static IReadOnlyList<string> DefaultChannels => DbDataKit.Dialect.ReleaseChannelList.Default.Names;
 
     /// <summary>The state database's engine and connection: SQL Server or PostgreSQL. Nothing named is refused when the state is opened.</summary>
     public StateSettings State { get; init; } = new();
@@ -96,8 +96,19 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>Variables of the runner's environment a task process sees in addition to the executor's default list (<see cref="TaskEnvironmentVariable"/>).</summary>
     public IReadOnlyList<string> TaskEnvironment { get; init; } = [];
 
+    /// <summary>The install's channels list as it is now; null: <c>channels.yaml</c> of the runner's copy of its configuration folder in <see cref="Volume"/>.</summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList>? ReleaseChannels { get; init; }
+
+    private DbDataKit.Connections.Bindings.ReleaseChannelsSource? _channelsSource;
+
+    /// <summary>The channels list this runner reads: <see cref="ReleaseChannels"/>, or the one in its copy.</summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannelsNow => ReleaseChannels ?? (() => (_channelsSource ??= RunnerConfigCopyApi.ChannelsOf(Volume)).Current);
+
     /// <summary>The channels whose tasks this runner schedules.</summary>
     public IReadOnlyList<string> Channels { get; init; } = DefaultChannels;
+
+    /// <summary>Why each channel <c>runner.yaml</c> names and the channels list does not hold is not served (<see cref="StrayChannelsOf"/>); empty when there is none.</summary>
+    public IReadOnlyList<string> StrayChannels { get; init; } = [];
 
     /// <summary>How often the scheduler looks for due tasks.</summary>
     public TimeSpan Tick { get; init; } = TimeSpan.FromSeconds(5);
@@ -135,6 +146,9 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>What allows a version of author code to run unsandboxed (<see cref="DbDataKit.Runner.RunnerHostSettings.UnsandboxedAllowance"/>); null: the allowances written into the channels' bindings. Code only, for tests.</summary>
     public Func<string, string, string, BindingGrant?>? UnsandboxedAllowance { get; init; }
 
+    /// <summary>The <c>connections.allow_any_host</c> of <c>server.yaml</c>, set when the server is built: written in the record of an open HTTP connection given to an unsandboxed task (<see cref="DbDataKit.Runner.RunnerHostSettings.AllowAnyHost"/>).</summary>
+    public bool AllowAnyHost { get; init; }
+
     /// <summary>How often the server reads its outbound list in its state again, when something other than the file says (tests); null: <c>outbound_refresh_seconds</c> of <c>server.yaml</c> (<see cref="DbDataKit.Outbound.OutboundSettings.ReadRefresh"/>).</summary>
     public TimeSpan? OutboundRefresh { get; init; }
 
@@ -159,6 +173,8 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     public DbDataKit.Runner.RunnerHostSettings ToHostSettings() => new(Volume)
     {
         Channels = Channels,
+        StrayChannels = StrayChannels,
+        ReleaseChannels = ReleaseChannelsNow,
         Group = Group,
         Version = typeof(RunnerSettings).Assembly.GetName().Version?.ToString(),
         Generation = DbDataKit.Web.Trust.SuiteCompatibility.Generation,
@@ -179,16 +195,18 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
         Connectors = Connectors,
         Sandbox = Sandbox,
         UnsandboxedAllowance = UnsandboxedAllowance,
+        AllowAnyHost = AllowAnyHost,
+        Retention = State.Retention,
     };
 
     public string ServerYaml => Path.Combine(Directory, "server.yaml");
 
-    public string CacheDirectory => Path.Combine(Volume, "cache");
+    public string CacheDirectory => Path.Combine(Volume, DbDataKit.Recovery.RecoveryFiles.RunnerCacheFolder);
 
-    public string ScratchDirectory => Path.Combine(Volume, "scratch");
+    public string ScratchDirectory => Path.Combine(Volume, DbDataKit.Recovery.RecoveryFiles.RunnerScratchFolder);
 
     /// <summary>The socket's directory. Short, because a Unix socket path has a small limit.</summary>
-    public string SocketDirectory => Path.Combine(Volume, "run");
+    public string SocketDirectory => Path.Combine(Volume, DbDataKit.Hosting.Local.LocalOperationChannel.RunFolderName);
 
     /// <summary>What <c>--repo</c> defaults to: <see cref="DirectoryVariable"/> or the runner's folder under <c>DBDATAKIT_DATA</c>, else a folder under the user's local application data (an interactive run; the registered service names its folder, <see cref="SuiteEnvironment.ResolveServiceFolder"/>).</summary>
     public static string DefaultDirectory(Func<string, string?>? environment = null) =>
@@ -245,11 +263,26 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     }
 
     /// <summary>
-    /// The channels the group's <c>runner.yaml</c> names, in this runner's copy of the console's configuration under <paramref name="volume"/>
-    /// (<see cref="RunnerGroupConfig.Channels"/>).
+    /// The channels the group serves: those the group's <c>runner.yaml</c> names, in this runner's copy of the console's configuration under <paramref name="volume"/>
+    /// (<see cref="RunnerGroupConfig.Channels"/>), that are on the install's channels list in the copy. A channel off the list is left out and named by
+    /// <see cref="StrayChannelsOf"/>: one stale name does not stop the Runner, which keeps serving the other channels and takes the corrected copy the console sends.
+    /// Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
     /// </summary>
     public static IReadOnlyList<string> ChannelsOf(string volume)
     {
-        return RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)));
+        var list = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(volume);
+        return [.. RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), list).Where(list.Contains)];
+    }
+
+    /// <summary>
+    /// Why each channel <c>runner.yaml</c> names under <paramref name="volume"/> and the install's channels list does not hold is not served, naming <c>runner.yaml</c>, the channel and the list;
+    /// empty when every channel it names is on the list. The Runner logs each at start and its status lists each as a problem.
+    /// </summary>
+    public static IReadOnlyList<string> StrayChannelsOf(string volume)
+    {
+        var list = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(volume);
+        return [.. RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), list)
+            .Select(c => list.NotOnList(c, $"{RunnerGroupConfig.FileName}: `{RunnerGroupConfig.ChannelsKey}`"))
+            .OfType<string>().Select(p => p + " The Runner does not serve it; the console's Channels page lists it under what is left under a channel off the list, to move or remove.")];
     }
 }

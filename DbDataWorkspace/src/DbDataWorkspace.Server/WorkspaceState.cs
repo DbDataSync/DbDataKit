@@ -9,7 +9,7 @@ namespace DbDataWorkspace.Server;
 /// </summary>
 public static class WorkspaceState
 {
-    public const string FileName = "state.db";
+    public const string FileName = DbDataKit.Recovery.RecoveryFiles.SqliteState;
 
     public const string ServiceId = "dbdatakit-workspace";
 

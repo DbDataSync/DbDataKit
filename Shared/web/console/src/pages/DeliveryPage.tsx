@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
+import { ErrorBanner, useIsAdmin, useReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import { BindingsPanel } from './BindingsPage'
 import {
@@ -75,6 +75,8 @@ function ChannelsTab({ overview }: { overview: DeliveryOverview }) {
  * screen; the server says what a rule may name.
  */
 function AlertsTab() {
+  // an alert that names no release channel is sent in the channel a message that names none goes to (prod), when the install's list has it
+  const whenNone = useReleaseChannels()?.channel_when_none_named ?? null
   const client = useQueryClient()
   const isAdmin = useIsAdmin()
   const overview = useQuery({ queryKey: ['delivery', 'alerts'], queryFn: alertsApi.overview, enabled: isAdmin })
@@ -126,10 +128,10 @@ function AlertsTab() {
           <label>Cool-down in minutes
             <input value={editing.form.cooldownMinutes} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, cooldownMinutes: e.target.value } })} data-testid="alert-cooldown" />
           </label>
-          <label>Release channel (empty: prod)
+          <label>Release channel{whenNone ? ` (empty: ${whenNone})` : ''}
             <select value={editing.form.releaseChannel} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, releaseChannel: e.target.value } })} data-testid="alert-release">
-              <option value="">prod</option>
-              {data.releaseChannels.filter((c) => c !== 'prod').map((c) => <option key={c} value={c}>{c}</option>)}
+              <option value="">{whenNone ?? 'none named'}</option>
+              {data.releaseChannels.filter((c) => c !== whenNone).map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </label>
           {error && <div className="error" role="alert" data-testid="alert-error">{error}</div>}

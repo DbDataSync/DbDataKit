@@ -311,10 +311,11 @@ public sealed class DeliveryOperations(ConsoleDelivery delivery)
         var name = input.Name;
         if (!delivery.Channels.Names.Contains(name, StringComparer.OrdinalIgnoreCase))
             throw Refusal(OperationFailures.NotFound, "not_found", $"There is no channel '{name}' in the delivery: section ({(delivery.Channels.Names.Count == 0 ? "it has no channels" : string.Join(", ", delivery.Channels.Names))}).");
-        var release = string.IsNullOrWhiteSpace(input.Channel) ? DefinitionStore.Production : input.Channel.Trim();
+        var release = string.IsNullOrWhiteSpace(input.Channel) ? null : input.Channel.Trim();
         var resolution = delivery.Channels.Resolve(name, release);
         // a release channel the name is not bound in is refused naming where it is bound: a test never falls back to another release channel's connection
         if (resolution.Channel is not { } channel) throw Refusal(OperationFailures.Conflict, resolution.Retryable ? "connection_unusable" : "not_bound", resolution.Problem ?? "The channel cannot be used.");
+        release = resolution.ReleaseChannel;
         var person = delivery.Users.Get(caller.Person);
         var recipient = string.IsNullOrWhiteSpace(input.Recipient) ? person?.Email : input.Recipient.Trim();
         if (channel.Kind == "email" && recipient is null) throw Refusal(null, "invalid", "An email test needs an address: type one, or give your own account an email address.");

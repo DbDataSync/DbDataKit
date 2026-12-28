@@ -3,7 +3,6 @@ id: oracle
 display_name: Oracle Database
 library: Oracle.ManagedDataAccess.Client
 dialect: oracle
-default_port: 1521
 provider: oracle
 catalog_reader: oracle
 roles:

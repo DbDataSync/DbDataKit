@@ -2,7 +2,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 
 /// <summary>
 /// Column names a reader appends to its own <see cref="ChangeSchema"/>, beyond the mapped business
-/// columns, when it can state the true source order and time of each individual change — phase 132.
+/// columns, when it can state the true source order and time of each individual change.
 /// A staging provider that finds both by name in a row's schema persists them as real staging columns
 /// and reports <see cref="StagedChangeSet.HasChangeOrdering"/>; a writer that finds that flag set can
 /// process a key with more than one staged row correctly instead of colliding.
@@ -63,8 +63,8 @@ public static class ChangeOrdering
     /// An iterator suspended at a <c>yield</c> outside its <c>try</c> runs no <c>finally</c> when it is
     /// disposed — so with the first yield outside, a consumer that threw while handling the *first*
     /// staged row left the source reader open, and the next thing to use that connection failed with
-    /// "a command is already in progress" rather than with whatever actually went wrong. Found by phase
-    /// 38's own "a value binary COPY cannot convert fails legibly" test, whose bad value is in the
+    /// "a command is already in progress" rather than with whatever actually went wrong. Found by the
+    /// "a value binary COPY cannot convert fails legibly" test, whose bad value is in the
     /// first row and which then staged the same rows through the other provider.
     /// </para>
     /// </summary>

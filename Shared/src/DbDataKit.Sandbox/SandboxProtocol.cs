@@ -65,6 +65,23 @@ public static class SandboxProtocol
                 await ShareAsync(launcher, stream, reader, sharePath!, account, log, cancel);
                 return;
             }
+            if (SandboxShare.IsUnshare(request, out var unsharePath))
+            {
+                object removal;
+                try
+                {
+                    var (done, refusal) = launcher.Unshare(unsharePath!, account);
+                    removal = done is null ? SandboxResult.Refuse(refusal!) : done.ToJson();
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // recovery: the caller is answered with the failure
+                    log.LogError(e, "The sandbox launcher could not remove the shared folder {Path}.", unsharePath);
+                    removal = SandboxResult.Failed($"The launcher could not remove the shared folder '{unsharePath}': {e.Message}");
+                }
+                await WriteAsync(stream, removal, cancel);
+                return;
+            }
             var (run, answer) = await launcher.OpenAsync(request, account, cancel);
             if (run is null)
             {
@@ -97,7 +114,7 @@ public static class SandboxProtocol
         }
         catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or HttpRequestException or ObjectDisposedException)
         {
-            // the caller went away, or the launcher is stopping: there is no one to answer, and the run was closed above
+            // recovery: the caller went away, or the launcher is stopping: there is no one to answer, and the run was closed above
             log.LogWarning(e, "The sandbox launcher lost a caller.");
         }
     }
@@ -111,6 +128,7 @@ public static class SandboxProtocol
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            // recovery: the caller is answered with the failure
             log.LogError(e, "The sandbox launcher could not make a staging folder to share {Path}.", path);
             await WriteAsync(stream, SandboxResult.Failed($"The launcher could not make the staging folder: {e.Message}"), cancel);
             return;
@@ -133,10 +151,11 @@ public static class SandboxProtocol
             string? why;
             try
             {
-                why = SandboxShare.Seal(launcher.Settings, folder!, path, log);
+                why = SandboxShare.Seal(launcher.Settings, folder!, path, caller, log);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                // recovery: the caller is answered with the failure
                 log.LogError(e, "The sandbox launcher could not share {Path}.", path);
                 why = $"The launcher could not share the folder '{path}': {e.Message}";
             }

@@ -43,7 +43,7 @@ public sealed class ServiceJoins(IServiceContainers platform, TimeProvider? cloc
     public const int TokenMinutes = 15;
 
     /// <summary>The name of the join request in a service's host folder, as the services read it.</summary>
-    public const string RequestFileName = "join-request.yaml";
+    public const string RequestFileName = DbDataKit.Web.Trust.JoinRequestFile.FileName;
 
     /// <summary>The longest join request the host takes from the console; a request is a few hundred bytes.</summary>
     public const int MaxRequestBytes = 4096;
@@ -146,7 +146,7 @@ public sealed class RemoteServiceJoins(HostConsole console, Func<HostedService, 
 
     /// <summary>The joins of a machine that holds its suite certificate in <paramref name="folder"/>.</summary>
     public static RemoteServiceJoins For(HostConsole console, DbDataKit.Trust.SuiteTrustFolder folder, TimeProvider? clock = null) =>
-        new(console, (service, id, cancel) => HostJoinClient.TokenAsync(console.Address, folder, service.Name, service.Group, id, cancel), clock);
+        new(console, (service, id, cancel) => HostJoinClient.TokenAsync(console.Address, folder, service.Name, service.Group, id, cancel, address: console.AddressOf(service.Service)), clock);
 
     /// <summary>
     /// Makes sure <paramref name="service"/> joins the console when it starts, as <see cref="ServiceJoins.PrepareAsync"/> does for a console on this

@@ -2,7 +2,7 @@
 
 ## Goal
 
-The suite is one application, split into parts for security, scale, resilience and network location. Its configuration has one source: every
+The suite is one application, split into services for security, scale, resilience and network location. Its configuration has one source: every
 DbDataKit service's configuration is authored, versioned, backed up and distributed from the console's configuration repository, and each service keeps a local
 copy so it runs while the console is down. Its secrets have one way to be managed: an administrator sets, rotates and expires every secret from the
 console, and the value is kept in the DbDataKit security zone's vault (OPENBAO).
@@ -48,6 +48,10 @@ and the join request that carries the console's address and the root's fingerpri
 but differ on each machine: ports, paths, sandbox limits. Today nothing outside the machine records any of them. To settle, for each: whether it stays
 only on the machine, is also recorded centrally (so a lost machine can be rebuilt and the console can show it), or moves into the central repository
 in a section for that machine.
+
+One is settled: the `logs:` section (a service's log level and the days it keeps) is kept in the central repository, in each service's file
+(`logs.yml`, `runner.yaml`, `workspace.yaml`, the Gateway's `server.yaml`, `proxy.yaml`), and set on the console's Logs page
+(`docs/error-handling.md`, "The log a service keeps").
 
 ### The address a configuration commit names its author by
 

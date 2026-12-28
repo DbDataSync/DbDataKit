@@ -10,8 +10,8 @@ namespace DbDataKit.State;
 /// account for essentially all of this class.
 /// </para>
 /// <para>
-/// Phase 109g moved this off a hard <c>Microsoft.Data.SqlClient</c> package reference and onto the
-/// library layer, the same mechanism the driver side already used (phases 116-122) — a connection is
+/// This has no hard <c>Microsoft.Data.SqlClient</c> package reference; it is on the
+/// library layer, the same mechanism the driver side already used — a connection is
 /// resolved through an injected provider-factory resolver rather than <c>new SqlConnection(...)</c>,
 /// which is also why this is no longer a parameterless singleton: a provider-factory resolver is
 /// per-process state (it knows which repo root's <c>libraries/</c> directory to trust), so it has to be
@@ -197,6 +197,48 @@ public sealed class MsSqlStateDialect : StateDialect
     }
 
     /// <summary>An application lock owned by the session, so it goes with the connection if the process dies. A negative result is a timeout or a deadlock: the start fails rather than migrating unlocked.</summary>
+    /// <summary>
+    /// A migration's statements in as few batches as SQL Server compiles: it compiles a batch before it runs it, so a statement that uses a column an <c>ALTER TABLE</c> of the
+    /// same batch adds is refused (the <c>ALTER TABLE</c> ends a batch), and a <c>CREATE VIEW</c>, procedure, function, trigger or schema must be a batch of its own.
+    /// </summary>
+    public override IReadOnlyList<string> MigrationBatches(IReadOnlyList<string> statements)
+    {
+        var batches = new List<string>();
+        var current = new List<string>();
+        foreach (var statement in statements)
+        {
+            var opening = Opening(statement);
+            if (StandsAlone(opening))
+            {
+                Flush();
+                batches.Add(statement);
+                continue;
+            }
+
+            current.Add(statement);
+            if (opening.StartsWith("ALTER TABLE", StringComparison.Ordinal)) Flush();
+        }
+
+        Flush();
+        return batches;
+
+        void Flush()
+        {
+            if (current.Count > 0) batches.Add(Batch(current));
+            current.Clear();
+        }
+    }
+
+    private static bool StandsAlone(string opening)
+    {
+        var words = opening.Replace("CREATE OR ALTER ", "CREATE ", StringComparison.Ordinal);
+        return words.StartsWith("CREATE VIEW", StringComparison.Ordinal) || words.StartsWith("CREATE PROC", StringComparison.Ordinal)
+            || words.StartsWith("CREATE FUNCTION", StringComparison.Ordinal) || words.StartsWith("CREATE TRIGGER", StringComparison.Ordinal)
+            || words.StartsWith("CREATE SCHEMA", StringComparison.Ordinal) || words.StartsWith("ALTER VIEW", StringComparison.Ordinal)
+            || words.StartsWith("ALTER PROC", StringComparison.Ordinal) || words.StartsWith("ALTER FUNCTION", StringComparison.Ordinal)
+            || words.StartsWith("ALTER TRIGGER", StringComparison.Ordinal);
+    }
+
     public override IDisposable? AcquireMigrationLock(DbConnection connection)
     {
         using var cmd = connection.CreateCommand();

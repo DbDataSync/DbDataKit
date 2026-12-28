@@ -24,10 +24,10 @@ public sealed record ConfigActor(string Id, string Name)
 public sealed class ConsoleConfigRepository
 {
     /// <summary>The paths kept in git, relative to the console's directory; a folder ends in <c>/</c>.</summary>
-    public static readonly string[] Kept = ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", DbDataKit.Trust.TrustPolicy.FileName, ServersFolder];
+    public static readonly string[] Kept = [.. DbDataKit.Recovery.RecoveryFiles.ConsoleRepository];
 
-    /// <summary>The folder of the servers' parts: <c>servers/&lt;instance id&gt;/</c> holds the files one server runs from (<see cref="ConsoleConfigDistribution"/>).</summary>
-    public const string ServersFolder = "servers/";
+    /// <summary>The folder of the servers' configuration folders: <c>servers/&lt;instance id&gt;/</c> holds the files one server runs from (<see cref="ConsoleConfigDistribution"/>).</summary>
+    public const string ServersFolder = DbDataKit.Recovery.RecoveryFiles.ConsoleServersFolder;
 
     private static readonly AsyncLocal<ConfigActor?> Ambient = new();
     private readonly Lazy<GitCommitService?> git;
@@ -84,6 +84,7 @@ public sealed class ConsoleConfigRepository
         }
         catch (Exception ex)
         {
+            // recovery: the console works on without committing its configuration
             logger?.LogError(ex, "The console's directory {Directory} could not be kept as a git repository; changes to its configuration files are not committed", Directory);
             return null;
         }
@@ -104,6 +105,7 @@ public sealed class ConsoleConfigRepository
         try { return service.CommitChanges(files, message, who.Author); }
         catch (Exception ex)
         {
+            // recovery: the change is saved; only its commit is missing
             logger?.LogError(ex, "The change '{Message}' by {Actor} was saved but not committed to the console's configuration repository", message, who.Id);
             return null;
         }
@@ -119,6 +121,7 @@ public sealed class ConsoleConfigRepository
         try { return service.CommitChanges(files, message, author); }
         catch (Exception ex)
         {
+            // recovery: the change is saved; only its commit is missing
             logger?.LogError(ex, "The change '{Message}' by {Author} was saved but not committed to the console's configuration repository", message, author.Name);
             return null;
         }

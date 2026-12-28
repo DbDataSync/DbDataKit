@@ -6,7 +6,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataSync.Drivers.MsSql;
 
 /// <summary>
-/// SQL Server's <see cref="IProvisioner"/> — see phase 25 §3. Its state-detection queries and decision
+/// SQL Server's <see cref="IProvisioner"/>. Its state-detection queries and decision
 /// logic (<see cref="BuildEnableChangeCaptureSteps"/>) are deliberately split from the async catalog
 /// lookups that feed them, so the decision logic — no primary key → Unsupported; database on, table off
 /// → exactly one step; etc. — is unit-testable against plain booleans instead of a live server.
@@ -18,7 +18,7 @@ public static class MsSqlProvisioner
          ProvisioningActions.AlterTargetTable];
 
     /// <summary>
-    /// A placeholder, not a considered answer — see phase 25's open question on retention. The harness
+    /// A placeholder, not a considered answer. The harness
     /// uses <c>2 DAYS, AUTO_CLEANUP = OFF</c>, which is a harness choice, not a recommendation; deriving
     /// this from <c>SchedulingConfig</c> is real follow-on work.
     /// </summary>
@@ -319,7 +319,7 @@ public static class MsSqlProvisioner
         DbConnection connection, string database, CancellationToken cancellationToken)
     {
         using var cmd = connection.CreateTimedCommand();
-        cmd.CommandText = "SELECT 1 FROM sys.change_tracking_databases WHERE database_id = DB_ID(@database);";
+        cmd.CommandText = DbDataKit.Metadata.ServerSettingQueries.ChangeTracking;
         cmd.AddParameter("@database", database);
         return await cmd.ExecuteScalarAsync(cancellationToken) is not null;
     }
@@ -337,7 +337,7 @@ public static class MsSqlProvisioner
         DbConnection connection, string database, CancellationToken cancellationToken)
     {
         using var cmd = connection.CreateTimedCommand();
-        cmd.CommandText = "SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID(@database);";
+        cmd.CommandText = DbDataKit.Metadata.ServerSettingQueries.SnapshotIsolationState;
         cmd.AddParameter("@database", database);
         var result = await cmd.ExecuteScalarAsync(cancellationToken);
         return result is not null and not DBNull && Convert.ToInt32(result) == 1;

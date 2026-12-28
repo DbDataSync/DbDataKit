@@ -138,7 +138,7 @@ public static class HostApiProtocol
 
     /// <summary>
     /// The answer of the call <c>health</c> as <see cref="GetHealth"/> reads it, with what the host tells the console's container of its master key:
-    /// when it was last rotated (<see cref="HostHealth.MasterKeyRotated"/>).
+    /// when it was last rotated (<see cref="HostHealth.MasterKeyRotated"/>), and the host's own links (<see cref="HostHealth.Links"/>).
     /// Design: docs/host-service.md#rotating-the-master-key
     /// </summary>
     public static HostHealth GetHostHealth(string endpoint, TimeSpan wait)
@@ -148,7 +148,21 @@ public static class HostApiProtocol
             throw new InvalidDataException($"The host service's answer on {endpoint} lists no services: {answer.ToJsonString()}");
         var rotated = answer["master_key"] is JsonObject master && Text(master, "rotated") is { } text
             && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var when) ? when : (DateTimeOffset?)null;
-        return new HostHealth([.. services.OfType<JsonObject>().Select(s => new HostServiceHealth(Text(s, "service") ?? "", Text(s, "image"), Text(s, "state"), Text(s, "health"), Text(s, "problem"), Text(s, "build")))], rotated);
+        return new HostHealth([.. services.OfType<JsonObject>().Select(s => new HostServiceHealth(Text(s, "service") ?? "", Text(s, "image"), Text(s, "state"), Text(s, "health"), Text(s, "problem"), Text(s, "build")))], rotated)
+        {
+            Links = answer["links"] is JsonArray links ? [.. links.OfType<JsonObject>().Select(l => (JsonObject)l.DeepClone())] : [],
+        };
+    }
+
+    /// <summary>
+    /// Asks the host for the part <paramref name="part"/> of the suite's policy imported on the machine (the call <c>policy</c>, version 2): the
+    /// signed text, or null when none was imported or the host keeps none. Waits for the endpoint as <see cref="GetKey"/> does.
+    /// Design: docs/suite-trust.md#a-peer-that-cannot-reach-the-console
+    /// </summary>
+    public static string? GetPolicy(string endpoint, string part, TimeSpan wait)
+    {
+        var answer = Ask(endpoint, new JsonObject { ["api"] = Version, ["call"] = "policy", ["part"] = part }, wait, "the policy imported on the machine");
+        return answer["policy"] is JsonValue p && p.TryGetValue<string>(out var text) ? text : null;
     }
 
     /// <summary>
@@ -399,7 +413,14 @@ public static class HostApiProtocol
 public sealed record HostKeys(byte[] Key, byte[]? Other);
 
 /// <summary>The host API's call <c>health</c>: each service, and when the host's master key was last rotated (null when never, or not told).</summary>
-public sealed record HostHealth(IReadOnlyList<HostServiceHealth> Services, DateTimeOffset? MasterKeyRotated);
+public sealed record HostHealth(IReadOnlyList<HostServiceHealth> Services, DateTimeOffset? MasterKeyRotated)
+{
+    /// <summary>
+    /// The host's own links, which the host gives the console's container only: each as <c>GET /api/v1/links</c> answers a link (<c>link</c>,
+    /// <c>peer</c>, <c>last_success</c>, ..., <c>severity</c>, <c>finding</c>), its message included.
+    /// </summary>
+    public IReadOnlyList<JsonObject> Links { get; init; } = [];
+}
 
 /// <summary>One service as the host API's call <c>health</c> reports it.</summary>
 /// <param name="Service">The service's short name (<c>runner</c>), or <c>state</c> for the state database the host starts.</param>

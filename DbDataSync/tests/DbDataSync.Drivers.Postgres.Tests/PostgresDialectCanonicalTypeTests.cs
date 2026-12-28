@@ -4,7 +4,7 @@ using DbDataKit.Sync.Core.Sql;
 
 namespace DbDataSync.Drivers.Postgres.Tests;
 
-/// <summary>Pins the type-mapping table from phase 25 §2 for PostgreSQL's half: translating a native
+/// <summary>Pins the type-mapping table for PostgreSQL's half: translating a native
 /// type into canonical form, and rendering a canonical type another engine produced (SQL Server's
 /// column types, arriving here as the reverse-direction cases the doc calls out by name).</summary>
 public sealed class PostgresDialectCanonicalTypeTests

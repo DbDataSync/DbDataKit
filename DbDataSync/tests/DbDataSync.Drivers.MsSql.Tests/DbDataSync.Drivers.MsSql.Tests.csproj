@@ -12,7 +12,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
-    <!-- Phase 109h: DbDataSync.Drivers.MsSql.csproj's own PackageReference now excludes runtime assets
+    <!-- DbDataSync.Drivers.MsSql.csproj's own PackageReference now excludes runtime assets
          (it compiles against the reference assembly but no longer ships the DLL — see that project's
          comment), so this test project — which touches Microsoft.Data.SqlClient types directly and
          needs a real standalone `dotnet test` run to work with no LibraryRegistry-installed library

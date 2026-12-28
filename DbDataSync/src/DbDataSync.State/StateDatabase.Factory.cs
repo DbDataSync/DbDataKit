@@ -16,7 +16,7 @@ public sealed partial class StateDatabase
     /// <c>DbDataKit.Sync.Core</c> project reference, so nothing new is added to <c>DbDataSync.State.csproj</c> for this.
     /// </para>
     /// <para>
-    /// <paramref name="libraryRegistry"/> is phase 109g's addition, required (not optional) rather than
+    /// <paramref name="libraryRegistry"/> is required (not optional) rather than
     /// defaulted, the same "no automatic magic" preference <c>DriverConnectionFactory</c> already
     /// applies to <c>DriverRegistry</c>: every caller of this method already has, or can trivially build,
     /// a <see cref="LibraryRegistry"/> for its own repo root (every one of them already constructs or
@@ -30,7 +30,7 @@ public sealed partial class StateDatabase
         LibraryRegistry libraryRegistry)
     {
         // SQLite keeps its own constructor and its own setting, so a deployment that has never heard
-        // of phase 63 (or phase 79) reaches exactly the code it always did.
+        // of the other engines reaches exactly the code it always did.
         if (engine == StateEngineIds.Sqlite)
             return new StateDatabase(stateDbPath);
 
@@ -45,7 +45,7 @@ public sealed partial class StateDatabase
         StateDialectRegistry.Default.RegisterLibraryBackedEngines(libraryRegistry);
 
         // The password never lives in the connection string that gets configured — it is resolved
-        // through the secret store under the one fixed ref phase 79 documents, and spliced on here at
+        // through the secret store under the one fixed ref, and spliced on here at
         // connect time, the same splice-at-connect-time shape DriverConnectionFactory already uses for
         // a connection's own CredentialSecretRef. Appending rather than parsing the string apart:
         // SqlClient and Npgsql both tolerate a trailing ";Password=..." segment, and neither engine's

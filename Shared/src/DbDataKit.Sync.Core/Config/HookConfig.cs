@@ -1,6 +1,6 @@
 namespace DbDataKit.Sync.Core.Config;
 
-/// <summary>The four points around one unit of work's staging and loading — see phase 26. A list per
+/// <summary>The four points around one unit of work's staging and loading. A list per
 /// point runs in declared order; the config key names never renumber, the same reason
 /// <c>ScriptSlots</c> gives.</summary>
 public static class HookPoints
@@ -51,8 +51,9 @@ public sealed class HookConfig
     /// quoting rule as every built-in token. Only meaningful with <see cref="Hook"/>.</summary>
     public Dictionary<string, string> Parameters { get; set; } = new();
 
-    /// <summary>Which connection this hook runs on. Target by default — see phase 26's "Which
-    /// connection, and why the two sides differ".</summary>
+    /// <summary>Which connection this hook runs on. Target by default, because every hook point is
+    /// about staging and loading, which happen on the target; a hook that sets <c>Source</c> runs on a
+    /// source connection the run opens only when a hook asks for one.</summary>
     public HookConnectionSide Connection { get; set; } = HookConnectionSide.Target;
 
     /// <summary>Fail the run (default) or log at Warning and continue.</summary>

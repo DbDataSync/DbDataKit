@@ -25,10 +25,10 @@ public sealed record TaskRef
     /// <summary>What is wrong with the three names, in words, or null.</summary>
     public static string? Problem(string? package, string? channel, string? task)
     {
-        foreach (var (what, value) in new[] { ("package", package), ("channel", channel), ("task", task) })
+        foreach (var (what, value) in new[] { ("package", package), ("task", task) })
             if (!PackageManifestValidator.NameRule.IsMatch(value ?? ""))
                 return $"'{value}' is not a {what} name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.";
-        return null;
+        return DbDataKit.Dialect.ReleaseChannelNames.ChannelNameProblem(channel);
     }
 
     public override string ToString() => $"{Package}/{Channel}/{Task}";

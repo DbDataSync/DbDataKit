@@ -14,6 +14,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Outside systems as connections: kinds `http` and `model-provider` in `connection/2`, sign-in by API key, basic, OAuth 2 client credentials and client certificate, failure classification | **built** (IX01, IX02; `DbDataKit.Connections.Http`) |
 | **csx integrations built with no .NET SDK**: `package build` and `package test` (this page, section 6) | **built** (IX20, `DbDataKit.Runner.Packaging`) |
 | The `integration` project kind in the Workspace server: template, check and build in the server's process (csx and compiled projects, no .NET SDK, no child program), NuGet restores through the server's outbound gate, publish to a Runner | **built** (`IntegrationProjectKind`, `WorkspaceIntegrationKindTests`) |
+| Native libraries of NuGet packages for one platform, stored once by hash; downloaded dependencies (`downloaded-dependencies.yaml`: natives, system libraries a Runner lacks, folders a library expects), downloaded through the outbound gate, checked against their SHA-256, unpacked and copied into the package | **built** ([Native libraries](#native-libraries), [Downloaded dependencies](#downloaded-dependencies)) |
 | Running an integration's tests from the Workspace, in its sandbox, with connection fakes | **built** (`test run`; this page, [Running the tests in the sandbox](#running-the-tests-in-the-sandbox)) |
 | The integration editor in the Workspace's web screens (manifest as form and text, code files, build, publish) | **built, minimal** (IX24, `IntegrationPanel.tsx`: manifest as form and YAML, tasks, code and tests listed with their errors, new task, build the package, publish on the Builds tab; vitest 12 tests; the Playwright story `integration-editor.spec.ts` is written and not run) |
 | Project templates "pull pages from a REST API into a staging table" and "pick up CSV files from a share" | **built** (IX21; the Workspace's New project offers them; section 9) |
@@ -30,6 +31,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | A task written for hosted connections runs in the sandbox launcher's container on the Runner, with no network, no login and only its own folders; any other version of author code runs only when an administrator allows it, labelled Unsandboxed (allowed) and audited ("How a package runs") | **built** on Linux, and on Windows in the VM keeper's VM |
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Jobs.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
+| Recordings made by a run on a Runner and added to a draft's tests | **built** ([Recordings of a run](#recordings-of-a-run)) |
 | Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the trial run before promotion | **built** (IX16; section 8) |
 | Outbound steps in a non-production channel use the channel's connection or are refused | **built** for the runner (IX17; section 8) and for the console's delivery channels, also when `bindings.yml` is edited by hand (section 5) |
 | OAuth 2 authorization code (consent once on the console, the refresh token a secret, refresh, revoke, an unhealthy connection when the provider revoked the grant) | **built** (IX03; `OAuthAuthorizationCode`, the Authorize and Disconnect buttons of the Connections screen) |
@@ -82,7 +84,7 @@ the same text: `1234.5.ToString(CultureInfo.InvariantCulture)`, `date.ToString("
 schema: package/1
 name: orders-pull
 launch: { kind: assembly, assembly: bin/orders-pull.dll }     # a csx project: bin/<name>.dll, the file the build writes
-built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
 tasks:
   - name: pull
     entry: { type: Orders.Pull }
@@ -252,6 +254,103 @@ await connections.DisposeAsync();
 
 The same job, with no change to its code, runs on a Runner where `inbox` is bound to an SFTP connection and `warehouse` to PostgreSQL.
 
+### Recordings of a run
+
+An integration's test in the Workspace's sandbox has no network, so the answers an HTTP test replays are recorded on a Runner. An operator starts a run with recording on, in
+any channel. The Runner keeps what each HTTP slot sent and got as an `http-recording/1` file. The run's page then offers each file for review, and from
+the review to the tests of the draft the version was published from. Nothing is committed: the file waits in the draft until the person commits it.
+
+How to record a run:
+
+- On the Runner's Tasks screen, open the task, tick **Record the HTTP requests and answers, for a test of the project**, and press **Run now with these inputs**.
+- An agent: `task_run_on_<runner>` with `record_http: true`, then `run_recordings_on_<runner>` and `run_recording_on_<runner>` to read what the run
+  kept, and `recording_add_on_<workspace>` to add a file to its own draft.
+- Through the API: `POST /api/v1/tasks/orders/dev/pull/run` with `{"record_http": true}`.
+
+A recorded run in a production channel starts with a warning, which the Runner writes. It says that the recording holds the answers production's APIs give,
+which may be customer data; that it stays on the Runner, where its operators read it, until the Runner group's retention removes it, with the age
+that Runner keeps recordings (30 days unless `state.retention` sets another; when it keeps recordings forever, the warning says the retention never removes it); and that once a person reviews it and adds it to a draft, every viewer
+of the project reads it and git keeps it after a commit. Where the warning reaches people:
+
+- The task's panel: ticking **Record the HTTP requests and answers, for a test of the project** for a task in a production channel shows the warning before
+  **Run now with these inputs**. The panel shows the `recording_warning` of the task's schedule read
+  (`GET /api/v1/tasks/<package>/<channel>/<task>/schedule`), which is null for a task in a channel that is not production.
+- An agent: the answer of `task run` carries it as `warning`, so an agent and its person read it too.
+- The API: the 202 answer of the run route carries it as `warning`.
+
+The run itself goes ahead: a person who may start a run in a production channel may record it.
+
+Example: Ben, an operator of the Runner, ticks the box on `orders/prod/pull`. The panel shows the warning, he presses **Run now with these
+inputs**, and the panel says `Run 42 queued.` followed by the warning. The recording of `supplier` stays on the Runner, where Ben can review it, until the Runner group's retention removes it.
+
+What a recording keeps:
+
+- Each request, as its method and its address. The request's headers and body are never kept, so a sign-in header, an API key or a value the job sent
+  does not reach the file. The address loses its user name and every query parameter named like a credential (`api_key`, `token`, `signature` and
+  the like).
+- Each answer, with its status, its headers and its body. A header whose name says it holds a credential or a cookie (`Set-Cookie`, `X-Auth-Token`,
+  `X-Api-Key`, any name with `authorization`, `x-auth`, `token`, `secret`, `cookie`, `session`, `password`, `credential`, `signature`, `api-key`, `apikey` or `csrf` in it)
+  is dropped, and so are the headers about the transfer itself (`Content-Length`, `Transfer-Encoding`). A text, JSON or XML body is kept as text,
+  any other body as base64.
+- Every secret value the Runner's process has read (from a vault, its secret store or the environment) is replaced by `***` wherever it appears in
+  the address, a header or a body.
+- The connection's address, as `endpoint`, so a test replays the file without naming it. An address that holds a secret is left out.
+- The run's channel, as `channel` (`"channel": "prod"`), so the review and every later reader of the file see a recording of production as
+  such. A test does not read it.
+
+The recorder sits where the job's request enters the connection, above the redirects and the sign-in. A token request of an OAuth sign-in never
+passes through it, and a redirect is recorded as the request the job made and the answer it finally got.
+
+A recording keeps at most 640 KiB of bodies, counted before the file is written; a file over 1 MiB cannot be added to a draft and is offered for
+**Download** only. The answer that would pass the 640 KiB still reaches the job whole. Recording stops there, and the run's page says why it stopped
+early. A slot the run opens twice adds the second
+connection's exchanges after the first's, in one file per slot.
+
+The run's detail on the Runner's Runs screen lists each recorded slot under **HTTP recordings**, with how many requests it holds. Reading the list
+needs the viewer role. Opening a recording, to review or download it, needs the operator role on the Runner, because a recording holds what the
+API answered; a viewer sees the list and asks an operator for the file. Adding it to a draft needs both the operator role on the Runner, to read
+the file, and the author role in the project, to write it into a draft (`recording_add_on_<workspace>`, docs/agent-tools.md). Once a recording is
+in a project, the project's roles decide who reads it: every viewer of the project does.
+
+Every recording is reviewed before it is added, in any channel. **Review** on a slot opens the whole file: each request's method and address,
+each answer's status, kept headers and body (JSON indented; a body that is not text says its size). Each `***` is marked as a secret value the
+Runner took out, and the review says what a Runner's recording never keeps (each request's headers and body, credential headers, cookies,
+credential query parameters, user names in addresses). A recording whose run was in a production channel is reviewed under a warning that its answers are
+production's data and that every viewer of the project reads them once it is in the draft. Only the review offers **Add to the draft's
+tests**, under the last answer, where the run's version names the Workspace draft it was published from: the path (`tests/recordings/<slot>.json`
+unless the person types another) and the button. The file sent is the one the person reviewed. A version that names no draft offers the review
+and **Download** only.
+
+The Workspace writes the file into the draft through the operation `recording add` (`POST /api/v1/projects/<project>/workspaces/<draft>/recordings`
+with `{"path", "content"}`), and does not commit it. It reads the text as a recording first, and refuses one that holds a credential header or a
+credential in an address, naming the entry; nothing is written then. The path must be under `tests/`, and the draft must be the caller's own.
+The file shows in the draft's changes until the person commits it, and they can still delete it there.
+
+An agent's `recording_add_on_<workspace>` asks the person every time, whatever the install's prompting setting says. The console's approval shows
+the same review: every request and answer of the file the agent would add, with the production warning for a recording that names `prod`, above
+**Approve**. The step runs only when the person approves it there, and what it writes is the file the approval showed. `run_recording_on_<runner>`
+gives an agent the file with its `channel`.
+
+The Runner group's state keeps a recording for 30 days, the standard age of its history. `state.retention` of the Runner's `server.yaml` changes it: `tables: { http_recordings.http_recording: 7 }` keeps a week.
+
+Example: Ben's integration `orders` reads a supplier's API with the slot `supplier`. He runs `orders/dev/pull` once with recording on; in `dev` the
+slot is bound to the supplier's test endpoint. The run's detail shows `supplier: 2 requests, 1.4 KB`. Ben presses **Review**, reads both
+requests and answers, then presses **Add to the draft's tests**, and the Workspace writes `tests/recordings/supplier.json` into his draft
+`supplier-paging`, uncommitted. He commits it with the test that reads it. His test replays it with no network:
+
+```csharp
+// tests/pull.csx
+var recording = HttpRecording.Load(System.IO.Path.Combine(Project, "tests", "recordings", "supplier.json"));
+var connections = new TestConnections("pull").Http("supplier", recording).Database("warehouse");
+await connections.ExecuteAsync("warehouse", "create table pulled (n integer)");
+var sim = new RunSimulator<Integration.Pull>(slots: connections.Opener);
+await sim.RunAsync();
+True(sim.Outcome == DbDataKit.Monitoring.RunOutcome.Succeeded, "the run did not succeed: " + sim.Failure?.Message);
+```
+
+A request is matched on its method, its address and its query, without the query parameters named like a credential, so the job's own sign-in
+parameter does not stop the match. A recording that fits more than one test is replayed in each.
+
 ### Running the tests in the sandbox
 
 **Run tests** on the integration panel, the route `POST /api/v1/projects/{project}/workspaces/{workspace}/tests` and the agent tool
@@ -357,13 +456,14 @@ The build copies the files and never loads them. Native code runs only where the
 process an administrator allowed. The sandbox mounts the package read-only and lets it load native files from
 it.
 
-Some packages still do not work here:
+Some packages need more than their NuGet package brings:
 
-- A native library that needs a system library the Runner's image does not have (SkiaSharp needs fontconfig) fails when the task runs, not at
-  build.
+- A native library that needs a system library the Runner's image does not have (SkiaSharp needs fontconfig) fails when the task runs, until a
+  downloaded dependency brings that library ([Downloaded dependencies](#downloaded-dependencies)).
 - A package that finds its native library with its own code, by a path under its own folder (such as `runtimes/<rid>/native/`), does not find it
-  in `files/bin/`.
-- A package whose native library comes only through MSBuild targets in its `build/` folder brings no native file to this build.
+  in `files/bin/`. A downloaded dependency with `target_path: bin/runtimes/linux-x64/native/` puts the library where the package looks.
+- A package whose native library comes only through MSBuild targets in its `build/` folder brings no native file to this build. A downloaded
+  dependency can bring that file.
 
 A test of the draft loads the same native libraries as a task: **Run tests** on a Workspace whose `runner_platform:` is `win-x64` builds the
 test run's package for `linux-x64` when the tests run in the sandbox, so a test that calls SQLite's engine finds `libe_sqlite3.so`.
@@ -393,6 +493,145 @@ SHA-256, however many builds, versions and packages carry it:
 A task that runs in the sandbox reads its package from a folder the sandbox shares once per version (`runner/packages/<hash of its files>`). That
 folder holds its own copy of each file, so each version that a task has run in the sandbox takes the native's space once more in the launcher's
 `shared` folder, or in a volume of the host service.
+
+### Downloaded dependencies
+
+A project names the dependencies it downloads beside its NuGet packages in `downloaded-dependencies.yaml`, in the project's root. Each downloaded
+dependency is an archive that the build downloads, checks, unpacks, and copies into the package. It brings what no NuGet package carries:
+
+- a native library that no NuGet package carries for the Runners' platform;
+- a system library the Runner's image lacks, such as the fontconfig that SkiaSharp's native library needs;
+- files a library expects in a folder of its own, such as a font folder or a `runtimes/<rid>/native/` folder.
+
+The build reads these kinds of archive, and tells which one a file is by its first bytes, never by its name or address:
+
+- `.zip`;
+- `.tar`, with no compression, or compressed as `.tar.gz`, `.tar.xz` or `.tar.zst`;
+- `.deb`, a Debian package. The build unpacks only the package's files (its `data.tar`). It skips the package's control files and its maintainer
+  scripts and runs nothing of the package. It does not read the package's dependencies either: name each package the library needs as a
+  dependency of its own, such as `libexpat1` and `libfreetype6` beside `libfontconfig1`.
+
+A library from a Linux distribution's package is built against that distribution's other libraries, so take each package from the distribution
+and release of the Runners' image: the Runner's image and the sandbox's runtime image are Ubuntu 24.04 (`noble`), as `/etc/os-release` in them
+says. A package of another distribution or release can need a newer C library than the image has, and then fails to load when the task runs.
+Ubuntu's snapshot service (`snapshot.ubuntu.com`) keeps every package at an address that does not change when a newer version comes out, so the
+address and its hash stay right.
+
+```yaml
+schema: downloaded-dependencies/1
+dependencies:
+  - name: fontconfig
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/f/fontconfig/libfontconfig1_2.15.0-1.1ubuntu2_amd64.deb
+    sha256: a2bc05cfef021fdb84285036f98eda5ebec3c4b7a378f5aa2bdba5c4d3d8d586
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: freetype
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/f/freetype/libfreetype6_2.13.2+dfsg-1ubuntu0.2_amd64.deb
+    sha256: 8c6d3bac5a6197fa2f48b2d56f04f3ffecaa7082eeab91b0939f97a40adc88a6
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: expat
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.7_amd64.deb
+    sha256: 780696796d079bd43f559938eb85e57ce2c220f837f363973a250fdebaaac1e0
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: png
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/libp/libpng1.6/libpng16-16t64_1.6.43-5ubuntu0.7_amd64.deb
+    sha256: 863d6abb089b2820ceba98e6b18f06eaacc55f9b05827001e7b4021a9a7b246c
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: brotli
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z/pool/main/b/brotli/libbrotli1_1.1.0-2ubuntu0.1_amd64.deb
+    sha256: 70b188a86d81f30d7510aab30e25d638ed5037dded6691af1533952b71ac61de
+    platform: linux-x64
+    source_path: usr/lib/x86_64-linux-gnu
+  - name: fonts
+    file: vendor/fonts.zip
+    target_path: bin/fonts/
+```
+
+Each dependency has these keys:
+
+| Key | What it says |
+| --- | --- |
+| `name` | The dependency's name in the build's findings: lower-case letters, digits, `.`, `-` and `_`. |
+| `url` | The https address the archive is downloaded from. `sha256` is then required. |
+| `file` | A file of the project instead of an address. Keep it outside `files/`, because the package carries `files/` as it is. |
+| `sha256` | The archive's SHA-256, 64 hexadecimal digits, as its publisher gives it. For a `file`, it is checked when given. |
+| `platform` | `linux-x64` or `win-x64`: only a build for that platform takes the dependency. Without it, every build takes it. |
+| `source_path` | The folder inside the archive whose files are copied. Only the entries in that folder are unpacked and checked. Without it, every entry of the archive is unpacked, checked and copied. |
+| `target_path` | The package's folder the files are copied into, written in full as a task sees the package: `bin/`, `bin/fonts/`. The build writes it under the package's `files/`. Without it, `bin/`, beside the assemblies. |
+
+What a build does with each dependency:
+
+1. It takes the dependencies for its platform and those without a `platform`. A Workspace builds for its `runner_platform`, and a test run builds for
+   the platform the tests run on (`linux-x64` in the sandbox).
+2. It downloads an archive with a `url` through the Workspace's outbound list, as the operation `dependency.download`. A Workspace with an outbound
+   list refuses an address that is not on it before anything connects, and the build's finding names the address. `dbdatakit-runner package build`
+   downloads the archive directly.
+3. It computes the archive's SHA-256 while the archive downloads. An archive whose hash differs from `sha256` is not kept, and the build fails with a
+   finding at the dependency's line. The finding gives both hashes and asks the author to check where the archive comes from before writing its hash.
+   No archive from an address is used until a person writes its hash into the file, and the commit shows who did.
+4. It keeps the archive once, by its hash, in the build cache (`integration-cache/downloads/` in the Workspace's folder), and unpacks it once beside
+   it: the entries of its `source_path` when it has one, the whole archive otherwise. A later build of any project that names the same archive
+   downloads nothing; one that also names the same `source_path` unpacks nothing.
+5. It copies the files of the archive's `source_path` into the package's `target_path`. A file whose name the build already wrote, or another
+   dependency wrote, fails the build with a finding naming both.
+6. When a dependency with a `platform` was taken, the package is for that platform: the build writes `platform:` into `package.yaml`, as it does for
+   a native library of a NuGet package.
+
+The dependencies live in a file of their own, not in `package.yaml`. The build is the only reader of `downloaded-dependencies.yaml`; the Runner reads
+`package.yaml` strictly and never sees the addresses, and a project with no downloaded dependency has no such file.
+
+The build unpacks an archive as untrusted input and runs nothing it unpacks.
+
+- The dependency has a `source_path`: only the entries in that folder are unpacked, and the rules below apply to them. Every other entry counts
+  towards the limit of entries, and nothing of it is written. Ubuntu's `libfontconfig1` links its changelog to a file of the package
+  `fontconfig-config`; with `source_path: usr/lib/x86_64-linux-gnu` that link is skipped. A link inside the `source_path` to a file of the archive
+  outside it stops the build, because that file is not unpacked.
+- The dependency has no `source_path`: every entry is unpacked and checked, so that changelog link stops the build.
+
+- An entry whose path is absolute, has a drive letter, or goes up a folder with `..` stops the build with a finding that names the dependency and the
+  entry.
+- A link in the archive becomes a copy of the file it names, so `libfontconfig.so.1` holds the library that `libfontconfig.so.1.12.1` holds. A link to
+  a file outside the archive, to a folder, or to a file the archive lacks stops the build. In a `.deb`, whose files are installed at the system's
+  root, a link with an absolute target such as `/usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1` names that file of the package; in any other
+  archive an absolute target stops the build. Each dependency unpacks into a folder of its own, so a link to a file of another package stops the
+  build, even when that package is another dependency of the project.
+- An archive larger than 1 GiB, or one that unpacks to more than 1 GiB or has more than 100,000 entries, stops the build. The limit counts the bytes
+  as they are written, so an archive cannot claim a small size and unpack to more.
+- Devices, pipes and other kinds of entries stop the build.
+- These rules hold for every kind of archive, a `.deb`'s `data.tar` included.
+
+When the Runner starts a task of a package launched as an assembly, it puts the folder of the package's assemblies first where the system's loader
+looks for the libraries a native library needs: `LD_LIBRARY_PATH` on Linux and in the sandbox, `PATH` on Windows. A native library of the package then
+finds the libraries a dependency copied into `bin/` by their plain names. A test run of the Workspace does the same for the test host. The package's
+libraries come before the system's for the whole process of the task, so a package that brings its own copy of a system library (an OpenSSL, for
+example) uses that copy everywhere in the task.
+
+For example, an integration renders charts with SkiaSharp on Runners of `linux-x64`. Neither the Runner's image nor the sandbox's runtime image has the libraries that SkiaSharp's
+`libSkiaSharp.so` (from `SkiaSharp.NativeAssets.Linux`) needs beyond the C library and zlib: `libfontconfig.so.1`, and through it
+`libfreetype.so.6`, `libexpat.so.1`, `libpng16.so.16`, `libbrotlidec.so.1` and `libbrotlicommon.so.1`. Its `downloaded-dependencies.yaml` is the
+example above: the Ubuntu 24.04 packages `libfontconfig1`, `libfreetype6`, `libexpat1`, `libpng16-16t64` and `libbrotli1` for `amd64`, each with
+its hash, `platform: linux-x64` and `source_path: usr/lib/x86_64-linux-gnu`, and a font of the project's own (`vendor/fonts.zip`, holding
+`DejaVuSans.ttf`). Both images have `libbz2` and zlib, which `libfreetype6` also needs, so they are not named. The build copies the libraries into
+`bin/` beside `libSkiaSharp.so` and the font into `bin/fonts/`, writes `platform: linux-x64`, and the task's `libSkiaSharp.so` loads with every
+library found in `bin/`.
+
+The package `fontconfig-config`, which `libfontconfig1` depends on, is not named: its files go in `/etc/fonts`, outside the package, where a task
+cannot put them. Without it, fontconfig writes `Fontconfig error: Cannot load default config file` to the task's error output and finds no fonts,
+because neither image has any. The integration opens its font by path instead, from the package's `bin/fonts/` folder with `SKTypeface.FromFile`, and
+draws text with it.
+
+A second project that names the same archives reuses the cached copies. The Runners store the library once by its hash, and a publish sends it only to a Runner that lacks
+it ([A native library is stored once](#a-native-library-is-stored-once)).
+
+`dbdatakit-runner package test` runs the tests in the tool's own process, where the loader's path is fixed when the process starts, so a native
+library there finds a downloaded library only when the system has it too. The Workspace's **Run tests** finds it.
+
+The Workspace's integration panel lists the dependencies under **Downloaded dependencies**, each with where it comes from, its platform and its
+`target_path`, and opens `downloaded-dependencies.yaml` as a form or as YAML; **Add downloaded-dependencies.yaml** starts the file for a project
+that has none.
 
 ### What the Runner does with it (built)
 
@@ -428,8 +667,9 @@ It validates the manifest, stages the version, and when every instance is ready 
 **Built** (IX16, IX17; the runner's side is in [`DbDataRunner/README.md`](../DbDataRunner/README.md)):
 
 - A **dry run** (`tasks run <task> --dry-run`) is queued only for a task whose manifest declares the capability `dry-run` (`capabilities: [dry-run]`); the Runner refuses it for any other task, naming the task, because that task would run for real. The manifest `DbDataKit.Jobs` generates for an integration does not declare it. A dry run runs the task so that it reads the outside system and `DbDataKit.Jobs` refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the `DbDataKit.Jobs` library's guard: the guarantee holds for the `DbDataKit.Jobs` library's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
-- A **trial run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count).
-- In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless the channel's binding carries an administrator's confirmation (`production_confirmed` of the group's `bindings.yaml`, written by the bind that was confirmed or by `package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot is held to the rule, a read-only connection's too.
+- A **recorded run** keeps what each HTTP slot sent and got, without secrets or sign-in headers, for a person to review on the run's page and add to a draft's tests; in a production channel it starts with a warning ([Recordings of a run](#recordings-of-a-run)).
+- A **trial run** is a run that succeeded in a channel that is not production, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on a production channel then refuse a version that has had none (a dry run does not count).
+- In a **non-production channel** a task is refused the connection a production channel binds the same slot to when its run starts, unless the channel's binding carries an administrator's confirmation (`production_confirmed` of the group's `bindings.yaml`, written by the bind that was confirmed or by `package allow-production-binding`). A read slot the channel leaves unbound uses the binding of the production channel it reads from, with its read login only; a write slot unbound in the channel refuses the run, naming the slot. The manifest does not say which slots send, so every slot is held to the rule, a read-only connection's too.
 
 ## 9. Templates
 
@@ -495,8 +735,9 @@ is refused before it reaches the system. [binding-read-only]".
 
 #### Which hosts an HTTP connection may reach
 
-An HTTP connection reaches the host of its `endpoint`. When the API sends the job to another host, such as a storage host that a download or
-paging link points to, whoever edits the connection in the console lists that host in the connection's `hosts:` section:
+An HTTP connection reaches the addresses under its `endpoint`. When the API sends the job to another address, such as a storage host that a
+download, paging or redirect link points to, whoever edits the connection in the console lists that address in the connection's `hosts:`
+section:
 
 ```yaml
 schema: connection/2
@@ -505,39 +746,63 @@ name: vendor
 endpoint: https://api.vendor.com/v1
 sign_in: { method: api_key, key_secret: 'secret:dbdatakit:server:connection:vendor:key' }
 hosts:
-  extra: [files.vendor-cdn.net, "*.blob.core.windows.net"]
-  deny: [backup.blob.core.windows.net]
+  extra: ["https://files.vendor-cdn.net/exports/*", "https://*.blob.core.windows.net"]
+  deny: ["https://backup.blob.core.windows.net"]
   sign_in: []
 ```
 
-- `extra` lists the hosts the connection reaches besides the endpoint's. An entry is a host, or a wildcard such as `*.blob.core.windows.net`,
-  which covers every name under `blob.core.windows.net` and not `blob.core.windows.net` itself. An entry has no scheme, port or path.
-- `deny` lists hosts the connection never reaches, even under a wildcard. With the file above, the job reaches every storage account but
+Every entry of the three lists is an address pattern, written the same way in each list: `scheme://host[:port][/path]`.
+
+- The scheme is `https` or `http`. An entry covers its own scheme only, so `http` is reached only where an entry says `http`.
+- The host is a name, or a wildcard such as `*.blob.core.windows.net`, which covers every name under `blob.core.windows.net` and not
+  `blob.core.windows.net` itself.
+- With no port, the entry covers the scheme's default port (443 or 80) only. `https://files.vendor-cdn.net:8443` covers port 8443.
+- With no path, or the path `/` or `/*`, the entry covers every path. A path covers that path exactly, and a path ending in `*` covers every path
+  that starts with what comes before the `*`. The query is not compared.
+
+A bare host name such as `files.vendor-cdn.net` is refused when the file is loaded, naming the entry, for example `hosts.extra[0]`:
+"`files.vendor-cdn.net` is not an address pattern: write a scheme, a host and an optional port and path, such as
+`https://files.vendor-cdn.net/exports/*` or `https://*.blob.core.windows.net`."
+
+- `extra` lists the addresses the connection reaches besides the endpoint's. An address on the endpoint's own host outside the endpoint's path
+  is reached only when an entry lists it. With `endpoint: https://api.vendor.com/v1`, `https://api.vendor.com/v1/orders` is sent and
+  `https://api.vendor.com/admin` is refused with `path-outside-connection`, unless `extra` holds `https://api.vendor.com/admin/*`.
+- `deny` lists addresses the connection never reaches, even under an entry of `extra`. With the file above, the job reaches every storage account but
   `backup.blob.core.windows.net`.
-- `sign_in` lists the hosts that also get the connection's sign-in. The endpoint's host always gets it. A host of `extra` that is not listed here
-  gets the request with no API key, password, token or client certificate.
-- A request to another host than the endpoint's uses `https`, unless the endpoint itself uses `http`; otherwise it is refused with
-  `host-scheme`. The port is left to the Runner's outbound list.
-- A full address on the endpoint's own host stays under the endpoint's path, as a relative path does. With `endpoint: https://api.vendor.com/v1`,
-  `https://api.vendor.com/v1/orders` is sent and `https://api.vendor.com/admin` is refused with `path-outside-connection`.
+- `sign_in` lists the addresses that also get the connection's sign-in. The endpoint's host always gets it. An address of `extra` that no entry
+  here covers gets the request with no API key, password or token. A client certificate is offered per host, not per address, so it goes only
+  to the endpoint's host and to the hosts of `sign_in` entries that have no path.
+- The endpoint's host is reached with the endpoint's scheme or `https`, on any port; any other scheme is refused with `host-scheme`. The Runner's
+  outbound list also checks every port.
+
+Every redirect the API answers with is checked against the lists before it is followed, the same as a request the job sends, and its sign-in
+follows the same rule. A redirect off the lists is refused with the code the request would get, so nothing is sent to that address. A `301`,
+`302` or `303` turns a request with a body into a `GET`; a `307` or `308` sends the same method and body again. A request follows at most 10
+redirects, and fails with `too-many-redirects` after that.
 
 Example: Ana's integration calls `api.vendor.com`, which answers with download links on `files.vendor-cdn.net`. With the file above, the job sends
 `HttpApiRequest.Get("https://files.vendor-cdn.net/exports/orders.csv")` and the Runner sends it without the key. A page whose `Link` header points
-to `files.vendor-cdn.net` is followed the same way. A request or a link to any other host is refused before anything is sent, with the code
-`address-outside-connection`, and a denied host with `host-denied`. Each refusal is in the Runner's audit. The host must also be on the Runner's
-outbound list, when the Runner has one.
+to `https://files.vendor-cdn.net/exports/page-2`, or a `302` to it, is followed the same way. A request, a link or a redirect to any other address,
+such as `https://files.vendor-cdn.net/private/keys.txt`, is refused before anything is sent, with the code `address-outside-connection`, and a
+denied address with `host-denied`. Each refusal is in the Runner's audit. The host must also be on the Runner's outbound list, when the Runner has
+one.
 
-`extra: ["*"]` makes an open connection, which reaches any host but the denied ones. The console saves it with a warning, and its Connections
+`extra: ["*"]` makes an open connection, which reaches any `https` address but the denied ones. The console saves it with a warning, and its Connections
 screen labels it "Reaches any host". A Runner opens it only when its administrator sets `allow_any_host: true` in the `connections:` section of
 its `server.yaml`. Any other Runner refuses to open it with the code `any-host-not-allowed`: "The connection 'vendor' reaches any host
 (`hosts.extra: ["*"]`), and open connections are not allowed here. An administrator allows them with `connections.allow_any_host: true in the
-Runner's server.yaml`, or the connection lists the hosts it reaches instead." List the hosts where you can: an open connection lets a job send
+Runner's server.yaml`, or the connection lists the hosts it reaches instead." List the addresses where you can: an open connection lets a job send
 data to any address.
 
 A task that runs Unsandboxed (allowed) and opens the connection with `OutsideHttp.Open` follows the same list and the same sign-in rule.
 The Runner's `allow_any_host` applies only to the connections the Runner opens itself: such a task opens an open connection in its own process
-whatever the setting, since it has the network anyway. Example: Ben's allowed `scraper@3` opens its `web` slot (`extra: ["*"]`) with
-`OutsideHttp.Open` on a Runner without `allow_any_host` and reaches any host.
+whatever the setting, since it has the network anyway. So the Runner records each open connection it hands such a task: the first time a run
+asks for the grant of a slot whose connection is open, the run's log gets a line and the Runner's audit a row `runner.run.open_connection`,
+with the package, the version, the channel, the task, the slot, the connection and whether `allow_any_host` is on. A connection that lists its
+addresses leaves neither. Example: Ben's allowed `scraper@3` opens its `web` slot (`extra: ["*"]`) with `OutsideHttp.Open` on a Runner without
+`allow_any_host`. The run goes ahead and reaches any host, and its log says: "The task was given the open connection 'web' (slot 'web'), which
+reaches any address (`hosts.extra: ["*"]`); this Runner's `connections.allow_any_host` is off, which stops only the connections the Runner opens
+itself."
 
 In a dry run (`tasks run <task> --dry-run`), a hosted connection refuses every call that changes a system: a file write, move or delete, a
 statement, a table write, and an HTTP request other than `GET`, `HEAD` or `OPTIONS`. Reads go through as usual. The refused call fails in the
@@ -614,9 +879,23 @@ When the sandbox launcher or its container platform does not answer, the setting
   is put in its environment. Example: Ben's `supplier-orders` 6, written for hosted connections, runs on a laptop Runner with no Docker and
   reaches its slots as handles, as it would in the sandbox.
 
-A sandboxed task runs with the limits of its manifest. A limit over the launcher's ceiling (`limits:` in the launcher's settings file) is lowered
-to the ceiling, and the run's log says so. With the launcher's defaults, a task runs at most 600 seconds: an administrator who runs longer tasks
-raises `limits.timeout_seconds` in `/etc/dbdatakit-sandbox/sandbox.yaml`.
+A sandboxed task runs with the limits of its manifest. Its memory, CPU and process limits are lowered to the launcher's ceilings (`limits:` in the
+launcher's settings file) when they are over them, and the run's log says so. Its time limit is never lowered: a task whose `timeout` is over the
+ceiling is refused before it starts, because a task cut short at a time it did not ask for fails later and less clearly. A task that names no
+`timeout` has the Runner's default of one hour, which is also the launcher's default ceiling (`limits.timeout_seconds: 3600`).
+
+The refusal names the task, the program that sets the ceiling, the machine it runs on, and what to change. Example: "Task
+`orders/prod/nightly-load` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on
+`runner-01` stops any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the
+launcher's settings folder." The settings file is named by its folder, not by an absolute path, since a Runner in a container sees the launcher's
+folders under other paths. Under the host service the ceiling is fixed, so the message says only to lower the task's `timeout`.
+
+A sandboxed run reads its package from a folder the Runner shares once per version under `runner/packages/<hash of its files>`. The Runner removes
+that folder when no channel serves the version any more: every ten minutes it asks the launcher, or the host service, to remove the folder of each
+version that is neither active, staged nor previous in any channel. While a run still reads the folder, the removal waits for the next look. Each
+folder removed leaves an audit row `runner.package.unshare` with the package, the version and the folder. Example: `supplier-orders` 7 becomes
+active in `prod`, so version 5 is no longer the previous one. Its last run ends at 14:02, and at the next look the Runner removes
+`runner/packages/9b2e...` and writes the audit row. Retiring a package in its last channel frees the folders of all its versions the same way.
 
 ## 10. Where this differs from the designs
 

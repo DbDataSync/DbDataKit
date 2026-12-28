@@ -16,7 +16,7 @@ namespace DbDataKit.Runner.Api;
 /// <item><c>PUT /api/v1/definitions/integration/{name}</c>: publish. Body: <c>manifest</c> (package/1 YAML), <c>artifacts</c> (<c>path</c>, <c>sha256</c>, <c>size</c>, <c>media_type</c>), <c>depends_on</c>, <c>channel</c>, <c>mode</c> (<c>serve</c> or <c>stage</c>), <c>expected_version</c>, <c>note</c>, <c>signature</c>.</item>
 /// <item><c>POST /api/v1/definitions/integration/{name}/activate|switch|rollback|retire</c>: body <c>channel</c> and <c>expected_version</c> (switch also <c>version</c>).</item>
 /// <item><c>PUT /api/v1/bindings/{channel}/integration/{name}</c>: body <c>slots</c> (slot to what it is bound to), optional <c>expected_revision</c>.</item>
-/// <item><c>GET /api/v1/definitions/integration[/{name}]</c>; <c>GET</c> and <c>PUT /api/v1/settings[/require_signatures|/require_trial_run|/channels|/limits]</c>.</item>
+/// <item><c>GET /api/v1/definitions</c>: every channel the group holds packages or bindings under. <c>GET /api/v1/definitions/integration[/{name}]</c>; <c>GET</c> and <c>PUT /api/v1/settings[/require_signatures|/require_trial_run|/channels|/limits]</c>.</item>
 /// </list>
 /// <b>Who.</b> A publisher (the role Publisher of a paired server client, with the owner rules of <see cref="OwnerScope"/>) uploads, publishes, stages and binds packages it created; it cannot change one another client or an administrator
 /// made. A viewer reads. An administrator does everything and activates, switches, rolls back and retires. A refused call is audited (<see cref="RunnerPublishing.AuditRefused"/>) and answers 403.
@@ -131,10 +131,6 @@ public static partial class RunnerPublishApi
 
         app.MapDelete($"{root}/bindings/{{channel}}/{Integration}/{{name}}/{{slot}}", (string channel, string name, string slot, HttpContext context) =>
             Forward(publishing, context, callerOf(context), "DELETE", $"bindings/{Esc(channel)}/{Integration}/{Esc(name)}/{Esc(slot)}", hasBody: false));
-
-        // the trust store: the publisher keys that sign integrations (an administrator adds, rotates by adding the new key and revoking the old, plan 30 PB03)
-        app.MapPut($"{root}/trust/{Integration}/keys", Handler(context => Forward(publishing, context, callerOf(context), "PUT", $"trust/{Integration}/keys")));
-        app.MapPost($"{root}/trust/{Integration}/{{keyId}}/revoke", (string keyId, HttpContext context) => Forward(publishing, context, callerOf(context), "POST", $"trust/{Integration}/{Esc(keyId)}/revoke", hasBody: false));
 
         app.MapPut($"{root}/settings/require_trial_run", async (HttpContext context) =>
         {
@@ -279,6 +275,9 @@ public static partial class RunnerPublishApi
     public static void MapReadAndLifecycle(IEndpointRouteBuilder app, RunnerPublishing publishing, string prefix, RunnerCallerResolver caller)
     {
         var root = prefix.TrimEnd('/');
+        // every channel the group's state holds packages or bindings under, which the console compares with the channels list
+        app.MapGet($"{root}/definitions", Handler(context => Forward(publishing, context, caller(context), "GET", "definitions", hasBody: false)));
+
         app.MapGet($"{root}/definitions/{Integration}", Handler(context => Forward(publishing, context, caller(context), "GET", $"definitions/{Integration}", hasBody: false)));
 
         app.MapGet($"{root}/definitions/{Integration}/{{name}}", (string name, HttpContext context) => Forward(publishing, context, caller(context), "GET", $"definitions/{Integration}/{Esc(name)}", hasBody: false));
@@ -289,7 +288,7 @@ public static partial class RunnerPublishApi
 
         app.MapGet($"{root}/trust/{Integration}", Handler(context => Forward(publishing, context, caller(context), "GET", $"trust/{Integration}", hasBody: false)));
 
-        // every kind the runner takes with its trusted keys: what a console reads to trust its own key here
+        // every kind the runner takes, with the publisher keys its policy names
         app.MapGet($"{root}/trust", Handler(context => Forward(publishing, context, caller(context), "GET", "trust", hasBody: false)));
 
         app.MapPost($"{root}/definitions/{Integration}/{{name}}/{{act}}", (string name, string act, HttpContext context) =>

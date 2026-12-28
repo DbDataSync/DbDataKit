@@ -113,8 +113,8 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
         if (!DbDataKit.Sql.Polyglot.PolyglotSql.IsAvailable())
         {
             Assert.False(string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_POLYGLOT"), "true", StringComparison.OrdinalIgnoreCase),
-                "The polyglot library is required (DBDATAKIT_TEST_REQUIRE_POLYGLOT=true) but does not load. Run DbDataBuild/scripts/fetch-native.sh.");
-            Assert.Skip("The polyglot library is not here: run DbDataBuild/scripts/fetch-native.sh.");
+                "The polyglot library is required (DBDATAKIT_TEST_REQUIRE_POLYGLOT=true) but does not load. Run scripts/fetch-polyglot.sh.");
+            Assert.Skip("The polyglot library is not here: run scripts/fetch-polyglot.sh.");
         }
 
         var definitions = new[] { new ConnectionDefinition { Name = "wh", Engine = EngineNames.DuckDb, Access = AccessMode.Readonly, Address = new AddressSpec { Database = Warehouse() } } };

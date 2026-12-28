@@ -3,16 +3,16 @@ using System.Text.Json.Nodes;
 
 namespace DbDataKit.Config.Git;
 
-/// <summary>Where one instance of a group stands with the group's part: the commit and digest it holds, when it last looked, and why it did not take the part.</summary>
+/// <summary>Where one instance of a group stands with the group's configuration folder: the commit and digest it holds, when it last looked, and why it did not take the folder.</summary>
 public sealed record GroupInstanceCopy(string Name, string? Commit, string? Digest, DateTimeOffset CheckedAt, string? Problem);
 
 /// <summary>
-/// Hands the part the console sent to one instance of a group to every other instance. The console calls a group at one address, so only one instance
-/// receives the part; that instance keeps it in the group's shared state (<see cref="Share"/>), and every instance follows it (<see cref="Follow"/>,
+/// Hands the configuration folder the console sent to one instance of a group to every other instance. The console calls a group at one address, so only one instance
+/// receives the folder; that instance keeps it in the group's shared state (<see cref="Share"/>), and every instance follows it (<see cref="Follow"/>,
 /// every <see cref="Interval"/>), putting it in its own copy as the console would. Each instance records where it stands in the group's state too, so
 /// the instance the console reads reports every instance (<see cref="Instances"/>), and the console shows one that is behind.
 /// <para>
-/// An instance with changes of its own that the console has not taken (a file edited by hand on its machine) keeps them and does not take the part: it
+/// An instance with changes of its own that the console has not taken (a file edited by hand on its machine) keeps them and does not take the folder: it
 /// reports why instead. The state is reached through <paramref name="get"/> and <paramref name="put"/>, a group setting's read and its compare-and-set
 /// write (<c>put(name, value, expected)</c> returns the value now stored; <c>expected</c> null writes only a name not yet there).
 /// </para>
@@ -21,13 +21,13 @@ public sealed record GroupInstanceCopy(string Name, string? Commit, string? Dige
 public sealed class GroupConfigCopy(LocalConfigCopy copy, Func<string, string?> get, Func<string, string, string?, string> put, string instanceName,
     Func<IReadOnlyDictionary<string, string>, string?>? check = null, Func<string, string, string>? adjust = null, Action? applied = null, TimeProvider? clock = null)
 {
-    /// <summary>The group setting that holds the part the console last sent to any instance.</summary>
-    public const string PartSetting = "config-copy:part";
+    /// <summary>The group setting that holds the configuration folder the console last sent to any instance.</summary>
+    public const string FolderSetting = "config-copy:folder";
 
     /// <summary>The group setting that holds where each instance stands.</summary>
     public const string InstancesSetting = "config-copy:instances";
 
-    /// <summary>How often each instance looks for a newer part.</summary>
+    /// <summary>How often each instance looks for a newer configuration folder.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
 
     /// <summary>How often an instance whose standing did not change writes it again, so the group's state is not written on every look.</summary>
@@ -41,12 +41,12 @@ public sealed class GroupConfigCopy(LocalConfigCopy copy, Func<string, string?> 
     /// <summary>The copy of this instance.</summary>
     public LocalConfigCopy Copy => copy;
 
-    /// <summary>The text this instance writes for a file of a part it puts in place, when that differs on each machine of the group (null: the text as sent).</summary>
+    /// <summary>The text this instance writes for a file of a configuration folder it puts in place, when that differs on each machine of the group (null: the text as sent).</summary>
     public Func<string, string, string>? Adjust => adjust;
 
     /// <summary>
-    /// Keeps the part the console just put in place here, received as <paramref name="files"/>, for the other instances, and reports this instance. With
-    /// <paramref name="force"/> (a person chose the console's version), an instance with files changed on its own machine takes the part over them.
+    /// Keeps the configuration folder the console just put in place here, received as <paramref name="files"/>, for the other instances, and reports this instance. With
+    /// <paramref name="force"/> (a person chose the console's version), an instance with files changed on its own machine takes the folder over them.
     /// </summary>
     public void Share(ConfigCopyHeld held, IReadOnlyDictionary<string, string> files, bool force = false)
     {
@@ -57,49 +57,49 @@ public sealed class GroupConfigCopy(LocalConfigCopy copy, Func<string, string?> 
             ["commit"] = held.Commit, ["digest"] = held.Digest, ["from"] = held.From, ["received_at"] = held.ReceivedAt, ["force"] = force,
             ["files"] = new JsonObject(files.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => KeyValuePair.Create(f.Key, (JsonNode?)f.Value))),
         }.ToJsonString();
-        Replace(PartSetting, _ => value);
+        Replace(FolderSetting, _ => value);
         Report(null);
     }
 
     /// <summary>
-    /// Puts the group's part in place here when this instance holds another, and reports where it stands. Returns why it does not hold the part, or null.
+    /// Puts the group's configuration folder in place here when this instance holds another version, and reports where it stands. Returns why it does not hold the folder, or null.
     /// <para>
-    /// An instance that never held a part takes the group's over the files it started with: it joined the group, and the group's configuration is the
-    /// one the console keeps. An instance with files changed on its own machine since its last part is in conflict with the group: it keeps its files,
-    /// takes nothing, and reports the files and both commits, until a person keeps the console's version (a part shared with <c>force</c>) or undoes the
+    /// An instance that never held a configuration folder takes the group's over the files it started with: it joined the group, and the group's configuration is the
+    /// one the console keeps. An instance with files changed on its own machine since the last folder it took is in conflict with the group: it keeps its files,
+    /// takes nothing, and reports the files and both commits, until a person keeps the console's version (a folder shared with <c>force</c>) or undoes the
     /// change. The reason the console holds the server back (<see cref="ConfigCopyStatus.Problem"/>) is reported too.
     /// </para>
     /// </summary>
     public string? Follow()
     {
-        if (get(PartSetting) is not { } text) return Report(ProblemHere());
-        JsonObject part;
-        try { part = JsonNode.Parse(text) as JsonObject ?? throw new JsonException("not an object"); }
-        catch (JsonException ex) { return Report($"The group's part in its state does not read ({ex.Message})."); }
-        var (commit, digest) = ((string?)part["commit"] ?? "", (string?)part["digest"] ?? "");
+        if (get(FolderSetting) is not { } text) return Report(ProblemHere());
+        JsonObject folder;
+        try { folder = JsonNode.Parse(text) as JsonObject ?? throw new JsonException("not an object"); }
+        catch (JsonException ex) { return Report($"The group's configuration folder in its state does not read ({ex.Message})."); }
+        var (commit, digest) = ((string?)folder["commit"] ?? "", (string?)folder["digest"] ?? "");
         ConfigCopyStatus status;
         try { status = copy.Status(); }
         catch (ConfigCopyException ex) { return Report(ex.Message); }
         if (status.Held?.Digest == digest) return Report(status.Problem);
-        var forced = part["force"] is JsonValue f && f.TryGetValue<bool>(out var force) && force;
+        var forced = folder["force"] is JsonValue f && f.TryGetValue<bool>(out var force) && force;
         if (status.Held is { } held && (status.Changes.Count > 0 || status.Unrecorded.Count > 0) && !forced)
             return Report($"{instanceName} is in conflict with its group: {string.Join(", ", status.Changed.Keys)} changed on its machine since commit {Short(held.Commit)}, " +
                 $"and the group holds commit {Short(commit)}. It keeps its files and takes nothing until the change is undone there, made in the console's configuration, " +
                 "or the console's version is kept on the Configuration screen.");
-        var files = (part["files"] as JsonObject ?? []).ToDictionary(f => f.Key, f => (string?)f.Value ?? "", StringComparer.Ordinal);
+        var files = (folder["files"] as JsonObject ?? []).ToDictionary(f => f.Key, f => (string?)f.Value ?? "", StringComparer.Ordinal);
         try
         {
-            copy.Apply(commit, digest, status.LocalDigest, files, (string?)part["from"], check, adjust);
+            copy.Apply(commit, digest, status.LocalDigest, files, (string?)folder["from"], check, adjust);
             applied?.Invoke();
             return Report(null);
         }
         catch (ConfigCopyException ex) { return Report(ex.Message); }
     }
 
-    /// <summary>The digest of the part the group's state holds for the instances to follow; null while it holds none.</summary>
+    /// <summary>The digest of the configuration folder the group's state holds for the instances to follow; null while it holds none.</summary>
     public string? SharedDigest()
     {
-        if (get(PartSetting) is not { } text) return null;
+        if (get(FolderSetting) is not { } text) return null;
         try { return (string?)(JsonNode.Parse(text) as JsonObject)?["digest"]; }
         catch (JsonException) { return null; }
     }

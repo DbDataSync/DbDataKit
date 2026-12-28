@@ -89,7 +89,7 @@ public sealed class DbDataSyncConfigFileTests : IDisposable
 
     /// <summary>
     /// The same logical key can already be in the file under a *different* split between section
-    /// header and key line — <c>setup</c> and the phase 164 migration write
+    /// header and key line — <c>setup</c> and the state-setting migration write
     /// <c>DbDataSync:Auth:Network:</c> / <c>Admin</c>, while the Admin config screen and
     /// <c>config set</c> write <c>DbDataSync:</c> / <c>Auth:Network:Admin</c>. Both flatten to the
     /// same key, so a write has to find whichever line the file actually has rather than adding a
@@ -155,7 +155,7 @@ public sealed class DbDataSyncConfigFileTests : IDisposable
         Assert.Single(flattened);
     }
 
-    /// <summary>Phase 164 renamed <c>StateConnectionString</c> to <c>State:ConnectionString</c> and
+    /// <summary><c>StateConnectionString</c> was renamed to <c>State:ConnectionString</c> and
     /// moved the split, which left the credential guard matching a key name nothing passes any more.</summary>
     [Fact]
     public void SetValue_StateConnectionStringUnderItsPhase164Name_IsStillRejected()

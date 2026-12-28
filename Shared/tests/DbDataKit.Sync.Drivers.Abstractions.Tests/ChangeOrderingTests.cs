@@ -4,7 +4,7 @@ using Xunit;
 namespace DbDataKit.Sync.Drivers.Abstractions.Tests;
 
 /// <summary>
-/// Phase 132's capability signal — <see cref="ChangeOrdering.IsPresent"/> and the peek-and-replay
+/// The capability signal — <see cref="ChangeOrdering.IsPresent"/> and the peek-and-replay
 /// <see cref="ChangeOrdering.DetectAsync"/> a staging provider needs it through, since every staging
 /// provider in this codebase creates its table before it has read a single row.
 /// </summary>

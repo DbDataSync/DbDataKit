@@ -44,7 +44,8 @@ public sealed class JwtBearerValidator(IOptionsMonitor<GatewayOptions> options, 
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log.LogWarning("JWT validation failed: {Message}", ex.Message);
+            // recovery: a token that does not validate is refused, and the log says why
+            log.LogWarning(ex, "JWT validation failed: {Message}", ex.Message);
             return null;
         }
         if (!result.IsValid)

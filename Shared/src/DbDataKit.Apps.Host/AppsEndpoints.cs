@@ -7,8 +7,10 @@ using System.Text.Json.Nodes;
 namespace DbDataKit.Apps;
 
 /// <summary>
-/// The routes of the apps host (plan 26, AP05b): <c>/apps/&lt;instance&gt;/</c> is the shell page, for a person signed in through the identity home who holds a role on <c>app:&lt;instance&gt;</c>;
-/// <c>/apps/&lt;instance&gt;/_app/...</c> is the app's bundle; <c>/apps/-/callback</c> is where the home sends the person back.
+/// The routes of the apps host (plan 26, AP05b), under the host's prefix (<c>/-/apps</c> on the Gateway's public listener, <see cref="AppsPaths"/>): <c>&lt;prefix&gt;/&lt;instance&gt;/</c> is the shell page, for a person signed in through the
+/// identity home who holds a role on <c>app:&lt;instance&gt;</c>; <c>.../_app/...</c> is the app's bundle; <c>.../about</c> and <c>.../views/&lt;name&gt;</c> are pages; the calls the shell and the frame make are under <c>.../api/v1/</c>
+/// (<c>token</c>, <c>storage</c>, <c>data/...</c>, <c>views/&lt;name&gt;/rows</c>). The host's own paths, which belong to no instance, are under <c>&lt;prefix&gt;/-/</c>: the shell's script, the sign-in return address and the catalog.
+/// Design: docs/apps.md#addresses
 /// <para>
 /// The bundle is not behind the sign-in: it is the sandboxed frame's document, a request from an opaque origin that carries no cookie by design. It is code the group published, not data; what it reads goes through
 /// the store with a token the shell hands it (AP05c) and the person's roles.
@@ -16,9 +18,15 @@ namespace DbDataKit.Apps;
 /// </summary>
 public static class AppsEndpoints
 {
-    public const string CatalogPath = "/apps/catalog";
+    public const string CatalogPath = "/apps/-/api/v1/catalog";
     public const string CallbackPath = "/apps/-/callback";
     public const string SessionCookie = "dbdata_apps";
+
+    /// <summary>The segment under an instance that holds the calls its shell page and its frame make: <c>&lt;prefix&gt;/&lt;instance&gt;/api/v1/...</c>.</summary>
+    public const string ApiPath = AppInstancePaths.Api + "/v1";
+
+    /// <summary>The segment of an instance's about page: what the app can reach and who approved it.</summary>
+    public const string AboutSegment = AppInstancePaths.About;
 
     public static IEndpointRouteBuilder MapApps(this IEndpointRouteBuilder app, AppInstanceStore instances, AppSite site, OpenIdClient client, AppSessions sessions, AppDataGateway? data = null, AppStorage? storage = null, AppApprovalStore? approvals = null, Func<long>? storageCapBytes = null, ICustomPageRows? pages = null)
     {
@@ -31,27 +39,27 @@ public static class AppsEndpoints
         });
 
         // what the app can reach and who approved it; for anyone who may open the app
-        app.MapGet("/apps/{instance}/_about", async (HttpContext context, string instance) =>
+        app.MapGet("/apps/{instance}/" + AboutSegment, async (HttpContext context, string instance) =>
         {
-            if (instances.Resolve(instance) is not { } resolved) { await Text(context, 404, "No such app."); return; }
+            if (instances.Resolve(instance) is not { } resolved) { await Text(context, 404, AppInstanceOldForm.NotFound(instance)); return; }
             if (await sessions.FindAsync(context.Request.Cookies[SessionCookie], context.RequestAborted) is not { } session)
             {
                 context.Response.Redirect((await client.BeginAsync(AppsPaths.ToPublic(context.Request.Path.Value!), context.RequestAborted, AppAddressing.CallbackFor(context))).AbsoluteUri);
                 return;
             }
-            if (session.RolesOn(instance).Count == 0) { await Text(context, 403, "The identity home gives you no role on this app."); return; }
+            if (session.RolesOn(resolved.Instance.RolesFrom).Count == 0) { await Text(context, 403, "The identity home gives you no role on this app."); return; }
             await Write(context, AppAbout.Page(resolved, approvals?.ForApp(resolved.Manifest.Name) ?? [], TitleOf(resolved)));
         });
 
         app.MapGet(AppShell.ScriptPath, async (HttpContext context) => await Write(context, AppShell.ScriptResponse()));
 
         // The shell page asks for a token for its frame. A cross-site page cannot send the header (it would need a CORS preflight this host never answers), and the cookie is not sent from another site anyway.
-        app.MapPost("/apps/{instance}/_token", async (HttpContext context, string instance) =>
+        app.MapPost("/apps/{instance}/" + ApiPath + "/token", async (HttpContext context, string instance) =>
         {
             if (context.Request.Headers["X-DbData-Shell"] != "1") { await Text(context, 400, "Not a request from the shell page."); return; }
-            if (instances.Resolve(instance) is not { } resolved) { await Text(context, 404, "No such app."); return; }
+            if (instances.Resolve(instance) is not { } resolved) { await Text(context, 404, AppInstanceOldForm.NotFound(instance)); return; }
             if (await sessions.FindAsync(context.Request.Cookies[SessionCookie], context.RequestAborted) is not { } session) { await Text(context, 401, "Sign in first."); return; }
-            if (session.RolesOn(instance).Count == 0) { await Text(context, 403, "The identity home gives you no role on this app."); return; }
+            if (session.RolesOn(resolved.Instance.RolesFrom).Count == 0) { await Text(context, 403, "The identity home gives you no role on this app."); return; }
             if (Unapproved(approvals, resolved) is { } why) { await Text(context, 403, why); return; }
             // the token is the identity home's, for this instance and this person: the host signs nothing (AP19)
             var outcome = await sessions.TokenAsync(session, instance, context.RequestAborted);
@@ -63,12 +71,12 @@ public static class AppsEndpoints
         if (storage is not null)
         {
             // The shell page relays a sandboxed app's storage calls (it has no browser storage of its own); same guard as the token request.
-            app.MapPost("/apps/{instance}/_storage", async (HttpContext context, string instance) =>
+            app.MapPost("/apps/{instance}/" + ApiPath + "/storage", async (HttpContext context, string instance) =>
             {
                 if (context.Request.Headers["X-DbData-Shell"] != "1") { await Text(context, 400, "Not a request from the shell page."); return; }
-                if (instances.Resolve(instance) is not { } resolved) { await Text(context, 404, "No such app."); return; }
+                if (instances.Resolve(instance) is not { } resolved) { await Text(context, 404, AppInstanceOldForm.NotFound(instance)); return; }
                 if (await sessions.FindAsync(context.Request.Cookies[SessionCookie], context.RequestAborted) is not { } session) { await Text(context, 401, "Sign in first."); return; }
-                if (session.RolesOn(instance).Count == 0) { await Text(context, 403, "The identity home gives you no role on this app."); return; }
+                if (session.RolesOn(resolved.Instance.RolesFrom).Count == 0) { await Text(context, 403, "The identity home gives you no role on this app."); return; }
                 if (Unapproved(approvals, resolved) is { } why) { await Text(context, 403, why); return; }
                 await AppStorageEndpoint.HandleAsync(context, storage, resolved, session, storageCapBytes?.Invoke());
             });
@@ -76,7 +84,7 @@ public static class AppsEndpoints
 
         if (data is not null)
         {
-            app.MapMethods("/apps/{instance}/_data/{**path}", ["GET", "POST", "OPTIONS"], async (HttpContext context, string instance, string? path) =>
+            app.MapMethods("/apps/{instance}/" + ApiPath + "/data/{**path}", ["GET", "POST", "OPTIONS"], async (HttpContext context, string instance, string? path) =>
             {
                 if (HttpMethods.IsOptions(context.Request.Method))
                 {
@@ -85,7 +93,7 @@ public static class AppsEndpoints
                 }
                 using var body = new MemoryStream();
                 await context.Request.Body.CopyToAsync(body, context.RequestAborted);
-                await Write(context, await data.ForwardAsync(instance, path ?? "", context.Request.Method, context.Request.QueryString.Value ?? "", context.Request.Headers.Authorization, body.ToArray(), context.RequestAborted));
+                await Write(context, await data.ForwardAsync(instance, ApiPath + "/" + (path ?? ""), context.Request.Method, context.Request.QueryString.Value ?? "", context.Request.Headers.Authorization, body.ToArray(), context.RequestAborted));
             });
         }
 
@@ -93,9 +101,10 @@ public static class AppsEndpoints
         app.MapGet(CatalogPath, async (HttpContext context) =>
         {
             if (await sessions.FindAsync(context.Request.Cookies[SessionCookie], context.RequestAborted) is not { } session) { await Text(context, 401, "Sign in first."); return; }
-            var entries = instances.List().Where(i => session.RolesOn(i.Name).Count > 0)
+            // a preview is for checking a build, so it is opened from its own address and is not offered here
+            var entries = instances.List().Where(i => i.Previews is null && session.RolesOn(i.RolesFrom).Count > 0)
                 .Select(i => instances.Resolve(i.Name)).OfType<ResolvedInstance>()
-                .Select(r => new { name = r.Instance.Name, title = TitleOf(r), description = r.Manifest.Description, app = r.Instance.App, version = r.AppVersion.Version, channel = DbDataKit.State.DefinitionStore.Production, launch = LaunchUrl(r.Instance.Name), pages = CustomPages.Pages(r, r.Instance.Name) });
+                .Select(r => new { name = r.Instance.Name, title = TitleOf(r), description = r.Manifest.Description, app = r.Instance.App, version = r.AppVersion.Version, channel = r.Instance.Channel, launch = LaunchUrl(r.Instance.Name), pages = CustomPages.Pages(r, r.Instance.Name) });
             context.Response.Headers.CacheControl = "no-store";
             await context.Response.WriteAsJsonAsync(new { instances = entries });
         });
@@ -109,7 +118,7 @@ public static class AppsEndpoints
                 var session = sessions.Create(result.Identity, result.Grant.RefreshToken);
                 context.Response.Cookies.Append(SessionCookie, session.Id, new CookieOptions
                 {
-                    HttpOnly = true, Secure = true, Path = AppAddressing.Of(context)?.Binding is null ? AppsPaths.BasePath : "/", Expires = session.ExpiresAtUtc,
+                    HttpOnly = true, Secure = true, Path = AppAddressing.CookiePath(context), Expires = session.ExpiresAtUtc,
                     // None: a portal on another site frames an instance (AP07), and the frame must carry the person's session. Nothing the cookie authorises changes state without the shell's own header (a cross-site page cannot send it: that
                     // needs a CORS preflight this host never answers), and who may frame the page is `frame-ancestors`. (Lax would do for the sign-in alone: the browser arrives from the home, and Strict is withheld on that navigation.)
                     SameSite = SameSiteMode.None,
@@ -123,18 +132,18 @@ public static class AppsEndpoints
             }
         });
 
-        // A custom page of an app (plan 32 DBR33): /apps/<instance>/_views/<name>?<parameters> is the shell's page around the app's own document mounted on the page's view; /_rows is where that page's script fetches the rows, as the person.
+        // A custom page of an app (plan 32 DBR33): <prefix>/<instance>/views/<name>?<parameters> is the shell's page around the app's own document mounted on the page's view; <prefix>/<instance>/api/v1/views/<name>/rows is where that page's script fetches the rows, as the person.
         // Both need the sign-in, a role on the instance and, for a trusted app, an approval for these bytes: the same rule as the shell page and the token.
         async Task<(ResolvedInstance Resolved, AppSession Session, CustomView View)?> OpenPageAsync(HttpContext context, string instance, string name, bool fromScript)
         {
-            if (instances.Resolve(instance) is not { } resolved) { await Text(context, 404, "No such app."); return null; }
+            if (instances.Resolve(instance) is not { } resolved) { await Text(context, 404, AppInstanceOldForm.NotFound(instance)); return null; }
             if (await sessions.FindAsync(context.Request.Cookies[SessionCookie], context.RequestAborted) is not { } session)
             {
                 if (fromScript) { await Text(context, 401, "Sign in first."); return null; }
                 context.Response.Redirect((await client.BeginAsync(AppAddressing.PublicPath(context) + context.Request.QueryString, context.RequestAborted, AppAddressing.CallbackFor(context))).AbsoluteUri);
                 return null;
             }
-            if (session.RolesOn(instance).Count == 0) { await Text(context, 403, "The identity home gives you no role on this app."); return null; }
+            if (session.RolesOn(resolved.Instance.RolesFrom).Count == 0) { await Text(context, 403, "The identity home gives you no role on this app."); return null; }
             if (Unapproved(approvals, resolved) is { } why) { await Text(context, 403, why); return null; }
             if (CustomPages.Find(resolved, name) is not { } view) { await Text(context, 404, $"This app has no page '{name}'."); return null; }
             return (resolved, session, view);
@@ -147,12 +156,12 @@ public static class AppsEndpoints
             var origins = AppInstanceStore.EmbedOrigins(resolved.Instance.Settings.GetValueOrDefault(AppInstanceStore.EmbedSetting), out _) ?? [];
             var framing = resolved.Instance.Settings.GetValueOrDefault(PortalChrome.PortalSetting) is { } named && instances.Resolve(named) is { Manifest.Kind: AppKind.Portal } portal ? portal : null;
             AppShell.Header? header = resolved.Manifest.Chrome == AppChrome.None || embed ? null
-                : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, null))
-                : HeaderOf(instances, session, instance);
+                : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, null, name => AppAddressing.ServesHere(context, instances, name)))
+                : HeaderOf(instances, session, instance, name => AppAddressing.ServesHere(context, instances, name));
             await Write(context, AppShell.ViewPage(instance, view.Title ?? view.Name, view, header, origins));
         });
 
-        app.MapGet("/apps/{instance}/" + CustomPages.Segment + "/{name}/_rows", async (HttpContext context, string instance, string name) =>
+        app.MapGet("/apps/{instance}/" + ApiPath + "/" + CustomPages.Segment + "/{name}/rows", async (HttpContext context, string instance, string name) =>
         {
             if (context.Request.Headers["X-DbData-Shell"] != "1") { await Text(context, 400, "Not a request from the shell page."); return; }
             if (await OpenPageAsync(context, instance, name, fromScript: true) is not var (resolved, session, view)) return;
@@ -172,16 +181,13 @@ public static class AppsEndpoints
 
         app.MapGet("/apps/{instance}/{**path}", async (HttpContext context, string instance, string? path) =>
         {
-            var resolved = instances.Resolve(instance);
+            if (instances.Resolve(instance) is not { } resolved) { await Text(context, 404, AppInstanceOldForm.NotFound(instance)); return; }
             // a portal has pages under it (its mounts); an app has none
-            var portal = resolved?.Manifest.Kind == AppKind.Portal ? resolved : null;
+            var portal = resolved.Manifest.Kind == AppKind.Portal ? resolved : null;
             var mount = portal is null || string.IsNullOrEmpty(path) ? null : PortalChrome.MountAt(portal.Manifest.Portal!, path);
             if (!string.IsNullOrEmpty(path) && mount is null) { await Text(context, 404, "No such page."); return; }
             if (!context.Request.Path.Value!.EndsWith('/')) { context.Response.Redirect(AppAddressing.PublicPath(context) + "/" + context.Request.QueryString); return; }
-            if (resolved is null) { await Text(context, 404, "No such app."); return; }
-            // `acme~preview`: the instance as another channel has it (plan 21); a portal has no preview, an app's is read only
-            var previewing = AppInstanceName.Split(instance).Channel != DbDataKit.State.DefinitionStore.Production;
-            if (previewing && portal is not null) { await Text(context, 404, "A portal has no preview."); return; }
+            var previewing = resolved.Instance.Previews is not null;
             if (await sessions.FindAsync(context.Request.Cookies[SessionCookie], context.RequestAborted) is not { } session)
             {
                 // at a bound name the person returns to the name's own address, not to the instance's subpath
@@ -193,7 +199,7 @@ public static class AppsEndpoints
 
             // A portal with code of its own runs on this host's origin, so only with an approval for these exact bytes (AP16): then its page is its own document, which holds the session, asks for tokens and frames what it mounts
             // (its calls carry its approval: the token broker and the data gateway). Without one the person gets the default portal (the suite's own shell) and the reason, never the code.
-            string? notice = previewing ? $"Preview of {AppInstanceName.Split(instance).Name} ({AppInstanceName.Split(instance).Channel} channel, version {resolved.AppVersion.Version}). It reads the instance's data and keeps no change; its storage is its own." : null;
+            string? notice = previewing ? PreviewNotice(resolved) : null;
             if (portal is { Manifest: { Trust: AppTrust.Trusted, Entry: not null } })
             {
                 if (Unapproved(approvals, portal) is not { } notRun) { await Write(context, site.PortalPage(instance)); return; }
@@ -205,7 +211,7 @@ public static class AppsEndpoints
             if (shown is null) { await Text(context, 404, "No such app."); return; }
             if (portal is null || mount is not null)
             {
-                if (session.RolesOn(shown.Instance.Name).Count == 0) { await Text(context, 403, "You are signed in, but the identity home gives you no role on this app."); return; }
+                if (session.RolesOn(shown.Instance.RolesFrom).Count == 0) { await Text(context, 403, "You are signed in, but the identity home gives you no role on this app."); return; }
             }
 
             // (the unapproved code portal itself is the default portal's home, not something to refuse)
@@ -218,24 +224,26 @@ public static class AppsEndpoints
             // the portal that frames this page: the one being visited, or the one the instance's `portal` setting names
             var framing = notice is not null ? null : portal ?? (shown.Instance.Settings.GetValueOrDefault(PortalChrome.PortalSetting) is { } named && instances.Resolve(named) is { Manifest.Kind: AppKind.Portal } named2 ? named2 : null);
             AppShell.Header? header = shown.Manifest.Chrome == AppChrome.None || embed ? null
-                : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, mount?.App))
-                : HeaderOf(instances, session, mount?.App ?? instance);
+                : framing is not null ? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, framing, session, mount?.App, name => AppAddressing.ServesHere(context, instances, name)))
+                : HeaderOf(instances, session, mount?.App ?? instance, name => AppAddressing.ServesHere(context, instances, name));
             if (notice is not null) header = (header ?? new AppShell.Header(PersonOf(session), [])) with { Notice = notice };
             if (portal is not null && mount is null)
-                await Write(context, AppShell.PortalHome(TitleOf(resolved), header ?? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, portal, session, null)), PortalChrome.Tiles(instances, portal, session), origins, notice is null ? HomeViewHtml.Render(instances, portal, session) : null));
+                await Write(context, AppShell.PortalHome(TitleOf(resolved), header ?? new AppShell.Header(PersonOf(session), [], PortalChrome.Look(instances, portal, session, null, name => AppAddressing.ServesHere(context, instances, name))), PortalChrome.Tiles(instances, portal, session), origins, notice is null ? HomeViewHtml.Render(instances, portal, session) : null));
             else
                 await Write(context, AppShell.Page(mount is null ? instance : shown.Instance.Name, TitleOf(shown), header, origins));
         });
         return app;
     }
 
-    /// <summary>The person and the menus of the sets the instance belongs to, each listing only what this person may open (their roles at the home decide), so a menu never advertises a link that ends in a refusal.</summary>
+    /// <summary>The name the header shows for the signed-in person.</summary>
     private static string PersonOf(AppSession session) => session.Identity.Name ?? session.Identity.Email ?? session.Identity.UserId;
 
     /// <summary>The stable address that signs a person in and opens the instance.</summary>
     public static string LaunchUrl(string instance) => $"{AppsPaths.Prefix}/{Uri.EscapeDataString(instance)}/?launch";
 
-    public static AppShell.Header HeaderOf(AppInstanceStore instances, AppSession session, string instance)
+    /// <summary>The person and the menus of the sets the instance belongs to, each listing only what this person may open (their roles at the home decide), so a menu never advertises a link that ends in a refusal.
+    /// At a bound name <paramref name="servedHere"/> (<see cref="AppAddressing.ServesHere"/>) leaves out the members that answer 404 there; null offers every member.</summary>
+    public static AppShell.Header HeaderOf(AppInstanceStore instances, AppSession session, string instance, Func<string, bool>? servedHere = null)
     {
         var menus = new List<AppShell.Menu>();
         foreach (var set in instances.NavigationSets().Where(s => s.Entries.Any(e => e.Instance == instance)))
@@ -244,7 +252,7 @@ public static class AppsEndpoints
             foreach (var entry in set.Entries)
             {
                 var current = entry.Instance == instance;
-                if (!current && session.RolesOn(entry.Instance).Count == 0) continue;
+                if (!current && (session.RolesOn(entry.Instance).Count == 0 || servedHere?.Invoke(entry.Instance) == false)) continue;
                 if (instances.Resolve(entry.Instance) is not { } member) continue;
                 links.Add(new AppShell.MenuLink(entry.Instance, entry.Label ?? TitleOf(member), entry.Icon, current));
             }
@@ -258,6 +266,15 @@ public static class AppsEndpoints
         resolved.Manifest.Trust == AppTrust.Sandbox ? null
             : approvals is null ? $"'{resolved.Manifest.Name}' asks to be trusted and this host keeps no approvals."
             : approvals.Gate(resolved) is { Allowed: false } gate ? gate.Refusal : null;
+
+    /// <summary>The line the shell shows above a preview: what it previews, its channel and version, and whether it keeps changes.</summary>
+    internal static string PreviewNotice(ResolvedInstance preview)
+    {
+        var of = preview.Instance.Previews!;
+        var writes = string.Equals(preview.Instance.Settings.GetValueOrDefault(AppInstanceStore.PreviewWritesSetting), "true", StringComparison.OrdinalIgnoreCase);
+        return $"Preview of {of} ({preview.Instance.Channel} channel, version {preview.AppVersion.Version}). It reads {of}'s data and "
+            + (writes ? "keeps its changes in its own draft layer" : "keeps no change") + "; its storage is its own.";
+    }
 
     private static string TitleOf(ResolvedInstance resolved) => resolved.Instance.Title ?? resolved.Manifest.Title ?? resolved.Instance.Name;
 

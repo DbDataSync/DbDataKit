@@ -17,8 +17,9 @@ public static class PortalChrome
 
     public static string MountUrl(string portalInstance, PortalMount mount) => $"{AppSite.BasePath}{Uri.EscapeDataString(portalInstance)}/{mount.Path.Trim('/')}/";
 
-    /// <summary>The look of <paramref name="portal"/> (an instance of an app of kind portal) for this person, with <paramref name="currentApp"/> (a mounted instance, or null for the portal's home) marked.</summary>
-    public static AppShell.PortalLook Look(AppInstanceStore instances, ResolvedInstance portal, AppSession session, string? currentApp)
+    /// <summary>The look of <paramref name="portal"/> (an instance of an app of kind portal) for this person, with <paramref name="currentApp"/> (a mounted instance, or null for the portal's home) marked.
+    /// At a bound name <paramref name="servedHere"/> (<see cref="AppAddressing.ServesHere"/>) leaves out the menu's app entries whose portal or mounted instance answers 404 there; null offers every one. A link entry is the author's and stays.</summary>
+    public static AppShell.PortalLook Look(AppInstanceStore instances, ResolvedInstance portal, AppSession session, string? currentApp, Func<string, bool>? servedHere = null)
     {
         var spec = portal.Manifest.Portal!;
         var bundle = $"{AppSite.BasePath}{Uri.EscapeDataString(portal.Instance.Name)}/{AppSite.BundleFolder}";
@@ -30,7 +31,7 @@ public static class PortalChrome
             spec.Identity.FooterText, spec.Identity.SupportLink,
             Theme(spec.Theme), ThemeJson(spec.Theme),
             layout.Menu == PortalMenu.Side, layout.Footer, layout.Width, layout.Header.Contains("person"),
-            Items(instances, portal, spec.Navigation, spec, session, currentApp),
+            Items(instances, portal, spec.Navigation, spec, session, currentApp, servedHere),
             Slots(instances, spec, session));
     }
 
@@ -53,7 +54,7 @@ public static class PortalChrome
             .Select(x => new AppShell.Tile(x.Member!.Instance.Title ?? x.Member.Manifest.Title ?? x.Member.Instance.Name, x.Member.Manifest.Description, MountUrl(portal.Instance.Name, x.Mount)))
             .ToList();
 
-    private static List<AppShell.NavItem> Items(AppInstanceStore instances, ResolvedInstance portal, IReadOnlyList<PortalNav> entries, PortalSpec spec, AppSession session, string? currentApp)
+    private static List<AppShell.NavItem> Items(AppInstanceStore instances, ResolvedInstance portal, IReadOnlyList<PortalNav> entries, PortalSpec spec, AppSession session, string? currentApp, Func<string, bool>? servedHere)
     {
         var items = new List<AppShell.NavItem>();
         foreach (var entry in entries)
@@ -63,6 +64,8 @@ public static class PortalChrome
                 case NavKind.App:
                     var mount = spec.Mounts.First(m => m.App == entry.App);
                     if (session.RolesOn(mount.App).Count == 0 || instances.Resolve(mount.App) is not { } member) break;
+                    // the link is the portal's mount page, which frames the mounted instance: both must answer at this name
+                    if (servedHere is not null && !(servedHere(portal.Instance.Name) && servedHere(mount.App))) break;
                     if (entry.Role is { } r && !session.RolesOn(mount.App).Contains(r) && !session.RolesOn(portal.Instance.Name).Contains(r)) break;
                     items.Add(new AppShell.NavItem(NavKind.App, entry.Label ?? member.Instance.Title ?? member.Manifest.Title ?? member.Instance.Name, entry.Icon, MountUrl(portal.Instance.Name, mount), mount.App == currentApp, []));
                     break;
@@ -72,7 +75,7 @@ public static class PortalChrome
                     break;
                 case NavKind.Group:
                     if (entry.Role is { } gr && !session.RolesOn(portal.Instance.Name).Contains(gr)) break;
-                    var children = Items(instances, portal, entry.Children, spec, session, currentApp);
+                    var children = Items(instances, portal, entry.Children, spec, session, currentApp, servedHere);
                     // a group nobody may open anything in is not shown
                     if (children.Any(c => c.Kind != NavKind.Divider)) items.Add(new AppShell.NavItem(NavKind.Group, entry.Label, entry.Icon, null, children.Any(c => c.Current), children));
                     break;

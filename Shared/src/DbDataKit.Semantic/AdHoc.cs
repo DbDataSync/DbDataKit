@@ -337,7 +337,7 @@ public sealed class TableRegistry(Catalog cat, Func<string, List<string>> member
             ["primaryKey"] = new JsonArray("from"),
         },
         ["x_grain"] = new JsonArray("from"), ["x_row_count"] = rowCount, ["x_truncated"] = false,
-        ["x_provenance"] = new JsonObject { ["spec"] = "mapping", ["spec_version"] = "0.3", ["source"] = tableRef },
+        ["x_provenance"] = new JsonObject { ["spec"] = "mapping", ["spec_version"] = QisEngine.SpecVersion, ["source"] = tableRef },
     };
 
     // ---------- bridges ----------

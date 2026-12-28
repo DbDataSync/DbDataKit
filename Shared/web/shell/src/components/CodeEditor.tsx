@@ -11,7 +11,7 @@ export interface EditorDiagnostic {
 export interface CodeEditorProps {
   value: string
   // 'yaml' added for the driver-authoring form's own raw dialect/typeMap editor — the tokenizer was
-  // already registered (monacoSetup.ts, phase 35) for read-only config diffs; this is its first
+  // already registered (monacoSetup.ts) for read-only config diffs; this is its first
   // *editable* use. No live diagnostics for it the way script editing gets them (no compile endpoint
   // to check a driver.yaml against as you type) — errors surface on Save instead.
   language: 'csharp' | 'sql' | 'yaml' | 'plaintext'

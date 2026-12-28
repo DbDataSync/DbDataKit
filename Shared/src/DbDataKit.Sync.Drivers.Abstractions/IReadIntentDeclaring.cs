@@ -11,7 +11,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// <para>
 /// **The declaration is not decoration.** It is what a run-time pass is allowed to ask this reader to
 /// do — <c>RunExecutor</c> refuses an intent that is not in this set rather than silently reading the
-/// whole table, which is the guarantee phase 101 exists to give — and, once phase 102 builds it, what
+/// whole table, which is the guarantee read intents give — and what
 /// the Monitoring tab offers as a choice.
 /// </para>
 /// <para>

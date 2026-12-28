@@ -172,12 +172,12 @@ public abstract class SqlDialect
     /// scope, but spelled as a type name, which is the part that varies.</summary>
     public virtual string OperationMarkerColumnType => "CHAR(1)";
 
-    /// <summary>Column type for the staging table's ordering marker (phase 132) — text long enough for
+    /// <summary>Column type for the staging table's ordering marker — text long enough for
     /// CDC's <c>(__$start_lsn, __$seqval)</c> hex encoding (40 characters) with headroom, portable
     /// everywhere without truncation.</summary>
     public virtual string ChangeOrderingColumnType => "VARCHAR(64)";
 
-    /// <summary>Column type for the staging table's per-row changed-at marker (phase 132) — a real
+    /// <summary>Column type for the staging table's per-row changed-at marker — a real
     /// per-row source time, when the reader supplies one, so <c>ValidFrom</c>/<c>ValidTo</c> can use it
     /// instead of the pass time. SQL Server's <c>datetime2</c> by default; Postgres overrides.</summary>
     public virtual string ChangedAtColumnType => "DATETIME2";
@@ -225,7 +225,7 @@ public abstract class SqlDialect
     /// <summary>
     /// The plain, non-tie-safe sibling of <see cref="RenderTieSafeRowLimit"/> — "show me up to
     /// <paramref name="n"/> rows," with no promise about a row sharing the boundary value, because
-    /// nothing here depends on the boundary being exact. A query preview's own cap (phase 193S) is the
+    /// nothing here depends on the boundary being exact. A query preview's own cap is the
     /// one caller: it isn't reading a position to resume from, so there's no tie to protect. Takes a
     /// literal count rather than a bound parameter — the caller always supplies one of a small, fixed
     /// set of values it controls, never operator input, so splicing it directly is safe and needs no
@@ -269,7 +269,7 @@ public abstract class SqlDialect
     /// <summary>Drops a table if it is there. <c>IF EXISTS</c> is not universal (Oracle needs a PL/SQL
     /// block around the drop), so the whole statement is the hook.</summary>
     /// <summary>
-    /// A handful of rows from a table, for looking at rather than for moving. Used by phase 41's live
+    /// A handful of rows from a table, for looking at rather than for moving. Used by the live
     /// script test, which reads real rows so an operator can see what their transform does to them.
     /// <para>
     /// <c>LIMIT</c> by default because most engines have it; SQL Server does not and overrides with

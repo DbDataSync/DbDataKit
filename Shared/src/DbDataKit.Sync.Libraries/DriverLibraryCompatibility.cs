@@ -3,14 +3,14 @@ using DbDataKit.Sync.Drivers.Abstractions;
 namespace DbDataKit.Sync.Libraries;
 
 /// <summary>The static compatibility check's result for one driver against its required, installed
-/// library — phase 109j item 2/3. Never a hard failure signal by itself; every caller (<c>library
-/// install</c>, <c>config check</c>, <c>ConnectionsController.Test</c>) turns
+/// library. Never a hard failure signal by itself; every caller (<c>library install</c>,
+/// <c>config check</c>) turns
 /// <see cref="Compatible"/> <c>false</c> into a warning, never a refusal.</summary>
 public sealed record DriverLibraryCompatibilityResult(
     string DriverType, string LibraryId, string AssemblyName, bool Compatible, IReadOnlyList<string> MissingMembers);
 
 /// <summary>
-/// Phase 109j: the one entry point <c>library install</c>/<c>sync</c>, <c>config check</c>, and the
+/// The one entry point <c>library install</c>/<c>sync</c>, <c>config check</c>, and the
 /// Test Connection flow all call — ties <see cref="IDriver.RequiredLibraryId"/>,
 /// <see cref="LibraryRegistry"/>'s on-disk resolution, <see cref="LibrarySurfaceExtractor"/> (read the
 /// driver's own compiled IL) and <see cref="LibrarySurfaceChecker"/> (check it against the installed

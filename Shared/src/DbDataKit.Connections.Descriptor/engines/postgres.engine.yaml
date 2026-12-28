@@ -3,7 +3,6 @@ id: postgres
 display_name: PostgreSQL
 library: Npgsql
 dialect: postgres
-default_port: 5432
 aliases: [postgresql, pgsql, pg]
 provider: postgres
 catalog_reader: postgres

@@ -6,16 +6,19 @@ What is real today and what is not: the **model** is published from a build proj
 
 ## 1. A Gateway with the module on
 
+The walkthrough runs the Gateway from a checkout of this repository, so its commands below are the program's (`dbdatakit-gateway ... --repo <data
+directory>`) and read files on the tester's machine. On a Gateway the host service runs, the same commands are `sudo dbdatakit gateway views ...`,
+and a file they name is read inside the Gateway's container.
+
 1. In the Gateway's `server.yaml` list the module:
 
    ```yaml
    modules: [flightsql, views]
-   views: { listen: https://0.0.0.0:8820 }
    ```
 
-   Start it. The readiness component `views` is in `/health/ready`. Through the console the module's status says it is on:
+   Start it. The module answers on the Gateway's public listener under `/-/views` (`public.listen` in `server.yaml`; 7820 below). The readiness component `views` is in the management listener's `/health/ready`. Through the console the module's status says it is on:
    `GET /relay/<gateway>/api/v1/views/status` gives `{"enabled": true, "state": "ok", ...}`.
-2. Pair the console with the Gateway as usual. A person signs in to the console **through the identity home** (a person who is only the console's has no home groups, so every widget of theirs is refused).
+2. Join the Gateway to the console as usual. A person signs in to the console **through the identity home** (a person who is only the console's has no home groups, so every widget of theirs is refused).
 
 ## 2. Publish the model, then the dashboard
 
@@ -37,7 +40,7 @@ What is real today and what is not: the **model** is published from a build proj
 2. **Views > Dashboards.** The **Source** says `<Gateway> (published)` and "every widget is read as you"; the row `retail-sales-today` is listed (there is no *Open file* here: a file is opened in the fixtures only). Open it: the board is drawn from the Gateway's rows (the numbers differ from the recorded fixtures).
    Switch the source to *Fixtures* and back (it is kept in the address as `?source=`); an address with an unknown `?source=` says so and shows what is available.
 3. Sign out, sign in as Bob and open the same address: the page is drawn, and each widget that needs the data source shows an error tile with the Gateway's words ("Not authorized for data source ... it is for the home groups analysts"); the text widget still draws. Ada's page is not changed by Bob's visit (the cache is keyed by who asks).
-4. Direct, with a token: `curl -k -H "Authorization: Bearer <personal access token>" https://<gateway>:8820/api/v1/dashboards/retail-sales-today` and `POST .../render` with `{"parameters": {}, "layout": "desk"}`. No token is a 401; a token of Bob's is the same 200 with error entries. Every call is in the audit (`view.open`, `view.render`: who, name@version, the parameter names).
+4. Direct, with a token: `curl -k -H "Authorization: Bearer <personal access token>" https://<gateway>:7820/-/views/api/v1/dashboards/retail-sales-today` and `POST .../render` with `{"parameters": {}, "layout": "desk"}`. No token is a 401; a token of Bob's is the same 200 with error entries. Every call is in the audit (`view.open`, `view.render`: who, name@version, the parameter names).
 
 ## 4. Resize, switch layout, parameters
 
@@ -46,7 +49,7 @@ What is real today and what is not: the **model** is published from a build proj
 
 ## 5. Edit and publish a new version
 
-1. **Edit** on the board. Change the title or move a tile, **Save**. On a published source, saving publishes a new version through the Gateway (the author role; a viewer's console gets a refusal in words). `dbdatakit-gateway views list` shows version 2; the board shows the change within the poll.
+1. **Edit** on the board. Change the title or move a tile, **Save**. On a published source, saving publishes a new version through the Gateway (the author role; a viewer's console gets a refusal in words). `dbdatakit-gateway views list --repo <data directory>` shows version 2; the board shows the change within the poll.
 2. Open the editor in two browser tabs, save in one, save in the other: the second is a **conflict** (`expected_version` is stale) and offers a reload.
 3. Break it: name an unknown measure (`sales.no_such_measure`) in a widget and Save: the editor shows the registry's refusal with the position, and version 2 is still what is served.
 4. A report: **Reports**, **New report**. Add a text, two metrics and a table; place them (a row of two metrics with spans 6 and 6; the table in a second section that breaks before and repeats its head); set the page (Letter, landscape), a header with `{title}` and a footer with `Page {page} of {pages}`. Type `{nope}` in a header field: the loader refuses it at that field. The **Preview** below the form shows the draft with guides where pages start, before anything is saved; choosing a smaller page gives more guides. On the module's own listener `POST /api/v1/views/preview` with `{"kind": "report", "text": "<the draft>"}` and a token gives the rendered widgets of an unsaved draft as that person (a draft the registry would refuse is a 400 with the reason, and the install's audit has a `view.preview` row); the console's relay carries it (the Gateway's management API answers it in process, as the person the console names), so the editor on a Gateway source previews the same draft, and its text is also checked by the module as a publish would check it.
@@ -58,7 +61,7 @@ What is real today and what is not: the **model** is published from a build proj
 3. **Share** `my-board` with *A group* `analysts` (a home group: it is the group the data source names) and with *A person* `bob` (his name in lower case). **History** lists every version; **Show** reads one, **Restore as a new version** brings it back (as version 5, say). **Promote to a file** shows `dashboards/my-board.yaml` and its text: copy it into a Build project's `dashboards/` folder, or an app's `views/`, and `dashboard validate` it.
 4. Sign in as Ada (in `analysts`) in another browser: **My dashboards** lists `my-board` as **Shared with you** with its owner's name; open it: the board is drawn with **Ada's** rows, and there is no **Edit**; **Make my copy** makes her own. Sign in as Bob (a visitor): the dashboard is listed (shared to him by name) and every widget that needs the data source says why, in the data source's words. A person it is not shared with sees nothing and an address of it says "no dashboard ... that you may open".
 5. **Pin a query result** (under the list): model `sales_catalog`, shape *A table*, the request `{"measures": ["orders.net_revenue"], "attributes": ["customers.region"], "limit": 100}`; **Pin** makes (or adds to) a dashboard of yours. A request with no `measures` is refused in words and nothing is saved.
-6. Direct, with a token of the identity home: `curl -k -H "Authorization: Bearer <token>" https://<gateway>:8820/api/v1/my/views` and `PUT .../api/v1/my/dashboards/my-board` with `{"text": "<the document>"}`; `GET .../history`, `PUT .../shares` with `{"grantees": ["group:analysts"]}`. Every call is in the audit as `view.my.*`.
+6. Direct, with a token of the identity home: `curl -k -H "Authorization: Bearer <token>" https://<gateway>:7820/-/views/api/v1/my/views` and `PUT .../api/v1/my/dashboards/my-board` with `{"text": "<the document>"}`; `GET .../history`, `PUT .../shares` with `{"grantees": ["group:analysts"]}`. Every call is in the audit as `view.my.*`.
 
 ## 5b. Dashboards and reports as files of a Build project (plan 32 DBR29)
 
@@ -69,7 +72,7 @@ Needs a Workspace server joined to the console and a build project made from the
 3. Type a field the model does not have (`products.colour`) into a well, Save, go back and press **Check the project**: the finding names the file, the line and the engine's code (`unknown_member`). `dbdatabuild project compile --check` says the same. A report in `dashboards/` is `DBD-VIEW-001`.
 4. Open the same file in two tabs, save in one, save in the other: a **conflict** naming the stored version (the file's hash), with a reload. Saving needs the author role of the project; a viewer's Save is off with the reason.
 5. **Rows from**: choose a Gateway the console manages that runs the views module and the widget previews draw its rows through the console's relay (the preview of an unsaved draft, as you). With none chosen the preview says how to get rows; saving and publishing do not need them.
-6. Commit and merge the workspace. Publishing a project's dashboards and reports to a Gateway from the Workspace is not built (plan 33 SC20n): publish the merged file with `dbdatakit-gateway views publish --file <the file>`, after the model (step 2). `dbdatakit-gateway views list` shows it.
+6. Commit and merge the workspace. Publishing a project's dashboards and reports to a Gateway from the Workspace is not built (plan 33 SC20n): publish the merged file with `dbdatakit-gateway views publish --file <the file> --repo <data directory>`, after the model (step 2). `dbdatakit-gateway views list --repo <data directory>` shows it.
 
 ## 6. Get a PDF (plan 32 DBR15)
 
@@ -83,8 +86,8 @@ Export is off until the host is told which browser to use.
        pageAssets: /path/to/Shared/web/visuals/dist/print
        # noSandbox: true                 # only as root or in a container
    ```
-   (`--Gateway:Views:Export:Mode=pinned --Gateway:Views:Export:PageAssets=...` on the command line.) Restart. `curl -k https://<gateway>:8820/health` says `export: {available: true, browser: "HeadlessChrome/156...."}`; if not, `reason` says which setting or file.
-3. Take the PDF with a token of the identity home: `curl -k -H "Authorization: Bearer <token>" -o sales.pdf "https://<gateway>:8820/api/v1/dashboards/retail-sales-today/export?format=pdf"`; `?layout=print` or `?layout=wall` names a layout, `&p.region=West` sets a parameter. A report: `/api/v1/reports/<name>/export`. Open it: one page for a dashboard (A4 landscape, or the canvas's own size), the report's pages with its header and footer ("Page n of N").
+   (`--Gateway:Views:Export:Mode=pinned --Gateway:Views:Export:PageAssets=...` on the command line.) Restart. `curl -k https://<gateway>:7820/-/views/health` says `export: {available: true, browser: "HeadlessChrome/156...."}`; if not, `reason` says which setting or file.
+3. Take the PDF with a token of the identity home: `curl -k -H "Authorization: Bearer <token>" -o sales.pdf "https://<gateway>:7820/-/views/api/v1/dashboards/retail-sales-today/export?format=pdf"`; `?layout=print` or `?layout=wall` names a layout, `&p.region=West` sets a parameter. A report: `/-/views/api/v1/reports/<name>/export`. Open it: one page for a dashboard (A4 landscape, or the canvas's own size), the report's pages with its header and footer ("Page n of N").
 4. A person whose groups lack the data source gets a PDF with an error where the rows would be (the same as the screen). `GET .../print` is the same page as HTML for the browser's own Print. Every download is in the audit (`view.export`, with the pages and the browser version).
 5. Break it: a wrong `path` or a pin of another version (`export unavailable: ...` in the health and a 501 naming `views.export.path`), no `pageAssets`, `fonts.required: [No Such Font]` (unavailable, naming the font).
 

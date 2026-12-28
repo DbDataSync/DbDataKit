@@ -4,7 +4,7 @@ namespace DbDataSync.Cli;
 
 /// <summary>
 /// Where every <c>dbdatasync</c> command looks for its repo root — one resolver, used the same way by
-/// <c>server run</c> and <c>health</c> alike (phase 79).
+/// <c>server run</c> and <c>health</c> alike.
 /// <para>
 /// **Explicit <c>--repo</c> wins outright.** Otherwise this walks upward from the current directory —
 /// the same shape git itself uses to find <c>.git</c> — looking for <c>server.yaml</c> at
@@ -13,8 +13,8 @@ namespace DbDataSync.Cli;
 /// <see cref="CliOptions.DefaultRoot"/>.
 /// </para>
 /// <para>
-/// Before this phase, each of <c>serve</c>/<c>invite</c>/<c>health</c> did its own
-/// <c>CliOptions.Read(args, "--repo") ?? CliOptions.DefaultRoot</c> independently, and none of them
+/// Each of <c>serve</c>/<c>invite</c>/<c>health</c> did its own
+/// <c>CliOptions.Read(args, "--repo") ?? CliOptions.DefaultRoot</c> independently once, and none of them
 /// searched — a command run from inside an existing repo, without <c>--repo</c>, found nothing there
 /// and fell straight to the per-user default instead. This is new plumbing shared across all three,
 /// not a tweak to what existed.

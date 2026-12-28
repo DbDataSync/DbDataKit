@@ -168,6 +168,35 @@ engines.
 
 `testenv/testenv.sh up sftp ssh ftps` starts three small servers for `DbDataKit.Connections.Files.Tests` (not part of a bare `up`): `sftp` (`atmoz/sftp`, SFTP only, port 13022, folder `/upload`, a key pair made in the cache folder; the console's SFTP form story `x-connection-form-sftp.spec.ts` signs in to it too, and CI's `playwright` job starts it), `ssh` (`linuxserver/openssh-server`, commands and `scp` allowed, port 13023, folder `/config`) and `ftps` (`stilliard/pure-ftpd`, explicit TLS required, port 13021 and passive ports 30000 to 30009, a certificate it makes for `localhost`). Variables: `DBDATAKIT_TEST_SFTP_HOST/_PORT/_USER/_PASSWORD/_ROOT/_KEY_FILE`, `DBDATAKIT_TEST_SSH_HOST/_PORT/_USER/_PASSWORD/_ROOT`, `DBDATAKIT_TEST_FTPS_HOST/_PORT/_USER/_PASSWORD/_CERT_SHA256`. `testenv/testenv.sh up s3 azurite` adds the object stores (IX06): `s3` (Adobe's S3Mock, port 13090, bucket `dbkit`, it does not check signatures) and `azurite` (Microsoft's Azure Storage emulator, blob service on port 13100, the well-known account `devstoreaccount1`, it checks every Shared Key signature): `DBDATAKIT_TEST_S3_ENDPOINT/_ACCESS_KEY/_SECRET_KEY/_BUCKET`, `DBDATAKIT_TEST_AZURITE_ENDPOINT/_ACCOUNT/_KEY/_CONTAINER`. The `sftp` server keeps OpenSSH's per-source penalties off (`testenv/sftp/no-penalties.conf`): the tests sign in with a wrong password and a wrong key on purpose, and with the penalties on, the server drops the next connections from the same address for some seconds, so the test after a wrong sign-in finds no server. The tests skip (saying what to start) without them; `DBDATAKIT_TEST_REQUIRE_FILE_SERVERS=true` makes a missing variable a failure; the suites read the variables through `DbDataKit.Testing.FileServers`, and CI's shared tests (`_shared.yml`) start the five servers and set it on Linux for the projects that need them (`DbDataKit.Connections.Files.Tests`, `DbDataKit.Connectors.Tests`, `DbDataKit.Runner.Tests`). In a cloud session pull each image through the mirror and tag it (`docker pull mirror.gcr.io/atmoz/sftp:alpine && docker tag mirror.gcr.io/atmoz/sftp:alpine atmoz/sftp:alpine`, the same for `linuxserver/openssh-server:latest` and `stilliard/pure-ftpd:latest`, `adobe/s3mock:latest`; Azurite pulls from `mcr.microsoft.com` directly), then `DBDATAKIT_TEST_PULL=false testenv/testenv.sh up sftp ssh ftps s3 azurite`. `testenv.sh down` removes every testenv container on the machine, other sessions' included: when sharing a machine remove only yours (`docker rm -f dbkit-test-sftp ...`).
 
+## The HTTP test API
+
+`testenv/testenv.sh up http-api` starts the Swagger Petstore (`swaggerapi/petstore3`, pinned by digest), an HTTP API whose OpenAPI description is
+known: `testenv/http-api/openapi.json` is the copy the HTTP connection's conformance suite checks it against. It listens on port 13180 and keeps
+its pets in memory, so each start is the same. `DBDATAKIT_TEST_HTTP_API` is its base address, `http://127.0.0.1:13180/api/v3`, where its
+description is `openapi.json`. In a cloud session pull it through the mirror and name the pulled image:
+`docker pull mirror.gcr.io/swaggerapi/petstore3@sha256:7013040e865d642be5ddafd113116710acdb16addb0c4c59d29f0a6d68d2aa93`, then
+`DBDATAKIT_TEST_HTTP_API_IMAGE=mirror.gcr.io/swaggerapi/petstore3@sha256:7013... DBDATAKIT_TEST_PULL=false testenv/testenv.sh up http-api`.
+
+## The connection conformance suites
+
+Each shipped connector has a suite that it runs through its connection API, in `DbDataKit.Connectors.Tests` and
+`DbDataKit.Connections.Files.Tests`:
+
+- **Databases:** each database connector writes batches, streams a query, runs a statement and reads the catalog on SQL Server, PostgreSQL, MySQL
+  and Oracle, and the ODBC and Flight SQL connectors on their servers (`DatabaseConnectorTests`).
+- **Files:** each files connector writes, lists, reads, replaces and deletes, never shows a file half written, and refuses a path that leaves its
+  root, on SFTP, SCP, FTPS, S3 and Azure Blob (`FilesConnectorTests`, and the stores' own contract in `DbDataKit.Connections.Files.Tests`). The SMB
+  connector is checked through the folder store it uses; a live share needs a Windows host in a domain, which no test machine has.
+- **HTTP:** the HTTP connector reads the test API's description and checks it against the known copy, then creates, reads, changes, finds and
+  deletes a pet, reads a missing one as a not-found failure, and is refused a path outside its connection with nothing sent
+  (`HttpConformanceTests`). The same suite runs against a Petstore in memory in every run, so it needs no live system there.
+
+Without an engine or a server, its tests skip and name what to start. The workflow **Connection conformance**
+(`.github/workflows/connection-conformance.yml`) runs every suite weekly and by hand with all of them started, and sets
+`DBDATAKIT_TEST_REQUIRE_CONNECTORS=true` and `DBDATAKIT_TEST_REQUIRE_FILE_SERVERS=true`, so a connector that is not tested fails the run. To run it
+on a machine: `testenv/testenv.sh up mssql postgres mysql oracle flight sftp ssh ftps s3 azurite http-api`, then
+`eval "$(testenv/testenv.sh env dbdatakit)"` and the two test projects.
+
 ## The test domain (Samba AD)
 
 `testenv/testenv.sh up samba-ad` starts a test Active Directory domain: Samba 4 from Ubuntu 24.04's packages, running as a domain controller (not

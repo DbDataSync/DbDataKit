@@ -178,6 +178,7 @@ public static class IntegrationTester
             using var reader = new System.Reflection.PortableExecutable.PEReader(stream);
             return reader.HasMetadata;
         }
+        // recovery: a file that is not a .NET assembly holds no metadata
         catch (BadImageFormatException)
         {
             return false;

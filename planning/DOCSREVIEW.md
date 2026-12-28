@@ -13,7 +13,7 @@ Every other doc and every planning subject agrees with them, and says plainly wh
   agents, command lines, how our code calls our code, planned changes, where the conventions live).
 - `docs/formats.md`: how versioned files are read, refused and written, and how upgrades work (approved by the owner).
 - `docs/security.md`: the risks the design answers (approved by the owner).
-- The writing rules: the skill `product-docs`.
+- The writing rules: the `writing` skill.
 - Known contradiction: `docs/authoring-metadata.md` line 20 says the console and the Workspace are one place ("Control").
 
 ## Tasks

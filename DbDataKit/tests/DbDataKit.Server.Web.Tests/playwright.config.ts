@@ -115,7 +115,7 @@ if (!isWorker) {
   const manifest = (seenReset: boolean) => [
     'schema: package/1', 'name: sample',
     'launch: { kind: assembly, assembly: DbDataKit.Runner.TestPackage.dll }',
-    'built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }',
+    'built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }',
     'tasks:',
     '  - name: ok', '    entry: { type: T }', '    schedule: { every: 1h }',
     '  - name: tally', '    entry: { type: T }', '    progress:', '      checkpoints:', '        - name: seen', ...(seenReset ? ['          reset: true'] : []),
@@ -206,7 +206,7 @@ export const workspacePublish = {
   url: 'https://localhost:8631',
   project: 'sales',
   packageStore: path.join(os.tmpdir(), 'ddk-e2e-workspace-publish-store'),
-  gateway: { directory: path.join(os.tmpdir(), 'ddk-e2e-workspace-publish-gateway'), homePort: 8632, appsPort: 8633, managementPort: 8634 },
+  gateway: { directory: path.join(os.tmpdir(), 'ddk-e2e-workspace-publish-gateway'), appsPort: 8633, managementPort: 8634 },
   dll: workspaceServer.dll,
 }
 if (!isWorker) {

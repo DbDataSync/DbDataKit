@@ -8,9 +8,9 @@ using Xunit;
 namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
-/// Phase 132's guarantee, on <see cref="BatchInsertStagingProvider"/> → <see cref="Scd2Writer"/> against a real SQL Server target:
+/// The guarantee, on <see cref="BatchInsertStagingProvider"/> → <see cref="Scd2Writer"/> against a real SQL Server target:
 /// a key changed more than once between reads stages more than one row in a single pass, and each must become its own version, in
-/// source order, without colliding on the target's primary key (before phase 132 they all computed the same pass-wide surrogate key).
+/// source order, without colliding on the target's primary key (they once all computed the same pass-wide surrogate key).
 /// <para>
 /// The incremental pass is fed hand-built <see cref="ChangeRow"/>s carrying the two columns a CDC read produces
 /// (<see cref="ChangeOrdering.OrderingColumn"/>, <see cref="ChangeOrdering.ChangedAtColumn"/>) with values the test chooses. These
@@ -170,7 +170,7 @@ public sealed class Scd2OrderedChangesIntegrationTests(MsSqlTestDatabase db)
 
         var (staged, written) = await ApplyAsync(
         [
-            // Two updates to Id 1 between reads, the scenario that crashed before phase 132.
+            // Two updates to Id 1 between reads, the scenario that once crashed the writer.
             Change(ChangeOperation.Update, 1, "b", sequence: 1, At(10)),
             Change(ChangeOperation.Update, 1, "c", sequence: 2, At(20)),
             // A singleton key in the same pass.
@@ -219,7 +219,7 @@ public sealed class Scd2OrderedChangesIntegrationTests(MsSqlTestDatabase db)
     }
 
     /// <summary>
-    /// Phase 145's two edge cases, both real defects available in a window-function rewrite.
+    /// The two edge cases, both real defects available in a window-function rewrite.
     /// <para>
     /// **A duplicate key whose first staged row is a delete** (Id 4, deleted and re-inserted between reads). The delete has no version
     /// of its own to open, but it is still what ends the version the target already had, so it stays in the ordering while being

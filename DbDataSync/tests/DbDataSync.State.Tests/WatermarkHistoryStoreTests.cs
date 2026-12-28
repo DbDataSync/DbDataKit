@@ -1,10 +1,10 @@
 namespace DbDataSync.State.Tests;
 
 /// <summary>
-/// The watermark history phase 71 added to <c>TaskRuns</c>. <c>ChangeWatermarks</c> holds one current
+/// The watermark history on <c>TaskRuns</c>. <c>ChangeWatermarks</c> holds one current
 /// value per mapping and is overwritten every pass; these two columns are the only record of what that
 /// value used to be, and the reason they live on <c>TaskRuns</c> rather than in a table of their own is
-/// that phase 60's pruning then covers them for free — which the last test here is about.
+/// that the pruning then covers them for free — which the last test here is about.
 /// </summary>
 public sealed class WatermarkHistoryStoreTests : IDisposable
 {
@@ -137,7 +137,7 @@ public sealed class WatermarkHistoryStoreTests : IDisposable
     }
 
     /// <summary>
-    /// Why these columns are on <c>TaskRuns</c> at all. Phase 60's prune deletes whole rows, so it
+    /// Why these columns are on <c>TaskRuns</c> at all. The prune deletes whole rows, so it
     /// purges the watermark history with them and <c>RunPruningService</c> needs no second mechanism —
     /// asserted rather than assumed, since "no extra pruning logic" is the claim the design rests on.
     /// </summary>

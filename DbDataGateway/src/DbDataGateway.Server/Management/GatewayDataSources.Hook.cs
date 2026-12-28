@@ -67,6 +67,20 @@ public sealed partial class GatewayDataSources
                 throw new DefinitionsRefusalException(400, $"The file of a data source a publishing client sends says whose it is: add managed_by: {client} (the manifest is signed, so the Gateway does not add the line as the per-kind route does).");
         }
 
+        // an address the outbound list leaves out is refused naming it, so a publishing client cannot widen the list (the manifest is signed, so its address is not written here)
+        if (OffTheList(name, text) is { } off)
+        {
+            Record(caller, "data-source write", name, "refused");
+            throw new DefinitionsRefusalException(publishing ? 403 : 409, off.Message, off)
+            {
+                Body = publishing ? null : new JsonObject
+                {
+                    ["error"] = off.Message + " Add it to the Gateway's outbound list to publish the data source.",
+                    ["outbound"] = new JsonObject { ["destination"] = off.Destination.ToString(), ["entry"] = $"tcp://{off.Destination}" },
+                },
+            };
+        }
+
         // the file as it would be, among the others: refused with the reasons if it would make the configuration invalid, before anything is stored
         var candidate = validation.ValidateFiles(new Dictionary<string, string> { [$"connections/{name}.yaml"] = text });
         if (candidate.Body["valid"]?.GetValue<bool>() != true)

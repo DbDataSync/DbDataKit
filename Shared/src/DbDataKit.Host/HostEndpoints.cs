@@ -141,6 +141,7 @@ public sealed class HostEndpoints : IAsyncDisposable
         }
         catch (Exception e) when (e is InvalidOperationException or IOException or System.Net.Sockets.SocketException or HttpRequestException)
         {
+            // recovery: the endpoint is not served, and the problem goes back to the caller
             log.LogError(e, "The host could not start the {Service}'s relay.", service);
             return (null, $"the host could not start the relay in the {service}'s container: {e.Message}");
         }
@@ -153,6 +154,7 @@ public sealed class HostEndpoints : IAsyncDisposable
         }
         catch (Exception e) when (e is TimeoutException or IOException)
         {
+            // recovery: the endpoint is not served, and the problem goes back to the caller
             await relay.DisposeAsync();
             var why = e is TimeoutException ? $"did not listen within {readyWait.TotalSeconds:0} seconds" : e.Message;
             var problem = $"the relay in the {service}'s container {why}; the image needs dotnet to run it. The relay wrote: {process.Errors.Trim()}";

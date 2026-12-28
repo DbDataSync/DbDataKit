@@ -6,7 +6,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// The relationship-sourced <see cref="ColumnMapping"/>s a statement builder actually has to project,
 /// for a reader whose schema is not already driven by <see cref="SourceProjection.Render"/> — Change
 /// Tracking and CDC both build their own SELECT list around a fixed set of primary-table columns and
-/// only *append* relationship columns to it (see phase 188J), rather than composing the whole list from
+/// only *append* relationship columns to it, rather than composing the whole list from
 /// <c>columnMappings</c> the way the batch/watermark readers do.
 /// </summary>
 public static class RelationshipColumns

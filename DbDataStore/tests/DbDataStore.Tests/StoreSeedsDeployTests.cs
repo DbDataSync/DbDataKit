@@ -65,7 +65,7 @@ public sealed class StoreSeedsDeployTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "status.yaml"), "columns: [code, label]\nrows:\n" + rows);
     }
 
-    private static async Task<SimulatedAttempt> DeployAsync(string engine, string connectionString, string package, string schema, bool dryRun, bool succeeds = true)
+    private static async Task<SimulatedAttempt> DeployAsync(string engine, string connectionString, string package, string schema, bool dryRun, bool succeeds = true, string? approvedStatements = null)
     {
         var grant = new ConnectionGrant { Slot = ModelDeploySlots.StorageSlot, Connection = "mdm", Engine = engine };
         SlotOpener slots = (_, _, _) => Task.FromResult<object>(new StorageGrant(grant, async (_, ct) =>
@@ -78,7 +78,8 @@ public sealed class StoreSeedsDeployTests : IDisposable
         Environment.SetEnvironmentVariable(RunnerProtocolNames.PackageDirectoryVariable, package);
         try
         {
-            using var simulator = new RunSimulator<ModelDeployJob>(new ModelDeployInput(DryRun: dryRun, Schema: schema), slots, package: ModelDeployPackage.NameOf("ref"), channel: "dev");
+            using var simulator = new RunSimulator<ModelDeployJob>(new ModelDeployInput(Schema: schema), slots, package: ModelDeployPackage.NameOf("ref"), channel: "dev", dryRun: dryRun,
+                approvedStatements: approvedStatements);
             var attempt = await simulator.RunAsync();
             if (succeeds) Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
             return attempt;
@@ -124,6 +125,12 @@ public sealed class StoreSeedsDeployTests : IDisposable
             Seed("  - [open, Open]\n  - [done, Done]\n  - [gone, Gone]\n");
             var v1 = Publish("1");
             Assert.True(File.Exists(Path.Combine(v1, "seeds", "ref", "status.yaml")));
+
+            // a person approved other statements than the ones the deploy would run: it fails and creates nothing
+            var other = await DeployAsync(engine, connection, v1, schema, dryRun: false, succeeds: false, approvedStatements: DbDataKit.Runner.RunnerProtocol.StatementsDigest("CREATE TABLE other (id int)"));
+            Assert.Equal(RunOutcome.Failed, other.Outcome);
+            Assert.Contains("not the ones the person approved", other.Result!.End.Failure!.Message, StringComparison.Ordinal);
+            await Assert.ThrowsAnyAsync<DbException>(() => RowsAsync(engine, connection, schema));
 
             // version 1: the deploy creates the model's tables and loads the seed
             await DeployAsync(engine, connection, v1, schema, dryRun: false);

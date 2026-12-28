@@ -12,7 +12,7 @@ namespace DbDataSync.Drivers.Postgres.Tests;
 /// **The milestone.** SQL Server → PostgreSQL and PostgreSQL → SQL Server, both directions, through
 /// the same engine-neutral pipeline with nothing but the dialect, catalog and value binder swapped.
 /// <para>
-/// This is the first time the abstraction built in phases 17 and 18 does what it was built for. It
+/// This is the generic driver abstraction doing what it was built for: one engine to another. It
 /// either works or the abstraction is wrong, which is why the assertions compare actual row contents
 /// rather than counts.
 /// </para>
@@ -99,7 +99,7 @@ public sealed class CrossEngineReplicationTests : IClassFixture<MsSqlScratchData
     private const string MappingName = "cross-engine";
 
     /// <summary>Matches InitializeAsync's own MSSQL CREATE TABLE — the generic staging provider and
-    /// writer resolve target column shape from here as of phase 91, in the native spelling
+    /// writer resolve target column shape from here in the native spelling
     /// MsSqlSchemaQueries.GetColumnsAsync would have returned live.</summary>
     private static List<CachedColumn> MsSqlColumns() =>
     [

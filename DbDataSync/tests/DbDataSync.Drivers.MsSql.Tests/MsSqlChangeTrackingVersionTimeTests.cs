@@ -4,7 +4,7 @@ using Xunit;
 namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
-/// That Change Tracking will state, itself, when a version committed — the claim phase 85's exact
+/// That Change Tracking will state, itself, when a version committed — the claim the exact
 /// Change Tracking lag rests on, and the one that turned that figure from an estimate into a fact.
 /// <para>
 /// The claim is that a <c>SYS_CHANGE_VERSION</c> is a commit sequence number, so

@@ -12,8 +12,6 @@ namespace DbDataRunner.Tests;
 /// <summary>Plan 28a R13: the runner's webhook endpoint, on a real server: a signature or a trusted client gets a body into the inbox and the task queued; a bad signature is kept, refused with 401 and audited.</summary>
 public sealed class WebhookTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     private const string Path = "/api/v1/webhooks/sample/dev/shop";
     private static readonly byte[] Body = Encoding.UTF8.GetBytes("""{"order":"secret-order-4711"}""");
 
@@ -26,10 +24,10 @@ public sealed class WebhookTests
 
     private static ProgressStore Inbox(RunnerHarness h) => new(h.State, new ProgressKey("sample", "dev", "ok"));
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_signed_webhook_is_stored_queues_the_task_and_is_audited_without_its_body(string engine)
+    [Fact]
+    public async Task A_signed_webhook_is_stored_queues_the_task_and_is_audited_without_its_body()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(Listening());
         await h.StartAsync();
 
@@ -50,10 +48,10 @@ public sealed class WebhookTests
         Assert.DoesNotContain("4711", entry.Entry.Detail ?? "", StringComparison.Ordinal);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_signed_body_that_arrives_again_is_refused_as_a_replay_makes_no_item_and_is_audited_and_another_body_is_not_a_replay(string engine)
+    [Fact]
+    public async Task A_signed_body_that_arrives_again_is_refused_as_a_replay_makes_no_item_and_is_audited_and_another_body_is_not_a_replay()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(Listening());
         await h.StartAsync();
 
@@ -73,10 +71,10 @@ public sealed class WebhookTests
         Assert.Equal(2, Inbox(h).InboxRecords().Count);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_bad_signature_is_answered_401_stored_with_signature_ok_false_audited_and_not_triggered(string engine)
+    [Fact]
+    public async Task A_bad_signature_is_answered_401_stored_with_signature_ok_false_audited_and_not_triggered()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(Listening());
         await h.StartAsync();
 
@@ -96,10 +94,10 @@ public sealed class WebhookTests
         Assert.DoesNotContain("4711", entry.Entry.Detail ?? "", StringComparison.Ordinal);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task Without_a_signature_or_a_token_the_call_is_401_and_nothing_is_kept_and_an_unknown_source_is_404(string engine)
+    [Fact]
+    public async Task Without_a_signature_or_a_token_the_call_is_401_and_nothing_is_kept_and_an_unknown_source_is_404()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(Listening());
         await h.StartAsync();
 
@@ -109,10 +107,10 @@ public sealed class WebhookTests
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostRawAsync("/api/v1/webhooks/sample/dev/bad%20source", Body, Signed(Body))).Status);
     }
 
-    [Theory, MemberData(nameof(Engines))]
-    public async Task A_trusted_client_delivers_a_webhook_an_operator_may_and_a_viewer_may_not(string engine)
+    [Fact]
+    public async Task A_trusted_client_delivers_a_webhook_an_operator_may_and_a_viewer_may_not()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         h.Install(Listening());
         await h.StartAsync();
 

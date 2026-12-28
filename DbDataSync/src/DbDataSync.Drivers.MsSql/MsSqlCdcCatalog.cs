@@ -158,7 +158,7 @@ public static class MsSqlCdcCatalog
 
     /// <summary>
     /// When the transaction at <paramref name="lsn"/> committed, according to the engine itself — the
-    /// one thing that turns a CDC position into a time without anybody estimating (phase 85). Null
+    /// one thing that turns a CDC position into a time without anybody estimating. Null
     /// when the LSN falls outside what <c>cdc.lsn_time_mapping</c> still holds, which is a real answer:
     /// a position older than the retained window has no time here any more.
     /// </summary>

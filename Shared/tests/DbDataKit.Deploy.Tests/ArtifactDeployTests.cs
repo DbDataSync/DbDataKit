@@ -10,7 +10,7 @@ public sealed class ArtifactDeployTests : IDisposable
         schema: package/1
         name: sales
         launch: { kind: assembly, assembly: bin/Sales.dll }
-        built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+        built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
         tasks:
           - name: setup
             entry: { type: Sales.Setup }
@@ -20,7 +20,9 @@ public sealed class ArtifactDeployTests : IDisposable
 
     private static readonly DeployTarget Runner = new("jobs", "https://runner:8495", "r1", DeployProducts.Runner);
     private static readonly DeployTarget Gateway = new("edge", "https://edge:8443", "g1", DeployProducts.Gateway);
-    private static readonly ConsoleIdentity Publisher = new("console-1", ConsoleSigningKey.Generate());
+    private static readonly ConsoleSigningKey Key = ConsoleSigningKey.Generate();
+
+    private static readonly DeployPublisher Publisher = new("console-1", DbDataKit.State.Api.DefinitionSigning.With(Key));
 
     private readonly string folder = Directory.CreateTempSubdirectory("deploy-artifact-").FullName;
 
@@ -48,10 +50,11 @@ public sealed class ArtifactDeployTests : IDisposable
 
         var answer = await ArtifactDeploy.DeployAsync("sync", new ProjectPublishRoute(DeployProducts.Runner, "package", "a package"), link, Publisher, Runner, folder, options, "Ada", steps.Add);
 
-        // the runner is asked whether it trusts the publisher's key for packages; this one does not say, so the version goes unsigned
-        Assert.Equal(["PUT bindings/dev/integration/sales", "HEAD artifacts", "PUT artifacts", "GET trust/integration", "PUT definitions/integration/sales"],
+        // the version is signed as it is sent; the runner checks the key against its policy, so it is not asked about keys
+        Assert.Equal(["PUT bindings/dev/integration/sales", "HEAD artifacts", "PUT artifacts", "PUT definitions/integration/sales"],
             link.Calls.Select(c => c.Method + " " + (c.Path.StartsWith("artifacts/", StringComparison.Ordinal) ? "artifacts" : c.Path)));
         var publish = JsonNode.Parse(link.Calls[^1].Body!)!;
+        Assert.StartsWith($"ed25519:{Key.Fingerprint}:", (string?)publish["signature"]);
         Assert.Equal(("dev", "stage", "build 3 [workspace:w/sales/main]"), ((string?)publish["channel"], (string?)publish["mode"], (string?)publish["note"]));
         Assert.Equal(("sales", 3, "stage", 1, "jobs", "https://runner:8495"), ((string?)answer["package"], (int)answer["version"]!, (string?)answer["mode"], (int)answer["uploaded"]!, (string?)answer["target"], (string?)answer["runner"]));
         Assert.Contains("Bound source in dev.", steps);

@@ -3,15 +3,15 @@ namespace DbDataKit.State;
 /// <summary>A confirmation a binding records: the setting it loosens, its scope, who gave it, when, and the note.</summary>
 public sealed record PostureChoice(string Scope, string Setting, string ChosenBy, DateTimeOffset ChosenAt, string? Note);
 
-/// <summary>A confirmation and the server whose bindings hold it: <c>console</c> for its <c>bindings.yml</c>, a server's name for the <c>bindings.yaml</c> of its part.</summary>
+/// <summary>A confirmation and the server whose bindings hold it: <c>console</c> for its <c>bindings.yml</c>, a server's name for the <c>bindings.yaml</c> of its configuration folder.</summary>
 public sealed record PostureHolding(string Holder, PostureChoice Choice);
 
 /// <summary>One line of the combined list of posture choices: the choice once, whichever tables hold it, with every holder named.</summary>
 public sealed record PostureEntry(string Setting, string Scope, string ChosenBy, DateTimeOffset ChosenAt, string? Note, IReadOnlyList<string> HeldBy, string? Default, string? Effect);
 
 /// <summary>
-/// The combined, read-only list of the confirmations the bindings record: the console's <c>bindings.yml</c> and the <c>bindings.yaml</c> of each server's part of the
-/// configuration. Enforcement stays with the server that holds the binding: this only reads. A confirmation appears <b>once</b> for a setting and scope, whichever file
+/// The combined, read-only list of the confirmations the bindings record: the console's <c>bindings.yml</c> and the <c>bindings.yaml</c> of each server's configuration folder in the
+/// configuration repository. Enforcement stays with the server that holds the binding: this only reads. A confirmation appears <b>once</b> for a setting and scope, whichever file
 /// holds it, and names the holders; when several hold it the earliest is the one shown (who and when are the first record), the others are only named.
 /// Design: docs/channel-bindings.md#the-combined-list
 /// </summary>

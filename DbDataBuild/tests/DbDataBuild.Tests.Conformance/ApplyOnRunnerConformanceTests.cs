@@ -17,7 +17,7 @@ namespace DbDataBuild.Tests.Conformance;
 /// </summary>
 public partial class ApplyConformanceTests
 {
-    private const string Person = "Ada via Main console (sent by Build server)";
+    private const string Person = "Ada via Main console (sent by deploy-bot)";
 
     /// <summary>The environment a task process has: the logins of the slots (what the runner injects), the package, the scratch directory and who asked. Restored when disposed.</summary>
     private sealed class TaskEnvironment : IDisposable

@@ -50,7 +50,7 @@ public static class BoundedRead
     /// 50,000 because the cap is a limit on a whole pass, not on a query: every row it admits is read,
     /// staged and then applied in <see cref="ApplyBatch.DefaultSize"/>-row chunks, so this is ten apply
     /// chunks' worth of work and one staging table's worth of bulk copy. Small enough that a pass
-    /// finishes well inside phase 76's 1800s default command timeout on any source worth replicating,
+    /// finishes well inside the 1800s default command timeout on any source worth replicating,
     /// and that a worker slot turns over often enough for a sibling mapping to get one; large enough
     /// that a real backlog is not drained in thousand-row sips, each paying for its own catalog
     /// lookups, staging table and watermark write. Chosen against the whole pipeline rather than
@@ -164,7 +164,7 @@ public sealed class BoundedReadPosition
 
     /// <summary>
     /// When the source says <see cref="Reached"/> committed, for a reader whose mechanism can state
-    /// it — set in the same place, on the same connection, from the same last row. See phase 87.
+    /// it — set in the same place, on the same connection, from the same last row.
     /// <para>
     /// It has to be filled in here rather than derived afterwards for the reason
     /// <see cref="Reached"/> itself does: the position is not known until the rows have streamed, and

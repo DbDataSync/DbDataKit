@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Deploy;
+using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using DbDataKit.State;
 
@@ -9,7 +10,7 @@ namespace DbDataKit.Server;
 public sealed record PreflightActivation(int Status, string State, int? Active, string Message);
 
 /// <summary>
-/// The preflight before a version is served in production (Design: docs/publishing.md#preflight-before-activation). A deploy that serves a Runner package in <c>prod</c>, when the package declares the read-only manual task
+/// The preflight before a version is served in production (Design: docs/publishing.md#preflight-before-activation). A deploy that serves a Runner package in a production channel of the install's channels list, when the package declares the read-only manual task
 /// <see cref="Preflight.TaskName"/>, stages the version held (the Runner does not activate it by itself), runs the preflight on that staged version as the person, reads its findings, and activates only when none is an error; an
 /// error refuses the activation until the person confirms it, and the confirmation goes to the Runner with the activation, which keeps it in its record. A package that declares no preflight is served as before.
 /// </summary>
@@ -19,19 +20,19 @@ public static class ConsoleDeployPreflight
     public const string ActivateVerb = "build.activate";
     public const string ConfirmVerb = "build.preflight.confirm";
 
-    /// <summary>Whether a deploy is one a preflight comes before: a Runner package (a build's package or a Store model's), served at once, in the production channel.</summary>
-    public static bool AskedFor(string? channel, bool serve, string product, string route) =>
-        serve && product == DeployProducts.Runner && route is "package" or "model-package" && string.Equals(channel?.Trim(), DefinitionStore.Production, StringComparison.Ordinal);
+    /// <summary>Whether a deploy is one a preflight comes before: a Runner package (a build's package or a Store model's), served at once, in a production channel of <paramref name="channels"/>.</summary>
+    public static bool AskedFor(string? channel, bool serve, string product, string route, DbDataKit.Dialect.ReleaseChannelList channels) =>
+        serve && product == DeployProducts.Runner && route is "package" or "model-package" && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, channel?.Trim());
 
     /// <summary>
-    /// Whether a deploy stages a Runner package in <c>prod</c> without serving it (Build and stage). The Runner activates a staged version by itself once every instance has prepared it, so such a version is staged with a hold
+    /// Whether a deploy stages a Runner package in a production channel without serving it (Build and stage). The Runner activates a staged version by itself once every instance has prepared it, so such a version is staged with a hold
     /// (<see cref="StagedHoldReason"/>): otherwise it would be served in prod moments later, without the preflight a deploy with <c>serve</c> runs.
     /// </summary>
-    public static bool HoldsStaged(string? channel, bool serve, string product, string route) =>
-        !serve && product == DeployProducts.Runner && route is "package" or "model-package" && string.Equals(channel?.Trim(), DefinitionStore.Production, StringComparison.Ordinal);
+    public static bool HoldsStaged(string? channel, bool serve, string product, string route, DbDataKit.Dialect.ReleaseChannelList channels) =>
+        !serve && product == DeployProducts.Runner && route is "package" or "model-package" && DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, channel?.Trim());
 
-    /// <summary>What a version staged in prod without serving it says on the Runner it waits for.</summary>
-    public static string StagedHoldReason(RelayPerson person) => $"an administrator: {person.Name ?? person.Id} staged it in prod through the console without serving it";
+    /// <summary>What a version staged in the production <paramref name="channel"/> without serving it says on the Runner it waits for.</summary>
+    public static string StagedHoldReason(RelayPerson person, string channel) => $"an administrator: {person.Name ?? person.Id} staged it in {channel} through the console without serving it";
 
     /// <summary>What a held version says on the Runner it waits for.</summary>
     public static string HoldReason(RelayPerson person) => $"its preflight, then activation through the console for {person.Name ?? person.Id}";
@@ -61,7 +62,7 @@ public static class ConsoleDeployPreflight
         var findings = Preflight.Findings((read?["steps"] as JsonArray ?? []).Select(s => s?["result"])).ToList();
         var finished = read?["finished"] is not null;
         var outcome = (string?)read?["outcome"];
-        if (finished && outcome != "succeeded")
+        if (finished && outcome != RunOutcomeNames.Succeeded)
             findings.Add(new PreflightFinding(Preflight.Error, $"The preflight run ended {outcome ?? "without an outcome"}{((string?)read?["failure"]?["message"] is { } m ? ": " + m : "")}; what it would have found is not known."));
         var id = run.ToString("D");
         return new JsonObject
@@ -77,6 +78,23 @@ public static class ConsoleDeployPreflight
     {
         var errors = (report["findings"] as JsonArray ?? []).OfType<JsonObject>().Where(f => (string?)f["severity"] == Preflight.Error).Select(f => ((string?)f["about"] is { Length: > 0 } about ? about + ": " : "") + (string?)f["message"]).ToList();
         return string.Join(" ", errors.Take(3)) + (errors.Count > 3 ? $" (and {errors.Count - 3} more)" : "");
+    }
+
+    /// <summary>
+    /// Runs the preflight on <paramref name="version"/>, staged held in <paramref name="channel"/>, as the person, waits for it up to <paramref name="wait"/>, then activates it by <see cref="ActivateAsync"/>: what a deploy and a move into
+    /// production both do after they stage a package that declares the preflight. A preflight the Runner does not start is a <see cref="DeployException"/>; the version stays staged and held.
+    /// </summary>
+    public static async Task<(JsonObject Report, PreflightActivation Activation)> RunThenActivateAsync(RunnerCalls calls, string runnerInstance, string package, string channel, int version, bool confirmed, RelayPerson person,
+        TimeSpan wait, Action<string> step, CancellationToken ct)
+    {
+        var started = await calls.RunStagedTaskAsync(package, channel, version.ToString(System.Globalization.CultureInfo.InvariantCulture), Preflight.TaskName, null, person.Name ?? person.Id, step, ct);
+        var run = Guid.Parse((string)started["run_id"]!);
+        var report = Report(run, await WaitAsync(calls, package, channel, run, wait, ct), runnerInstance);
+        report["declared"] = true;
+        step((string?)report["state"] == "finished"
+            ? $"The preflight (run {report["run"]}) found {report["errors"]} error(s) and {report["warnings"]} warning(s)."
+            : $"The preflight (run {report["run"]}) has not ended after {wait.TotalSeconds:0} seconds.");
+        return (report, await ActivateAsync(calls, package, channel, version, report, confirmed, person, ct));
     }
 
     /// <summary>

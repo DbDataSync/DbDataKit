@@ -103,19 +103,10 @@ sandboxed on the Runner. What comes after it is in the open design "Later" below
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | none | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
-| SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | none | M | every shipped connector passes its suite in the weekly job |
-| SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Under the plan CONTAINERS the launcher's requests are the host service's (`docs/host-service.md`, "Sandboxed runs"), and the host service gains the same call, a new row in `docs/host-service.md`'s call table (its sentence that a second `share` keeps the same files until the host restarts changes with it). Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | none | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written; the host service's removal call refuses a share of another service, and refuses while a run mounts the share |
 | SANDBOX-18 | Versions for the run's own services: the contract package `DbDataKit.Jobs.Api` (every service a job calls on the Runner, as interfaces, plain records, enums and plain exception classes in the namespace `DbDataKit.Jobs.Api`; `Shared/src/DbDataKit.Jobs.Api/README.md`) gets versions as SANDBOX-22 designs them. The services are already out of the job library; this task adds only the versions (owner, 2026-12-04) | SANDBOX-22 | M | a test job that references only the versioned contract packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing ("The job contract"): an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
 | SANDBOX-20 | The older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients) are marked unsupported for new jobs in their docs and by the code analyzers, as a warning; they keep working | SANDBOX-19 | S | an analyzer test: a job that uses one gets the warning naming the supported interface to use instead; existing jobs build unchanged |
-| SANDBOX-22 | A versioning strategy for the job contract (the connection APIs and the run's services, their interfaces and the records they pass), brought to the owner as a design first: the open design "Versioning the job contract". Left for later and blocks no other task (owner, 2026-12-03) | none | S | the owner has approved the design; it is written into the APIs' docs and `docs/formats.json` lists the stable interfaces |
-| SANDBOX-25 | polyglot-sql's pin, fetch script and folder move to the root of the repository, as DuckDB's are: `polyglot.pin`, `scripts/fetch-polyglot.sh`, and the folder `.polyglot/<rid>/`, in place of `DbDataBuild/scripts/polyglot.pin`, `DbDataBuild/scripts/fetch-native.sh` and `DbDataBuild/native/`, since `Shared/src/DbDataKit.Sql.Polyglot` serves Build and the Runner. The native cache action (`.github/actions/native-cache`), `scripts/check_native_cache.py`, Build's scripts, the Dockerfiles, the release jobs, `CLAUDE.md`'s build notes and the docs that name the old paths change in the same task | none | S | the Build, Runner and `DbDataKit.Sql.Polyglot` suites pass in CI with the library fetched from the new folder; `scripts/check_native_cache.py` names the new script; no file names the old paths |
-| SANDBOX-26 | The manifest key `built_against.kit` is renamed `jobs` in place in `package/1` (`built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }`), with its hash re-recorded in `docs/formats.json`. A manifest that still says `kit:` fails to load with a message naming the file and the new key, for example "manifest.yaml: `built_against.kit` is now `built_against.jobs`; build the project again in the Workspace". The docs that show the key (`docs/integrations.md`, `DbDataBuild/docs/operations.md`, `Shared/src/DbDataKit.Runner.Abstractions/README.md`) and a new release note change with it | none | S | tests: a manifest with `jobs:` loads; one with `kit:` fails naming the file and `built_against.jobs`; `scripts/check_formats.py` passes with the new hash |
-| SANDBOX-30 | The time limit of a sandboxed task: the launcher's default ceiling `limits.timeout_seconds` becomes 3600 seconds, the Runner's default time limit of a task. A task whose limit is over the ceiling is refused before it starts, in place of being lowered. The message names the service, the server it runs on and the setting with a path relative to that service's folders, never an absolute path, since a container's mounts make an absolute path misleading. Example: "Task `orders/prod/nightly-load` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on `runner-01` stops any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the launcher's settings folder." A run the host service starts takes the launcher's default ceiling, which has no setting there; its message tells the author to lower the task's `timeout`. `docs/sandbox.md`, `docs/integrations.md` ("How a package runs") and `docs/host-service.md` ("Sandboxed runs") change with it | none | S | tests: with the defaults, a task with `timeout: 2h` is refused with that message and never starts; a task with `timeout: 45m` runs; the launcher's default ceiling is 3600; through the host service, the same task is refused with a message that names the service and tells the author to lower `timeout`, naming no settings file |
-| SANDBOX-31 | An HTTP connection's host lists become address patterns, and redirects are checked (owner, 2026-12-04; not urgent, for a clear and consistent rule). Every entry of `hosts.extra` is a full address pattern with a scheme, a host that may hold a wildcard, an optional port and an optional path, for example `https://files.vendor-cdn.net/exports/*` or `https://*.blob.core.windows.net/*`; `deny` and `sign_in` take the same form, so one entry reads the same in each list. A bare host name is refused when the file is loaded, naming the entry and the form to write. The rule that another host must use `https` unless the endpoint is plain `http` goes, as each entry says its own scheme. Every redirect an API answers with is checked against the lists before it is followed, the same as a request the job sends; a redirect off the lists is refused with the code the request would get, and the sign-in is never carried to a host that does not get it. Whoever edits the connection in the console writes its lists. It builds on the host lists that are built (`docs/integrations.md`, "Which hosts an HTTP connection may reach") | none | S | tests: an entry with a scheme, a wildcard host, a port and a path allows only matching addresses; a bare host name fails to load naming the entry; a redirect from the endpoint to an unlisted host is refused before it is followed and one to a listed host is followed with the sign-in only where the lists give it; the console's connection screen shows the patterns |
-| SANDBOX-32 | Bun's licence where the image does not already carry it: the images carry Bun's `LICENSE.md` with a checked hash (`native-parts.txt`, `check-image.sh`); the Workspace's release zip still ships `bun/` without it, so its release job takes the same file, checked against the same hash, into `bun/` while zips ship; what the LGPL asks of a redistributed program that includes JavaScriptCore beyond the licence text is checked when the task is built, and anything more it asks is added to the images and the zip (owner, 2026-12-04) | none | S | a test of the Workspace's release zip finds Bun's licence file in `bun/` with the recorded hash; what the LGPL asks beyond it is written in `docs/` and checked by a test of the image and the zip |
-| SANDBOX-33 | The Runner records each open HTTP connection it gives a task that runs Unsandboxed (allowed): when it hands out the grant of a slot whose connection is open (`hosts.extra: ["*"]`), it writes an entry in its audit and a line on the run naming the task, the version, the slot and the connection, whether `connections.allow_any_host` is on or off (owner, 2026-12-04). It stays until the `any-host` allowance of the open design "Allowances and the generic connection" replaces the setting. Example: Ben's allowed `scraper@3` opens its `web` slot on a Runner without `allow_any_host`; the run goes ahead, and its page and the Runner's audit show that it was given the open connection `web` | none | S | tests: an unsandboxed task given an open connection leaves one audit entry and one line on its run, with the setting on and with it off; a task given a connection that lists its hosts leaves neither |
+| SANDBOX-22 | A versioning strategy for the job contract (the connection APIs and the run's services, their interfaces and the records they pass), brought to the owner as a design first: the open design "Versioning the job contract". Left for later (owner, 2026-12-03); SANDBOX-18 to -20 wait on it (owner, 2026-12-04) | none | S | the owner has approved the design; it is written into the APIs' docs, and the design says where the stable interfaces are listed and which check enforces it |
 
 ## What exists today
 
@@ -402,10 +393,10 @@ generated fakes, and lineage and contracts. Related: SAMPLEDATA, DATAQUALITY, th
 
 ### Testing without live systems
 
-The design of SANDBOX-7 and of what is still open here. Built: the test connector runtime `TestConnections` with `FakeFileShare`, `RecordedHttp` and
-a DuckDB database, and the Workspace's test run in its sandbox (`docs/integrations.md`, "Testing with connection fakes" and "Running the tests in
-the sandbox"). Not built: responses generated from an OpenAPI document, the documents, key-value, search and directory fakes, a database fake's
-dialect translation, what a test can assert beyond the recorded calls, and recordings made on a Runner (SANDBOX-7).
+What is still open here. Built: the test connector runtime `TestConnections` with `FakeFileShare`, `RecordedHttp` and a DuckDB database, the
+Workspace's test run in its sandbox, and recordings made by a run on a Runner and added to a draft's tests (`docs/integrations.md`, "Testing with
+connection fakes", "Recordings of a run" and "Running the tests in the sandbox"). Not built: responses generated from an OpenAPI document,
+the documents, key-value, search and directory fakes, a database fake's dialect translation, and what a test can assert beyond the recorded calls.
 
 **The same API, a test connector runtime.** On the Workspace, an integration's test runs in the sandbox exactly as it runs on the Runner, and its slots are bound to
 connection fakes in the test connector runtime. The job's code is the same: `Slots.Supplier`, `Slots.Warehouse` and the handles they return behave as on the Runner. Only the
@@ -421,12 +412,6 @@ connector runtime behind them answers differently. No network, no real source or
 | HTTP | recorded responses (`RecordedHttp`, format `http-recording/1`, built), or responses generated from the binding's OpenAPI document: each operation answers with an example or a value built from its schema, and a test can pin particular answers. |
 | directory | a set of people and groups the test lists. |
 
-**Where recordings come from.** The Workspace cannot reach a live system, so a recording is made on a Runner. A run in a non-production channel with
-recording on writes each request and response, with secrets and sign-in headers removed. The author pulls the recording into the draft as a test file.
-
-Example: Ben runs his supplier integration once in `dev` with recording on. The run's page offers the recording, and Ben adds it to his project as
-`tests/orders-page-1.http-recording`. His test then replays it on the Workspace, with no network.
-
 **What a test checks.** Besides the job's own assertions, the test connector runtime records every operation, as the real one does. A test can assert which rows
 the job wrote, which files it copied, which requests it sent; that it touched nothing outside its slots; and that it read no data it didn't need to (a
 handle passed on instead of read).
@@ -438,7 +423,9 @@ the real systems. A run in a non-production channel on a Runner covers the job a
 
 ### Building and testing connectors
 
-The design of SANDBOX-8, and of added connectors ("Later").
+The design of the connection conformance suites and of added connectors ("Later"). Built: a suite per connection API, run weekly and by hand
+with every engine and test server required (`docs/testing-environment.md`, "The connection conformance suites"). Not built: resuming after a
+dropped connection, the outbound-list check, and the checks that no secret appears in a log, a trace or an error message.
 
 A connector is trusted code that runs in the connector runtime with real logins. It is never sandboxed, so it is held to a higher bar than an integration: it
 is tested against real systems before it ships or is trusted.
@@ -494,8 +481,8 @@ Worked out with the owner on 2026-12-03; not split into tasks yet. It depends on
   asks for. A run that needs an allowance its version was not given is refused before it starts, naming the allowance and the screen. Whether an
   allowance carries over to a new version is open.
 - **`any-host`** (owner, 2026-12-03): a task asks for it to use an open HTTP connection (`hosts.extra: ["*"]`). The Runner's setting then takes
-  `always`, `never` or `granted` (only for a task whose version was given `any-host`). Until then SANDBOX-33 records each open connection given to
-  an unsandboxed task.
+  `always`, `never` or `granted` (only for a task whose version was given `any-host`). Until then the Runner records each open connection given to
+  an unsandboxed task (`docs/integrations.md`, "Which hosts an HTTP connection may reach").
 - **A version with `secrets` can still run sandboxed.** It receives the generic connection's values inside its container, so it need not leave
   the sandbox to get a signing key or an API key for a third-party library.
 - **The generic connection** (`kind: generic` in `connection/2`, name to be decided) is for a task that connects with a third-party library and no
@@ -546,8 +533,6 @@ address that is not on the list.
 
 **Open questions.**
 
-- Podman: its bridge networks cannot carry the gateway network (`docs/host-service.md`, "The gateway network"), so a host on Podman has no such
-  rules. One option is a forward proxy that the firewall makes the only way out.
 - How a list item that is a package source with mirrors and CDNs (NuGet, npm) is written.
 
 #### Outbound list: what the first form leaves out
@@ -583,6 +568,5 @@ only way out.
 
 ## Needs from other subjects
 
-- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-7).
 - RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
 - PUBLISHING-3: the open design "Shared ground with PUBLISHING and the Runner"; nothing in the early version.

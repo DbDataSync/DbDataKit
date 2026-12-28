@@ -25,7 +25,8 @@ Build was first written as a command line in a user's own git workspace; that ha
   checks; Sync's and the Store's own nouns).
 - The four service programs carry nouns beyond running and configuring the service (the Gateway's `query`, `semantic`, `apps`; the Runner's `package`;
   the console's `knowledge`, `release`; and others); "The commands", below, lists every one.
-- CTRHOST-38 moves the admin commands of the four services onto each running service's local channel.
+- The console, the Runner and the Workspace answer `secret set|list|delete|check` (and the console `user invite`) on their local channel; the other
+  `secret` verbs, and these with `--recovery`, open the files of a stopped service (`docs/host-service.md`, "A service's own commands").
 
 ## The commands
 
@@ -41,7 +42,7 @@ today. Each is marked:
   replacement is named;
 - **remove:** nothing replaces it.
 
-Callers are in brackets: *person* (a doc tells a person to run it, or a screen prints it), *Workspace* (`RunnerTool`, or the Workspace in process),
+Callers are in brackets: *person* (a doc tells a person to run it, or a screen prints it), *Workspace* (the Workspace in process),
 *Runner* (a task of a runtime package runs it in process), *install* (install scripts, Dockerfiles), *CI*, *tests*. A verb marked
 operation leaves its program once its operation is built (CLI-5), and the program then knows it no more than any other unknown verb: no sentence
 naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd like to remove any specific compatibility messages. We're trying to
@@ -229,7 +230,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
-| CLI-6 | Remove `dbdatabuild` (with its TUI, `DbDataBuild.Tui`), `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests, and the shared `CertCommand` and `CertVerbs` (`Shared/src/DbDataKit.Hosting.Cli`) once no program uses them. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs. Build's web page goes with the program: `DbDataBuild/src/DbDataBuild.Cli/Web/`, `ToolSurface`, the page's tests (`WebServerTests`, `WebActionsTests`, `OneTimeLinkTests`, `WebApplyConformanceTests`), its Playwright suite `DbDataBuild/tests/DbDataBuild.Web.Tests` and its section of `DbDataBuild/DESIGN.md` (9.7, "The web page") | CLI-5, AUTHORING-33, AUTHORING-34, AUTHORING-35, AUTHORING-36 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
+| CLI-6 | Remove `dbdatabuild` (with its TUI, `DbDataBuild.Tui`), `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests, and the shared `CertCommand` and `CertVerbs` (`Shared/src/DbDataKit.Hosting.Cli`) once no program uses them. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs. Build's web page goes with the program: `DbDataBuild/src/DbDataBuild.Cli/Web/`, `ToolSurface`, the page's tests (`WebServerTests`, `WebActionsTests`, `OneTimeLinkTests`, `WebApplyConformanceTests`), its Playwright suite `DbDataBuild/tests/DbDataBuild.Web.Tests` and its section of `DbDataBuild/DESIGN.md` (9.7, "The web page") | CLI-5, AUTHORING-33 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
 | CLI-17 | The Workspace's Build tests that run a stand-in (what is refused, copied and passed back for compile, lower, sample, lineage, import and the build) use an in-process fake `IBuildEngine` that answers the same documents, in place of the shell script `FakeBuild` behind `ScriptBuildEngine`, which starts it with `ChildProgram`; the script and `ScriptBuildEngine` are deleted. The tests' bodies do not change, and no test starts a program for Build | none | S | the Workspace's Build tests pass with no `FakeBuild` and no `ScriptBuildEngine`, on Linux, in CI |
@@ -239,7 +240,6 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 - PUBLISHING-2: the per-kind routes removed and every caller on the shared route, before CLI-9.
 - AGENTTOOLS-7 to AGENTTOOLS-9: the operations, built area by area in the order "The commands" gives (its last part), for CLI-5.
 - AGENTTOOLS-7: the identity home's administration is an area its row does not name yet.
-- CTRHOST-38: the admin commands on the local channel; CLI keeps what it moves.
 
 ## Proposed decisions
 

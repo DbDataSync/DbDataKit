@@ -11,13 +11,17 @@
 #     the host starts it again (a warning);
 #   - a handover to a second host image: the next host takes the lock, starts the services and becomes ready, and the first removes its own container;
 #   - a handover to an image whose host fails at its start (it changes host.yaml first) is refused after its limit: the running host removes it, puts
-#     host.yaml and the host folders back and starts the services again.
+#     host.yaml and the host folders back and starts the services again;
+#   - with vault=<image>, the release's OpenBao image: the host runs the zone main's one node on the console's machine, sets its cluster up, and
+#     `dbdatakit status` says the cluster is healthy and lists the day's snapshot in the folder vault.backup_directory names;
+#   - after the signer's check and at the end, every path in /etc/dbdatakit is in the list of docs/backup-and-recovery.md, "Every file and folder
+#     and its backup" (DbDataHost/tests/host-files-listed.py).
 # Run as root (the host holds the platform's socket), on a machine with Docker under systemd, from the root of the repository:
-#   sudo DbDataHost/tests/check-host-image.sh <host image> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+#   sudo DbDataHost/tests/check-host-image.sh <host image> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image> [vault=<image>]
 # It uses the host's own places (/etc/dbdatakit, the prefix dbdatakit), so it refuses to start where /etc/dbdatakit is there, and removes the
 # containers, volumes, networks and folders it made when it ends.
 set -euo pipefail
-[[ $# -ge 6 ]] || { sed -n '2,20p' "$0" >&2; exit 2; }
+[[ $# -ge 6 ]] || { sed -n '2,22p' "$0" >&2; exit 2; }
 [[ $(id -u) == 0 ]] || { echo "check-host-image.sh runs as root, as the host does" >&2; exit 2; }
 host_image=$1; shift
 folders=/etc/dbdatakit
@@ -88,6 +92,11 @@ chmod 0755 "$folders"
   echo "state:"
   echo "  engine: postgres"
   echo "  image: $(id_of "${images[state]}")"
+  if [[ -n ${images[vault]:-} ]]; then
+    echo "vault:"
+    echo "  image: ${images[vault]}"
+    echo "  backup_directory: $work/vault-snapshots"
+  fi
 } > "$folders/host.yaml"
 # where the machine has a TPM 2.0 (CI gives the runner a software one), the master key is sealed to it from inside the host's container
 tpm=false
@@ -162,6 +171,33 @@ echo 'a passphrase of twelve characters or more' | "$work/dbdatakit" signer expo
 ! dbdatakit signer status | grep -q 'the signer still holds it' || { echo "the signer still holds the root after its export"; exit 1; }
 echo "the signer runs in a container of the host image with no network, the console reaches it through the host, and the root was exported on the machine"
 
+# the vault node: with no zone in the policy, the zone main has one node on the console's machine; its host gets the node's certificate and the seal
+# key from the signer through the console, starts the node, sets the cluster up with no person and looks at it as the node, keeping a snapshot
+if [[ -n ${images[vault]:-} ]]; then
+  mark=$(clock)
+  for _ in $(seq 1 60); do
+    dbdatakit status > "$work/status.txt" 2>&1 || true
+    grep -q "^raft .*cluster is healthy" "$work/status.txt" && ls "$work/vault-snapshots"/vault-main-*.snap > /dev/null 2>&1 && break
+    sleep 10
+  done
+  cat "$work/status.txt"
+  if ! grep -q '^vault  *running' "$work/status.txt"; then
+    echo "status does not list the vault node as running; what the host and the console said of it:"
+    docker logs dbdatakit 2>&1 | grep -i -E 'vault|seal|policy' | tail -n 40 || true
+    docker logs dbdatakit-console 2>&1 | grep -i -E 'vault|seal|refused' | tail -n 40 || true
+    exit 1
+  fi
+  grep -q "^raft .*cluster is healthy" "$work/status.txt" || { echo "status does not say the vault's cluster is healthy"; exit 1; }
+  ls "$work/vault-snapshots"/vault-main-*.snap > /dev/null 2>&1 || { echo "the host kept no snapshot of the vault's cluster in $work/vault-snapshots"; exit 1; }
+  [[ -s $folders/host-keys/vault-recovery.json ]] || { echo "the host did not keep the cluster's recovery key"; exit 1; }
+  echo "the host ran the zone main's vault node from ${images[vault]}, set its cluster up, and kept a snapshot in $(( $(clock) - mark )) s"
+fi
+
+# every path the host, the signer and the services wrote in the host's folder has a backup kind in docs/backup-and-recovery.md, the root's
+# export included; then the export is moved off the machine, as the docs say to
+python3 -I DbDataHost/tests/host-files-listed.py "$folders"
+mv "$folders/suite-root.sealed" "$work/"
+
 # a container of the host image with the options the host's record names, as the machine's command starts one when no host runs, holding a
 # service's lock (<folders>/<service>.lock) for some seconds in the background, as `key rotate` or a state command holds it
 hold_lock() {
@@ -177,7 +213,9 @@ hold_lock runner 20
 docker stop dbdatakit-runner > /dev/null
 sleep 10
 [[ $(state dbdatakit-runner) == "exited "* ]] || { echo "the host started the Runner while another container held its lock: $(state dbdatakit-runner)"; exit 1; }
-docker logs --since 15s dbdatakit 2>&1 | grep -q "Another dbdatakit command works on the runner" || { echo "the host's log does not say it leaves the Runner alone"; exit 1; }
+# the host's log since the lock was taken: a fixed window such as the last 15 seconds misses the host's line when the Runner's stop or the host's
+# passes take longer than the window leaves room for
+docker logs --since "$mark" dbdatakit 2>&1 | grep -q "Another dbdatakit command works on the runner" || { echo "the host's log does not say it leaves the Runner alone"; exit 1; }
 for _ in $(seq 1 60); do [[ $(state dbdatakit-runner) == running* ]] && break; sleep 1; done
 [[ $(state dbdatakit-runner) == running* ]] || { echo "the host did not start the Runner again once the lock was let go"; exit 1; }
 for _ in $(seq 1 120); do services_up "" > /dev/null 2>&1 && break; sleep 1; done
@@ -305,6 +343,9 @@ joined "after the refused handover"
 [[ $(< "$folders/host-container/image") == $(id_of "$second") ]] || { echo "after the refused handover the record names another image"; exit 1; }
 took[back]=$(( $(clock) - mark ))
 echo "the handover to a failing host was refused after its limit; host.yaml was put back and the services answered again ${took[back]} s after it began"
+
+# the upgrade's way back, the handover and the services' locks left their files: each is in the list too
+python3 -I DbDataHost/tests/host-files-listed.py "$folders"
 
 [[ ${took[platform]} == "not run"* ]] || took[platform]="${took[platform]} s"
 summary="| ${took[install]} s | ${took[lock]} s | ${took[platform]} | ${took[crash]} s | ${took[oneoff]} s | ${took[journal]} s | ${took[handover]} s | ${took[back]} s |"

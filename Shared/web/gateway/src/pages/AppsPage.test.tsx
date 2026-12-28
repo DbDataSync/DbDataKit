@@ -1,17 +1,17 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { AddressVerify, DomainCheckView, InstanceEditorView, instanceSaveBlock, NavigationEditorView, navSaveBlock, PublishView, type InstanceEditorProps, type NavigationEditorProps, type PublishViewProps } from './AppEditors'
-import { emptyInstanceForm, emptyNavForm, formFromRow, navFormFromSet, prepareManifest, type InstanceForm } from '../appEditors'
+import { HostNamesView, hostNamesSaveBlock, InstanceEditorView, instanceSaveBlock, NEEDS_ADMIN_FOR_HOST_NAMES, type HostNamesEditor, NavigationEditorView, navSaveBlock, PublishView, type InstanceEditorProps, type NavigationEditorProps, type PublishViewProps } from './AppEditors'
+import { emptyInstanceForm, emptyNavForm, formFromRow, navFormFromSet, prepareManifest } from '../appEditors'
 import { ApprovalsView, AppsView, AboutView, InstancesView, NavigationView, VersionsView, type ApprovalsViewProps, type InstancesViewProps, type NavigationViewProps, type VersionsViewProps } from './AppsPage'
-import type { AppAbout, AppApprovalRow, AppCheck, AppDomainCheck, NavigationSetRow, AppDetail, AppInstanceRow, AppsCaller, AppSummary, AppVersionRow } from '../types'
+import type { AppAbout, AppApprovalRow, AppCheck, NavigationSetRow, AppDetail, AppInstanceRow, AppsCaller, AppSummary, AppVersionRow } from '../types'
 
 const viewer: AppsCaller = { can_publish: false, can_approve: false, you: 'Ada' }
 const admin: AppsCaller = { can_publish: true, can_approve: false, you: 'Ada' }
 const approver: AppsCaller = { can_publish: false, can_approve: true, you: 'Grace' }
 
 const acme: AppInstanceRow = {
-  name: 'acme', app: 'notes', title: 'Acme notes', pin: null, follows: true, instance_version: 1, published_by: 'ada', published_at: '2026-11-01T10:00:00Z', path: '/apps/acme/', address: 'https://apps.example:8818/apps/acme/',
+  name: 'acme', app: 'notes', channel: 'prod', previews: null, title: 'Acme notes', pin: null, follows: true, instance_version: 1, published_by: 'ada', published_at: '2026-11-01T10:00:00Z', path: '/apps/acme/', address: 'https://apps.example:8818/apps/acme/',
   bindings: {}, settings: {}, navigation: ['main'], mounted_by: ['front'], app_version: 2, serving_version: 2, manifest_version: '1.1.0', kind: 'app', trust: 'sandbox', runs_as_asked: true, approval_id: null,
 }
 const pinned: AppInstanceRow = { ...acme, name: 'pinned', follows: false, pin: 1, app_version: 1, mounted_by: [], navigation: [], address: null }
@@ -282,69 +282,45 @@ function editorProps(over: Partial<InstanceEditorProps> = {}): InstanceEditorPro
   }
 }
 
-describe('the addresses section of the instance form (plan 26 AP08)', () => {
-  it('says there is no address, and adds a subdomain row named after the instance', () => {
-    const text = html(InstanceEditorView(editorProps()))
-    expect(text).toContain('data-testid="instance-editor-addresses-none"')
-    let changed: InstanceForm | null = null
-    const view = InstanceEditorView(editorProps({ onChange: (f) => { changed = f } }))
-    ;(find(view, 'instance-editor-address-add')!.props.onClick as () => void)()
-    expect(changed!.addresses).toEqual([{ host: 'sales.', kind: 'subdomain', path: '/', primary: false, certificate: '', certificatePassword: '' }])
+describe('the host names of the instance form', () => {
+  const hostNames = (over: Partial<HostNamesEditor> = {}): HostNamesEditor => ({
+    names: ['sales.example.com'], listed: ['sales.example.com', '*.apps.example.com'], bindings: [{ name: 'sales.example.com', instance: 'sales' }, { name: 'north.example.com', instance: 'acme' }],
+    bound: [{ name: 'sales.example.com', url: 'https://sales.example.com/' }], canEdit: true, busy: false, onChange: () => {}, onSave: () => {}, ...over,
   })
 
-  it('shows the certificate secrets only for a custom domain, and blocks saving a custom domain with none', () => {
-    const custom = { host: 'sales.contoso.com', kind: 'custom' as const, path: '/', primary: false, certificate: '', certificatePassword: '' }
-    const form = { ...emptyInstanceForm('notes'), name: 'sales', addresses: [custom, { ...custom, host: 'sales.apps.example.com', kind: 'subdomain' as const }] }
-    const text = html(InstanceEditorView(editorProps({ form })))
-    expect(text).toContain('data-testid="instance-editor-address-certificate-0"')
-    expect(text).not.toContain('data-testid="instance-editor-address-certificate-1"')
-    const view = InstanceEditorView(editorProps({ form }))
-    expect(find(view, 'instance-editor-save')!.props.disabled).toBe(true)
-    expect(html(view)).toContain('needs its certificate')
-    const filled = InstanceEditorView(editorProps({ form: { ...form, addresses: [{ ...custom, certificate: 'secret:cert-sales' }] } }))
-    expect(find(filled, 'instance-editor-save')!.props.disabled).toBe(false)
+  it('is drawn when the screen read the bindings, and not otherwise', () => {
+    expect(JSON.stringify(InstanceEditorView(editorProps({ hostNames: hostNames() })), (_, v) => (typeof v === 'function' ? 'fn' : v))).toContain('"instance":"sales"')
+    expect(html(InstanceEditorView(editorProps()))).not.toContain('instance-editor-host-names')
   })
 
-  it('offers Verify for a custom domain only when the screen can ask, and draws what the Gateway answered with the record to create (AP08, DNS challenge)', () => {
-    const custom = { host: 'sales.contoso.com', kind: 'custom' as const, path: '/', primary: false, certificate: 'secret:c', certificatePassword: '' }
-    const form = { ...emptyInstanceForm('notes'), name: 'sales', addresses: [custom, { ...custom, host: 'sales.apps.example.com', kind: 'subdomain' as const }] }
-    const verify = vi.fn(() => Promise.reject(new Error('no')))
-    const view = InstanceEditorView(editorProps({ form, verifyAddress: verify }))
-    const rendered = JSON.stringify(view, (_, v) => (typeof v === 'function' ? 'fn' : v))
-    expect(rendered).toContain('"index":0')                       // one AddressVerify, for the custom domain
-    expect(rendered).not.toContain('"index":1')
-    expect(html(InstanceEditorView(editorProps({ form })))).not.toContain('instance-editor-address-verify-0')   // no asking: no button
-
-    const idle = renderToStaticMarkup(<AddressVerify index={0} host="sales.contoso.com" canPublish verify={verify} />)
-    expect(idle).toContain('data-testid="instance-editor-address-verify-0"')
-    expect(idle).not.toContain('disabled')
-    expect(renderToStaticMarkup(<AddressVerify index={0} host=" " canPublish verify={verify} />)).toContain('disabled')           // nothing typed yet
-    expect(renderToStaticMarkup(<AddressVerify index={0} host="x.test" canPublish={false} verify={verify} />)).toContain('disabled')   // the role is the Gateway's
-    expect(verify).not.toHaveBeenCalled()
-
-    const record = { name: '_dbdatakit-challenge.sales.contoso.com', type: 'TXT', value: 'dbdatakit-domain-verification=abc123' }
-    const no: AppDomainCheck = { host: 'sales.contoso.com', verified: false, via: null, reason: 'The name does not resolve.', record }
-    const unverified = renderToStaticMarkup(<DomainCheckView index={0} check={no} />)
-    expect(unverified).toContain('data-verified="false"')
-    expect(unverified).toContain('The name does not resolve.')
-    expect(unverified).toContain('_dbdatakit-challenge.sales.contoso.com')
-    expect(unverified).toContain('dbdatakit-domain-verification=abc123')
-    const yes = renderToStaticMarkup(<DomainCheckView index={0} check={{ ...no, verified: true, via: 'challenge', reason: null }} />)
-    expect(yes).toContain('data-verified="true"')
-    expect(yes).toContain('the TXT record holds the value')
-    expect(renderToStaticMarkup(<DomainCheckView index={0} check={{ ...no, verified: true, via: 'address', reason: null }} />)).toContain('resolves to this host')
-    expect(renderToStaticMarkup(<DomainCheckView index={0} check="The Gateway said no." />)).toContain('data-verified="error"')
+  it("shows where the instance answers, offers the list's names with a wildcard filled in, and saves the names", () => {
+    const onSave = vi.fn()
+    const view = HostNamesView({ instance: 'sales', isNew: false, h: hostNames({ onSave }) })
+    const text = html(view)
+    expect(text).toContain('https://sales.example.com/')
+    expect(text).toContain('value="sales.apps.example.com"')
+    expect(find(view, 'instance-editor-host-names-save')!.props.disabled).toBe(false)
+    ;(find(view, 'instance-editor-host-names-save')!.props.onClick as () => void)()
+    expect(onSave).toHaveBeenCalled()
   })
 
-  it('makes one address the primary one at a time and removes a row', () => {
-    const a = { host: 'a.contoso.com', kind: 'custom' as const, path: '/', primary: true, certificate: 'secret:a', certificatePassword: '' }
-    let changed: InstanceForm | null = null
-    const form = { ...emptyInstanceForm('notes'), name: 'sales', addresses: [a, { ...a, host: 'b.contoso.com', primary: false }] }
-    const view = InstanceEditorView(editorProps({ form, onChange: (f) => { changed = f } }))
-    ;(find(view, 'instance-editor-address-primary-1')!.props.onChange as (e: unknown) => void)({ target: { checked: true } })
-    expect(changed!.addresses.map((x) => x.primary)).toEqual([false, true])
-    ;(find(view, 'instance-editor-address-remove-0')!.props.onClick as () => void)()
-    expect(changed!.addresses.map((x) => x.host)).toEqual(['b.contoso.com'])
+  it('adds and removes a row', () => {
+    let names: string[] = []
+    const view = HostNamesView({ instance: 'sales', isNew: false, h: hostNames({ onChange: (n) => { names = n } }) })
+    ;(find(view, 'instance-editor-host-name-add')!.props.onClick as () => void)()
+    expect(names).toEqual(['sales.example.com', ''])
+    ;(find(view, 'instance-editor-host-name-remove-0')!.props.onClick as () => void)()
+    expect(names).toEqual([])
+    expect(html(HostNamesView({ instance: 'sales', isNew: false, h: hostNames({ names: [] }) }))).toContain('instance-editor-host-names-none')
+  })
+
+  it('says why it cannot save: not an administrator, a new instance, a name bound elsewhere', () => {
+    expect(hostNamesSaveBlock('sales', false, hostNames({ canEdit: false }))).toBe(NEEDS_ADMIN_FOR_HOST_NAMES)
+    expect(hostNamesSaveBlock('sales', true, hostNames())).toContain('Make the instance first')
+    expect(hostNamesSaveBlock('sales', false, hostNames({ names: ['north.example.com'] }))).toContain('bound to the instance acme')
+    const off = HostNamesView({ instance: 'sales', isNew: false, h: hostNames({ canEdit: false }) })
+    expect(find(off, 'instance-editor-host-names-save')!.props.disabled).toBe(true)
+    expect(html(off)).toContain(NEEDS_ADMIN_FOR_HOST_NAMES)
   })
 })
 
@@ -363,6 +339,21 @@ describe('the new instance form', () => {
     expect(text).toContain('data-testid="instance-editor-binding-stale-orders"')
     expect(text).toContain('saving removes this binding')
     expect(text).not.toContain('instance-editor-binding-stale-territories')
+  })
+
+  it('marks a binding as a preview binding, and shows the warning the Gateway gives of the instance', () => {
+    const warnings = ["The binding of 'territories' writes the copy 'default' of the model's data, which production uses"]
+    let changed: InstanceForm | undefined
+    const form = formFromRow({ ...acme, channel: 'test', bindings: { territories: 'default' } })
+    const view = InstanceEditorView(editorProps({ form, isNew: false, models: ['territories', 'people'], warnings, onChange: (f) => { changed = f } }))
+    expect(html(view)).toContain('data-testid="instance-editor-warning"')
+    expect(html(view)).toContain('which production uses')
+    const box = find(view, 'instance-editor-binding-preview-territories')!
+    expect([box.props.checked, box.props.disabled]).toEqual([false, false])
+    expect(find(view, 'instance-editor-binding-preview-people')!.props.disabled).toBe(true)
+    ;(box.props.onChange as (e: unknown) => void)({ target: { checked: true } })
+    expect(changed!.previewBindings).toEqual(['territories'])
+    expect(html(InstanceEditorView(editorProps()))).not.toContain('instance-editor-warning')
   })
 
   it('waits for the models before saving, so that no binding is dropped by mistake', () => {
@@ -408,6 +399,21 @@ describe('the new instance form', () => {
     expect(text).toContain('Origins that may frame this instance')
     expect(text).toContain('data-mode="edit"')
     expect(html(InstanceEditorView(editorProps()))).toContain('data-testid="instance-editor-settings-none"')
+  })
+
+  it('names the channel of a new instance and, for a preview, the instance it previews; a preview stays one, and the list says what each row is', () => {
+    const fresh = InstanceEditorView(editorProps())
+    expect(find(fresh, 'instance-editor-channel')!.props.value).toBe('prod')
+    expect(find(fresh, 'instance-editor-previews')!.props.disabled).toBe(false)
+    expect(html(fresh)).toContain('<option value="acme">acme</option>')
+    const preview = InstanceEditorView(editorProps({ form: { ...emptyInstanceForm('notes'), name: 'acme-fix', channel: 'test', previews: 'acme' } }))
+    expect(html(preview)).toContain('A preview follows acme as it is now')
+    const editing = InstanceEditorView(editorProps({ form: formFromRow({ ...acme, name: 'acme-fix', channel: 'test', previews: 'acme' }), isNew: false }))
+    expect(find(editing, 'instance-editor-previews')!.props.disabled).toBe(true)
+    expect(find(editing, 'instance-editor-channel')!.props.disabled).toBe(false)
+    const text = html(InstancesView(instancesProps({ rows: [acme, { ...acme, name: 'acme-fix', channel: 'test', previews: 'acme', mounted_by: [], navigation: [] }] })))
+    expect(text).toContain('data-testid="instance-channel-acme">in prod<')
+    expect(text).toContain('data-testid="instance-channel-acme-fix">a preview of acme, in test<')
   })
 
   it('has New instance and Edit on the list, off with the reason for a person without the role', () => {

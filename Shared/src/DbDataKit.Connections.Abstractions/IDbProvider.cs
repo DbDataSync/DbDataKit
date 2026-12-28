@@ -23,6 +23,12 @@ public interface IConnectionStringComposer
     /// address stored with it. Null when the string names none this engine can tell (a file, a name resolved elsewhere such as an Oracle TNS alias) or does not parse; the text is never in an error.
     /// </summary>
     ConnectionEndpoint? ReadEndpoint(string connectionString) => null;
+
+    /// <summary>
+    /// True for an engine that opens a file in the process itself (DuckDB) and connects nowhere: an outbound list has nothing to check for it, so a connection of it naming no host and port is not
+    /// a problem.
+    /// </summary>
+    bool OpensLocalFile => false;
 }
 
 /// <summary>Where a connection goes: a host (lower case) and a TCP port.</summary>

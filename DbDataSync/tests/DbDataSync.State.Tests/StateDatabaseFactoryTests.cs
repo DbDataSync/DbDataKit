@@ -5,7 +5,7 @@ namespace DbDataSync.State.Tests;
 /// <summary>
 /// <see cref="StateDatabase.FromOptions"/> — the one place <c>DbDataSyncHost.cs</c> and
 /// <c>InviteCommand</c> both go through to decide which engine/connection a state store opens on,
-/// added by phase 79 so the two can never drift.
+/// there so the two can never drift.
 /// </summary>
 public sealed class StateDatabaseFactoryTests : IClassFixture<LibraryInstallFixture>, IDisposable
 {

@@ -61,14 +61,14 @@ public sealed class SuiteCredential : IDisposable
     public IReadOnlyList<string> Ceiling => SuiteCertificates.CeilingOf(Certificate);
 
     /// <summary>When the certificate is due for renewal: two thirds of the way through its life.</summary>
-    public DateTimeOffset RenewalAt
+    public DateTimeOffset RenewalAt => RenewalAtOf(Certificate);
+
+    /// <summary>When <paramref name="certificate"/> is due for renewal: two thirds of the way through its life.</summary>
+    public static DateTimeOffset RenewalAtOf(X509Certificate2 certificate)
     {
-        get
-        {
-            var start = new DateTimeOffset(Certificate.NotBefore.ToUniversalTime());
-            var end = new DateTimeOffset(Certificate.NotAfter.ToUniversalTime());
-            return start + (end - start) * 2 / 3;
-        }
+        var start = new DateTimeOffset(certificate.NotBefore.ToUniversalTime());
+        var end = new DateTimeOffset(certificate.NotAfter.ToUniversalTime());
+        return start + (end - start) * 2 / 3;
     }
 
     /// <summary>Whether the certificate is due for renewal at <paramref name="now"/>.</summary>
@@ -90,6 +90,19 @@ public sealed class SuiteCredential : IDisposable
     /// </summary>
     public System.Net.Security.SslStreamCertificateContext ServerContext() =>
         System.Net.Security.SslStreamCertificateContext.Create(WithKey(), [X509CertificateLoader.LoadCertificate(Issuing.RawData), X509CertificateLoader.LoadCertificate(Root.RawData)], offline: true);
+
+    /// <summary>
+    /// What this peer presents when it signs in to a server that trusts only the suite's root (OpenBao's certificate sign-in): the certificate with its
+    /// key and the issuing key's certificate it was issued under (<see cref="ClientContext(X509Certificate2, X509Certificate2Collection?)"/>).
+    /// </summary>
+    public System.Net.Security.SslStreamCertificateContext ClientContext() => ClientContext(WithKey(), [X509CertificateLoader.LoadCertificate(Issuing.RawData)]);
+
+    /// <summary>
+    /// What a client presents to a server that trusts only the suite's root: <paramref name="presented"/> (with its key) and <paramref name="intermediates"/>,
+    /// the issuing certificate it was issued under. Such a server finds no issuing certificate of its own, so the client sends the chain up to the root.
+    /// </summary>
+    public static System.Net.Security.SslStreamCertificateContext ClientContext(X509Certificate2 presented, X509Certificate2Collection? intermediates) =>
+        System.Net.Security.SslStreamCertificateContext.Create(presented, intermediates ?? [], offline: true);
 
     /// <summary>The certificates a listener sends after its own: the issuing key's and the root (<see cref="ServerContext"/>).</summary>
     public X509Certificate2Collection Chain() => [X509CertificateLoader.LoadCertificate(Issuing.RawData), X509CertificateLoader.LoadCertificate(Root.RawData)];

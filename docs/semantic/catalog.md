@@ -22,18 +22,18 @@ Interchange, version `0.2.0.dev0`, a draft). Ossie gives us a vendor-neutral way
 We keep these shapes and extend or replace Ossie wherever it limits what the query specs need. The words differ: Ossie's *dataset* is a
 **table** here and its *field* is a **column**, because a table is what a fact table and a dimension are, and a column is what an attribute and a
 measure read ([overview.md](overview.md#terminology)). Export and import translate (see [Ossie export](#ossie-export)); an Ossie `dimension: {is_time}` on a
-field is `is_time: true` on the column. The table below lists each limit and the decision. Anything marked Replace is a proposal for review.
+field is `is_time: true` on the column. The table below lists each limit and what the catalog does about it: **Extend** keeps Ossie's shape and adds to it, and **Replace** uses the catalog's own shape, which export translates.
 
-| Ossie today | Limit for us | Decision |
+| Ossie today | Limit for us | What the catalog does |
 | --- | --- | --- |
 | One model per document; `source` is just `db.schema.table` | A catalog spans engines (SQL Server and SSAS) and must say which engine runs what | **Extend.** Add a `sources` registry and `x_source` on each table. Export splits the catalog into one Ossie document per source. |
 | Metric = a SQL expression such as `SUM(f.net_amount)`; no metric may reference another | Emitters need the aggregation, column, filters and semantics as data, not SQL text, to build T-SQL, DAX and rollups; ratios need to reference measures | **Replace** metrics with structured `measures` (`agg`, `of`, `filters`, or a closed `compute`). The Ossie metric expression becomes an optional per-dialect override. |
 | No additivity, rollup, spread or native grain | These drive union, rollup, spread and totals | **Extend.** `semantics` block on each measure ([below](#measure-semantics)). |
 | `dimension` is only `{is_time}` on a field | A dimension is a table, and its columns are attributes. Dimensions are shared across sources (conformed); their attributes need sort keys, member lists and hierarchies | **Replace** with logical `dimensions`, each holding `attributes` bound to table columns per source. Keep `is_time` on the column. Ossie's field-level `dimension` is read as marking a column that is an attribute, not a dimension. |
-| Relationships are many-to-one column lists, unnamed roles | Role-playing dimensions (order date vs ship date: one table read in two roles), verified cardinality | **Extend.** Add `x_role` and `x_cardinality`; keep the rest. |
+| Relationships are many-to-one column lists, unnamed roles | Role-playing dimensions (order date vs ship date: one table read in two roles) | **Extend.** Add `x_role`; keep the rest. |
 | No calendar | Fiscal periods, prior-period and to-date relations | **Extend.** `calendars` ([below](#calendars)). |
 | Dialects are a closed enum with only `OSSIE_SQL_2026` defined; no T-SQL or DuckDB | We emit T-SQL, DAX and DuckDB | **Extend.** Accept `TSQL` and `DUCKDB` as dialect names in the authoring format. Export maps them to `ANSI_SQL` where portable and drops them otherwise. |
-| `custom_extensions[].data` is a JSON string | Awkward to author and review in YAML | **Replace in authoring, keep in export.** Authoring uses `x_` keys directly; export serializes them into `custom_extensions` (`vendor_name: COMMON`). |
+| `custom_extensions[].data` is a JSON string | Awkward to author and review in YAML | **Replace in authoring, keep in export.** Authoring writes the blocks as YAML keys; export serializes them into `custom_extensions` (`vendor_name: COMMON`). |
 | Hierarchies are not defined | `share_of_parent` needs them | **Extend.** `hierarchies` ([below](#hierarchies)). |
 
 Authoring format is therefore a superset of Ossie. A strict Ossie document can always be exported from it; the

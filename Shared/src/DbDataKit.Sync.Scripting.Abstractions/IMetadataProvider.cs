@@ -13,8 +13,8 @@ namespace DbDataKit.Sync.Scripting.Abstractions;
 /// </para>
 /// <para>
 /// It governs what an operator **browses and can map** — the SPA's cascading pickers — and not what the
-/// pipeline reads when it builds a staging table or resolves a segment column. See phase 29 for why the
-/// two are separate, and for how a *synthetic* column surfaced here gets its value from the transform
+/// pipeline reads when it builds a staging table or resolves a segment column. The
+/// two are separate: a *synthetic* column surfaced here gets its value from the transform
 /// slots without the pipeline's catalog ever needing to know about it.
 /// </para>
 /// </summary>

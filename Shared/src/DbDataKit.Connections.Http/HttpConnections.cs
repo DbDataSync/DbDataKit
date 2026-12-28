@@ -17,8 +17,21 @@ public sealed record HttpConnectionOptions(HttpMessageHandler? InnerHandler = nu
     /// <summary>A certificate the caller holds itself, offered for <c>client_certificate</c> in place of one the connection names (a service's own suite certificate); null: the connection's.</summary>
     public X509Certificate2? ClientCertificate { get; init; }
 
+    /// <summary>
+    /// What is presented in place of <see cref="ClientCertificate"/> alone: that certificate with the certificates sent after it, for a server that trusts only
+    /// the root it was issued under (a service's suite certificate with its issuing certificate, at OpenBao's certificate sign-in); null: the certificate alone.
+    /// It is offered to every host the connection reaches, so it is for a connection with one host, such as a vault's.
+    /// </summary>
+    public SslStreamCertificateContext? ClientCertificateContext { get; init; }
+
     /// <summary>The caller's own check of the server's certificate, in place of the platform's and the connection's <c>tls</c> rules (a trusted suite peer checks a node's suite certificate); null: those rules.</summary>
     public Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool>? ServerCertificate { get; init; }
+
+    /// <summary>
+    /// A handler the caller's requests pass through first, above the connection's redirects, host lists and sign-in: it sees each request as the caller sent it, before it is signed in, and the answer the caller
+    /// gets after every redirect was followed (a Runner records a run's exchanges this way). The connection sets its inner handler; null: none.
+    /// </summary>
+    public DelegatingHandler? Observer { get; init; }
 }
 
 /// <summary>An <see cref="HttpClient"/> of a connection of kind <c>http</c>: its base address is the endpoint, every request signs in as the connection says, and the client's timeouts are the connection's.</summary>
@@ -95,7 +108,7 @@ public static class HttpConnections
         else
         {
             if (spec.Method == "client_certificate") certificate = options.ClientCertificate ?? LoadCertificate(spec, secrets);
-            inner = Sockets(definition, certificate, WindowsCredentials(definition, composed, spec, secrets), hosts, options.ServerCertificate);
+            inner = Sockets(definition, certificate, WindowsCredentials(definition, composed, spec, secrets), hosts, options.ServerCertificate, options.ClientCertificateContext);
         }
 
         ITokenSource? tokens = spec.Method switch
@@ -106,6 +119,14 @@ public static class HttpConnections
         };
         HttpMessageHandler handler = new SignInHandler(spec, secrets, tokens, inner, time, hosts is null ? null : hosts.SignsIn);
         if (hosts is not null) handler = new HostListHandler(hosts, handler);
+        // an API's redirects are followed here, each hop checked against the lists and signed in only where they say
+        if (hosts is not null) handler = new RedirectHandler(hosts, handler);
+        if (options.Observer is { } observer)
+        {
+            observer.InnerHandler = handler;
+            handler = observer;
+        }
+
         var client = new HttpClient(handler) { BaseAddress = baseAddress, Timeout = TimeSpan.FromSeconds(definition.Timeouts.CommandS) };
         return new HttpConnectionClient(client, tokens, certificate, [composed, .. parts], hosts, ownsCertificate: options.ClientCertificate is null);
     }
@@ -163,12 +184,14 @@ public static class HttpConnections
                 yield return new Uri(uri.GetLeftPart(UriPartial.Authority) + "/");
     }
 
-    private static SocketsHttpHandler Sockets(ConnectionDefinition d, X509Certificate2? certificate, ICredentials? credentials = null, HttpHostList? hosts = null, Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool>? serverCheck = null)
+    private static SocketsHttpHandler Sockets(ConnectionDefinition d, X509Certificate2? certificate, ICredentials? credentials = null, HttpHostList? hosts = null, Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool>? serverCheck = null,
+        SslStreamCertificateContext? context = null)
     {
         var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(d.Timeouts.ConnectS), PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false };
-        if (certificate is not null && hosts is not null)
+        if (certificate is not null && context is not null) handler.SslOptions.ClientCertificateContext = context;
+        else if (certificate is not null && hosts is not null)
             // the client certificate is a sign-in too: it is offered only to a host that gets the sign-in
-            handler.SslOptions.LocalCertificateSelectionCallback = (_, targetHost, _, _, _) => hosts.SignsIn(new UriBuilder(Uri.UriSchemeHttps, targetHost).Uri) ? certificate : null!;
+            handler.SslOptions.LocalCertificateSelectionCallback = (_, targetHost, _, _, _) => hosts.SignsInHost(targetHost) ? certificate : null!;
         else if (certificate is not null) handler.SslOptions.ClientCertificates = [certificate];
         if (credentials is not null) handler.Credentials = credentials;
         if (serverCheck is not null) handler.SslOptions.RemoteCertificateValidationCallback = (_, cert, chain, errors) => cert is not null && serverCheck(new X509Certificate2(cert), chain, errors);
@@ -214,7 +237,7 @@ public static class HttpConnections
 
 /// <summary>
 /// Refuses a request whose address is not one the connection may reach (<see cref="HttpHostList"/>) before anything is sent: a request a caller makes, a paging link the API gave and the retry of either. The failure is a permanent
-/// <see cref="ConnectionFailureKind.Permission"/> with the code <c>address-outside-connection</c> (no entry covers the host), <c>host-denied</c> or <c>host-scheme</c>, and names no address.
+/// <see cref="ConnectionFailureKind.Permission"/> with the code <c>address-outside-connection</c> (no entry covers the address), <c>host-denied</c>, <c>host-scheme</c> or <c>path-outside-connection</c>, and names no address.
 /// </summary>
 public sealed class HostListHandler(HttpHostList hosts, HttpMessageHandler inner) : DelegatingHandler(inner)
 {
@@ -231,6 +254,7 @@ public sealed class HostListHandler(HttpHostList hosts, HttpMessageHandler inner
         HttpHostVerdict.NotListed => "address-outside-connection",
         HttpHostVerdict.Denied => "host-denied",
         HttpHostVerdict.Scheme => "host-scheme",
+        HttpHostVerdict.OutsidePath => "path-outside-connection",
         _ => null,
     };
 }

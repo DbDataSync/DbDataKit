@@ -15,7 +15,7 @@ namespace DbDataSync.Drivers.Oracle;
 /// Every reader but one is <c>DbDataKit.Sync.Drivers.Generic</c>'s, driven by <see cref="OracleDialect"/> —
 /// the same claim <c>PostgresDriver</c>'s and <c>MySqlDriver</c>'s own doc comments make.
 /// <see cref="OracleFlashbackReader"/> is the exception: Flashback Version Query syntax belongs to
-/// Oracle alone, so it is this phase's one genuinely new reader rather than a per-engine DDL class
+/// Oracle alone, so it is the driver's one genuinely new reader rather than a per-engine DDL class
 /// plugged into an existing generic mechanism the way <see cref="OracleTriggerAudit"/> is.
 /// </para>
 /// </summary>
@@ -31,7 +31,7 @@ public sealed class OracleDriver : IDriver, IConnectionTester, IDialectProvider,
     public string DriverType => DriverIds.Oracle;
 
     /// <summary>Oracle's default listening port.</summary>
-    public int? DefaultPort => 1521;
+    public int? DefaultPort => DbDataKit.Dialect.EnginePorts.Oracle;
 
     /// <summary>The <c>KnownLibraries</c> id this driver's own <c>OracleDbType</c>/
     /// <c>OracleConnectionStringBuilder</c> usage depends on — the same role

@@ -134,11 +134,10 @@ public static class HttpConnector
             switch (hosts!.Check(absolute))
             {
                 case HttpHostVerdict.NotListed: throw OutsideConnection();
-                case HttpHostVerdict.Denied: throw ApiFailures.Refused(ConnectionApiFailureKind.Permission, "host-denied", "A request's host is denied by the connection's `hosts.deny`, so nothing was sent.");
-                case HttpHostVerdict.Scheme: throw ApiFailures.Refused(ConnectionApiFailureKind.Permission, "host-scheme", "A request to another host than the connection's endpoint uses `https`, or the endpoint's own scheme.");
+                case HttpHostVerdict.Denied: throw ApiFailures.Refused(ConnectionApiFailureKind.Permission, "host-denied", "A request's address is denied by the connection's `hosts.deny`, so nothing was sent.");
+                case HttpHostVerdict.Scheme: throw ApiFailures.Refused(ConnectionApiFailureKind.Permission, "host-scheme", "A request to the connection's own host uses `https`, or the endpoint's own scheme.");
+                case HttpHostVerdict.OutsidePath: throw ApiFailures.Refused(ConnectionApiFailureKind.Permission, "path-outside-connection", "A full address on the connection's own host stays under the connection's address, unless `hosts.extra` lists it.");
             }
-            if (HttpHostList.Normal(absolute.Host) == hosts.EndpointHost && !absolute.AbsolutePath.StartsWith(baseAddress!.AbsolutePath, StringComparison.Ordinal))
-                throw ApiFailures.Refused(ConnectionApiFailureKind.Permission, "path-outside-connection", "A full address on the connection's own host stays under the connection's address.");
         }
 
         var sb = new StringBuilder(absolute is null ? text.TrimStart('/') : text);

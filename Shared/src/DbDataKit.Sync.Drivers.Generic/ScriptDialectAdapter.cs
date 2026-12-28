@@ -9,12 +9,12 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// A driver that can hand out the catalog its own components use.
 /// <para>
 /// Opt-in for the same reason as <see cref="IDialectProvider"/>, and useful for the same kind of
-/// caller: something composing a generic component *for* a driver from outside it — phase 30's
+/// caller: something composing a generic component *for* a driver from outside it — the
 /// <c>ScriptedQuery</c> reader, which cannot be built inside a driver project because it needs the
 /// script host.
 /// </para>
 /// <para>
-/// It is also the seam a per-connection catalog override would use, which phase 29 recorded as needing
+/// It is also the seam a per-connection catalog override would use, which would need
 /// per-connection driver components. Nothing does that yet.
 /// </para>
 /// </summary>
@@ -27,7 +27,7 @@ public interface ITableCatalogProvider
 /// Presents a <see cref="SqlDialect"/> to a script through the narrow <see cref="IScriptDialect"/> view.
 /// <para>
 /// The adapter exists so the script surface can stay still while <see cref="SqlDialect"/> keeps moving —
-/// it has gained hooks in phases 17, 18, 20 and 25, and a script written today should still compile when
+/// it keeps gaining hooks, and a script written today should still compile when
 /// it gains another.
 /// </para>
 /// </summary>

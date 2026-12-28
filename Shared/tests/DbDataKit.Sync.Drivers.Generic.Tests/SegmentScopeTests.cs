@@ -107,7 +107,7 @@ public sealed class SegmentScopeTests
         Assert.Contains("reached execution unexpanded", ex.Message);
     }
 
-    // ---- Phase 192S: transform-consistent predicates ---------------------------------------------
+    // ---- Transform-consistent predicates ---------------------------------------------
 
     [Fact]
     public void TransformAwareReference_AppliesAMatchingColumnMappingsTransform()
@@ -141,7 +141,7 @@ public sealed class SegmentScopeTests
         Assert.Equal("[Id]", reference("Id"));
     }
 
-    // ---- Phase 195S: relationship-sourced segments ------------------------------------------------
+    // ---- Relationship-sourced segments ------------------------------------------------
 
     [Fact]
     public void TransformAwareReference_ForARelationshipColumn_AppliesThatRelationshipsOwnTransform()
@@ -209,7 +209,7 @@ public sealed class SegmentScopeTests
     [Fact]
     public void TransformConsistentPredicate_MatchesWhatSourceProjectionWouldEmit()
     {
-        // The actual bug this phase fixes: a segment predicate built from the raw reference would
+        // The actual bug this guards against: a segment predicate built from the raw reference would
         // compare source-side bounds against a target column that stores the transformed value.
         var mappings = new List<ColumnMapping> { new() { SourceColumn = "OrderId", TargetColumn = "OrderId", Transform = "{{column}} * 2" } };
         var reference = SegmentScope.TransformAwareReference("OrderId", mappings, BracketDialect.Instance.QuoteIdentifier);

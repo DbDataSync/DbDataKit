@@ -49,7 +49,7 @@ public static class HistorizedStatement
     /// </para>
     /// </summary>
     /// <param name="validToExpression">
-    /// What closes the version — <c>@now</c>, the pass-wide time, by default. Phase 132 passes
+    /// What closes the version — <c>@now</c>, the pass-wide time, by default. The writer passes
     /// <c>s.{ChangeOrdering.ChangedAtColumn}</c> instead whenever the staged batch can state a real
     /// per-row source time: a scalar subquery correlated the same way the <c>EXISTS</c> clause already
     /// is, safe because <paramref name="stagingFilter"/> (or, for the unscoped bulk statement, the
@@ -58,9 +58,9 @@ public static class HistorizedStatement
     /// </param>
     /// <param name="stagingFilter">
     /// An extra condition ANDed onto the staging side, evaluated in the same scope as the join and the
-    /// "changed" check. One use since phase 145: excluding a duplicate key from the bulk statement (a
+    /// "changed" check. One use: excluding a duplicate key from the bulk statement (a
     /// self-join back onto <paramref name="staging"/> counting how many rows share this row's key),
-    /// so the bulk pair only ever reaches a key with exactly one staged row. Phase 132's second use —
+    /// so the bulk pair only ever reaches a key with exactly one staged row. The second use —
     /// scoping the whole statement to one staged row at a time — is gone with the per-row loop it drove.
     /// Null — the default — adds nothing, which is the unmodified statement every pairing but CDC
     /// still gets.
@@ -84,7 +84,7 @@ public static class HistorizedStatement
             ? "1 = 0"
             : string.Join(" OR ", valueColumns.Select(c => NullSafeDiffers(dialect, quotedTarget, c)));
 
-        // The predicate the EXISTS clause already needed, with phase 132's extra staging-side condition
+        // The predicate the EXISTS clause already needed, with the extra staging-side condition
         // folded in when the caller supplies one — unchanged (no trailing AND at all) for every pairing
         // that does not.
         var changedPredicate = stagingFilter is null
@@ -92,12 +92,12 @@ public static class HistorizedStatement
             : $"(s.{operation} = 'D' OR ({differs})) AND {stagingFilter}";
 
         // The unmodified shape when no real per-row time is available: a bound parameter, identical to
-        // every pairing before this phase. Only when the caller supplies one does ValidTo need its own
+        // every pairing with no per-row time. Only when the caller supplies one does ValidTo need its own
         // correlated scalar subquery — the SET clause has no row alias of its own to read a staged
         // column from, so it re-states the same join and "changed" predicate the EXISTS clause below
         // already uses. Safe as a *scalar* subquery because it can only ever match one row: the only
         // caller that passes one is the bulk statement, whose own stagingFilter excludes every key with
-        // more than one staged row (phase 145 moved those onto BuildOpenDuplicateKeyVersions below).
+        // more than one staged row (those are BuildOpenDuplicateKeyVersions' below).
         var validTo = validToExpression is null
             ? dialect.ParameterReference("now")
             : $"(SELECT {validToExpression} FROM {staging} s WHERE {join} AND {changedPredicate})";
@@ -125,7 +125,7 @@ public static class HistorizedStatement
     /// </para>
     /// </summary>
     /// <param name="validFromExpression">
-    /// What opens the version — <c>@now</c> by default, the pass-wide time. Phase 132 passes
+    /// What opens the version — <c>@now</c> by default, the pass-wide time. The writer passes
     /// <c>s.{ChangeOrdering.ChangedAtColumn}</c> instead whenever the staged batch can state one: unlike
     /// <see cref="BuildCloseChanged"/>'s <c>ValidTo</c>, this needs no correlated subquery — the
     /// statement already selects per staged row, so each row simply carries its own value through.
@@ -181,7 +181,7 @@ public static class HistorizedStatement
     }
 
     /// <summary>
-    /// The natural keys with more than one row staged in this pass — phase 132's whole reason for
+    /// The natural keys with more than one row staged in this pass — the whole reason for
     /// existing. Meaningful only when the staged batch carries <see cref="ChangeOrdering"/> (i.e.
     /// <c>StagedChangeSet.HasChangeOrdering</c>): a pairing that cannot state a true per-row order has
     /// no way to process such a key any better than colliding on it, and no way to detect one either.
@@ -216,7 +216,7 @@ public static class HistorizedStatement
 
 
     /// <summary>
-    /// Phase 145's replacement for phase 132's per-key/per-row loop: the derived table both
+    /// The replacement for the per-key/per-row loop: the derived table both
     /// duplicate-key statements below drive themselves from, computed once over the staged set.
     /// <para>
     /// Three CTEs, each answering one question the C# loop used to answer with a round trip.
@@ -238,7 +238,7 @@ public static class HistorizedStatement
     /// <para>
     /// **Why a row can open nothing.** A staged change that touches no mapped column — a CDC row for an
     /// update to a column this mapping does not carry — has the same values as the row before it, so it
-    /// opens no version and closes none. Phase 132's loop got this from <c>BuildOpenVersions</c>'s own
+    /// opens no version and closes none. The loop got this from <c>BuildOpenVersions</c>'s own
     /// <c>NOT EXISTS</c> guard; here it is the <c>LAG</c> comparison, and
     /// <c>Scd2CdcGuaranteedDeliveryIntegrationTests</c>' Id 3 is the scenario that pins it.
     /// </para>
@@ -350,7 +350,7 @@ public static class HistorizedStatement
 
     /// <summary>
     /// Closes the version a duplicate key already had open, at the moment this pass's first real change
-    /// to it happened — one <c>UPDATE</c> for every duplicate key in the batch, where phase 132 issued
+    /// to it happened — one <c>UPDATE</c> for every duplicate key in the batch, where a per-row loop would issue
     /// one per staged row.
     /// <para>
     /// The moment is the first *boundary* row's timestamp, not the first staged row's: a leading change
@@ -396,7 +396,7 @@ public static class HistorizedStatement
     }
 
     /// <summary>
-    /// Opens every version a pass owes a duplicate key, in one <c>INSERT</c> — where phase 132 issued
+    /// Opens every version a pass owes a duplicate key, in one <c>INSERT</c> — where a per-row loop would issue
     /// one per staged row of every such key.
     /// <para>
     /// Unlike <see cref="BuildOpenVersions"/> this writes <c>ValidTo</c> too, and does not need the
@@ -406,7 +406,7 @@ public static class HistorizedStatement
     /// having a later statement close it again.
     /// </para>
     /// <para>
-    /// The surrogate key stays phase 132's <c>{OrderingColumn}|{naturalKey}</c> — unique per row by
+    /// The surrogate key stays the <c>{OrderingColumn}|{naturalKey}</c> — unique per row by
     /// construction, which is the whole reason a key with two staged rows stopped colliding — rather
     /// than the pass-wide prefix every singleton key still gets.
     /// </para>
@@ -494,7 +494,7 @@ public static class HistorizedStatement
     /// <para>
     /// The nullness halves go through <c>CASE</c> rather than being compared directly. <c>IS NULL</c>
     /// is a *predicate*, not a value, so <c>(a IS NULL) &lt;&gt; (b IS NULL)</c> is a syntax error on
-    /// SQL Server — which nothing found until phase 68 ran this writer against a real server for the
+    /// SQL Server — which nothing found until this writer ran against a real server for the
     /// first time. <c>CASE</c> is the portable way to get a comparable value out of a predicate, and it
     /// says the same thing on Postgres, which had accepted the original.
     /// </para>
@@ -506,7 +506,7 @@ public static class HistorizedStatement
     }
 
     /// <summary>
-    /// The same comparison between any two expressions — phase 145 needs it between a staged row and
+    /// The same comparison between any two expressions — the duplicate-key statements need it between a staged row and
     /// the row before it, where neither side is a plain target column.
     /// </summary>
     private static string NullSafeDiffers(string left, string right) =>

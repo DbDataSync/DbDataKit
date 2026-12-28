@@ -18,8 +18,17 @@ several may be open at once). This page is the machine side of a session with se
   started. It reads the local refs, so run `git fetch origin` first; with `--remote` it asks `origin` for the `backup/*` branches. A task counts as
   merged when a commit on `main` names it; with `--base dev` a commit on `dev` counts too, as on the status page (`docs/ci-lessons.md`, "The status
   page"), which shows every plan and subject at once.
-- `check_solution.py` and `check_docs_commands.py` also scan `.claude/worktrees`, so in the main checkout they can fail only because agent worktrees exist:
-  run them from a clean path or ignore a complaint that names only a worktree path.
+- A Claude Code hook, `.claude/hooks/bulk-add-size-guard.py`, stops a bulk add from staging a file over 100 KB (102400 bytes) by accident. It
+  checks `git add -A`, `git add --all`, `git add -u`, `git add .`, an add of a folder or a glob, and `git commit -a` (also `-am` and `--all`),
+  after any `cd` or `git -C` in the same command. When such a command would stage a new or changed file over the limit, the hook refuses it and
+  names each file with its size. To commit a large file on purpose, stage it by its path (`git add <path>`); then
+  `git add -A` or `git commit -m ...` runs as usual, since the file is already staged. Deletions and files named by their path are never refused.
+  When the hook cannot tell what a command would stage (a `cd` to a variable, a folder that does not exist yet, a failing git command), it lets
+  the command run.
+- The repository checks read the files that `scripts/repo_files.py` lists: git's tracked files and new files not yet added, never ignored ones, and
+  never anything under `.claude/worktrees`, `bin`, `obj` or `node_modules`. So `python3 -I scripts/checks.py` run in the main checkout reports only
+  that checkout's files, however many agent worktrees it holds. A new check lists files with `repo_files.list_files` (or walks one folder with
+  `repo_files.walk`); a check that must read ignored files walks the folder itself and says why in a comment.
 
 ## What CI runs for a branch
 
@@ -31,7 +40,7 @@ already in `dev`, `test` and the releases.
 | 1 | the repository checks and their tests: `python3 -I scripts/checks.py --tests`, and `--premerge` before the merge | locally before every push; in CI in every pull request run and every push run on `dev` (the jobs **Repository checks** and **Planning work in progress**) | the worker, before it pushes; on `dev`, the session, through `docs/ci-failures.md` |
 | 2 | the build of what the change touches (`dotnet build` of the products, `npm run build` of a web package) | locally, before the pull request | the worker |
 | 3 | the suites `python3 -I scripts/affected.py --base origin/dev` names for the branch | locally, before the pull request merges; in the pull request's CI when nothing else waits on it | the worker, on its branch |
-| 4 | the suites `scripts/affected.py` names for each push to `dev` (a merged pull request) | CI: the push run of **Pull request** on `dev` | the session, through `docs/ci-failures.md` |
+| 4 | the suites `scripts/affected.py` names for the pushes to `dev` (merged pull requests) since the last push whose run was not cancelled | CI: the push run of **Pull request** on `dev`; one runs at a time, and while it runs only the newest push waits, so a burst of merges is tested by two runs | the session, through `docs/ci-failures.md` |
 | 5 | every suite with every leg, on Linux and Windows | CI: **Tier 3 on test**, twice a day; `main` moves to the tested commit when it is green | the session, through `docs/ci-failures.md` |
 | 6 | the real-world checks: the Windows host's upgrade cycle, the install on a VM, the release | for now inside tier 5: the job `console / windows-host-hyperv` installs the host service in the keeper's VM and moves it to a second release and back, `console / windows-host-scoop` installs it with Scoop, and **Distribution files** tries the install scripts; the release workflows at a release | the session, through `docs/ci-failures.md`; the release's own run |
 
@@ -68,6 +77,42 @@ Other rules of CI:
   and the flake list's entries without a merged fix.
 - Every workflow, with when it starts: `docs/ci-lessons.md`, "The workflows".
 
+## Text that names what changed
+
+When a change renames or removes a class, a setting, a file or a command, the docs, plans and comments that name it go out of date.
+`scripts/stale_text.py` lists those lines for a range of commits, so they are fixed when the change lands. It never fails: a mention is not always
+wrong (a "renamed from" sentence is right), so an agent reads each line and fixes the ones that are out of date. CI does not run it, because
+deciding which lines are stale takes an agent.
+
+What it reads:
+
+- **What the range removed**: each name on a removed line of a code or configuration file (an identifier with an inner capital or an underscore,
+  a dotted namespace, a flag such as `--state-engine`, a kebab name of three or more parts, an `/api/` route) that no code line of the working tree
+  holds any more, and each file or folder the range deleted or renamed that no longer exists.
+- **Where it looks**: every Markdown file (the docs, the READMEs, the planning subjects, the agent and skill files) and the comments of code files.
+  It skips the release notes, `docs/ci-failures.md`, `docs/ci-flakes.md` and `planning/wip/`, which name old things on purpose.
+
+It prints each line once, with the names it holds and the commit that removed each one:
+
+```
+$ python3 -I scripts/stale_text.py
+docs/orders.md:3: OrderSyncRunner (1a2b3c4), state_engine (1a2b3c4): The `OrderSyncRunner` reads `state_engine` from the settings.
+src/Orders/Caller.cs:3: OrderSyncRunner (1a2b3c4): // hands the work to OrderSyncRunner once the batch is ready
+stale_text: 2 lines name something gone in origin/dev..HEAD (removed by 1 commit); read each line and fix the text that is out of date
+```
+
+Who runs it:
+
+- **A worker, before its pull request**: `python3 -I scripts/stale_text.py` reads the branch's own commits (`origin/dev..HEAD`). The worker fixes
+  each line its change made wrong, on the same branch, and names in its report a line it left because the text is right.
+- **The session, twice a day**: its scheduled check runs `python3 -I scripts/stale_text.py --since-checked` on `dev`. It reads the merges since
+  the commit in `scripts/stale-text-checked.txt`. The session starts one `plan-reviewer` on the lines it prints, fixes the planning and docs
+  itself, brings lines of files only the owner changes to the owner, and gives the code comments to a worker. Then it runs the same command with `--record`, which writes the newest commit it read into
+  the file, and commits the file to `dev`.
+
+The script takes about 15 seconds on the whole repository. It finds only names and paths: a changed default or a changed behaviour that keeps its
+name is not listed.
+
 ## Backups
 
 The machine is temporary: work that exists only in a local branch is lost with it. A worker's task branch is itself a backup branch (`backup/<slug>-<n>`),
@@ -91,7 +136,7 @@ is pushed to **backup branches** too:
   descriptor and holds the lock for about ten minutes after the build, and the queue starves. Also `dotnet build -p:UseSharedCompilation=false` and `MSBUILDDISABLENODEREUSE=1`.
 - **Each build gets its share of the cores:** `scripts/build-slot.sh` adds `-m:<cores / slots>` (2 on this machine) to `dotnet build|test|publish|restore|pack` unless the caller gave `-m`, and sets `VITEST_MAX_WORKERS` for node commands; `DBDATAKIT_BUILD_CPUS` overrides it. Without the cap every `dotnet build` starts one MSBuild node per core and two builds at once oversubscribe the machine (load average 10 to 16 on 4 cores). Tune by the load average of `uptime`, not by the slot count.
 - **Hard links keep a worktree small:** `scripts/build-slot.sh` makes MSBuild hard-link NuGet assemblies and copied content into `bin` (`DBDATAKIT_HARDLINKS=false` turns it off; a small test project had 72 of 76 files linked), and `scripts/web-install.sh` installs `Shared/web` with bun, which hard-links every file into its global cache (a worktree's `node_modules` then costs almost nothing instead of about 325 MB; the console build and its 270 vitest tests ran on it). CI keeps `npm ci`. Both need the repository and the caches on one volume.
-- **Delete `bin`, `obj`, `node_modules`, `.duckdb` and `DbDataBuild/native` right after each step** (`find <dir> -type d \( -name bin -o -name obj -o -name node_modules \) -prune -exec rm -rf {} +`).
+- **Delete `bin`, `obj`, `node_modules`, `.duckdb` and `.polyglot` right after each step** (`find <dir> -type d \( -name bin -o -name obj -o -name node_modules \) -prune -exec rm -rf {} +`).
   Several products built at once filled the disk twice. Stop building when `df -h /` shows under 3 GB free.
 - **`scripts/build-slot.sh` sets `DBDATAKIT_TEST_SKIP_JDBC=true` unless it is already set** (set it to `false` to build the JDBC projects). **Sync builds only with `DBDATAKIT_TEST_SKIP_JDBC=true`** (`docs/testing-environment.md`, "Building without JDBC"): the IKVM packages are about 4 GB. IKVM packages found in the machine's NuGet cache (`~/.nuget/packages/ikvm*`) are deleted without asking: nothing built here needs them, and a JDBC build downloads them again. The session start of a cloud session does it (`scripts/session-start.sh`), unless `DBDATAKIT_KEEP_IKVM=true`.
 - **Docker images** for the test engines are about 3 GB; prune them when no container runs (`docker image prune -a -f`), pull them again through the mirror when needed (`CLAUDE.md`).

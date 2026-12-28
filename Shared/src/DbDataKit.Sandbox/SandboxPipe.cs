@@ -22,6 +22,7 @@ public static class SandboxPipe
     public const string DefaultName = "dbdatakit-sandbox";
 
     /// <summary>Answers callers on the pipe <paramref name="name"/> until <paramref name="cancel"/> fires; each connection is one run or share.</summary>
+    [DbDataKit.Failures.FailureEdge("the sandbox pipe's serving loop")]
     public static async Task ServeAsync(SandboxLauncher launcher, string name, ILogger log, CancellationToken cancel)
     {
         var security = Security(launcher.Settings.ServedSids);
@@ -52,7 +53,7 @@ public static class SandboxPipe
                 catch (Exception e)
                 {
                     // a caller's session that fails ends that caller only; its error is logged, not left on a task nobody reads
-                    log.LogError(e, "The sandbox launcher ended a caller's session on an error it did not expect.");
+                    DbDataKit.Failures.FailureLog.Fail(log, e, "a caller's session with the sandbox launcher");
                 }
             }, CancellationToken.None));
         }

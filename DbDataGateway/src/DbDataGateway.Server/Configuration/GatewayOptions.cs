@@ -99,6 +99,9 @@ public sealed class GatewayOptions
     /// <summary>OpenTelemetry (plan 22a GP28): off unless <c>enabled</c>. The keys are those of <c>DbDataKit.Telemetry</c>'s section in the Gateway's own spelling.</summary>
     public TelemetryOptions Telemetry { get; set; } = new();
 
+    /// <summary>The <c>logs:</c> section: the days the Gateway keeps its log and the level it keeps (<c>DbDataKit.Logs</c>). Read at start and each time the configuration folder is read again.</summary>
+    public GatewayLogsOptions Logs { get; set; } = new();
+
     /// <summary>Named back-end connections clients can target. Clients never send connection strings.</summary>
     public Dictionary<string, DataSourceOptions> DataSources { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -275,14 +278,11 @@ public sealed class ManagementOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class AppsOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/apps</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/apps";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
 
-    /// <summary>The addresses a custom domain may resolve to besides this machine's own (<c>apps.addresses</c>): a balancer's or a public address in front of it. A name is verified before it is bound.</summary>
+    /// <summary>The addresses a name of the host-name list may resolve to besides this machine's own (<c>apps.addresses</c>): a balancer's or a public address in front of it. The list warns about a name that resolves to none of them.</summary>
     public List<string> Addresses { get; set; } = [];
 
     /// <summary>How old, in seconds, the identity home's last answer about a person may be before the host asks again: a role taken away at the home stops working here within this time.</summary>
@@ -314,9 +314,6 @@ public sealed class AppsOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class StoreModuleOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/store</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/store";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -334,9 +331,6 @@ public sealed class StoreModuleOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class McpModuleOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/mcp</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/mcp";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -353,9 +347,6 @@ public sealed class McpModuleOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class RestModuleOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/feeds</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/feeds";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -373,9 +364,6 @@ public sealed class RestModuleOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class ViewsModuleOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/views</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/views";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -462,9 +450,6 @@ public sealed class AppsHomeOptions
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class IdentityOptions
 {
-    /// <summary>The path this module answers under on the public listener: <c>/identity</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
-    public string Path { get; set; } = "/identity";
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
@@ -548,6 +533,29 @@ public sealed class TelemetryOptions
 }
 
 /// <summary>
+/// The <c>logs:</c> section, spelled as every server of the suite spells it: <c>keep_days</c> (14 when left out) and <c>level</c> (<c>information</c> when left
+/// out); <see cref="ToSettings"/> hands it to <c>DbDataKit.Logs</c>, which checks the values and names the key it refuses.
+/// Design: docs/error-handling.md#the-log-a-service-keeps
+/// </summary>
+[ConfigSchema(Naming = KeyNaming.Verbatim)]
+public sealed class GatewayLogsOptions
+{
+    [ConfigKey("keep_days")]
+    public int? KeepDays { get; set; }
+
+    [ConfigKey("level")]
+    public string? Level { get; set; }
+
+    public DbDataKit.Logs.LogSettings ToSettings(string source)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (KeepDays is { } days) values["keep_days"] = days.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (Level is { } level) values["level"] = level;
+        return DbDataKit.Logs.LogSettings.Read(values, source);
+    }
+}
+
+/// <summary>
 /// The <c>startup:</c> section, spelled as every server of the suite spells it: <c>skip_folder_permissions_check: true</c> lets the start use a data folder
 /// whose owner or access list another account could change (a test's folder, a checkout). The start then warns at every start, and the console's posture
 /// page marks the Gateway. <c>server run --skip-folder-permissions-check</c> does the same.
@@ -571,8 +579,9 @@ public sealed class HostingOptions
 }
 
 /// <summary>
-/// The public listener: HTTPS on one port for every module that has no port of its own, routed by path (<c>/identity/</c> and the other paths of the identity home, <c>/apps/</c>, <c>/store/</c>, <c>/views/</c>, <c>/feeds/</c>,
-/// <c>/mcp/</c>). It exists while at least one of those modules is on and mounted here; a module that is off answers 404 under its prefix.
+/// The public listener: HTTPS on one port for every module that has no port of its own, routed by path. Each module is at <c>/-/&lt;module&gt;</c> (<c>/-/identity</c>, <c>/-/apps</c>, <c>/-/store</c>, <c>/-/views</c>,
+/// <c>/-/feeds</c>, <c>/-/mcp</c>), after <see cref="BasePath"/> when one is set, and the health checks are at <c>/-/health/live</c> and <c>/-/health/ready</c>; a module that is off answers 404 under its path.
+/// Design: docs/serving-layer.md#the-public-listener
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class PublicListenerOptions
@@ -582,6 +591,12 @@ public sealed class PublicListenerOptions
     /// </summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
+
+    /// <summary>
+    /// The path the whole listener sits under, for a Gateway that a proxy serves at a sub-path (<c>/data</c> gives <c>/data/-/store/...</c>): one or more segments, no trailing slash. Empty (the default): the root.
+    /// It is a setting, not a forwarded header, because the identity home's issuer and the apps' sign-in return address are made from it at start.
+    /// </summary>
+    public string BasePath { get; set; } = "";
 
     /// <summary>
     /// The proxies or load balancers in front of the listener whose <c>X-Forwarded-Host</c>, <c>X-Forwarded-Proto</c> and <c>X-Forwarded-For</c> are believed (<c>public.trustedProxies</c>): IP addresses or CIDR ranges
@@ -704,6 +719,16 @@ public sealed class DataSourceOptions
     public string Provider { get; set; } = EngineNames.Odbc;
     // Not [Secret]: `config show` masks only the credential parts of a connection string (references stay visible).
     public string ConnectionString { get; set; } = "";
+
+    /// <summary>
+    /// The host the data source's file stores in <c>address:</c> (an instance name after <c>\</c> left out), which the outbound list is checked against and which the connection string must name;
+    /// null when the file stores none.
+    /// </summary>
+    public string? AddressHost { get; set; }
+
+    /// <summary>The port of <see cref="AddressHost"/>: the file's, or the engine's usual port.</summary>
+    [ConfigKey(Min = 1, Max = 65535)]
+    public int? AddressPort { get; set; }
 
     /// <summary>Connect with the caller's own credentials (UID/PWD injected into the connection string).</summary>
     public bool PassThrough { get; set; }

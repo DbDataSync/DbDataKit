@@ -8,7 +8,7 @@ namespace DbDataKit.Sync.Scripting;
 /// values decode, and which columns are the mechanism's own bookkeeping rather than data.
 /// <para>
 /// Resolved once per pass against the result set's real shape, so the per-row path is an array index
-/// rather than a dictionary lookup — the same reason <c>ChangeSchema</c> exists at all (phase 14).
+/// rather than a dictionary lookup — the same reason <c>ChangeSchema</c> exists at all.
 /// </para>
 /// </summary>
 internal sealed class ScriptedQueryResultPlan

@@ -1,6 +1,6 @@
 namespace DbDataKit.Sync.Core.Config;
 
-/// <summary>How a segmenting strategy produces its candidates — see phase 58.</summary>
+/// <summary>How a segmenting strategy produces its candidates.</summary>
 public enum SegmentingStrategyKind
 {
     /// <summary>
@@ -36,7 +36,7 @@ public enum SegmentingStrategyKind
 /// A named, reusable way of dividing a table for reload, referenced from a mapping's default
 /// segmenting or picked ad hoc at bulk load time.
 /// <para>
-/// Shaped like <see cref="VerificationCheckConfig"/> deliberately: this is the same problem phase 43
+/// Shaped like <see cref="VerificationCheckConfig"/> deliberately: this is the same problem verification
 /// already solved — "how does an operator author one of these" — and an operator who has written a
 /// verification check should recognise every field here.
 /// </para>
@@ -77,7 +77,7 @@ public sealed class SegmentingStrategyConfig
     /// <see cref="SegmentingStrategyKind.Script"/>.</summary>
     public string? ScriptName { get; set; }
 
-    /// <summary>What the binding supplies for a script's declared parameters (phase 42).</summary>
+    /// <summary>What the binding supplies for a script's declared parameters.</summary>
     public Dictionary<string, string> Parameters { get; set; } = new();
 
     /// <summary>
@@ -87,7 +87,7 @@ public sealed class SegmentingStrategyConfig
     /// unattended on the replication's own schedule — every pass, forever — and whether that is
     /// acceptable is the operator's judgement about their own tables, not DbDataSync's to make for them.
     /// What DbDataSync owes is that the consequence is visible before they choose it, which is the same
-    /// bargain phase 41 struck for live script testing.
+    /// bargain live script testing makes.
     /// </para>
     /// </summary>
     public bool RunsAgainstAConnection => Kind is not SegmentingStrategyKind.DuckDb;

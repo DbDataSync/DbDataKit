@@ -134,7 +134,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
     /// Runs the command in this process and keeps its JSON document; what it said is printed to the run's log as it would be on a terminal. A failure the command's guard catches is kept
     /// with <paramref name="run"/> (for an administrator of the Runner), and its id is <c>Failure</c>; null when nothing was kept.
     /// </summary>
-    internal static (int Exit, JsonDocument Document, string? Failure) Invoke(BuildCall call, Func<string, string?> env, DbDataKit.Jobs.Api.IRun? run = null)
+    internal static (int Exit, JsonDocument Document, string? Failure) Invoke(BuildCall call, Func<string, string?> env, DbDataKit.Jobs.Api.IRun? run = null, bool keepMessages = true)
     {
         string? failure = null;
         CommandGuard.FailureKeeper.Value = run is null ? null : (ex, where) => failure = run.KeepFailure(ex, where).Id;
@@ -153,7 +153,8 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
             document = JsonDocument.Parse(JsonSerializer.Serialize(new { exit_code = exit, messages = output.Split('\n', StringSplitOptions.RemoveEmptyEntries), errors = error.Split('\n', StringSplitOptions.RemoveEmptyEntries) }));
         }
 
-        foreach (var line in Lines(document, "messages")) Console.Out.WriteLine(line);
+        // messages of a command that answers rows can repeat values, so they are not written to the run's log
+        if (keepMessages) foreach (var line in Lines(document, "messages")) Console.Out.WriteLine(line);
         foreach (var line in Lines(document, "errors")) Console.Error.WriteLine(line);
         return (exit, document, failure);
     }

@@ -6,11 +6,11 @@ using LibGit2Sharp;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// The phase 46 regression, at <c>DefaultReadIntent</c>: a nullable property survives round-tripping an
+/// The dropped-default regression, at <c>DefaultReadIntent</c>: a nullable property survives round-tripping an
 /// explicit value equal to the application default, which a non-nullable one sitting at its own default
 /// would not — the YAML serializer omits defaults, comparing against <c>default(T)</c> unless told
 /// otherwise, and <c>default(ReadIntent?)</c> is null rather than <see cref="ReadIntent.InitialLoad"/>.
-/// Asserted rather than assumed, per phase 100's verification list.
+/// Asserted rather than assumed, per the verification list.
 /// </summary>
 public sealed class ReadIntentYamlRoundTripTests : IDisposable
 {
@@ -70,7 +70,7 @@ public sealed class ReadIntentYamlRoundTripTests : IDisposable
     /// <summary>
     /// The regression itself: <c>InitialLoad</c> is the application default that
     /// <see cref="ReadIntentResolution.Default"/> falls back to when nothing is stored — exactly the
-    /// value phase 46 found silently swallowed for <c>Enabled</c>'s <c>true</c>.
+    /// value once found silently swallowed for <c>Enabled</c>'s <c>true</c>.
     /// </summary>
     [Fact]
     public void ReplicationExplicitlyChoosingTheApplicationDefault_StillReloadsWithItSet()

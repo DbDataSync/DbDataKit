@@ -13,7 +13,7 @@ namespace DbDataSync.State;
 /// reload of the same segment, the two are different requests from different callers that happen to want
 /// the same underlying work done; the loser's own caller needs to know its request did not happen the
 /// way it thinks it did, not have it silently redirected to someone else's differently-scoped,
-/// differently-timed work — see phase 143.
+/// differently-timed work.
 /// </para>
 /// </summary>
 /// <param name="taskName">The replication this collided within.</param>

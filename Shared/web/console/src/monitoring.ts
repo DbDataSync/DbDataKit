@@ -1,5 +1,5 @@
-import { isManagedProduct, PRODUCT, request, type ManagedProduct } from '@dbdatakit/shell'
-import type { InstanceSummary } from './api'
+import { isBadOutcome, isManagedProduct, outcomeText, PRODUCT, request, type ManagedProduct } from '@dbdatakit/shell'
+import type { GroupLink, InstanceSummary, ServerLinks, UnlinkedGroup } from './api'
 
 /** A runner's task, a notice of a Gateway, a certificate, a link between peers or a server that is down, as one line of the view across servers. */
 export interface MonitorRow {
@@ -107,6 +107,24 @@ async function linksOf(server: InstanceSummary, path: string, rows: MonitorRow[]
   rows.push(...(answer?.links ?? []).map((l) => linkRow(server, l)))
 }
 
+/** A Runner or Gateway group linked with no group of the other kind: a warning, since both still run and the link is made on the Servers page. */
+export function unlinkedRow(group: UnlinkedGroup): MonitorRow {
+  return { key: `${group.id}/partner`, server: group.id, serverName: group.server, product: group.kind === 'gateway' ? PRODUCT.gateway : PRODUCT.runner, kind: 'link', subject: 'Partner group', state: 'warning', detail: group.warning, held: false, target: null }
+}
+
+/** A link of a Runner group with a Gateway group that is not whole (a side that does not name the other, or no rule in the trust policy): a warning on the Gateway's row. */
+export function groupLinkRow(link: GroupLink): MonitorRow | null {
+  if (link.problem === null) return null
+  const server = link.gatewayId ?? link.runnerId ?? `${link.runnerGroup}/${link.gatewayGroup}`
+  return { key: `${server}/partner/${link.runnerGroup}`, server, serverName: link.gateway ?? link.runner ?? link.gatewayGroup, product: link.gatewayId ? PRODUCT.gateway : PRODUCT.runner, kind: 'link', subject: `Partner group: runner/${link.runnerGroup}`, state: 'warning', detail: link.problem, held: false, target: null }
+}
+
+/** The console's links of Runner groups with Gateway groups (`GET /api/instances/links`): a row for each group with no partner and each link that is not whole; a console that cannot say shows none. */
+async function groupLinksOf(rows: MonitorRow[]) {
+  const answer = await request<Partial<ServerLinks>>('/api/instances/links').catch(() => null)
+  rows.push(...(answer?.unlinked ?? []).map(unlinkedRow), ...(answer?.links ?? []).map(groupLinkRow).filter((r): r is MonitorRow => r !== null))
+}
+
 /** What a runner says in `GET /api/v1/status` about a task, and in `GET /api/v1/instances?all=true` about an instance. */
 export interface RunnerTask {
   package: string; channel: string; task: string; paused: boolean; paused_by?: string | null; running: number | boolean; queued?: number | boolean
@@ -114,15 +132,13 @@ export interface RunnerTask {
 }
 export interface RunnerInstanceRow { id: string; host: string; live?: boolean; state?: string; heartbeat?: string }
 
-const runnerBad = (outcome: string) => outcome === 'failed' || outcome === 'completedwithfailures' || outcome === 'interrupted'
-
 /** One task of a runner. A last run that failed outranks everything else; a task that waits (a label no runner has) or has a problem is shown as failed too, since nothing will run it until someone acts. */
 export function runnerTaskRow(server: InstanceSummary, task: RunnerTask): MonitorRow {
   const ref = { package: task.package, channel: task.channel, task: task.task }
   const key = `${task.package}/${task.channel}/${task.task}`
   let state: MonitorRow['state'] = 'ok'
   let detail = task.last_run ? `Last run ${task.last_run.outcome}` : 'No run yet'
-  if (task.last_run && runnerBad(task.last_run.outcome)) { state = 'failed'; detail = `The last run ${task.last_run.outcome === 'completedwithfailures' ? 'completed with failures' : task.last_run.outcome}` }
+  if (task.last_run && isBadOutcome(task.last_run.outcome)) { state = 'failed'; detail = `The last run ${outcomeText(task.last_run.outcome).toLowerCase()}` }
   else if (task.waiting_reason) { state = 'failed'; detail = task.waiting_reason }
   else if (task.problem) { state = 'failed'; detail = task.problem }
   else if (task.paused) { state = 'paused'; detail = task.paused_by ? `Paused by ${task.paused_by}` : 'Paused' }
@@ -164,6 +180,7 @@ export async function loadRows(servers: InstanceSummary[], now: number = Date.no
     const own = await request<GatewayCertificate>('/api/v1/certificate').then((c) => certificateRow(consoleServer, c), () => null)
     if (own) rows.push(own)
     await linksOf(consoleServer, '/api/v1/links', rows)
+    await groupLinksOf(rows)
   }
   rows.push(...servers.map(serverRow).filter((r): r is MonitorRow => r !== null))
   await Promise.all(servers.filter((s) => s.reachable).map(async (server) => {

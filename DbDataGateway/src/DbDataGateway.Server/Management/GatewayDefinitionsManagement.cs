@@ -26,27 +26,26 @@ public sealed class GatewayDefinitionsManagement
         return [new SemanticModelKindHook(semanticModels, models, policy), new DataSourceKindHook(dataSources, policy), .. entityModels is null ? (IEnumerable<IDefinitionKindHook>)[] : [new EntityModelKindHook(entityModels, policy)]];
     }
 
-    /// <summary>The file of the Gateway's part that holds the bindings of its definitions' slots in each channel (<c>definition-bindings/1</c>).</summary>
+    /// <summary>The file of the Gateway's configuration folder that holds the bindings of its definitions' slots in each channel (<c>definition-bindings/1</c>).</summary>
     public const string BindingsFile = "gateway/bindings.yaml";
 
-    /// <summary>Makes the part's <see cref="BindingsFile"/> the bindings of every publisher over <paramref name="state"/>.</summary>
+    /// <summary>Makes the configuration folder's <see cref="BindingsFile"/> the bindings of every publisher over <paramref name="state"/>.</summary>
     public static StateDatabase UseBindings(StateDatabase state, DbDataKit.Config.Git.LocalConfigCopy copy)
     {
         DefinitionBindingStores.Use(state, new DbDataKit.Web.Trust.DefinitionBindingsFile(copy, BindingsFile));
         return state;
     }
 
-    public GatewayDefinitionsManagement(StateDatabase state, DbDataKit.Config.Git.LocalConfigCopy copy, IAuditLog? audit = null, TimeProvider? clock = null, IEnumerable<IDefinitionKindHook>? hooks = null, OwnerHandovers? handovers = null, Func<string, bool>? isClient = null)
+    public GatewayDefinitionsManagement(StateDatabase state, DbDataKit.Config.Git.LocalConfigCopy copy, IAuditLog? audit = null, TimeProvider? clock = null, IEnumerable<IDefinitionKindHook>? hooks = null, OwnerHandovers? handovers = null, Func<string, bool>? isClient = null, IPublisherKeys? publishers = null)
     {
         var store = new DefinitionStore(state);
         var payloads = new PayloadStore(state);
         var kinds = ServingKinds.Register(ViewDefinitions.Register(new DefinitionKinds(), ViewPublishingSources.From(store, payloads)));
         var time = clock ?? TimeProvider.System;
-        var trust = new DefinitionTrustStore(state);
         var settings = new GroupSettings(state);
         _api = new DefinitionsApi(new DefinitionPublisher(state, kinds, payloads, ServingKinds.TargetType), store, kinds, payloads, settings, ServingKinds.TargetType,
             (verb, caller, kind, name, channel, outcome, _) => audit?.Append(new AuditEntry(time.GetUtcNow(), "api", "management", caller.ClientId ?? caller.Actor, caller.Actor, false, verb, $"{kind}/{name}" + (channel == "-" ? "" : "/" + channel), outcome, "")),
-            verifier: new TrustStoreVerifier(trust), policy: new SignaturePolicy(new GatewaySignatures(copy)), trust: trust, hooks: hooks, handovers: handovers, isClient: isClient);
+            verifier: new PolicyKeyVerifier(publishers ?? FixedPublisherKeys.None), policy: new SignaturePolicy(new GatewaySignatures(copy)), publishers: publishers, hooks: hooks, handovers: handovers, isClient: isClient);
     }
 
     public static bool Handles(string route) => route.StartsWith(Prefix, StringComparison.Ordinal) && DefinitionsApi.Handles(route[Prefix.Length..]);

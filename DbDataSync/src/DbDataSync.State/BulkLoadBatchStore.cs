@@ -48,8 +48,7 @@ public sealed record BulkLoadBatchProgress(
 }
 
 /// <summary>
-/// A position in <see cref="BulkLoadBatchStore.GetHistory"/>'s keyset — mirrors <c>RunHistoryCursor</c>
-/// (phase 104), see phase 139.
+/// A position in <see cref="BulkLoadBatchStore.GetHistory"/>'s keyset — mirrors <c>RunHistoryCursor</c>.
 /// <para>
 /// <c>(CreatedAtUtc, BatchId)</c>, not an offset, for the same reason <c>RunHistoryCursor</c> isn't
 /// one: the history is append-heavy, so an offset would shift under a page as new batches land.

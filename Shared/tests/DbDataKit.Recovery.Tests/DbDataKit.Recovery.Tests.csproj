@@ -2,5 +2,13 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\DbDataKit.Recovery\DbDataKit.Recovery.csproj" />
     <Using Include="Xunit" />
+    <None Include="matching-cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- documentation the tests read: scripts/affected.py runs them when it changes (scripts/check_test_doc_reads.py) -->
+  <ItemGroup>
+    <TestReadsDoc Include="..\..\..\docs\backup-and-recovery.md" />
+    <TestReadsDoc Include="..\..\..\docs\configuration.md" />
+  </ItemGroup>
+
 </Project>

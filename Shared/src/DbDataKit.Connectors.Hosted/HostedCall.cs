@@ -118,7 +118,7 @@ internal sealed class HostedCalls(HostedBinding binding, IHostedCallAudit? audit
         try { audit?.Record(call); }
         catch (Exception e)
         {
-            // the audit not answering does not change what happened to the call; it is logged with what it would have recorded
+            // recovery: the audit not answering does not change what happened to the call; it is logged with what it would have recorded
             log?.LogError(e, "Run {RunId}: the call {Operation} on the slot {Slot} could not be written to the audit.", Binding.RunId, operation, Binding.Slot);
         }
     }

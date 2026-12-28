@@ -72,13 +72,13 @@ public sealed class ConfigHistoryController(ConsoleConfigRepository config, Cons
     }
 
     /// <summary>
-    /// Where each server stands with its part of the configuration (<c>servers/&lt;id&gt;/</c>): the newest commit of its part, the commit it holds, whether
+    /// Where each server stands with its configuration folder (<c>servers/&lt;id&gt;/</c>): the newest commit of the folder, the commit it holds, whether
     /// it is behind, and why the last pass did not finish.
     /// </summary>
     [HttpGet("servers")]
     public IActionResult Servers() => Ok(distribution.Statuses().Select(View));
 
-    /// <summary>Takes what one server changed and sends it its part now, instead of at the next pass.</summary>
+    /// <summary>Takes what one server changed and sends it its configuration folder now, instead of at the next pass.</summary>
     [HttpPost("servers/{server}/send")]
     public async Task<IActionResult> Send(string server, CancellationToken ct)
     {
@@ -90,7 +90,7 @@ public sealed class ConfigHistoryController(ConsoleConfigRepository config, Cons
 
     /// <summary>
     /// Ends what holds one server back by keeping one side (<c>?keep=server</c> or <c>?keep=console</c>): the server's changed files are taken over the
-    /// console's, or the console's part is put in place over the server's (and its group's instances').
+    /// console's, or the console's version of the folder is put in place over the server's (and its group's instances').
     /// </summary>
     [HttpPost("servers/{server}/resolve")]
     public async Task<IActionResult> Resolve(string server, [FromQuery] string? keep, CancellationToken ct)
@@ -104,7 +104,7 @@ public sealed class ConfigHistoryController(ConsoleConfigRepository config, Cons
     }
 
     /// <summary>
-    /// Gives a server that replaces a lost one (<c>?from=&lt;the lost server's instance id&gt;</c>, forgotten first) the lost server's part, committed in the
+    /// Gives a server that replaces a lost one (<c>?from=&lt;the lost server's instance id&gt;</c>, forgotten first) the lost server's configuration folder, committed in the
     /// administrator's name and sent at once. 409 names why when it is refused.
     /// </summary>
     [HttpPost("servers/{server}/replace")]

@@ -17,6 +17,15 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>The channels whose tasks this runner schedules. A host may pass a collection that changes while it runs (the console's embedded runner starts serving production the moment an administrator chooses it); the scheduler reads it at every tick.</summary>
     public required IReadOnlyCollection<string> Channels { get; init; }
 
+    /// <summary>Why each channel the group's settings name and the install's channels list does not hold is not served: logged at start and listed as a problem in the status. Empty when there is none.</summary>
+    public IReadOnlyList<string> StrayChannels { get; init; } = [];
+
+    /// <summary>
+    /// The install's channels list as it is now: which channels are production (a recorded run's warning, the production-connection check of a run) and
+    /// which production channel each other channel reads from. <c>dbdatakit-runner</c> reads it from <c>channels.yaml</c> of its configuration folder.
+    /// </summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannels { get; init; } = () => DbDataKit.Dialect.ReleaseChannelList.Default;
+
     /// <summary>The runner group this instance belongs to; instances that share a database and a group name share their queue and instances.</summary>
     public string Group { get; init; } = RunnerNames.DefaultGroup;
 
@@ -59,6 +68,9 @@ public sealed record RunnerHostSettings(string Directory)
     /// </summary>
     public Func<string, string, string, DbDataKit.State.BindingGrant?>? UnsandboxedAllowance { get; init; }
 
+    /// <summary>The Runner's <c>connections.allow_any_host</c>: written in the record of an open HTTP connection given to an unsandboxed task, which opens it in its own process whatever the setting says.</summary>
+    public bool AllowAnyHost { get; init; }
+
     /// <summary>The task host to start for an assembly package; null: the one published beside the program (<see cref="RunnerTaskHost"/>).</summary>
     public string? TaskHostPath { get; init; }
 
@@ -67,6 +79,9 @@ public sealed record RunnerHostSettings(string Directory)
 
     /// <summary>What staging says of the contracts a package was built against (null: <see cref="RunnerContracts.Check(PackageManifest)"/>).</summary>
     public Func<PackageManifest, string?>? StagingContracts { get; init; }
+
+    /// <summary>The Runner's <c>state.retention</c> (its <c>server.yaml</c>): the age a recorded run's warning says the recording is kept. Null: the suite's default ages.</summary>
+    public DbDataKit.State.RetentionSettings? Retention { get; init; }
 
     /// <summary>The group's limits, read at the start of each run (<see cref="Execution.TaskExecutorOptions.GroupLimits"/>); null: a task gets what its manifest asks. A Runner reads them from its <c>runner.yaml</c>.</summary>
     public Func<Execution.GroupLimits>? GroupLimits { get; init; }
@@ -128,6 +143,9 @@ public sealed record RunnerHostSettings(string Directory)
 
     /// <summary>How the runner signs in to its vaults and records their links' health (its suite certificate, its <c>LinkBook</c>); null: no suite certificate, so no OpenBao or HashiCorp Vault connection is reached.</summary>
     public DbDataKit.Secrets.Vault.VaultProviderOptions? Vault { get; init; }
+
+    /// <summary>The logger factory of the program that hosts the runner: the listener task processes talk to writes its entries there, at the program's levels. Null: that listener writes nothing.</summary>
+    public Microsoft.Extensions.Logging.ILoggerFactory? Loggers { get; init; }
 
     /// <summary>The runner's own encrypted store (what a product sends with <c>PUT /api/v1/secrets/{name}</c>), the last link of the default chain; null: the environment and the credentials directory only. Ignored when <see cref="Secrets"/> is set.</summary>
     public ISecretProvider? SecretStore { get; init; }

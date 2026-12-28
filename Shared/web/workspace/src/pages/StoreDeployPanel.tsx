@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link as ConsoleLink } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ErrorBanner, parseYaml } from '@dbdatakit/shell'
+import { ErrorBanner, parseYaml, PRODUCTION, SUCCEEDED } from '@dbdatakit/shell'
 import { workspaceApi, type BuildSummary, type StagedRun, type StagedRunStarted } from '../api'
 import { deployApi, deployBody, deployTargets, useHostedServer } from '../deploys'
+import { BUILD_STATUS, buildBusy } from '../model'
 import { followStagedRun } from './SyncProvisioningPanel'
 
 /** The step the task `deploy` records its report as (`DbDataKit.DataModel.Runner`, `ModelDeploySteps.Report`). */
@@ -13,7 +14,8 @@ export const DeployStep = 'deploy-report'
 export interface SeedChange { table: string; file: string; rows: number; inserted: number; updated: number; deleted: number }
 
 /** What a run of `deploy` reports (the step `deploy-report`): what it did or would do to the model's schema, and to the rows of its seeds' tables (none when the package carries no seed). */
-export interface DeployReport { model: string; schema: string; engine: string; action: 'create' | 'expand' | 'none' | string; dryRun: boolean; applied: boolean; statements: string[]; blocked: string[]; notes: string[]; seeds?: SeedChange[] | null }
+/** `statementText` is the exact text of the statements, which the person approves and the run that applies them checks. */
+export interface DeployReport { model: string; schema: string; engine: string; action: 'create' | 'expand' | 'none' | string; dryRun: boolean; applied: boolean; statements: string[]; blocked: string[]; notes: string[]; seeds?: SeedChange[] | null; statementText?: string }
 
 /** The step the task `contract` records its report as (`ModelContractSteps.Report`). */
 export const ContractStep = 'contract-report'
@@ -23,6 +25,8 @@ export interface ContractReport {
   model: string; schema: string; engine: string; hash: string; dryRun: boolean; applied: boolean
   steps: { object: string; description: string; text: string; requiresEveryRowToHaveAValue: boolean }[]
   blocked: string[]; notes: string[]; dropped: { description: string; columnId: string; datasetId: string }[]
+  /** The exact text of the steps' statements, which the person approves with the hash and the run checks. */
+  statementText?: string
 }
 
 /** The newest report of a run, of whatever task (null when it recorded none). */
@@ -86,7 +90,7 @@ export function reportLine(r: DeployReport): string {
 /** Waits for a build to end (each `intervalMs`, at most `attempts` times) and returns it; the last read when it has not ended. */
 export async function followBuild(read: () => Promise<BuildSummary>, intervalMs = 1000, attempts = 600): Promise<BuildSummary> {
   let b = await read()
-  for (let i = 1; i < attempts && b.status !== 'succeeded' && b.status !== 'failed'; i++) {
+  for (let i = 1; i < attempts && buildBusy(b.status); i++) {
     await new Promise((r) => setTimeout(r, intervalMs))
     b = await read()
   }
@@ -103,7 +107,7 @@ function RunHead({ result }: { result: Deployed }) {
     <>
       <div>
         Run <span className="mono">{run.id}</span> of {started.task} of {started.package} version {run.version ?? started.version} on {started.channel}:{' '}
-        <span className={run.outcome === 'succeeded' ? '' : 'error'}>{run.finished ? run.outcome : `${run.outcome}, not ended yet`}</span>
+        <span className={run.outcome === SUCCEEDED ? '' : 'error'}>{run.finished ? run.outcome : `${run.outcome}, not ended yet`}</span>
         {started.instance && <> (<ConsoleLink to={`/servers/${encodeURIComponent(started.instance)}/runs?run=${encodeURIComponent(run.id)}`} data-testid="wsp-deploy-run-link">the run on {started.target}</ConsoleLink>)</>}
       </div>
       {run.failure && <div className="error" data-testid="wsp-deploy-failure">{run.failure.message}</div>}
@@ -121,6 +125,12 @@ export function DeployResult({ result }: { result: Deployed }) {
         <>
           <div data-testid="wsp-deploy-line">{reportLine(report)}</div>
           {report.statements.map((s, i) => <div key={i} className="mono hint" data-testid="wsp-deploy-statement">{s}</div>)}
+          {report.dryRun && report.statementText && (
+            <details data-testid="wsp-deploy-sql">
+              <summary className="hint">The exact statements Deploy approves and runs</summary>
+              <pre className="mono">{report.statementText}</pre>
+            </details>
+          )}
           {report.blocked.map((s, i) => <div key={i} className="error" data-testid="wsp-deploy-blocked">Blocked: {s}</div>)}
           {report.notes.map((s, i) => <div key={i} className="hint" data-testid="wsp-deploy-note">{s}</div>)}
           {(report.seeds ?? []).length > 0 && (
@@ -180,7 +190,7 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
   const [chosen, setChosen] = useState('')
   const model = chosen !== '' && models.includes(chosen) ? chosen : (models[0] ?? '')
   const [target, setTarget] = useState('')
-  const [channel, setChannel] = useState('prod')
+  const [channel, setChannel] = useState(PRODUCTION)
   const [connection, setConnection] = useState<string | null>(null)
   const [schema, setSchema] = useState('')
   const server = useHostedServer()
@@ -191,9 +201,10 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
   const text = useQuery({ queryKey: ['workspace', project, id, 'file', file], queryFn: () => workspaceApi.readFile(project, id, file!), enabled: !!file })
   const storage = connection ?? storageConnectionOf(text.data ?? '')
 
-  const run = async (deploy: string, dry: boolean): Promise<Deployed> => {
-    const inputs: Record<string, string> = { dry_run: String(dry), ...(schema.trim() ? { schema: schema.trim() } : {}) }
-    const started = (await deployApi.run(deploy, 'deploy', inputs)).run
+  // the dry run is the Runner's and needs no approval; the deploy itself carries the statements the person read in the dry run's report, which the console signs and the task checks
+  const run = async (deploy: string, dry: boolean, statements = ''): Promise<Deployed> => {
+    const inputs: Record<string, string> = schema.trim() ? { schema: schema.trim() } : {}
+    const started = (await deployApi.run(deploy, 'deploy', inputs, false, dry ? { dryRun: true } : { statements })).run
     return { started, deploy, run: await followStagedRun(() => deployApi.runOf(deploy, started.run_id, DeployStep)) }
   }
   // builds the draft as it is and has the console stage the model's package on the Runner's channel, its slot storage bound; the console's deploy is what the tasks run of
@@ -203,19 +214,19 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
     if (!storage.trim()) throw new Error('Name the connection on the Runner the model\'s tables are in (the slot storage is bound to it).')
     const requested = await workspaceApi.requestBuild(project, id)
     const built = await followBuild(async () => (await workspaceApi.build(project, id, requested.id)).build)
-    if (built.status !== 'succeeded') throw new Error(`The build ${built.status === 'failed' ? 'failed' : 'did not end'}${built.message ? `: ${built.message}` : ''}. See the Builds tab.`)
+    if (built.status !== BUILD_STATUS.succeeded) throw new Error(`The build ${built.status === BUILD_STATUS.failed ? 'failed' : 'did not end'}${built.message ? `: ${built.message}` : ''}. See the Builds tab.`)
     const deployed = await deployApi.deploy(deployBody({ workspaceServer: server, project, workspace: id, build: built.id }, runner, '', { channel: channel.trim(), model, bind: { storage: storage.trim() } }))
     return deployed.deploy.id
   }
   const dry = useMutation({ mutationFn: async (): Promise<Deployed> => run(await stage(), true) })
-  const apply = useMutation({ mutationFn: () => run(dry.data!.deploy, false) })
   const report = dry.data ? deployReportOf(dry.data.run) : null
+  const apply = useMutation({ mutationFn: () => run(dry.data!.deploy, false, report?.statementText ?? '') })
 
   const [allow, setAllow] = useState('')
   const plan = useMutation({
     mutationFn: async (): Promise<Deployed> => {
       const deploy = dry.data?.deploy ?? await stage()
-      const started = (await deployApi.run(deploy, 'contract', schema.trim() ? { schema: schema.trim() } : {})).run
+      const started = (await deployApi.run(deploy, 'contract', schema.trim() ? { schema: schema.trim() } : {}, false, { dryRun: true })).run
       return { started, deploy, run: await followStagedRun(() => deployApi.runOf(deploy, started.run_id, ContractStep)) }
     },
   })
@@ -223,7 +234,7 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
   const contract = useMutation({
     mutationFn: async (): Promise<Deployed> => {
       const { deploy, run: read } = plan.data!
-      const started = (await deployApi.contract(deploy, { planRun: read.id, approve: planned!.hash, allowConsumer: allowancesOf(allow) })).run
+      const started = (await deployApi.contract(deploy, { planRun: read.id, approve: planned!.hash, statements: planned!.statementText ?? '', allowConsumer: allowancesOf(allow) })).run
       return { started, deploy, run: await followStagedRun(() => deployApi.runOf(deploy, started.run_id, ContractStep)) }
     },
   })

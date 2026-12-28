@@ -22,6 +22,7 @@ namespace DbDataKit.Runner.Execution;
 public sealed partial class TaskExecutor
 {
     /// <summary>Runs suite code as before, and author code as <see cref="TaskExecutorOptions.AuthorCode"/> says; records how the run ran on its record.</summary>
+    [DbDataKit.Failures.FailureEdge("a run in the sandbox")]
     private async Task<TaskRunResult> RunByCodeAsync(TaskRunRequest request, Guid runId, RunStore runs, OutputLogger log, Stopwatch clock, CancellationToken ct)
     {
         if (_options.GroupLimits is { } groupLimits)
@@ -59,7 +60,8 @@ public sealed partial class TaskExecutor
             runs.SetIsolation(runId, RunIsolation.Unsandboxed, note);
             AuditUnsandboxed(policy, request, runId, "allowed", allowance.By, allowance.At, null);
             log.Note("Warning", $"This version runs unsandboxed (allowed): it is not written for hosted connections, and it runs in a process of its own with its own connections; {note}.");
-            return await RunProcessAsync(request, runId, log, clock, ct).ConfigureAwait(false);
+            var runSlots = _options.Slots is { } resolver ? new OpenConnectionRecorder(resolver, (slot, connection) => RecordOpenConnection(policy, request, runId, log, slot, connection)) : null;
+            return await RunProcessAsync(request, runId, log, clock, ct, runSlots: runSlots).ConfigureAwait(false);
         }
 
         IReadOnlyList<StepRecord> inDoubt = Reconcile(request, log);
@@ -89,7 +91,7 @@ public sealed partial class TaskExecutor
             // the run could not be set up: a failed run, not a crash of the executor
             var message = $"The task could not be started in the sandbox: {ex.Message}";
             log.Note("Error", message);
-            _options.Logger?.LogWarning(ex, "The task {Task} could not be started in the sandbox.", task);
+            if (_options.Logger is { } logger) DbDataKit.Failures.FailureLog.Fail(logger, ex, $"the start of the task {{task}} in the sandbox", level: Microsoft.Extensions.Logging.LogLevel.Warning);
             return Refused(runId, message, clock, inDoubt);
         }
     }
@@ -103,10 +105,49 @@ public sealed partial class TaskExecutor
         return request with { Limits = asked with { Timeout = granted.Timeout, MemoryMb = granted.MemoryMb, Cpu = granted.Cpu } };
     }
 
+    /// <summary>
+    /// Why a task whose time limit is over the sandbox's ceiling was not started, naming the task, the program that sets the ceiling and its machine,
+    /// and what to change: the task's <c>timeout</c>, or the ceiling's setting where the program has one. A time limit is never lowered, since a
+    /// task cut short at an hour it did not ask for fails later and less clearly.
+    /// Design: docs/sandbox.md#a-request
+    /// </summary>
+    internal static string OverTimeCeiling(TaskRef task, TimeSpan limit, bool declared, ISandboxClient sandbox, SandboxLimits ceilings)
+    {
+        var seconds = (int)Math.Ceiling(limit.TotalSeconds);
+        var whose = declared
+            ? $"it allows itself {Words(seconds)} (`timeout: {PackageManifestWriter.Duration(limit)}`)"
+            : $"the Runner's time limit of a task that names none is {Words(seconds)}";
+        var where = ceilings.Machine is { Length: > 0 } machine ? $" on `{machine}`" : "";
+        var raise = sandbox.CeilingSettings is { } settings
+            ? $", or raise `limits.timeout_seconds` to at least {seconds.ToString(CultureInfo.InvariantCulture)} in {settings}"
+            : "";
+        return $"Task `{task}` was not started: {whose}, but {sandbox.Name} (`{sandbox.Program}`){where} stops any run after {Words(ceilings.TimeoutSeconds)}. " +
+            $"Lower the task's `timeout`{raise}.";
+    }
+
+    /// <summary>A number of seconds in the largest unit that holds it whole: <c>1 hour</c>, <c>45 minutes</c>, <c>90 seconds</c>.</summary>
+    private static string Words(int seconds)
+    {
+        static string Count(int n, string unit) => n.ToString(CultureInfo.InvariantCulture) + " " + unit + (n == 1 ? "" : "s");
+        return seconds % 3600 == 0 ? Count(seconds / 3600, "hour") : seconds % 60 == 0 ? Count(seconds / 60, "minute") : Count(seconds, "second");
+    }
+
     /// <summary>A run that never started: it ends failed, for good, with the message.</summary>
     private static TaskRunResult Refused(Guid runId, string message, Stopwatch clock, IReadOnlyList<StepRecord>? inDoubt = null) =>
         new(runId, new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, message)), false, null, false, clock.Elapsed, 0, 0, 0, 0,
             LimitEnforcement.None, LimitEnforcement.None, "none", 0, false, inDoubt ?? []);
+
+    /// <summary>The line on the run and the audit row of an open HTTP connection given to an unsandboxed task, with the slot, the connection and whether the Runner allows open connections itself.</summary>
+    private void RecordOpenConnection(AuthorCodePolicy policy, TaskRunRequest request, Guid runId, OutputLogger log, string slot, string connection)
+    {
+        var task = request.Task;
+        log.Note("Warning", AuthorCodePolicy.OpenConnectionNote(slot, connection, policy.AllowAnyHost));
+        new AuditLog(_database, policy.AuditService).Record(new AuditEvent("service", policy.AuditService, AuthorCodePolicy.OpenConnectionVerb, TargetKind: "run", TargetId: runId.ToString("D"),
+            Detail: JsonSerializer.Serialize(new
+            {
+                package = task.Package, version = request.PackageVersion, channel = task.Channel, task = task.Task, slot, connection, allow_any_host = policy.AllowAnyHost,
+            })));
+    }
 
     /// <summary>The audit row of a run of author code outside the sandbox: who allowed the version and when, or why no sandbox ran it.</summary>
     private void AuditUnsandboxed(AuthorCodePolicy policy, TaskRunRequest request, Guid runId, string reason, string? allowedBy, DateTimeOffset? allowedAt, string? why)
@@ -136,15 +177,7 @@ public sealed partial class TaskExecutor
         var launcher = policy.Launcher;
         var relayed = launcher.Relayed;
 
-        // what the container reads: the task host and the package, each shared once under the hash of its files
-        string? hostShare = null;
-        if (request.Launch.Kind == LaunchKind.Assembly)
-            hostShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.TaskHostShares, TaskHostFolder(), null, ct).ConfigureAwait(false);
-        var packageShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.PackageShares, Path.GetFullPath(request.PackageDirectory),
-            request.Launch.Kind == LaunchKind.Executable ? request.Launch.Command : null, ct).ConfigureAwait(false);
-        var packageInside = "/input/" + packageShare;
-
-        // the limits: the task's, else the executor's defaults, each lowered to the launcher's ceiling with a note
+        // the ceilings first: a task whose time limit is over the ceiling is refused before anything is shared or started
         var said = new List<string>();
         SandboxLimits? ceilings = null;
         try
@@ -156,27 +189,43 @@ public sealed partial class TaskExecutor
             said.Add($"{Capital(launcher.Name)} did not say its limits ({ex.Message}), so the task asked for its own limits as they are.");
         }
 
+        var timeout = request.Limits.Timeout ?? _options.DefaultTimeout;
+        if (timeout is { } limit && ceilings is { } most && limit.TotalSeconds > most.TimeoutSeconds)
+        {
+            var message = OverTimeCeiling(task, limit, request.Limits.Timeout is not null, launcher, most);
+            log.Note("Error", message);
+            return Refused(runId, message, clock, inDoubt);
+        }
+
+        // what the container reads: the task host and the package, each shared once under the hash of its files
+        string? hostShare = null;
+        if (request.Launch.Kind == LaunchKind.Assembly)
+            hostShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.TaskHostShares, TaskHostFolder(), null, ct).ConfigureAwait(false);
+        var packageShare = await SandboxFolderShares.ShareAsync(launcher, AuthorCodePolicy.PackageShares, Path.GetFullPath(request.PackageDirectory),
+            request.Launch.Kind == LaunchKind.Executable ? request.Launch.Command : null, ct).ConfigureAwait(false);
+        var packageInside = "/input/" + packageShare;
+
+        // the other limits: the task's, else the executor's defaults, each lowered to the launcher's ceiling with a note
         int Lower(string what, string setting, int asked, int? ceiling)
         {
             if (ceiling is not { } most || asked <= most) return asked;
-            said.Add($"The task's {what} of {asked.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {most.ToString(CultureInfo.InvariantCulture)}{(launcher is SandboxClient ? $" ({setting} in the launcher's settings file)" : "")}, so the task runs with {most.ToString(CultureInfo.InvariantCulture)}.");
+            said.Add($"The task's {what} of {asked.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {most.ToString(CultureInfo.InvariantCulture)}{(launcher.CeilingSettings is { } file ? $" ({setting} in {file})" : "")}, so the task runs with {most.ToString(CultureInfo.InvariantCulture)}.");
             return most;
         }
 
-        var timeout = request.Limits.Timeout ?? _options.DefaultTimeout;
-        var timeoutSeconds = Lower("time limit in seconds", "limits.timeout_seconds", timeout is { } t ? (int)Math.Ceiling(t.TotalSeconds) : ceilings?.TimeoutSeconds ?? int.MaxValue, ceilings?.TimeoutSeconds);
+        var timeoutSeconds = timeout is { } t ? (int)Math.Ceiling(t.TotalSeconds) : ceilings?.TimeoutSeconds ?? int.MaxValue;
         var memoryMb = Lower("memory limit in MiB", "limits.memory_mb", request.Limits.MemoryMb ?? _options.DefaultMemoryMb ?? ceilings?.MemoryMb ?? 2048, ceilings?.MemoryMb);
         var processes = Lower("process limit", "limits.processes", policy.Processes, ceilings?.Processes);
         var cpus = (double)(request.Limits.Cpu ?? (decimal)policy.Cpus);
         if (ceilings is { } c && cpus > c.Cpus)
         {
-            said.Add($"The task's CPU limit of {cpus.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {c.Cpus.ToString(CultureInfo.InvariantCulture)}{(launcher is SandboxClient ? " (limits.cpus in the launcher's settings file)" : "")}, so the task runs with {c.Cpus.ToString(CultureInfo.InvariantCulture)}.");
+            said.Add($"The task's CPU limit of {cpus.ToString(CultureInfo.InvariantCulture)} is over {launcher.Name}'s ceiling of {c.Cpus.ToString(CultureInfo.InvariantCulture)}{(launcher.CeilingSettings is { } settings ? $" (limits.cpus in {settings})" : "")}, so the task runs with {c.Cpus.ToString(CultureInfo.InvariantCulture)}.");
             cpus = c.Cpus;
         }
 
-        var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace);
+        var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace) { ReadLoginOnlySlots = request.ReadLoginOnlySlots };
         var lifetime = TimeSpan.FromSeconds(timeoutSeconds == int.MaxValue ? 86400 : timeoutSeconds) + request.CancellationGrace + _options.ExitWait + TimeSpan.FromMinutes(5);
-        var token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service }, lifetime, _options.Slots,
+        var token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service, FailureLog = _options.Logger }, lifetime, _options.Slots,
             HostFinishesRun: true, Connectors: _options.Connectors, Hosted: true));
         ISandboxRun? run = null;
         SocketRelay? relay = null;
@@ -206,6 +255,9 @@ public sealed partial class TaskExecutor
                 var assembly = request.Launch.Assembly ?? throw new ArgumentException("The package is launched as an assembly, and its launch names none.");
                 InsidePackage(Path.GetFullPath(request.PackageDirectory), assembly);
                 variables[RunnerProtocolNames.AssemblyVariable] = packageInside + "/" + assembly.Replace('\\', '/');
+                // the container is Linux: a native library of the package finds the libraries it needs among the package's files first
+                var folder = assembly.Replace('\\', '/');
+                NativeSearchPath.Prepend(variables, packageInside + (folder.Contains('/') ? "/" + folder[..folder.LastIndexOf('/')] : ""), RuntimePlatforms.LinuxX64);
                 command.AddRange(["dotnet", $"/input/{hostShare}/dbdatakit-taskhost.dll"]);
             }
             else

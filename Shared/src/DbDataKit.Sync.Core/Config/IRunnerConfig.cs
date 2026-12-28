@@ -21,14 +21,14 @@ namespace DbDataKit.Sync.Core.Config;
 /// <para>
 /// The API keeps direct <see cref="ConfigRepository"/> access; it *is* the owning process, and until
 /// this existed every config write in the product originated from one of its controllers. This exists
-/// for the runners it spawns — see phase 94.
+/// for the runners it spawns.
 /// </para>
 /// </summary>
 public interface IRunnerConfig
 {
     /// <summary>
     /// Records the target table's shape as it stands now that this run has provisioned it, into the
-    /// mapping's phase-90 column cache.
+    /// mapping's column cache (<c>TargetColumns</c>).
     /// <para>
     /// **Best-effort, and deliberately not journalled.** Unlike a watermark — whose whole point is
     /// that the position it names can never be recomputed once the rows are written — the condition

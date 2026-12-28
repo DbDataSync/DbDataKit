@@ -4,7 +4,7 @@ using DbDataKit.Sync.Core.Sql;
 namespace DbDataKit.Sync.Drivers.Generic;
 
 /// <summary>
-/// The statements a built-in verification check runs — see phase 43. Separated from whatever executes
+/// The statements a built-in verification check runs. Separated from whatever executes
 /// them, in the same style as <see cref="WatermarkStatement"/>, <see cref="StagingStatement"/> and
 /// <see cref="BatchReloadStatement"/>: a pure function of the mapping, assertable without a server.
 /// <para>

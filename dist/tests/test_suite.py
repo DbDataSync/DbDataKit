@@ -94,11 +94,11 @@ class SuiteServiceDistTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse((self.tmp / "proxy" / "install.ps1").exists())
 
-    def test_the_four_services_are_the_members_of_the_table_in_start_order(self):
-        self.assertEqual([s["program"] for s in suite_services.members()], ["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"])
+    def test_the_four_hosted_services_of_the_table_in_start_order(self):
+        self.assertEqual([s["program"] for s in suite_services.hosted()], ["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"])
 
-    def test_the_odbc_proxy_programs_are_in_the_table_and_not_members(self):
-        proxies = [s for s in suite_services.load() if not s["member"]]
+    def test_the_odbc_proxy_programs_are_in_the_table_and_not_hosted(self):
+        proxies = [s for s in suite_services.load() if not s["hosted"]]
         self.assertEqual([s["program"] for s in proxies], ["dbdatakit-proxy-x64", "dbdatakit-proxy-x32"])
         self.assertEqual([s["windowsName"] for s in proxies], ["DbDataOdbcProxy64", "DbDataOdbcProxy32"])
         self.assertEqual([s["dataFolder"] for s in proxies], ["proxy-x64", "proxy-x32"])
@@ -106,7 +106,7 @@ class SuiteServiceDistTests(unittest.TestCase):
     def test_the_proxys_service_descriptions_in_docs_odbc_proxy_md_are_the_tables(self):
         text = (REPO_ROOT / "docs" / "odbc-proxy.md").read_text(encoding="utf-8")
         for s in suite_services.load():
-            if not s["member"]:
+            if not s["hosted"]:
                 self.assertIn(f"`{s['windowsName']}`: \"{s['description']}\"", text)
 
 

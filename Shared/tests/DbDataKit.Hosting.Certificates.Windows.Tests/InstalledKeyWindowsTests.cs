@@ -6,7 +6,7 @@ using System.Security.Principal;
 namespace DbDataKit.Hosting.Certificates.Windows.Tests;
 
 /// <summary>
-/// Phase 204P: a certificate in the store never has its private key exported. The first test is the
+/// A certificate in the store never has its private key exported. The first test is the
 /// reported failure — installing a certificate whose key is non-exportable — which threw "Key not valid
 /// for use in specified state" when <c>Install</c> round-tripped through a PFX.
 /// <para>

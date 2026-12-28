@@ -22,7 +22,7 @@ public sealed class SegmentingStrategyRunnerTests
         SegmentingStrategyConfig strategy, string? column = "OrderDate") =>
         Runner.RunAsync(strategy, column, null!, null, null, CancellationToken.None);
 
-    /// <summary>The worked example from the plan doc, run for real.</summary>
+    /// <summary>The worked example, run for real.</summary>
     [Fact]
     public async Task GenerateSeries_ProducesOneLabelledMonthPerRow()
     {

@@ -57,7 +57,7 @@ public sealed class ProxyRig : IAsyncDisposable
     public IReadOnlyList<JoinedProxy> Joined => [new JoinedProxy(ProxyName, ProxyInstance, ProxyGroup, Endpoint.Address)];
 
     /// <summary>Where the proxy keeps the detail of each failure.</summary>
-    public DbDataKit.Failures.FailureDetailStore Failures { get; private init; } = null!;
+    public DbDataKit.Logs.LogBook Failures { get; private init; } = null!;
 
     public string SalesFile { get; }
 
@@ -120,7 +120,7 @@ public sealed class ProxyRig : IAsyncDisposable
         var otherGateway = await AdmitAsync(suite, trust, SuiteName.Of(SuiteKinds.Gateway, OtherGatewayGroup, "gateway-2"));
         // the policy the proxy holds lists every certificate issued above
         suite.Publish(proxy, caller, stranger, console, gateway, otherGateway);
-        var failures = new DbDataKit.Failures.FailureDetailStore();
+        var failures = DbDataKit.Logs.LogBook.Open(Directory.CreateDirectory(Path.Combine(folder, "log")).FullName);
 
         var sources = new OdbcProxySourceList([
             new OdbcProxySource("sales", DuckDb("sales", sales)),
@@ -159,6 +159,7 @@ public sealed class ProxyRig : IAsyncDisposable
     {
         await _app.StopAsync();
         await _app.DisposeAsync();
+        Failures.Dispose();
         _suite.Dispose();
         try
         {

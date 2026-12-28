@@ -1,4 +1,4 @@
-import { request } from '@dbdatakit/shell'
+import { request, type OutboundConnectionProblem, type OutboundState } from '@dbdatakit/shell'
 import type { LineageGraphDoc, LineageRunDoc } from '@dbdatakit/visuals'
 
 /** A server this console manages, with how it answered when it was last asked. */
@@ -19,7 +19,12 @@ export interface InstanceSummary {
   outsideSupport?: string | null
   /** The server's suite certificates as the console issued them, and a warning when the newest is late for its renewal. */
   certificate?: CertificateSummary | null
+  /** Each instance of the server's group, by address, the first that joined first: whether it answers, and whether the console calls the group there now. */
+  instances?: GroupInstance[] | null
 }
+
+/** One instance of a server's group: its address, whether it answered, why not, and whether the console calls the group there now. */
+export interface GroupInstance { url: string; reachable: boolean; problem: string | null; called: boolean }
 
 /** One suite certificate the console issued to a server (any instance of its group). */
 export interface IssuedCertificate { peer: string; issued: string; notAfter: string; revoked: boolean }
@@ -219,6 +224,15 @@ export interface WaitingJoinToken {
   tries: number
 }
 
+/** A link of a Runner group with a Gateway group, as the console's configuration holds it (`GET /api/instances/links`). */
+export interface GroupLink { runnerGroup: string; gatewayGroup: string; runnerId: string | null; runner: string | null; gatewayId: string | null; gateway: string | null; allowed: boolean; problem: string | null }
+
+/** A Runner or Gateway group linked with no group of the other kind, with the warning Monitoring shows. */
+export interface UnlinkedGroup { id: string; server: string; kind: string; group: string; warning: string }
+
+export interface ServerLinks { links: GroupLink[]; unlinked: UnlinkedGroup[] }
+
+export const linksKey = ['instances', 'links'] as const
 export const instancesKey = ['instances'] as const
 export const joinTokensKey = ['join-tokens'] as const
 export const joinChoicesKey = ['join-choices'] as const
@@ -238,6 +252,9 @@ export const consoleApi = {
   instances: {
     list: () => request<InstanceSummary[]>('/api/instances'),
     forget: (id: string) => request<void>(`/api/instances/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    /** Forgets one instance of a server's group, at its address; the group and its other instances stay. */
+    forgetInstance: (id: string, url: string) =>
+      request<void>(`/api/instances/${encodeURIComponent(id)}/instances?url=${encodeURIComponent(url)}`, { method: 'DELETE' }),
     /** Hands another instance of a runner group (at its address, which must present a suite certificate of the group), or the registered one again (no address), the group's key. */
     join: (id: string, url: string | null) =>
       request<{ server: string; instance: string; already: boolean }>(`/api/instances/${encodeURIComponent(id)}/join`, { method: 'POST', body: JSON.stringify({ url }) }),
@@ -246,7 +263,10 @@ export const consoleApi = {
       request<{ server: string; instance: string; changed: boolean }>(`/api/instances/${encodeURIComponent(id)}/group-key/take`, { method: 'POST', body: JSON.stringify({ url }) }),
     /** Links a Runner group with a Gateway group: the Gateway's address goes into the Runner group's settings and the trust policy lets the Runner group call it. */
     link: (from: string, to: string) =>
-      request<{ from: string; to: string; address: string; rule: string | null }>('/api/instances/link', { method: 'POST', body: JSON.stringify({ from, to }) }),
+      request<{ from: string; to: string; address: string; runnerAddress: string; rules: string[]; replaced: string | null }>('/api/instances/link', { method: 'POST', body: JSON.stringify({ from, to }) }),
+    unlink: (from: string, to: string) =>
+      request<{ from: string; to: string; rules: string[] }>('/api/instances/unlink', { method: 'POST', body: JSON.stringify({ from, to }) }),
+    links: () => request<ServerLinks>('/api/instances/links'),
   },
   /** The trust policy screen: the text of `trust-policy.yaml`, saved only when it reads as a policy, then published to every trusted suite peer. */
   trustPolicy: {
@@ -254,6 +274,12 @@ export const consoleApi = {
     save: (yaml: string) => request<{ saved: boolean }>('/api/trust/policy', { method: 'PUT', body: JSON.stringify({ yaml }) }),
     /** The zones as the policy names them, with each OpenBao node's machine and whether it has joined. */
     zones: () => request<ZoneList>('/api/trust/zones'),
+  },
+  /** The console's own outbound list (`outbound.yml` of its repository): read by a viewer, stored by an administrator; the servers it manages and the identity home are added by the console. */
+  outbound: {
+    get: () => request<OutboundState>('/api/outbound'),
+    set: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
+    check: (entries: string[] | null) => request<{ cut_off: OutboundConnectionProblem[] }>('/api/outbound/check', { method: 'POST', body: JSON.stringify({ entries }) }),
   },
   /** The single-use tokens a server joins the console with (the Add a server screen). */
   joinTokens: {

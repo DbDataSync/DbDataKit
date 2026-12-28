@@ -75,6 +75,7 @@ internal sealed class FrontTunnels(IReadOnlyList<FrontRoute> routes, IPAddress a
         }
         catch (Exception e) when (e is SocketException or IOException or OperationCanceledException)
         {
+            // recovery: that connection ends, and the front serves the others
             if (!stop.IsCancellationRequested)
                 log?.LogWarning(e, "The front could not pass a connection on port {Port} to the {Service}'s {Listener} listener at {Destination}.", route.Port, route.Service, route.Listener, route.Destination);
         }

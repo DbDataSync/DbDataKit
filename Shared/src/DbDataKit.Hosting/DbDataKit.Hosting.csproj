@@ -12,6 +12,8 @@
     <ProjectReference Include="..\DbDataKit.Hosting.Abstractions\DbDataKit.Hosting.Abstractions.csproj" />
     <!-- the detail of a request that ends in an exception -->
     <ProjectReference Include="..\DbDataKit.Failures\DbDataKit.Failures.csproj" />
+    <!-- the service's log in its data folder, which keeps the detail of its failures -->
+    <ProjectReference Include="..\DbDataKit.Logs\DbDataKit.Logs.csproj" />
     <!-- the header of the host service's Windows front, checked with the key the service asks its host for -->
     <ProjectReference Include="..\DbDataKit.Secrets.Store\DbDataKit.Secrets.Store.csproj" />
   </ItemGroup>

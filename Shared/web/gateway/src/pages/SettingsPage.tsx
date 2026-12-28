@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, useIsAdmin, useModule } from '@dbdatakit/shell'
+import { ApiError, OutboundList, useIsAdmin, useModule } from '@dbdatakit/shell'
 import { Link as ConsoleLink } from 'react-router-dom'
 import { gatewayApi } from '../api'
 import { GatewayShell } from '../GatewayShell'
@@ -45,6 +45,8 @@ export interface SettingsViewProps {
   exportCard?: ReactNode
   /** The card of the group's host-name list (it reads and saves on its own: the list is gateway/host-names.yaml, not server.yaml). */
   hostNamesCard?: ReactNode
+  /** The card of the Gateway's outbound list (it reads and saves on its own: the list is gateway/outbound.yaml, not server.yaml). */
+  outboundCard?: ReactNode
 }
 
 /** One whole-number field of the `semantic:` section: what is typed is kept (by the page) until it is a number in range, and the Gateway is asked only then. Stateless, as the other fields are. */
@@ -79,16 +81,16 @@ function ListenTextField({ field, value, disabled, items, onField }: { field: Li
   )
 }
 
-/** The path one module answers under on the public listener: empty is the default (nothing is saved). */
+/** The public listener's base path: empty is the root (nothing is saved). */
 function PathTextField({ field, value, disabled, items, onField }: { field: PathField; value: string; disabled: boolean; items: Diagnostic[] | undefined; onField: (field: FieldKey, value: string) => void }) {
   const id = `settings-${field.key.replace(/\./g, '-')}`
-  const problem = !pathText(value) ? `A path such as ${field.fallback}, or nothing.` : null
+  const problem = !pathText(value) ? `A path such as ${field.example}, or nothing.` : null
   return (
     <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
       <label htmlFor={id}>{field.label}</label>
-      <input id={id} className="input" style={{ width: 200 }} disabled={disabled} placeholder={field.fallback} value={value} aria-invalid={problem ? true : undefined} data-testid={id}
+      <input id={id} className="input" style={{ width: 200 }} disabled={disabled} placeholder={field.example} value={value} aria-invalid={problem ? true : undefined} data-testid={id}
         onChange={(e) => { if (pathText(e.target.value)) onField(field.key, e.target.value.trim()) }} />
-      <span className="hint">Empty: the default, {field.fallback}.</span>
+      <span className="hint">Empty: the root.</span>
       {problem && <p className="hint" role="alert" data-testid={`${id}-problem`}>{problem}</p>}
       <FieldErrors field={field.key} items={items} />
     </div>
@@ -162,7 +164,7 @@ export function SettingsView(p: SettingsViewProps) {
                   <legend className="card-title">Semantic models</legend>
                   {SEMANTIC_NUMBERS.map((f) => <SemanticNumberField key={f.key} field={f} value={values.semantic[f.key]} disabled={!p.allowed || !p.check} items={grouped.byField[f.key]} typed={p.semanticText?.[f.key]} onField={p.onField} onTyped={(k, t) => p.onSemanticText?.(k, t)} />)}
                   {LISTEN_FIELDS.map((f) => <ListenTextField key={f.key} field={f} value={values.listen[f.key]} disabled={!p.allowed || !p.check} items={grouped.byField[f.key]} onField={p.onField} />)}
-                  <p className="hint" data-testid="settings-paths-text">The path each module answers under on the public listener; an empty box is the default.</p>
+                  <p className="hint" data-testid="settings-paths-text">Every module answers on the public listener at /-/ and its name (/-/store, /-/apps). A base path puts the whole listener under it, for a proxy that serves the Gateway at a sub-path: /data gives /data/-/store.</p>
                   {PATH_FIELDS.map((f) => <PathTextField key={f.key} field={f} value={values.paths[f.key]} disabled={!p.allowed || !p.check} items={grouped.byField[f.key]} onField={p.onField} />)}
                   <p className="hint" data-testid="settings-semantic-text">The models set up by hand (catalog file and the data source of each source) and the Analysis Services connections (a secret reference, never a password) are edited in the server.yaml tab, under <span className="mono">semantic:</span>.</p>
                 </fieldset>
@@ -229,6 +231,7 @@ export function SettingsView(p: SettingsViewProps) {
         </>
       )}
       {p.hostNamesCard}
+      {p.outboundCard}
     </div>
   )
 }
@@ -290,6 +293,7 @@ export function SettingsPage() {
         onSave={() => write.mutate()}
         exportCard={<ExportComponentCard />}
         hostNamesCard={<HostNamesCard />}
+        outboundCard={<OutboundList api={gatewayApi.outbound} canEdit={isAdmin} server="the Gateway" queryKey={['gateway']} />}
         onReload={() => { setDraft(null); setStale(false); setRefusal(null); setCacheText(null); void queryClient.invalidateQueries({ queryKey: ['gateway', 'settings'] }) }}
       />
     </GatewayShell>

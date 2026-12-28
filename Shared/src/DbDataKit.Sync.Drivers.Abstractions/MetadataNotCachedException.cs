@@ -5,7 +5,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// <summary>
 /// A reader, writer or staging provider needed a column's cached shape and the mapping's cache
 /// (<see cref="TableMappingConfig.SourceColumns"/>/<see cref="TableMappingConfig.TargetColumns"/>,
-/// phase 90) didn't have it — either because nothing has ever been captured, or because the specific
+/// the mapping's cache) didn't have it — either because nothing has ever been captured, or because the specific
 /// column asked for isn't in what was captured.
 /// <para>
 /// Mirrors <see cref="PositionExpiredException"/>'s shape: a specific type rather than a generic
@@ -15,7 +15,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// hidden this distinction entirely.
 /// </para>
 /// <para>
-/// **Deliberately the only outcome of a missing or incomplete cache.** Phase 91 reads
+/// **Deliberately the only outcome of a missing or incomplete cache.** The pipeline reads
 /// <c>SourceColumns</c>/<c>TargetColumns</c> and nothing else at run time — there is no live
 /// <c>ITableCatalog</c>/<c>IDriver</c> call left to fall back to, so "the column isn't in the cache" and
 /// "the column doesn't exist at all" are indistinguishable from here, and deliberately so. Refreshing
@@ -45,7 +45,7 @@ public sealed class MetadataNotCachedException(string mappingName, string side, 
 
 /// <summary>
 /// Looks a column up in a mapping's cached shape, throwing <see cref="MetadataNotCachedException"/>
-/// rather than returning null — every one of phase 91's six consumers needs the column it asks for or
+/// rather than returning null — every one of the six consumers needs the column it asks for or
 /// it cannot run at all, so there is no caller that wants an optional answer here to check itself.
 /// <para>
 /// Lives beside the exception it throws rather than in <c>DbDataKit.Sync.Core.Config</c> (where

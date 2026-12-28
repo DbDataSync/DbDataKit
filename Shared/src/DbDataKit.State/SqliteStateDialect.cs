@@ -6,7 +6,7 @@ namespace DbDataKit.State;
 /// <summary>
 /// The default engine, and the only one that needs a retry loop.
 /// <para>
-/// Everything here is what the state store did before phase 63 gave it a choice of engine — the SQL
+/// Everything here is what the state store did before it had a choice of engine — the SQL
 /// this renders is the SQL that was hand-written, so an existing SQLite state database is read and
 /// written with the same statements as before.
 /// </para>

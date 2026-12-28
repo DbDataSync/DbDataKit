@@ -2,6 +2,7 @@ using System.Text.Json;
 using DbDataKit.Config.Git;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
+using DbDataKit.Connections.Bindings;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
@@ -11,18 +12,21 @@ using Microsoft.AspNetCore.Routing;
 namespace DbDataKit.Runner.Api;
 
 /// <summary>
-/// The runner's local copy of its part of the console's configuration: the files of its <c>connections/</c> folder, which a run reads its connections
+/// The runner's local copy of its configuration folder in the console's configuration repository: the files of its <c>connections/</c> folder, which a run reads its connections
 /// from, <c>runner.yaml</c>, the group's settings (<see cref="RunnerGroupConfig"/>), and <c>bindings.yaml</c>, the bindings of its packages' slots in each
-/// channel with what an administrator allowed for them (<see cref="DefinitionBindingsFile"/>). The console reads the copy and puts its part in place through
-/// <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an administrator's; a part is taken only when every file in it loads
-/// (each connection as a connection, <c>runner.yaml</c> as <c>runner/2</c>), and each part taken or refused is in the runner's audit with the commit. The
+/// channel with what an administrator allowed for them (<see cref="DefinitionBindingsFile"/>). The console reads the copy and puts its configuration folder in place through
+/// <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an administrator's; a folder is taken only when every file in it loads
+/// (each connection as a connection, <c>runner.yaml</c> as <c>runner/2</c>), and each folder taken or refused is in the runner's audit with the commit. The
 /// runner keeps running from the files while the console is down.
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
 public static class RunnerConfigCopyApi
 {
     /// <summary>The paths of the runner's folder the copy owns.</summary>
-    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName, DefinitionBindingsFile.DefaultFileName];
+    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName, DefinitionBindingsFile.DefaultFileName, ReleaseChannelsFile.FileName];
+
+    /// <summary>The install's channels list in the runner's copy under <paramref name="directory"/>, read again when the console sends a new one.</summary>
+    public static ReleaseChannelsSource ChannelsOf(string directory) => new(directory);
 
     /// <summary>The runner's copy in its volume <paramref name="directory"/>, the folder that holds <c>connections/</c>, <c>runner.yaml</c> and <c>bindings.yaml</c>.</summary>
     public static LocalConfigCopy Open(string directory) => new(directory, Roots);
@@ -38,15 +42,30 @@ public static class RunnerConfigCopyApi
         return file;
     }
 
-    /// <summary>Why the runner cannot run from these files, or null: <c>runner.yaml</c> must read as <c>runner/2</c>, <c>bindings.yaml</c> as <c>definition-bindings/1</c>, and each other file must load as a connection (<c>connection/N</c>), as a run reads it.</summary>
+    /// <summary>
+    /// Why the runner cannot run from these files, or null: <c>channels.yaml</c> must read as <c>channels/1</c>, <c>runner.yaml</c> as <c>runner/2</c> with
+    /// every channel it serves on that list, <c>bindings.yaml</c> as <c>definition-bindings/1</c>, and each other file must load as a connection
+    /// (<c>connection/N</c>), as a run reads it.
+    /// </summary>
     public static string? Check(IReadOnlyDictionary<string, string> files)
     {
         var problems = new List<string>();
+        var list = DbDataKit.Dialect.ReleaseChannelList.Default;
+        if (files.TryGetValue(ReleaseChannelsFile.FileName, out var channelsText))
+        {
+            try { list = ReleaseChannelsFile.Parse(channelsText, ReleaseChannelsFile.FileName); }
+            catch (DbDataKit.Dialect.ReleaseChannelListException ex)
+            {
+                // recovery: the refusal names the file and the line, and the folder is not taken
+                problems.Add(ex.Message);
+            }
+        }
         foreach (var (path, text) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
+            if (path == ReleaseChannelsFile.FileName) continue;
             if (path == RunnerGroupConfig.FileName)
             {
-                if (RunnerGroupConfig.Check(text, path) is { } problem) problems.Add(problem);
+                if ((RunnerGroupConfig.Check(text, path) ?? RunnerGroupConfig.CheckChannels(text, path, list)) is { } problem) problems.Add(problem);
                 continue;
             }
             if (path == DefinitionBindingsFile.DefaultFileName)
@@ -62,7 +81,7 @@ public static class RunnerConfigCopyApi
     }
 
     /// <summary>
-    /// The copy as one instance of the runner's group (<see cref="GroupConfigCopy"/>): a part the console puts in place here is kept in the group's state, and
+    /// The copy as one instance of the runner's group (<see cref="GroupConfigCopy"/>): a configuration folder the console puts in place here is kept in the group's state, and
     /// every instance follows it. A runner on its own is a group of one. <paramref name="instanceName"/> names this instance in the list the console reads.
     /// </summary>
     public static GroupConfigCopy Group(LocalConfigCopy copy, StateDatabase state, string instanceName, Action? changed = null)
@@ -72,7 +91,7 @@ public static class RunnerConfigCopyApi
     }
 
     /// <summary>
-    /// Follows the group's part every <see cref="GroupConfigCopy.Interval"/> until <paramref name="stopping"/>, logging a reason this instance does not
+    /// Follows the group's configuration folder every <see cref="GroupConfigCopy.Interval"/> until <paramref name="stopping"/>, logging a reason this instance does not
     /// take it once each time the reason changes. Call it once the host has started, so a host that fails to start leaves no timer behind.
     /// </summary>
     public static IDisposable Follow(GroupConfigCopy group, Action<string> log, CancellationToken stopping)
@@ -98,7 +117,7 @@ public static class RunnerConfigCopyApi
         return timer;
     }
 
-    /// <param name="changed">Called after a part was put in place (the runner checks its connections again).</param>
+    /// <param name="changed">Called after a configuration folder was put in place (the runner checks its connections again).</param>
     /// <param name="group">The copy as an instance of the runner's group; null serves the copy alone.</param>
     public static void Map(IEndpointRouteBuilder app, LocalConfigCopy copy, StateDatabase state, RunnerCallerResolver callerOf, string serviceId = RunnerNames.ServiceId, Action? changed = null,
         GroupConfigCopy? group = null)

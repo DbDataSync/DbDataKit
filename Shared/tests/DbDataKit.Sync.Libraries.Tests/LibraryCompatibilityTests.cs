@@ -1,7 +1,7 @@
 namespace DbDataKit.Sync.Libraries.Tests;
 
 /// <summary>
-/// Phase 109j's own "how to verify" bar: two fixture assemblies — a fake "driver" referencing a few
+/// Two fixture assemblies — a fake "driver" referencing a few
 /// members of a fake "library," and two versions of that library (one complete, one missing a member
 /// the driver uses) — prove the extraction+check mechanism works with no real SqlClient/Npgsql
 /// involved. See <c>tests/fixtures/DbDataKit.Sync.Libraries.CompatFixtureDriver</c> and its two

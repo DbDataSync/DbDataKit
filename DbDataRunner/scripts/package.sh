@@ -28,13 +28,13 @@ if [ -n "$RUNTIME_IMAGE" ]; then
   [ -f "$RUNTIMES" ] || { echo "the package has no ${RUNTIMES#"$STAGE/"} to name the runtime image in" >&2; exit 1; }
   python3 -I ../dist/release_images.py pin-runtime --file "$RUNTIMES" --image "$RUNTIME_IMAGE"
 fi
-# The polyglot-sql library (DbDataBuild/scripts/fetch-native.sh <rid>): the read-only check of a hosted database connection parses with it. The build copies
+# The polyglot-sql library (scripts/fetch-polyglot.sh <rid>): the read-only check of a hosted database connection parses with it. The build copies
 # every platform's copy it finds; the package keeps its own platform's only.
 case "$RID" in
   win-*) POLYGLOT=polyglot_sql_ffi.dll ;;
   *)     POLYGLOT=libpolyglot_sql_ffi.so ;;
 esac
-[ -f "$STAGE/runtimes/$RID/native/$POLYGLOT" ] || { echo "the package has no polyglot-sql library (runtimes/$RID/native/$POLYGLOT): run DbDataBuild/scripts/fetch-native.sh $RID" >&2; exit 1; }
+[ -f "$STAGE/runtimes/$RID/native/$POLYGLOT" ] || { echo "the package has no polyglot-sql library (runtimes/$RID/native/$POLYGLOT): run scripts/fetch-polyglot.sh $RID" >&2; exit 1; }
 for other in "$STAGE"/runtimes/*/native/libpolyglot_sql_ffi.so "$STAGE"/runtimes/*/native/polyglot_sql_ffi.dll; do
   case "$other" in "$STAGE/runtimes/$RID/native/"*) ;; *) rm -f "$other" ;; esac
 done

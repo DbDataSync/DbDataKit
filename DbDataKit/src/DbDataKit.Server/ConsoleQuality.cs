@@ -8,7 +8,8 @@ public sealed record ServerQualityAnswer(string Server, string InstanceId, strin
 /// <summary>
 /// The suite's data quality as the console sees it (plan 23a FQ17): each server that keeps check results is asked for them through the relay, as the signed-in person, and the answers are joined by dataset identity, so a table one
 /// server writes and another reads is one dataset with the checks of both. The Runner keeps them (plan 35 I3): a task that loads a dataset evaluates its checks and the Runner records the results in its group's <c>quality</c> module and
-/// answers <c>/api/v1/quality</c>. A server that does not answer is named and left out; the others still show. The history of one check and the release of
+/// answers <c>/api/v1/quality</c>. A server that does not answer is named and left out; the others still show. A background pass (the alert watcher) reads
+/// as the console itself (<see cref="ConsoleRelay.ReadAsConsoleAsync"/>), since nobody is signed in to read as. The history of one check and the release of
 /// a block are the server's own calls (<c>/relay/{server}/api/v1/quality/...</c>): the console holds no results and decides no block.
 /// </summary>
 public sealed class ConsoleQuality(ConsoleInstances instances, ConsoleRelay relay)
@@ -28,19 +29,20 @@ public sealed class ConsoleQuality(ConsoleInstances instances, ConsoleRelay rela
     }
 
     /// <summary>The sample keys of a check's latest failed result as its server keeps them (the history route), for an alert; empty when the server does not answer or has none.</summary>
-    public async Task<IReadOnlyList<string>> SampleKeysAsync(string serverId, string? product, string dataset, string checkId, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> SampleKeysAsync(string serverId, string? product, string dataset, string checkId, CancellationToken ct, bool asConsole = false)
     {
         if (instances.Registry.Find(serverId) is not { } instance || PathOf(product) is not { } path) return [];
-        var (code, body) = await relay.CallAsync(instance, HttpMethod.Get, $"{path}/history?dataset={Uri.EscapeDataString(dataset)}&check={Uri.EscapeDataString(checkId)}", null, ct);
+        var (code, body) = await ReadAsync(instance, $"{path}/history?dataset={Uri.EscapeDataString(dataset)}&check={Uri.EscapeDataString(checkId)}", asConsole, ct);
         if (code != 200 || body?["results"]?.AsArray() is not { } results) return [];
         var latest = results.FirstOrDefault(r => r?["status"]?.GetValue<string>() == "fail");
         return [.. (latest?["sample_keys"]?.AsArray() ?? []).Select(k => k?.GetValue<string>()).Where(k => k is not null).Select(k => k!)];
     }
 
-    public async Task<JsonObject> OverviewAsync(CancellationToken ct)
+    /// <summary>The overview of every server's checks, read as the signed-in person, or as the console itself when <paramref name="asConsole"/> (a background pass).</summary>
+    public async Task<JsonObject> OverviewAsync(CancellationToken ct, bool asConsole = false)
     {
         var statuses = await instances.StatusOfAllAsync(ct);
-        var answers = (await Task.WhenAll(statuses.Select(s => AnswerAsync(s, ct)))).Where(a => a is not null).Select(a => a!).OrderBy(a => a.Server, StringComparer.Ordinal).ToList();
+        var answers = (await Task.WhenAll(statuses.Select(s => AnswerAsync(s, asConsole, ct)))).Where(a => a is not null).Select(a => a!).OrderBy(a => a.Server, StringComparer.Ordinal).ToList();
 
         var datasets = new SortedDictionary<string, List<JsonObject>>(StringComparer.Ordinal);
         foreach (var answer in answers.Where(a => a.Overview is not null))
@@ -73,12 +75,15 @@ public sealed class ConsoleQuality(ConsoleInstances instances, ConsoleRelay rela
         };
     }
 
-    private async Task<ServerQualityAnswer?> AnswerAsync(InstanceStatus status, CancellationToken ct)
+    private Task<(int Status, JsonNode? Body)> ReadAsync(DbDataKit.Web.Trust.RegisteredInstance instance, string path, bool asConsole, CancellationToken ct) =>
+        asConsole ? relay.ReadAsConsoleAsync(instance, path, ct) : relay.CallAsync(instance, HttpMethod.Get, path, null, ct);
+
+    private async Task<ServerQualityAnswer?> AnswerAsync(InstanceStatus status, bool asConsole, CancellationToken ct)
     {
         var instance = status.Instance;
         if (!status.Reachable) return new(instance.Name, instance.InstanceId, status.Product, null, status.Problem ?? "It did not answer.");
         if (PathOf(status.Product) is not { } path) return null;                      // a Gateway or a Workspace server keeps no check results: not part of this
-        var (code, body) = await relay.CallAsync(instance, HttpMethod.Get, path, null, ct);
+        var (code, body) = await ReadAsync(instance, path, asConsole, ct);
         if (code != 200 || body is not JsonObject overview) return new(instance.Name, instance.InstanceId, status.Product, null, (body as JsonObject)?["error"]?.GetValue<string>() ?? $"It answered {code}.");
         return new(instance.Name, instance.InstanceId, status.Product, overview, null);
     }

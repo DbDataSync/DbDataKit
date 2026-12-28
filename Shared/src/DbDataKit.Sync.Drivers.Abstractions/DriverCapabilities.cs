@@ -21,9 +21,10 @@ public sealed record DriverCapabilities(
     /// <summary>Which provisioning actions (<see cref="ProvisioningActions"/>) this driver can plan
     /// (<see cref="IProvisioner"/>). Empty for a driver that implements no provisioning at all.</summary>
     IReadOnlyList<string> SupportedProvisioningActions,
-    /// <summary>Phase 109j: whether <c>POST /api/connections/{name}/validate-library</c> could ever do
+    /// <summary>Whether checking the driver's library against a connection
+    /// (<c>dbdatasync library validate &lt;id&gt; --connection &lt;name&gt;</c>) could ever do
     /// anything for this driver — it has a <see cref="IDriver.RequiredLibraryId"/> *and* a real staging
-    /// provider/writer to drive (true for <c>MsSql</c>/<c>Postgres</c> today; false for <c>DuckDb</c>,
+    /// provider/writer to drive (true for <c>MsSql</c>, <c>Postgres</c>, <c>MySql</c> and <c>Oracle</c>; false for <c>DuckDb</c>,
     /// which has neither registered, and for every descriptor-driven driver, which has no
     /// <see cref="IDriver.RequiredLibraryId"/> at all). Same "hide an action that could never work"
     /// posture as <see cref="SupportsConnectionTest"/>.</summary>
@@ -45,12 +46,12 @@ public sealed record DriverCapabilities(
     /// <c>both</c>), by the same rule the save-time check applies (<see cref="TrackingResolution.TargetWriterEngines"/>). False for every
     /// other driver, a driver a project carries among them, so a UI disables those modes rather than offering one the check refuses.</summary>
     bool KeepsStateTable = false);
-// Connection parameters used to be a field here. They moved out in phase 50, when they stopped being
-// a fixed list: what a connection takes now depends on what it has been given so far — Host is not a
-// setting once the operator picks connection-string addressing — and an answer that depends on values
-// cannot live in a response that carries none. See POST /api/drivers/{type}/connection-parameters.
+// Connection parameters are not a field here: what a connection takes depends on what it has been
+// given so far — Host is not a setting once the operator picks connection-string addressing — and an
+// answer that depends on values cannot live in a record that carries none. They come from
+// IDriver.ConnectionParameters(values).
 //
-// Which also keeps this response cacheable. The Kind pickers read it and nothing about a reader's
+// That also keeps this record cacheable. The Kind pickers read it and nothing about a reader's
 // options changes when somebody edits a host field.
 
 /// <param name="Parameters">
@@ -60,8 +61,8 @@ public sealed record DriverCapabilities(
 /// </param>
 /// <param name="SupportedIntents">
 /// What <see cref="IReadIntentDeclaring.SupportedIntents"/> says, or empty for a reader that does not
-/// implement the interface at all (a reader with no incremental mode, like batch reload) — see phase
-/// 102. **Never includes <see cref="ReadIntent.InitialLoad"/>**, for the same reason the interface
+/// implement the interface at all (a reader with no incremental mode, like batch reload).
+/// **Never includes <see cref="ReadIntent.InitialLoad"/>**, for the same reason the interface
 /// itself never does: every reader can be asked for one regardless of what it declares here, so a UI
 /// offering intents from this list adds <c>InitialLoad</c> itself rather than expecting it in this set.
 /// </param>

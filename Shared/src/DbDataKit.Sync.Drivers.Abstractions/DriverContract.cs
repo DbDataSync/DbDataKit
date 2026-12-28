@@ -15,8 +15,8 @@ public static class DriverContract
     public const int CurrentVersion = 1;
 
     /// <summary>The oldest <see cref="IDriver.ContractVersion"/> the loader still accepts. Equal to
-    /// <see cref="CurrentVersion"/> until a real compatibility window is needed — see the plan doc's
-    /// Q3, "no promises" leaning.</summary>
+    /// <see cref="CurrentVersion"/> until a real compatibility window is needed: no
+    /// promises yet.</summary>
     public const int MinSupportedVersion = 1;
 
     public static bool IsSupported(int contractVersion) => contractVersion is >= MinSupportedVersion and <= CurrentVersion;

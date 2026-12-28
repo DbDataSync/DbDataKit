@@ -9,7 +9,7 @@ public sealed record BindingGrant(string By, DateTimeOffset At, string? Note);
 /// What one definition binds in one channel: each slot's connection, how many times it was changed (<see cref="Revision"/>, the token a caller passes to
 /// say what it saw), and what an administrator allowed for it: a slot that uses production's connection although the channel is not production
 /// (<see cref="ProductionConfirmed"/>, by slot), and the versions of a package that run outside the sandbox in this channel (<see cref="RunWithoutSandbox"/>, by version).
-/// Design: docs/channel-bindings.md#the-file-bindingsyaml-of-a-servers-part
+/// Design: docs/channel-bindings.md#the-file-bindingsyaml-of-a-servers-configuration-folder
 /// </summary>
 public sealed record ChannelBindings(
     string Kind,
@@ -43,9 +43,9 @@ public sealed record ChannelBindings(
 public sealed record BindingChange(string ActorId, string Message, string? Display = null, bool Local = false, string? Via = null);
 
 /// <summary>
-/// Where a server keeps the bindings of its definitions: each server's file in its part of the central configuration (a Runner's or a Gateway's
+/// Where a server keeps the bindings of its definitions: each server's file in its configuration folder in the central repository (a Runner's or a Gateway's
 /// <c>bindings.yaml</c>), which the server enforces from its own copy.
-/// Design: docs/channel-bindings.md#the-file-bindingsyaml-of-a-servers-part
+/// Design: docs/channel-bindings.md#the-file-bindingsyaml-of-a-servers-configuration-folder
 /// </summary>
 public interface IDefinitionBindings
 {

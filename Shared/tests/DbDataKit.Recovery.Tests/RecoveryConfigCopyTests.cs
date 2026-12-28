@@ -2,7 +2,7 @@ using DbDataKit.Config.Git;
 
 namespace DbDataKit.Recovery.Tests;
 
-/// <summary>A server's copy of its part of the central configuration, as its recovery report names it: the commit it holds, or why that is not known.</summary>
+/// <summary>A server's copy of its configuration folder in the central repository, as its recovery report names it: the commit it holds, or why that is not known.</summary>
 public sealed class RecoveryConfigCopyTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("recovery-copy-").FullName;
@@ -23,8 +23,8 @@ public sealed class RecoveryConfigCopyTests : IDisposable
     public void A_copy_names_the_central_commit_it_holds()
     {
         var copy = new LocalConfigCopy(root, ["connections/"]);
-        var part = new Dictionary<string, string> { ["connections/crm.yaml"] = "kind: postgres\n" };
-        copy.Apply("a1b2c3d4e5", LocalConfigCopy.Digest(part), copy.Status().LocalDigest, part, "console");
+        var folder = new Dictionary<string, string> { ["connections/crm.yaml"] = "kind: postgres\n" };
+        copy.Apply("a1b2c3d4e5", LocalConfigCopy.Digest(folder), copy.Status().LocalDigest, folder, "console");
 
         var item = RecoveryConfigCopy.Of(copy, "its copy", [Path.Combine(root, "connections")]);
 

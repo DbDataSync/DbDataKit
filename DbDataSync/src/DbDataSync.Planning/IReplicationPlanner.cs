@@ -25,7 +25,7 @@ public sealed record ScheduledReconcileResult(ScheduledReconcileOutcome Outcome,
 }
 
 /// <summary>
-/// Queues phase 125's scheduled reconcile sweep for one mapping, segmented as the mapping's own default segmenting says (segments that need the source or the target to be divided are expanded by whoever has a connection).
+/// Queues the scheduled reconcile sweep for one mapping, segmented as the mapping's own default segmenting says (segments that need the source or the target to be divided are expanded by whoever has a connection).
 /// The API's <c>ReconcileService</c> is one implementation; the engine of a drain on a runner has its own.
 /// </summary>
 public interface IScheduledReconcileEnqueuer

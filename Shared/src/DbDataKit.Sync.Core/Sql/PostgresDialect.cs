@@ -9,7 +9,7 @@ namespace DbDataKit.Sync.Core.Sql;
 /// Two of them are not mechanical at all and are worth naming: a Postgres connection cannot change
 /// database, and an <c>INSERT</c> supplying a <c>GENERATED ALWAYS AS IDENTITY</c> column needs
 /// <c>OVERRIDING SYSTEM VALUE</c> written into the statement rather than a session flag around it.
-/// Both are exactly the hooks phase 18 defined, which is the evidence they were the right seams.
+/// Both are exactly the dialect's existing hooks, which is the evidence they were the right seams.
 /// </para>
 /// </summary>
 public sealed class PostgresDialect : SqlDialect
@@ -68,7 +68,7 @@ public sealed class PostgresDialect : SqlDialect
 
     /// <summary>
     /// A pass-through: the override is part of the statement (see <see cref="RenderInsertInto"/>), not
-    /// a setting around it. Which is exactly why phase 18 made this hook "run this write" rather than
+    /// a setting around it. Which is exactly why this hook is "run this write" rather than
     /// "give me a clause" — the two engines put the same intent in different places.
     /// </summary>
     public override Task<T> WriteWithGeneratedColumnOverrideAsync<T>(

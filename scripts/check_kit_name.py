@@ -11,18 +11,20 @@ or the first or a later part of a camel-case name (`KitEngines`, `kitDir`). Allo
   * the names of this check and its baseline (`check_kit_name`, `kit_name_baseline`);
   * the files that name the old ids on purpose and are exempt for good (`EXEMPT_FILES`, `EXEMPT_PREFIXES`): the history files
     (`docs/ci-lessons.md`, `docs/releases.md`, `docs/release-notes-pending.md`, `docs/release-notes/`), the list of remote branches to delete, the
-    two pages that state the rule and quote the word (`docs/architecture.md`, the `product-docs` skill), and this check with its test;
+    two pages that state the rule and quote the word (`docs/architecture.md`, the `writing` skill), and this check with its test;
   * the files in `scripts/kit_name_baseline.txt`, one `path: count` per line, up to that many occurrences. The baseline only shrinks: a count
     that is higher than what is left, or an entry for a file with none, fails the check, so lower or delete the line.
 
 Write the name meant instead: "the control service" or `console` for the `dbdatakit` service, `DbDataKit.Jobs` (or the class meant) for the job
-library, DbDataKit for the suite. Binary files are skipped. Tracked files come from `git ls-files`; a folder that is not a repository is walked.
+library, DbDataKit for the suite. Binary files are skipped. Files come from `repo_files.list_files`; a folder that is not a repository is walked.
 Run from anywhere: python3 -I scripts/check_kit_name.py [root]
 """
 import os
 import re
-import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 
 # "kit" alone: at the start of a word or id part in any case (kit, Kit, KIT, kitDir, KitEngines, KIT_DIR), or a later camel-case part (RunnerKit).
 # Not followed by a lower-case letter or a digit, so "kits", "kitchen" and "toolkit" are other words.
@@ -39,7 +41,7 @@ EXEMPT_FILES = {
     "docs/releases.md": "the release history names the libraries of its time",
     "docs/release-notes-pending.md": "release notes: old and new names, on purpose",
     "docs/architecture.md": "its Terms state the rule and quote the word",
-    ".claude/skills/product-docs/SKILL.md": "its list of what never goes in quotes the word",
+    ".claude/skills/writing/SKILL.md": "its list of what never goes in quotes the word",
     "scripts/branches-to-delete.txt": "the names of remote branches as they were pushed",
     "scripts/check_kit_name.py": "this script holds the patterns",
     "scripts/tests/test_check_kit_name.py": "the test of this script",
@@ -49,19 +51,8 @@ EXEMPT_PREFIXES = ("docs/release-notes/",)
 
 
 def tracked_files(root):
-    """Relative paths ('/'), from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return [p for p in out.split("\0") if p]
-        except (OSError, subprocess.CalledProcessError):
-            pass
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d != ".git"]
-        for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return files
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 def load_baseline(root):

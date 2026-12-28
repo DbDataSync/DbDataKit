@@ -3,7 +3,7 @@ using System.Diagnostics;
 using DbDataKit.Dialect;
 using DbDataKit.Transfer;
 
-// Benchmark stub (Plan 07 phase 0/2): compares the two ways of feeding a bulk route from batches, without a database.
+// Benchmark stub: compares the two ways of feeding a bulk route from batches, without a database.
 //   reader : ChainedBatchReader over DataBatch readers (what SqlServerBulkWriter does)
 //   table  : buffering rows into a DataTable per 20,000 rows (what Build's BulkCopySqlServerAsync did)
 // Run: dotnet run -c Release --project Shared/benchmarks/DbDataKit.Transfer.Benchmarks [rows]

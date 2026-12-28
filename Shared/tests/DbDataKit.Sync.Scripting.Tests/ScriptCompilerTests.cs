@@ -290,9 +290,9 @@ public sealed class ScriptCompilerTests : IDisposable
 
     /// <summary>
     /// A script must be able to read what its contract hands it. <c>ColumnMapping</c>,
-    /// <c>SourceTableRef</c> and <c>TableRef</c> live in DbDataKit.Sync.Core, and until phase 41 that
-    /// assembly was not in the reference set — so a lifecycle hook could implement the interface and
-    /// not touch <c>context.Target</c>, which is exactly what phase 27's motivating example does.
+    /// <c>SourceTableRef</c> and <c>TableRef</c> live in DbDataKit.Sync.Core, and that
+    /// assembly was once not in the reference set — so a lifecycle hook could implement the interface and
+    /// not touch <c>context.Target</c>, which is exactly what the motivating example does.
     /// Nothing had run one, so nothing had found out.
     /// </summary>
     [Fact]

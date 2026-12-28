@@ -7,9 +7,9 @@ import { BellIcon } from './icons'
 const VISIBLE = 10
 
 /**
- * The notification bell — phase 77's whole UI surface.
+ * The notification bell — the whole UI surface.
  *
- * **A badge and a short list, not a notification centre.** The point of this phase was to prove the
+ * **A badge and a short list, not a notification centre.** The point is to prove the
  * pipeline end to end: something failed, a row was written, this deployment's user has an unread
  * count, and dismissing it sticks. A filterable, paged, per-kind-muted screen is all buildable on the
  * same endpoint later and none of it would have proved anything more.

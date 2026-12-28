@@ -25,7 +25,7 @@ public sealed class DefinitionNotFoundException(string message) : Exception(mess
 /// </summary>
 public sealed partial class DefinitionStore(StateDatabase database) : IDefinitionSource
 {
-    public const string Production = "prod";
+    public const string Production = DbDataKit.Dialect.ReleaseChannelNames.Production;
 
     private const string Module = DefinitionsModule.Name;
 
@@ -155,11 +155,21 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
     private static DefinitionVersion Read(DbDataReader reader) =>
         new(reader.GetString(0), reader.GetString(1), reader.Int32(2), reader.GetString(3), reader.GetString(4), JsonSerializer.Deserialize<string[]>(reader.GetString(5)) ?? [], reader.GetString(6), reader.Time(7), reader.IsDBNull(8) ? null : reader.GetString(8), reader.Int32(9), reader.IsDBNull(10) ? null : reader.GetString(10), reader.IsDBNull(11) ? null : reader.GetString(11), reader.IsDBNull(12) ? null : reader.GetString(12));
 
+    /// <summary>
+    /// The first character of a storage key: a place in the store that is not a release channel, for definitions that belong to no channel (an app instance names its
+    /// channel as a field). The channel-name rule never produces it, so no channel of an install's list, no publish route and no binding can reach a storage key.
+    /// </summary>
+    public const string StorageKeyPrefix = "~";
+
+    /// <summary>True when <paramref name="channel"/> is a storage key: <see cref="StorageKeyPrefix"/> and then a channel name.</summary>
+    public static bool IsStorageKey(string channel) =>
+        channel.StartsWith(StorageKeyPrefix, StringComparison.Ordinal) && DbDataKit.Dialect.ReleaseChannelNames.IsChannelName(channel[StorageKeyPrefix.Length..]);
+
     internal static void Check(string kind, string name, string channel)
     {
         if (!Word().IsMatch(kind)) throw new ArgumentException("A definition's kind is lowercase letters, digits, dashes and underscores.", nameof(kind));
         if (!NameWord().IsMatch(name)) throw new ArgumentException("A definition's name is letters, digits, dots, dashes and underscores.", nameof(name));
-        if (!Word().IsMatch(channel)) throw new ArgumentException("A channel's name is lowercase letters, digits, dashes and underscores.", nameof(channel));
+        if (!IsStorageKey(channel) && DbDataKit.Dialect.ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new ArgumentException(notChannel, nameof(channel));
     }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,63}$")]

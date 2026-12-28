@@ -99,6 +99,44 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     /// <summary>The port of OpenBao's cluster traffic between the nodes of a zone (Raft and request forwarding).</summary>
     public const int ClusterPort = 8201;
 
+    /// <summary>The mount of OpenBao's certificate sign-in, where the suite's services and the zone's nodes sign in with their suite certificates.</summary>
+    public const string CertificateMount = "cert";
+
+    /// <summary>
+    /// The role and the policy of the certificate sign-in that the zone's own nodes use: the host that sets the cluster up makes both, for the
+    /// certificates whose suite name is a node of the zone.
+    /// </summary>
+    public const string NodesRole = "dbdatakit-nodes";
+
+    /// <summary>The URI name of the certificates the <see cref="NodesRole"/> takes: every node of <paramref name="zone"/>.</summary>
+    public static string NodesOf(string zone)
+    {
+        const string any = "any";
+        return SuiteName.Of(SuiteKinds.Vault, zone, any).ToString()[..^any.Length] + "*";
+    }
+
+    /// <summary>
+    /// The role and the policy of the certificate sign-in that writes the cluster's rules: the cluster's ACL policies and the certificate roles of
+    /// its sign-in, nothing else. The host that sets the cluster up makes both; they take a certificate of the kind
+    /// <see cref="ReconcilerKind"/> for the zone, which is not the node's own.
+    /// Design: docs/vaults.md#what-a-node-may-do-when-it-signs-in
+    /// </summary>
+    public const string ReconcilerRole = "dbdatakit-reconciler";
+
+    /// <summary>
+    /// The kind of the certificate <see cref="ReconcilerRole"/> takes, with the zone as its group. The signer does not issue it yet, so until it does
+    /// no certificate signs in with that role.
+    /// </summary>
+    public const string ReconcilerKind = "reconciler";
+
+    /// <summary>The URI name of the certificates the <see cref="ReconcilerRole"/> takes: a reconciler of <paramref name="zone"/> on any machine.</summary>
+    public static string ReconcilersOf(string zone)
+    {
+        // the zone is checked as a group of a suite name, so the pattern cannot be widened by it
+        NodesOf(zone);
+        return $"{SuiteName.Scheme}:{ReconcilerKind}:{zone}:*";
+    }
+
     /// <summary>The voters a cluster may have: Raft accepts writes while a majority is up, so three survive one lost machine and five survive two.</summary>
     public static readonly IReadOnlyList<int> VoterCounts = [1, 3, 5];
 
@@ -109,6 +147,13 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     /// <summary>Whether the zone's one node runs on the console's machine, because the policy names no node.</summary>
     [JsonIgnore]
     public bool OnConsoleMachine => RunBySuite && Nodes.Count == 0;
+
+    /// <summary>
+    /// Whether <paramref name="node"/> is the cluster's first node: the zone's first voting node, or its one node on the console's machine. Its host
+    /// is given the cluster's seal key by the signer and initialises the cluster; the other nodes join it.
+    /// </summary>
+    public bool IsFirst(TrustVaultNode node) =>
+        OnConsoleMachine || string.Equals(Nodes.FirstOrDefault(n => n.Voter)?.Machine, node.Machine, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>An OpenBao node of a zone: the machine whose host runs it, by the name the console knows the machine by, and whether it votes.</summary>
@@ -125,6 +170,9 @@ public sealed record TrustVaultNode(string Machine, bool Voter = true);
 /// <code>
 /// schema: trust-policy/1
 /// stale_days: 7                  # a peer whose copy is older refuses secret reads, source reads and calls from peers
+/// groups:
+///   gateway/dmz:
+///     stale_days: 2              # a group's own ceiling, in place of stale_days
 /// zones:
 ///   - name: work
 ///     groups: [runner/eu, gateway/main, proxy/windows]
@@ -171,10 +219,39 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     /// <summary>The zones, or for a policy that names none its one zone, <see cref="DefaultZone"/>, which holds every secret in one OpenBao node on the console's machine.</summary>
     public IReadOnlyList<TrustZone> ZonesOrDefault => Zones.Count > 0 ? Zones : [new TrustZone(DefaultZone, [], ["*"], [])];
 
+    /// <summary>
+    /// The zone whose OpenBao node the policy places on <paramref name="machine"/> (a machine's name as it joined the console), and that node; null when
+    /// it places none there. <paramref name="consoleMachine"/> is true for the console's own machine, which holds the one node of a zone that names no
+    /// machine. A machine holds the node of one zone at most: the policy refuses a machine named by two zones.
+    /// Design: docs/vaults.md#a-zones-vault
+    /// </summary>
+    public (TrustZone Zone, TrustVaultNode Node)? VaultNodeOn(string machine, bool consoleMachine)
+    {
+        foreach (var zone in ZonesOrDefault)
+        {
+            var vault = zone.Keeps;
+            if (!vault.RunBySuite) continue;
+            if (vault.OnConsoleMachine)
+            {
+                if (consoleMachine) return (zone, new TrustVaultNode(machine));
+                continue;
+            }
+            if (vault.Nodes.FirstOrDefault(n => string.Equals(n.Machine, machine, StringComparison.OrdinalIgnoreCase)) is { } node) return (zone, node);
+        }
+        return null;
+    }
+
     /// <summary>How many days old a peer's copy may be before it refuses secret reads, source reads and calls from peers.</summary>
     public int StaleDays { get; init; } = DefaultStaleDays;
 
-    private static readonly string[] Keys = ["schema", "stale_days", "zones", "rules"];
+    /// <summary>The staleness ceilings of the groups that set their own (<c>groups: &lt;kind/group&gt;: stale_days:</c>), by <c>kind/group</c>.</summary>
+    public IReadOnlyDictionary<string, int> GroupStaleDays { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>The staleness ceiling of the peers of <paramref name="group"/>: the group's own, or <see cref="StaleDays"/>.</summary>
+    public int StaleDaysOf(PeerSelector group) => GroupStaleDays.TryGetValue(group.ToString(), out var days) ? days : StaleDays;
+
+    private static readonly string[] Keys = ["schema", "stale_days", "groups", "zones", "rules"];
+    private static readonly string[] GroupKeys = ["stale_days"];
     private static readonly string[] RuleKeys = ["caller", "call", "areas", "read_source", "proxy", "read_secrets"];
     private static readonly string[] ZoneKeys = ["name", "groups", "secrets", "copy_to", "vault"];
     private static readonly string[] VaultKeys = ["provider", "nodes"];
@@ -208,6 +285,28 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
         var staleDays = DefaultStaleDays;
         if (map.Get("stale_days") is { } days && (days is not YamlScalar { Value: var d } || !int.TryParse(d, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out staleDays) || staleDays is < 1 or > MaxStaleDays))
             throw Problem(file, days.Line, $"'stale_days' is a whole number of days from 1 to {MaxStaleDays}, the life of a peer's certificate");
+        var groupStale = new Dictionary<string, int>(StringComparer.Ordinal);
+        switch (map.Get("groups"))
+        {
+            case null: break;
+            case YamlMapping groups:
+                foreach (var entry in groups.Entries)
+                {
+                    if (PeerSelector.Parse(entry.Key.Value, out var problem) is not { } group) throw Problem(file, entry.Key.Line, problem!);
+                    if (group.Group is null) throw Problem(file, entry.Key.Line, $"'{entry.Key.Value}' names no group; a group's settings name one, such as {group.Kind}/eu");
+                    if (entry.Value is not YamlMapping settings) throw Problem(file, entry.Key.Line, $"the settings of {group} are a mapping, such as 'stale_days: 2'");
+                    if (settings.Entries.FirstOrDefault(e => !GroupKeys.Contains(e.Key.Value)) is { } other)
+                        throw Problem(file, other.Key.Line, $"the key '{other.Key.Value}' is not a setting of a group ({string.Join(", ", GroupKeys)})");
+                    if (settings.Get("stale_days") is { } own)
+                    {
+                        if (own is not YamlScalar { Value: var o } || !int.TryParse(o, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ownDays) || ownDays is < 1 or > MaxStaleDays)
+                            throw Problem(file, own.Line, $"the 'stale_days' of {group} is a whole number of days from 1 to {MaxStaleDays}, the life of a peer's certificate");
+                        groupStale[group.ToString()] = ownDays;
+                    }
+                }
+                break;
+            case var other: throw Problem(file, other.Line, "'groups' maps each group (kind/group) to its settings");
+        }
         var zones = new List<TrustZone>();
         switch (map.Get("zones"))
         {
@@ -235,7 +334,7 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
                 break;
             case var other: throw Problem(file, other.Line, "'rules' is a list of rules");
         }
-        return new TrustPolicy(rules) { Zones = zones, StaleDays = staleDays };
+        return new TrustPolicy(rules) { Zones = zones, StaleDays = staleDays, GroupStaleDays = groupStale };
     }
 
     // a rule that reads a secret or a source grants only what a zone of its caller's group holds

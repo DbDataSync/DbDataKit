@@ -69,7 +69,7 @@ public static class DeleteGuardEvaluator
 /// The one place a <see cref="DeleteGuard"/> is serialized into a work item's options bag — the
 /// ephemeral <c>options["deleteGuard"]</c> channel, the same shape
 /// <see cref="SegmentSerializer.SegmentOptionKey"/> already established for a segment. No YAML form
-/// here: that is phase 125's, once <c>ReconcileConfig</c> gives a guard a persisted home.
+/// here: <c>ReconcileConfig</c> gives a guard its persisted home.
 /// </summary>
 public static class DeleteGuardOption
 {

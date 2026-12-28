@@ -43,8 +43,11 @@ namespace DbDataKit.Sandbox;
 /// </summary>
 public static class SandboxSettingsFile
 {
+    /// <summary>The settings file's name, in the launcher's settings folder on every platform.</summary>
+    public const string FileName = "sandbox.yaml";
+
     /// <summary>Where the program reads its settings unless told otherwise.</summary>
-    public const string DefaultPath = "/etc/dbdatakit-sandbox/sandbox.yaml";
+    public const string DefaultPath = "/etc/dbdatakit-sandbox/" + FileName;
 
     /// <summary>The launcher's root unless the file names one.</summary>
     public const string DefaultRoot = "/var/lib/dbdatakit-sandbox";
@@ -62,7 +65,7 @@ public static class SandboxSettingsFile
     public static string DefaultRelayProgram => Path.Combine(AppContext.BaseDirectory, "relay");
 
     /// <summary>Where the program reads its settings on this machine unless told otherwise.</summary>
-    public static string DefaultPathHere => OperatingSystem.IsWindows() ? Path.Combine(DefaultWindowsRoot, "sandbox.yaml") : DefaultPath;
+    public static string DefaultPathHere => OperatingSystem.IsWindows() ? Path.Combine(DefaultWindowsRoot, FileName) : DefaultPath;
 
     private static readonly string[] Keys = ["root", "socket", "platform", "runtime", "runtimes", "serve", "socket_group", "sandbox_uid", "limits", "pipe", "session", "relay"];
     private static readonly string[] RelayKeys = ["program", "start_seconds"];

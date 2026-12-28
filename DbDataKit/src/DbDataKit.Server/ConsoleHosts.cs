@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DbDataKit.Hosting.Startup;
+using DbDataKit.Secrets;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 
@@ -186,7 +187,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         var now = _clock.GetUtcNow();
         var key = request.TokenKey is { } k ? Base64Url.Decode(k) : null;
         var record = key is { Length: ConsoleSigningKey.PublicKeyLength } ? joins.Tokens.FindByVerifier(request.TokenKey!) : null;
-        var target = request.Machine is { } m && MachinePattern().IsMatch(m) ? m : "unknown";
+        var target = request.Machine is { } m && IsMachineName(m) ? m : "unknown";
 
         HostOutcome<HostJoinAnswer> Refuse(int status, string reason, string told, bool counts)
         {
@@ -247,7 +248,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     /// <summary>
     /// A joined machine's request for a service's join token: the host is known by the suite certificate it presented (<paramref name="caller"/>), which
     /// the console must have issued to a host and not revoked, and the service must be one its token named with the same group. A service whose
-    /// instance the console lists already gets no token.
+    /// instance the console lists already, at the address the host names, gets no token.
     /// </summary>
     public async Task<HostOutcome<HostTokenAnswer>> TokenAsync(HostTokenRequest request, System.Security.Cryptography.X509Certificates.X509Certificate2? caller, CancellationToken ct = default)
     {
@@ -271,7 +272,9 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
                 "Make a new command on the console (dbdatakit-console setup invite host) and run it on this machine.");
         if (Mismatch(host.Grants, request.Service!, request.Group) is { } wrong) return Refuse(403, wrong, Told(host.Grants, wrong));
 
-        if (request.InstanceId is { } instance && registry?.All().Any(i => i.InstanceId == instance) == true)
+        // listed means listed at this address: an instance of the group on another machine, or one whose machine moved, joins from where it runs now
+        if (request.InstanceId is { } instance && registry?.All().FirstOrDefault(i => i.InstanceId == instance) is { } registered
+            && (request.Address is null || registered.Holds(new Uri(request.Address))))
             return new HostOutcome<HostTokenAnswer>(200, new HostTokenAnswer(true, null, null), null, null);
         var grant = host.Grants.First(g => g.Service == request.Service);
         if (!ServerRoles.TryParse(grant.Roles, out var ceiling) || ceiling == ServerRole.None)
@@ -340,7 +343,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     private static string? JoinShape(HostJoinRequest r) =>
         r.TokenKey is null || Base64Url.Decode(r.TokenKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the token key is missing or not a 32-byte key"
         : r.Proof is null || Base64Url.Decode(r.Proof) is not { Length: 64 } ? "the proof is missing or not a signature"
-        : r.Machine is not { } m || !MachinePattern().IsMatch(m) ? "the machine's name is missing or not a host name"
+        : r.Machine is not { } m || !IsMachineName(m) ? "the machine's name is missing or not a host name"
         : r.PublicKey is null || Base64Url.Decode(r.PublicKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the public key is missing or not a 32-byte Ed25519 key"
         : r.Services is not { Length: <= 8 } services ? "the services are missing or more than 8"
         : services.Any(s => s?.Service is not { } name || !ServicePattern().IsMatch(name) || (s.Group is { } g && ServerGroup.Problem(g) is not null)) ? "a service is not a service's name with a group name"
@@ -352,9 +355,12 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         r.Service is not { } s || !ServicePattern().IsMatch(s) ? "the service is missing or not a service's name"
         : r.Group is { } g && ServerGroup.Problem(g) is not null ? "the group is not a group's name"
         : r.InstanceId is { } i && !IdPattern().IsMatch(i) ? "the instance id is not valid"
+        : r.Address is { } a && (!Uri.TryCreate(a, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps || a.Length > 300) ? "the address is not an https address"
         : null;
 
-    [GeneratedRegex("^[A-Za-z0-9]([A-Za-z0-9.-]{0,252}[A-Za-z0-9])?$")]
+    private static bool IsMachineName(string name) => name.Length <= DnsName.MaxLength && MachinePattern().IsMatch(name);
+
+    [GeneratedRegex("^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")]
     private static partial Regex MachinePattern();
 
     [GeneratedRegex("^[a-z][a-z0-9-]{0,31}$")]
@@ -382,8 +388,8 @@ public static class ConsoleHostJoinRoutes
         var join = app.MapPost(HostJoinPaths.Join, async (HttpContext http) =>
         {
             if (await ReadAsync<HostJoinRequest>(http) is not { } request) return Results.Json(new { error = "the request is not valid JSON" }, Json, statusCode: 400);
-            var identity = await http.RequestServices.GetRequiredService<ConsoleKeyStore>().GetOrCreateAsync(http.RequestAborted);
-            var outcome = await http.RequestServices.GetRequiredService<ConsoleHosts>().JoinAsync(request, suite(), identity.Id, ConsoleInstances.ClientName, http.RequestAborted);
+            var consoleId = await http.RequestServices.GetRequiredService<IConsoleKeys>().IdAsync(http.RequestAborted);
+            var outcome = await http.RequestServices.GetRequiredService<ConsoleHosts>().JoinAsync(request, suite(), consoleId, ConsoleInstances.ClientName, http.RequestAborted);
             return Answer(http, outcome, "A machine's join was refused");
         }).AllowAnonymous();
         var token = app.MapPost(HostJoinPaths.Token, async (HttpContext http) =>

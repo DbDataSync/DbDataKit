@@ -186,7 +186,7 @@ public static class Cli
                         service.Program, null, line => context.Error.WriteLine(line), cancellation: context.Cancellation);
                 }
                 // reads the settings of the data folder (config/server.yaml), validates them and builds the server
-                app = GatewayHost.Build(hostArgs, chooseListeners: o => choice = GatewayListeners.Choose(o, step.Options.ExcludedPorts()));
+                app = GatewayHost.Build(hostArgs, chooseListeners: o => choice = GatewayListeners.Choose(o, step.Options.ExcludedPorts()), log: line => context.Error.WriteLine(line));
             })
             .Step(DbDataKit.Hosting.Startup.StartupStep.Ports, async (step, ct) =>
             {
@@ -199,7 +199,7 @@ public static class Cli
                     await Management.GatewayManagementHost.JoinAsync(app!, dataDirectory, ct);
                     await app!.DisposeAsync();
                     app = null;
-                    app = GatewayHost.Build(hostArgs, chooseListeners: o => choice = GatewayListeners.Choose(o, step.Options.ExcludedPorts()));
+                    app = GatewayHost.Build(hostArgs, chooseListeners: o => choice = GatewayListeners.Choose(o, step.Options.ExcludedPorts()), log: line => context.Error.WriteLine(line));
                     if (choice?.Failure is { } stillNoPort) throw stillNoPort;
                 }
                 var options = app!.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;

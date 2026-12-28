@@ -18,7 +18,7 @@ public sealed class HostRunsRuntimeTests : IDisposable
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task Where_the_platform_has_runsc_the_runs_use_it_and_nothing_is_warned()
     {
         var log = new ListLogger();
@@ -29,7 +29,7 @@ public sealed class HostRunsRuntimeTests : IDisposable
         Assert.Contains(log.Entries, e => e.Message.Contains("on gVisor", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task Where_the_platform_has_no_runsc_the_runs_use_runc_and_the_host_warns_once_naming_how_to_install_gvisor()
     {
         var log = new ListLogger();
@@ -42,7 +42,7 @@ public sealed class HostRunsRuntimeTests : IDisposable
         Assert.Contains("docs/host-service.md, \"gVisor\"", warning.Message);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_platform_that_lists_no_runtimes_is_taken_as_runc()
     {
         var log = new ListLogger();

@@ -156,7 +156,7 @@ public sealed class BulkLoadBatchStoreTests : IDisposable
         Assert.Equal(BulkLoadState.Running, batch.State);
     }
 
-    // ---- Phase 139: GetHistory's keyset pagination -------------------------------------------------
+    // ---- GetHistory's keyset pagination -------------------------------------------------
 
     /// <summary>
     /// Newest first, and a second page picks up exactly where the first left off — no batch duplicated

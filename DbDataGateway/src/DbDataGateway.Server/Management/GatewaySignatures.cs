@@ -6,7 +6,7 @@ namespace DbDataGateway.Server.Management;
 
 /// <summary>
 /// The group's signature settings: <c>gateway/signatures.yaml</c> (format <c>gateway-signatures/1</c>) of the Gateway's configuration folder, its local copy of
-/// its part of the console's configuration. <c>required</c> lists the kinds whose versions must be signed, <c>optional</c> the kinds an administrator let go
+/// its configuration folder in the console's configuration repository. <c>required</c> lists the kinds whose versions must be signed, <c>optional</c> the kinds an administrator let go
 /// unsigned, and <c>test_group</c> marks a test group, where a kind on neither list needs no signature. A kind on both lists is refused naming the file.
 /// <code>
 /// schema: gateway-signatures/1

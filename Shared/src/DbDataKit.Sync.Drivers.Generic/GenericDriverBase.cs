@@ -8,7 +8,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 
 /// <summary>
 /// What <see cref="GenericDriverBase{TSpec}"/> needs from a spec — the fields that don't depend on how a
-/// connection actually gets made. Phase 168V: split out of the concrete <see cref="GenericDriverSpec"/>
+/// connection actually gets made. Split out of the concrete <see cref="GenericDriverSpec"/>
 /// so a JDBC-backed spec (<c>JdbcDriverSpec</c>, <c>DbDataSync.Drivers.Jdbc</c>) can share this base
 /// without carrying ADO.NET-only fields (<see cref="GenericDriverSpec.ProviderFactory"/>,
 /// <see cref="GenericDriverSpec.ConnectionStringKeys"/>) it has no use for.
@@ -31,7 +31,7 @@ public interface IGenericDriverSpec
 
 /// <summary>
 /// Everything a driver built entirely from <c>DbDataKit.Sync.Drivers.Generic</c>'s engine-neutral components
-/// needs, regardless of how its connection gets made — phase 168V, extracted from what was
+/// needs, regardless of how its connection gets made, extracted from what was
 /// <see cref="GenericDriver"/> alone. <see cref="GenericDriver"/> (ADO.NET, via a <see
 /// cref="DbProviderFactory"/>) and <c>JdbcGenericDriver</c> (<c>DbDataSync.Drivers.Jdbc</c>, via IKVM)
 /// both extend this; only <see cref="CreateConnection"/>/<see cref="ListDatabasesAsync"/>/
@@ -98,9 +98,8 @@ public abstract class GenericDriverBase<TSpec>(TSpec spec, ISegmentValueBinder b
     };
 
     /// <summary>Every <c>GenericDriverKinds</c> value a <c>driver.yaml</c>'s <c>capabilities.readers</c>/
-    /// <c>.staging</c>/<c>.writers</c> may actually name — what <c>GET /api/known-driver-kinds</c> (the
-    /// driver-authoring UI's checkbox source) reports, so the SPA can never offer a kind
-    /// <see cref="BuildWriters"/> (or its reader/staging siblings) would reject.</summary>
+    /// <c>.staging</c>/<c>.writers</c> may actually name, so a driver-authoring screen that offers kinds
+    /// from these lists never offers one <see cref="BuildWriters"/> (or its reader/staging siblings) would reject.</summary>
     public static IReadOnlyList<string> SupportedReaderKinds => ReaderFactories.Keys.ToList();
     public static IReadOnlyList<string> SupportedStagingKinds => StagingFactories.Keys.ToList();
     public static IReadOnlyList<string> SupportedWriterKinds => WriterFactories.Keys.ToList();
@@ -150,7 +149,7 @@ public abstract class GenericDriverBase<TSpec>(TSpec spec, ISegmentValueBinder b
     /// <summary>Round-trips <c>SELECT 1</c> — no user object, no permission beyond connecting, and
     /// portable across every engine either kind could plausibly stand up against.</summary>
     /// <remarks>
-    /// Phase 176M widened this from <c>catch (DbException ex)</c> — a raw <c>java.sql.SQLException</c>
+    /// Wider than <c>catch (DbException ex)</c> — a raw <c>java.sql.SQLException</c>
     /// escaping <em>past</em> JDBC's own ADO.NET boundary used to reach here uncaught, becoming an
     /// unhandled 500 at the API layer instead of a reported <c>Succeeded: false</c>. That escape is now
     /// fixed at its actual source (<c>JdbcCommand</c>'s execute methods and <c>JdbcDataReader.Read</c>
@@ -167,7 +166,7 @@ public abstract class GenericDriverBase<TSpec>(TSpec spec, ISegmentValueBinder b
     /// <c>DbException</c> whose own <c>Message</c> already carries the <c>SQLState</c>/<c>ErrorCode</c>/
     /// chained-message detail (built once, at the translation site) — <c>ToString()</c> is just the
     /// ordinary, provider-agnostic choice that also keeps an inner exception's own message, which a
-    /// wrapped <see cref="InvalidOperationException"/> (as every phase-175M connect-time validation
+    /// wrapped <see cref="InvalidOperationException"/> (as every connect-time validation
     /// throws) would otherwise lose.
     /// </para>
     /// </remarks>

@@ -7,7 +7,8 @@ namespace DbDataBuild.Tests.Conformance;
 /// <summary>
 /// (A part of the apply group.) Plan 28c E21, Build's half through a real runner process: `project publish --to runner --operations` publishes the project's person-driven writes to a real dbdatakit-runner (in process, its task process real,
 /// the published tool as the runtime package, <see cref="BuildRuntimePackage"/>), the write login is the runner's own secret behind the channel's binding, and a run of `apply_plan` asked for on a person's behalf applies a plan that
-/// person made: the tracking tables name the person as the runner recorded them, and nobody else. What the in-process proof (<c>ApplyOnRunnerConformanceTests</c>) does not reach is this process path: the package as published, the slot's
+/// person made, started through the runner's operation `task run` with the console's signed approval of the plan's text (apply_plan changes table structure): the tracking tables name the person as the runner recorded them, and
+/// nobody else. What the in-process proof (<c>ApplyOnRunnerConformanceTests</c>) does not reach is this process path: the package as published, the slot's
 /// login resolved by the runner, the requester carried into the task process.
 /// </summary>
 public partial class ApplyConformanceTests
@@ -53,8 +54,17 @@ public partial class ApplyConformanceTests
             await link.SendSecretAsync("dbdatakit:build:connection:wh:read", engine.ConnectionString);
             await link.SendSecretAsync("dbdatakit:build:connection:wh:write", engine.ConnectionString);
 
-            var inputs = new Dictionary<string, string> { ["connection"] = name, ["plan"] = planId, ["plan_text"] = File.ReadAllText(planFile) };
-            var runId = await link.RunNowAsync("orders-ops", "dev", "apply_plan", inputs, "Ada via Main console");
+            var planText = File.ReadAllText(planFile);
+            var inputs = new Dictionary<string, string> { ["connection"] = name, ["plan"] = planId, ["plan_text"] = planText };
+            // apply_plan changes table structure: the runner refuses a run that carries no approval of the plan's text, and one whose approval is of other statements than the plan the run is given
+            var refused = await Assert.ThrowsAsync<RunnerClientException>(() => link.RunNowAsync("orders-ops", "dev", "apply_plan", inputs, "Ada via Main console"));
+            Assert.Contains("only from the console after a person approves its statements", refused.Message, StringComparison.Ordinal);
+            var (otherStatus, _) = await runner.RunApprovedAsync("orders-ops", "dev", "apply_plan", inputs, planText, "Ada via Main console", signed: "CREATE TABLE other (id int);");
+            Assert.Equal(System.Net.HttpStatusCode.Forbidden, otherStatus);
+            // the console's run after the person read the plan's text and approved it
+            var (status, started) = await runner.RunApprovedAsync("orders-ops", "dev", "apply_plan", inputs, planText, "Ada via Main console");
+            Assert.True(status == System.Net.HttpStatusCode.OK, $"{status}: {started?.ToJsonString()}");
+            var runId = (string?)started!["run"];
             Assert.NotNull(runId);
             ClientRun? done = null;
             for (var until = DateTime.UtcNow.AddMinutes(4); DateTime.UtcNow < until; await Task.Delay(300))
@@ -66,8 +76,8 @@ public partial class ApplyConformanceTests
             // the person as the runner recorded them (the caller beside them), and nobody else
             var tracking = run.Q("dbdatabuild") + ".";
             var events = tracking + run.Q("migration_log");
-            Assert.True(await CountAsync(run, events, run.Q("applied_by") + " LIKE 'Ada via Main console (sent by %'") > 0);
-            Assert.Equal(0, await CountAsync(run, events, run.Q("applied_by") + " NOT LIKE 'Ada via Main console (sent by %'"));        }
+            Assert.True(await CountAsync(run, events, run.Q("applied_by") + " LIKE 'Ada via Main console%'") > 0);
+            Assert.Equal(0, await CountAsync(run, events, run.Q("applied_by") + " NOT LIKE 'Ada via Main console%'"));        }
         finally
         {
             if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true);

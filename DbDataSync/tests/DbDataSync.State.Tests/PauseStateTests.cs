@@ -1,7 +1,7 @@
 namespace DbDataSync.State.Tests;
 
 /// <summary>
-/// The current-state columns and the audit trail behind them — phase 64. The history has no reader in
+/// The current-state columns and the audit trail behind them. The history has no reader in
 /// the product yet (its viewer is a separate follow-up), so these tests are the only thing standing
 /// between "it is recorded" and "it is recorded correctly".
 /// </summary>
@@ -113,7 +113,7 @@ public sealed class PauseStateTests : IDisposable
         Assert.Equal("note 3", history[1].Note);
     }
 
-    // --- Phase 131: the table-mapping grain, over the same table and the same read method. ---
+    // --- The table-mapping grain, over the same table and the same read method. ---
 
     [Fact]
     public void MappingHold_RoundTrips_WithMappingNameSet()
@@ -132,7 +132,7 @@ public sealed class PauseStateTests : IDisposable
     }
 
     /// <summary>The replication grain still round-trips with <c>MappingName</c> null once the column
-    /// exists — the widened schema must not disturb phase 64's own write or read.</summary>
+    /// exists — the widened schema must not disturb its write or read.</summary>
     [Fact]
     public void ReplicationLevelPause_StillRoundTrips_WithMappingNameNull()
     {
@@ -146,7 +146,7 @@ public sealed class PauseStateTests : IDisposable
 
     /// <summary>Both grains share one table and one read method — <see cref="TaskRunStore.GetPauseHistory"/>
     /// has no mapping filter, so a task with both kinds of event returns them interleaved by <c>Id</c>,
-    /// not grouped by grain. This is the "one table, one screen" shape phase 131 relies on.</summary>
+    /// not grouped by grain. This is the "one table, one screen" shape the pause history relies on.</summary>
     [Fact]
     public void BothGrains_ReturnInterleavedById_NotGroupedByGrain()
     {

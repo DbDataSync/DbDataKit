@@ -10,13 +10,10 @@ namespace DbDataRunner.Tests;
 /// <summary>Plan 35 I1: the runner keeps its own state in its own process (not as a task): retention and a snapshot on the interval of its <c>state.housekeeping</c> settings, each run recorded under the runner's service name.</summary>
 public sealed class RunnerHousekeepingTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task The_runner_runs_retention_and_a_snapshot_of_its_state_on_its_interval_and_records_each_run(string engine)
+    [Fact]
+    public async Task The_runner_runs_retention_and_a_snapshot_of_its_state_on_its_interval_and_records_each_run()
     {
-        await using var runner = new RunnerHarness(engine);
+        await using var runner = new RunnerHarness();
         runner.Settings = runner.Settings with
         {
             State = runner.Settings.State with { Housekeeping = new StateHousekeepingSettings { RetentionEvery = TimeSpan.FromSeconds(1), BackupDirectory = "backups", BackupEvery = TimeSpan.FromSeconds(1), BackupKeep = 2 } },

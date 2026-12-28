@@ -22,7 +22,7 @@
       "Edit(/CLAUDE.md)",
       "Edit(/planning/ROLES.md)",
       "Edit(/docs/architecture.md)",
-      "Edit(/.claude/skills/product-docs/SKILL.md)",
+      "Edit(/.claude/skills/writing/SKILL.md)",
       "Edit(/.claude/settings.json)",
       "Edit(/.claude/hooks/protect-reference-docs.py)"
     ]
@@ -48,6 +48,11 @@
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-reference-docs.py\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/bulk-add-size-guard.py\"; [ -f \"$f\" ] || exit 0; python3 -I \"$f\"",
+            "timeout": 20
           }
         ]
       }

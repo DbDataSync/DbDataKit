@@ -49,7 +49,7 @@ public sealed class HostKeyRotationTests : IDisposable
         return value!.RevealString();
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task After_a_rotation_every_service_reads_its_secrets_a_stop_halfway_leaves_every_ring_readable_and_the_old_key_is_gone()
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
@@ -112,7 +112,7 @@ public sealed class HostKeyRotationTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => ReadAsync(stale, "dbdatakit:runner:state:one"));
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_service_with_no_container_makes_its_ring_under_the_new_key_and_a_stop_before_the_new_key_was_made_makes_it_at_the_next_run()
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
@@ -135,7 +135,7 @@ public sealed class HostKeyRotationTests : IDisposable
     /// The signer's key ring is under the master key too: the rotation rewraps it after the services', and does not delete the old master key while
     /// the signer's ring is still under it.
     /// </summary>
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_rotation_rewraps_the_signer_s_ring_after_the_services_and_waits_for_it()
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");

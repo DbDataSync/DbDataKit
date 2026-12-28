@@ -188,6 +188,28 @@ function SecretReferences() {
   )
 }
 
+/** A write refused because the data source's address is not on the Gateway's outbound list: the address and the entry that would admit it (given to an administrator only). */
+export interface OutboundOffer {
+  destination: string
+  entry: string
+}
+
+/** The entry an administrator is offered after a refused write, or null when the refusal was for another reason. */
+export function outboundOffer(error: unknown): OutboundOffer | null {
+  const offer = ((error as ApiError | null)?.body as { outbound?: OutboundOffer } | undefined)?.outbound
+  return offer && typeof offer.entry === 'string' && typeof offer.destination === 'string' ? offer : null
+}
+
+/**
+ * Adds an entry to the Gateway's outbound list, keeping the entries it has; an entry already there is not added twice. The list only grows, so it cuts off nothing the list in use does not already
+ * cut off: the addition is sent confirmed, and a data source already flagged on the Settings screen does not stop it.
+ */
+export async function addOutboundEntry(entry: string) {
+  const list = await gatewayApi.outbound.get()
+  const entries = list.entries ?? []
+  if (!entries.includes(entry)) await gatewayApi.outbound.set([...entries, entry], true)
+}
+
 /** One data source's file: edit, save (against the version read), test, remove. */
 export function DataSourceEditPage({ name, isNew }: { name: string; isNew: boolean }) {
   const queryClient = useQueryClient()
@@ -216,6 +238,13 @@ export function DataSourceEditPage({ name, isNew }: { name: string; isNew: boole
       setUnbound(refusedSlots((error as ApiError).body))
     },
   })
+  const isAdmin = useIsAdmin()
+  const offer = isAdmin ? outboundOffer(save.error) : null
+  // the administrator adds the data source's address to the outbound list on this screen, and the file is saved again at once
+  const addHost = useMutation({
+    mutationFn: async (entry: string) => { await addOutboundEntry(entry) },
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['gateway', 'outbound'] }); save.mutate() },
+  })
   const test = useMutation({ mutationFn: () => gatewayApi.dataSources.test(name) })
   const remove = useMutation({
     mutationFn: () => gatewayApi.dataSources.remove(name, file.data!.version),
@@ -225,7 +254,15 @@ export function DataSourceEditPage({ name, isNew }: { name: string; isNew: boole
   return (
     <GatewayShell crumbs={[{ label: 'Data sources', to: '/data-sources' }, { label: name, mono: true, heading: true }]}>
       <div className="pane" data-testid="data-source-edit">
-        <ErrorBanner error={file.error ?? save.error ?? remove.error ?? test.error} />
+        <ErrorBanner error={file.error ?? addHost.error ?? save.error ?? remove.error ?? test.error} />
+        {offer && (
+          <div className="row" style={{ gap: 10, marginBottom: 8 }} data-testid="data-source-outbound-offer" data-entry={offer.entry}>
+            <span className="hint">{offer.destination} is not on the Gateway&apos;s outbound list.</span>
+            <button type="button" className="btn" disabled={addHost.isPending || save.isPending} onClick={() => addHost.mutate(offer.entry)} data-testid="data-source-outbound-add">
+              Add {offer.entry} to the outbound list and save
+            </button>
+          </div>
+        )}
         <Diagnostics items={diagnostics} />
         {notice && <div className="hint" data-testid="data-source-notice" style={{ marginBottom: 8 }}>{notice}</div>}
         <textarea className="input mono" rows={22} style={{ width: '100%' }} spellCheck={false} value={text} onChange={(e) => { setDraft(e.target.value); setNotice(null) }} data-testid="data-source-text" />

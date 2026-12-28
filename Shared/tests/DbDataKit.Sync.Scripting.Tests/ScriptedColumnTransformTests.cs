@@ -9,7 +9,7 @@ namespace DbDataKit.Sync.Scripting.Tests;
 /// <summary>
 /// A compiled script generating source-dialect SQL, folded into the mapping's own
 /// <see cref="ColumnMapping.Transform"/> — which is what makes everything downstream, including the
-/// <c>{{column}}</c> substitution, phase 22 unchanged.
+/// <c>{{column}}</c> substitution, unchanged.
 /// </summary>
 public sealed class ScriptedColumnTransformTests : IDisposable
 {

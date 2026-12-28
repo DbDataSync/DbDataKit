@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { isSafeImageUrl, resolveDocImage, resolveLink } from './markdownLinks'
 
 /**
- * The full GitHub-flavoured subset — tables, task lists, strikethrough, images — for documents the build ships (phase 160).
+ * The full GitHub-flavoured subset — tables, task lists, strikethrough, images — for documents the build ships.
  * `Markdown.tsx` stays the renderer for Notes: that one is deliberately almost nothing, because a note is stored input
  * rendered in somebody else's session.
  *
@@ -21,7 +21,7 @@ import { isSafeImageUrl, resolveDocImage, resolveLink } from './markdownLinks'
  * @param docLinkBase the route the docs are shown at, `/docs` unless several modules' docs are shown side by side.
  * @param docPage the slug of the page being shown (`reference/diagnostics`), so a relative link resolves from its folder.
  * @param resolveImage where a picture written in the docs is served (a module's `DocsSource.asset`), for the docs only.
- * @param inlineImages load an image where it is written. Off for Notes (phase 161): every reader's browser would fetch
+ * @param inlineImages load an image where it is written. Off for Notes: every reader's browser would fetch
  * whatever address the author chose the moment the note rendered — a tracking and privacy question as well as a safety
  * one — so there an image shows as a link the reader may choose to follow.
  */

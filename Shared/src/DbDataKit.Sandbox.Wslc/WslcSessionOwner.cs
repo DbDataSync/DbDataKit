@@ -181,6 +181,7 @@ public sealed class WslcSessionOwner : IAsyncDisposable
             }
             catch (Exception e)
             {
+                // recovery: the session's end goes on with its next step
                 closed.Add($"close a relay: 0x{e.HResult:X8} {e.Message.Trim()} ({timer.ElapsedMilliseconds} ms)");
                 log.LogWarning(e, "The session's end: a relay did not close after {Milliseconds} ms (0x{HResult:X8}): {Message}", timer.ElapsedMilliseconds, e.HResult, e.Message);
             }
@@ -259,6 +260,7 @@ public static class WslcLinearStop
             }
             catch (Exception e)
             {
+                // recovery: the session's end goes on with its next step
                 outcome = $"0x{e.HResult:X8} {e.Message.Trim()}";
                 log.LogWarning(e, "The session's end: {Step} failed after {Milliseconds} ms (0x{HResult:X8}): {Message}", name, timer.ElapsedMilliseconds, e.HResult, e.Message);
             }

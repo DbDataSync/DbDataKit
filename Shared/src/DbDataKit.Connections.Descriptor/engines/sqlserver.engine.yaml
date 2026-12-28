@@ -3,7 +3,6 @@ id: sqlserver
 display_name: Microsoft SQL Server
 library: Microsoft.Data.SqlClient
 dialect: sqlserver
-default_port: 1433
 aliases: [mssql, sql-server]
 provider: sqlserver
 catalog_reader: sqlserver

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Field, isManagedProduct, PRODUCT, request, useIsAdmin } from '@dbdatakit/shell'
-import { consoleApi, instancesKey, type InstanceSummary } from '../api'
+import { consoleApi, instancesKey, linksKey, type GroupInstance, type InstanceSummary } from '../api'
 import { Link } from 'react-router-dom'
 import { ConsoleShell } from '../ConsoleShell'
-import { linkDone, linkPurpose, linkableServers } from '../linkServers'
+import { linkDone, linkPurpose, linkableServers, unlinkDone } from '../linkServers'
 import { offersState } from '../stateApi'
 import { availableKey, upgradeApi } from '../upgradeApi'
 import { certificateLine, issuedCertificates, ownCertificateLine, type OwnCertificate } from '../certificates'
@@ -18,6 +18,17 @@ export function statusOf(instance: InstanceSummary): { text: string; tone: 'ok' 
   if (!instance.reachable) return { text: `Unreachable: ${instance.problem ?? 'no answer'}`, tone: 'bad' }
   if (instance.ready === false) return { text: 'Not ready', tone: 'warn' }
   return { text: 'Ready', tone: 'ok' }
+}
+
+/** The instances of a server's group as the console lists them; a server that reported none is one instance at its own address. */
+export function groupInstances(instance: InstanceSummary): GroupInstance[] {
+  return instance.instances?.length ? instance.instances : [{ url: instance.url, reachable: instance.reachable, problem: instance.problem, called: true }]
+}
+
+/** What the person reads about one instance of a group: whether it answers, and whether the console calls the group there now. */
+export function instanceLine(member: GroupInstance): string {
+  if (!member.reachable) return `does not answer: ${member.problem ?? 'no answer'}`
+  return member.called ? 'answers; the console calls the group here' : 'answers'
 }
 
 /**
@@ -37,8 +48,14 @@ export function InstancesPage() {
   useEffect(() => { if (isAdmin && servers) void queryClient.invalidateQueries({ queryKey: availableKey }) }, [servers, isAdmin, queryClient])
   const [linkFrom, setLinkFrom] = useState('')
   const [linkTo, setLinkTo] = useState('')
+  const links = useQuery({ queryKey: linksKey, queryFn: consoleApi.instances.links, enabled: isAdmin, refetchInterval: 30_000 })
   const link = useMutation({
     mutationFn: () => consoleApi.instances.link(linkFrom, linkTo),
+    onSuccess: () => { unlink.reset(); void queryClient.invalidateQueries({ queryKey: linksKey }) },
+  })
+  const unlink = useMutation({
+    mutationFn: (pair: { from: string; to: string }) => consoleApi.instances.unlink(pair.from, pair.to),
+    onSuccess: () => { link.reset(); void queryClient.invalidateQueries({ queryKey: linksKey }) },
   })
   // plan 28c E20d: another instance of a runner group (same state database) is given the group's key, so a login sent to any instance is read by all
   const [joinServer, setJoinServer] = useState('')
@@ -54,6 +71,10 @@ export function InstancesPage() {
   })
   const forget = useMutation({
     mutationFn: (id: string) => consoleApi.instances.forget(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: instancesKey }),
+  })
+  const forgetInstance = useMutation({
+    mutationFn: (target: { id: string; url: string }) => consoleApi.instances.forgetInstance(target.id, target.url),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: instancesKey }),
   })
 
@@ -80,7 +101,7 @@ export function InstancesPage() {
           <span className="page-note">The DbData servers this console manages. <Link to="/add-server" data-testid="instances-add-server-link">Add a server</Link> makes the command a server joins with; the join gives the server a suite certificate, which the server renews itself. <Link to="/trust-policy" data-testid="instances-trust-policy-link">Trust policy</Link>: which servers may call which.</span>
         </div>
 
-        <ErrorBanner error={instances.error ?? forget.error} />
+        <ErrorBanner error={instances.error ?? forget.error ?? forgetInstance.error} />
 
         <div className="page-note" style={{ marginBottom: 10 }}>
           <Link to="/state/console" data-testid="console-state-link">This console&apos;s own state</Link> (read-only here: its move is the command line). <Link to="/upgrades" data-testid="upgrades-link">Upgrades</Link>: what is available and upgrading a server.
@@ -122,7 +143,25 @@ export function InstancesPage() {
                   )}
                   {instance.certificate?.warning && <div data-testid="instance-certificate-warning" data-tone="warn">{instance.certificate.warning}</div>}
                 </span>
-                <span className="mono">{instance.url}</span>
+                <span className="mono">
+                  {groupInstances(instance).length > 1
+                    ? (
+                      <ul style={{ margin: 0, paddingLeft: 16 }} data-testid="instance-group-instances">
+                        {groupInstances(instance).map((member, index) => (
+                          <li key={member.url} data-testid="instance-group-instance" data-reachable={member.reachable ? 'true' : 'false'} data-called={member.called ? 'true' : 'false'}>
+                            {member.url}{' '}
+                            <span className="hint" data-tone={member.reachable ? 'ok' : 'bad'}>{instanceLine(member)}</span>
+                            {index > 0 && (
+                              <button type="button" className="btn btn-sm" disabled={forgetInstance.isPending}
+                                title="This instance no longer runs at this address: the group and its other instances stay."
+                                onClick={() => forgetInstance.mutate({ id: instance.id, url: member.url })} data-testid="instance-group-forget-button">Forget instance</button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )
+                    : instance.url}
+                </span>
                 <span className="row" style={{ gap: 8 }}>
                   {instance.reachable && isManagedProduct(instance.product) && (
                     <Link to={`/servers/${instance.id}`} className="btn btn-primary" data-testid="instance-open-link">Open</Link>
@@ -187,7 +226,39 @@ export function InstancesPage() {
               <button type="button" className="btn btn-primary" disabled={link.isPending || !linkFrom || !linkTo} onClick={() => link.mutate()} data-testid="link-button">
                 {link.isPending ? 'Linking…' : 'Link'}
               </button>
-              {link.isSuccess && <div className="hint" data-testid="link-done">{linkDone(link.data.from, link.data.to, link.data.rule)}</div>}
+              {link.isSuccess && <div className="hint" data-testid="link-done">{linkDone(link.data.from, link.data.to, link.data.rules, link.data.replaced)}</div>}
+            </div>
+          </div>
+        )}
+
+        {(links.data?.links.length ?? 0) + (links.data?.unlinked.length ?? 0) > 0 && (
+          <div className="card" style={{ marginTop: 20 }} data-testid="links-card">
+            <div className="card-head"><span className="card-title">Links of Runner groups and gateway groups</span></div>
+            <div className="card-body">
+              <ErrorBanner error={unlink.error} />
+              {unlink.isSuccess && <div className="hint" data-testid="unlink-done">{unlinkDone(unlink.data.from, unlink.data.to, unlink.data.rules)}</div>}
+              <table className="table">
+                <thead><tr><th>Runner group</th><th>Gateway group</th><th>State</th><th /></tr></thead>
+                <tbody>
+                  {(links.data?.links ?? []).map((l) => (
+                    <tr key={`${l.runnerGroup}/${l.gatewayGroup}`} data-testid="link-row">
+                      <td>{l.runner ?? l.runnerGroup}</td>
+                      <td>{l.gateway ?? l.gatewayGroup}</td>
+                      <td>{l.problem ?? 'Linked'}</td>
+                      <td>
+                        {l.runnerId && l.gatewayId && (
+                          <button type="button" className="btn" disabled={unlink.isPending} onClick={() => unlink.mutate({ from: l.runnerId!, to: l.gatewayId! })} data-testid="unlink-button">Unlink</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {(links.data?.unlinked ?? []).map((u) => (
+                    <tr key={`${u.kind}/${u.group}`} data-testid="unlinked-row">
+                      <td colSpan={4}>{u.warning}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}

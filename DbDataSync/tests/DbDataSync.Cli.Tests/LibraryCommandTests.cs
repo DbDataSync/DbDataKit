@@ -73,8 +73,8 @@ public sealed class LibraryCommandTests : IAsyncLifetime
         Assert.Contains("MySqlConnector.dll", Directory.EnumerateFiles(libDir, "*.dll", SearchOption.AllDirectories).Select(Path.GetFileName));
     }
 
-    /// <summary>A real, restorable package with no <c>DbProviderFactory</c> subclass at all — phase
-    /// 122's reflection-assist restores it, finds nothing, and only then falls back to requiring
+    /// <summary>A real, restorable package with no <c>DbProviderFactory</c> subclass at all: the install
+    /// restores it, looks for a factory type by reflection, finds nothing, and only then falls back to requiring
     /// <c>--factory-type</c>, so this no longer fails before the restore even runs.</summary>
     [Fact]
     public async Task Install_WithoutAKnownFactoryType_TriesReflectionFirst_ThenRequiresOneExplicitly()
@@ -86,8 +86,8 @@ public sealed class LibraryCommandTests : IAsyncLifetime
     }
 
     /// <summary>A real ADO.NET provider that is deliberately not one of <see cref="KnownLibraries"/>'s
-    /// bundled entries (eight as of phase 109i's <c>duckdb</c> addition) — <c>config library
-    /// install</c>'s own version of phase 122's acceptance criterion: no <c>--factory-type</c>, no
+    /// bundled entries (eight as of the <c>duckdb</c> addition) — <c>config library
+    /// install</c>'s own version of the acceptance criterion: no <c>--factory-type</c>, no
     /// catalog match, and it still installs correctly.</summary>
     [Fact]
     public async Task Install_ANonCatalogPackage_WithNoFactoryType_DiscoversItByReflection()
@@ -102,8 +102,7 @@ public sealed class LibraryCommandTests : IAsyncLifetime
 
     /// <summary>A library's id is always its real NuGet package id — typing the catalog shorthand
     /// resolves the package and factory type from it, but the library still ends up keyed by
-    /// <c>MySqlConnector</c>, not <c>mysql-connector</c> (see
-    /// `follow-up-library-install-paths-disagree-on-the-resulting-library-id.md`).</summary>
+    /// <c>MySqlConnector</c>, not <c>mysql-connector</c>, so every install path agrees on the id.</summary>
     [Fact]
     public async Task InstallByCatalogId_FillsPackageIdAndFactoryTypeFromTheCatalog_AndIsKeyedByThePackageId()
     {

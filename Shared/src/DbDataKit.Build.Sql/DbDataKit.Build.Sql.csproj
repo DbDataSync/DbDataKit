@@ -22,5 +22,5 @@
     <EmbeddedResource Include="..\..\..\DbDataBuild\matrix\*.yml" LogicalName="matrix/%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- The native polyglot library (fetched by scripts/fetch-native.sh into native/<rid>/) is copied beside the output by DbDataKit.Sql.Polyglot. -->
+  <!-- The native polyglot library (fetched by scripts/fetch-polyglot.sh into .polyglot/<rid>/ at the root of the repository) is copied beside the output by DbDataKit.Sql.Polyglot. -->
 </Project>

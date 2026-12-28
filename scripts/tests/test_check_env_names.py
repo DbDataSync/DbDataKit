@@ -71,16 +71,16 @@ class CheckEnvNames(unittest.TestCase):
     def test_binary_files_are_skipped(self):
         self.assertEqual([], self.problems({"a.bin": b"\x00\x01DBGATEWAY_PASSWORD\n"}))
 
-    def test_git_lists_the_tracked_files_only(self):
+    def test_git_lists_tracked_and_new_files_but_not_ignored_ones(self):
         sys.path.insert(0, os.path.dirname(__file__))
         from gitenv import run_git  # noqa: E402
         from pathlib import Path
-        root = tree({"tracked.md": "DBGATEWAY_PASSWORD\n", "untracked.md": "DBGATEWAY_PASSWORD\n"})
+        text = "DBGATEWAY_PASSWORD\n"
+        root = tree({"tracked.md": text, "new.md": text, "ignored.md": text, ".gitignore": "ignored.md\n"})
         run_git(Path(root), "init", "-q")
         run_git(Path(root), "add", "tracked.md")
         problems = check.check(root)
-        self.assertEqual(1, len(problems))
-        self.assertTrue(problems[0].startswith("tracked.md:1: "), problems[0])
+        self.assertEqual(["new.md", "tracked.md"], sorted(p.split(":")[0] for p in problems))
 
     def test_the_repository_is_clean(self):
         root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))

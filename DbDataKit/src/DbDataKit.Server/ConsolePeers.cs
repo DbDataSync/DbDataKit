@@ -40,8 +40,9 @@ public static class ConsolePeersRoutes
 }
 
 /// <summary>
-/// The routes a peer calls with its suite certificate, on the console's listener for peers: <c>POST /api/v1/trust/renew</c> and
-/// <c>POST /api/v1/trust/policy</c>. The certificate its TLS handshake presented must be one the console issued, not revoked and not ended.
+/// The routes a peer calls with its suite certificate, on the console's listener for peers: <c>POST /api/v1/trust/renew</c>,
+/// <c>POST /api/v1/trust/policy</c> and, for a host, <c>POST /api/v1/trust/vault</c> and the seal key's <c>POST /api/v1/trust/vault/seal</c>,
+/// <c>.../seal/waiting</c>, <c>.../seal/given</c> and <c>.../seal/set-up</c>. The certificate its TLS handshake presented must be one the console issued, not revoked and not ended.
 /// Design: docs/suite-trust.md#renewal
 /// </summary>
 public static class ConsoleSuiteTrustRoutes
@@ -54,12 +55,27 @@ public static class ConsoleSuiteTrustRoutes
         app.MapPost(TrustPaths.Renew, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.RenewAsync(http.Connection.ClientCertificate, call.Request, call.Held, call.Proof, http.RequestAborted), "renewal"))
             .AllowAnonymous().OnPeersListener(peers);
+        app.MapPost(TrustPaths.Vault, (HttpContext http, ConsoleSuiteTrust trust) =>
+            AnswerAsync(http, call => trust.VaultAsync(http.Connection.ClientCertificate, call.Request, call.Held, call.Proof, http.RequestAborted), "request for a vault node's certificate"))
+            .AllowAnonymous().OnPeersListener(peers);
+        app.MapPost(TrustPaths.Seal, (HttpContext http, ConsoleSuiteTrust trust) =>
+            AnswerAsync(http, call => trust.SealAsync(http.Connection.ClientCertificate, call.Request, call.Proof, http.RequestAborted), "request for a zone's seal key"))
+            .AllowAnonymous().OnPeersListener(peers);
+        app.MapPost(TrustPaths.SealWaiting, (HttpContext http, ConsoleSuiteTrust trust) =>
+            AnswerAsync(http, call => trust.SealWaitingAsync(http.Connection.ClientCertificate, call.Request, call.Proof, http.RequestAborted), "look for requests for a seal key"))
+            .AllowAnonymous().OnPeersListener(peers);
+        app.MapPost(TrustPaths.SealGiven, (HttpContext http, ConsoleSuiteTrust trust) =>
+            AnswerAsync(http, call => trust.SealGivenAsync(http.Connection.ClientCertificate, call.Request, call.Proof, http.RequestAborted), "answer to a request for a seal key"))
+            .AllowAnonymous().OnPeersListener(peers);
+        app.MapPost(TrustPaths.SealSetUp, (HttpContext http, ConsoleSuiteTrust trust) =>
+            AnswerAsync(http, call => trust.SealSetUpAsync(http.Connection.ClientCertificate, call.Request, call.Proof, http.RequestAborted), "record of a cluster's set-up"))
+            .AllowAnonymous().OnPeersListener(peers);
         app.MapPost(TrustPaths.Policy, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.PolicyAsync(http.Connection.ClientCertificate, call.Held, http.RequestAborted), "fetch of the policy"))
             .AllowAnonymous().OnPeersListener(peers);
     }
 
-    private static async Task<IResult> AnswerAsync(HttpContext http, Func<TrustCall, Task<TrustAnswer>> answer, string what)
+    private static async Task<IResult> AnswerAsync<T>(HttpContext http, Func<TrustCall, Task<T>> answer, string what)
     {
         if (http.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxBody;
         TrustCall? call;
@@ -69,7 +85,8 @@ public static class ConsoleSuiteTrustRoutes
         try { return Results.Json(await answer(call), Json); }
         catch (SuiteTrustRefusedException ex)
         {
-            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Trust").LogWarning("A peer's {What} was refused: {Reason}", what, ex.Message);
+            // recovery: a refused peer is answered 403 with the reason
+            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Trust").LogWarning(ex, "A peer's {What} was refused: {Reason}", what, ex.Message);
             return Results.Json(new { error = ex.Message }, Json, statusCode: StatusCodes.Status403Forbidden);
         }
     }
@@ -99,11 +116,13 @@ public sealed class ConsoleTrustUpkeep(ConsoleSuiteTrust trust, InstanceRegistry
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // retry: the authority is opened again every ten minutes
             log?.LogWarning(ex, "The suite's authority could not be opened at the start; it is tried again every ten minutes: {Message}", ex.Message);
         }
         await base.StartAsync(cancellationToken);
     }
 
+    [DbDataKit.Failures.FailureEdge("each pass of the peers loop")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         trust.Changed += Signal;
@@ -123,7 +142,7 @@ public sealed class ConsoleTrustUpkeep(ConsoleSuiteTrust trust, InstanceRegistry
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    log?.LogWarning(ex, "The suite's trust could not be kept current: {Message}", ex.Message);
+                    if (log is not null) DbDataKit.Failures.FailureLog.Fail(log, ex, "keeping the suite's trust current", level: Microsoft.Extensions.Logging.LogLevel.Warning);
                 }
                 // ten minutes, or at once when the policy changed
                 if (await _changed.WaitAsync(SuiteTrustKeeper.Interval, stoppingToken)) pushed = DateTimeOffset.MinValue;
@@ -145,14 +164,16 @@ public sealed class ConsoleTrustUpkeep(ConsoleSuiteTrust trust, InstanceRegistry
     /// <summary>Signs the policy now and sends it to every server the console manages; each server's answer goes into the link health.</summary>
     public async Task PushAsync(CancellationToken ct)
     {
-        var policy = await trust.PublishAsync(null, ct);
+        await trust.PublishAsync(null, ct);
         await Task.WhenAll(registry.All().Select(async instance =>
         {
-            var peer = $"{instance.Name} ({instance.Url.GetLeftPart(UriPartial.Authority)})";
+            var peer = ConsoleSuiteTrust.PolicyPeer(instance);
+            // each server is sent its own part of the policy: no rule, certificate or secret name of a zone it is not in
+            if (!SuiteKinds.All.Contains(instance.Kind) || trust.PartFor(new SuiteName(instance.Kind, instance.Group, instance.InstanceId)) is not { } policy) return;
             try
             {
                 var (status, body) = await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Post, TrustPaths.Push, new { policy }, ct);
-                if (status is >= 200 and < 300) links.Succeeded(LinkNames.Policy, peer);
+                if (status is >= 200 and < 300) trust.Delivered(instance);
                 else
                     links.Failed(LinkNames.Policy, peer, status switch { 502 or 504 => LinkFailure.Network, 401 or 403 => LinkFailure.Refused, _ => LinkFailure.Answer },
                         $"the server answered {status}" + (body?["error"]?.GetValue<string>() is { } error ? ": " + error : ""));

@@ -15,19 +15,8 @@ public static class WorkspaceOutbound
     public const string Service = "workspace";
 
     /// <summary>The audit command of a refusal.</summary>
-    public const string AuditCommand = "outbound.refused";
+    public const string AuditCommand = DbDataKit.State.Api.ManagementOutboundAudit.Command;
 
     /// <summary>Where an administrator edits the list, for a refusal of an <c>outbound:</c> line left in <c>server.yaml</c>.</summary>
     public const string WhereEdited = "on the Workspace's page of projects in the console, or with `dbdatakit-workspace outbound set`";
-
-    /// <summary>
-    /// Writes a refusal to the management audit, as the server itself: the command <c>outbound.refused</c>, the destination (host and port) as the target and the operation in the outcome.
-    /// The path, the query and the login of the address are never in it.
-    /// </summary>
-    public sealed class Audit(IAuditLog log) : IOutboundAudit
-    {
-        public void Refused(OutboundRefusal refusal) =>
-            log.Append(new AuditEntry(refusal.At, DbDataKit.State.Api.StateAuditLog.ServerItself, "the Workspace server", WorkspaceSettings.Product, null, false, AuditCommand,
-                new OutboundDestination(refusal.Host, refusal.Port).ToString(), "refused: " + refusal.Operation, ""));
-    }
 }

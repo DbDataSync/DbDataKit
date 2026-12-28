@@ -62,6 +62,12 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// <summary>When the host's master key was last rotated, which the call <c>health</c> tells the console's container; null for a host that reports none.</summary>
     public Func<DateTimeOffset?>? MasterKeyRotated { get; init; }
 
+    /// <summary>
+    /// The host's own links (its policy and renewal at the console, its vault node's cluster and snapshots), as <c>GET /api/v1/links</c> answers a
+    /// service's, which the call <c>health</c> gives the console's container; null when the host records none.
+    /// </summary>
+    public Func<JsonArray>? Links { get; set; }
+
     /// <summary>The state database the host's settings name (<see cref="HostSettings.State"/>), which the call <c>state</c> answers; null when they name none.</summary>
     public HostStateDatabase? State { get; init; }
 
@@ -76,6 +82,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// on; null for a host that runs no signer, whose answer is then <c>unavailable</c>.
     /// </summary>
     public Func<CancellationToken, Task<Stream>>? Signer { get; set; }
+
+    /// <summary>The part of the suite's policy imported on the machine for a group (<c>runner/eu</c>), for the call <c>policy</c>; null when the host keeps none.</summary>
+    public Func<string, string?>? ImportedPolicy { get; set; }
 
     /// <summary>The upgrades the console asks for, or null for a host that runs none: the call <c>upgrade</c> is then answered as unavailable.</summary>
     public HostUpgrades? Upgrades { get; set; }
@@ -122,8 +131,8 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         }
         catch (InvalidDataException e)
         {
-            // a line longer than the API takes: the connection ends, and the container may open another
-            log.LogWarning("The {Service}'s container sent the host API {Problem}; the host closed that connection.", service, e.Message);
+            // recovery: a line longer than the API takes: the connection ends, and the container may open another
+            log.LogWarning(e, "The {Service}'s container sent the host API {Problem}; the host closed that connection.", service, e.Message);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
         {
@@ -131,6 +140,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         }
         catch (Exception e) when (e is JsonException or System.Net.Sockets.SocketException)
         {
+            // recovery: the host closes that connection, and the container may open another
             log.LogWarning(e, "A call of the {Service}'s container ended on an error; the host closed that connection.", service);
         }
     }
@@ -181,7 +191,8 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             }
             catch (IOException e)
             {
-                log.LogWarning("The console's container asked for the signer, which does not answer now: {Problem}", e.Message);
+                // recovery: the answer says the signer does not answer
+                log.LogWarning(e, "The console's container asked for the signer, which does not answer now: {Problem}", e.Message);
                 answer = new JsonObject { ["signer"] = false, ["problem"] = $"The signer does not answer now: {e.Message}" };
             }
         }
@@ -286,6 +297,11 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             case "upgrade":
                 if (Upgrades is null || OperatingSystem.IsWindows()) return new JsonObject { ["unavailable"] = "The host service runs no upgrades here." };
                 return await Upgrades.AnswerAsync(request, cancel);
+            case "policy":
+                return Policy(service, request);
+            case "unshare":
+                if (Runs is null) return new JsonObject { ["unavailable"] = "The host service serves no sandboxed runs here." };
+                return await Runs.UnshareAsync(service, request["path"] is JsonValue p && p.TryGetValue<string>(out var path) ? path : null, cancel);
             default:
                 // limits, share and run: a share or a run that is well formed never comes here, it takes its connection in ServeAsync
                 if (Runs is null)
@@ -315,6 +331,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
         var answer = new JsonObject { ["services"] = services };
         if (service == HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) && MasterKeyRotated is not null)
             answer["master_key"] = new JsonObject { ["rotated"] = MasterKeyRotated() is { } rotated ? rotated.ToString("O", System.Globalization.CultureInfo.InvariantCulture) : null };
+        if (service == HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) && Links is not null) answer["links"] = Links();
         return answer;
     }
 
@@ -369,6 +386,19 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             buffer.WriteByte(one[0]);
         }
     }
+
+    // the call policy: the part a service asks for, of its own kind only (a Runner asks for runner/eu, never a Gateway's part), as imported on the machine
+    private JsonObject Policy(string service, JsonObject request)
+    {
+        var part = request["part"] is JsonValue p && p.TryGetValue<string>(out var text) ? text : null;
+        if (DbDataKit.Trust.SuiteKinds.ForProduct(service) is not { } kind)
+            return Refuse(service, $"the {service}'s container is sent no part of the policy; the console holds the whole of it");
+        if (part is null || DbDataKit.Trust.PeerSelector.Parse(part, out _) is not { } asked || part != asked.ToString())
+            return Refuse(service, "the call policy names its part: its kind and group, such as runner/eu");
+        if (asked.Kind != kind) return Refuse(service, $"the {service}'s container asks for the part of {kind}, never {part}");
+        if (ImportedPolicy is null) return new JsonObject { ["unavailable"] = "The host service keeps no imported policy here." };
+        return new JsonObject { ["policy"] = ImportedPolicy(part) };
+    }
 }
 
 /// <summary>
@@ -393,6 +423,8 @@ public static class HostApiCalls
         new("upgrade", 2, Console, "an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs"),
         new("outbound", 2, Console, "a service's outbound list, which the egress sidecar applies"),
         new("signer", 2, Console, "a connection to the signer, which holds the suite's keys"),
+        new("unshare", 2, HostRuns.Callers, "the removal of a folder it shared, once no run of its own reads it"),
+        new("policy", 2, null, "the part of the suite's policy imported on the machine for a group of its own kind"),
     ];
 
     // the one caller of the call upgrade
@@ -416,7 +448,7 @@ public sealed record HostApiCall(string Name, int Since, IReadOnlySet<string>? C
     public string Refusal(string service) => Name switch
     {
         _ when service == HostSigner.Service => $"the signer's container may ask the host for its key only, not for '{Name}'",
-        "limits" or "share" or "run" => $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
+        "limits" or "share" or "run" or "unshare" => $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
         "upgrade" => $"the {service}'s container may not ask the host for an upgrade; only the console's may",
         "outbound" => $"the {service}'s container may not give the host an outbound list; only the console's may, so no service widens what it reaches",
         "signer" => $"the {service}'s container may not reach the signer; only the console's may",

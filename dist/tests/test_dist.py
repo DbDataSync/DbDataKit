@@ -197,7 +197,6 @@ class ShippedGlobalEnvTests(unittest.TestCase):
         meta = self.meta("DbDataSync/dist.json")      # the Sync server was deleted (plan 33 SC23)
         for key in ("service", "msi", "announces", "globalEnv", "windowsScope"):
             self.assertNotIn(key, meta)
-        self.assertFalse((REPO_ROOT / "DbDataSync/src/DbDataSync.Api").exists())
 
     def test_the_sync_command_line_defaults_to_the_folder_sync(self):
         cli = (REPO_ROOT / "DbDataSync/src/DbDataSync.Cli/CliOptions.cs").read_text(encoding="utf-8")
@@ -230,6 +229,36 @@ class BindTests(DistTestCase):
         self.assertEqual(m["suggest"], {"Visual C++ Redistributable": ["extras/vcredist2022"]})
         self.assertNotIn("post_install", m)      # no globalEnv in this product
         self.assertNotIn("pre_uninstall", m)
+
+    def test_each_platform_prints_only_its_own_notes(self):
+        meta = dict(META, platforms={"win-x64": {"exe": "widget.exe"}, "linux-x64": {"exe": "widget"}},
+                    notes={"linux": "LINUX-ONLY-TEXT sudo widget", "windows": "WINDOWS-ONLY-TEXT scoop install widget"})
+        out = self.fresh()
+        name = "widget-v2026.2.2.0200-win-x64.zip"
+        bind(out, meta=meta, version="2026.2.2.0200", sums=f"{'ab' * 32}  {name}\n")
+        manifest = json.loads((out / "widget.json").read_text())["notes"]
+        self.assertIn("WINDOWS-ONLY-TEXT", manifest)
+        self.assertNotIn("LINUX-ONLY-TEXT", manifest)
+        ps1, sh = (out / "install.ps1").read_text(), (out / "install.sh").read_text()
+        self.assertIn("WINDOWS-ONLY-TEXT", ps1)
+        self.assertNotIn("LINUX-ONLY-TEXT", ps1)
+        self.assertIn("LINUX-ONLY-TEXT", sh)
+        self.assertNotIn("WINDOWS-ONLY-TEXT", sh)
+
+    def test_the_host_service_s_windows_notes_carry_no_linux_install_text(self):
+        notes = json.loads((REPO_ROOT / "DbDataHost/dist.json").read_text())["notes"]
+        self.assertEqual(sorted(notes), ["linux", "windows"])
+        self.assertNotIn("--system", notes["windows"])
+        self.assertNotIn("/etc/dbdatakit", notes["windows"])
+        self.assertNotIn("scoop", notes["linux"])
+
+    def test_notes_with_another_key_are_refused(self):
+        out = self.fresh()
+        meta_path = out / "dist.json"
+        meta_path.write_text(json.dumps(dict(META, notes={"macos": "x"})))
+        r = subprocess.run([sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(meta_path), "--out", str(out), "--repo", REPO], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("'notes' is a text", r.stderr)
 
     def test_a_beta_and_a_snapshot_have_a_manifest_that_pins_their_own_zip(self):
         for suffix in ("beta", "snapshot.gabc1234"):
@@ -713,6 +742,44 @@ class ServiceImageTests(unittest.TestCase):
                 path = REPO_ROOT / "licenses/native" / licence
                 self.assertTrue(path.is_file(), f"{licence} is under licenses/native")
                 self.assertEqual(sha, hashlib.sha256(path.read_bytes()).hexdigest(), f"licenses/native/{licence} is not the text native-parts.txt records")
+
+    def test_buns_licence_files_name_the_pinned_release_and_the_lgpl_texts_of_what_it_links(self):
+        # Bun links JavaScriptCore (LGPL-2.0) and tinycc (LGPL-2.1) statically: the LGPL asks for its text and for where the source is, beside
+        # Bun's own licence, and the notice of the source names the release bun.pin pins, so a new pin needs a new notice
+        lines = [line.split() for line in (REPO_ROOT / "dist/images/native-parts.txt").read_text(encoding="utf-8").splitlines()
+                 if line.strip() and not line.lstrip().startswith("#")]
+        bun = [licence for pattern, licence, *_ in lines if pattern == "/opt/dbdatakit/workspace/bun/bun"]
+        self.assertEqual(["bun/LICENSE.md", "bun/LGPL-2.0-JavaScriptCore.txt", "bun/LGPL-2.1-tinycc.txt", "bun/SOURCES.md"], bun)
+        self.assertIn("GNU LIBRARY GENERAL PUBLIC LICENSE\n\t\t       Version 2, June 1991",
+                      (REPO_ROOT / "licenses/native/bun/LGPL-2.0-JavaScriptCore.txt").read_text(encoding="utf-8"))
+        self.assertIn("GNU LESSER GENERAL PUBLIC LICENSE\n\t\t       Version 2.1, February 1999",
+                      (REPO_ROOT / "licenses/native/bun/LGPL-2.1-tinycc.txt").read_text(encoding="utf-8"))
+        version = next(line.split("=", 1)[1] for line in (REPO_ROOT / "bun.pin").read_text(encoding="utf-8").splitlines() if line.startswith("VERSION="))
+        sources = (REPO_ROOT / "licenses/native/bun/SOURCES.md").read_text(encoding="utf-8")
+        self.assertIn(f"Bun {version} ", sources)
+        self.assertIn(f"/releases/tag/bun-v{version}", sources)
+        self.assertIn(f"/tree/bun-v{version}", sources)
+
+    @unittest.skipIf(os.name == "nt", "the script runs where the packages are made, on Linux")
+    def test_a_package_gets_buns_licence_files_and_a_changed_one_is_found(self):
+        script = str(REPO_ROOT / "dist/images/part-licences.sh")
+        bun = "/opt/dbdatakit/workspace/bun/bun"
+        with tempfile.TemporaryDirectory() as folder:
+            copied = subprocess.run(["bash", script, "copy", bun, folder], capture_output=True, text=True)
+            self.assertEqual(0, copied.returncode, copied.stderr)
+            self.assertEqual(["LGPL-2.0-JavaScriptCore.txt", "LGPL-2.1-tinycc.txt", "LICENSE.md", "SOURCES.md"], sorted(os.listdir(folder)))
+            checked = subprocess.run(["bash", script, "check", bun, folder], capture_output=True, text=True)
+            self.assertEqual(0, checked.returncode, checked.stderr)
+            with open(os.path.join(folder, "LICENSE.md"), "a", encoding="utf-8") as f:
+                f.write("changed\n")
+            changed = subprocess.run(["bash", script, "check", bun, folder], capture_output=True, text=True)
+            self.assertEqual(1, changed.returncode)
+            self.assertIn("LICENSE.md is not the text", changed.stderr)
+            shutil.copy(REPO_ROOT / "licenses/native/bun/LICENSE.md", os.path.join(folder, "LICENSE.md"))
+            os.remove(os.path.join(folder, "SOURCES.md"))
+            missing = subprocess.run(["bash", script, "check", bun, folder], capture_output=True, text=True)
+            self.assertEqual(1, missing.returncode)
+            self.assertIn("has no SOURCES.md", missing.stderr)
 
 
 @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")

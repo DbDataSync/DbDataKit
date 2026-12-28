@@ -13,18 +13,21 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
 LINE = re.compile(r"^<!--\s*reviewed:\s*(?P<date>\S+)\s*-->\s*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LOOSE = re.compile(r"<!--\s*reviewed\b", re.IGNORECASE)
-SKIP_DIRS = {"node_modules", "bin", "obj", "wip", "release-notes"}
+SKIP_DIRS = {"wip", "release-notes"}  # besides the folders repo_files never enters
 HEAD_LINES = 5
 
 
 def files(root):
     out = []
     docs = os.path.join(root, "docs")
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+    for folder, dirs, names in repo_files.walk(root, skip=SKIP_DIRS):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
         rel = os.path.relpath(folder, root).replace(os.sep, "/")
         for name in sorted(names):
             if not name.endswith(".md"):

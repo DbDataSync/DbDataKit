@@ -8,8 +8,9 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataGateway.Tests.Config;
 
 /// <summary>
-/// Plan 13c D19 (owner decision of 2026-11-09, corrected the same day): a published definition carries the Gateway's serving policy (<c>extensions.gateway</c>) and a republish replaces the whole file, <c>allow_writes</c> and
+/// A published definition carries the Gateway's serving policy (<c>extensions.gateway</c>) and a republish replaces the whole file, <c>allow_writes</c> and
 /// <c>allowed_directories</c> included: a definition that carries either is refused naming the field and the line, and a file made by hand that has them loses them when it is adopted. A publisher adopts a data source made by hand by saying <c>adopt: true</c>; the replaced file is in the history and the answer lists what changed or was dropped.
+/// Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway
 /// </summary>
 public sealed partial class ManagementTests
 {

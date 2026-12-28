@@ -31,6 +31,9 @@ import sys
 import xml.etree.ElementTree as ET
 from collections import deque
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
 SHARED_SOURCE = "Shared/src"
 POLICY = "Shared/src/DbDataKit.Serving.Conformance/ModuleReferenceRules.cs"
 TESTS = "Shared/tests/DbDataKit.Serving.Abstractions.Tests/ModuleReferenceRulesTests.cs"
@@ -141,8 +144,7 @@ def code(text):
 def check_sources(module, directory, policy):
     tokens = re.compile(r"\b(" + "|".join(re.escape(t) for t in policy.tokens) + r")\b")
     files = []
-    for dirpath, dirnames, filenames in os.walk(directory):
-        dirnames[:] = [d for d in dirnames if d not in ("bin", "obj")]
+    for dirpath, _dirnames, filenames in repo_files.walk(directory):
         files.extend(os.path.join(dirpath, f) for f in filenames if f.endswith(".cs"))
     findings = []
     for file in sorted(files, key=lambda f: os.path.relpath(f, directory).replace(os.sep, "/")):
@@ -173,9 +175,8 @@ def unclassified(shared_source, policy):
     """The projects under the shared sources that reference a serving library and are neither a checked module, the core nor a client."""
     known = {"DbDataKit." + n for n in policy.modules + policy.core + policy.clients}
     found = []
-    for dirpath, dirnames, filenames in os.walk(shared_source):
-        dirnames[:] = sorted(d for d in dirnames if d not in ("bin", "obj", "tests", "node_modules"))
-        for f in sorted(filenames):
+    for dirpath, _dirnames, filenames in repo_files.walk(shared_source, skip={"tests"}):
+        for f in filenames:
             if not f.endswith(".csproj") or _name(f) in known:
                 continue
             with open(os.path.join(dirpath, f), encoding="utf-8-sig") as handle:

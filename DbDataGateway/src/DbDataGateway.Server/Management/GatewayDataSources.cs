@@ -26,7 +26,7 @@ namespace DbDataGateway.Server.Management;
 public sealed partial class GatewayDataSources(
     string configDirectory, GatewayManagement validation, Action reload, Func<DataSourceCatalog> catalog, IAuditLog audit, IConfigChangeLog? git, TimeProvider? clock = null, Func<string, TrustedTokenIssuer?>? findClient = null,
     DbDataGateway.Server.Serving.PublishedDataSources? published = null, DataSourceAdoptions? adoptions = null, Func<DbDataKit.Serving.IServingCatalog>? servingCatalog = null,
-    DefinitionPublisher? registry = null, Func<string, bool>? secretHeld = null, Func<string?, string?>? ownerNow = null)
+    DefinitionPublisher? registry = null, Func<string, bool>? secretHeld = null, Func<string?, string?>? ownerNow = null, GatewayOutboundParts? outbound = null, Func<string, string?>? reveal = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly WriteGuard _guard = new();
@@ -58,11 +58,11 @@ public sealed partial class GatewayDataSources(
         if (rest.Length == 2 && rest[1] == "adopt")
             return method == "POST" ? await AdoptAsync(name, body, caller, cancellationToken) : ManagementResult.Problem(405, "A data source is adopted with POST.");
 
-        // plan 33 SC20j: the shape of the data source's catalog (tables, columns, keys: never a row, a login or an address) for a Workspace's catalog cache; decided before the owner rules, which it applies in its own words
+        // the shape of the data source's catalog (tables, columns, keys: never a row, a login or an address) for a Workspace's catalog cache; decided before the ownership rule below, which it applies with messages of its own
         if (rest.Length == 2 && rest[1] == "schema")
             return method == "POST" ? await SchemaAsync(name, body, caller, cancellationToken) : ManagementResult.Problem(405, "A data source's schema is read with POST (the body may carry \"adopt\").");
 
-        // a publishing client reaches only the data sources it made (the owner rules, plan 13 W12); an administrator reaches all. The one exception (plan 13c D19) is a write that says `adopt: true` over a data source made by hand
+        // a publishing client reaches only the data sources its `managed_by` marks as its own, so it cannot change another client's or a hand-made one; an administrator reaches all. The one exception (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway) is a write that says `adopt: true` over a data source made by hand
         var action = method switch { "GET" or "POST" => ObjectAction.Change, "DELETE" => ObjectAction.Delete, _ => TextOf(name) is not null ? ObjectAction.Change : ObjectAction.Create };
         var adopting = method == "PUT" && ReadWrite(body)?.Adopt == true && !IsAdministrator(caller) && IsHandMade(name);
         var refused = adopting ? AdoptScope(caller, name) : Scope(caller, action, name);
@@ -208,7 +208,7 @@ public sealed partial class GatewayDataSources(
     }
 
     /// <summary>
-    /// The serving policy of a data source and where it comes from, for a screen that shows it and changes nothing (plan 13c D19): <c>fields</c> are the fields of <c>extensions.gateway</c> that a definition carries (what a publish
+    /// The serving policy of a data source and where it comes from, for a screen that shows it and changes nothing (Design: docs/serving-layer.md#publishing-a-definition-to-the-gateway): <c>fields</c> are the fields of <c>extensions.gateway</c> that a definition carries (what a publish
     /// replaces), <c>blocked</c> the two a definition never carries (<c>allow_writes</c>, <c>allowed_directories</c>), shown when a file made by hand has them; a publish replaces the whole file and they are gone. <c>origin</c> is <c>definition</c> when a client
     /// publishes the data source (the group's, or one with a <c>managed_by</c>), else <c>file</c>. Null when the file did not load.
     /// </summary>
@@ -244,6 +244,29 @@ public sealed partial class GatewayDataSources(
         }
         var fromDefinition = group || definition.Grants is not null || !string.IsNullOrEmpty(definition.ManagedBy);
         return new JsonObject { ["groups"] = new JsonArray([.. groups.Select(g => (JsonNode?)JsonValue.Create(g))]), ["everyone"] = everyone, ["source"] = fromDefinition ? "definition" : "file" };
+    }
+
+    /// <summary>The value of a data source's secret connection string, when it keeps one and the Gateway can read it now.</summary>
+    private string? SecretStringOf(DbDataKit.Connections.ConnectionDefinition? definition) =>
+        (definition?.ConnectionStringSecret ?? definition?.LoginFor(DbDataKit.Connections.LoginRole.Default)?.ConnectionStringSecret) is { } reference ? reveal?.Invoke(reference) : null;
+
+    /// <summary>The file with the host and port its connection string names in <c>address:</c> (the secret string read through the Gateway's secrets when it holds one).</summary>
+    private string WithAddress(string text) =>
+        DbDataKit.Connections.ConnectionDestinations.WithAddress(GatewayOutbound.Providers, text,
+            SecretStringOf(DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, "data-source.yaml", addressRequired: false).Definition));
+
+    /// <summary>
+    /// The refusal of a data source whose address the outbound list leaves out (the one its file stores, else the one its connection string names), audited by the gate; null when the list allows
+    /// it or no address can be read (a query on it is checked when it connects).
+    /// </summary>
+    private DbDataKit.Outbound.OutboundRefusedException? OffTheList(string name, string text)
+    {
+        if (outbound is null || DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, name + ".yaml", addressRequired: false).Definition is not { } definition) return null;
+        var destination = DbDataKit.Connections.ConnectionDestinations.Stored(definition)
+            ?? ((SecretStringOf(definition) ?? definition.ConnectionString) is { } whole ? DbDataKit.Connections.ConnectionDestinations.InString(GatewayOutbound.Providers, definition.Engine, whole) : null);
+        if (destination is null) return null;
+        try { outbound.Gate.Check(GatewayOutbound.WriteOperation, destination.Value); return null; }
+        catch (DbDataKit.Outbound.OutboundRefusedException refused) { return refused; }   // recovery: the write is answered with the refusal, which the gate has audited
     }
 
     private sealed record WriteRequest(
@@ -285,7 +308,7 @@ public sealed partial class GatewayDataSources(
         var adopting = publishing && request.Adopt && existing is not null && IsHandMade(name);
         if (publishing)
         {
-            // what a publishing client may send: the serving policy of the definition (plan 13c D19), but not allow_writes or allowed_directories, and the file says whose it is (stamped here when it does not)
+            // what a publishing client may send: the serving policy of the definition, but not allow_writes or allowed_directories, and the file says whose it is (stamped here when it does not)
             var sent = DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, $"{name}.yaml").Definition;
             var client = OwnerScope.Stamp(caller.Token!);
             if (DbDataKit.Connections.ServingPolicy.BlockOf(text) is { } block && DbDataKit.Connections.ServingPolicy.Check(block) is { Count: > 0 } problems)
@@ -303,6 +326,19 @@ public sealed partial class GatewayDataSources(
                 return ManagementResult.Problem(403, "The file names another client in managed_by.");
             }
             if (string.IsNullOrEmpty(sent?.ManagedBy)) text = (text.EndsWith('\n') ? text : text + "\n") + $"managed_by: {client}\n";
+        }
+
+        // where it goes: the host and port its connection string names are stored, visible, in `address:`; an address the outbound list leaves out is refused naming it, so a publishing client
+        // cannot widen the list, and an administrator is offered to add it to the list
+        text = WithAddress(text);
+        if (OffTheList(name, text) is { } off)
+        {
+            Record(caller, "data-source write", name, "refused");
+            return publishing ? ManagementResult.Problem(403, off.Message) : new ManagementResult(409, new JsonObject
+            {
+                ["error"] = off.Message + " Add it to the Gateway's outbound list to save the data source.",
+                ["outbound"] = new JsonObject { ["destination"] = off.Destination.ToString(), ["entry"] = $"tcp://{off.Destination}" },
+            });
         }
 
         // The file as it would be, among the others: refused with the reasons if it would make the configuration invalid, before anything is written.
@@ -386,9 +422,9 @@ public sealed partial class GatewayDataSources(
     private sealed record AdoptRequest(string? Client, [property: System.Text.Json.Serialization.JsonPropertyName("adopt")] bool Adopt = false);
 
     /// <summary>
-    /// <c>POST /api/v1/data-sources/{name}/adopt</c> (<c>{"client": "&lt;client id&gt;"}</c>, an id the console's tokens name), plan 13 W12 and T12: a person with the admin role (a console's signed-in administrator, or the operating-system user on the local channel) makes a data source
-    /// that was made by hand, or by another client, one that client manages: its file gets <c>managed_by: &lt;client&gt;</c>, and from then on the owner rules let that client change and remove it. A server client is refused whatever its ceiling, and what the file says
-    /// is otherwise not touched. A data source that carries a serving policy (<c>extensions.gateway</c>) is handed over only with <c>"adopt": true</c> in the body (plan 13c D19): the client's next publish replaces the policy with its definition's, so the refusal says so rather than let that happen unasked, and the file goes to the history first. The source is adopted after.
+    /// <c>POST /api/v1/data-sources/{name}/adopt</c> (<c>{"client": "&lt;client id&gt;"}</c>, an id the console's tokens name): a person with the admin role (a console's signed-in administrator, or the operating-system user on the local channel) makes a data source
+    /// that was made by hand, or by another client, one that client manages: its file gets <c>managed_by: &lt;client&gt;</c>, and from then on the ownership rule lets that client change and remove it. A server client is refused whatever its ceiling, and what the file says
+    /// is otherwise not touched. A data source that carries a serving policy (<c>extensions.gateway</c>) is handed over only with <c>"adopt": true</c> in the body: the client's next publish replaces the policy with its definition's, so the refusal says so rather than let that happen unasked, and the file goes to the history first. The source is adopted after.
     /// </summary>
     private async Task<ManagementResult> AdoptAsync(string name, string? body, ManagementCaller caller, CancellationToken cancellationToken)
     {

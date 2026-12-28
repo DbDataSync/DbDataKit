@@ -30,12 +30,12 @@ const server = (over: Partial<ServerConfigCopy> = {}): ServerConfigCopy => ({
 })
 
 describe('the servers card', () => {
-  it('offers a server that keeps a copy the part of a lost server it replaces', () => {
+  it('offers a server that keeps a copy the configuration folder of a lost server it replaces', () => {
     const onReplace = vi.fn()
     const view = ConfigHistoryView(props({ servers: [server()], onReplace }))
     const text = renderToStaticMarkup(view)
     expect(text).toContain('data-testid="config-server-replaces"')
-    expect(text).toContain('Take its part')
+    expect(text).toContain('Take over its configuration')
     const row = find(view, 'config-server')!
     const replace = (function within(node: ReactNode): ReactElement<Record<string, unknown>> | undefined {
       if (Array.isArray(node)) { for (const child of node) { const found = within(child); if (found) return found } return undefined }
@@ -52,7 +52,7 @@ describe('the servers card', () => {
     expect(html()).not.toContain('data-testid="config-servers"')
   })
 
-  it('shows a server behind with the commit it holds, opens its history and sends its part', () => {
+  it('shows a server behind with the commit it holds, opens its history and sends its configuration folder', () => {
     const onPath = vi.fn()
     const onSend = vi.fn()
     const view = ConfigHistoryView(props({ servers: [server(), server({ server: 'w1', name: 'workspace', folder: 'servers/w1/', keepsCopy: false, behind: false, held: null, expected: null, problem: null })], onPath, onSend }))

@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace DbDataKit.State;
 
 /// <summary>
-/// Everything the state store needs to know about the engine underneath it — see phase 63.
+/// Everything the state store needs to know about the engine underneath it.
 /// <para>
 /// **Separate from the replication dialects (<c>DbDataKit.Dialect</c>)**, which serve schemas that belong to somebody
 /// else and map any column type. The state store's schema is fixed and internal — tables a product wrote — so what it
@@ -14,7 +14,7 @@ namespace DbDataKit.State;
 public abstract class StateDialect
 {
     /// <summary>Looked up on <see cref="StateDialectRegistry.Default"/> — the three built-ins are
-    /// always there; anything else must have been registered first (a compiled plugin, 109h) or this
+    /// always there; anything else must have been registered first (a compiled plugin) or this
     /// throws naming the built-ins and what a custom one requires.</summary>
     public static StateDialect For(string engine) => StateDialectRegistry.Default.Get(engine);
 
@@ -135,7 +135,7 @@ public abstract class StateDialect
     /// How an index is dropped. SQLite and Postgres name it alone — an index name is unique within the
     /// schema there. SQL Server scopes index names to their table and insists on being told which.
     /// <para>
-    /// Needed at all because SQLite cannot drop an indexed column, and phase 73 drops one: a migration
+    /// Needed at all because SQLite cannot drop an indexed column, and a migration drops one: a migration
     /// that changes a column's nullability there has no <c>ALTER COLUMN</c> to reach for, only
     /// drop-and-re-add, and the index over it has to go first.
     /// </para>
@@ -181,6 +181,28 @@ public abstract class StateDialect
     /// lock is taken first and each migration is its own transaction.
     /// </summary>
     public virtual bool MigratesInOneTransaction => false;
+
+    /// <summary>
+    /// The commands that run one migration's <paramref name="statements"/>: one command per statement here, and on an engine that takes several statements in one command (SQL Server,
+    /// PostgreSQL) as few as it can run, separated by semicolons, which saves a round trip and a compile per statement. The migrator runs the statements one at a time again, from a
+    /// savepoint, when a batch fails, so a batch that the engine refuses costs time and nothing else.
+    /// </summary>
+    public virtual IReadOnlyList<string> MigrationBatches(IReadOnlyList<string> statements) => statements;
+
+    /// <summary>Statements as one command: each ends on a line of its own, so one that ends in a line comment does not swallow the separator.</summary>
+    protected static string Batch(IEnumerable<string> statements) => string.Join("\n;\n", statements);
+
+    /// <summary>The statement's text from its first word, past the line comments and blank space before it, in upper case: for a dialect that batches by the kind of statement.</summary>
+    protected static string Opening(string statement)
+    {
+        var text = statement.AsSpan().TrimStart();
+        while (text.StartsWith("--", StringComparison.Ordinal))
+        {
+            var end = text.IndexOf('\n');
+            text = end < 0 ? [] : text[(end + 1)..].TrimStart();
+        }
+        return text[..Math.Min(text.Length, 40)].ToString().ToUpperInvariant();
+    }
 
     /// <summary>Begins the migration's transaction, taking the write lock at once where the engine has only one writer.</summary>
     public virtual DbTransaction BeginMigrationTransaction(DbConnection connection) => connection.BeginTransaction();

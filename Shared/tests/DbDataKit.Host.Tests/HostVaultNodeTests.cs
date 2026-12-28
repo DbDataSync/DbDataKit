@@ -160,7 +160,22 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.NotEqual(spec.Fingerprint, (spec with { Node = spec.Node with { Peers = ["b.example.com"] } }).Fingerprint);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task A_write_into_the_node_that_does_not_end_fails_after_its_wait_and_the_next_look_gives_the_files_again()
+    {
+        var platform = new FakeContainers { WritesHang = true };
+        var secrets = new FixedSecrets(new VaultNodeSecrets(Enumerable.Repeat((byte)7, 32).ToArray(), "CERT", "KEY", "AUTHORITY"));
+        var node = new HostVaultNode(Settings(), platform, secrets, () => (Node, null)) { WriteWait = TimeSpan.FromMilliseconds(100) };
+
+        Assert.Null(await node.EnsureAsync(CancellationToken.None));
+        Assert.Empty(platform.Inputs);
+
+        platform.WritesHang = false;
+        Assert.NotNull(await node.EnsureAsync(CancellationToken.None));
+        Assert.Equal(6, platform.Inputs.Count);
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_host_gives_the_node_its_files_through_standard_input_the_ready_mark_last_and_never_again_once_it_has_them()
     {
         var settings = Settings();
@@ -174,6 +189,8 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Single(platform.Created);
         Assert.Equal(["node.hcl", "seal.key", "node.pem", "node.key", "authority.pem", "ready"], platform.Inputs.Select(i => i.Command[^1].Split('/')[^1]));
         Assert.All(platform.Inputs, i => Assert.Equal(["sh", "-c"], i.Command.Take(2)));
+        // each write reads exactly its file's length, so it ends whether or not the platform passes on the end of the input
+        Assert.All(platform.Inputs, i => Assert.Contains($"head -c {Encoding.UTF8.GetByteCount(i.Input)} > ", i.Command[^1], StringComparison.Ordinal));
         // the seal key is its hex text with no line end (OpenBao refuses one), and no value is on a command line
         Assert.Equal(string.Concat(Enumerable.Repeat("07", 32)), platform.Inputs[1].Input);
         Assert.DoesNotContain(platform.Inputs, i => string.Join(' ', i.Command).Contains("KEY", StringComparison.Ordinal));
@@ -184,9 +201,36 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Equal(id, await node.EnsureAsync(CancellationToken.None));
         Assert.Single(platform.Created);
         Assert.Equal(6, platform.Inputs.Count);
+        Assert.Empty(platform.Signals);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task A_renewed_certificate_is_written_into_the_running_node_which_is_told_to_read_it_with_no_restart()
+    {
+        var platform = new FakeContainers();
+        var certificate = "CERT";
+        var node = new HostVaultNode(Settings(), platform, new Renewing(() => certificate), () => (Node, null));
+        var id = await node.EnsureAsync(CancellationToken.None);
+        platform.Ready = true;
+
+        certificate = "CERT-2";
+        Assert.Equal(id, await node.EnsureAsync(CancellationToken.None));
+
+        Assert.Single(platform.Created);
+        Assert.Equal(["node.pem", "node.key", "authority.pem"], platform.Inputs.Skip(6).Select(i => i.Command[^1].Split('/')[^1]));
+        Assert.Equal("CERT-2", platform.Inputs[6].Input);
+        Assert.Single(platform.Signals);
+        Assert.Equal(id, await node.EnsureAsync(CancellationToken.None));
+        Assert.Equal(9, platform.Inputs.Count);
+    }
+
+    private sealed class Renewing(Func<string> certificate) : IVaultNodeSecrets
+    {
+        public Task<(VaultNodeSecrets? Secrets, string? Missing)> ForAsync(HostVaultNodeSettings node, CancellationToken cancel) =>
+            Task.FromResult<(VaultNodeSecrets?, string?)>((new VaultNodeSecrets(new byte[32], certificate(), "KEY", "AUTHORITY"), null));
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_host_without_the_zone_s_seal_key_or_a_certificate_does_not_start_the_node_and_says_which()
     {
         var settings = Settings();
@@ -205,7 +249,40 @@ public sealed class HostVaultNodeTests : IDisposable
         Assert.Contains("the zone 'dmz''s", (await kept.ForAsync(Node, CancellationToken.None)).Missing);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task A_rotation_of_the_master_key_wraps_the_node_s_keys_again_so_the_node_starts_and_the_recovery_key_opens_once_the_old_key_is_deleted()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
+        var settings = Settings();
+        var folder = settings.KeyFolder;
+        var master = new HostMasterKey(folder);
+        master.Ensure();
+        var kept = new HostVaultSecrets(folder, master);
+        var seal = Enumerable.Repeat((byte)7, 32).ToArray();
+        var recovery = Enumerable.Range(0, 32).Select(i => (byte)(i * 3)).ToArray();
+        kept.StoreSealKey("work", seal);
+        kept.StoreCertificate("CERT", "KEY", "AUTHORITY");
+        kept.StoreRecovery("work", recovery, configured: true, reported: true);
+
+        var result = await new HostKeyRotation(master, [], (_, _) => Task.FromResult(true), (_, done, _) => { done(); return Task.FromResult<string?>(null); })
+        {
+            Others = HostKeyRotation.HostRings(settings, master, signer: null),
+        }.RunAsync(CancellationToken.None);
+
+        Assert.NotNull(result.Finished);
+        Assert.Contains(result.Steps, s => s.Service == HostVaultSecrets.KeyPurpose && s.Rewrapped);
+        Assert.Single(Directory.GetFiles(folder, "*.key"));
+        // the host after the rotation, with only the new master key: the node starts with its seal key and its key, and the recovery key opens
+        var after = new HostVaultSecrets(folder, new HostMasterKey(folder));
+        var platform = new FakeContainers();
+        Assert.NotNull(await new HostVaultNode(settings, platform, after, () => (Node, null)).EnsureAsync(CancellationToken.None));
+        Assert.Equal(string.Concat(Enumerable.Repeat("07", 32)), platform.Inputs[1].Input);
+        Assert.Equal("KEY", platform.Inputs[3].Input);
+        Assert.Equal(recovery, after.RecoveryKey("work"));
+        Assert.Equal((true, true), after.Recovery("work"));
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task The_seal_key_and_the_node_s_key_are_kept_wrapped_under_the_master_key_and_read_back()
     {
         var folder = Path.Combine(root, "host-keys");
@@ -231,7 +308,7 @@ public sealed class HostVaultNodeTests : IDisposable
         }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_node_the_policy_no_longer_places_on_the_machine_has_its_container_removed_and_its_volume_kept()
     {
         var platform = new FakeContainers();
@@ -305,13 +382,33 @@ public sealed class HostVaultNodeTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel) =>
-            Task.FromResult(command.SequenceEqual(["test", "-f", VaultNodeContainerSpec.ReadyFile]) ? (Ready ? 0 : 1, "", "") : (127, "", "no such command"));
+        public List<IReadOnlyList<string>> Signals { get; } = [];
 
-        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel)
+        // the files written into the node's in-memory folder, by name
+        private readonly Dictionary<string, string> files = [];
+
+        public Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, CancellationToken cancel)
         {
-            Inputs.Add((command, Encoding.UTF8.GetString(input.Span)));
-            return Task.FromResult((0, "", ""));
+            if (command.SequenceEqual(["test", "-f", VaultNodeContainerSpec.ReadyFile])) return Task.FromResult((Ready ? 0 : 1, "", ""));
+            if (command is ["cat", var path]) return Task.FromResult(files.TryGetValue(path.Split('/')[^1], out var text) ? (0, text, "") : (1, "", "no such file"));
+            if (command is ["kill", "-HUP", "1"])
+            {
+                Signals.Add(command);
+                return Task.FromResult((0, "", ""));
+            }
+            return Task.FromResult((127, "", "no such command"));
+        }
+
+        // a write whose exec never ends, as the platform sometimes left one, until its token is cancelled
+        public bool WritesHang { get; set; }
+
+        public async Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel)
+        {
+            if (WritesHang) await Task.Delay(Timeout.Infinite, cancel);
+            var text = Encoding.UTF8.GetString(input.Span);
+            Inputs.Add((command, text));
+            files[command[^1].Split('/')[^1]] = text;
+            return (0, "", "");
         }
     }
 }

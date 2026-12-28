@@ -11,12 +11,12 @@ public enum VerificationSideKind
 }
 
 /// <summary>
-/// Generates a verification query rather than executing a fixed one — see phase 43.
+/// Generates a verification query rather than executing a fixed one.
 /// <para>
 /// A peer of <see cref="ISourceQueryBuilder"/>, and for the same reason: some checks cannot be
 /// written down in advance because what to ask depends on what the source's own catalog says. The
-/// script returns a statement and the host runs it, so parameter binding stays where phases 9, 17, 22
-/// and 26 put it even though the SQL came from someone's C#.
+/// script returns a statement and the host runs it, so parameter binding stays in the host
+/// even though the SQL came from someone's C#.
 /// </para>
 /// <para>
 /// Called **once per side**, so a builder can produce genuinely different SQL for two engines — which

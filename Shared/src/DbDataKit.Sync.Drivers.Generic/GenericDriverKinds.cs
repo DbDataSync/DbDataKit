@@ -27,7 +27,7 @@ public static class GenericDriverKinds
     /// </summary>
     public const string ChangeApply = "ChangeApply";
 
-    /// <summary>Reads only a source table's primary-key values — phase 124's cheap delete-diff sweep.
+    /// <summary>Reads only a source table's primary-key values — the cheap delete-diff sweep.
     /// Always paired with <see cref="KeyReconcileDelete"/>; reconcile-only, never offered in the
     /// ordinary Change Processing reader picker.</summary>
     public const string KeyReconcile = "KeyReconcile";

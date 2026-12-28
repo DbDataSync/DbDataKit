@@ -1,8 +1,4 @@
 using DbDataKit.Connections;
-using DbDataKit.Connections.MySql;
-using DbDataKit.Connections.Oracle;
-using DbDataKit.Connections.Postgres;
-using DbDataKit.Connections.SqlServer;
 using DbDataKit.Runner.Api;
 using DbDataKit.Runner.Connections;
 using DbDataKit.Jobs;
@@ -21,8 +17,8 @@ namespace DbDataRunner.Server;
 /// </summary>
 public static class RunnerConnectTest
 {
-    // every engine a Sync set or a Build project runs on (plan 33 SC22h): MariaDB is the MySQL provider
-    private static readonly ProviderRegistry Providers = new ProviderRegistry().Register(new SqlServerProvider()).Register(new PostgresProvider()).Register(new MySqlProvider(), EngineNames.MariaDb).Register(new OracleProvider());
+    // every engine a Sync set or a Build project runs on: MariaDB is the MySQL provider
+    private static readonly ProviderRegistry Providers = RunnerOutbound.Providers;
 
     /// <summary>
     /// Checks where the connection goes before it opens. A whole connection string (the secret, or a string in the definition) is read with the engine's provider; when the connection also stores an address,
@@ -31,10 +27,10 @@ public static class RunnerConnectTest
     /// </summary>
     public static string? Refusal(DbDataKit.Outbound.OutboundGate outbound, ConnectionGrant grant, ConnectionDefinition definition)
     {
-        var stored = RunnerOutbound.DestinationOf(definition)
-            ?? (grant.Host is { Length: > 0 } host ? RunnerOutbound.DestinationOf(new ConnectionDefinition { Engine = grant.Engine, Address = new AddressSpec { Host = host, Port = grant.Port } }) : null);
+        var stored = ConnectionDestinations.Stored(definition)
+            ?? (grant.Host is { Length: > 0 } host ? ConnectionDestinations.Stored(new ConnectionDefinition { Engine = grant.Engine, Address = new AddressSpec { Host = host, Port = grant.Port } }) : null);
         var text = grant.ConnectionStringSecret ?? definition.ConnectionString;
-        var inString = text is null ? null : RunnerOutbound.DestinationOf(grant.Engine, text);
+        var inString = text is null ? null : ConnectionDestinations.InString(RunnerOutbound.Providers, grant.Engine, text);
         try
         {
             if (stored is { } s && inString is { } a && s != a) outbound.RefuseMismatch(RunnerOutbound.ConnectionTestOperation, grant.Connection, s, a);

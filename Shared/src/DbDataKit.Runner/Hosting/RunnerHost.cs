@@ -109,6 +109,9 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     /// <summary>The channels this runner serves.</summary>
     public IReadOnlyCollection<string> Channels => settings.Channels;
 
+    /// <summary>Why each channel the group's settings name and the channels list does not hold is not served (<see cref="RunnerHostSettings.StrayChannels"/>).</summary>
+    public IReadOnlyList<string> StrayChannels => settings.StrayChannels;
+
     /// <summary>How this runner runs author code: through the sandbox launcher the <c>sandbox:</c> section names, and unsandboxed only for a version an administrator allowed.</summary>
     private AuthorCodePolicy AuthorCodeOf(DbDataKit.Sandbox.SandboxServiceSettings sandbox)
     {
@@ -119,6 +122,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             Missing = sandbox.Missing,
             Allowance = settings.UnsandboxedAllowance ?? ((package, channel, version) => publisher.ChannelBindingsOf(channel, PackageActivator.Kind, package).RunWithoutSandbox.GetValueOrDefault(version)),
             AuditService = settings.ServiceId,
+            AllowAnyHost = settings.AllowAnyHost,
         };
     }
 
@@ -131,17 +135,18 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
 
         var instances = new RunnerInstances(state);
 
-        _host = await RunnerProtocolHost.StartAsync(new RunnerProtocolHostOptions { Directory = settings.SocketDirectory }, cancellationToken).ConfigureAwait(false);
+        _host = await RunnerProtocolHost.StartAsync(new RunnerProtocolHostOptions { Directory = settings.SocketDirectory, Loggers = settings.Loggers }, cancellationToken).ConfigureAwait(false);
         var payloads = new PayloadStore(state);
-        var publisher = new DefinitionPublisher(state, settings.Kinds ?? RunnerPackages.Kinds(), payloads, "runner");
+        var publisher = new DefinitionPublisher(state, settings.Kinds ?? RunnerPackages.Kinds(), payloads, "runner") { ReleaseChannels = settings.ReleaseChannels };
 
         // connection slots (plan 28c E02): the bindings are the publisher's, the connections a directory of connection/1 files, the secrets the runner's own providers; every secret the resolver reveals is registered with the process's redactor, which the run log uses
         var redactor = Redactor.Process;
         var catalog = settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state)));
         var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore, RunnerHostSettings.VaultConnections(settings.VaultsDirectory, new ConnectionCopies(state)), settings.Vault);
-        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn);
+        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn) { ReleaseChannels = settings.ReleaseChannels };
         Slots = slots;
         Resolver = slots;
+        var authorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null;
         var executor = new TaskExecutor(state, _host, new TaskExecutorOptions
         {
             DataDirectory = settings.Directory,
@@ -152,7 +157,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             Connectors = settings.Connectors?.Invoke(catalog, secrets, slots),
             Logger = _log,
             InheritedVariables = [.. new TaskExecutorOptions { DataDirectory = settings.Directory }.InheritedVariables, .. settings.TaskEnvironment],
-            AuthorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null,
+            AuthorCode = authorCode,
             GroupLimits = settings.GroupLimits,
         });
 
@@ -187,17 +192,18 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         _scheduler = scheduler;
         scheduler.SuspendHeartbeats = _silent;
         scheduler.Draining = _draining;
-        _control = new RunnerControl(state, scheduler, settings.ServiceId);
+        _control = new RunnerControl(state, scheduler, settings.ServiceId, settings.Retention, settings.ReleaseChannels);
         // the loops stop on _stopping, not on the token that started the host
         _loop = Task.Run(() => scheduler.RunAsync(_stopping.Token), CancellationToken.None);
         _beat = Task.Run(() => HeartbeatAsync(instances, _stopping.Token), CancellationToken.None);
 
         // staging (plan 28a R17): every staged version of a package is prepared here and reported; whichever instance sees every live one ready activates it (R18: after the runs in flight, with the progress migration)
         var activator = new PackageActivator(state, publisher, new ActivationOptions { MaxWait = settings.ActivationMaxWait, Service = RunnerNames.EngineService, Logger = _log });
-        var follower = new StagingFollower(state, publisher, cache, activator, new StagingOptions { Instance = () => _instance, Lease = settings.InstanceLease, Poll = settings.Tick, Contracts = settings.StagingContracts ?? RunnerContracts.Check, Gate = settings.VersionGate, Platform = settings.Platform, Logger = _log });
+        var follower = new StagingFollower(state, publisher, cache, activator, new StagingOptions { Instance = () => _instance, Lease = settings.InstanceLease, Poll = settings.Tick, Contracts = settings.StagingContracts ?? RunnerContracts.Check, Gate = settings.VersionGate, Platform = settings.Platform, Logger = _log, Shares = authorCode?.Launcher, AuditService = settings.ServiceId });
         _follower = follower;
         if (settings.Staging) _staging = Task.Run(() => follower.RunAsync(_stopping.Token), CancellationToken.None);
         _log.LogInformation("Runner {Instance} serving the channels {Channels} (task host {TaskHost}).", _instance, string.Join(", ", settings.Channels), TaskHostPath);
+        foreach (var stray in settings.StrayChannels) _log.LogWarning("{Problem}", stray);
     }
 
     private static bool ProcessRuns(LiveInstance instance)
@@ -241,6 +247,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         try { labels = read(Environment.MachineName); }
         catch (InvalidOperationException ex)
         {
+            // recovery: the runner keeps the labels it had
             if (_labelsProblem != ex.Message) _log.LogError(ex, "The labels of this machine could not be read from the group's settings; the runner keeps the labels it had: {Message}", ex.Message);
             _labelsProblem = ex.Message;
             return;
@@ -250,6 +257,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         instances.ReplaceAdminLabels(id, labels);
     }
 
+    [DbDataKit.Failures.FailureEdge("each heartbeat")]
     private async Task HeartbeatAsync(RunnerInstances instances, CancellationToken ct)
     {
         using var timer = new PeriodicTimer(settings.InstanceHeartbeat);
@@ -276,7 +284,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    _log.LogWarning("Renewing the instance registration failed: {Message}", ex.Message);
+                    DbDataKit.Failures.FailureLog.Fail(_log, ex, "renewing the instance registration", level: Microsoft.Extensions.Logging.LogLevel.Warning);
                 }
             }
         }
@@ -301,7 +309,8 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             if (_instance is { } id)
             {
                 try { new RunnerInstances(state).MarkGone(id); }
-                catch (Exception ex) { _log.LogWarning("Marking the instance gone failed: {Message}", ex.Message); }
+                // recovery: the instance's row lapses on its own
+                catch (Exception ex) { _log.LogWarning(ex, "Marking the instance gone failed: {Message}", ex.Message); }
                 lock (_gate) _instance = null;
             }
 

@@ -62,6 +62,7 @@ public sealed class BootstrapInvite(
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // recovery: the link is still in the log
             logger.LogWarning(ex, "Could not write {FileName}.", FileName);
         }
 

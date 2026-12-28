@@ -4,7 +4,7 @@ using DbDataKit.Sync.Core.Sql;
 
 namespace DbDataSync.Drivers.MsSql.Tests;
 
-/// <summary>Pins the type-mapping table from phase 25 §2 for SQL Server's half of it: translating a
+/// <summary>Pins the type-mapping table for SQL Server's half of it: translating a
 /// native type into canonical form (the forward direction of every pair), and rendering a canonical
 /// type SQL Server did not originate (the reverse direction — what a Postgres column becomes here).</summary>
 public sealed class MsSqlDialectCanonicalTypeTests

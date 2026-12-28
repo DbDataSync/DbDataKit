@@ -1,7 +1,7 @@
 namespace DbDataSync.State.Tests;
 
 /// <summary>
-/// The notification feed, its per-user cursors and its one producer — see phase 77.
+/// The notification feed, its per-user cursors and its one producer.
 /// <para>
 /// The producer's tests live here rather than beside <see cref="TaskRunStore"/>'s other tests because
 /// what they assert is the notification, not the completion: that a failure produces exactly one row,
@@ -175,8 +175,7 @@ public sealed class NotificationStoreTests : IDisposable
     }
 
     /// <summary>
-    /// Phase 91's own failure, on the exact same footing as the expiry test above: this is the "no new
-    /// wiring" claim made checkable — a MetadataNotCached completion rides CompleteRun's existing
+    /// A missing column cache, on the same footing as the expiry test above: a MetadataNotCached completion rides CompleteRun's existing
     /// producer and needs nothing else touched to reach the feed.
     /// </summary>
     [Fact]
@@ -279,7 +278,7 @@ public sealed class NotificationStoreTests : IDisposable
     [Fact]
     public void Raise_WritesANotificationWithNoPairedEvent()
     {
-        // Phase 82's certificate-expiry check is the first producer with nothing to be atomic with —
+        // The certificate-expiry check is the first producer with nothing to be atomic with —
         // see Raise's own doc comment. Unlike every _runs.CompleteRun/_runs.SetPaused call above, this
         // one has no other table write alongside it.
         _store.Raise(NotificationKinds.CertificateExpiring, "The bound certificate expires in 12 days.");

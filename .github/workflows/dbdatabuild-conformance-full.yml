@@ -34,7 +34,7 @@ jobs:
       - name: Prebuilt polyglot library
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/fetch-native.sh
+        run: ../scripts/fetch-polyglot.sh
       - uses: ./.github/actions/duckdb-cache
       - name: Pinned DuckDB engine
         shell: bash

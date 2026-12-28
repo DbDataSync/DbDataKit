@@ -29,18 +29,25 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     private WebApplication app = null!;
 
     /// <summary>Starts the server on <paramref name="engine"/> (null is the run's engine; a server engine that is not set up skips the test).</summary>
-    public static async Task<WorkspaceHarness> StartAsync(string? engine = null, ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null, string? runnerPlatform = null)
+    public static async Task<WorkspaceHarness> StartAsync(string? engine = null, ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null, string? runnerPlatform = null, string? serverYamlLines = null)
     {
         var harness = new WorkspaceHarness();
         harness.Scratch = TestStateDatabase.CreateFor(harness.Directory, engine);
-        await harness.StartAsync(ceiling, apps, buildExecutable, integrationSources, housekeeping, outbound, development, sandbox, runnerPlatform);
+        try { await harness.StartAsync(ceiling, apps, buildExecutable, integrationSources, housekeeping, outbound, development, sandbox, runnerPlatform, serverYamlLines); }
+        catch
+        {
+            // a start that fails leaves no database or folder behind; the start's own error goes on its way
+            await harness.DisposeAsync();
+            throw;
+        }
         return harness;
     }
 
-    private async Task StartAsync(ServerRole ceiling, WorkspaceAppSettings? apps, string? buildExecutable, IReadOnlyList<string>? integrationSources, StateHousekeepingSettings? housekeeping, IReadOnlyList<string>? outbound, bool development, SandboxServiceSettings? sandbox, string? runnerPlatform)
+    private async Task StartAsync(ServerRole ceiling, WorkspaceAppSettings? apps, string? buildExecutable, IReadOnlyList<string>? integrationSources, StateHousekeepingSettings? housekeeping, IReadOnlyList<string>? outbound, bool development, SandboxServiceSettings? sandbox, string? runnerPlatform, string? serverYamlLines)
     {
         if (Scratch is not null || housekeeping is not null)
             new StateSettingsWriter().Write(Path.Combine(Directory, "server.yaml"), (Scratch?.Settings ?? new StateSettings()) with { Housekeeping = housekeeping ?? StateHousekeepingSettings.Defaults });
+        if (serverYamlLines is not null) File.AppendAllText(Path.Combine(Directory, "server.yaml"), "\n" + serverYamlLines);
         var resolved = WorkspaceState.Resolve(Directory, Scratch is null ? null : Scratch.Environment);
         Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildEngine = ScriptBuildEngine.Of(buildExecutable), IntegrationSources = integrationSources, RunnerPlatform = runnerPlatform, Development = development,
             // no launcher answers on this socket, and sandbox.missing is allow: a machine with no container platform whose administrator allowed that
@@ -91,9 +98,13 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        Http.Dispose();
-        await app.StopAsync();
-        await app.DisposeAsync();
+        // a harness whose start failed has no client and no host
+        Http?.Dispose();
+        if (app is not null)
+        {
+            await app.StopAsync();
+            await app.DisposeAsync();
+        }
         Scratch?.Dispose();
         SuiteConsole.Dispose();
         try

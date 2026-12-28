@@ -4,8 +4,8 @@ using System.Security.Cryptography.X509Certificates;
 namespace DbDataKit.Hosting.Certificates.Windows;
 
 /// <summary>
-/// Builds the request both issuance paths share — see the phase 82 doc's "Issuance — two paths, one
-/// shared spine." A self-signed certificate and a CSR differ only in what happens to the
+/// Builds the request both issuance paths share — two paths, one
+/// shared spine. A self-signed certificate and a CSR differ only in what happens to the
 /// <see cref="System.Security.Cryptography.X509Certificates.CertificateRequest"/> after this returns it: <see cref="CreateSelfSigned(CertificateSpec)"/> signs it with
 /// its own key immediately, <see cref="CreateSigningRequest"/> exports it unsigned for an enterprise CA
 /// to sign instead.
@@ -13,10 +13,9 @@ namespace DbDataKit.Hosting.Certificates.Windows;
 /// **Not marked <c>[SupportedOSPlatform("windows")]</c>, unlike the rest of this project.**
 /// <see cref="System.Security.Cryptography.X509Certificates.CertificateRequest"/>, <c>RSA.Create</c> and the extension
 /// types below are genuine cross-platform .NET cryptography (backed by OpenSSL off Windows) — nothing
-/// here touches the Windows certificate store, CNG key storage, or COM. That is exactly why the phase
-/// 82 doc's own unit-test list calls out "a self-signed certificate carries every requested DNS name,"
-/// "the CSR round-trips subject and SANs" as tests that must run anywhere: they exercise this class,
-/// and this class has nothing platform-specific to gate.
+/// here touches the Windows certificate store, CNG key storage, or COM. That is why its tests ("a
+/// self-signed certificate carries every requested DNS name", "the CSR round-trips subject and SANs")
+/// run on every platform: this class has nothing platform-specific to gate.
 /// </para>
 /// </summary>
 public static class CertificateBuilder
@@ -106,7 +105,7 @@ public static class CertificateBuilder
 
     /// <summary>
     /// Every DNS name the spec asked for, plus this machine's own hostname and FQDN if either is not
-    /// already in the list — the phase 82 doc's "and the machine's own FQDN and hostname by default."
+    /// already in the list — the machine's own FQDN and hostname are added by default.
     /// A server reached both by a short name on the local network and by its full domain name should
     /// not have to ask for both explicitly.
     /// </summary>

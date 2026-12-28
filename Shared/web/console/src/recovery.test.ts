@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backupOf, codeSpans, commitLine, configRollup, expiryOf, findings, hostReportText, keyRows, serverOfAddress, type HostReport, type RecoveryAnswer, type RecoveryReport, type RecoveryServer } from './recovery'
+import { backupOf, codeSpans, commitLine, configRollup, expiryOf, fileGroups, findings, hostReportText, keyRows, serverOfAddress, type HostReport, type RecoveryAnswer, type RecoveryReport, type RecoveryServer } from './recovery'
 
 const host = (service: string): HostReport => ({
   machine: {
@@ -41,6 +41,15 @@ const answer: RecoveryAnswer = {
       { id: 'settings-file', title: 'A settings file', holds: 'h', central: false, backed_up_by: 'b' },
       { id: 'config-copy', title: "A server's copy of the configuration", holds: 'h', central: true, backed_up_by: 'b' },
     ],
+    backup_kinds: [
+      { id: 'keys', title: 'Keys', backed_up_by: '`dbdatakit key export`' },
+      { id: 'not-backed-up', title: 'Not backed up', backed_up_by: 'nothing' },
+    ],
+    files: [
+      { owner: 'runner', place: 'volume', path: 'secrets/keys/', kind: 'keys', holds: 'The key ring.', why: null },
+      { owner: 'host', place: 'host folder', path: 'host-keys/', kind: 'keys', holds: "The host's master key.", why: null },
+      { owner: 'runner', place: 'volume', path: 'cache/', kind: 'not-backed-up', holds: 'The packages.', why: 'They are fetched again.' },
+    ],
   },
   servers: [
     server('', report('console')),
@@ -53,6 +62,12 @@ const answer: RecoveryAnswer = {
 const now = new Date(answer.checked_at)
 
 describe('the restore screens', () => {
+  it('groups the kept files by who keeps them, in the list\'s order, each with its backup kind', () => {
+    const groups = fileGroups(answer)
+    expect(groups.map((g) => g.owner)).toEqual(['runner', 'host'])
+    expect(groups[0].files.map((f) => [f.file.path, f.kind?.title])).toEqual([['secrets/keys/', 'Keys'], ['cache/', 'Not backed up']])
+  })
+
   it('lists each key with the loss text of its kind, and the host\'s master key once per machine', () => {
     const rows = keyRows(answer, now)
     expect(rows.filter((r) => r.key.kind === 'host-master-key')).toHaveLength(1)
@@ -83,8 +98,8 @@ describe('the restore screens', () => {
     expect(commitLine(server('r1', null, { config_copy: status }), held)).toEqual({ text: 'commit held: a1b2c3d4e5', behind: false })
 
     const behind = server('r1', report('runner'), { config_copy: { ...status, behind: true } })
-    expect(commitLine(behind, held)).toEqual({ text: 'commit held: a1b2c3d4e5; behind: its part\'s newest commit is b2c3d4e5f6', behind: true })
-    expect(findings(behind, new Date('2026-12-17T09:00:00Z'))).toContain('Its copy of the central configuration is behind: it holds a1b2c3d4e5, and its part\'s newest commit is b2c3d4e5f6.')
+    expect(commitLine(behind, held)).toEqual({ text: 'commit held: a1b2c3d4e5; behind: its configuration folder\'s newest commit is b2c3d4e5f6', behind: true })
+    expect(findings(behind, new Date('2026-12-17T09:00:00Z'))).toContain('Its copy of the central configuration is behind: it holds a1b2c3d4e5, and its configuration folder\'s newest commit is b2c3d4e5f6.')
 
     const blocked = server('r1', null, { config_copy: { ...status, block: { kind: 'conflict', message: 'r1 and the console both changed connections/crm.yaml' } } })
     expect(commitLine(blocked, held).text).toBe('commit held: a1b2c3d4e5; held back: r1 and the console both changed connections/crm.yaml')

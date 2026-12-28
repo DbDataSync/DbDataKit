@@ -32,6 +32,7 @@ public static partial class HostProgram
     /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
     /// </summary>
     [SupportedOSPlatform("windows")]
+    [DbDataKit.Failures.FailureEdge("the host's windows command, before it exits")]
     private static async Task<int> WindowsAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging, ReleaseTrust trust)
     {
         var path = HostSettingsFile.MachineDefaultPath;
@@ -102,6 +103,21 @@ public static partial class HostProgram
                         return 1;
                     }
                     return await PassAsync(keeper, [words[0], words[1], "-", .. words.Skip(3)], new StringReader(copy), output, error, stop);
+                }
+                case "policy" when words.Count > 2 && words[1] == "import" && words[2] != "-":
+                {
+                    // a part of the policy, read here and given to the host in the VM on its standard input
+                    string part;
+                    try
+                    {
+                        part = await File.ReadAllTextAsync(words[2], stop);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        await error.WriteLineAsync($"dbdatakit: the policy {words[2]} cannot be read: {e.Message}");
+                        return 1;
+                    }
+                    return await PassAsync(keeper, [words[0], words[1], "-", .. words.Skip(3)], new StringReader(part), output, error, stop);
                 }
                 default:
                     return await PassAsync(keeper, words, input, output, error, stop);
@@ -356,6 +372,9 @@ public static partial class HostProgram
             ["state", "password", var service, ..] => ($"Password of the {service}'s state login: ", true),
             ["join", ..] when token >= 0 && token + 1 < all.Length && all[token + 1] == "-" => ("Join token: ", false),
             ["secret", .. var rest] when DbDataKit.Secrets.Cli.SecretCli.PromptFor(rest) is { } ask => (ask.Prompt, ask.Confirm),
+            // a service's own secret command (`runner secret set ...`), passed on as the console's is
+            [var service, "secret", .. var rest] when DbDataKit.Hosting.Startup.SuiteServices.All.Any(s => s.ShortName == service) && DbDataKit.Secrets.Cli.SecretCli.PromptFor(rest) is { } ask
+                => (ask.Prompt, ask.Confirm),
             _ => ((string, bool)?)null,
         };
     }
@@ -409,6 +428,7 @@ public static partial class HostProgram
                     }
                     catch (Exception e) when (e is VmKeeperException or HostSettingsException or IOException)
                     {
+                        // recovery: the front keeps the keys it has
                         log.LogWarning(e, "The host could not ask the host in the VM for the front's keys; the front keeps the keys it has.");
                     }
                     if (web.Count > 0 && DateTimeOffset.UtcNow - certificatesChecked >= CertificateInterval)
@@ -425,6 +445,7 @@ public static partial class HostProgram
                         }
                         catch (FrontException e)
                         {
+                            // recovery: the front serves the certificates it has
                             log.LogWarning(e, "The front could not check its certificates; it serves the ones it has.");
                         }
                     }
@@ -472,6 +493,7 @@ public static partial class HostProgram
         }
         catch (VmKeeperException e)
         {
+            // recovery: the host stops and leaves the VM as it is
             log.LogError(e, "The VM {Name} did not stop when the host asked its guest to shut down: {Reason} The host stops and leaves the VM as it is; " +
                 "Hyper-V's own event logs (Microsoft-Windows-Hyper-V-Worker-Admin, -VMMS-Admin) say more, and Windows shuts the VM down with itself.", name, e.Message);
         }

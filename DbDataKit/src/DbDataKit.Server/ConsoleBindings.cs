@@ -1,6 +1,7 @@
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Bindings;
+using DbDataKit.Dialect;
 using DbDataKit.Knowledge;
 using System.Text.Json;
 using DbDataKit.State;
@@ -43,6 +44,12 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
     /// <summary>The git repository each change of <c>bindings.yml</c> is committed to, naming who made it; none in a test that keeps no history.</summary>
     public ConsoleConfigRepository? Config { get; init; }
 
+    /// <summary>The install's channels list, which says which release channels are production; the default list in a test that gives none.</summary>
+    public ConsoleChannels? Channels { get; init; }
+
+    /// <summary>The install's channels list as it is now.</summary>
+    public ReleaseChannelList ReleaseChannels => Channels?.Current ?? ReleaseChannelList.Default;
+
     public ConsoleBindings(ConsoleSettings settings, ConsoleConnections connections, AuditLog audit, TimeProvider? clock = null)
     {
         _directory = settings.Volume;
@@ -77,7 +84,7 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
             var stamp = Stamp();
             if (stamp == _stamp) return _read;
             var yaml = System.IO.File.Exists(File) ? System.IO.File.ReadAllText(File) : "";
-            _read = (yaml, BindingsLoader.Load(yaml, BindingsLoader.FileName));
+            _read = (yaml, BindingsLoader.Load(yaml, BindingsLoader.FileName, ReleaseChannels));
             _stamp = stamp;
             return _read;
         }
@@ -97,7 +104,7 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
 
     public (BindingsResult Result, IReadOnlyList<DiagnosticView> Diagnostics) Check(string yaml)
     {
-        var result = BindingsLoader.Load(yaml, BindingsLoader.FileName);
+        var result = BindingsLoader.Load(yaml, BindingsLoader.FileName, ReleaseChannels);
         var diagnostics = result.Diagnostics.Select(DiagnosticView.Of).ToList();
         if (result.Bindings is { } set) diagnostics.AddRange(BindingsLoader.Check(set, Targets, BindingsLoader.FileName).Select(DiagnosticView.Of));
         return (result, diagnostics);
@@ -118,18 +125,21 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
 
     public static string ScopeOf(SlotKind kind, string slot, string release) => $"bindings/{SectionOf(kind)}/{slot}/{release}";
 
-    /// <summary>The bindings of a set that make a production connection serve a non-production release channel, for a slot that sends or writes. A <c>*</c> entry serves every release channel without its own, so it counts for the release channels it covers.</summary>
-    public static IReadOnlyList<UnconfirmedBinding> Unconfirmed(BindingSet set)
+    /// <summary>
+    /// The bindings of a set that make a production connection serve a non-production release channel, for a slot that sends or writes. A connection is production's when any production
+    /// channel of the install's list uses it. A <c>*</c> entry serves every release channel without its own, so it counts for the release channels it covers.
+    /// </summary>
+    public IReadOnlyList<UnconfirmedBinding> Unconfirmed(BindingSet set)
     {
+        var channels = ReleaseChannels;
         var list = new List<UnconfirmedBinding>();
         foreach (var slot in set.Slots.Where(s => SendsOrWrites(s.Kind)))
         {
-            var production = slot.Resolve(BindingSet.Production);
-            if (!production.IsBound) continue;
-            var prodConnections = production.Entries.Select(e => e.Connection).ToHashSet(StringComparer.Ordinal);
+            var prodConnections = channels.ProductionChannels.Select(slot.Resolve).Where(p => p.IsBound).SelectMany(p => p.Entries).Select(e => e.Connection).ToHashSet(StringComparer.Ordinal);
+            if (prodConnections.Count == 0) continue;
             foreach (var (release, entries) in slot.PerChannel)
             {
-                if (release == BindingSet.Production) continue;
+                if (channels.IsProduction(release)) continue;
                 var shared = entries.FirstOrDefault(e => prodConnections.Contains(e.Connection));
                 if (shared is null) continue;
                 var where = release == BindingSet.AnyReleaseChannel ? "every release channel without an entry of its own" : $"the release channel '{release}'";
@@ -154,7 +164,7 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
             return new(false, diagnostics, [.. needs.Where(u => confirmed?.Contains(u.Scope, StringComparer.Ordinal) != true)]);
         var text = yaml;
         foreach (var u in needs) text = WithConfirmation(text, set, u, Confirmation(actor, note, u));
-        var reread = BindingsLoader.Load(text, BindingsLoader.FileName);
+        var reread = BindingsLoader.Load(text, BindingsLoader.FileName, ReleaseChannels);
         if (reread.Bindings is not { } written) return new(false, [.. reread.Diagnostics.Select(DiagnosticView.Of)], []);
         return Write(text, written, diagnostics, actor, note);
     }
@@ -186,7 +196,7 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
         slot = slot with { Confirmed = kept.Count == 0 ? null : kept };
         var set = current.With(slot);
         var text = BindingsWriter.Write(set);
-        var reread = BindingsLoader.Load(text, BindingsLoader.FileName);
+        var reread = BindingsLoader.Load(text, BindingsLoader.FileName, ReleaseChannels);
         var diagnostics = reread.Diagnostics.Select(DiagnosticView.Of).ToList();
         if (reread.Bindings is { } checkedSet) diagnostics.AddRange(BindingsLoader.Check(checkedSet, Targets, BindingsLoader.FileName).Select(DiagnosticView.Of));
         if (diagnostics.Any(d => d.Severity == "error") || reread.Bindings is null) return new(false, diagnostics, []);
@@ -262,7 +272,7 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
         AllChoices().FirstOrDefault(c => c.Scope == scope) is { } c ? new Choice(c.Scope, c.ChosenBy, c.ChosenAt, c.Note) : null;
 
     /// <summary>The bindings of a set that use production's connection in a non-production release channel and whose entry records no confirmation.</summary>
-    public static IReadOnlyList<UnconfirmedBinding> NeedingConfirmation(BindingSet set) => [.. Unconfirmed(set).Where(u => !IsConfirmed(set, u))];
+    public IReadOnlyList<UnconfirmedBinding> NeedingConfirmation(BindingSet set) => [.. Unconfirmed(set).Where(u => !IsConfirmed(set, u))];
 
     private static bool IsConfirmed(BindingSet set, UnconfirmedBinding u) =>
         set.Slots.FirstOrDefault(s => SectionOf(s.Kind) == u.Section && s.Name == u.Slot)?.ConfirmationOf(u.Release) is not null;
@@ -279,12 +289,12 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
     /// The person's text with a confirmation written into the entry it confirms, keeping the rest of the text and its comments. When the entry is written in a form that cannot be
     /// changed in place, the file is written again from what it holds (its comments are not kept).
     /// </summary>
-    private static string WithConfirmation(string text, BindingSet set, UnconfirmedBinding u, ProductionConfirmation confirmation)
+    private string WithConfirmation(string text, BindingSet set, UnconfirmedBinding u, ProductionConfirmation confirmation)
     {
         var path = $"{u.Section}.{u.Slot}.{u.Release}";
         var value = DbDataKit.Config.Yaml.YamlValue.Raw($"{{ connection: \"{u.Connection}\", {BindingsLoader.ConfirmationKey}: {BindingsWriter.Confirmation(confirmation)} }}");
         var edit = DbDataKit.Config.Yaml.YamlEditor.Set(text, path, value, BindingsLoader.FileName);
-        if (edit.Text is { } edited && BindingsLoader.Load(edited, BindingsLoader.FileName).Bindings is { } read && IsConfirmed(read, u)) return edited;
+        if (edit.Text is { } edited && BindingsLoader.Load(edited, BindingsLoader.FileName, ReleaseChannels).Bindings is { } read && IsConfirmed(read, u)) return edited;
         var slot = set.Slots.First(s => SectionOf(s.Kind) == u.Section && s.Name == u.Slot);
         var confirmed = new Dictionary<string, ProductionConfirmation>(slot.Confirmed ?? new Dictionary<string, ProductionConfirmation>(), StringComparer.Ordinal) { [u.Release] = confirmation };
         return BindingsWriter.Write(set.With(slot with { Confirmed = confirmed }));

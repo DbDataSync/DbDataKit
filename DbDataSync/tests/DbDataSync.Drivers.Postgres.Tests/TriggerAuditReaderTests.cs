@@ -63,7 +63,7 @@ public sealed class TriggerAuditReaderTests(PostgresTestDatabase db) : IClassFix
     private const string MappingName = "trigger-audit-probe";
 
     /// <summary>Matches InitializeAsync's own CREATE TABLE — the key/non-key split this reader runs on
-    /// as of phase 91 comes from here, never a live catalog call.</summary>
+    /// comes from here, never a live catalog call.</summary>
     private static List<CachedColumn> Columns() =>
     [
         new("Id", "int", false, true, false),
@@ -117,7 +117,7 @@ public sealed class TriggerAuditReaderTests(PostgresTestDatabase db) : IClassFix
     }
 
     /// <summary>
-    /// The correctness crux phase 134 depends on. This reader no longer full-loads on
+    /// The correctness crux of routing an initial load to the Bulk Load pipeline. This reader no longer full-loads on
     /// <see cref="ReadIntent.InitialLoad"/> — <c>RunExecutor</c> routes that to the Bulk Load pipeline
     /// instead, capturing this reader's position (<see cref="IPositionCapturing.CapturePositionAsync"/>)
     /// before the load ever reads a row. A change committed *after* the position was captured but
@@ -162,7 +162,7 @@ public sealed class TriggerAuditReaderTests(PostgresTestDatabase db) : IClassFix
         Assert.Equal(ChangeOperation.Delete, Assert.Single(rows, r => (int)r["Id"]! == 1).Operation);
     }
 
-    /// <summary>The phase 12 bug's shape, on the other engine — a delete's key comes from the shadow
+    /// <summary>The deleted-row bug's shape, on the other engine — a delete's key comes from the shadow
     /// row, because the base row is gone and the LEFT JOIN would make it NULL.</summary>
     [Fact]
     public async Task ADeletedRowKeepsItsKey()

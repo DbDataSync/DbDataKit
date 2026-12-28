@@ -7,7 +7,7 @@ namespace DbDataKit.Sync.Drivers.Abstractions.Tests;
 /// How a reader reads its row cap out of an options bag. Worth its own tests because the same option
 /// key now means two different things depending on who asks: unbounded-until-configured for a scan
 /// over a column the operator chose, capped-by-default for a log-based reader whose ordering column is
-/// the change table's clustered key (phase 84).
+/// the change table's clustered key.
 /// </summary>
 public sealed class BoundedReadTests
 {
@@ -44,7 +44,7 @@ public sealed class BoundedReadTests
     /// <summary>
     /// A typo falls back rather than failing the run — and, for a capped-by-default reader, falls back
     /// to the cap rather than to unbounded. Reading "not a number" as "read everything" would turn a
-    /// mistyped knob into precisely the uncapped pass this phase exists to prevent.
+    /// mistyped knob into precisely the uncapped pass the cap exists to prevent.
     /// </summary>
     [Theory]
     [InlineData("")]
@@ -59,7 +59,7 @@ public sealed class BoundedReadTests
 
     /// <summary>
     /// One option key, two descriptors, so a reader that caps by default does not tell an operator
-    /// that leaving the field empty reads the whole window — which was true before this phase and is
+    /// that leaving the field empty reads the whole window — which was once true and is
     /// now true only for the watermark scan.
     /// </summary>
     [Fact]
@@ -72,7 +72,7 @@ public sealed class BoundedReadTests
         Assert.Equal(BoundedRead.DefaultMaxRows.ToString(), BoundedRead.CappedDescriptor.Default);
     }
 
-    // ---- The commit time that travels with the position (phase 87) ------------------------------
+    // ---- The commit time that travels with the position ------------------------------
     //
     // ReadResult carries two positions — the one computed up front and the one a capped pass actually
     // reached — and now a time for each. The pairing rule is that a caller gets the time belonging to

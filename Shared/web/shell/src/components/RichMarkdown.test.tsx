@@ -135,7 +135,7 @@ describe('RichMarkdown', () => {
   })
 })
 
-// How Notes use it (phase 161): the same renderer, no docs-relative links, and images offered as links rather than fetched.
+// How Notes use it: the same renderer, no docs-relative links, and images offered as links rather than fetched.
 describe('RichMarkdown as Notes use it', () => {
   it('shows an image as a link to it, and loads nothing', () => {
     const html = render('![the diagram](https://example.invalid/d.png)', false, false)

@@ -120,7 +120,7 @@ public static class PipelineResolution
     public static BindingLevel LevelOfBulkLoadWriter(TableMappingConfig? mapping) =>
         mapping?.BulkLoadWriterOverride is null ? BindingLevel.Replication : BindingLevel.Mapping;
 
-    /// <summary>The resolved <see cref="ReconcileConfig"/> itself — phase 125's two-level override,
+    /// <summary>The resolved <see cref="ReconcileConfig"/> itself — the two-level override,
     /// same rule as <see cref="Reader"/>/<see cref="Cache"/>/<see cref="Writer"/> above.</summary>
     public static ReconcileConfig Reconcile(ReplicationTaskConfig task, TableMappingConfig? mapping) =>
         mapping?.ReconcileOverride ?? task.Reconcile;
@@ -137,7 +137,7 @@ public static class PipelineResolution
     /// <summary>"KeyReconcileDelete" unless the resolved <see cref="ReconcileConfig.Writer"/> names
     /// something else, except when the mapping's own primary writer is <c>Scd2</c> — a delete-diff
     /// sweep against a versioned target has to close a version rather than remove the row, so the
-    /// unset default there is <c>KeyReconcileScd2Close</c> instead (phase 129). An explicit
+    /// unset default there is <c>KeyReconcileScd2Close</c> instead. An explicit
     /// <see cref="ReconcileConfig.Writer"/> override still wins outright; this only changes what
     /// "unset" resolves to.</summary>
     public static string ReconcileWriterKind(ReplicationTaskConfig task, TableMappingConfig? mapping) =>

@@ -96,7 +96,7 @@ public sealed class DuckDbDriverTests
     /// Source-only, and this is the assertion that keeps it honest: a writer added later has to be a
     /// decision somebody made rather than something that arrived with a copied constructor.
     /// <para>
-    /// Phase 193S: the generic <see cref="BatchReloadReader"/>, not a DuckDB-specific one —
+    /// The generic <see cref="BatchReloadReader"/>, not a DuckDB-specific one —
     /// <c>DuckDbQueryReader</c> is retired now that a query-shaped source is a property of
     /// <c>SourceTableSpec</c> rather than a reader Kind of its own.
     /// </para>

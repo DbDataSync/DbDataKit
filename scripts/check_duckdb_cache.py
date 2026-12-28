@@ -19,9 +19,12 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
+
 CACHE_ACTION = "./.github/actions/duckdb-cache"
 SETUP_ACTION = "./.github/actions/setup-product"
-SKIP_DIRS = {"node_modules", "bin", "obj", ".git", ".claude", ".duckdb", ".duckdb-archives"}
+SKIP_DIRS = {".duckdb", ".duckdb-archives"}  # besides the folders repo_files never lists
 # commands that fetch DuckDB themselves (the scripts call fetch-duckdb)
 FETCHING_COMMANDS = re.compile(r"fetch-duckdb|\bpublish-runtime\.sh|(?<![\w-])scripts/publish\.sh|\bbuild-catalog-cache")
 # a product's package script, which fetches DuckDB when the product's package carries the engine; read from the step's working directory
@@ -35,11 +38,10 @@ def read(path):
 
 
 def walk(root, predicate):
-    for dirpath, dirnames, names in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
-        for name in names:
-            if predicate(name):
-                yield os.path.join(dirpath, name)
+    """The files under root whose name `predicate` accepts (`repo_files.list_files`, also leaving out SKIP_DIRS)."""
+    for rel in repo_files.list_files(root, skip=SKIP_DIRS):
+        if predicate(rel.rpartition("/")[2]):
+            yield os.path.join(root, rel)
 
 
 def rel(root, path):

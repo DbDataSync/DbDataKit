@@ -20,9 +20,9 @@ export interface FixtureBundle {
   images?: Record<string, string>
   /**
    * What running an action link answers, by `kind/name` and link name (plan 32 DBR53): the outcome a recorded run gives, or a function of the request (a fixture that conflicts on a stale version, or says waiting). A document
-   * with none has no `runAction`, so its action links say the host cannot run them.
+   * with none has no `runAction`, so its action links say the host cannot run them. `run` is what reading a started task's run again answers (a function of the run id and the number of checks so far).
    */
-  actions?: Record<string, Record<string, { forecast?: ActionForecast; outcome: ActionOutcome | ((request: ActionRequest, calls: number) => ActionOutcome) }>>
+  actions?: Record<string, Record<string, { forecast?: ActionForecast; outcome: ActionOutcome | ((request: ActionRequest, calls: number) => ActionOutcome); run?: ActionOutcome | ((runId: string, checks: number) => ActionOutcome) }>>
   /** What submitting a pending set answers, by `kind/name` (plan 32 DBR53b): the outcome, or a function of the batch (a fixture that refuses a line). A document with none has no `runBatch`. */
   batches?: Record<string, { forecast?: ActionForecast; outcome: BatchOutcome | ((request: BatchRequest) => BatchOutcome) }>
 }
@@ -107,6 +107,7 @@ export function fixtureClient(bundle: FixtureBundle, options: FixtureClientOptio
 
   const runs = new Map<string, ActionOutcome>()
   const batchRuns = new Map<string, BatchOutcome>()
+  const taskChecks = new Map<string, number>()
   let calls = 0
   return {
     // a fixture runs actions only when its bundle records some (otherwise the host cannot run them, and says so)
@@ -125,6 +126,14 @@ export function fixtureClient(bundle: FixtureBundle, options: FixtureClientOptio
 
       async forecastAction(ref, link) {
         return bundle.actions?.[key(ref.kind, ref.name)]?.[link]?.forecast ?? null
+      },
+
+      async taskRun(ref, link, runId) {
+        const recorded = bundle.actions?.[key(ref.kind, ref.name)]?.[link]?.run
+        if (!recorded) return { status: 'failed', message: `The fixture source has no recorded run of \`${link}\`.` }
+        const checks = (taskChecks.get(runId) ?? 0) + 1
+        taskChecks.set(runId, checks)
+        return typeof recorded === 'function' ? recorded(runId, checks) : recorded
       },
     } : {}),
     ...(bundle.batches ? {

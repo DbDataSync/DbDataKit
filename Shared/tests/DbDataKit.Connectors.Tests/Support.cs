@@ -17,13 +17,20 @@ internal static class Support
     public static ISecretResolver Secrets(IReadOnlyDictionary<string, string> values) =>
         new SecretResolverChain([new EnvSecretProvider(name => values.GetValueOrDefault(name))]);
 
-    /// <summary>The variable, or the test is skipped naming what to start. It fails instead when <paramref name="require"/> is set to true.</summary>
+    /// <summary>The variable that makes every missing engine or test server of these tests a failure, as the weekly conformance job sets it.</summary>
+    public const string RequireConnectors = "DBDATAKIT_TEST_REQUIRE_CONNECTORS";
+
+    /// <summary>
+    /// The variable, or the test is skipped naming what to start. It fails instead when <paramref name="require"/> is set to true, or when
+    /// <see cref="RequireConnectors"/> is.
+    /// </summary>
     public static string Var(string name, string start, string? require = null)
     {
         var value = Environment.GetEnvironmentVariable(name);
         if (string.IsNullOrEmpty(value))
         {
-            Assert.False(require is not null && Environment.GetEnvironmentVariable(require) is "true", $"{name} is required but not set");
+            Assert.False((require is not null && Environment.GetEnvironmentVariable(require) is "true") || Environment.GetEnvironmentVariable(RequireConnectors) is "true",
+                $"{name} is required but not set: testenv/testenv.sh up {start}");
             Assert.Skip($"Start the test servers (testenv/testenv.sh up {start}) and set {name}");
         }
 

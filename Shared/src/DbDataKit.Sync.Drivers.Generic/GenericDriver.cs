@@ -10,8 +10,8 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// C#. <c>Drivers.Postgres.PostgresDriver</c>'s own doc comment already said a new engine is "a
 /// dialect, a connection factory and a catalog"; this is that claim made into a class anyone can
 /// construct, rather than a new driver project per engine that happens to need nothing but the generic
-/// pipeline. It is what phase 109d's YAML descriptor deserialises into, and what a hand-written
-/// registration (this phase) can already stand up today.
+/// pipeline. It is what the YAML descriptor deserialises into, and what a hand-written
+/// registration can already stand up today.
 /// </summary>
 public sealed class GenericDriver(GenericDriverSpec spec)
     : GenericDriverBase<GenericDriverSpec>(spec, spec.ValueBinder ?? new GenericValueBinder(spec.Dialect, spec.ProviderFactory)),
@@ -19,7 +19,7 @@ public sealed class GenericDriver(GenericDriverSpec spec)
 {
     public int? DefaultPort => Spec.DefaultPort;
 
-    /// <summary>Phase 176M's masked placeholder for <see cref="PreviewConnection"/> — never the real
+    /// <summary>The masked placeholder for <see cref="PreviewConnection"/> — never the real
     /// secret, so a redaction bug downstream of this call can't leak it.</summary>
     private const string MaskedCredential = "••••••";
 
@@ -27,7 +27,7 @@ public sealed class GenericDriver(GenericDriverSpec spec)
     /// Assembles the connection string through a plain <see cref="DbConnectionStringBuilder"/> —
     /// key/value pairs by name, not a provider-typed builder — using the key spellings
     /// <see cref="GenericDriverSpec.ConnectionStringKeys"/> declares. Factored out of
-    /// <see cref="CreateConnection"/> (phase 176M) so <see cref="PreviewConnection"/> can run the
+    /// <see cref="CreateConnection"/> so <see cref="PreviewConnection"/> can run the
     /// identical unification with <paramref name="credential"/> as a masked placeholder rather than
     /// duplicating the key-mapping logic.
     /// </summary>

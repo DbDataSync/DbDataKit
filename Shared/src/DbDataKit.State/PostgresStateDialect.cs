@@ -10,7 +10,7 @@ namespace DbDataKit.State;
 /// version having to live in a table.
 /// </para>
 /// <para>
-/// Phase 109g moved this off a hard <c>Npgsql</c> package reference and onto the library layer — see
+/// This has no hard <c>Npgsql</c> package reference; it is on the library layer — see
 /// <see cref="MsSqlStateDialect"/>'s doc comment, which explains the same change there in full.
 /// </para>
 /// </summary>
@@ -107,6 +107,9 @@ public sealed class PostgresStateDialect : StateDialect
     }
 
     /// <summary>A session-level advisory lock on a constant key: released when the connection closes even if the process dies.</summary>
+    /// <summary>A migration's statements in one command: PostgreSQL plans each statement of a command when it reaches it, so one may use what an earlier one made.</summary>
+    public override IReadOnlyList<string> MigrationBatches(IReadOnlyList<string> statements) => statements.Count < 2 ? statements : [Batch(statements)];
+
     public override IDisposable? AcquireMigrationLock(DbConnection connection)
     {
         Run(connection, "SELECT pg_advisory_lock(7270034281);");

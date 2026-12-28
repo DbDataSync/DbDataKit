@@ -1,4 +1,6 @@
 using DbDataKit.Catalog;
+using DbDataKit.Metadata;
+using TableRef = DbDataKit.Sync.Core.Config.TableRef;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
@@ -12,7 +14,8 @@ namespace DbDataKit.Sync.Provisioning;
 /// columns are the mapping's own column cache. The statements are the product's own: <see cref="CreateTargetTablePlanner"/> and <see cref="AlterTargetTablePlanner"/>, which every driver's <see cref="IProvisioner"/> calls with
 /// its dialect, so the DDL shown is the DDL a run would apply. It never opens a connection and writes nothing.
 /// <para>
-/// What it cannot say from a cache, it says: a reader that needs the source's cooperation (change tracking, a trigger, a logical slot) depends on settings of the live server, so that side is <c>unknown</c> with the reason; a connection
+/// What it cannot say from a cache, it says: a reader that needs the source's cooperation (change tracking, a trigger, a logical slot) depends on the live server. With the source database's settings (the Runner's <c>facts</c>) a setting that is off is <c>missing</c> or
+/// <c>unsupported</c>; what the settings do not say, and everything without them, is <c>unknown</c> with the reason; a connection
 /// or table the cache does not hold is <c>unknown</c> (no entry for the connection) or planned as a create (the connection is cached and the table is not there).
 /// </para>
 /// </summary>
@@ -38,8 +41,11 @@ public static class CachedProvisioningPlan
 
     public sealed record PlanReport(string Replication, string? CacheGeneratedAt, string? CacheServer, IReadOnlyList<MappingPlan> Mappings);
 
-    /// <summary>The plan of every mapping of the replication, offline.</summary>
-    public static PlanReport Plan(ConfigRepository repository, ReplicationTaskConfig task, CatalogCacheFile cache)
+    /// <summary>What the Runner's <c>facts</c> read of one source connection: the database it opens and that database's settings (<see cref="ServerSettingNames"/>).</summary>
+    public sealed record SourceSettings(string? Database, IReadOnlyDictionary<string, string> Settings);
+
+    /// <summary>The plan of every mapping of the replication, offline; <paramref name="sources"/> holds what was read of a source connection, by its name.</summary>
+    public static PlanReport Plan(ConfigRepository repository, ReplicationTaskConfig task, CatalogCacheFile cache, IReadOnlyDictionary<string, SourceSettings>? sources = null)
     {
         var mappings = new List<MappingPlan>();
         foreach (var mappingName in repository.ListTableMappings(task.Name).Order(StringComparer.Ordinal))
@@ -47,12 +53,12 @@ public static class CachedProvisioningPlan
             TableMappingConfig mapping;
             try { mapping = repository.LoadTableMapping(task.Name, mappingName); }
             catch (Exception ex) when (ex is ConfigValidationException or FileNotFoundException) { mappings.Add(new(mappingName, null, null, null, null, ex.Message)); continue; }
-            mappings.Add(PlanMapping(repository, task, mapping, cache));
+            mappings.Add(PlanMapping(repository, task, mapping, cache, sources));
         }
         return new(task.Name, cache.GeneratedAt, string.Join(", ", cache.Connections.Values.Select(c => c.Read?.Server).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)), mappings);
     }
 
-    private static MappingPlan PlanMapping(ConfigRepository repository, ReplicationTaskConfig task, TableMappingConfig mapping, CatalogCacheFile cache)
+    private static MappingPlan PlanMapping(ConfigRepository repository, ReplicationTaskConfig task, TableMappingConfig mapping, CatalogCacheFile cache, IReadOnlyDictionary<string, SourceSettings>? sources)
     {
         if (mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
             return new(mapping.Name, null, null, null, null, $"The mapping has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s): provisioning only plans 1:1 mappings.");
@@ -64,7 +70,7 @@ public static class CachedProvisioningPlan
         {
             var sourceDialect = DialectOf(repository, source.ConnectionName, out var sourceNote);
             var targetDialect = DialectOf(repository, target.ConnectionName, out var targetNote);
-            var sourcePlan = SourceSide(task, mapping);
+            var sourcePlan = SourceSide(task, mapping, source, sources?.GetValueOrDefault(source.ConnectionName));
             if (targetDialect is null || sourceDialect is null)
                 return new(mapping.Name, from, to, sourcePlan, Unknown(ProvisioningActions.CreateTargetTable, sourceNote ?? targetNote ?? "A driver of this mapping names no SQL dialect."), null);
             return new(mapping.Name, from, to, sourcePlan, TargetSide(task, mapping, target, sourceDialect, targetDialect, cache), null);
@@ -84,13 +90,46 @@ public static class CachedProvisioningPlan
         return null;
     }
 
-    /// <summary>The source's side: a reader that scans (<c>Watermark</c>, <c>BatchReload</c>) needs nothing of the source, as every driver's planner answers; any other needs the live server's settings.</summary>
-    private static SidePlan SourceSide(ReplicationTaskConfig task, TableMappingConfig mapping)
+    /// <summary>
+    /// The source's side: a reader that scans (<c>Watermark</c>, <c>BatchReload</c>) needs nothing of the source, as every driver's planner answers; any other needs the live server. The database settings, when they were read of
+    /// this database, settle what they can; the table's own state is never in them.
+    /// </summary>
+    private static SidePlan SourceSide(ReplicationTaskConfig task, TableMappingConfig mapping, TableRef source, SourceSettings? read)
     {
+        const string Action = ProvisioningActions.EnableSourceChangeCapture;
         var reader = PipelineResolution.Reader(task, mapping);
         if (reader.Kind is GenericDriverKinds.Watermark or GenericDriverKinds.BatchReload)
-            return new(ProvisioningActions.EnableSourceChangeCapture, "satisfied", [], []);
-        return Unknown(ProvisioningActions.EnableSourceChangeCapture, $"The reader '{reader.Kind}' needs the source's own settings (change tracking, a trigger, wal_level), which a catalog cache does not hold: plan it on the Sync server.");
+            return new(Action, "satisfied", [], []);
+
+        var apply = "Apply it on the Runner, or run the set's preflight to see the statements.";
+        if (read is null || (!string.IsNullOrEmpty(source.Database) && !string.Equals(source.Database, read.Database, StringComparison.OrdinalIgnoreCase)))
+            return Unknown(Action, $"The reader '{reader.Kind}' needs the source's own settings (change tracking, a trigger, wal_level), which a catalog cache does not hold: read the source's settings, or run the set's preflight.");
+
+        bool? On(string name) => read.Settings.TryGetValue(name, out var value) ? value == ServerSettingNames.On : null;
+        SidePlan Off(string what) => new(Action, "missing", [], [$"{what} is off for the database {read.Database}, and the reader '{reader.Kind}' needs it. {apply}"]);
+        SidePlan Rest(string what) => Unknown(Action, $"The database {read.Database} has {what}. Whether the table does is the live server's to say: run the set's preflight.");
+
+        switch (reader.Kind)
+        {
+            case BuiltInDriverKinds.MsSqlChangeTracking:
+                if (On(ServerSettingNames.ChangeTracking) is false) return Off("Change tracking");
+                if (reader.Options.TryGetValue(BuiltInDriverOptions.SnapshotIsolation, out var snapshot) && bool.TryParse(snapshot, out var wanted) && wanted && On(ServerSettingNames.SnapshotIsolation) is false)
+                    return Off("Snapshot isolation");
+                if (On(ServerSettingNames.ChangeTracking) is true) return Rest("change tracking on");
+                break;
+            case BuiltInDriverKinds.MsSqlCdc:
+                if (On(ServerSettingNames.ChangeDataCapture) is false) return Off("Change data capture");
+                if (On(ServerSettingNames.ChangeDataCapture) is true) return Rest("change data capture on");
+                break;
+            case BuiltInDriverKinds.PgLogicalSlot when read.Settings.TryGetValue(ServerSettingNames.WalLevel, out var level):
+                if (!string.Equals(level, "logical", StringComparison.OrdinalIgnoreCase))
+                    return new(Action, "unsupported", [], [$"The server's wal_level is '{level}', and logical decoding needs 'logical': a server setting that takes a restart."]);
+                if (read.Settings.TryGetValue(ServerSettingNames.OutputPluginLibraries, out var allowed) && !allowed.Split(',').Select(a => a.Trim()).Contains(BuiltInDriverOptions.LogicalSlotPlugin, StringComparer.Ordinal))
+                    return new(Action, "unsupported", [], [$"The server's output_plugin_libraries is '{allowed}', which does not include '{BuiltInDriverOptions.LogicalSlotPlugin}', so no slot can be made with it: add it and reload."]);
+                return Rest("wal_level logical");
+        }
+
+        return Unknown(Action, $"The reader '{reader.Kind}' needs state of the source that its settings do not say: run the set's preflight.");
     }
 
     private static SidePlan TargetSide(ReplicationTaskConfig task, TableMappingConfig mapping, TableRef target, SqlDialect sourceDialect, SqlDialect targetDialect, CatalogCacheFile cache)

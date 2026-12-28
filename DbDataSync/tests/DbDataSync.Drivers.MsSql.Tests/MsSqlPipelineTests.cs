@@ -6,7 +6,7 @@ namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
 /// Exercises the full read -> stage -> apply pipeline manually (DbDataSync.TaskRunner, which will
-/// orchestrate this for real, doesn't exist until Phase 4) to prove the three MSSQL components work
+/// orchestrate this for real, is not used here) to prove the three MSSQL components work
 /// together, not just in isolation. Uses two separate connections (source, target) even though both
 /// point at the same test database — see IChangeReader's XML doc: sharing one connection between a
 /// streaming source read and a target-side SqlBulkCopy deadlocks, even under MARS.
@@ -65,7 +65,7 @@ public sealed class MsSqlPipelineTests(MsSqlTestDatabase db) : IClassFixture<MsS
 
     private const string MappingName = "mssql-pipeline";
 
-    /// <summary>MsSqlMergeWriter resolves its target shape from this cache as of phase 91 — matching
+    /// <summary>MsSqlMergeWriter resolves its target shape from this cache — matching
     /// Target()'s own CREATE TABLE above, since MsSqlTargetShape.FromCachedColumns needs the target's
     /// full column list, not just the mapped ones.</summary>
     private static List<CachedColumn> TargetColumns() =>
@@ -78,7 +78,7 @@ public sealed class MsSqlPipelineTests(MsSqlTestDatabase db) : IClassFixture<MsS
     private async Task<(long RowsWritten, string Watermark)> RunOnceAsync(
         string? previousWatermark, IReadOnlyDictionary<string, string>? writerOptions = null)
     {
-        // Phase 134: MsSqlChangeTrackingReader no longer full-loads on InitialLoad — RunExecutor routes
+        // MsSqlChangeTrackingReader no longer full-loads on InitialLoad — RunExecutor routes
         // that to the Bulk Load pipeline instead. A null previousWatermark here means "this test's first
         // pass, whatever has been seeded so far" — ChangesFromEarliest reads from the guaranteed-valid
         // floor (GetMinValidVersionAsync), which is everything Change Tracking still holds, the same set

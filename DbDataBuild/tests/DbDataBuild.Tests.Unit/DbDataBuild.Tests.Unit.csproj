@@ -75,4 +75,12 @@
     <Using Include="DbDataKit.Tracking.Build" />   <!-- the tracking definition, streams, module and store moved to the shared library; the types keep their names (plan 28c, E16) -->
   </ItemGroup>
 
+  <!-- documentation the tests read: scripts/affected.py runs them when it changes (scripts/check_test_doc_reads.py) -->
+  <ItemGroup>
+    <TestReadsDoc Include="..\..\DESIGN.md" />
+    <TestReadsDoc Include="..\..\docs\commands.md" />
+    <TestReadsDoc Include="..\..\docs\reference\*.md" />
+    <TestReadsDoc Include="..\..\src\DbDataBuild.Cli\AgentKit\SKILL.md" />
+  </ItemGroup>
+
 </Project>

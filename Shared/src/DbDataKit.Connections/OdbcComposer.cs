@@ -78,7 +78,7 @@ public sealed class OdbcComposer(string? fixedDriver = null) : ComposerBase(new 
         {
             if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) || port is < 1 or > 65535) return null;
         }
-        else if (profile == OdbcDriverProfile.Postgres) port = 5432;
+        else if (profile == OdbcDriverProfile.Postgres) port = DbDataKit.Dialect.EnginePorts.Postgres;
         else return null;
         server = server.Trim('[', ']');
         return server.Length == 0 ? null : new ConnectionEndpoint(server.ToLowerInvariant(), port);

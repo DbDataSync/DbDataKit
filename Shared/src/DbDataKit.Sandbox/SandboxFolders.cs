@@ -87,6 +87,7 @@ public static partial class SandboxFolders
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            // recovery: the launcher's next start removes it
             log.LogWarning(e, "The sandbox launcher could not delete the run folder {Folder}; its next start removes it.", folder);
         }
     }

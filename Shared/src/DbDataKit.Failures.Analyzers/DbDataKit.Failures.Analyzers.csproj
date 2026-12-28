@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>DbDataKit.Failures.Analyzers</RootNamespace>
+    <Description>Roslyn analyzer of the failure path: an exception is handled at an edge (a member marked [FailureEdge]); every other catch rethrows, wraps or says why it carries on.</Description>
+    <IsPackable>false</IsPackable>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The compiler of the .NET 10 SDK (Roslyn 5.0) loads this analyzer: built against a newer Roslyn, it would skip it (CS9057). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.0.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

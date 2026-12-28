@@ -9,8 +9,8 @@ namespace DbDataSync.Drivers.MySql;
 /// MySQL/MariaDB's <see cref="IProvisioner"/>. <see cref="ProvisioningActions.EnableSourceChangeCapture"/>
 /// is <see cref="ProvisioningState.Satisfied"/> with zero steps unconditionally for the generic readers
 /// (<c>Watermark</c>, <c>BatchReload</c>) — the MySQL driver registers only the generic pipeline plus
-/// <c>TriggerAudit</c>, and only the latter needs source cooperation. The binlog-based native option
-/// (<c>change-tracking-mysql.md</c>) fills this in whenever that becomes a phase.
+/// <c>TriggerAudit</c>, and only the latter needs source cooperation. A binlog-based reader, if one is
+/// added, would need provisioning here too.
 /// <see cref="ProvisioningActions.CreateTargetTable"/> is fully implemented.
 /// </summary>
 public static class MySqlProvisioner

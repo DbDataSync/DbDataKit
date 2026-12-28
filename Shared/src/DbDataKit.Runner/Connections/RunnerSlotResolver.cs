@@ -13,9 +13,10 @@ namespace DbDataKit.Runner.Connections;
 /// Resolves connection slots on the runner (plan 28c section 6, E02). A slot of a manifest is bound <b>per channel</b> by <c>definition_binding</c> to the name of a <c>connection/1</c> (<see cref="IConnectionCatalog"/>) whose
 /// secrets are references into the runner's secret store (<see cref="ISecretResolver"/>): a package never holds a value. Three uses:
 /// <list type="bullet">
-/// <item><see cref="Handles"/>, when a run starts: slot to connection name from the task's own channel (never another channel's binding); a slot with no binding is refused naming the slot and the channel.</item>
-/// <item><see cref="EnvironmentAsync"/>, for the slots that declare an injection form: the variables of <see cref="SlotEnvironmentFormats"/> (<c>sync-secret</c>: <c>DBDATAKIT_SECRET_&lt;NAME&gt;</c>; <c>build-login</c>:
-/// <c>DBDATAKIT_BUILD_&lt;CONNECTION&gt;_READ|WRITE</c>), written by the runner into the child's environment and nowhere else. Every value is registered with the redactor.</item>
+/// <item><see cref="Handles"/>, when a run starts: slot to connection name by the rule a publish checks (<see cref="DefinitionPublisher.ResolveSlots(string, string, string, IReadOnlyList{DefinitionSlot})"/>): the task's own channel's binding, and for a read slot the channel does not bind, the binding of the production channel it reads from; a slot with neither is refused naming the slot and the channel.</item>
+/// <item><see cref="EnvironmentAsync(IReadOnlyDictionary{string, string}, IReadOnlyList{ConnectionSlot}, IReadOnlyCollection{string}, CancellationToken)"/>, for the slots that declare an injection form: the variables of <see cref="SlotEnvironmentFormats"/> (<c>sync-secret</c>: <c>DBDATAKIT_SECRET_&lt;NAME&gt;</c>; <c>build-login</c>:
+/// <c>DBDATAKIT_BUILD_&lt;CONNECTION&gt;_READ|WRITE</c>), written by the runner into the child's environment and nowhere else. Every value is registered with the redactor. A read slot that reads production's binding
+/// (<see cref="ReadLoginOnly"/>) gets its read login only: no <c>WRITE</c> variable, and for Sync the read login under the plain name and no run login.</item>
 /// <item><see cref="ResolveAsync"/>, for a task that asks through the protocol: a <see cref="ConnectionGrant"/> for one role. A read request never gets the write login, and a write request on a read-only connection is refused.</item>
 /// </list>
 /// A secret that is not in the store is a <see cref="SlotResolutionException"/> naming the slot, the connection and the reference, never a fallback to another role.
@@ -40,53 +41,104 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
         catch (InvalidDataException) { return null; }
     }
 
+    /// <summary>
+    /// The whole connection string a connection keeps as a secret (<c>connection_string_secret</c> of the connection or of its default login), revealed through this runner's secret providers and
+    /// registered with the redactor; null when it keeps none or the reference does not parse. Used to compare the address the string names with the one stored with the connection.
+    /// </summary>
+    /// <exception cref="SecretNotFoundException">No provider holds the secret.</exception>
+    public async Task<string?> WholeStringAsync(ConnectionDefinition definition, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        var reference = definition.ConnectionStringSecret ?? definition.LoginFor(LoginRole.Default)?.ConnectionStringSecret;
+        if (!SecretRef.TryParse(reference, out var parsed)) return null;
+        using var value = await secrets.ResolveAsync(parsed, ct).ConfigureAwait(false);
+        redactor?.Register(value);
+        return value.RevealString();
+    }
+
     public const string SyncSecretPrefix = "dbdatakit:sync:connection:";
 
     /// <summary>The part of Sync's secret name for the run login of a connection that has a second one (<c>dbdatakit:sync:connection:&lt;name&gt;:run</c>, plan 28c E20).</summary>
     public const string SyncRunPart = "run";
 
+    /// <summary>The install's channels list, which says which channels are production; the host sets it from its <c>channels.yaml</c>.</summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannels { get; init; } = () => DbDataKit.Dialect.ReleaseChannelList.Default;
+
     public IReadOnlyDictionary<string, string> Handles(TaskRef task, IReadOnlyList<ConnectionSlot> slots)
     {
         var handles = new Dictionary<string, string>(StringComparer.Ordinal);
         if (slots.Count == 0) return handles;
-        var bound = publisher.Bindings(task.Channel, PackageActivator.Kind, task.Package).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
-        var unbound = slots.Where(s => !bound.ContainsKey(s.Name)).Select(s => $"'{s.Name}'").ToList();
+        // the publish's rule, so a version that publishes in a channel runs there: a read slot the channel does not bind reads its production channel's binding
+        var resolved = publisher.ResolveSlots(PackageActivator.Kind, task.Package, task.Channel, [.. slots.Select(s => new DefinitionSlot(s.Name, Access: s.Access))]);
+        var unbound = resolved.Where(r => r.Source == SlotSource.Missing).Select(r => $"'{r.Slot}'").ToList();
         if (unbound.Count > 0)
             throw new SlotResolutionException($"The task {task} needs the connection {(unbound.Count == 1 ? "slot" : "slots")} {string.Join(", ", unbound)} bound in channel '{task.Channel}', and {(unbound.Count == 1 ? "it has" : "they have")} no binding there.");
-        RefuseProductionBindings(task, slots, bound);
-        foreach (var slot in slots) handles[slot.Name] = bound[slot.Name];
+        RefuseProductionBindings(task, [.. slots.Where(s => resolved.Any(r => r.Slot == s.Name && r.Source == SlotSource.Own))], resolved.ToDictionary(r => r.Slot, r => r.BoundTo!, StringComparer.Ordinal));
+        foreach (var slot in resolved) handles[slot.Slot] = slot.BoundTo!;
         return handles;
     }
 
     /// <summary>
-    /// At the moment a run starts, so a binding written by hand is held to it as much as one made through the API: a task in a channel other than production does not get the connection that production's
-    /// channel binds the same slot to, because what it sends or writes would reach production's far side, unless the channel's binding carries an administrator's confirmation for that slot
+    /// At the moment a run starts, so a binding written by hand is held to it as much as one made through the API: a task in a channel that is not production does not get the connection that any
+    /// production channel of the install's channels list binds the same slot to, because what it sends or writes would reach production's far side, unless the channel's binding carries an administrator's confirmation for that slot
     /// (<c>production_confirmed</c> of the group's <c>bindings.yaml</c>). This is the backstop of the rule the bind refuses first (409 until confirmed). A slot with no binding in the channel is refused by
-    /// <see cref="Handles"/> already: nothing is inherited from production.
+    /// <see cref="Handles"/> already. A read slot that reads its production channel's binding (it has none of its own) is not checked here: that read is the channel's design.
     /// </summary>
     private void RefuseProductionBindings(TaskRef task, IReadOnlyList<ConnectionSlot> slots, IReadOnlyDictionary<string, string> bound)
     {
-        if (task.Channel == DefinitionStore.Production) return;
-        var production = publisher.Bindings(DefinitionStore.Production, PackageActivator.Kind, task.Package).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
+        var channels = ReleaseChannels();
+        if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, task.Channel)) return;
         var confirmed = publisher.ChannelBindingsOf(task.Channel, PackageActivator.Kind, task.Package).ProductionConfirmed;
-        foreach (var slot in slots)
+        foreach (var productionChannel in channels.ProductionChannels)
         {
-            if (!production.TryGetValue(slot.Name, out var prod) || !string.Equals(prod, bound[slot.Name], StringComparison.Ordinal)) continue;
-            if (confirmed.ContainsKey(slot.Name)) continue;
-            throw new SlotResolutionException($"The task {task} would use the connection '{prod}' for the slot '{slot.Name}' in channel '{task.Channel}', and that is the connection production uses for it: what the task sends or writes would reach production's far side. "
-                + $"Bind the slot in '{task.Channel}' to a connection of its own (a sandbox), or have an administrator confirm it (package allow-production-binding {task.Package} {slot.Name} {task.Channel} --confirm); the confirmation is written into the channel's binding with who and when.");
+            var production = publisher.Bindings(productionChannel, PackageActivator.Kind, task.Package).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
+            foreach (var slot in slots)
+            {
+                if (!production.TryGetValue(slot.Name, out var prod) || !string.Equals(prod, bound[slot.Name], StringComparison.Ordinal)) continue;
+                if (confirmed.ContainsKey(slot.Name)) continue;
+                throw new SlotResolutionException($"The task {task} would use the connection '{prod}' for the slot '{slot.Name}' in channel '{task.Channel}', and that is the connection the production channel '{productionChannel}' uses for it: what the task sends or writes would reach production's far side. "
+                    + $"Bind the slot in '{task.Channel}' to a connection of its own (a sandbox), or have an administrator confirm it (package allow-production-binding {task.Package} {slot.Name} {task.Channel} --confirm); the confirmation is written into the channel's binding with who and when.");
+            }
         }
     }
 
-    public async Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct)
+    /// <summary>
+    /// The read slots the task's channel leaves unbound, which use the binding of the production channel the channel reads from (<see cref="SlotSource.Inherited"/>): slot to that channel. The run gives each its read login only
+    /// (<see cref="EnvironmentAsync(IReadOnlyDictionary{string, string}, IReadOnlyList{ConnectionSlot}, IReadOnlyCollection{string}, CancellationToken)"/>, and the protocol's answer to a task that asks for the slot).
+    /// Design: docs/channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ReadLoginOnly(TaskRef task, IReadOnlyList<ConnectionSlot> slots)
     {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(slots);
+        if (slots.Count == 0) return new Dictionary<string, string>(StringComparer.Ordinal);
+        return publisher.ResolveSlots(PackageActivator.Kind, task.Package, task.Channel, [.. slots.Select(s => new DefinitionSlot(s.Name, Access: s.Access))])
+            .Where(r => r.Source == SlotSource.Inherited).ToDictionary(r => r.Slot, r => r.Channel, StringComparer.Ordinal);
+    }
+
+    public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct) =>
+        EnvironmentAsync(handles, slots, [], ct);
+
+    public async Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, IReadOnlyCollection<string> readLoginOnly, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(readLoginOnly);
         var variables = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var slot in slots)
         {
             if (slot.Env is null) continue;
             if (!handles.TryGetValue(slot.Name, out var connection)) throw new SlotResolutionException($"The slot '{slot.Name}' has no binding, so its login cannot be put in the task's environment.");
+            var readOnly = readLoginOnly.Contains(slot.Name);
             switch (slot.Env)
             {
+                case SlotEnvironmentFormats.SyncSecret when readOnly:
+                    {
+                        // production's connection, read through a slot its channel leaves unbound: the read login under the plain name, and no run login at all
+                        var value = await PrimarySecretAsync(slot.Name, connection, LoginRole.Read, ct).ConfigureAwait(false)
+                            ?? throw new SlotResolutionException($"The slot '{slot.Name}' reads production's connection '{connection}', and that connection has no read login to put in the environment.");
+                        variables[EnvSecretProvider.VariableNameFor(SyncSecretPrefix + connection)] = value;
+                        break;
+                    }
+
                 case SlotEnvironmentFormats.SyncSecret:
                     {
                         var value = await PrimarySecretAsync(slot.Name, connection, LoginRole.Default, ct).ConfigureAwait(false)
@@ -99,7 +151,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
                     }
 
                 case SlotEnvironmentFormats.BuildLogin:
-                    foreach (var role in new[] { LoginRole.Read, LoginRole.Write })
+                    foreach (var role in readOnly ? [LoginRole.Read] : new[] { LoginRole.Read, LoginRole.Write })
                     {
                         // a role the connection has no login for gets no variable; a login whose secret is missing is an error, never the other role's login
                         if (role == LoginRole.Write && Definition(slot.Name, connection).Access == AccessMode.Readonly) continue;

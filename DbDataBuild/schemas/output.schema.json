@@ -5514,6 +5514,26 @@
               "statements"
             ]
           }
+        },
+        "statements": {
+          "description": "The statements that create (or drop and create) the tables, in the order a load runs them: what a person approves before a run on a runner.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "text"
+            ]
+          }
         }
       }
     },

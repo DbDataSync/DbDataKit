@@ -20,7 +20,7 @@ namespace DbDataKit.Host;
 public sealed class HostSigner(HostSettings settings, IServiceContainers platform, string image, HostEndpoints? endpoints, ILogger? log = null)
 {
     /// <summary>The signer's name as the host's records, its container's label and the host API name it.</summary>
-    public const string Service = "signer";
+    public const string Service = DbDataKit.Hosting.Startup.HostFolderNames.SignerFolder;
 
     /// <summary>The numbered account the signer runs as, other than root and other than every service's.</summary>
     public const long Account = 10105;
@@ -165,6 +165,7 @@ public sealed class HostSigner(HostSettings settings, IServiceContainers platfor
             }
             catch (Exception e) when (e is InvalidOperationException or IOException)
             {
+                // recovery: the host's next start removes it
                 log.LogWarning(e, "The host could not remove the signer's helper container {Container}; the next start of the host removes it.", name);
             }
         }

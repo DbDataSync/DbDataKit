@@ -11,6 +11,11 @@ __pycache__/
 # also without the slash: a symlink to another checkout's engine folder is a file to git, which `.duckdb/` does not match
 .duckdb
 .bun/
+.polyglot/
+# also without the slash, as for .duckdb
+.polyglot
+# where Build's old fetch script put the library: a checkout made before the move to .polyglot/ may still hold it
+DbDataBuild/native/
 .chromium/
 .fonts/
 .duckdb-archives/

@@ -27,17 +27,17 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
     /// <summary>The console's configuration repository, whose newest commit the console's own report names; null when the console runs without one.</summary>
     public ConsoleConfigRepository? Config { get; init; }
 
-    /// <summary>Where each server's copy of its part of the central configuration stands, shown beside its report; null when the console sends no parts.</summary>
+    /// <summary>Where each server's copy of its configuration folder stands, shown beside its report; null when the console sends no configuration folders.</summary>
     public ConsoleConfigDistribution? Distribution { get; init; }
 
     /// <summary>The folder the last report of each server is kept in.</summary>
-    public string Folder => Path.Combine(settings.Volume, "recovery");
+    public string Folder => Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleRecoveryFolder);
 
     /// <summary>What the console's own report is built from.</summary>
     public RecoverySources Sources()
     {
         var resolved = settings.State is null ? ConsoleState.Resolve(settings.Directory) : null;
-        var dataProtection = Path.Combine(settings.Volume, "dataprotection");
+        var dataProtection = Path.Combine(settings.Volume, DbDataKit.Recovery.RecoveryFiles.ConsoleDataProtectionFolder);
         return new RecoverySources
         {
             Service = DbDataKit.Hosting.Startup.SuiteServices.Console.Program["dbdatakit-".Length..],
@@ -56,9 +56,8 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
             Store = _ => Task.FromResult<ISecretAdmin?>(store),
             SecretKeys =
             [
-                (RecoveryKeys.ConsoleSigningKey, "its signing key", ConsoleKeyStore.Name.ToString()),
-                (RecoveryKeys.ConsolePublisherKey, "its publisher key", ConsolePublisherKeyStore.Name.ToString()),
                 (RecoveryKeys.SuiteAuthority, "the suite's issuing and policy keys, which the signer in its process holds", DbDataKit.Signer.SuiteSigner.AuthorityName.ToString()),
+                (RecoveryKeys.PublisherKey, "the publisher key, which the signer in its process holds", DbDataKit.Signer.SuiteSigner.PublisherName.ToString()),
                 (RecoveryKeys.SuiteAuthority, "the key of its own suite certificate", DbDataKit.Trust.SecretStoreSuiteKeys.Name.ToString()),
             ],
             MoreKeys = async ct =>
@@ -125,10 +124,15 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         {
             ["id"] = c.Id, ["title"] = c.Title, ["holds"] = c.Holds, ["central"] = c.Central, ["backed_up_by"] = c.BackedUpBy,
         })]),
+        ["backup_kinds"] = new JsonArray([.. RecoveryFiles.Kinds.Select(k => (JsonNode)new JsonObject { ["id"] = k.Id, ["title"] = k.Title, ["backed_up_by"] = k.BackedUpBy })]),
+        ["files"] = new JsonArray([.. RecoveryFiles.All.Select(f => (JsonNode)new JsonObject
+        {
+            ["owner"] = f.Owner, ["place"] = RecoveryFiles.PlaceName(f.Place), ["path"] = f.Path, ["kind"] = f.Kind, ["holds"] = f.Holds, ["why"] = f.Why,
+        })]),
     };
 
     /// <summary>
-    /// Where a server's copy of its part of the central configuration stands, as the console last found it: the newest commit of its part, the commit it
+    /// Where a server's copy of its configuration folder stands, as the console last found it: the newest commit of the folder, the commit it
     /// holds, whether it is behind, and what holds it back (a conflict, a secret's value) until a person acts on the History page.
     /// </summary>
     private static JsonObject CopyOf(ServerConfigCopy copy) => new()
@@ -188,7 +192,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // the report is still shown; only a restart of the console forgets it
+            // recovery: the report is still shown; only a restart of the console forgets it
             log.LogWarning(ex, "The last recovery report of {Instance} could not be kept in {Folder}", id, Folder);
         }
     }
@@ -205,6 +209,7 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
+            // recovery: no last report is shown
             log.LogWarning(ex, "The last recovery report of {Instance} could not be read from {Folder}", id, Folder);
             return null;
         }

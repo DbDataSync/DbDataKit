@@ -119,8 +119,8 @@ jobs:
         with:
           rids: linux-x64
       - name: Fetch the pinned polyglot library
-        working-directory: DbDataBuild
-        run: scripts/fetch-native.sh linux-x64
+        working-directory: .
+        run: scripts/fetch-polyglot.sh linux-x64
 
       - name: Package linux-x64
         env:

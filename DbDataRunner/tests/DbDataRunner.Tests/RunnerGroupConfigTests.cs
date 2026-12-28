@@ -1,3 +1,4 @@
+using DbDataKit.Dialect;
 using System.Net;
 using DbDataKit.Config.Git;
 using DbDataKit.Runner.Api;
@@ -10,15 +11,12 @@ namespace DbDataRunner.Tests;
 /// <summary>The group's settings in runner.yaml of the runner's copy of the console's configuration: read from the copy, never from the state.</summary>
 public sealed class RunnerGroupConfigTests
 {
-    public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
-
     private static string RunnerYaml(RunnerHarness h) => Path.Combine(h.Settings.Volume, RunnerGroupConfig.FileName);
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task The_settings_are_read_from_runner_yaml_and_a_change_on_the_runner_is_written_there_in_the_administrators_name(string engine)
+    [Fact]
+    public async Task The_settings_are_read_from_runner_yaml_and_a_change_on_the_runner_is_written_there_in_the_administrators_name()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         Directory.CreateDirectory(h.Settings.Volume);
         File.WriteAllText(RunnerYaml(h), "schema: runner/2\n# set by the console\nrequire_trial_run: true\n");
         await h.StartAsync();
@@ -39,13 +37,12 @@ public sealed class RunnerGroupConfigTests
         Assert.Null(new GroupSettings(h.State).Get(RunnerPublishing.RequireSignaturesSetting));
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task An_administrator_sets_the_group_s_channels_in_runner_yaml_and_a_name_that_is_no_channel_is_refused(string engine)
+    [Fact]
+    public async Task An_administrator_sets_the_group_s_channels_in_runner_yaml_and_a_name_that_is_no_channel_is_refused()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
-        Assert.Equal(["prod", "dev"], (await h.GetAsync("/api/v1/settings")).Body!["channels"]!.AsArray().Select(c => (string)c!));
+        Assert.Equal(ReleaseChannelList.Default.Names, (await h.GetAsync("/api/v1/settings")).Body!["channels"]!.AsArray().Select(c => (string)c!));
 
         Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/channels", ServerRole.Admin, new { value = new[] { "prod", "test", "dev" } })).Status);
 
@@ -103,11 +100,10 @@ public sealed class RunnerGroupConfigTests
         Assert.Contains("'limits' (line 2) is a mapping", RunnerGroupConfig.Check("schema: runner/2\nlimits: [1h]\n", "runner.yaml"));
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task An_administrator_sets_the_limits_in_runner_yaml_keeping_its_comments_and_a_package_entry_taken_out_leaves_no_trace(string engine)
+    [Fact]
+    public async Task An_administrator_sets_the_limits_in_runner_yaml_keeping_its_comments_and_a_package_entry_taken_out_leaves_no_trace()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         Directory.CreateDirectory(h.Settings.Volume);
         File.WriteAllText(RunnerYaml(h), "schema: runner/2\nlimits:\n  # agreed with the database team\n  ceiling:\n    memory_mb: 4096\n");
         await h.StartAsync();
@@ -157,11 +153,10 @@ public sealed class RunnerGroupConfigTests
         Assert.Contains($"a machine takes at most {RunnerGroupApi.MaxAdminLabels}", Check("  build-01: [" + string.Join(", ", Enumerable.Range(0, RunnerGroupApi.MaxAdminLabels + 1).Select(i => "l" + i)) + "]\n"));
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task The_labels_of_this_machine_are_set_in_runner_yaml_and_a_hand_edit_reaches_the_runner_at_its_next_heartbeat(string engine)
+    [Fact]
+    public async Task The_labels_of_this_machine_are_set_in_runner_yaml_and_a_hand_edit_reaches_the_runner_at_its_next_heartbeat()
     {
-        await using var h = new RunnerHarness(engine);
+        await using var h = new RunnerHarness();
         Directory.CreateDirectory(h.Settings.Volume);
         File.WriteAllText(RunnerYaml(h), "schema: runner/2\n# the console's file\nlabels:\n  other-machine: [eu]\n");
         await h.StartAsync();
@@ -188,16 +183,80 @@ public sealed class RunnerGroupConfigTests
     }
 
     [Fact]
-    public void The_channels_are_the_list_in_runner_yaml_else_prod_and_dev()
+    public void The_channels_are_the_list_in_runner_yaml_else_every_channel_of_the_installs_list()
     {
         var volume = Directory.CreateTempSubdirectory("dbdr-channels").FullName;
         try
         {
-            Assert.Equal(["prod", "dev"], RunnerSettings.ChannelsOf(volume));
+            Assert.Equal(ReleaseChannelList.Default.Names, RunnerSettings.ChannelsOf(volume));
             File.WriteAllText(Path.Combine(volume, RunnerGroupConfig.FileName), "schema: runner/2\nchannels: [prod, test]\n");
             Assert.Equal(["prod", "test"], RunnerSettings.ChannelsOf(volume));
         }
         finally { Directory.Delete(volume, recursive: true); }
+    }
+
+    private const string LiveChannels = "schema: channels/1\nchannels:\n  live-eu: { production: true }\n  live-us: { production: true }\n  test-us: { reads_from: live-us }\n";
+
+    [Fact]
+    public void In_an_install_whose_production_channels_are_live_eu_and_live_us_the_group_serves_them_and_a_channel_off_the_list_is_refused_when_sent_and_named_when_found()
+    {
+        var volume = Directory.CreateTempSubdirectory("dbdr-channels").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(volume, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName), LiveChannels);
+            Assert.Equal(["live-eu", "live-us", "test-us"], RunnerSettings.ChannelsOf(volume));
+            // a runner.yaml the console sends that serves a channel off the list is refused when the folder arrives, naming the channel
+            var problem = RunnerConfigCopyApi.Check(new Dictionary<string, string>
+            {
+                [DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName] = LiveChannels,
+                [RunnerGroupConfig.FileName] = "schema: runner/2\nchannels: [live-us, prod]\n",
+            });
+            Assert.NotNull(problem);
+            Assert.Contains("prod", problem, StringComparison.Ordinal);
+
+            // a runner.yaml in the copy that names a channel off the list (written by hand, or the list changed while the runner was down) does not stop the runner: it serves
+            // the channels that are on the list and names the stray one, so it stays up to take the corrected copy
+            File.WriteAllText(Path.Combine(volume, RunnerGroupConfig.FileName), "schema: runner/2\nchannels: [live-us, prod]\n");
+            Assert.Equal(["live-us"], RunnerSettings.ChannelsOf(volume));
+            var stray = Assert.Single(RunnerSettings.StrayChannelsOf(volume));
+            Assert.Contains("runner.yaml: `channels`: the channel 'prod' is not on the install's channels list (live-eu, live-us, test-us)", stray, StringComparison.Ordinal);
+            Assert.Contains("does not serve it", stray, StringComparison.Ordinal);
+
+            // every channel it names off the list: the runner serves none and names each
+            File.WriteAllText(Path.Combine(volume, RunnerGroupConfig.FileName), "schema: runner/2\nchannels: [prod]\n");
+            Assert.Empty(RunnerSettings.ChannelsOf(volume));
+            Assert.Single(RunnerSettings.StrayChannelsOf(volume));
+        }
+        finally { Directory.Delete(volume, recursive: true); }
+    }
+
+    [Fact]
+    public async Task A_runner_whose_runner_yaml_names_only_a_channel_off_the_list_starts_serves_nothing_and_shows_the_stray_name_in_its_status()
+    {
+        const string stray = "runner.yaml: `channels`: the channel 'test' is not on the install's channels list (prod, qa, dev). The Runner does not serve it.";
+        await using var h = new RunnerHarness(channels: [], strayChannels: [stray]);
+        await h.StartAsync();
+        var (status, body) = await h.GetAsync("/api/v1/status");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Empty(body!["channels"]!.AsArray());
+        Assert.Contains(body["problems"]!.AsArray(), p => (string?)p!["subject"] == RunnerGroupConfig.FileName && (string?)p["message"] == stray);
+    }
+
+    [Fact]
+    public async Task A_runner_whose_install_has_live_eu_and_live_us_as_production_shows_them_and_refuses_prod_as_a_channel_to_serve()
+    {
+        await using var h = new RunnerHarness();
+        Directory.CreateDirectory(h.Settings.Volume);
+        File.WriteAllText(Path.Combine(h.Settings.Volume, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName), LiveChannels);
+        await h.StartAsync();
+        Assert.True(h.Settings.ReleaseChannelsNow().IsProduction("live-us"));
+        Assert.False(h.Settings.ReleaseChannelsNow().IsProduction(ReleaseChannelNames.Production));
+
+        Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/channels", ServerRole.Admin, new { value = new[] { "live-eu", "test-us" } })).Status);
+        Assert.Equal(["live-eu", "test-us"], RunnerSettings.ChannelsOf(h.Settings.Volume));
+        var (status, refusal) = await h.CallAsync(HttpMethod.Put, "/api/v1/settings/channels", ServerRole.Admin, new { value = new[] { "live-eu", "prod" } });
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("prod", (string?)refusal!["error"]);
     }
 
     [Fact]

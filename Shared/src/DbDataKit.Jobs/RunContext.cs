@@ -23,7 +23,7 @@ internal sealed class CountScope(CountScope? parent)
 }
 
 /// <summary>What the DbDataKit.Jobs library's logic needs besides the backend: where a test makes the process die, the cap on units at once, and how a new id is made. In-process it comes from the <see cref="RunnerEnvironment"/>; remotely, from the options of <see cref="RemoteJobHost"/>.</summary>
-internal sealed record RunSettings(RunnerHooks? Hooks, int? MaxParallelism, Func<Guid> NewId, bool DryRun = false);
+internal sealed record RunSettings(RunnerHooks? Hooks, int? MaxParallelism, Func<Guid> NewId, bool DryRun = false, string? ApprovedStatements = null);
 
 /// <summary>The step a body is running in, so a step called inside it is refused naming both.</summary>
 internal sealed record StepFrame(string Name, string Key);
@@ -58,7 +58,7 @@ internal sealed class RunContext
         Log = new RunLogger(backend, this);
         Steps = new StepEngine(this);
         Units = new UnitEngine(this, Steps);
-        Run = new RunFacade(this, backend.Identity, Log, backend, settings.DryRun, settings.Hooks?.LineageReported);
+        Run = new RunFacade(this, backend.Identity, Log, backend, settings.DryRun, settings.Hooks?.LineageReported, settings.ApprovedStatements);
     }
 
     public StepEngine Steps { get; }
@@ -141,13 +141,14 @@ internal sealed class RunContext
     /// by <see cref="FlushFailuresAsync"/> before the run ends. What a person who is not an administrator reads is the detail's words and its id.
     /// Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
+    [DbDataKit.Failures.FailureEdge("a step's failure, before the run ends")]
     public DbDataKit.Failures.FailureDetail KeepFailure(Exception exception, string where)
     {
         ArgumentNullException.ThrowIfNull(exception);
         lock (_kept)
         {
             if (_kept.TryGetValue(exception, out var known)) return known;
-            var detail = DbDataKit.Failures.FailureDetail.From(exception, where);
+            var detail = DbDataKit.Failures.FailureLog.Detail(exception, where);
             _kept.Add(exception, detail);
             _keeping.Enqueue(SendAsync(detail));
             return detail;
@@ -162,7 +163,7 @@ internal sealed class RunContext
             }
             catch (Exception ex) when (ex is not SimulatedCrashException)
             {
-                // the run goes on to end with the failure's words and id; the line says why an administrator will not find the detail
+                // recovery: the run goes on to end with the failure's words and id; the line says why an administrator will not find the detail
                 Backend.Log("Warning", $"The detail of failure {detail.Id} could not be kept ({ex.GetType().Name}).");
             }
         }
@@ -267,7 +268,7 @@ internal sealed class RunContext
     public Task AfterUnitBodyAsync(string name, string key, CancellationToken ct) => Settings.Hooks?.AfterUnitBody?.Invoke(name, key, ct) ?? Task.CompletedTask;
 }
 
-internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogger log, IRunBackend backend, bool dryRun = false, Action<IReadOnlyList<string>, IReadOnlyList<string>>? lineageReported = null) : IRun
+internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogger log, IRunBackend backend, bool dryRun = false, Action<IReadOnlyList<string>, IReadOnlyList<string>>? lineageReported = null, string? approvedStatements = null) : IRun
 {
     public IStepCall<TOut> Step<TIn, TOut>(ValueStep<TIn, TOut> step, TIn input) => new StepCall<TIn, TOut>(context.Steps, step, input);
 
@@ -296,6 +297,8 @@ internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogge
     }
 
     public bool DryRun => dryRun;
+
+    public string? ApprovedStatements => approvedStatements;
 
     public void WouldDo(string what) => backend.Log("Information", $"Dry run, would: {what}", DryRunItem);
 

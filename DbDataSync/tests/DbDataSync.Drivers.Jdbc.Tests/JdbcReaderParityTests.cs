@@ -9,7 +9,7 @@ using Npgsql;
 namespace DbDataSync.Drivers.Jdbc.Tests;
 
 /// <summary>
-/// Phase 165V's own spike, made concrete: read the same Postgres table through the generic pipeline two
+/// Reads the same Postgres table through the generic pipeline two
 /// ways — <see cref="JdbcGenericDriver"/> (IKVM + pgJDBC) and Npgsql, the engine's own known-good driver, which
 /// every other Postgres test in this repo already trusts — and assert the rows come back identical.
 /// <see cref="BatchReloadReaderAsync"/> exercises no parameters; <see cref="WatermarkReaderAsync"/>

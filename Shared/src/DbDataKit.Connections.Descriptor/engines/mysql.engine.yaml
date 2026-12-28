@@ -3,7 +3,6 @@ id: mysql
 display_name: MySQL and MariaDB
 library: MySqlConnector
 dialect: mysql
-default_port: 3306
 provider: mysql
 catalog_reader: mysql
 roles:

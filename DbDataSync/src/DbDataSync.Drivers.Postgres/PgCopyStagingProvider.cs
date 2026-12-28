@@ -14,7 +14,7 @@ using NpgsqlTypes;
 namespace DbDataSync.Drivers.Postgres;
 
 /// <summary>
-/// Stages a change set into a real table via <c>COPY … FROM STDIN (FORMAT BINARY)</c> — phase 38.
+/// Stages a change set into a real table via <c>COPY … FROM STDIN (FORMAT BINARY)</c>.
 /// <para>
 /// Same table, same DDL, same cleanup as <see cref="BatchInsertStagingProvider"/>, which is the point:
 /// only how the rows get in is different, so every writer downstream is unaffected and the two are
@@ -78,7 +78,7 @@ public sealed class PgCopyStagingProvider(SqlDialect dialect, ITableCatalog cata
             c => c, c => targetColumns.RequireColumn(mappingName, "target", c).NativeType,
             StringComparer.OrdinalIgnoreCase);
 
-        // Phase 132, as in every staging provider: the two ordering columns are reader-only
+        // As in every staging provider, the two ordering columns are reader-only
         // pass-through columns that the target's own schema cannot state, so whether this table's DDL
         // needs them can only be answered by the first staged row — peeked and replayed, since the
         // table is created before COPY starts.
@@ -174,7 +174,7 @@ public sealed class PgCopyStagingProvider(SqlDialect dialect, ITableCatalog cata
     }
 
     /// <summary>
-    /// The columns the stream carries, in the order it writes them: the mapped ones, then phase 132's
+    /// The columns the stream carries, in the order it writes them: the mapped ones, then the
     /// two ordering columns when the batch has them, then the operation marker. The ordinal column is
     /// deliberately absent — it is <c>GENERATED ALWAYS AS IDENTITY</c>, so the engine numbers each row
     /// as it lands, exactly as it does for the generic provider's <c>INSERT</c>.
@@ -214,7 +214,7 @@ public sealed class PgCopyStagingProvider(SqlDialect dialect, ITableCatalog cata
     {
         // The load is the shared PostgresBulkWriter (binary COPY, one typed write per cell). What stays here is Sync's: the staging table, the type each
         // staging column was declared with (taken from the target's cached shape, the same place the DDL comes from, so every column is given its
-        // COPY type explicitly), the operation marker and phase 132's two ordering columns. The ordinal column is deliberately absent: it is
+        // COPY type explicitly), the operation marker and the two ordering columns. The ordinal column is deliberately absent: it is
         // GENERATED ALWAYS AS IDENTITY, so the engine numbers each row as it lands.
         var schema = StagingBatches.Schema(EngineId.Postgres, mappedTargetColumns, typeByName, includeChangeOrdering, BatchInsertStagingProvider.OperationColumn);
         var copyTypes = new Dictionary<string, NpgsqlDbType>(StringComparer.OrdinalIgnoreCase);

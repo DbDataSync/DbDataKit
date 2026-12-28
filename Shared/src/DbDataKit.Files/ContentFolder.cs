@@ -62,7 +62,7 @@ public sealed class ContentFolder
         }
         catch (IOException) when (File.Exists(target))
         {
-            // the same content was kept first by another caller; this copy is not needed (and may be read-only already)
+            // recovery: the same content was kept first by another caller; this copy is not needed (and may be read-only already)
             if (OperatingSystem.IsWindows()) File.SetAttributes(file, FileAttributes.Normal);
             File.Delete(file);
         }
@@ -103,7 +103,7 @@ public sealed class ContentFolder
                 }
                 catch (IOException) when (File.Exists(target))
                 {
-                    // another folder kept the same content between the look and the move: link to that object below
+                    // recovery: another folder kept the same content between the look and the move: link to that object below
                 }
 
                 if (moved)
@@ -130,8 +130,8 @@ public sealed class ContentFolder
 
     private bool Link(string link, string existing)
     {
-        // a refusal of any kind (volume, file system, link count) leaves a copy
         try { return _createLink(link, existing); }
+        // recovery: a refusal of any kind (volume, file system, link count) leaves a copy
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 

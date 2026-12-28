@@ -40,8 +40,22 @@ public static class DbDataHostExtensions
         services.TryAddSingleton(DbDataKit.Secrets.Redactor.Process);
         services.TryAddSingleton<DbDataKit.Secrets.IRedactor>(DbDataKit.Secrets.Redactor.Process);
         RedactedLogging.Add(services, DbDataKit.Secrets.Redactor.Process);
-        // the detail of every request that ends in an exception, by its id (FailureDetailMiddleware keeps them)
-        services.TryAddSingleton<DbDataKit.Failures.IFailureDetails>(_ => new DbDataKit.Failures.FailureDetailStore());
+        // the loggers made before the host: what they held and everything after goes through the host's factory once it is made
+        if (options.EarlyLoggers is { } early)
+        {
+            var made = services.Last(d => d.ServiceType == typeof(ILoggerFactory));
+            services.Remove(made);
+            services.AddSingleton<ILoggerFactory>(sp => early.Attach(RedactedLogging.Create(sp, made)));
+        }
+        // the service's log in its data folder: every entry at the level its settings name or an administrator set, and the detail of every failure, which failure show reads
+        if (options.LogFolder is { } logFolder)
+        {
+            services.AddSingleton(sp => DbDataKit.Logs.LogBook.Open(logFolder, options.Logs, sp.GetRequiredService<DbDataKit.Secrets.IRedactor>(), sp.GetService<TimeProvider>()));
+            services.TryAddSingleton<DbDataKit.Failures.IFailureDetails>(sp => sp.GetRequiredService<DbDataKit.Logs.LogBook>());
+            services.AddSingleton<ILoggerProvider>(sp => new DbDataKit.Logs.LogBookProvider(sp.GetRequiredService<DbDataKit.Logs.LogBook>(), sp.GetService<TimeProvider>()));
+            // the log's levels decide what every provider writes, and a level an administrator sets while the service runs takes effect at once
+            services.AddSingleton<Microsoft.Extensions.Options.IPostConfigureOptions<LoggerFilterOptions>>(sp => new ServiceLogLevels(sp.GetRequiredService<DbDataKit.Logs.LogBook>().Levels));
+        }
         // the outbound list: the gate every connection of the service's own code goes through; the telemetry endpoint is on it without being listed
         if (options.Outbound is { } outbound)
         {

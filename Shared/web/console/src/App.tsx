@@ -14,6 +14,7 @@ import { ApprovalsPage } from './pages/ApprovalsPage'
 import { RunsPage } from './pages/RunsPage'
 import { TrackingPage } from './pages/TrackingPage'
 import { AuditPage } from './pages/AuditPage'
+import { LogsPage } from './pages/LogsPage'
 import { ConfigHistoryPage } from './pages/ConfigHistoryPage'
 import { SecretsPage } from './pages/SecretsPage'
 import { ServerModule } from './pages/ServerModule'
@@ -30,6 +31,7 @@ import { KnowledgePage } from './pages/KnowledgePage'
 import { BacklogPage } from './pages/BacklogPage'
 import { DeliveryPage } from './pages/DeliveryPage'
 import { BindingsPage } from './pages/BindingsPage'
+import { ChannelsPage } from './pages/ChannelsPage'
 
 export default function App() {
   const { data: status, isLoading } = useAuthStatus()
@@ -72,11 +74,13 @@ export default function App() {
       <Route path="/backlog" element={<BacklogPage />} />
       <Route path="/delivery" element={<DeliveryPage />} />
       <Route path="/bindings" element={<BindingsPage />} />
+      <Route path="/channels" element={<ChannelsPage />} />
       <Route path="/monitoring" element={<MonitoringPage />} />
       <Route path="/approvals" element={<ApprovalsPage />} />
       <Route path="/runs" element={<RunsPage />} />
       <Route path="/tracking" element={<TrackingPage />} />
       <Route path="/audit" element={<AuditPage />} />
+      <Route path="/logs" element={<LogsPage />} />
       <Route path="/config-history" element={<ConfigHistoryPage />} />
       <Route path="/secrets" element={<SecretsPage />} />
       <Route path="/restore" element={<RestorePage />} />
@@ -85,6 +89,7 @@ export default function App() {
       <Route path="/restore/configuration/:server" element={<RestorePage area="configuration" />} />
       <Route path="/restore/keys" element={<RestorePage area="keys" />} />
       <Route path="/restore/state" element={<RestorePage area="state" />} />
+      <Route path="/restore/files" element={<RestorePage area="files" />} />
       <Route path="/users" element={<UsersPage />} />
       <Route path="*" element={<HomePage />} />
     </Routes>

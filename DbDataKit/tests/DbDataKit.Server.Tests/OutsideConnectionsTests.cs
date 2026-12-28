@@ -141,9 +141,9 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_api_connection_lists_the_hosts_it_reaches_and_an_open_one_is_saved_with_a_warning_and_marked_as_reaching_any_host()
+    public async Task An_api_connection_lists_the_addresses_it_reaches_and_an_open_one_is_saved_with_a_warning_and_marked_as_reaching_any_host()
     {
-        var listed = Crm + "hosts:\n  extra: [files.vendor-cdn.net]\n";
+        var listed = Crm + "hosts:\n  extra: [\"https://files.vendor-cdn.net/exports/*\"]\n";
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm", admin, new YamlBody(listed))).Status);
         var open = Crm.Replace("name: crm", "name: anywhere").Replace("connection:crm:", "connection:anywhere:") + "hosts:\n  extra: [\"*\"]\n";
         var (saved, answer) = await Call(HttpMethod.Put, "/api/outside-connections/anywhere", admin, new YamlBody(open));
@@ -153,7 +153,7 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
         var rows = (await Call(HttpMethod.Get, "/api/outside-connections", viewer)).Body!["connections"]!.AsArray();
         var crm = rows.Single(r => (string)r!["name"]! == "crm")!;
         Assert.False((bool)crm["reachesAnyHost"]!);
-        Assert.Equal("files.vendor-cdn.net", (string)crm["hosts"]!["extra"]![0]!);
+        Assert.Equal("https://files.vendor-cdn.net/exports/*", (string)crm["hosts"]!["extra"]![0]!);
         var anywhere = rows.Single(r => (string)r!["name"]! == "anywhere")!;
         Assert.True((bool)anywhere["reachesAnyHost"]!);
     }

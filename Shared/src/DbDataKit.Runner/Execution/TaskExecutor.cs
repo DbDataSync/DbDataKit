@@ -71,7 +71,7 @@ public sealed partial class TaskExecutor : ITaskRunner
         // plan 22a GP28: a task start is counted by the task's name, and the run is one span with its count, duration and outcome (never the failure's text or a task's output)
         HostTelemetry.TaskStarted(RunnerProduct, request.Task.Task);
         using var scope = HostTelemetry.StartRun(RunnerProduct, "task", request.Task.Task);
-        var log = new OutputLogger(runs, runId, _options.Redactor, _options.MaxLogLineChars, _options.MaxLogLines);
+        var log = new OutputLogger(runs, runId, _options.Redactor, _options.MaxLogLineChars, _options.MaxLogLines, _options.Logger);
         TaskRunResult? result = null;
         try
         {
@@ -111,7 +111,8 @@ public sealed partial class TaskExecutor : ITaskRunner
         }
         catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or InvalidOperationException)
         {
-            _options.Logger?.LogWarning("The lineage run {Run} of task {Task} reported could not be kept ({Type}).", runId, request.Task.Task, ex.GetType().Name);
+            // recovery: the run ends as it did; only its lineage is missing
+            _options.Logger?.LogWarning(ex, "The lineage run {Run} of task {Task} reported could not be kept ({Type}).", runId, request.Task.Task, ex.GetType().Name);
         }
     }
 
@@ -123,7 +124,9 @@ public sealed partial class TaskExecutor : ITaskRunner
     /// <param name="ct">Asks the task to stop.</param>
     /// <param name="hosted">The run is given no login: <c>ResolveConnection</c> is refused and no slot's login is put in its environment (a task written for hosted connections, run without a sandbox).</param>
     /// <param name="reconciled">The in-doubt steps, when the caller has already reconciled them.</param>
-    private async Task<TaskRunResult> RunProcessAsync(TaskRunRequest request, Guid runId, OutputLogger log, Stopwatch clock, CancellationToken ct, bool hosted = false, IReadOnlyList<StepRecord>? reconciled = null)
+    /// <param name="runSlots">What resolves the run's slots, in place of the executor's own (an unsandboxed run records the open connections it is given).</param>
+    [DbDataKit.Failures.FailureEdge("a run of a task's process")]
+    private async Task<TaskRunResult> RunProcessAsync(TaskRunRequest request, Guid runId, OutputLogger log, Stopwatch clock, CancellationToken ct, bool hosted = false, IReadOnlyList<StepRecord>? reconciled = null, ISlotResolver? runSlots = null)
     {
         var task = request.Task;
         var scratch = Path.Combine(Path.GetFullPath(_options.DataDirectory), "scratch", runId.ToString("N"));
@@ -155,11 +158,11 @@ public sealed partial class TaskExecutor : ITaskRunner
             if (request is { RuntimeDirectory: not null, RuntimeKey: { } runtimeKey }) Directory.CreateDirectory(ExtractDirectoryOf(runtimeKey));
             inDoubt = reconciled ?? Reconcile(request, log);
 
-            var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace);
+            var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace) { ReadLoginOnlySlots = request.ReadLoginOnlySlots };
             var lifetime = (timeout ?? TimeSpan.FromDays(1)) + request.CancellationGrace + _options.ExitWait + TimeSpan.FromMinutes(5);
             // the logins of the slots that ask for injection (plan 28c E02): resolved here, put in the child's environment and nowhere else; a login that cannot be resolved fails the run before a process exists
             IReadOnlyDictionary<string, string> injected = !hosted && request.Slots.Count > 0 && _options.Slots is { } slots
-                ? await slots.EnvironmentAsync(request.ConnectionHandles, request.Slots, ct).ConfigureAwait(false)
+                ? await slots.EnvironmentAsync(request.ConnectionHandles, request.Slots, request.ReadLoginOnlySlots, ct).ConfigureAwait(false)
                 : new Dictionary<string, string>();
             // a connection that signs in with a Kerberos account: the process gets that one account's ticket cache, never its keytab (Design: docs/kerberos.md#the-ticket-of-a-task)
             if (!hosted && request.ConnectionHandles.Count > 0 && _options.Slots is { } resolver
@@ -168,7 +171,7 @@ public sealed partial class TaskExecutor : ITaskRunner
                 credential = given;
                 injected = new Dictionary<string, string>(injected.Concat(given.Environment), StringComparer.Ordinal);
             }
-            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service }, lifetime, _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted));
+            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service, FailureLog = _options.Logger }, lifetime, runSlots ?? _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted));
 
             var spec = BuildSpec(request, scratch, token, log, injected);
             child = ChildProcessHost.Launch(spec);
@@ -214,7 +217,7 @@ public sealed partial class TaskExecutor : ITaskRunner
         {
             // the run could not be set up or started: a failed run, not a crash of the executor
             // the reason can name a path: an administrator reads the detail kept with the run
-            var detail = DbDataKit.Failures.FailureDetail.From(ex, "the start of the task's process", _options.Redactor);
+            var detail = DbDataKit.Failures.FailureLog.Fail(_options.Logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, ex, "the start of the task's process", redactor: _options.Redactor);
             var kept = TryKeep(new RunStore(_database, _options.Service), runId, detail);
             // a refusal of the runner's own (a slot with no login, two Kerberos accounts) is told in its words; a file's or the system's text only to an administrator
             var told = DbDataKit.Failures.FailureDetail.HoldsOutsideText(ex) ? "The task could not be started." : $"The task could not be started: {ex.Message}";
@@ -421,6 +424,8 @@ public sealed partial class TaskExecutor : ITaskRunner
         {
             var assembly = request.Launch.Assembly ?? throw new ArgumentException("The package is launched as an assembly, and its launch names none.");
             environment[RunnerProtocolNames.AssemblyVariable] = InsidePackage(package, assembly);
+            // a native library of the package finds the libraries it needs among the package's files first (Design: docs/integrations.md#downloaded-dependencies)
+            NativeSearchPath.Prepend(environment, Path.GetDirectoryName(InsidePackage(package, assembly))!, RuntimePlatforms.Current);
             (fileName, var prefix) = TaskHostCommand();
             arguments.AddRange(prefix);
         }

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace DbDataKit.Sync.Drivers.Generic.Tests;
 
-/// <summary>Phase 124's key-diff delete sweep — the reader's projection filter and both statements'
+/// <summary>The key-diff delete sweep — the reader's projection filter and both statements'
 /// generated SQL, per dialect, with no server.</summary>
 public sealed class KeyReconcileStatementTests
 {
@@ -132,7 +132,7 @@ public sealed class KeyReconcileStatementTests
     }
 }
 
-/// <summary>Phase 129's SCD2 ending for the same key-diff sweep — closes an open version rather than
+/// <summary>The SCD2 ending for the same key-diff sweep — closes an open version rather than
 /// deleting the row, joined on the natural key rather than the target's real (surrogate) primary
 /// key.</summary>
 public sealed class KeyReconcileScd2CloseStatementTests

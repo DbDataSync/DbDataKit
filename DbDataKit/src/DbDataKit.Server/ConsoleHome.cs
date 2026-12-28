@@ -27,13 +27,14 @@ public sealed record HomeSetup(bool Done, string? Problem)
 /// share while people's browsers are sent to the home's own address. Each later pass over the same Gateway takes up a change of the home's address or certificate.
 /// Design: Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in
 /// </summary>
-public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, ConsoleInstances instances, EncryptedFileSecretStore secrets, ConsoleSettings settings, AuditLog audit, ILogger<ConsoleHome> log)
+public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, ConsoleInstances instances, EncryptedFileSecretStore secrets, ConsoleSettings settings, AuditLog audit, ILogger<ConsoleHome> log,
+    ConsoleOutboundParts? outbound = null)
 {
     /// <summary>The secret that holds the client secret the home gave this console.</summary>
     public const string ClientSecret = "dbdatakit:server:identity-home:client-secret";
 
     /// <summary>The audit verb of the home being set up.</summary>
-    public const string SetUpVerb = "server.identity-home";
+    public const string SetUpVerb = "server.identity_home";
 
     /// <summary>The name the console is registered under at the home, as people read it at sign-in.</summary>
     public const string ClientName = "DbDataKit console";
@@ -103,8 +104,10 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
     public OpenIdClient ClientFor(HomeRecord record, string clientSecret)
     {
         var options = new OpenIdClientOptions(record.Issuer.AbsoluteUri, record.ClientId, clientSecret, new Uri(settings.Public, ConsoleFederation.CallbackPath).AbsoluteUri, new Uri(settings.Public, "/").AbsoluteUri);
+        // the home's address is on the console's outbound list without being listed, and every call to it goes through the gate
+        if (outbound is not null && DbDataKit.Outbound.OutboundDestination.FromUri(record.Address) is { } home) outbound.Gate.Reset(ConsoleOutbound.IdentityHomeReason, [home]);
         // a home that does not answer must not hold a request for the default 100 seconds
-        return new OpenIdClient(options, new HttpClient(new BackChannel(record)) { Timeout = TimeSpan.FromSeconds(10) });
+        return new OpenIdClient(options, new HttpClient(new BackChannel(record, outbound?.Gate)) { Timeout = TimeSpan.FromSeconds(10) });
     }
 
     /// <summary>
@@ -166,9 +169,11 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
             Detail: System.Text.Json.JsonSerializer.Serialize(new { server = instance.Name, what, issuer = record.Issuer.AbsoluteUri, address = record.Address.AbsoluteUri, client = record.ClientId })));
 
     /// <summary>The console's own calls to the home: a request for the issuer's address goes to the home's address on the network the console and the Gateway share, where the home presents the recorded certificate.</summary>
-    private sealed class BackChannel(HomeRecord record) : DelegatingHandler(Inner(record.CertificateFingerprint))
+    private sealed class BackChannel(HomeRecord record, DbDataKit.Outbound.OutboundGate? gate) : DelegatingHandler(Inner(record.CertificateFingerprint, gate))
     {
-        private static SocketsHttpHandler Inner(string? fingerprint) => new()
+        private static SocketsHttpHandler Inner(string? fingerprint, DbDataKit.Outbound.OutboundGate? gate) => gate?.CreateHttpHandler(ConsoleOutbound.IdentityHomeOperation, Pinned(fingerprint)) ?? Pinned(fingerprint);
+
+        private static SocketsHttpHandler Pinned(string? fingerprint) => new()
         {
             SslOptions = new SslClientAuthenticationOptions
             {

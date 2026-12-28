@@ -9,6 +9,8 @@
     <!-- the WSL release the suite is tested on: one file, read by the install scripts too -->
     <EmbeddedResource Include="..\..\..\dist\wsl.json" LogicalName="wsl.json" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- an exception at an edge goes through the one failure path -->
+    <ProjectReference Include="..\DbDataKit.Failures\DbDataKit.Failures.csproj" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Hosting.Systemd\DbDataKit.Hosting.Systemd.csproj" />
     <ProjectReference Include="..\DbDataKit.Security.Acl\DbDataKit.Security.Acl.csproj" />

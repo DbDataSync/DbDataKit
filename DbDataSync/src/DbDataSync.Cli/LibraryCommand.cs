@@ -50,7 +50,7 @@ public static class LibraryCommand
     /// <para>
     /// Neither is it required for a non-catalog package: with no <c>--factory-type</c> and no catalog
     /// match, <see cref="LibraryInstaller.InstallAsync"/> restores the package first and then tries
-    /// phase 122's reflection-assist against the result before giving up and requiring one explicitly.
+    /// the reflection-assist against the result before giving up and requiring one explicitly.
     /// </para>
     /// </summary>
     private static async Task<int> InstallAsync(string repoRoot, string[] args)
@@ -142,7 +142,7 @@ public static class LibraryCommand
     }
 
     /// <summary>
-    /// <c>dbdatasync library validate &lt;id&gt; --connection &lt;name&gt;</c> — phase 109j's
+    /// <c>dbdatasync library validate &lt;id&gt; --connection &lt;name&gt;</c>: the
     /// deeper, connection-scoped check: drives the connection's own driver's *native* (first-registered)
     /// staging provider and writer against a real scratch table on the real target, with a handful of
     /// synthetic rows. Deliberately not under <c>internal</c>: this is operator-facing.
@@ -265,7 +265,7 @@ public static class LibraryCommand
     }
 
     /// <summary>
-    /// Phase 109j: the earliest possible feedback for the static, no-execution half of library
+    /// The earliest possible feedback for the static, no-execution half of library
     /// compatibility checking — run right after a successful install or sync, before anything tries to
     /// actually use the library. For every built-in driver whose <see cref="IDriver.RequiredLibraryId"/>
     /// matches <paramref name="justInstalledId"/>, prints the specific members (if any) the installed

@@ -61,7 +61,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         try { Directory.Delete(root, recursive: true); } catch (UnauthorizedAccessException) { } catch (IOException) { }
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task On_PostgreSQL_an_upgrade_keeps_a_copy_of_the_state_and_a_rollback_starts_the_old_image_on_it()
     {
         engine.Need();
@@ -82,7 +82,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         await UpgradeAndRollBackAsync(platform, path, v1, v2, admin: null, Version, beforeStart: null);
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task On_PostgreSQL_an_upgrade_moves_the_state_container_to_the_release_s_image_of_its_major_version_and_leaves_it_for_another_major_version()
     {
         engine.Need();
@@ -165,7 +165,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         Assert.Equal("2 1", await Version());
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task The_console_asks_the_host_for_a_release_which_the_host_upgrades_to_with_its_watch_stopped_and_then_for_its_rollback()
     {
         engine.Need();
@@ -235,7 +235,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         Assert.Equal("1 0", await Version());
     }
 
-    [Fact]
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task On_SQL_Server_an_upgrade_keeps_a_snapshot_of_the_state_and_a_rollback_starts_the_old_image_on_it()
     {
         engine.Need();

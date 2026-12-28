@@ -3,14 +3,14 @@ using DbDataKit.Dialect;
 namespace DbDataKit.Sync.Core.Sql;
 
 /// <summary>
-/// Phase 165V's reader spike, generic JDBC over IKVM — scoped to exactly what that spike's one Postgres
+/// The reader spike, generic JDBC over IKVM — scoped to exactly what that spike's one Postgres
 /// test table needs, not a general cross-engine JDBC type matrix. Whether a JDBC engine ever gets a
 /// richer, engine-agnostic dialect of its own is an open question; this class deliberately does not try to answer it.
 /// <para>
 /// <see cref="ParameterReference"/> renders a named marker (<c>@name</c>), the same look every other
 /// dialect here uses — not JDBC's own bare <c>?</c>. <c>DbDataSync.Drivers.Jdbc</c>'s <c>JdbcCommand</c>
 /// is what translates named markers to ordinal <c>?</c> placeholders at execute time (the same shape
-/// <c>OdbcCommand</c> uses for the identical ordinal-only-placeholder problem) — see phase 165V.
+/// <c>OdbcCommand</c> uses for the identical ordinal-only-placeholder problem).
 /// </para>
 /// <para>
 /// <see cref="ReadColumnType"/>/<see cref="WriteColumnType"/> read the native type names pgJDBC's own <c>DatabaseMetaData</c> reports for

@@ -4,7 +4,7 @@ namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
 /// The replication says what its mappings may do to their targets; a mapping overrides it. Same shape
-/// phase 16 established for endpoints, and each setting falls back independently — a mapping can
+/// endpoints use, and each setting falls back independently — a mapping can
 /// override one and inherit the other.
 /// </summary>
 public sealed class ProvisioningResolutionTests

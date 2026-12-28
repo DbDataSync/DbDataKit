@@ -1,7 +1,7 @@
-import { ApiError, request } from '@dbdatakit/shell'
+import { ApiError, DEV, request } from '@dbdatakit/shell'
 import { workspaceApi, type StagedRun } from './api'
 import { deployApi, type DeployAnswer, type DeployRecord, type RunnerVersion } from './deploys'
-import { buildBusy, buildWord } from './model'
+import { BUILD_STATUS, buildBusy, buildWord } from './model'
 import { readerQuery, type CatalogReader, type ChannelList } from './catalogRefresh'
 
 // The Designer's other reads of a draft's connection, asked of the console as the signed-in person, as Refresh is: the Runner's test of the slot's binding in
@@ -85,7 +85,33 @@ const enc = encodeURIComponent
 const base = (workspace: string, project: string) => `/api/workspace-catalog/${enc(workspace)}/${enc(project)}`
 
 /** The console's routes of these reads. They are the console's own, whatever server the module talks to. */
+/** What a read of a source's settings is asked: the Runner, the channel and the project's connection. */
+export interface FactsRequest { runner: string; channel: string; connection: string }
+
+/** What the console answers for it: still going (with the run's link), or done with the server's version, the database the connection opens and its settings. */
+export interface FactsAnswer {
+  state: 'done' | 'running' | 'failed'
+  run_id: string
+  link: string
+  runner_name: string
+  channel: string
+  connection: string
+  engine?: string
+  product?: string | null
+  version?: string | null
+  database?: string | null
+  settings?: Record<string, string>
+  error?: string
+}
+
+/** What the plan is given of a source connection. */
+export interface SourceSettings { database: string | null; settings: Record<string, string> }
+
 export const authoringReadApi = {
+  facts: (workspace: string, project: string, body: FactsRequest) =>
+    request<FactsAnswer>(`${base(workspace, project)}/facts`, { method: 'POST', body: JSON.stringify(body) }),
+  followFacts: (workspace: string, project: string, run: string, body: FactsRequest) =>
+    request<FactsAnswer>(`${base(workspace, project)}/facts/${enc(run)}?runner=${enc(body.runner)}&channel=${enc(body.channel)}&connection=${enc(body.connection)}`),
   test: (workspace: string, project: string, body: DraftTestRequest) =>
     request<DraftTestAnswer>(`${base(workspace, project)}/binding-test`, { method: 'POST', body: JSON.stringify(body) }),
   describe: (workspace: string, project: string, body: DescribeRequest) =>
@@ -154,7 +180,7 @@ export function setUpOffered(list: ChannelList | undefined): boolean {
  */
 export function setUpChannels(list: ChannelList | undefined): string[] {
   const channels = list?.channels ?? []
-  if (channels.length === 0) return ['dev']
+  if (channels.length === 0) return [DEV]
   const unbound = channels.filter((c) => !c.bound)
   return [...unbound.filter((c) => !c.production), ...unbound.filter((c) => c.production)].map((c) => c.channel)
 }
@@ -201,7 +227,7 @@ export async function buildAndStage(target: StageTarget, onStep: (line: string) 
     await wait(BUILD_POLL_MS)
     status = (await calls.build(target.project, target.draft, asked.id)).build.status
   }
-  if (status !== 'succeeded') throw new Error(`The build ${asked.id} of the draft ${buildWord(status)}; the Builds tab says why.`)
+  if (status !== BUILD_STATUS.succeeded) throw new Error(`The build ${asked.id} of the draft ${buildWord(status)}; the Builds tab says why.`)
   onStep(`Built as ${asked.id}. Staging it in ${target.channel}...`)
   return calls.deploy({ workspaceServer: target.workspaceServer, project: target.project, workspace: target.draft, build: asked.id, target: target.runner, channel: target.channel })
 }

@@ -45,7 +45,7 @@ public sealed class ProxyTests : IAsyncLifetime
             builder.Logging.ClearProviders();
             builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => l.UseHttps(https => { https.ServerCertificate = certificate; https.ServerCertificateChain = chain; })));
             var app = builder.Build();
-            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)),
+            app.MapJoin(new JoinService(_console.Id, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)),
                 new FileAuditLog(Path.Combine(_folder.FullName, "console-audit.log"))));
             return app;
         });
@@ -135,6 +135,18 @@ public sealed class ProxyTests : IAsyncLifetime
         var settings = new ProxySettings(SuiteServices.OdbcProxy32, _folder.FullName, [new Uri("https://0.0.0.0:7885")], new Uri("https://0.0.0.0:7886"));
         var listeners = ProxyServer.JoinListeners(settings);
         Assert.Equal(["https://0.0.0.0:7886"], listeners[DbDataKit.Trust.JoinedProxy.FlightListenSetting]);
+    }
+
+    [Fact]
+    public void A_logs_section_left_in_server_yaml_stops_the_start_naming_proxy_yaml()
+    {
+        var service = SuiteServices.OdbcProxy64;
+        File.WriteAllText(Path.Combine(_folder.FullName, "server.yaml"), "logs:\n  level: warning\n");
+        using var certificate = ProxyServer.Certificate(service, _folder.FullName);
+        var settings = new ProxySettings(service, _folder.FullName, [new Uri("https://127.0.0.1:0")], new Uri("https://127.0.0.1:0"));
+        var refused = Assert.Throws<DbDataKit.Logs.LogSettingsException>(() => ProxyServer.Build(settings, certificate, _ => { }));
+        Assert.StartsWith("server.yaml: the `logs:` section", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(ProxyServer.ProxyLogsKept, refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

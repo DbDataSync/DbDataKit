@@ -26,5 +26,5 @@ runtime: true
 version: "$VERSION"
 platform: $RID
 launch: { kind: executable, command: dotnet, args: ["{runtime}/bin/dbdatastore-runtime.dll"] }
-built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }
 YAML

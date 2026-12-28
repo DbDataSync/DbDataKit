@@ -21,7 +21,8 @@ public sealed record ModelContractStep(string Object, string Description, string
 public sealed record ModelContractColumn(string Description, string ColumnId, string DatasetId);
 
 /// <summary>What a contract found and did: the plan's <see cref="Hash"/> (what an approval names), its steps, what blocks it, the notes, the columns it drops as lineage names, and whether it ran (<see cref="Applied"/>; never on a plan, <see cref="DryRun"/>).</summary>
-public sealed record ModelContractReport(string Model, string Schema, string Engine, string Hash, bool DryRun, bool Applied, List<ModelContractStep> Steps, List<string> Blocked, List<string> Notes, List<ModelContractColumn> Dropped);
+/// <see cref="StatementText"/> is the exact text of the plan's statements (<c>RunnerProtocol.StatementsText</c>): what a person reads and approves, and what the run with the approval checks it is about to run.
+public sealed record ModelContractReport(string Model, string Schema, string Engine, string Hash, bool DryRun, bool Applied, List<ModelContractStep> Steps, List<string> Blocked, List<string> Notes, List<ModelContractColumn> Dropped, string StatementText = "");
 
 public static class ModelContractSteps
 {
@@ -53,12 +54,14 @@ public sealed class ModelContractJob : RunnerJob<ModelContractInput, NoProgress,
             var dataset = LineageIdentity.Dataset(address, schema, s.Table!);
             return new ModelContractColumn($"drop the column '{s.DroppedColumn}' of '{schema}.{s.Table}'", LineageIdentity.Column(address, dataset, s.DroppedColumn!), dataset.ToString());
         }).ToList();
+        // a run without the hash, or the runner's dry run, reads the plan; only a run with both the hash and the person's approval of the statements changes the tables
         var approve = Input.Approve.Trim();
-        var report = new ModelContractReport(model.Name, schema, engine, plan.Hash, approve.Length == 0, false,
-            [.. plan.Steps.Select(s => new ModelContractStep(s.Object, s.Description, s.Text, s.NullCheck is not null))], [.. plan.Blocked], [.. plan.Notes], dropped);
+        var report = new ModelContractReport(model.Name, schema, engine, plan.Hash, approve.Length == 0 || Run.DryRun, false,
+            [.. plan.Steps.Select(s => new ModelContractStep(s.Object, s.Description, s.Text, s.NullCheck is not null))], [.. plan.Blocked], [.. plan.Notes], dropped, RunnerProtocol.StatementsText(plan.Steps.Select(s => s.Text)));
 
-        if (approve.Length > 0)
+        if (!report.DryRun)
         {
+            RequireApprovedStatements(report.StatementText);
             try { await ModelStorage.ApplyContractAsync(connection, plan, approve, ct).ConfigureAwait(false); }
             catch (Exception ex) when (ex is StorageException or System.Data.Common.DbException)
             {

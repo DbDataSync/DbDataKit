@@ -10,7 +10,7 @@ namespace DbDataHost;
 
 /// <summary>
 /// <c>dbdatakit signer ...</c>: the suite's signer. In the signer's own container, <c>serve</c> runs it and <c>machine</c> carries one command of its
-/// machine to it; on the machine, <c>export-root</c>, <c>replace-keys</c>, <c>restore</c>, <c>confirm-restore</c> and <c>status</c> run that command in the signer's
+/// machine to it; on the machine, <c>export-root</c>, <c>replace-keys</c>, <c>restore</c>, <c>confirm-restore</c>, <c>revoke-console</c>, <c>export-policy</c> and <c>status</c> run that command in the signer's
 /// running container, which only root on the machine (the holder of the container platform's socket) can do.
 /// Design: docs/suite-trust.md#the-signer
 /// </summary>
@@ -21,8 +21,11 @@ public static partial class HostProgram
         "       dbdatakit signer replace-keys <file|-> [--settings <file>]   (the export file's passphrase, the same way; with -, standard input is the passphrase's line, then the file)\n" +
         "       dbdatakit signer forget-root <digest> [--settings <file>]   (after export-root -: the signer forgets the root once the file is kept)\n" +
         "       dbdatakit signer restore <file|-> [--settings <file>]   (a copy of the signer's records the host kept; - reads it from standard input)\n" +
+        "       dbdatakit signer revoke-console [--settings <file>]   (the console lost the key of its certificate: it is issued a new one at its next start)\n" +
+        "       dbdatakit signer export-policy <part> <file|-> [--settings <file>]   (a group's part of the policy, such as runner/eu, or host, for `dbdatakit policy import` on a machine that cannot reach the console)\n" +
         "       dbdatakit signer confirm-restore|status [--settings <file>]";
 
+    [DbDataKit.Failures.FailureEdge("the host's signer command, before it exits")]
     private static async Task<int> SignerAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
     {
         var call = args.Length > 1 ? args[1] : null;
@@ -49,6 +52,21 @@ public static partial class HostProgram
                 return 2;
             }
         }
+        else if (call == SignerService.ExportPolicy)
+        {
+            if (args.Length < 4 || args[2].StartsWith('-') || (args[3].StartsWith('-') && args[3] != "-"))
+            {
+                await error.WriteLineAsync($"dbdatakit: signer export-policy takes the part (a group such as runner/eu, or host) and the file to write. {SignerUsage}");
+                return 2;
+            }
+            file = args[3];
+            first = 4;
+            if (file != "-" && HostContainerSelf.NotOnTheMachine(file) is { } elsewhere)
+            {
+                await error.WriteLineAsync($"dbdatakit: {elsewhere}");
+                return 2;
+            }
+        }
         else if (call == SignerService.ForgetRoot)
         {
             if (args.Length < 3 || args[2].StartsWith('-'))
@@ -58,7 +76,7 @@ public static partial class HostProgram
             }
             first = 3;
         }
-        else if (call is not (SignerService.ConfirmRestore or SignerService.Status))
+        else if (call is not (SignerService.ConfirmRestore or SignerService.Status or SignerService.RevokeConsole))
         {
             await error.WriteLineAsync(SignerUsage);
             return 2;
@@ -86,6 +104,7 @@ public static partial class HostProgram
 
         var request = new JsonObject { ["call"] = call };
         if (call == SignerService.ForgetRoot) request["digest"] = args[2];
+        if (call == SignerService.ExportPolicy) request["part"] = args[2];
         // the file - is standard output for export-root, and for replace-keys the rest of standard input after the passphrase's line: how the host on
         // Windows keeps the file on Windows while the command runs in its VM
         var piped = file == "-";
@@ -178,6 +197,21 @@ public static partial class HostProgram
             case SignerService.ForgetRoot:
                 await output.WriteLineAsync("The signer no longer holds the suite's root.");
                 break;
+            case SignerService.ExportPolicy when file == "-":
+                await output.WriteAsync(answer["policy"]!.GetValue<string>());
+                break;
+            case SignerService.ExportPolicy:
+                try
+                {
+                    await File.WriteAllTextAsync(file!, answer["policy"]!.GetValue<string>(), stop);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    await error.WriteLineAsync($"dbdatakit: the policy could not be written to {file}: {e.Message}");
+                    return 1;
+                }
+                await output.WriteLineAsync($"The part of the policy for {args[2]} is in {file}, signed by the suite's policy key. On a machine of that group that cannot reach the console, `dbdatakit policy import {Path.GetFileName(file)}` gives it to the services there.");
+                break;
             case SignerService.ExportRoot when piped:
                 // the signer keeps the root until whoever writes the file asks it to forget it, with the file's digest
                 var piece = answer["sealed"]!.GetValue<string>();
@@ -211,10 +245,16 @@ public static partial class HostProgram
                 await output.WriteLineAsync($"The suite's root is in {file}, sealed under the passphrase, and the signer no longer holds it. Keep the file and the passphrase apart, off this machine; `dbdatakit signer replace-keys` reads it.");
                 break;
             case SignerService.ReplaceKeys:
-                await output.WriteLineAsync($"The signer made a new issuing key and policy key under the root {answer["root"]}. The servers and machines renew their certificates at their next check.");
+                await output.WriteLineAsync($"The signer made a new issuing key, policy key and publisher key under the root {answer["root"]}. The servers and machines renew their certificates at their next check; versions signed with the old publisher key stay, and new ones are signed with the new key.");
                 break;
             case SignerService.Restore:
                 await output.WriteLineAsync($"The signer holds the records of the copy now: policy number {answer["sequence"]}, {answer["issued"]} certificates. A server or machine that holds a higher policy number tells the signer it was restored, and it renews nothing until `dbdatakit signer confirm-restore`; one that joined after the copy joins again.");
+                break;
+            case SignerService.RevokeConsole:
+                var revoked = answer["revoked"] as JsonArray ?? [];
+                await output.WriteLineAsync(revoked.Count == 0
+                    ? "The signer had issued no current certificate to the console; the console is issued one at its next start."
+                    : $"The signer revoked {string.Join(", ", revoked.Select(r => (string?)r))}. Restart the console: it is issued a new certificate, and the next policy lists the old one as revoked.");
                 break;
             case SignerService.ConfirmRestore:
                 await output.WriteLineAsync(answer["confirmed"]?.GetValue<bool>() == true
@@ -225,6 +265,7 @@ public static partial class HostProgram
                 await output.WriteLineAsync($"root {answer["root"]}{(answer["root_held"]?.GetValue<bool>() == true ? " (the signer still holds it: export it)" : "")}");
                 await output.WriteLineAsync($"policy number {answer["sequence"]}{(answer["restored_at"] is { } restored ? $", restore found {restored}: run `dbdatakit signer confirm-restore`" : "")}");
                 await output.WriteLineAsync($"certificates {answer["issued"]}, revoked {answer["revoked"]}");
+                await output.WriteLineAsync($"publisher key {answer["publisher"]}");
                 break;
         }
         return 0;

@@ -1,6 +1,7 @@
 using System.Net.Http;
 using DbDataKit.Cli;
 using DbDataKit.Hosting.Cli;
+using DbDataKit.Hosting.Local;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
@@ -96,6 +97,9 @@ public static class ConsoleCli
         Microsoft.AspNetCore.Builder.WebApplication? app = null;
         ListenChoice? listen = null;
         var settingsExit = (int?)null;
+        var local = new DbDataKit.Operations.OperationMessageHandler(LocalOperationChannel.Caller());
+        LocalChannelServer? channel = null;
+        await using var channelStops = new LocalChannelStop(() => channel);
         var result = await new StartupSequence(new StartupOptions
             {
                 Service = service,
@@ -111,6 +115,8 @@ public static class ConsoleCli
                 SkipFolderPermissions skip;
                 try
                 {
+                    // the logs: section is logs.yml's, in the configuration repository: a section left in settings.yaml is named with the file it moved to
+                    DbDataKit.Logs.LogSettings.RefuseIn(settingsFile, ConsoleLogsFile.LogsKept);
                     // a section no reader takes is a mistake in the file (a misspelt name, a section of an earlier release): stop here, naming it
                     ConsoleSettingsFile.RefuseUnknownSections(settingsFile);
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
@@ -123,7 +129,7 @@ public static class ConsoleCli
                     // --listen, else the port pinned in settings.yaml, else a free port of the console's sub-block (pinned once the console listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, ConsoleState.SettingsFileIn(directory), new Uri(ConsoleSettings.DefaultListen), step.Options.ExcludedPorts());
                 }
-                catch (InvalidOperationException)
+                catch (Exception ex) when (ex is InvalidOperationException or DbDataKit.Logs.LogSettingsException)
                 {
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
@@ -139,6 +145,10 @@ public static class ConsoleCli
                     step.CheckFolderPermissions(settings.Volume, skip, settingsFile);
                     Directory.CreateDirectory(settings.Volume);
                 }
+                // the console's own commands reach it on its local channel from here on, before its state is open, so its state login can be stored while it waits
+                // Design: docs/host-service.md#a-services-own-commands
+                local.Serve(new DbDataKit.Secrets.Cli.SecretOperations(() => SecretCliOf(settings.Directory, environment)).All, new DbDataKit.Operations.OperationPipeline());
+                channel = LocalOperationChannel.Serve(LocalChannelOf(settings.Directory, environment), local);
             })
             // the suite's signer: a console whose host runs it in its own container is refused while its store holds keys of a signer in its process
             // Design: docs/suite-trust.md#the-signer
@@ -156,17 +166,20 @@ public static class ConsoleCli
                 app = ConsoleHost.Build(settings!, certificate!, line => context.Error.WriteLine(line), parsed.Get("web-root"));
                 // the state is opened when it is first asked for: ask here, so a state that cannot be opened is this step's failure
                 app.Services.GetRequiredService<StateDatabase>();
+                // with the state open, the channel answers `user invite` too, through the console's own pipeline and audit
+                local.Serve([.. new DbDataKit.Secrets.Cli.SecretOperations(() => SecretCliOf(settings.Directory, environment)).All, app.Services.GetRequiredService<UserOperations>().CreateInvite],
+                    app.Services.GetRequiredService<DbDataKit.Operations.OperationPipeline>());
             })
             .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, null, ct))
-            // the console joins no console: its join step writes the join requests of the members its settings list
+            // the console joins no console: its join step writes the join requests of the servers its settings list
             .Step(StartupStep.Join, async (_, ct) =>
             {
-                var members = ConsoleSetupMembers.Read(settings!.SettingsPath);
-                if (members.Count == 0) return;
+                var servers = ConsoleSetupServers.Read(settings!.SettingsPath);
+                if (servers.Count == 0) return;
                 // each peer joins at the console's listener for peers, pinned to the suite's root
                 var root = (await app!.Services.GetRequiredService<ConsoleSuiteTrust>().StatusAsync(ct)).Root;
                 var at = new UriBuilder(ServerJoin.AddressFor(listen!.Address)) { Port = app.Services.GetRequiredService<ConsolePeersListener>().Port }.Uri;
-                var written = await ConsoleSetupMembers.WriteRequestsAsync(members, app.Services.GetRequiredService<ConsoleJoins>(), at, root, app.Services.GetService<TimeProvider>(), ct);
+                var written = await ConsoleSetupServers.WriteRequestsAsync(servers, app.Services.GetRequiredService<ConsoleJoins>(), at, root, app.Services.GetService<TimeProvider>(), ct);
                 foreach (var path in written) context.Out.WriteLine($"Wrote the join request {path}; the server that takes it joins this console at its start.");
             })
             .RunAsync(context.Cancellation);
@@ -190,20 +203,30 @@ public static class ConsoleCli
         return CliExit.Ok;
     }
 
+    /// <summary>The console's local channel: the socket in its volume that its own commands call it on (<see cref="LocalOperationChannel"/>).</summary>
+    public static LocalChannelOptions LocalChannelOf(string directory, Func<string, string?>? environment = null) =>
+        LocalOperationChannel.InVolume(Program, ConsoleSettings.VolumeOf(Path.GetFullPath(directory), environment));
+
+    // the console's own store as the shared secret commands see it, opened when a command or a call needs it
+    private static DbDataKit.Secrets.Cli.SecretCli SecretCliOf(string directory, Func<string, string?>? environment)
+    {
+        var store = ConsoleSecrets.Open(directory, environment);
+        return new DbDataKit.Secrets.Cli.SecretCli(new DbDataKit.Secrets.SecretResolverChain([store]), store, store, () => []);
+    }
+
     // ---- instance ----
 
-    private static (ConsoleInstances Instances, ConsoleKeyStore Keys, InstanceRegistry Registry) OpenInstances(CliArgs parsed, Func<string, string?>? environment)
+    private static (ConsoleInstances Instances, InstanceRegistry Registry) OpenInstances(CliArgs parsed, Func<string, string?>? environment)
     {
         var directory = DirectoryOf(parsed, environment);
         Directory.CreateDirectory(directory);
         var store = ConsoleSecrets.Open(directory, environment);
-        var keys = new ConsoleKeyStore(store, store);
         var volume = ConsoleSettings.VolumeOf(directory, environment);
-        var registry = new InstanceRegistry(Path.Combine(volume, "instances.yaml"));
+        var registry = new InstanceRegistry(Path.Combine(volume, DbDataKit.Recovery.RecoveryFiles.ConsoleInstancesFile));
         // the console's own suite certificate and the root it holds: a command line checks a server's certificate against the root, while the running
         // console also checks that it issued it and has not revoked it
         var client = new DbDataKit.Trust.SuiteClient(new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(volume), new DbDataKit.Trust.SecretStoreSuiteKeys(store, store)));
-        return (new ConsoleInstances(registry, client), keys, registry);
+        return (new ConsoleInstances(registry, client), registry);
     }
 
     // the console's side of the suite's trust, opened by a command that revokes or reads it while the console may be stopped: the signer is the one
@@ -214,7 +237,7 @@ public static class ConsoleCli
         var store = ConsoleSecrets.Open(directory, environment);
         var volume = ConsoleSettings.VolumeOf(directory, environment);
         var signer = ConsoleSignerChannel.FromEnvironment(store, store, volume, environment: environment);
-        return new ConsoleSuiteTrust(new DbDataKit.Signer.SignerClient(signer), store, store, new ConsoleKeyStore(store, store), volume,
+        return new ConsoleSuiteTrust(new DbDataKit.Signer.SignerClient(signer), store, store, volume,
             () => null, () => [], owned: signer);
     }
 
@@ -233,7 +256,7 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string> { "offline" }, new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: instance list [--offline] [--repo <console directory>]"); return CliExit.Usage; }
-        var (instances, _, registry) = OpenInstances(parsed, environment);
+        var (instances, registry) = OpenInstances(parsed, environment);
         foreach (var problem in registry.Problems) await context.Error.WriteLineAsync(problem);
         var all = parsed.Has("offline")
             ? instances.All().Select(i => new InstanceStatus(i, false, null, null, null, i.ApiVersion, null)).ToList()
@@ -401,7 +424,7 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: instance remove <id or name> [--repo <console directory>]"); return CliExit.Usage; }
-        var (opened, _, registry) = OpenInstances(parsed, environment);
+        var (opened, registry) = OpenInstances(parsed, environment);
         // the server's suite certificates are revoked in the console's state; the running console publishes the list at its next publication
         using var trust = OpenTrust(parsed, environment);
         var instances = new ConsoleInstances(registry, opened.Client, trust);
@@ -438,11 +461,13 @@ public static class ConsoleCli
             return CliExit.Usage;
         }
         var directory = DirectoryOf(parsed, environment);
-        var (instances, keys, registry) = OpenInstances(parsed, environment);
+        var (instances, registry) = OpenInstances(parsed, environment);
         if (registry.Find(parsed.Words[0]) is not { } group) { await context.Error.WriteLineAsync($"No server is registered as '{parsed.Words[0]}' ('instance list' shows them)."); return CliExit.Failure; }
         // the call is the console's own, made from its machine by the account that runs the command: no person is signed in
         var nobody = new CurrentUser(new Microsoft.AspNetCore.Http.HttpContextAccessor(), new AuthOptions { Product = ConsoleHost.Auth },
             new PasskeyOptions { RelyingPartyId = "localhost", RelyingPartyName = ConsoleHost.Auth.Name, Origins = new HashSet<string>() });
+        // the console's token is signed with a management key the signer signs for this command, as it does for the running console
+        using var keys = OpenTrust(parsed, environment);
         var relay = new ConsoleRelay(instances, keys, nobody, Microsoft.Extensions.Logging.Abstractions.NullLogger<ConsoleRelay>.Instance);
         var groupKeys = new ConsoleGroupKeys(ConsoleSecrets.Open(directory, environment), instances, relay, new AuditLog(OpenState(parsed, environment), ConsoleState.ServiceId), nobody);
         var take = await groupKeys.TakeAsync(group, from, context.Cancellation, byCommand: Environment.UserName,
@@ -508,7 +533,7 @@ public static class ConsoleCli
             var directory = DirectoryOf(args, environment);
             return DbDataKit.State.Cli.StateTarget.From(
                 ConsoleState.Resolve(directory, environment, args.Get("engine"), engineFlagName: "--engine"),
-                Path.Combine(ConsoleSettings.VolumeOf(directory, environment), "state.db"),
+                Path.Combine(ConsoleSettings.VolumeOf(directory, environment), DbDataKit.Recovery.RecoveryFiles.SqliteState),
                 () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(directory, environment), new DbDataKit.Secrets.EnvSecretProvider(environment)]),
                 ConsoleState.SettingsFileIn(directory));
         },
@@ -523,11 +548,10 @@ public static class ConsoleCli
     /// </summary>
     private static Noun SecretNoun(Func<string, string?>? environment)
     {
-        var shared = DbDataKit.Secrets.Cli.SecretNoun.Create(() =>
-        {
-            var store = ConsoleSecrets.Open(ConsoleSettings.DefaultDirectory(environment), environment);
-            return new DbDataKit.Secrets.Cli.SecretCli(new DbDataKit.Secrets.SecretResolverChain([store]), store, store, () => []);
-        }, context => DbDataKit.Secrets.Cli.SecretNoun.Captured(context, new DbDataKit.Secrets.Cli.SystemConsole()));
+        var directory = ConsoleSettings.DefaultDirectory(environment);
+        var shared = DbDataKit.Secrets.Cli.SecretNoun.Create(() => SecretCliOf(directory, environment),
+            context => DbDataKit.Secrets.Cli.SecretNoun.Captured(context, new DbDataKit.Secrets.Cli.InputConsole(context.In)),
+            (new LocalOperationClient(LocalChannelOf(directory, environment), "console"), "console"));
         return new Noun("secret", "The console's own secrets: the password of its state login (dbdatakit:server:state:<name>)", shared.Verbs);
     }
 
@@ -585,7 +609,7 @@ public static class ConsoleCli
             DataSchemas.Object([("users", DataSchemas.ListOf(DataSchemas.Object(
                 [("id", DataSchemas.String), ("name", DataSchemas.String), ("enabled", DataSchemas.Boolean), ("credentials", DataSchemas.Integer), ("email", DataSchemas.String), ("emailVerified", DataSchemas.Boolean)],
                 "id", "name", "enabled", "credentials")))], "users")),
-        new Verb("invite", "Print an invitation for a break-glass administrator: a new one, or an existing one who has lost their way in (everyone else is invited at the identity home)", EffectClass.RepoFilesOnly, "(--email <address> | --user <id>) [--url <address>] [--repo <console directory>]",
+        new Verb("invite", "Print an invitation for a break-glass administrator: a new one, or an existing one who has lost their way in (everyone else is invited at the identity home)", EffectClass.RepoFilesOnly, "(--email <address> | --user <id>) [--url <address>] [--repo <console directory>] [--recovery]",
             (args, context) => UserInviteAsync(args, context, environment),
             DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String)], "url", "expires")),
         new Verb("set-email", "Set a break-glass administrator's email address", EffectClass.RepoFilesOnly, "--user <id> --email <address> [--repo <console directory>]",
@@ -730,7 +754,7 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: setup link [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
         var directory = DirectoryOf(parsed, environment);
         SetupLinkSettings settings;
-        try { settings = SetupLinkSettingsFile.Load(Path.Combine(directory, ConsoleSettings.SettingsFileName), ConsoleSetupMembers.Settings); }
+        try { settings = SetupLinkSettingsFile.Load(Path.Combine(directory, ConsoleSettings.SettingsFileName), ConsoleSetupServers.Settings); }
         catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         var database = OpenState(parsed, environment);
         if (new IdentityUserStore(database).Any())
@@ -785,10 +809,16 @@ public static class ConsoleCli
         return CliExit.Ok;
     }
 
+    /// <summary>
+    /// <c>user invite</c>: the operation <c>invite create</c>, run by the console. While the console runs it is a call on its local channel; with <c>--recovery</c>, while it is stopped, the
+    /// command runs the same operation on the console's state itself, and is refused while the console answers. <c>--url</c> names the address the link opens at, in place of the console's own.
+    /// Design: docs/host-service.md#a-services-own-commands
+    /// </summary>
+    [DbDataKit.Failures.FailureEdge("the user invite command, before it exits")]
     private static async Task<int> UserInviteAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "user", "url", "email" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: user invite (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
+        var parsed = CliArgs.Parse(args, new HashSet<string> { "recovery" }, new HashSet<string> { "repo", "user", "url", "email" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: user invite (--email <address> | --user <id>) [--url <address>] [--repo <console directory>] [--recovery]"); return CliExit.Usage; }
         // A new account is for a person, named by their address in the list and the audit: so it is asked for.
         var email = parsed.Get("email");
         if (parsed.Get("user") is null == string.IsNullOrWhiteSpace(email))
@@ -796,22 +826,47 @@ public static class ConsoleCli
             await context.Error.WriteLineAsync("Name who the invitation is for: --email <address> for a new user, or --user <id> to give an existing user another way in ('user list' shows the ids).");
             return CliExit.Usage;
         }
-        var database = OpenState(parsed, environment);
-        var forUser = parsed.Get("user");
-        if (forUser is not null && new IdentityUserStore(database).Get(forUser) is null)
+        var input = new System.Text.Json.Nodes.JsonObject();
+        if (parsed.Get("user") is { } forUser) input["for_user_id"] = forUser;
+        else input["email"] = email;
+        var directory = DirectoryOf(parsed, environment);
+        var running = new LocalOperationClient(LocalChannelOf(directory, environment), "console");
+        DbDataKit.Operations.OperationAnswer answer;
+        if (!parsed.Has("recovery"))
         {
-            await context.Error.WriteLineAsync($"No user has the id '{forUser}'. 'user list' shows them.");
+            try { answer = await running.CallAsync("invite create", input, context.Cancellation); }
+            catch (DbDataKit.Operations.OperationChannelUnavailableException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
+        }
+        else if (await running.AnswersAsync(context.Cancellation))
+        {
+            await context.Error.WriteLineAsync("The console is running, so --recovery would change its state under it: run `user invite` without --recovery, and the running console makes the invitation.");
             return CliExit.Failure;
         }
-        MintedInvite minted;
-        try { minted = new IdentityInviteStore(database).Create(forUser, createdByUserId: null, email: email); }
-        catch (AccountConflictException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
-        // the code goes in the fragment, which a browser never sends to a server and an access log never records
-        var url = $"{(parsed.Get("url") ?? AddressOf(DirectoryOf(parsed, environment))).TrimEnd('/')}/invite#{minted.Code}";
-        await context.Out.WriteLineAsync($"An invitation to an account of the console, valid until {minted.Invite.ExpiresAtUtc:u}:");
+        else
+        {
+            // the console is stopped: the same operation, on its state, recorded in its audit as a command
+            var database = OpenState(parsed, environment);
+            var operations = new UserOperations(new IdentityUserStore(database), new IdentitySessionStore(database), new IdentityInviteStore(database), new Microsoft.AspNetCore.Http.HttpContextAccessor(),
+                new InviteLinkAddress(() => AddressOf(directory)));
+            var pipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions
+            {
+                Audit = new ConsoleOperationAudit(new AuditLog(database, ConsoleState.ServiceId), Microsoft.Extensions.Logging.Abstractions.NullLogger<ConsoleOperationAudit>.Instance),
+            });
+            var result = await pipeline.InvokeAsync(operations.CreateInvite, LocalOperationChannel.Caller(), input, cancellation: context.Cancellation);
+            answer = new DbDataKit.Operations.OperationAnswer(result.Output, null, result.Error);
+        }
+        if (answer.Error is { } error)
+        {
+            await context.Error.WriteLineAsync(error.Text);
+            return error.Kind == DbDataKit.Operations.OperationErrorKinds.Input ? CliExit.Usage : CliExit.Failure;
+        }
+        var made = System.Text.Json.JsonSerializer.Deserialize<DbDataKit.Web.Auth.Controllers.CreatedInvite>(answer.Output!, DbDataKit.Operations.OperationJson.Options)!;
+        // the code goes in the fragment, which a browser never sends to a server and an access log never records; --url gives the address before it
+        var url = parsed.Get("url") is { } at ? $"{at.TrimEnd('/')}/invite#{made.Url.Split('#', 2)[1]}" : made.Url;
+        await context.Out.WriteLineAsync($"An invitation to an account of the console, valid until {made.ExpiresAtUtc:u}:");
         await context.Out.WriteLineAsync($"    {url}");
         context.Data["url"] = url;
-        context.Data["expires"] = minted.Invite.ExpiresAtUtc.UtcDateTime.ToString("O");
+        context.Data["expires"] = made.ExpiresAtUtc.UtcDateTime.ToString("O");
         return CliExit.Ok;
     }
 

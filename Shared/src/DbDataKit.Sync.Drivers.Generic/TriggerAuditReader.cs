@@ -48,7 +48,7 @@ public sealed class TriggerAuditReader(
     public bool DetectsDeletes => true;
 
     /// <summary>
-    /// All three that remain declarable per phase 101's retarget (<c>InitialLoad</c> is no longer a
+    /// All three that remain declarable per the retarget (<c>InitialLoad</c> is no longer a
     /// per-reader question — see <see cref="IReadIntentDeclaring"/>). The floor for
     /// <see cref="ReadIntent.ChangesFromEarliest"/> is genuinely read — the surviving <c>MIN(DS_Seq)</c>
     /// — rather than assumed, because pruning (<see cref="AcknowledgeAsync"/>) can have moved it since
@@ -114,7 +114,7 @@ public sealed class TriggerAuditReader(
         var target = await GetMaxSequenceAsync(sourceConnection, source, cancellationToken);
         var diagnostics = new ReadDiagnostics();
 
-        // Phase 134: an InitialLoad pass never reaches this reader any more — RunExecutor routes it to
+        // An InitialLoad pass never reaches this reader any more — RunExecutor routes it to
         // the Bulk Load pipeline instead, ahead of ever calling ReadChangesAsync, because this reader
         // implements IPositionCapturing. Every intent left to handle here has a stored position behind
         // it.
@@ -259,7 +259,7 @@ public sealed class TriggerAuditReader(
     }
 
     /// <summary>
-    /// The key/non-key split this reader actually runs on as of phase 91 — read from the mapping's
+    /// The key/non-key split this reader actually runs on — read from the mapping's
     /// cached <see cref="TableMappingConfig.SourceColumns"/>, never from <see cref="ITableCatalog"/>.
     /// An empty or incomplete cache throws <see cref="MetadataNotCachedException"/> here, before this
     /// pass issues a single statement against the shadow table.

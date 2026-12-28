@@ -32,6 +32,12 @@ public sealed class SandboxClient(string socketPath, string root) : ISandboxClie
     public string Name => "the sandbox launcher";
 
     /// <inheritdoc />
+    public string Program => SandboxInstall.ProgramName;
+
+    /// <inheritdoc />
+    public string? CeilingSettings => $"`{SandboxSettingsFile.FileName}` in the launcher's settings folder";
+
+    /// <inheritdoc />
     public string Address => SocketPath;
 
     /// <summary>On Windows a run reaches its caller's socket through the launcher's relay; on Linux it reaches the socket in its folder itself.</summary>
@@ -148,6 +154,21 @@ public sealed class SandboxClient(string socketPath, string root) : ISandboxClie
             var refused = Parse(line);
             if (refused.Unavailable is { } unavailable) throw new SandboxUnavailableException(unavailable);
             throw new SandboxRefusedException(refused.Refused ?? refused.Failure ?? line);
+        }
+    }
+
+    /// <inheritdoc cref="ISandboxClient.UnshareAsync"/>
+    public async Task<SandboxUnshareAnswer> UnshareAsync(string path, CancellationToken cancel)
+    {
+        var (stream, reader) = await ConnectAsync(new JsonObject { ["unshare"] = path }, cancel);
+        await using (stream)
+        {
+            var line = await reader.ReadAsync(cancel)
+                ?? throw new SandboxRefusedException($"The sandbox launcher on {SocketPath} closed the connection without an answer.");
+            if (SandboxUnshareAnswer.From(JsonNode.Parse(line)) is { } done) return done;
+            var answer = Parse(line);
+            if (answer.Unavailable is { } unavailable) throw new SandboxUnavailableException(unavailable);
+            throw new SandboxRefusedException(answer.Refused ?? answer.Failure ?? line);
         }
     }
 

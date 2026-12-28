@@ -185,7 +185,7 @@ What the plan retires and defers, subject by subject, is in [PHASES.md](PHASES.m
 
 ## Text for protected files
 
-Tasks write here what a protected file (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`, the `product-docs` skill) should say, under the
+Tasks write here what a protected file (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`, the `writing` skill) should say, under the
 file's name, instead of editing it. CODECLEANUP-12 copies it into those files in one change for the owner's approval.
 
 ### docs/architecture.md, "Planned architecture changes"

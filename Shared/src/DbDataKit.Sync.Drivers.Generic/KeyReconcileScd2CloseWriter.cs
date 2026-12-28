@@ -7,7 +7,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 
 /// <summary>
 /// Closes the open SCD2 version of every key within a segment's scope that is absent from the staged
-/// key set — never deletes a row. Phase 129's second ending for phase 124's delete-diff sweep: paired
+/// key set — never deletes a row. The second ending for the delete-diff sweep: paired
 /// with <see cref="KeyReconcileReader"/>, exactly like <see cref="KeyReconcileDeleteWriter"/>, but for a
 /// mapping whose own writer is <see cref="Scd2Writer"/> rather than one that deletes rows outright.
 /// <para>

@@ -141,7 +141,7 @@ public sealed class PipelineStatementTests
             BatchReloadStatement.BuildRange(BracketDialect.Instance, "dbo", "Orders", null, "OrderId", "Region = 'EU'"));
     }
 
-    // ---- Phase 191S: query-shaped sources -------------------------------------------------------
+    // ---- Query-shaped sources -------------------------------------------------------
 
     [Fact]
     public void BatchRead_AQueryWithNothingNeedingIt_RunsCompletelyUnwrapped()
@@ -208,7 +208,7 @@ public sealed class PipelineStatementTests
     [Fact]
     public void Range_ARelationshipSourcedColumn_JoinsAndQualifiesTheAggregate()
     {
-        // Phase 195S: auto-segmenting by a relationship's own column needs a real JOIN to sample
+        // Auto-segmenting by a relationship's own column needs a real JOIN to sample
         // MIN/MAX through — BuildRange never rendered one before this.
         var relationships = new List<RelationshipConfig> { Rel("region", "Region", ("RegionId", "Id")) };
         var aliases = new Dictionary<string, string> { ["region"] = "r0" };

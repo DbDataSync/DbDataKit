@@ -44,21 +44,28 @@ public sealed class ProxySourceRefusedException(int status, string message) : Ex
 public sealed partial class ProxySources(string directory, ProxySecretStore secrets, Func<ConnectionDefinition, IDbProvider?>? providerFor = null) : IOdbcProxySources
 {
     /// <summary>
-    /// The proxy's copy of its part of the console's configuration: the folder <c>sources/</c>, which the console keeps in <c>servers/&lt;instance id&gt;/sources/</c>
-    /// of its repository with its history and sends back after each change. A change made through the management API is recorded in it with the person
-    /// who made it, so the console commits it in that person's name.
+    /// The proxy's copy of its configuration folder in the console's configuration repository: the folder <c>sources/</c> and the file <c>proxy.yaml</c> (the proxy's
+    /// <c>logs:</c> section, <see cref="DbDataKit.Web.Trust.ProxyConfig"/>), which the console keeps in <c>servers/&lt;instance id&gt;/</c> of its repository with their
+    /// history and sends back after each change. A change made through the management API is recorded in it with the person who made it, so the console commits it
+    /// in that person's name.
     /// </summary>
-    public DbDataKit.Config.Git.LocalConfigCopy Copy { get; } = new(directory, [FolderName + "/"]);
+    public DbDataKit.Config.Git.LocalConfigCopy Copy { get; } = new(directory, [FolderName + "/", DbDataKit.Web.Trust.ProxyConfig.FileName]);
 
     /// <summary>
-    /// Why the proxy cannot serve these files of its copy, or null: each is <c>sources/&lt;name&gt;.yaml</c>, loads as a read-only database connection of engine
-    /// <c>odbc</c> named for its file, and its credential keys hold references into the proxy's store under its own name, never a value.
+    /// Why the proxy cannot run from these files of its copy, or null: <c>proxy.yaml</c> is a file of <see cref="DbDataKit.Web.Trust.ProxyConfig"/>'s format, and every other
+    /// file is <c>sources/&lt;name&gt;.yaml</c>, loads as a read-only database connection of engine <c>odbc</c> named for its file, and its credential keys hold references into
+    /// the proxy's store under its own name, never a value.
     /// </summary>
     public static string? Check(IReadOnlyDictionary<string, string> files)
     {
         var problems = new List<string>();
         foreach (var (path, text) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
+            if (path == DbDataKit.Web.Trust.ProxyConfig.FileName)
+            {
+                if (DbDataKit.Web.Trust.ProxyConfig.Check(text, path) is { } settings) problems.Add(settings);
+                continue;
+            }
             var name = path.StartsWith(FolderName + "/", StringComparison.Ordinal) && path.EndsWith(".yaml", StringComparison.Ordinal) ? path[(FolderName.Length + 1)..^5] : null;
             if (!IsName(name)) { problems.Add($"{path}: a source is a file sources/<name>.yaml, its name a letter, then letters, digits, '.', '_' or '-'."); continue; }
             var loaded = ConnectionDefinitionLoader.LoadDatabaseConnection(text, path);
@@ -74,7 +81,7 @@ public sealed partial class ProxySources(string directory, ProxySecretStore secr
             try { References(name!, definition.ConnectionString ?? ""); }
             catch (ProxySourceRefusedException ex) { problems.Add($"{path}: {ex.Message}"); }
         }
-        return problems.Count == 0 ? null : "The proxy cannot serve these sources: " + string.Join("; ", problems);
+        return problems.Count == 0 ? null : "The proxy cannot run from these files: " + string.Join("; ", problems);
     }
 
     /// <summary>The folder of the data folder that holds the sources' files.</summary>
@@ -257,7 +264,7 @@ public sealed partial class ProxySources(string directory, ProxySecretStore secr
         return new ProxySourceView(name, VersionOf(text), connectionString is null ? null : ConnectionStringReferences.Mask(connectionString), logins, problems);
     }
 
-    /// <summary>Removes from the store the logins of every source that has no file any more: after the console's part removed a source.</summary>
+    /// <summary>Removes from the store the logins of every source that has no file any more: after the console's configuration folder removed a source.</summary>
     public async Task ForgetLoginsOfRemovedSourcesAsync(CancellationToken ct)
     {
         var store = secrets.Open();

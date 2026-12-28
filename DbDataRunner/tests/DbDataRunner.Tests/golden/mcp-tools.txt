@@ -8,6 +8,8 @@ task_pause  writes-data
 task_resume  writes-data
 run_list  reads-definitions
 run_show  reads-definitions
+run_recordings  reads-definitions
+run_recording  reads-data
 run_cancel  writes-data
 binding_set  reads-definitions,writes-definitions
 binding_remove  reads-definitions,writes-definitions,deletes
@@ -18,3 +20,7 @@ label_set  reads-definitions,writes-definitions
 lineage_show  reads-definitions
 connection_test  reads-definitions
 failure_show  reads-definitions,reads-data
+log_search  reads-definitions,reads-data
+log_level_show  reads-definitions
+log_level_set  writes-data
+log_level_clear  writes-data

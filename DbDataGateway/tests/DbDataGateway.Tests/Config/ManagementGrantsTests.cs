@@ -101,7 +101,7 @@ public sealed partial class ManagementTests
         var admin = await PairAsync();
         var publisher = await PairPublisherAsync(build1);
 
-        // the grants are the definition's, and so is the serving policy (plan 13c D19); who may use the data source is `grants`, never groups of extensions.gateway
+        // the grants are the definition's, and so is the serving policy; who may use the data source is `grants`, never groups of extensions.gateway
         var both = Published("mixed", "grants:\n  groups: [a]\nextensions:\n  gateway:\n    batch_size: 10\n");
         Assert.Equal(HttpStatusCode.OK, (await CallAsAsync(build1, publisher, HttpMethod.Put, "/api/v1/data-sources/mixed", ServerRole.Publisher, Put(both, null))).StatusCode);
         Assert.Equal(10, Options.CurrentValue.DataSources["mixed"].BatchSize);

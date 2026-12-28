@@ -6,10 +6,10 @@ using JdbcTypes = java.sql.Types;
 namespace DbDataSync.Drivers.Jdbc.Ado;
 
 // Adapted from ClrKernel.Database.Provider.Jdbc (Apache-2.0, github.com/ClrKernel/ClrKernel,
-// src/ClrKernel.Database.Provider.Jdbc/JdbcDataReader.cs) — phase 165V. Adapts a java.sql.ResultSet to
+// src/ClrKernel.Database.Provider.Jdbc/JdbcDataReader.cs). Adapts a java.sql.ResultSet to
 // DbDataReader.
 //
-// Fixed here (phase 165V's own "Open question 4", found by reading the imported source before running
+// Fixed here (found by reading the imported source before running
 // it, and confirmed by a throwaway probe explicitly checking wasNull() where these getters do not):
 // GetDateTime/GetDecimal called ToDateTime/ToDecimal directly on a possibly-null Java reference with no
 // null check, so a NULL DATE/NUMERIC column read through the typed getter raised an unhandled
@@ -85,7 +85,7 @@ internal sealed class JdbcDataReader : DbDataReader
 
     public override int FieldCount => _fields.Length;
     public override bool NextResult() => false;
-    /// <summary>Phase 176M (corrected): <c>ResultSet.next()</c> can throw <c>java.sql.SQLException</c>
+    /// <summary><c>ResultSet.next()</c> can throw <c>java.sql.SQLException</c>
     /// mid-stream (a dropped connection, a server-side error surfacing lazily) — translated to
     /// <see cref="JdbcSqlException"/> here, the same boundary discipline <c>JdbcCommand</c>'s execute
     /// methods use, so nothing downstream of this reader ever sees a raw Java exception.</summary>
@@ -184,7 +184,7 @@ internal sealed class JdbcDataReader : DbDataReader
             _ => typeof(object),
         };
 
-    /// <summary>Phase 176M (corrected): wrapped the same way <see cref="Read"/> is — this is the value
+    /// <summary>Wrapped the same way <see cref="Read"/> is — this is the value
     /// path <c>GetValue</c>/<c>this[i]</c>/<c>GetValues</c> (what every reader in this repo actually
     /// calls, per this file's own header comment) run through, so it's the other real boundary a raw
     /// <c>java.sql.SQLException</c> could otherwise cross.</summary>
@@ -244,7 +244,7 @@ internal sealed class JdbcDataReader : DbDataReader
     // Kind is deliberately Unspecified, not Local: DateTimeOffset.LocalDateTime stamps Kind.Local, but
     // every other engine's DateTime for a "timestamp without time zone" column in this repo carries
     // Unspecified (see GenericValueBinder's own CanonicalKind.Timestamp case) — a real parity bug
-    // phase 165V's own comparison-against-Npgsql test caught: same instant, different Kind, which
+    // the comparison-against-Npgsql test caught: same instant, different Kind, which
     // differs under DateTime.ToString("o") (WatermarkValue.Format's own round-trip format) even though
     // the wall-clock value is identical.
     private static DateTime ToDateTime(java.util.Date date) =>

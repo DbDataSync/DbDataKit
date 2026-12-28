@@ -17,12 +17,12 @@ public static class WatermarkStatement
     /// <summary>
     /// The highest watermark currently present, which becomes the run's new watermark.
     /// <para>
-    /// **Phase 191S**: <paramref name="query"/>, when set, always wraps — like
+    /// <paramref name="query"/>, when set, always wraps — like
     /// <see cref="BatchReloadStatement.BuildRange"/>, there is no unwrapped alternative for an
     /// aggregate.
     /// </para>
     /// <para>
-    /// **Phase 192S**: <paramref name="transform"/>, when the watermark column also carries a
+    /// <paramref name="transform"/>, when the watermark column also carries a
     /// <see cref="ColumnMapping.Transform"/>, makes the adopted maximum agree with the transformed value
     /// <see cref="SourceProjection"/> actually projects — otherwise a fresh <c>ChangesFromLatest</c>
     /// adoption would record a position in the wrong value-space. **Not applied** by
@@ -30,7 +30,7 @@ public static class WatermarkStatement
     /// no <c>ColumnMapping</c> list to consult — a named, documented gap, not an oversight.
     /// </para>
     /// <para>
-    /// **Phase 195S**: <paramref name="relationships"/>/<paramref name="relationshipAliases"/> add one
+    /// <paramref name="relationships"/>/<paramref name="relationshipAliases"/> add one
     /// <c>LEFT JOIN</c> per relationship actually referenced, mirroring <see cref="BuildRead"/>'s own
     /// treatment — needed here now that the watermark column itself can be relationship-sourced.
     /// <paramref name="reference"/> overrides how <paramref name="watermarkColumn"/> is written; the
@@ -80,7 +80,7 @@ public static class WatermarkStatement
     /// </para>
     /// </param>
     /// <summary>
-    /// <paramref name="relationships"/>/<paramref name="relationshipAliases"/> (phase 188J) add one
+    /// <paramref name="relationships"/>/<paramref name="relationshipAliases"/> add one
     /// <c>LEFT JOIN</c> per relationship actually referenced by a <see cref="ColumnMapping"/> — see
     /// <see cref="RelationshipAliases.Assign"/>/<see cref="RelationshipJoins.Render"/>. The primary table
     /// only gets its own <c>AS base</c> alias, and <paramref name="watermarkColumn"/> only gets qualified
@@ -88,7 +88,7 @@ public static class WatermarkStatement
     /// <see cref="BatchReloadStatement.BuildRead"/>'s identical treatment, and for the identical reason:
     /// a mapping with no relationships renders byte-for-byte what it always has.
     /// <para>
-    /// **Phase 191S**: <paramref name="query"/>, when set, always wraps, with no unwrapped alternative —
+    /// <paramref name="query"/>, when set, always wraps, with no unwrapped alternative —
     /// unlike a reload, watermark reading needs <c>ORDER BY</c> for its tie-safe bounded-read guarantee
     /// on essentially every pass, including the first, so there is nothing to conditionally skip. Safe to
     /// do unconditionally because a query-shaped source with subqueries disallowed can never reach this
@@ -96,7 +96,7 @@ public static class WatermarkStatement
     /// combination outright at save.
     /// </para>
     /// <para>
-    /// **Phase 195S**: <paramref name="reference"/>, when supplied, overrides how
+    /// <paramref name="reference"/>, when supplied, overrides how
     /// <paramref name="watermarkColumn"/> is written in place of the bare/<c>base.</c>-qualified default —
     /// a relationship-sourced watermark column resolves to its own join alias instead. The caller passes
     /// the fully resolved reference; this method still applies <paramref name="transform"/> on top of it,

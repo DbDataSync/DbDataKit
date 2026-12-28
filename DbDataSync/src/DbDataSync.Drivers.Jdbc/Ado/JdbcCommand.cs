@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace DbDataSync.Drivers.Jdbc.Ado;
 
 // Adapted from ClrKernel.Database.Provider.Jdbc (Apache-2.0, github.com/ClrKernel/ClrKernel,
-// src/ClrKernel.Database.Provider.Jdbc/JdbcCommand.cs) — phase 165V. The imported original executed
+// src/ClrKernel.Database.Provider.Jdbc/JdbcCommand.cs). The imported original executed
 // everything through java.sql.Statement and had no parameter support at all (DbParameterCollection and
 // Prepare() both threw NotSupportedException/NotImplementedException) — "pass fully-formed SQL", per its
 // own doc comment.
@@ -51,7 +51,7 @@ internal sealed partial class JdbcCommand : DbCommand
     }
 
     /// <summary>
-    /// Phase 172V. Stores what's assigned so the ADO.NET contract round-trips it — nothing here actually
+    /// Stores what's assigned so the ADO.NET contract round-trips it — nothing here actually
     /// reads it back. Unlike SQL Server's client library, a JDBC statement is never explicitly bound to a
     /// transaction object: every statement run through <see cref="_connection"/>'s own
     /// <c>java.sql.Connection</c> while it's mid-transaction (<c>autoCommit == false</c>, set by
@@ -79,7 +79,7 @@ internal sealed partial class JdbcCommand : DbCommand
         }
     }
 
-    /// <summary>Phase 176M (corrected): every real <c>java.sql.Statement</c>/<c>PreparedStatement</c>
+    /// <summary>Every real <c>java.sql.Statement</c>/<c>PreparedStatement</c>
     /// call this class makes — here, <see cref="ExecuteDbDataReader"/>, and <see cref="OpenStatement"/>'s
     /// own <c>createStatement</c>/<c>prepareStatement</c>/bind calls — can throw a real
     /// <c>java.sql.SQLException</c>. Translated to <see cref="JdbcSqlException"/> at this boundary so a
@@ -195,7 +195,7 @@ internal sealed partial class JdbcCommand : DbCommand
     }
 
     /// <summary>
-    /// Phase 172V: dispatches on <paramref name="parameter"/>'s own <c>.Value</c> CLR runtime type, not
+    /// Dispatches on <paramref name="parameter"/>'s own <c>.Value</c> CLR runtime type, not
     /// <c>.DbType</c> — found, not assumed, while getting a real write working. <c>GenericValueBinder</c>'s
     /// own watermark-parameter path sets <c>DbType</c> explicitly (from <c>dialect.ReadColumnType</c>),
     /// which is how this worked at all for readers. <c>DbDataKit.Sync.Drivers.Generic.DbCommandExtensions
@@ -294,7 +294,7 @@ internal sealed partial class JdbcCommand : DbCommand
         DbType.DateTime or DbType.DateTime2 => java.sql.Types.TIMESTAMP,
         DbType.DateTimeOffset => java.sql.Types.TIMESTAMP_WITH_TIMEZONE,
         DbType.Binary => java.sql.Types.VARBINARY,
-        // Phase 172V: was Types.VARCHAR, wrong for the same reason Bind's non-null path used to trust
+        // Was Types.VARCHAR, wrong for the same reason Bind's non-null path used to trust
         // DbType — a NULL staged value's DbType is whatever DbCommandExtensions.AddParameter left it at
         // (never set, defaults to DbType.String), which is unrelated to the target column's real type.
         // Found live: pgJDBC's setNull honors the declared sqlType, and a NULL declared VARCHAR into a

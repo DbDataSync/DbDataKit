@@ -152,3 +152,11 @@ describe('the server settings screen', () => {
     for (const id of ['settings-module-views', 'settings-cache-seconds', 'settings-export-mode', 'settings-log-sql']) expect(find(tree({ allowed: false }), id)!.props.disabled, id).toBe(true)
   })
 })
+
+describe('the outbound list on the server settings screen', () => {
+  it('shows the card it is given below the settings, beside the host-name list', () => {
+    const page = html({ hostNamesCard: <div data-testid="host-names-card" />, outboundCard: <div data-testid="outbound-list" /> })
+    expect(page).toContain('data-testid="outbound-list"')
+    expect(page.indexOf('data-testid="host-names-card"')).toBeLessThan(page.indexOf('data-testid="outbound-list"'))
+  })
+})

@@ -4,7 +4,7 @@ using DbDataKit.Sync.Drivers.Abstractions;
 namespace DbDataKit.Sync.Drivers.Abstractions.Tests;
 
 /// <summary>
-/// The one piece of logic every one of phase 91's six run-time consumers routes through: look a column
+/// The one piece of logic every one of the six run-time consumers routes through: look a column
 /// up by name in a mapping's cached shape, or throw <see cref="MetadataNotCachedException"/> naming the
 /// mapping, the side and — when there is one — the column. Tested once, here, rather than six times
 /// against six readers/writers, because this is the part that actually decides "cached" vs. "not".

@@ -18,7 +18,7 @@ public interface IValueColumnExpression
     /// is passed through untouched and never reaches <see cref="Evaluate"/>.
     /// <para>
     /// Not ceremony. Without it, a transform interested in one column of forty costs a delegate call on
-    /// all forty for every row — the same per-cell cost phase 14's positional row layout exists to
+    /// all forty for every row — the same per-cell cost the positional row layout exists to
     /// avoid. Declaring narrows the hot path to an ordinal check.
     /// </para>
     /// </summary>

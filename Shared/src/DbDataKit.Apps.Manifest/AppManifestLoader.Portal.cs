@@ -7,16 +7,15 @@ public static partial class AppManifestLoader
 {
     private sealed partial class Reader
     {
-        private static readonly string[] PortalKeys = ["identity", "theme", "layout", "navigation", "home", "mounts", "slots", "addresses"];
+        private static readonly string[] PortalKeys = ["identity", "theme", "layout", "navigation", "home", "mounts", "slots"];
         private static readonly string[] SlotNames = ["header", "footer", "home", "aside"];
         private static readonly string[] HeaderParts = ["search", "person", "switcher"];
         private static readonly Regex TokenName = new("^[a-z][a-z0-9-]{0,63}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
         private static readonly Regex TokenValue = new(@"^[A-Za-z0-9#%.,()/ '""_+*-]{1,100}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
         private static readonly Regex MountPath = new("^/[a-z0-9][a-z0-9_-]{0,63}/$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-        private static readonly Regex HostName = new("^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private static PortalSpec Defaults() => new(new PortalIdentity(null, null, null, null, null, null), new PortalTheme(new Dictionary<string, string>(), new Dictionary<string, string>()),
-            new PortalLayout(PortalMenu.Top, true, PortalWidth.Wide, ["person"]), [], [], [], new Dictionary<string, string>(), new PortalAddresses(null, []));
+            new PortalLayout(PortalMenu.Top, true, PortalWidth.Wide, ["person"]), [], [], [], new Dictionary<string, string>());
 
         /// <summary>An app that is not a portal has no <c>portal:</c> section.</summary>
         private PortalSpec? NoPortal(YamlMapping map)
@@ -31,12 +30,15 @@ public static partial class AppManifestLoader
             if (trust == AppTrust.Sandbox && (entry is not null || views.Count > 0 || map.Get("entry") is not null || map.Get("views") is not null))
                 Add(BadPortal, (YamlNode?)map.Get("entry") ?? map.Get("views") ?? map, "A declared portal contains no script or app views of its own.", "Remove `entry` and `views` (its pages are the `portal:` section), or ask for `trust: trusted` and have it approved.");
             if (map.Get("portal") is not { } node) return Defaults();
-            if (node is not YamlMapping portal) { Add(BadPortal, node, "`portal` is a mapping of identity, theme, layout, navigation, home, mounts, slots and addresses."); return Defaults(); }
-            CheckKeys(portal, PortalKeys, "`portal`");
+            if (node is not YamlMapping portal) { Add(BadPortal, node, "`portal` is a mapping of identity, theme, layout, navigation, home, mounts and slots."); return Defaults(); }
+            // the names a portal is served at are the administrator's host bindings, never the manifest's
+            if (portal.GetEntry("addresses") is { } addresses)
+                Add(BadPortal, addresses.Key, "`portal.addresses` is not a field of a portal any more: the host names an instance is served at are set by the Gateway's administrator, as host bindings.", "Remove `addresses`; an administrator binds a name to the portal's instance on the Gateway.");
+            CheckKeys(portal, [.. PortalKeys, "addresses"], "`portal`");
 
             var mounts = Mounts(portal);
             var mounted = mounts.Select(m => m.App).ToHashSet(StringComparer.Ordinal);
-            return new PortalSpec(Identity(portal), Theme(portal), Layout(portal), Navigation(portal, mounted), Home(portal), mounts, Slots(portal, mounted), Addresses(portal));
+            return new PortalSpec(Identity(portal), Theme(portal), Layout(portal), Navigation(portal, mounted), Home(portal), mounts, Slots(portal, mounted));
         }
 
         private string? Text(YamlMapping map, string key, string where)
@@ -127,7 +129,7 @@ public static partial class AppManifestLoader
                 var path = Scalar(mount, "path", required: true, mount);
                 if (app is null || path is null) continue;
                 if (!NameRule.IsMatch(app.Value)) { Add(BadName, app, $"`{app.Value}` is not an instance name."); continue; }
-                if (!MountPath.IsMatch(path.Value) || Reserved.Contains(path.Value.Trim('/'))) { Add(BadPortal, path, $"`{path.Value}` is not a mount path: one lower-case segment between slashes, such as `/sales/`, not one the host keeps for itself."); continue; }
+                if (!MountPath.IsMatch(path.Value) || Reserved.Contains(path.Value.Trim('/')) || AppInstancePaths.All.Contains(path.Value.Trim('/'))) { Add(BadPortal, path, $"`{path.Value}` is not a mount path: one lower-case segment between slashes, such as `/sales/`, not one the host keeps for itself."); continue; }
                 if (mounts.Any(m => m.Path == path.Value)) { Add(BadPortal, path, $"`{path.Value}` is mounted twice."); continue; }
                 if (mounts.Any(m => m.App == app.Value)) { Add(BadPortal, app, $"`{app.Value}` is mounted twice; one instance has one place in a portal."); continue; }
                 mounts.Add(new PortalMount(app.Value, path.Value));
@@ -205,28 +207,6 @@ public static partial class AppManifestLoader
                 slots[entry.Key.Value] = app.Value;
             }
             return slots;
-        }
-
-        private PortalAddresses Addresses(YamlMapping portal)
-        {
-            if (portal.Get("addresses") is not { } node) return Defaults().Addresses;
-            if (node is not YamlMapping map) { Add(BadPortal, node, "`addresses` is a mapping: subdomain and domains."); return Defaults().Addresses; }
-            CheckKeys(map, ["subdomain", "domains"], "`addresses`");
-            string? sub = null;
-            if (map.Get("subdomain") is YamlScalar s)
-            {
-                if (NameRule.IsMatch(s.Value) && !Reserved.Contains(s.Value)) sub = s.Value;
-                else Add(BadPortal, s, $"`{s.Value}` is not a subdomain name: lower-case letters, digits and '-', not one the host keeps for itself.");
-            }
-            var domains = new List<string>();
-            if (map.Get("domains") is { } d)
-            {
-                if (d is not YamlSequence list) Add(BadPortal, d, "`addresses.domains` is a list of host names.");
-                else foreach (var item in list.Items)
-                    if (item is YamlScalar h && HostName.IsMatch(h.Value)) { if (!domains.Contains(h.Value)) domains.Add(h.Value); }
-                    else Add(BadPortal, item, $"`{(item as YamlScalar)?.Value}` is not a host name: lower-case, with dots, no scheme, port or path.");
-            }
-            return new PortalAddresses(sub, domains);
         }
     }
 }

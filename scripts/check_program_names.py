@@ -42,16 +42,16 @@ Exempt:
   * the files in `scripts/program_names_baseline.txt`, one `path: count` per line, up to that many hits: files that change only with the
     owner's approval. The baseline only shrinks: a count higher than the file's hits, or a line for a file with none, fails, so lower or delete it.
 
-Binary files are skipped. Tracked files come from `git ls-files`; a folder that is not a repository is walked.
+Binary files are skipped. Files come from `repo_files.list_files`; a folder that is not a repository is walked.
 Design: docs/install.md#program-names
 Run from anywhere: python3 -I scripts/check_program_names.py [root]
 """
 import os
 import re
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import repo_files  # noqa: E402
 import check_docs_commands  # noqa: E402  (the nouns of each program, read from its sources)
 
 # old program -> (new program, the product folder whose sources hold its commands)
@@ -93,19 +93,8 @@ PROGRAM_FILES = r"(?i:%ProgramFiles%|\$env:ProgramFiles|ProgramFiles|Program Fil
 
 
 def tracked_files(root):
-    """Relative paths ('/'), from git when `root` is a repository, else by walking it."""
-    if os.path.exists(os.path.join(root, ".git")):
-        try:
-            out = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True).stdout.decode("utf-8", "replace")
-            return [p for p in out.split("\0") if p]
-        except (OSError, subprocess.CalledProcessError):
-            pass
-    files = []
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", "bin", "obj")]
-        for name in names:
-            files.append(os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/"))
-    return files
+    """The repository's files (relative, '/'), as `repo_files.list_files` lists them."""
+    return repo_files.list_files(root)
 
 
 def words_of(root, old):
@@ -214,16 +203,19 @@ def hits(root):
             continue
         if b"\0" in data or b"dbdata" not in data.lower():
             continue
+        # the patterns that apply to this file, chosen once for it
+        name, in_host = os.path.basename(rel), rel.startswith(HOST_FOLDER)
+        applicable = [(pattern, old) for pattern, old, names in compiled
+                      if not (names and name not in names) and not (old == "dbdatakit" and in_host)]
         lines = data.decode("utf-8", "replace").splitlines()
         for number, line in enumerate(lines, 1):
+            # every pattern names an old program or folder, and each of those holds `dbdata` in some case: a line without it is no hit
+            if "dbdata" not in line.lower():
+                continue
             if OK_MARK in line or (number > 1 and OK_MARK in lines[number - 2]):
                 continue
             line = HOST_INVITE.sub("", line)
-            for pattern, old, names in compiled:
-                if names and os.path.basename(rel) not in names:
-                    continue
-                if old == "dbdatakit" and rel.startswith(HOST_FOLDER):
-                    continue
+            for pattern, old in applicable:
                 if pattern.search(line):
                     found.setdefault(rel, []).append((number, old, line.strip()[:160]))
                     break

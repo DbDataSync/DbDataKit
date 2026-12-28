@@ -1,7 +1,6 @@
-using System.Formats.Tar;
-using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using DbDataKit.Files;
 
 namespace DbDataKit.Sync.Libraries;
 
@@ -89,8 +88,9 @@ public static class DuckDbEngine
             if (await HashAsync(archivePath, cancellationToken) != archiveSha)
                 throw new InvalidOperationException($"The DuckDB archive {archive} does not match the checksum in duckdb.pin (expected {archiveSha}).");
 
-            var extracted = Path.Combine(temp, library);
-            await ExtractAsync(archivePath, library, extracted, cancellationToken);
+            var unpacked = Path.Combine(temp, "unpacked");
+            Extract(archivePath, library, unpacked);
+            var extracted = Path.Combine(unpacked, library);
             if (await HashAsync(extracted, cancellationToken) != librarySha)
                 throw new InvalidOperationException($"{library} inside {archive} does not match the checksum in duckdb.pin (expected {librarySha}).");
 
@@ -153,20 +153,22 @@ public static class DuckDbEngine
     private static bool IsTransient(System.Net.HttpStatusCode code) =>
         (int)code is 408 or 429 or >= 500;
 
-    private static async Task ExtractAsync(string archivePath, string name, string destination, CancellationToken cancellationToken)
+    /// <summary>The most the engine's archive may unpack to; the largest library in it is under 100 MB.</summary>
+    private const long MaxArchiveBytes = 1L << 30;
+
+    /// <summary>Takes the one file <paramref name="name"/> out of the archive, with the checks of <see cref="ArchiveUnpacker"/>; the archive's other files are not written.</summary>
+    private static void Extract(string archivePath, string name, string folder)
     {
-        await using var file = File.OpenRead(archivePath);
-        await using var gzip = new GZipStream(file, CompressionMode.Decompress);
-        using var tar = new TarReader(gzip);
-        while (await tar.GetNextEntryAsync(copyData: false, cancellationToken) is { } entry)
+        var kind = ArchiveUnpacker.Detect(archivePath)
+                   ?? throw new InvalidOperationException($"{Path.GetFileName(archivePath)} is not {ArchiveUnpacker.KindsInWords}.");
+        IReadOnlyList<string> files;
+        try
         {
-            if (entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile) || entry.DataStream is null) continue;
-            if (!string.Equals(entry.Name.TrimStart('.', '/'), name, StringComparison.Ordinal)) continue;
-            await using var output = File.Create(destination);
-            await entry.DataStream.CopyToAsync(output, cancellationToken);
-            return;
+            files = ArchiveUnpacker.Unpack(archivePath, kind, folder, new UnpackLimits(MaxArchiveBytes),
+                entry => string.Equals(entry.TrimStart('.', '/'), name, StringComparison.Ordinal) ? name : null);
         }
-        throw new InvalidOperationException($"{name} is not in {Path.GetFileName(archivePath)}.");
+        catch (ArchiveRefusedException ex) { throw new InvalidOperationException($"{Path.GetFileName(archivePath)} is not unpacked: {ex.Message}", ex); }
+        if (!files.Contains(name)) throw new InvalidOperationException($"{name} is not in {Path.GetFileName(archivePath)}.");
     }
 
     private static async Task<string> HashAsync(string path, CancellationToken cancellationToken)

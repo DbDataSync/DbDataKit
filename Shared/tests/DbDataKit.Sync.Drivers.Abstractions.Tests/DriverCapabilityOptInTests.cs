@@ -46,7 +46,7 @@ public sealed class DriverCapabilityOptInTests
     [Fact]
     public void SupportedIntents_EmptyForAReaderThatDoesNotDeclareThem()
     {
-        // Phase 102: a reader absent from IReadIntentDeclaring — batch reload, say — reports no
+        // A reader absent from IReadIntentDeclaring — batch reload, say — reports no
         // supported intents at all rather than null, so a UI can offer InitialLoad (always available,
         // never in this set) plus nothing else without a null check.
         var registry = new DriverRegistry();

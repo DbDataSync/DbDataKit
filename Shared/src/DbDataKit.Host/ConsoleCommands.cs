@@ -14,9 +14,11 @@ public sealed record ConsoleAnswer(int ExitCode, string Output, string Errors);
 public sealed class ConsoleCommandException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// The commands of <c>dbdatakit</c> that are not the host's own: the host asks the console of its machine, by running the console's program with the
-/// same words in the console's running container, as the console's account, through no shell, with what was piped into the host's command on its
-/// standard input (at most <see cref="MaxInputBytes"/>), so a secret reaches a console command such as <c>secret set</c> without being an argument. What the console
+/// The commands of <c>dbdatakit</c> that are not the host's own. A command whose first word names a service of the machine (<c>runner secret set ...</c>)
+/// is that service's: the host runs the service's program with the other words in the service's running container; any other command is the
+/// console's, run as <c>dbdatakit-console</c> with all the words. Either way the program runs as the service's account, through no shell, with what was
+/// piped into the host's command on its standard input (at most <see cref="MaxInputBytes"/>), so a secret reaches a command such as <c>secret set</c>
+/// without being an argument, and the program reaches its running service on the service's local channel, inside the container. What the program
 /// answers is text the host prints and an exit code it returns; the host never runs anything the answer says. Before it prints the text, the host drops
 /// every control character but the newline and the tab, and the characters that reorder text, so an answer cannot move the terminal's cursor, set its
 /// title or hide words; and it keeps at most <see cref="MaxCharacters"/> characters of each stream.
@@ -30,26 +32,45 @@ public static class ConsoleCommands
     /// <summary>The most bytes of standard input the host passes to the console.</summary>
     public const int MaxInputBytes = 1024 * 1024;
 
-    /// <summary>The commands that are the host's own; every other first word is the console's.</summary>
+    /// <summary>The commands that are the host's own; every other first word is a service's or the console's.</summary>
     public static IReadOnlySet<string> HostCommands { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "serve", "check", "status", "logs", "config", "journal", "front", "key", "settings", "state", "upgrade", "release", "join", "vm", "seed", "container", "help", "-h", "--help",
     };
 
     /// <summary>
-    /// Asks the console of the machine <paramref name="settings"/> describe to answer <paramref name="arguments"/>, the words of the command as they were
-    /// typed after <c>dbdatakit</c>, with <paramref name="input"/> on the console's standard input, or nothing when it is null.
+    /// The words a service's program is given for <paramref name="arguments"/>, the words typed after <c>dbdatakit</c>: without a first word that names the
+    /// service, and the service (the console when no service is named).
     /// </summary>
-    /// <exception cref="ConsoleCommandException">The settings name no console, or its container is not running.</exception>
+    /// <exception cref="ConsoleCommandException">The first word names a service of the suite that this machine does not run.</exception>
+    public static (SuiteService Service, IReadOnlyList<string> Words) Target(HostSettings settings, IReadOnlyList<string> arguments)
+    {
+        if (arguments.Count > 0 && SuiteServices.All.FirstOrDefault(s => s.ShortName == arguments[0]) is { } named)
+        {
+            if (!settings.Services.Any(s => s.Service == named))
+                throw new ConsoleCommandException($"This machine runs no {named.ShortName}: its settings name {string.Join(", ", settings.Services.Select(s => s.Name))}.");
+            return (named, [.. arguments.Skip(1)]);
+        }
+        return (SuiteServices.Console, arguments);
+    }
+
+    /// <summary>
+    /// Asks the service <paramref name="arguments"/> name (<see cref="Target"/>) on the machine <paramref name="settings"/> describe to answer them, with
+    /// <paramref name="input"/> on the program's standard input, or nothing when it is null.
+    /// </summary>
+    /// <exception cref="ConsoleCommandException">The settings name no such service, or its container is not running.</exception>
     public static async Task<ConsoleAnswer> AskAsync(HostSettings settings, IServiceContainers platform, IReadOnlyList<string> arguments, CancellationToken cancel, ReadOnlyMemory<byte>? input = null)
     {
-        var console = settings.Services.FirstOrDefault(s => s.Service == SuiteServices.Console)
+        var (target, words) = Target(settings, arguments);
+        var service = settings.Services.FirstOrDefault(s => s.Service == target)
             ?? throw new ConsoleCommandException($"'{arguments.FirstOrDefault()}' is not a command of the host service, and this machine runs no console to ask: its settings name {string.Join(", ", settings.Services.Select(s => s.Name))}.");
-        var name = $"{settings.Prefix}-{console.Name}";
+        var name = $"{settings.Prefix}-{service.Name}";
         var found = await platform.FindAsync(name, cancel);
         if (found is not { State: ServiceContainerState.Running } || found.Host != settings.Prefix)
-            throw new ConsoleCommandException($"'{arguments.FirstOrDefault()}' is not a command of the host service, and the console's container {name} is not running to answer it; start the host service, or see `dbdatakit status`.");
-        string[] command = [ServiceJoins.ConsoleProgram, .. arguments];
+            throw new ConsoleCommandException(target == SuiteServices.Console && words.Count == arguments.Count
+                ? $"'{arguments.FirstOrDefault()}' is not a command of the host service, and the console's container {name} is not running to answer it; start the host service, or see `dbdatakit status`."
+                : $"The {service.Name}'s container {name} is not running to answer it; start the host service, or see `dbdatakit status`.");
+        string[] command = [target.Program, .. words];
         var (exit, stdout, stderr) = input is { } given
             ? await platform.ExecAsync(found.Id, command, given, cancel)
             : await platform.ExecAsync(found.Id, command, cancel);

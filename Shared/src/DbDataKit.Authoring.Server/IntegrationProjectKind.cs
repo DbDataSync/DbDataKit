@@ -10,7 +10,8 @@ namespace DbDataKit.Authoring.Server;
 /// <param name="Cache">Where downloaded packages are kept, under the server's directory.</param>
 /// <param name="NuGetHandler">Makes the handler a download goes through: the server's outbound gate's, so it follows the server's outbound list; null: NuGet's own.</param>
 /// <param name="Platform">The platform the Runners run on (<c>linux-x64</c> or <c>win-x64</c>), which a package with native libraries is built for; null: the platform of the machine this server runs on.</param>
-public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, string Cache, Func<HttpMessageHandler>? NuGetHandler = null, string? Platform = null)
+/// <param name="DownloadHandler">Makes the handler a dependency of a project's <c>downloaded-dependencies.yaml</c> is downloaded through: the server's outbound gate's; null: a direct connection.</param>
+public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, string Cache, Func<HttpMessageHandler>? NuGetHandler = null, string? Platform = null, Func<HttpMessageHandler>? DownloadHandler = null)
 {
     /// <summary>The options of one build: offline is never forced, a package's pin is written by the first build of a draft (the lock is a file of the draft, committed with it).</summary>
     internal PackageBuildOptions Options(bool writeLock, IReadOnlyList<string>? testLibraries = null, string? platform = null) => new()
@@ -20,6 +21,7 @@ public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, str
         Sources = Sources.Count == 0 ? new PackageBuildOptions { CacheDirectory = Cache }.Sources : [.. Sources.Select(s => new DbDataKit.Scripting.PackageSource(s))],
         WriteLock = writeLock,
         HttpHandler = NuGetHandler,
+        DownloadHandler = DownloadHandler,
         Platform = platform ?? Platform,
     };
 }
@@ -69,7 +71,7 @@ public sealed class IntegrationProjectKind(IntegrationBuildSettings settings) : 
         static ProjectKindFile File(string path, string text) => new(path, Utf8.GetBytes(text.Replace("\r\n", "\n")));
         var manifest = string.Join("\n",
             "schema: package/1", $"name: {package}", $"launch: {{ kind: assembly, assembly: bin/{package}.dll }}",
-            "built_against: { dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }",
+            "built_against: { dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }",
             "tasks:", "  - name: hello", "    entry: { type: Integration.Hello }", "    triggers:", "      - manual: true", "");
         var job = string.Join("\n",
             "// One job class per task of package.yaml: [RunnerTask(\"<task name>\")] on a class of RunnerJob<TInput, TProgress, TSlots>.",

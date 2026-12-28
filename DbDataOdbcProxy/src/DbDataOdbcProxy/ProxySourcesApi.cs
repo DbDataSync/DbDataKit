@@ -12,7 +12,8 @@ namespace DbDataOdbcProxy;
 
 /// <summary>
 /// The proxy's audit: <c>audit.log</c> in its data folder, one JSON line per entry (<see cref="FileAuditLog"/>). It holds each change a console made to
-/// the sources, as the person the console named, and each call a caller with a good credential made for a source: the console that signed the
+/// the sources, as the person the console named; each call of an operation on the proxy's failures and log that reads one or sets a level, as the person
+/// (<see cref="Operations"/>); and each call a caller with a good credential made for a source: the console that signed the
 /// credential, the group it names (the calling service), the credential's id, the source, the call, the run or person the caller reads for and how it
 /// ended. Never a statement, a value or a login.
 /// Design: docs/odbc-proxy.md#its-audit
@@ -22,6 +23,12 @@ public sealed class ProxyAudit(string directory) : IOdbcProxyAudit
     public const string FileName = "audit.log";
 
     public FileAuditLog Log { get; } = new(Path.Combine(directory, FileName));
+
+    /// <summary>
+    /// The record of the proxy's operations (<c>failure show</c>, <c>log search</c>, <c>log-level set</c>, <c>log-level clear</c>) in this audit, in the shape of the other services'
+    /// management audit: the person and the console the token names, the operation as <c>log-level.set</c>, the logger, the level and the time.
+    /// </summary>
+    public DbDataKit.Operations.IOperationAudit Operations(IHttpContextAccessor http) => new ServerOperationAudit(Log, http);
 
     public void Record(OdbcProxyRead read)
     {
@@ -49,7 +56,8 @@ public static class ProxySourcesApi
         [property: JsonPropertyName("version")] string? Version,
         [property: JsonPropertyName("logins")] Dictionary<string, string>? Logins);
 
-    public static void MapProxySources(this WebApplication app, ProxySources sources, ProxyAudit audit, TimeProvider? clock = null)
+    [DbDataKit.Failures.FailureEdge("the proxy's source routes")]
+    public static void MapProxySources(this WebApplication app, ProxySources sources, ProxyAudit audit, TimeProvider? clock = null, Action? changed = null)
     {
         clock ??= TimeProvider.System;
 
@@ -100,8 +108,9 @@ public static class ProxySourcesApi
             }
             catch (Exception ex) when (ex is ConnectionApiException or DbDataKit.Connections.ConnectionFailureException or DbDataKit.Connections.ConnectionPolicyException)
             {
-                // the caller gets the classified kind; the driver's words, which can hold values, stay in the proxy's log
-                app.Logger.LogTestFailure(name, ex);
+                // the edge of a source's test: the caller gets the classified kind and the failure's id; the driver's words, which can hold values, are in the proxy's log and the detail
+                var detail = DbDataKit.Failures.FailureLog.Fail(app.Logger, ex, $"the test of the source '{name}'",
+                    app.Services.GetService<DbDataKit.Failures.IFailureDetails>(), Microsoft.Extensions.Logging.LogLevel.Warning);
                 var (kind, code, message) = ex switch
                 {
                     // the proxy's own words for a login it does not hold or a file that does not load name no value
@@ -110,11 +119,11 @@ public static class ProxySourcesApi
                     DbDataKit.Connections.ConnectionFailureException failed => (failed.Failure.Kind.ToString().ToLowerInvariant(), failed.Failure.Code, failed.Failure.PublicMessage),
                     _ => ("policy", "policy", ex.Message),
                 };
-                return Record(context, "source.test", name, "failed: " + kind, Results.Json(new { ok = false, kind, code, message }, Json));
+                return Record(context, "source.test", name, "failed: " + kind, Results.Json(new { ok = false, kind, code, message = $"{message} (failure {detail.Id})", failure = detail.Id }, Json));
             }
         });
 
-        // the proxy's copy of its part of the console's configuration: the console reads what changed and sends the part back, as itself, an administrator
+        // the proxy's copy of its configuration folder in the console's configuration repository: the console reads what changed and sends the folder back, as itself, an administrator
         app.MapMethods(DbDataKit.Config.Git.ConfigCopyApi.Route, ["GET", "PUT"], async (HttpContext context) =>
         {
             var method = context.Request.Method;
@@ -122,8 +131,8 @@ public static class ProxySourcesApi
             string? body = null;
             if (method == "PUT")
                 using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
-            var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(sources.Copy, method, body, ProxySources.Check);
-            // a source the console's part removed takes its logins out of the store with it
+            var (status, answer) = DbDataKit.Config.Git.ConfigCopyApi.Handle(sources.Copy, method, body, ProxySources.Check, _ => changed?.Invoke());
+            // a source the console's configuration folder removed takes its logins out of the store with it
             if (method == "PUT" && status == 200) await sources.ForgetLoginsOfRemovedSourcesAsync(context.RequestAborted);
             var result = Results.Json(answer, statusCode: status);
             return method == "PUT" ? Record(context, DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb, ProxySources.FolderName + "/", status == 200 ? "ok" : "refused", result) : result;
@@ -155,14 +164,8 @@ public static class ProxySourcesApi
     {
         if (context.ManagementTokenOrNull() is not { } token) return Problem(401, "A console's token is needed.");
         var decision = ManagementAuthorization.Authorize(token, needed);
-        return decision.Allowed ? null : Problem(403, $"This needs the {needed.ToString().ToLowerInvariant()} role on the proxy: {decision.Reason}.");
+        return decision.Allowed ? null : Problem(403, $"This needs the {ServerRoles.Name(needed)} role on the proxy: {decision.Reason}.");
     }
 
     private static IResult Problem(int status, string message) => Results.Json(new { error = message }, Json, statusCode: status);
-}
-
-internal static partial class ProxySourcesLog
-{
-    [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Warning, Message = "ODBC proxy test of source {Source} failed")]
-    public static partial void LogTestFailure(this Microsoft.Extensions.Logging.ILogger logger, string source, Exception exception);
 }

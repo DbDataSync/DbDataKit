@@ -21,7 +21,7 @@ Trust between a console and the servers it manages (plan 13, W12).
   console screen: the console's relay sets it for a request signed in with the console's session, and never for a call the console makes for an agent
   working as the person. A server that takes a decision only from a person, such as the Gateway's answer to an agent's step, checks it (`ValidatedToken.SignedIn`). Format: `base64url(header).base64url(claims).base64url(signature)` with header `{"alg":"EdDSA","typ":"dbdata-console","kid":<key fingerprint>}`.
   It travels in a header, so it works through reverse proxies.
-* `ConsoleTokenValidator` (the server): the algorithm must be EdDSA and nothing else; the issuer must be the console of this server's suite (`ITrustedTokenIssuers`; on a server, `PolicyConsoles`: the console's token key from the trust policy, its ceiling from the server's own suite certificate); the signature must verify with that console's key; then audience, expiry
+* `ConsoleTokenValidator` (the server): the algorithm must be EdDSA and nothing else; the issuer must be the console of this server's suite (`ITrustedTokenIssuers`; on a server, `PolicyConsoles`: the console's management key carried in the token, checked against the suite's root, its ceiling from the server's own suite certificate); the signature must verify with that console's key; then audience, expiry
   (30 s of clock skew forgiven), lifetime, the console's **ceiling** (a token claiming a role the ceiling does not allow is refused, not trimmed), and last that the token id has not been seen (`IReplayCache`).
   A refused token is never remembered, so garbage cannot fill the cache. The result carries a `TokenFailure` for the server's log; a caller is only told it was refused.
 * `ServerRole` is a set: Viewer, Operator, Author, Approver, Admin. Operator, Author and Approver can read; Admin holds every other role (operator, author, approver and viewer); Author does not approve and Approver does not author; Publisher stands alone (`ServerRoles.Close`).
@@ -38,13 +38,15 @@ Trust between a console and the servers it manages (plan 13, W12).
   the caller's link health shows what is missing.
 * `SuiteClient` (in `DbDataKit.Trust`): the handler a service calls another with: it presents its own suite certificate and accepts only a server
   whose certificate chains to the suite's root and names the kind and group expected (`SuiteExpectation`).
-* `ConsoleKeyStore` keeps the console's id and signing seed in the secret store (`dbdatakit:server:identity:signing-key`); a damaged entry is reported, never replaced. `InstanceRegistry` is the console's `instances.yaml` (id, name, url, kind and group, API version).
+* `ConsoleIdentity` is the console's id and the key it signs tokens with, with the management key the suite's signer signed for that key
+  (`management-key/1`, `docs/suite-trust.md`, "The console's management key"); the key lives in the console's memory only. `PolicyConsoles` is a
+  server's check of it. `InstanceRegistry` is the console's `instances.yaml` (id, name, url, kind and group, API version).
 
 ## Joining the console (`JoinTokens`, `JoinService`, `JoinClient`)
 
 A server joins a console with a single-use token the console made for it (`docs/install.md`, "Joining the console"). This library has both halves of the
 exchange, the token table, the servers' `pair` command and their join step. The console maps the join route and makes tokens with
-`dbdatakit-console setup invite` and its Add a server screen (`/api/join-tokens`: make one, list the waiting ones, cancel one); the Gateway, the Runner and
+`sudo dbdatakit console setup invite` and its Add a server screen (`/api/join-tokens`: make one, list the waiting ones, cancel one); the Gateway, the Runner and
 the Workspace have the `pair` command and run the join step at their start.
 
 **The token.** `JoinTokens.Mint(scope, madeBy)` makes 128 random bits, written as 26 lower-case letters and digits, for one product, a role
@@ -142,7 +144,7 @@ throws `JoinFailedException` with "The join token was already used", and that re
 `ManagementApi.Version` is the integer version of the management API (plan 13, D17). A server says it at the join and in the `X-DbData-Api-Version` header of every response (`UseManagementApiVersion()`); a client supports its own version and the one before (`ManagementApi.Supports`), and `ManagementVersionHandler` states the client's version on every request and refuses the response of a server outside that range, or one that reports none, with `IncompatibleServerException` and a message that says which side to upgrade. The join checks it before it sends anything.
 
 `SuiteCompatibility.Generation` is the **compatibility generation** of the suite (plan 24, section 2; 24a D1 and D2), an integer that a change bumps when it changes a contract between parts. "Release N" in "N and N-1" means a
-generation, not a CalVer release. A part works with its own generation and the one before it, so a pair is within N and N-1 when the generations are at most one apart, either way (`SuiteCompatibility.Supports`). A server
+generation, not a CalVer release. A service works with its own generation and the one before it, so a pair is within N and N-1 when the generations are at most one apart, either way (`SuiteCompatibility.Supports`). A server
 states its generation and program version in the `X-DbData-Generation` and `X-DbData-Program-Version` headers of every response (`UseManagementApiVersion()` sets them, so `/version` carries them) ; a
 client states its own on every call, and `ManagementVersionHandler` refuses a server further apart on every call, so a server that was upgraded is reached again by the next call, with `IncompatibleServerException` and a message that names both program versions and
 generations, how far apart they are and the side to upgrade. The management API integer is checked first and is untouched. A peer that states no generation predates the idea and is taken to be in range. The generation is

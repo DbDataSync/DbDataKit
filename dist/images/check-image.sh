@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks an image of the suite from the inside: no file has its setuid or setgid bit, every installed package of the distribution has its copyright
 # file, and, given the list of native parts (native-parts.txt), every native file under /opt/dbdatakit/ is one the list names, with its licence
-# file present and, where the list records one, of that SHA-256. Run as root in a container of the image, with this folder mounted:
+# file present and, where the list records one, of that SHA-256. A part with several licence files has a line per file, each with the same pattern.
+# Run as root in a container of the image, with this folder mounted:
 #   docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-base:dev /check/check-image.sh /check/native-parts.txt
 # Prints one line per problem and exits 1 when there is one.
 set -euo pipefail
@@ -35,9 +36,9 @@ if [ -n "$parts" ]; then
     found=
     for i in "${!patterns[@]}"; do
       # shellcheck disable=SC2254  # the pattern is a shell pattern on purpose
-      case "$file" in ${patterns[i]}) found=$i; break ;; esac
+      case "$file" in ${patterns[i]}) found=$i; matched[i]=1 ;; esac
     done
-    if [ -z "$found" ]; then problem "$file is a native file that $parts does not list, so its licence is not known"; else matched[found]=1; fi
+    [ -n "$found" ] || problem "$file is a native file that $parts does not list, so its licence is not known"
   done < <(find /opt/dbdatakit/ -type f -print0)
   for i in "${!patterns[@]}"; do
     [ "${matched[i]}" = 1 ] || problem "no file of the image is ${patterns[i]}, which $parts lists"

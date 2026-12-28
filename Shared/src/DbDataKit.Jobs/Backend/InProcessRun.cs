@@ -182,8 +182,13 @@ internal sealed class InProcessRun : IRunBackend
 
     public void Log(string level, string message, string? item = null) => _runs.Log(Identity.RunId, level, message, item);
 
-    public Task<bool> KeepFailureAsync(DbDataKit.Failures.FailureDetail detail, CancellationToken ct) =>
-        Task.FromResult(_runs.KeepFailure(Identity.RunId, detail.Id, DbDataKit.Failures.FailureDetailJson.Write(detail), detail.At));
+    /// <summary>Keeps the detail with the run and writes it to the service's log as a failure's entry, whichever process of the run made it.</summary>
+    [DbDataKit.Failures.FailureEdge("a failure a task process sent")]
+    public Task<bool> KeepFailureAsync(DbDataKit.Failures.FailureDetail detail, CancellationToken ct)
+    {
+        if (_env.FailureLog is { } log) DbDataKit.Failures.FailureLog.Received(log, detail);
+        return Task.FromResult(_runs.KeepFailure(Identity.RunId, detail.Id, DbDataKit.Failures.FailureDetailJson.Write(detail), detail.At));
+    }
 
     // ---- engine work: the queue is the runner's (the scheduling module and the claim bound to a run's token live in the protocol host), so an in-process run has none
 

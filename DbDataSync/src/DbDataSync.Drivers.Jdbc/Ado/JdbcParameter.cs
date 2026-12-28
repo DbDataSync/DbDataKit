@@ -5,7 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace DbDataSync.Drivers.Jdbc.Ado;
 
-// New for phase 165V — the imported ClrKernel provider never had parameter support (JdbcCommand's
+// Written here: the imported ClrKernel provider never had parameter support (JdbcCommand's
 // DbParameterCollection/CreateDbParameter both threw). A plain, storage-only DbParameter: JdbcCommand
 // does its own binding at execute time (see JdbcTypeMapping), so there is nothing engine-specific to put
 // here beyond holding the values GenericValueBinder already sets (ParameterName, DbType, Value).

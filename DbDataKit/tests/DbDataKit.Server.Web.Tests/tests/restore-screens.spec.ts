@@ -74,8 +74,8 @@ test('an administrator sees what restoring each server depends on, area by area,
   await central.getByTestId('restore-config-toggle').click()
   const runnerCopy = central.locator('[data-testid="restore-config-entry"][data-server="runner-a"]')
   await expect(runnerCopy.getByTestId('restore-path')).toContainText('volume dbdatakit-runner: config')
-  // the commit the Runner's copy holds, marked behind the newest commit of its part
-  await expect(runnerCopy.getByTestId('restore-commit')).toContainText("commit held: a1b2c3d4e5; behind: its part's newest commit is b2c3d4e5f6")
+  // the commit the Runner's copy holds, marked behind the newest commit of its configuration folder
+  await expect(runnerCopy.getByTestId('restore-commit')).toContainText("commit held: a1b2c3d4e5; behind: its configuration folder's newest commit is b2c3d4e5f6")
   await expect(runnerCopy.getByTestId('restore-commit')).toHaveAttribute('data-behind', 'true')
   await runnerCopy.getByTestId('restore-config-server').click()
   await expect.poll(() => new URL(page.url()).pathname).toBe('/restore/configuration/runner-a')
@@ -98,4 +98,11 @@ test('an administrator sees what restoring each server depends on, area by area,
   const runnerState = page.locator('[data-testid="restore-state-row"][data-server="runner-a"]')
   await expect(runnerState).toHaveAttribute('data-backup', 'ok')
   await expect(runnerState.getByTestId('restore-state-open')).toHaveAttribute('href', '/state/runner-a')
+
+  // Files: the console's list of every file and folder the suite keeps, each with its backup kind, the signer's records in the host's folder
+  await page.getByTestId('restore-tab-files').click()
+  await expect(page.locator('[data-testid="restore-backup-kind"][data-kind="keys"]')).toContainText('dbdatakit key export')
+  const signer = page.locator('[data-testid="restore-files"][data-owner="signer"]')
+  await expect(signer.getByTestId('restore-file').filter({ has: page.getByTestId('restore-file-path').getByText('records/signer-records.json', { exact: true }) })).toHaveAttribute('data-kind', 'keys')
+  await expect(page.locator('[data-testid="restore-files"][data-owner="host"]').getByTestId('restore-file').filter({ has: page.getByTestId('restore-file-path').getByText('host.yaml', { exact: true }) })).toHaveAttribute('data-kind', 'configuration')
 })

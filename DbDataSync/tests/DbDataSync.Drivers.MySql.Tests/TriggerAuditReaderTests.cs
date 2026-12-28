@@ -10,8 +10,8 @@ namespace DbDataSync.Drivers.MySql.Tests;
 /// The **same** reader as <c>DbDataSync.Drivers.Postgres.Tests.TriggerAuditReaderTests</c> and
 /// <c>DbDataSync.Drivers.MsSql.Tests.TriggerAuditReaderTests</c>, against a third and fourth engine,
 /// asserting the same things — and, uniquely to this driver, run against both MySQL and MariaDB from
-/// one shared test body via <typeparamref name="TFixture"/>. That double run is the empirical half of
-/// <c>change-tracking-mysql-and-mariadb-triggers.md</c>'s "one implementation covers both" claim: not
+/// one shared test body via <typeparamref name="TFixture"/>. That double run proves that one
+/// implementation covers both forks: not
 /// only is the DDL text identical (<see cref="MySqlTriggerAuditStatementTests"/>), running it against
 /// real servers of both families produces the same reader behaviour from both.
 /// </summary>
@@ -155,7 +155,7 @@ public abstract class MySqlFamilyTriggerAuditReaderTestsBase<TFixture> : IClassF
         Assert.Equal(ChangeOperation.Delete, Assert.Single(rows, r => (int)r["Id"]! == 1).Operation);
     }
 
-    /// <summary>The phase 12 bug's shape, on this engine too — a delete's key comes from the shadow
+    /// <summary>The deleted-row bug's shape, on this engine too — a delete's key comes from the shadow
     /// row, because the base row is gone and the LEFT JOIN would make it NULL.</summary>
     [Fact]
     public async Task ADeletedRowKeepsItsKey()

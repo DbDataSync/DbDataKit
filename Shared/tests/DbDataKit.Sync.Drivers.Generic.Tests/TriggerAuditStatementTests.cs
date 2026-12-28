@@ -35,7 +35,7 @@ public sealed class TriggerAuditStatementTests
     }
 
     /// <summary>
-    /// The phase 12 bug, which cost a failed run and a long diagnosis: the select list re-emitted the
+    /// The deleted-row bug, which cost a failed run and a long diagnosis: the select list re-emitted the
     /// key from the joined base row, and for a row deleted since capture the LEFT JOIN made it NULL —
     /// destroying the one value still reliable. The shadow row always has the key; the base row may
     /// not exist.

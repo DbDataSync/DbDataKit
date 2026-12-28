@@ -6,7 +6,7 @@ using LibGit2Sharp;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// The one config write a run is allowed to make — phase 94's <see cref="IRunnerConfig"/>, here in the
+/// The one config write a run is allowed to make — the <see cref="IRunnerConfig"/>, here in the
 /// owning process's own implementation.
 /// <para>
 /// The behaviour these tests pin is what makes the write safe to be automated: it touches one field of

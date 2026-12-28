@@ -2,8 +2,8 @@ using DbDataKit.Sync.Core.Config;
 
 namespace DbDataKit.Sync.Core.Tests;
 
-/// <summary>Phase 125's <see cref="ConfigValidation.ValidateReconcile"/> — mirrors
-/// <see cref="KeyReconcilePairingValidationTests"/>'s own shape, one level up. Phase 129 widens both
+/// <summary>The <see cref="ConfigValidation.ValidateReconcile"/> — mirrors
+/// <see cref="KeyReconcilePairingValidationTests"/>'s own shape, one level up. The SCD2 ending widens both
 /// with the mapping's own primary writer Kind/Options, forwarded verbatim to
 /// <see cref="ConfigValidation.ValidateKeyReconcilePairing"/>.</summary>
 public sealed class ReconcileValidationTests
@@ -90,7 +90,7 @@ public sealed class ReconcileValidationTests
     [Fact]
     public void Enabled_WithNoAfterChangeStrategy_AndNoEvery_Passes()
     {
-        // A purely on-demand sweep (phase 124's trigger only) — a real, supported configuration.
+        // A purely on-demand sweep — a real, supported configuration.
         var reconcile = new ReconcileConfig { Enabled = true, Every = null };
         ConfigValidation.ValidateReconcile(
             reconcile, Mapping(KeyedSource, KeyMapped), "KeyReconcile", "KeyReconcileDelete", "MsSqlMerge", NoOptions);

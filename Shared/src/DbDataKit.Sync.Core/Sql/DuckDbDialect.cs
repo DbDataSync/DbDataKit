@@ -53,7 +53,7 @@ public sealed class DuckDbDialect : SqlDialect
 
     /// <summary>Plain <c>LIMIT n</c> rather than the ANSI base's <c>FETCH FIRST … ROWS ONLY</c> —
     /// DuckDB definitely supports the former; whether it accepts the latter was not confirmed against a
-    /// live instance, and a query preview's own cap (phase 193S, the one caller today) isn't worth
+    /// live instance, and a query preview's own cap (the one caller today) isn't worth
     /// guessing on.</summary>
     public override (string Prefix, string Suffix) RenderRowLimit(int n) => ("", $" LIMIT {n}");
 

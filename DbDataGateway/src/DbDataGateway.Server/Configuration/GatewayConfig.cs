@@ -13,7 +13,7 @@ namespace DbDataGateway.Server.Configuration;
 /// <summary>Raised when the effective configuration is not valid. The message lists every problem with its key path and source, never a secret value.</summary>
 public sealed class GatewayConfigException(string message, IReadOnlyList<ConfigDiagnostic> diagnostics, Exception? inner = null) : Exception(message, inner)
 {
-    /// <summary>Process exit code for an invalid configuration (decision D3: stable and documented).</summary>
+    /// <summary>Process exit code for an invalid configuration (stable and documented: scripts and service managers rely on it).</summary>
     public const int ExitCode = 2;
 
     public IReadOnlyList<ConfigDiagnostic> Diagnostics { get; } = diagnostics;
@@ -512,11 +512,13 @@ public sealed class GatewayOptionsMonitor : Microsoft.Extensions.Options.IOption
             foreach (var listener in listeners)
             {
                 try { listener(_current, null); }
+                // recovery: one listener's failure stops neither the others nor the change
                 catch (Exception ex) { _log.LogError(ex, "A configuration change listener failed."); }
             }
         }
         catch (Exception ex)
         {
+            // recovery: the last good configuration stays in effect
             _log.LogError(ex, "The changed configuration could not be read and the last good configuration stays in effect.");
         }
     }

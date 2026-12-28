@@ -186,7 +186,7 @@ for name in gateway runner workspace; do
   jq -e --arg id "$id" '.data.instances[]? | select(.id == $id)' <<< "$listed" > /dev/null || { echo "the console does not list the $name under its id $id: $listed"; exit 1; }
   echo "the $name joined the console as $id"
 done
-echo "the four services answer their health checks and the console lists its three members as ready"
+echo "the four services answer their health checks and the console lists its three services as ready"
 
 # Each service keeps its files where docs/install.md ("The data folder and the volume") puts them: the settings, the first-run file and the startup
 # logs in its host folder (/data), the certificate, the secret store and the rest in its volume (/volume). `find` prints what is in the wrong place.

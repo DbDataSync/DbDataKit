@@ -9,7 +9,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// <para>
 /// Added to the same <see cref="ProvisioningColumn"/> list <c>CreateTargetTable</c> and
 /// <c>AlterTargetTable</c> already build from, rather than through a second provisioning path — these
-/// are exactly the "columns the mapping needs that are not one-to-one with the source" that phase 45
+/// are exactly the "columns the mapping needs that are not one-to-one with the source" that mapping inference
 /// §8's alter machinery was written to account for.
 /// </para>
 /// </summary>
@@ -54,7 +54,7 @@ public static class HistorizedProvisioning
     };
 
     /// <summary>Whether this writer keeps history, which is what makes a target legitimately carry
-    /// more rows than its source — see phase 54.</summary>
+    /// more rows than its source.</summary>
     public static bool IsHistorizing(string? writerKind) =>
         writerKind is GenericDriverKinds.Snapshot or GenericDriverKinds.Scd2;
 

@@ -1,7 +1,7 @@
 namespace DbDataKit.Recovery;
 
 /// <summary>
-/// One kind of configuration a part of the suite keeps: what it holds, whether the console's configuration repository manages it centrally, and what
+/// One kind of configuration a service keeps: what it holds, whether the console's configuration repository manages it centrally, and what
 /// backs it up. The console's Configuration screen rolls the reports of every server up by these kinds.
 /// Design: docs/configuration.md#the-consoles-restore-screens
 /// </summary>
@@ -33,9 +33,9 @@ public static class RecoveryConfigKinds
             "nothing; copy the service's data folder."),
         new(StateVariables, "The state variables", "the state database of a service installed without the host: `DBDATAKIT_STATE_<SERVICE>_ENGINE` and `_CONNECTION`.", false,
             "nothing; note them with the install."),
-        new(ConfigRepository, "The console's configuration repository", "connections, the agent policy, bindings, agents and skills, and each server's part, as a git repository.", true,
+        new(ConfigRepository, "The console's configuration repository", "connections, the agent policy, bindings, agents and skills, and each server's configuration folder (`servers/<instance id>/`), as a git repository.", true,
             "git history on the console's machine; push it to a remote or copy the console's volume."),
-        new(ConfigCopy, "A server's copy of the central configuration", "the part of the console's configuration repository the server uses (a Gateway's `config` folder, a Runner's `connections/` and `runner.yaml`), kept so it runs while the console is down.", true,
+        new(ConfigCopy, "A server's copy of the central configuration", "the server's configuration folder of the console's configuration repository (a Gateway's `config` folder, a Runner's `connections/` and `runner.yaml`), kept so it runs while the console is down.", true,
             "the console's configuration repository: a server that lost its copy is sent it again."),
         new(Instances, "The servers the console manages", "`instances.yaml`: each server's address, the trusted suite peer its certificate names and the ceiling of its roles.", false,
             "a copy of the console's volume."),

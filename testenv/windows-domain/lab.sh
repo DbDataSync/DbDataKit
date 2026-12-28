@@ -26,13 +26,13 @@
 #   print WHAT         print network, vm NAME, inventory or settings as lab.sh would use them; changes nothing
 #   destroy [--images] [--yes]   remove the VMs, their snapshots and the network; --images also removes the images and the storage pool
 #
-# The lab's folder (--dir, default ~/.local/share/dbdatakit-lab) holds the settings (lab.conf), the passwords (secrets.yml), the ISOs, the
+# The lab's folder (--dir, else the environment variable LAB_DIR, else ~/.local/share/dbdatakit-lab) holds the settings (lab.conf), the passwords (secrets.yml), the ISOs, the
 # Ansible collections, the generated inventory and the logs (logs/, one per command, passwords replaced by their names). The images and the VMs'
 # disks are in the libvirt storage pool (POOL_PATH).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LAB_DIR="${HOME}/.local/share/dbdatakit-lab"
+LAB_DIR="${LAB_DIR:-${HOME}/.local/share/dbdatakit-lab}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'lab.sh: %s\n' "$*" >&2; exit 1; }

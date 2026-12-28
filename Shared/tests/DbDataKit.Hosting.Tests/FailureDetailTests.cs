@@ -25,7 +25,9 @@ public class FailureDetailTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.UseDbDataHost(o => { o.Product = "TestProduct"; o.Version = "1.2.3"; }, args: []);
+        // the service's log, which keeps each failure's detail, in a folder of the test's own (the system cleans the temp folder)
+        var logs = Directory.CreateTempSubdirectory("dbdatakit-hosting-logs-").FullName;
+        builder.UseDbDataHost(o => { o.Product = "TestProduct"; o.Version = "1.2.3"; o.LogFolder = logs; }, args: []);
         var app = builder.Build();
         app.UseDbDataPipeline();
         map(app);

@@ -55,10 +55,10 @@ Use it only on machines that hold no real data. A server that skips the check sa
 ## Joining a server to the console
 
 A server joins a console by a command that the console generates. The command works once, for one kind of server, with a role limit and a group you
-choose. You can make it on the console's **Add a server** page or with `dbdatakit-console setup invite`:
+choose. You can make it on the console's **Add a server** page or with `sudo dbdatakit console setup invite`:
 
 ```
-$ dbdatakit-console setup invite runner --group nightly --minutes 15
+$ sudo dbdatakit console setup invite runner --group nightly --minutes 15
 Run this on the runner's machine, as an administrator, before 2026-11-21 14:15:00Z. It works once:
     dbdatakit-runner pair --host https://console.example.com:7802 --token <token> --suite-root sha256:4f1c...
 ```
@@ -98,7 +98,7 @@ arguments. At a terminal, the command asks for the value and reads it without ec
 such as a secret stored with `secret set` or a state login's password given with `dbdatakit state password`, is asked twice:
 
 ```
-$ dbdatakit-runner secret kerberos state --account svc --domain corp.example.com
+$ sudo dbdatakit runner secret kerberos state --account svc --domain corp.example.com
 Password of svc@CORP.EXAMPLE.COM:
 made the keytab of svc@CORP.EXAMPLE.COM (key version 2) as dbdatakit:server:kerberos:state:keytab; the state login names it with 'Kerberos Account=state'
 ```
