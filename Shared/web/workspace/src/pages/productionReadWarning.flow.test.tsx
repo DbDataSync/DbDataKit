@@ -39,13 +39,13 @@ function fakeConsole(deploys: ReturnType<typeof deployed>[]) {
     if (path === '/api/deploys' && init?.method === 'POST') return reply({ steps: [], deployed: {}, deploy: { id: 'staged-1', version: 4 } })
     if (path === '/api/deploys') return reply({ deploys })
     if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }])
-    if (/\/production-read-warning$/.test(path)) return reply({ warning: before(url.searchParams.get('task')!, `${path.split('/')[3]} ${url.searchParams.get('served') === 'true' ? 'served' : 'staged'}`) })
+    if (path.endsWith('/production-read-warning')) return reply({ warning: before(url.searchParams.get('task')!, `${path.split('/')[3]} ${url.searchParams.get('served') === 'true' ? 'served' : 'staged'}`) })
     if (/^\/api\/deploys\/[^/]+\/runs$/.test(path) && init?.method === 'POST') {
       const warning = after(body.task)
       if (body.answer) return reply({ state: 'done', run_id: 'run-1', runner: 'r-1', runner_name: 'runners-eu', channel: 'test', production: false, link: '', warning, answer: { exit_code: 0, ok: true, library: 'lib', connection: 'dw', document: {} } })
       return reply({ run: { run_id: 'run-1', task: body.task, package: 'p', channel: 'test', version: '3', target: 'runners-eu', runner: 'runners-eu', on_behalf_of: 'ana', warning } })
     }
-    if (/\/runs\/run-1$/.test(path)) return reply({ run: { id: 'run-1', task: 't', outcome: 'succeeded', started: '', finished: 'now', version: '3', failure: null, steps: [] } })
+    if (path.endsWith('/runs/run-1')) return reply({ run: { id: 'run-1', task: 't', outcome: 'succeeded', started: '', finished: 'now', version: '3', failure: null, steps: [] } })
     if (path.endsWith('/builds') && init?.method === 'POST') return reply({ id: 'b-9', status: 'succeeded' })
     if (path.endsWith('/builds/b-9')) return reply({ build: { id: 'b-9', status: 'succeeded' }, result: null })
     if (path.endsWith('/libraries')) return reply({ ok: true, diagnostics: [], data: { libraries: [{ id: 'lib', packages: [], restored: true, problem: null }] } })
