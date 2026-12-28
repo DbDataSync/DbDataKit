@@ -13,7 +13,7 @@ public static partial class HostProgram
 {
     private const string VmUsage =
         "Usage: dbdatakit vm create --folder <dir> --os fedora-coreos --os-version <version> --image <file> --release <zip> --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json [--trust-release-commit <commit>]...\n" +
-        "                           [--host-settings <host.yaml>] [--load-images <archive>]... [--ignition <file>] [--name <name>] [--cpus <n>] [--memory-mib <n>]\n" +
+        "                           [--host-settings <host.yaml>] [--load-images <archive>]... [--gvisor <gVisor's archive>] [--ignition <file>] [--name <name>] [--cpus <n>] [--memory-mib <n>]\n" +
         "                           [--data-gib <n>] [--publish [<address>:]<port>[:<guest port>]]... [--accel kvm|tcg]\n" +
         "       dbdatakit vm start|status --folder <dir> [--accel kvm|tcg]\n" +
         "       dbdatakit vm stop --folder <dir> [--force] [--accel kvm|tcg]\n" +
@@ -154,7 +154,7 @@ public static partial class HostProgram
     }
 
     // the options that make a VM, which `vm create` and, on Windows, `service install` take
-    private static readonly string[] VmCreateSingles = ["--os", "--os-version", "--image", "--release", "--host-settings", "--ignition", "--name", "--cpus", "--memory-mib", "--data-gib"];
+    private static readonly string[] VmCreateSingles = ["--os", "--os-version", "--image", "--release", "--host-settings", "--gvisor", "--ignition", "--name", "--cpus", "--memory-mib", "--data-gib"];
     private static readonly string[] VmCreateRepeated = ["--release-file", "--load-images", "--publish", "--trust-release-commit"];
 
     private static int Number(IReadOnlyDictionary<string, string> single, string option, int fallback) => single.TryGetValue(option, out var text)
@@ -185,6 +185,7 @@ public static partial class HostProgram
             MemoryMib = Number(single, "--memory-mib", 4096),
             DataGib = Number(single, "--data-gib", 40),
             Ports = Many("--publish").Select(PortForward.Parse).ToList(),
+            GvisorArchive = single.GetValueOrDefault("--gvisor"),
         };
     }
 

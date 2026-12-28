@@ -8,8 +8,10 @@ namespace DbDataKit.VmKeeper;
 /// release's version), <c>id</c> (new for each seed the keeper writes, so the guest applies a seed once), <c>action</c> (<see cref="Install"/>) and
 /// <c>host-image</c> (the host image the host's container runs). Then come the release's files in <c>release/</c> (<c>images.json</c>,
 /// <c>SHA256SUMS</c>, <c>release.sigstore.json</c>), <c>host.yaml</c> (the first settings, when given), <c>trusted-commits</c> (commits to trust a
-/// release of, when given) and <c>images/*.tar</c> (images to load, when given): images and settings, and no program, since the host runs from its
-/// image. A disk needs whole sectors, so the archive is padded with zeros to a whole MiB, which tar reads as the end of the archive.
+/// release of, when given), <c>gvisor/</c> (gVisor's own archive with the list of the files the VM keeps and runsc's options, when given:
+/// <see cref="GvisorFiles"/>) and <c>images/*.tar</c> (images to load, when given): images, settings and gVisor, and no program of the suite, since
+/// the host runs from its image. A disk needs whole sectors, so the archive is padded with zeros to a whole MiB, which tar reads as the end of the
+/// archive.
 /// Design: docs/vm-keeper.md#the-seed-disk
 /// </summary>
 public static class SeedDisk
@@ -26,14 +28,14 @@ public static class SeedDisk
     /// Writes the seed disk <paramref name="path"/> of release <paramref name="version"/> whose host runs from <paramref name="hostImage"/>, with the
     /// release's files <paramref name="releaseFiles"/> (<c>images.json</c>, <c>SHA256SUMS</c>, <c>release.sigstore.json</c>), the first settings
     /// <paramref name="hostSettings"/>, the image archives <paramref name="imageArchives"/> and the commits <paramref name="trustedCommits"/> the host in
-    /// the VM trusts a release of.
+    /// the VM trusts a release of, and gVisor's archive <paramref name="gvisor"/> with what its pin says of it (<see cref="GvisorFiles"/>), when given.
     /// </summary>
     /// <returns>The seed's id.</returns>
-    public static string Write(string path, string version, string hostImage, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives, IReadOnlyList<string>? trustedCommits = null)
+    public static string Write(string path, string version, string hostImage, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives, IReadOnlyList<string>? trustedCommits = null, (string Archive, GvisorPin Pin)? gvisor = null)
     {
         CheckVersion(version);
         if (string.IsNullOrWhiteSpace(hostImage) || hostImage.Any(char.IsWhiteSpace)) throw new VmKeeperException($"'{hostImage}' is not an image.");
-        foreach (var file in releaseFiles.Concat(imageArchives).Concat(hostSettings is null ? [] : [hostSettings]))
+        foreach (var file in releaseFiles.Concat(imageArchives).Concat(hostSettings is null ? [] : [hostSettings]).Concat(gvisor is { } g ? [g.Archive] : []))
             if (!File.Exists(file)) throw new VmKeeperException($"{file} is not there.");
         var names = imageArchives.Select(Path.GetFileName).ToList();
         if (names.Distinct(StringComparer.Ordinal).Count() != names.Count) throw new VmKeeperException("Two image archives have the same file name.");
@@ -64,10 +66,13 @@ public static class SeedDisk
                     var listed = new MemoryStream(System.Text.Encoding.ASCII.GetBytes(string.Join('\n', trustedCommits) + "\n"));
                     AddFile(tar, TrustedCommitsFile, listed, listed.Length, 0x1A4);
                 }
-                if (trustedCommits is { Count: > 0 })
+                if (gvisor is { } given)
                 {
-                    var listed = new MemoryStream(System.Text.Encoding.ASCII.GetBytes(string.Join('\n', trustedCommits) + "\n"));
-                    AddFile(tar, TrustedCommitsFile, listed, listed.Length, 0x1A4);
+                    AddFolder(tar, GvisorFiles.Folder);
+                    using (var content = File.OpenRead(given.Archive))
+                        AddFile(tar, $"{GvisorFiles.Folder}/{GvisorFiles.ArchiveFile}", content, content.Length, 0x1A4);
+                    AddText(tar, $"{GvisorFiles.Folder}/{GvisorFiles.SumsFile}", GvisorFiles.Sums(given.Pin));
+                    AddText(tar, $"{GvisorFiles.Folder}/{GvisorFiles.ArgsFile}", given.Pin.RuntimeArgs + "\n");
                 }
                 if (imageArchives.Count > 0) AddFolder(tar, "images");
                 foreach (var archive in imageArchives)

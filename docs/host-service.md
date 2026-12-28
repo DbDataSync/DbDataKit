@@ -1049,13 +1049,14 @@ PS> scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/d
 ```
 
 The package puts the program `dbdatakit` on the machine's path, with the relay beside it and the files of the release it belongs to: the Linux zip
-`dbdatakit-v<version>-linux-x64.zip` the VM installs, `SHA256SUMS`, `release.sigstore.json` and `images.json`. A per-user `scoop install` is refused
+`dbdatakit-v<version>-linux-x64.zip` the VM installs, `SHA256SUMS`, `release.sigstore.json` and `images.json`, and gVisor's archive
+`gvisor.tar.bz2`, which Scoop downloads from gVisor's own address and checks against the pinned hash ([gVisor](vm-keeper.md#gvisor)). A per-user `scoop install` is refused
 with the command to use. The package registers no service, since the install needs the options of the VM and the images, which you choose.
 
 `dbdatakit service install` makes the VM from the options of [`dbdatakit vm create`](vm-keeper.md#its-commands), without `--folder`, registers the
 Windows service and starts it. Without `--release` it takes the release zip beside the program and `SHA256SUMS`, `release.sigstore.json` and
-`images.json` with it, and checks them against the release's attestation before it makes anything. `--release` names a zip of your own, with
-`--release-file` for each of its files:
+`images.json` with it, and checks them against the release's attestation before it makes anything. Without `--gvisor` it takes gVisor's archive
+beside the program, and checks it against the pinned hash. `--release` names a zip of your own, with `--release-file` for each of its files:
 
 ```
 PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
@@ -1191,6 +1192,8 @@ PS> Start-Service DbDataKit
 hash. A release that does not check changes nothing. The host in the VM then checks `images.json` and the images as `upgrade --images` does on any
 machine ([Signed releases](#signed-releases)). `--load-images` names archives made with `docker save` of the images `images.json` names, the host
 image among them; an image the VM holds already needs no archive. The zip names the release's version; the VM runs no program from it.
+Without `--gvisor` the upgrade takes gVisor's archive beside the program, which the Scoop package keeps current, and the seed puts it in the VM in
+place of the gVisor of before; with neither, the VM keeps its gVisor ([gVisor](vm-keeper.md#gvisor)).
 
 `dbdatakit upgrade rollback` goes back, also with the service stopped: it starts the VM and asks the host in it, through the keeper's channel, for
 `upgrade rollback`. The host stops the services, puts the state and the host folders of before back, and hands over to the host image of before,
@@ -2411,7 +2414,8 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 ### gVisor
 
 When `serve` starts, the host asks the container platform which runtimes it has. Where gVisor's runtime `runsc` is registered, every container
-the host makes for a run or a share runs on gVisor, which puts gVisor's own kernel between the run and the machine's kernel. gVisor is optional:
+the host makes for a run or a share runs on gVisor, which puts gVisor's own kernel between the run and the machine's kernel. Those containers start
+with `label=disable`, since `runsc` refuses a container with an SELinux label ([sandbox.md](sandbox.md#selinux-and-gvisor)). gVisor is optional:
 
 - `runsc` is registered: the runs use it, and the host's journal says `The host runs sandboxed runs on gVisor`.
 - `runsc` is not registered: the runs use `runc`, and the host writes one warning at its start:
@@ -2421,7 +2425,17 @@ the host makes for a run or a share runs on gVisor, which puts gVisor's own kern
   gVisor, install it with install-gvisor.sh, which restarts the platform and the host with it (docs/host-service.md, "gVisor").
   ```
 
-To run the runs on gVisor, install it on the machine with `install-gvisor.sh` ([sandbox.md](sandbox.md#gvisor)). The script and the pin file it
+`dbdatakit status` says which of the two it is, in its line `runs`:
+
+```
+runs       sandboxed runs on gVisor (the runtime runsc)
+runs       sandboxed runs on runc, without gVisor: the container platform at /var/run/docker.sock has no runtime runsc (docs/host-service.md, "gVisor")
+```
+
+In the keeper's VM, and so on Windows, gVisor needs no step of its own: the Scoop package downloads gVisor's own archive beside the program, and
+the keeper puts it on the VM's seed disk, whose script installs it and registers `runsc` before the host starts ([vm-keeper.md](vm-keeper.md#gvisor)).
+
+To run the runs on gVisor on a Linux machine, install it there with `install-gvisor.sh` ([sandbox.md](sandbox.md#gvisor)). The script and the pin file it
 reads are in the repository, beside the sandbox launcher; take them from the commit the release was built from, which `dbdatakit status` names:
 
 ```
@@ -2997,7 +3011,7 @@ account.
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
-- **Planned:** the keeper's VM runs the sandboxed runs on gVisor: its seed installs and registers `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
+- **Planned:** sandboxed runs on wslc, once wslc is stable. On Windows they run in the keeper's VM today, on gVisor ([gVisor](#gvisor)).
 - **Planned:** a profile of our own for Podman with AppArmor. Where AppArmor is enabled, `install.sh` writes `/etc/apparmor.d/dbdatakit-container`
   and loads it with `apparmor_parser -r`; it is the one file the install puts on the machine, and the system's AppArmor service loads it again at
   each boot. An upgrade that changes the profile needs `install.sh` again. The profile keeps the rules of Podman's own profile and allows signals

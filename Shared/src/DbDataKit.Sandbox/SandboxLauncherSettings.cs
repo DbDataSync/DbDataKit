@@ -86,6 +86,20 @@ public sealed record SandboxLauncherSettings(string Root, IReadOnlyDictionary<st
     /// <summary>What a container's process limit gets beside a run's own: <see cref="GvisorProcessAllowance"/> under gVisor, otherwise 0.</summary>
     public int ProcessAllowance => ContainerRuntime == GvisorRuntime ? GvisorProcessAllowance : 0;
 
+    /// <summary>
+    /// The security options of a run's container: <c>no-new-privileges</c> always, and under gVisor also <c>label=disable</c>, since
+    /// <c>runsc</c> refuses to start a container that has an SELinux label ("SELinux is not supported"), which the platform gives every container
+    /// on a machine that enforces SELinux (Fedora CoreOS, the keeper's VM). Where SELinux is off, the platform ignores the option.
+    /// Design: docs/sandbox.md#selinux-and-gvisor
+    /// </summary>
+    public IReadOnlyList<string> SecurityOptions => ContainerRuntime == GvisorRuntime ? [NoNewPrivileges, SelinuxLabelOff] : [NoNewPrivileges];
+
+    /// <summary>The security option that keeps a container's processes from gaining privileges (setuid programs, file capabilities).</summary>
+    public const string NoNewPrivileges = "no-new-privileges";
+
+    /// <summary>The security option that starts a container with no SELinux label.</summary>
+    public const string SelinuxLabelOff = "label=disable";
+
     /// <summary>The size of the in-memory <c>/tmp</c> of each run, in megabytes; it counts against the run's memory.</summary>
     public int TmpMb { get; init; } = 64;
 

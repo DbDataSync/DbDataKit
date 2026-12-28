@@ -174,7 +174,7 @@ public static partial class HostProgram
     }
 
     private const string WindowsUpgradeUsage =
-        "Usage: dbdatakit upgrade --release <zip> --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json [--load-images <archive>]... [--trust-release-commit <commit>]... [--settings <file>]\n" +
+        "Usage: dbdatakit upgrade --release <zip> --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json [--load-images <archive>]... [--gvisor <gVisor's archive>] [--trust-release-commit <commit>]... [--settings <file>]\n" +
         "       dbdatakit upgrade rollback [--admin <login>] [--settings <file>]";
 
     /// <summary>
@@ -199,7 +199,7 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: upgrade takes --release, or rollback.\n{WindowsUpgradeUsage}");
             return 2;
         }
-        string? zip = null, admin = null;
+        string? zip = null, admin = null, gvisor = null;
         var files = new List<string>();
         var archives = new List<string>();
         var trusted = new List<string>();
@@ -211,6 +211,7 @@ public static partial class HostProgram
                 case "--release" when verb.Length == 0 && value is not null && zip is null: zip = value; i++; break;
                 case "--release-file" when verb.Length == 0 && value is not null: files.Add(value); i++; break;
                 case "--load-images" when verb.Length == 0 && value is not null: archives.Add(value); i++; break;
+                case "--gvisor" when verb.Length == 0 && value is not null && gvisor is null: gvisor = value; i++; break;
                 case "--trust-release-commit" when verb.Length == 0 && value is not null: trusted.Add(value); i++; break;
                 case "--admin" when verb == "rollback" && value is not null && admin is null: admin = value; i++; break;
                 case "--images" when verb.Length == 0:
@@ -272,7 +273,7 @@ public static partial class HostProgram
         var from = keeper.Read().Release;
         await output.WriteLineAsync($"The VM {name} shuts down, and starts again on a seed disk of release {version}; the host in it applies the release by an upgrade and a handover. This takes a few minutes.");
         await output.FlushAsync(stop);
-        var (upgraded, seed) = await keeper.UpgradeReleaseAsync(release, archives, VmStopGrace, stop);
+        var (upgraded, seed) = await keeper.UpgradeReleaseAsync(release, archives, VmStopGrace, stop, gvisor ?? GvisorBesideProgram(AppContext.BaseDirectory));
         await output.WriteAsync(seed.Log);
         if (seed.Outcome == "upgraded")
         {
@@ -528,7 +529,8 @@ public static partial class HostProgram
     private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
     {
         const string usage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>]\n" +
-            "       (without --release, the release beside this program: the Scoop package carries its Linux zip, SHA256SUMS, release.sigstore.json and images.json)\n       dbdatakit service uninstall [--settings <file>]";
+            "       (without --release, the release beside this program: the Scoop package carries its Linux zip, SHA256SUMS, release.sigstore.json and images.json;\n" +
+            "        without --gvisor, gVisor's archive beside this program, which the Scoop package downloads from gVisor's own address)\n       dbdatakit service uninstall [--settings <file>]";
         if (words.Count < 2 || words[1] is not ("install" or "uninstall"))
         {
             await error.WriteLineAsync("dbdatakit: on Windows, service takes install or uninstall.\n" + usage);
@@ -586,10 +588,12 @@ public static partial class HostProgram
     /// The release the Scoop package puts beside the program (the Linux zip with <c>SHA256SUMS</c>, <c>release.sigstore.json</c> and
     /// <c>images.json</c>), which <c>service install</c> takes for <c>--release</c> and its files when it is given neither. A release the options name is
     /// used as given, with the files they name. Several release zips beside the program are refused, since the program cannot tell which one is its own.
+    /// gVisor's archive beside the program is taken for <c>--gvisor</c> when that is not given (<see cref="GvisorBesideProgram"/>).
     /// Design: docs/host-service.md#install
     /// </summary>
     internal static void UseReleaseBesideProgram(string folder, Dictionary<string, string> single, Dictionary<string, List<string>> many)
     {
+        if (!single.ContainsKey("--gvisor") && GvisorBesideProgram(folder) is { } gvisor) single["--gvisor"] = gvisor;
         if (single.ContainsKey("--release")) return;
         var zips = Directory.Exists(folder)
             ? Directory.GetFiles(folder, "dbdatakit-v*-linux-x64.zip").Where(z => ReleaseZipName().IsMatch(Path.GetFileName(z))).Order(StringComparer.Ordinal).ToList()
@@ -601,6 +605,15 @@ public static partial class HostProgram
         if (!many.ContainsKey("--release-file"))
             many["--release-file"] = new[] { "SHA256SUMS", "release.sigstore.json", "images.json" }.Select(f => Path.Combine(folder, f)).Where(File.Exists).ToList();
     }
+
+    /// <summary>
+    /// gVisor's archive of the pinned release beside the program, under the name its address gives it (<c>gvisor.tar.bz2</c>), or null when there is
+    /// none. The Scoop package downloads it from gVisor's own address with the pinned hash; <c>service install</c> and <c>upgrade --release</c> take it
+    /// when they are given no <c>--gvisor</c>, and the keeper checks it against the pin before it puts it on the seed disk.
+    /// Design: docs/vm-keeper.md#gvisor
+    /// </summary>
+    internal static string? GvisorBesideProgram(string folder) =>
+        Path.Combine(folder, GvisorPin.Current.ArchiveName) is var archive && File.Exists(archive) ? archive : null;
 
     /// <summary>
     /// The Windows service that serves the host: it starts with Windows, after Hyper-V's management service (<c>vmms</c>) that its VM needs, as
