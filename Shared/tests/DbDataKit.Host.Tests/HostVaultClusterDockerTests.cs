@@ -191,6 +191,95 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         Assert.False(login.IsSuccessStatusCode, await login.Content.ReadAsStringAsync(Cancel));
     }
 
+    [Fact(Timeout = TestTimeout)]
+    public async Task Every_host_of_a_zone_that_lost_all_its_volumes_refuses_a_cluster_someone_else_initialised_until_a_person_resets_it()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        engine.Need();
+        var authority = Authority();
+        using var authorityCertificate = authority;
+        var seal = RandomNumberGenerator.GetBytes(32);
+        string[] machines = ["m1.test", "m2.test", "m3.test"];
+        var hosts = machines.Select((m, i) => Host("work", m, [.. machines.Where(o => o != m)], first: i == 0, seal, authority)).ToList();
+        // the signer's record of the zone's set-up, as the first node's host reports it and every host asks for it
+        DbDataKit.Trust.SealState signer = new(false);
+        var setUps = hosts.Select(h => new HostVaultSetUp(h.Secrets, _ => Client(h, authority), (_, cluster, _) =>
+        {
+            Assert.True(h.Placed.First, "only the first node's host reports a set-up");
+            signer = new DbDataKit.Trust.SealState(true, cluster);
+            return Task.CompletedTask;
+        }, (_, _) => Task.FromResult(signer), log: h.Said)).ToList();
+        async Task StartAllAsync()
+        {
+            foreach (var host in hosts)
+            {
+                Assert.NotNull(await host.Node.EnsureAsync(Cancel));
+                await ResolveAsync(host);
+            }
+            await WaitAsync(async () => await HealthAsync(hosts[0], authority) == HttpStatusCode.NotImplemented, "the first node to listen, not initialised");
+        }
+        // every host uses the cluster: the other two once their nodes joined it
+        async Task AllUseAsync(string what)
+        {
+            for (var i = 0; i < hosts.Count; i++)
+            {
+                var index = i;
+                await WaitAsync(async () => await setUps[index].RefusalAsync(hosts[index].Placed, Cancel) is null, $"{hosts[index].Placed.Node} to use the cluster {what}");
+            }
+        }
+
+        await StartAllAsync();
+        Assert.True(await setUps[0].EnsureAsync(hosts[0].Placed, Cancel), hosts[0].Said.Text);
+        var setUpCluster = signer.Cluster;
+        Assert.Equal(hosts[0].Secrets.RecoveryRecord("work")!.Cluster, setUpCluster);
+        await AllUseAsync("set up");
+
+        // every machine of the zone lost its node's volume; the hosts make their nodes again, and a peer with a suite certificate initialises the
+        // first node before its host could; the other nodes join that cluster
+        await LoseAllAsync(hosts);
+        await StartAllAsync();
+        using (var http = Client(hosts[0], authority))
+            (await http.PutAsJsonAsync("v1/sys/init", new { recovery_shares = 1, recovery_threshold = 1 }, Cancel)).EnsureSuccessStatusCode();
+        await WaitAsync(async () =>
+        {
+            using var http = Client(hosts[1], authority);
+            try { return (string?)(await http.GetFromJsonAsync<JsonObject>("v1/sys/seal-status", Cancel))!["cluster_id"] is { } joined && joined != setUpCluster; }
+            catch (HttpRequestException) { return false; } // retry: the node is not listening yet
+        }, "the second node to join the other cluster");
+
+        // each host refuses it as an error, the other hosts by the id the signer keeps; the first node's host does not initialise it
+        Assert.False(await setUps[0].EnsureAsync(hosts[0].Placed, Cancel));
+        Assert.Equal(setUpCluster, signer.Cluster);
+        Assert.Contains("someone other than the host initialised the node again", (await setUps[0].RefusalAsync(hosts[0].Placed, Cancel))!.Why);
+        var refused = await setUps[1].RefusalAsync(hosts[1].Placed, Cancel);
+        Assert.True(refused!.Error);
+        Assert.Contains($"and the signer recorded the cluster {setUpCluster}", refused.Why);
+
+        // a person removes the volumes again and resets the cluster on the first node's machine: the host sets it up, the signer keeps the new id,
+        // and every host uses it once its node joined
+        await LoseAllAsync(hosts);
+        await StartAllAsync();
+        hosts[0].Secrets.MarkReset("work", true);
+        // a host started now: the one above waits a minute after its refusal before it looks again
+        var again = new HostVaultSetUp(hosts[0].Secrets, _ => Client(hosts[0], authority), (_, cluster, _) => { signer = new DbDataKit.Trust.SealState(true, cluster); return Task.CompletedTask; },
+            (_, _) => Task.FromResult(signer), log: hosts[0].Said);
+        setUps[0] = again;
+        Assert.True(await again.EnsureAsync(hosts[0].Placed, Cancel), hosts[0].Said.Text);
+        Assert.NotEqual(setUpCluster, signer.Cluster);
+        Assert.Equal(hosts[0].Secrets.RecoveryRecord("work")!.Cluster, signer.Cluster);
+        await AllUseAsync("after the reset");
+    }
+
+    // removes every node's container and volume, as when each machine's disk is lost; the hosts keep their keys
+    private async Task LoseAllAsync(IEnumerable<NodeHost> hosts)
+    {
+        foreach (var host in hosts)
+        {
+            foreach (var id in await engine.Docker!.ListAsync($"{ServiceContainerSpec.HostLabel}={host.Prefix}", Cancel)) await engine.Docker.RemoveAsync(id, Cancel);
+            await engine.Docker!.RemoveVolumeAsync($"{host.Prefix}-{VaultNodeContainerSpec.Service}", Cancel);
+        }
+    }
+
     private sealed record NodeHost(HostVaultNodeSettings Placed, HostVaultNode Node, HostVaultSecrets Secrets, HostVaultSetUp SetUp, Said Said, string Prefix);
 
     // a machine's host: its own key folder with the node's certificate, the node the policy would place, and the set-up of the zone's first node
@@ -214,7 +303,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         var node = new HostVaultNode(settings, new Networked(new DockerServiceContainers(engine.Docker!), engine.Docker!, Network), secrets, () => (placed, null));
         var said = new Said();
         var host = new NodeHost(placed, node, secrets, null!, said, prefix);
-        return host with { SetUp = new HostVaultSetUp(secrets, _ => Client(host, authority), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(false), log: said) };
+        return host with { SetUp = new HostVaultSetUp(secrets, _ => Client(host, authority), (_, _, _) => Task.CompletedTask, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), log: said) };
     }
 
     private HostVaultWatch Watch(NodeHost host, X509Certificate2 authority, string folder, LinkBook links) =>

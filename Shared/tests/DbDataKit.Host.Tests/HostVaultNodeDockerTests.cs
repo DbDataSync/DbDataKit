@@ -114,7 +114,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         secrets.StoreCertificate(node, key, authority.ExportCertificatePem());
         var reported = new List<string>();
         var log = new Said();
-        var setUp = new HostVaultSetUp(secrets, _ => Client(authority, self), (zone, _) => { reported.Add(zone); return Task.CompletedTask; }, (_, _) => Task.FromResult(false), log: log);
+        var setUp = new HostVaultSetUp(secrets, _ => Client(authority, self), (zone, _, _) => { reported.Add(zone); return Task.CompletedTask; }, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), log: log);
 
         Assert.True(await setUp.EnsureAsync(placed, Cancel), log.Text);
         Assert.Equal(["test"], reported);
@@ -127,7 +127,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         // a host stopped before the revocation finishes from the recovery key at its next look
         var recovery = secrets.RecoveryKey("test")!;
         secrets.StoreRecovery("test", recovery);
-        Assert.True(await new HostVaultSetUp(secrets, _ => Client(authority, self), (zone, _) => { reported.Add(zone); return Task.CompletedTask; }, (_, _) => Task.FromResult(false), log: log).EnsureAsync(placed, Cancel), log.Text);
+        Assert.True(await new HostVaultSetUp(secrets, _ => Client(authority, self), (zone, _, _) => { reported.Add(zone); return Task.CompletedTask; }, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), log: log).EnsureAsync(placed, Cancel), log.Text);
         Assert.Equal(2, reported.Count);
         Assert.Contains(TrustZoneVaultRole, await SignInAsync(authority, node, key));
     }

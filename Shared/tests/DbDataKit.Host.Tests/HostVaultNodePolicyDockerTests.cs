@@ -194,7 +194,7 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         var node = new HostVaultNode(settings, new Networked(new DockerServiceContainers(engine.Docker!), engine.Docker!, Network), secrets, () => (placed, null));
         var said = new Said();
         var host = new NodeHost(placed, node, secrets, null!, said, prefix, nodePem, keyPem);
-        return host with { SetUp = new HostVaultSetUp(secrets, _ => Client(host, authority), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(false), log: said) };
+        return host with { SetUp = new HostVaultSetUp(secrets, _ => Client(host, authority), (_, _, _) => Task.CompletedTask, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), log: said) };
     }
 
     // the node's address in the test's network, which the test reaches from the engine's machine

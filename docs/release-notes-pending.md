@@ -2329,13 +2329,22 @@ Each item below used to get a message of its own naming what replaced it. It now
   first node's machine prints it as an error, and the console's Monitoring shows it when that machine is the console's. What to do: if it shows,
   remove the node's container and volume on each machine of the zone so that the host initialises the cluster again (docs/vaults.md, "A cluster
   someone else initialised").
-- **Changed: the host of a zone's first node checks, once the cluster is set up, that its node still holds that cluster, and no longer
-  initialises a node that lost its volume by itself.** It keeps the cluster's id in `vault-recovery.json` and compares it with the id the node
-  answers (`GET /v1/sys/seal-status`) at each look and before each pass of the zone's rules. A node that is not initialised in a zone of one
-  node, or that holds another cluster, is refused as an error, the same way as a cluster someone else initialised. A host of an earlier release
-  keeps the id its node answers at its first look after the upgrade. What to do: after a node lost its volume, restore a snapshot of the cluster
-  in the node's container, which brings the cluster's id back, or run `dbdatakit vault reset` on the first node's machine to set the cluster up
-  again with no secrets (docs/vaults.md, "A node that lost its cluster").
+- **Changed: every host of a zone checks, once the cluster is set up, that its node holds that cluster, and the first node's host no longer
+  initialises a node that lost its volume by itself.** The first node's host keeps the cluster's id in `vault-recovery.json` and reports it to
+  the signer with the set-up: the signer protocol's call `seal-set-up` now takes JSON of `zone` and `cluster`, the signer keeps the id in its
+  records, and `seal-state` answers it. Each host compares the id its node answers (`GET /v1/sys/seal-status`) with that id before each pass of
+  the zone's rules. A node that is not initialised in a zone of one node, or that holds another cluster, is refused as an error, the same way as
+  a cluster someone else initialised, also when every node of the zone lost its volume. A `seal-set-up` of the zone alone, as a host of an
+  earlier release sends it, is refused naming why. What to do: after a node lost its volume, restore a snapshot of the cluster in the node's
+  container, which brings the cluster's id back, or run `dbdatakit vault reset` on the first node's machine to set the cluster up again with no
+  secrets (docs/vaults.md, "A node that lost its cluster").
+- **Check a zone set up before this release.** Neither its first node's host nor the signer kept the cluster's id. At its first look after the
+  upgrade, the first node's host takes the id its node holds then and reports it to the signer; until then the other hosts cannot compare and use
+  the cluster with a warning in their log. If someone initialised a node before the upgrade, that id is theirs, and no one can tell from the id. What
+  to do: read the first node's host's log from before the upgrade (`docker logs dbdatakit`). A line that the cluster was "initialised by another
+  host", where no other host was the zone's first, means someone else holds the cluster's root token; so does a log that does not reach back to
+  the set-up, if you cannot rule it out. Then set the zone up again: remove every node's container and volume, run `dbdatakit vault reset` on the
+  first node's machine, and write the zone's secrets again (docs/vaults.md, "A node that lost its cluster").
 - **New: `dbdatakit vault reset` on the machine of a zone's first OpenBao node.** It asks the host to initialise its node as a new cluster at its
   next look, when it finds the node not initialised, and changes nothing while the node still holds the cluster the host set up. What to do:
   nothing.

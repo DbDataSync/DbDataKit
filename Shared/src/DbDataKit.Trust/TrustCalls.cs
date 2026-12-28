@@ -287,16 +287,21 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     public Task GiveSealKeyAsync(SealGiven given, CancellationToken ct) =>
         SealCallAsync<SealWaiting>(TrustPaths.SealGiven, JsonSerializer.Serialize(given, Json), "the seal key for a waiting request", ct);
 
-    /// <summary>Tells the console that the cluster of <paramref name="zone"/> is set up (<see cref="TrustPaths.SealSetUp"/>), for the signer to record.</summary>
-    public Task SealSetUpAsync(string zone, CancellationToken ct) => SealCallAsync<SealWaiting>(TrustPaths.SealSetUp, zone, "the record of the cluster's set-up", ct);
+    /// <summary>
+    /// Tells the console that the cluster of <paramref name="zone"/>, whose id is <paramref name="cluster"/>, is set up (<see cref="TrustPaths.SealSetUp"/>),
+    /// for the signer to record.
+    /// </summary>
+    public Task SealSetUpAsync(string zone, string cluster, CancellationToken ct) =>
+        SealCallAsync<SealWaiting>(TrustPaths.SealSetUp, new VaultSetUpReport(zone, cluster).Text(), "the record of the cluster's set-up", ct);
 
     /// <summary>
-    /// Whether the cluster of <paramref name="zone"/> was set up by the host of its first node, as the signer recorded it (<see cref="TrustPaths.SealState"/>).
+    /// Whether the cluster of <paramref name="zone"/> was set up by the host of its first node, and the id of that cluster, as the signer recorded it
+    /// (<see cref="TrustPaths.SealState"/>).
     /// Throws <see cref="SuiteTrustException"/> when the host holds no certificate or no console, or the console refused.
     /// Design: docs/vaults.md#a-cluster-someone-else-initialised
     /// </summary>
-    public async Task<bool> SealStateAsync(string zone, CancellationToken ct) =>
-        (await SealCallAsync<SealState>(TrustPaths.SealState, zone, "whether the zone's cluster is set up", ct)).SetUp;
+    public Task<SealState> SealStateAsync(string zone, CancellationToken ct) =>
+        SealCallAsync<SealState>(TrustPaths.SealState, zone, "whether the zone's cluster is set up", ct);
 
     private async Task<T> SealCallAsync<T>(string path, string request, string what, CancellationToken ct) where T : class
     {

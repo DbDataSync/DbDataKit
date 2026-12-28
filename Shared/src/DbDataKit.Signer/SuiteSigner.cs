@@ -400,7 +400,8 @@ public sealed class SuiteSigner : IDisposable
         }, ct);
     }
 
-    // the host of the zone's first node set the cluster up: recorded, so the signer makes no second seal key for the zone
+    // the host of the zone's first node set the cluster up: recorded with the cluster's id, so the signer makes no second seal key for the zone and
+    // every host of the zone can tell its cluster from another; a later report of that host (after a person reset the cluster) replaces the id
     // Design: docs/vaults.md#setting-up-the-cluster
     private async Task<SignerAnswer> SealSetUpAsync(SignerRequest request, CancellationToken ct)
     {
@@ -410,7 +411,8 @@ public sealed class SuiteSigner : IDisposable
         if (SuiteName.Parse(row.Name)?.Kind != SuiteKinds.Host)
             throw new SignerRefusedException($"a cluster's set-up is recorded for the host of its first node, and {row.Name} is not a host");
         if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
-        var zone = request.Request ?? "";
+        var report = Refuse(() => VaultSetUpReport.Read(request.Request));
+        var zone = report.Zone;
         var machine = SuiteCertificates.AddressesOf(caller).FirstOrDefault() ?? throw new SignerRefusedException($"the certificate of {row.Name} names no machine");
         var now = _clock.GetUtcNow();
         return await Records.ChangeAsync(book =>
@@ -421,8 +423,9 @@ public sealed class SuiteSigner : IDisposable
             if (policy.VaultNodeOn(machine, request.ConsoleMachine == true) is not { } placed || placed.Zone.Name != zone || !placed.Zone.Keeps.IsFirst(placed.Node))
                 throw new SignerRefusedException($"the policy the signer signed last places no first node of the zone '{zone}' on the machine {machine}");
             var given = book.Seals.FindIndex(s => s.Zone == zone);
-            if (given < 0) book.Seals.Add(new SignerSealRow(zone, machine, now, now));
-            else if (book.Seals[given].SetUpAt is null) book.Seals[given] = book.Seals[given] with { SetUpAt = now };
+            if (given < 0) book.Seals.Add(new SignerSealRow(zone, machine, now, now, report.Cluster));
+            else if (book.Seals[given].Cluster != report.Cluster || book.Seals[given].SetUpAt is null)
+                book.Seals[given] = book.Seals[given] with { SetUpAt = now, Cluster = report.Cluster };
             return SignerAnswer.Ok();
         }, ct);
     }
@@ -447,7 +450,8 @@ public sealed class SuiteSigner : IDisposable
             catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
             if (policy.VaultNodeOn(machine, request.ConsoleMachine == true) is not { } placed || placed.Zone.Name != zone)
                 throw new SignerRefusedException($"the policy the signer signed last places no node of the zone '{zone}' on the machine {machine}");
-            return SignerAnswer.Ok() with { SetUp = book.Seals.Any(s => s.Zone == zone && s.SetUpAt is not null) };
+            var setUp = book.Seals.FirstOrDefault(s => s.Zone == zone && s.SetUpAt is not null);
+            return SignerAnswer.Ok() with { SetUp = setUp is not null, Cluster = setUp?.Cluster };
         }, ct);
     }
 

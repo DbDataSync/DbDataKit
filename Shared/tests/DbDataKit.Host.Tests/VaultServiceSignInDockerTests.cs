@@ -219,7 +219,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
 
         // the host of the zone's first node finds it initialised, keeps no recovery key, and the signer has no record of a set-up: it refuses it
         var said = new Said();
-        var setUp = new HostVaultSetUp(secrets, _ => Client(), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(false), log: said);
+        var setUp = new HostVaultSetUp(secrets, _ => Client(), (_, _, _) => Task.CompletedTask, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), log: said);
         Assert.False(await setUp.EnsureAsync(Placed, Cancel));
         Assert.Null(secrets.Recovery(Zone));
         Assert.Contains("someone else initialised it", said.Text);
@@ -366,7 +366,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
     private async Task<(HostVaultSecrets Secrets, HostVaultSetUp SetUp)> StartAsync()
     {
         var secrets = await StartNodeAsync();
-        var setUp = new HostVaultSetUp(secrets, _ => Client(), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(false));
+        var setUp = new HostVaultSetUp(secrets, _ => Client(), (_, _, _) => Task.CompletedTask, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)));
         Assert.True(await setUp.EnsureAsync(Placed, Cancel));
         return (secrets, setUp);
     }

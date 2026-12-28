@@ -20,12 +20,13 @@ namespace DbDataKit.Host;
 /// <param name="secrets">Where the host keeps the recovery key and the node's authority.</param>
 /// <param name="client">A client of the node's API that takes only the node's own certificate and presents the node's certificate, as the node's
 /// listener takes only a caller with a certificate under the suite's root.</param>
-/// <param name="setUp">Tells the signer, through the console, that the zone's cluster is set up.</param>
-/// <param name="recorded">Asks the signer, through the console, whether the zone's cluster was set up by the host of its first node.</param>
+/// <param name="setUp">Tells the signer, through the console, that the zone's cluster is set up, with the cluster's id.</param>
+/// <param name="recorded">Asks the signer, through the console, whether the zone's cluster was set up by the host of its first node, and the id of
+/// that cluster.</param>
 /// <param name="clock">The clock.</param>
 /// <param name="log">Where the steps and failures are written; never a key or a token.</param>
-public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeSettings, HttpClient> client, Func<string, CancellationToken, Task> setUp,
-    Func<string, CancellationToken, Task<bool>> recorded, TimeProvider? clock = null, ILogger? log = null)
+public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeSettings, HttpClient> client, Func<string, string, CancellationToken, Task> setUp,
+    Func<string, CancellationToken, Task<DbDataKit.Trust.SealState>> recorded, TimeProvider? clock = null, ILogger? log = null)
 {
     /// <summary>
     /// The policy a node of the zone signs in with (<c>dbdatakit-nodes</c>): only the calls a host makes as its node, each path named, so a
@@ -133,6 +134,7 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     private readonly ILogger log = log ?? NullLogger.Instance;
     private DateTimeOffset failedAt = DateTimeOffset.MinValue;
     private bool otherLogged;
+    private bool unknownLogged;
     // the zone whose cluster this host found initialised by someone else, why, and when it last looked
     private (string Zone, string Why, DateTimeOffset At)? foreign;
 
@@ -191,8 +193,8 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         {
             if (!kept.Reset || initialized)
             {
-                if (Refuse(node, Kept(node, kept, status)) is not null || kept.Reported) return false;
-                await setUp(node.Zone, cancel);
+                if (Refuse(node, Kept(node, kept, status)) is not null || secrets.RecoveryRecord(node.Zone) is not { Reported: false, Cluster: { } reportedCluster }) return false;
+                await setUp(node.Zone, reportedCluster, cancel);
                 secrets.MarkRecovery(node.Zone, configured: true, reported: true);
                 log.LogInformation("The signer knows the OpenBao cluster of the zone {Zone} is set up.", node.Zone);
                 return true;
@@ -216,7 +218,13 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         }
         else if (kept is null)
         {
-            if (await recorded(node.Zone, cancel))
+            var state = await recorded(node.Zone, cancel);
+            if (state.SetUp && Against(node, status, state) is { Error: true } other)
+            {
+                Refuse(node, other);
+                return false;
+            }
+            if (state.SetUp)
             {
                 if (foreign is not null) log.LogInformation("The signer now records that the OpenBao cluster of the zone {Zone} was set up; this host uses it again.", node.Zone);
                 foreign = null;
@@ -239,7 +247,7 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         secrets.MarkCluster(node.Zone, cluster);
         secrets.MarkRecovery(node.Zone, configured: true, reported: false);
         log.LogInformation("The host turned on the certificate sign-in of the zone {Zone}'s nodes and revoked the cluster's root token.", node.Zone);
-        await setUp(node.Zone, cancel);
+        await setUp(node.Zone, cluster, cancel);
         secrets.MarkRecovery(node.Zone, configured: true, reported: true);
         log.LogInformation("The signer knows the OpenBao cluster of the zone {Zone} is set up.", node.Zone);
         return true;
@@ -251,7 +259,8 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     /// id was initialised again by someone else, who holds that cluster's root token. Either is refused as an error, so no host writes the zone's rules
     /// into it, until a person restores a snapshot of the cluster (which brings its id back) or runs <c>dbdatakit vault reset</c>. A node with peers that
     /// is not initialised is waiting to join its cluster again, and a sealed node cannot say its id: both are a refusal that is no error.
-    /// A record written before the host kept the cluster's id takes the id the node answers now.
+    /// A record written before the host kept the cluster's id takes the id the node answers now, and the host reports it to the signer again, so the
+    /// zone's other hosts can compare theirs with it.
     /// Design: docs/vaults.md#a-node-that-lost-its-cluster
     /// </summary>
     private HostVaultRefusal? Kept(HostVaultNodeSettings node, HostVaultRecovery kept, JsonObject status)
@@ -267,7 +276,8 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         if (kept.Cluster is null)
         {
             secrets.MarkCluster(node.Zone, cluster);
-            log.LogInformation("The host keeps the id {Cluster} of the OpenBao cluster of the zone {Zone} it set up, and checks it at each look.", cluster, node.Zone);
+            secrets.MarkRecovery(node.Zone, configured: true, reported: false);
+            log.LogWarning("The host keeps the id {Cluster} of the OpenBao cluster of the zone {Zone}, which it set up before it kept the id, and reports it to the signer: the id is the one its node holds now.", cluster, node.Zone);
             kept = kept with { Cluster = cluster };
         }
         if (cluster != kept.Cluster) return new HostVaultRefusal(ReplacedWhy(node.Zone, cluster, kept.Cluster), Error: true);
@@ -290,7 +300,7 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         }
         else if (foreign is { } was && was.Zone == node.Zone)
         {
-            log.LogInformation("The OpenBao node of the zone {Zone} holds the cluster this host set up again; the host uses it.", node.Zone);
+            log.LogInformation("The OpenBao node of the zone {Zone} holds the zone's cluster again; the host uses it.", node.Zone);
             foreign = null;
         }
         return refusal;
@@ -311,7 +321,8 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     /// <summary>
     /// Why the host does not use the cluster of <paramref name="node"/>'s zone, or null when it does: the cluster is used once the host of the zone's
     /// first node has set it up and the signer recorded it. The host that set the cluster up asks its node, at each call, whether it still holds that
-    /// cluster (<see cref="Kept"/>); any other host asks the signer through the console. A cluster someone else initialised is refused with
+    /// cluster (<see cref="Kept"/>); any other host asks the signer through the console for the id of the cluster that host set up, and compares its
+    /// node's with it (<see cref="Against"/>). A cluster someone else initialised is refused with
     /// <see cref="HostVaultRefusal.Error"/>. A question the node or the console does not answer is a refusal too, so no rule is written while the host
     /// cannot tell.
     /// Design: docs/vaults.md#a-cluster-someone-else-initialised
@@ -331,18 +342,59 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
                 return new HostVaultRefusal($"the host could not ask its OpenBao node of the zone '{node.Zone}' which cluster it holds: {e.Message}", Error: false);
             }
         }
-        if (foreign is { } found && found.Zone == node.Zone) return new HostVaultRefusal(found.Why, Error: true);
+        // a first node's host that keeps no record found the cluster initialised by someone else at its last look, which it repeats each minute
+        if (node.First && foreign is { } found && found.Zone == node.Zone && secrets.RecoveryRecord(node.Zone) is null) return new HostVaultRefusal(found.Why, Error: true);
+        DbDataKit.Trust.SealState state;
         try
         {
-            return await recorded(node.Zone, cancel) ? null
-                : new HostVaultRefusal($"the signer has no record that the host of the zone '{node.Zone}''s first node set its OpenBao cluster up, so the host does not use it yet", Error: false);
+            state = await recorded(node.Zone, cancel);
         }
         catch (DbDataKit.Trust.SuiteTrustException e)
         {
             // retry: asked again at the caller's next pass; until then the cluster is not used
             return new HostVaultRefusal($"the host could not ask whether the OpenBao cluster of the zone '{node.Zone}' is set up: {e.Message}", Error: false);
         }
+        if (!state.SetUp)
+            return new HostVaultRefusal($"the signer has no record that the host of the zone '{node.Zone}''s first node set its OpenBao cluster up, so the host does not use it yet", Error: false);
+        try
+        {
+            using var http = client(node);
+            return Refuse(node, Against(node, await SendAsync(http, HttpMethod.Get, "v1/sys/seal-status", null, null, cancel), state));
+        }
+        catch (Exception e) when (e is HttpRequestException or OpenBaoCallException || (e is TaskCanceledException && !cancel.IsCancellationRequested))
+        {
+            // retry: asked again at the caller's next pass; until then the cluster is not used
+            return new HostVaultRefusal($"the host could not ask its OpenBao node of the zone '{node.Zone}' which cluster it holds: {e.Message}", Error: false);
+        }
     }
+
+    /// <summary>
+    /// Whether this host's node holds the cluster the signer recorded as set up by the host of the zone's first node (<paramref name="state"/>), from
+    /// the node's <c>sys/seal-status</c>: null when it does. A node that holds another cluster was initialised by someone else, who holds its root
+    /// token, and is refused as an error. A node that is not initialised waits to join the zone's cluster, and a sealed node cannot say its id: both
+    /// are a refusal that is no error. A set-up the signer recorded before it kept the cluster's id cannot be compared; the host uses that cluster and
+    /// warns once, until the first node's host reports the id.
+    /// Design: docs/vaults.md#a-node-that-lost-its-cluster
+    /// </summary>
+    private HostVaultRefusal? Against(HostVaultNodeSettings node, JsonObject status, DbDataKit.Trust.SealState state)
+    {
+        if (state.Cluster is null)
+        {
+            if (!unknownLogged)
+                log.LogWarning("The signer recorded the set-up of the OpenBao cluster of the zone {Zone} before it kept the cluster's id, so this host cannot check that its node holds that cluster; it uses it.", node.Zone);
+            unknownLogged = true;
+            return null;
+        }
+        if ((bool?)status["initialized"] != true)
+            return new HostVaultRefusal($"the OpenBao node of the zone '{node.Zone}' on this machine is not initialised: it waits to join the zone's cluster", Error: false);
+        if ((bool?)status["sealed"] != false || (string?)status["cluster_id"] is not { Length: > 0 } cluster)
+            return new HostVaultRefusal($"the OpenBao node of the zone '{node.Zone}' on this machine is sealed, so the host cannot tell which cluster it holds", Error: false);
+        return cluster == state.Cluster ? null : new HostVaultRefusal(OtherWhy(node.Zone, cluster, state.Cluster), Error: true);
+    }
+
+    // what a host says of its node when it holds another cluster than the one the signer recorded
+    private static string OtherWhy(string zone, string found, string recorded) =>
+        $"the OpenBao node of the zone '{zone}' on this machine holds the cluster {found}, and the signer recorded the cluster {recorded} as set up by the host of the zone's first node: someone else initialised it. Remove the node's volume on each machine of the zone; then restore a snapshot of the cluster on the first node's machine, or run `dbdatakit vault reset` there to set it up again with no secrets";
 
     // the key-value engine the zone's secrets are kept in; the certificate sign-in at its mount; the nodes' policy and role, which take a certificate
     // under the suite's root naming a node of the zone; the reconciler's policy and role, which take one naming a reconciler of the zone;

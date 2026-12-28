@@ -490,29 +490,33 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     }
 
     /// <summary>
-    /// The host that presented <paramref name="caller"/> set up the cluster of the zone <paramref name="request"/> names, whose node the policy places on
-    /// its machine; the signer records it and checks again that the node is the zone's first.
+    /// The host that presented <paramref name="caller"/> set up the cluster of the zone <paramref name="request"/> names (a <see cref="VaultSetUpReport"/>
+    /// with the cluster's id), whose node the policy places on its machine; the signer records it with the id and checks again that the node is the
+    /// zone's first.
     /// Design: docs/vaults.md#setting-up-the-cluster
     /// </summary>
     public async Task<SealWaiting> SealSetUpAsync(X509Certificate2? caller, string? request, RenewalProof? proof, CancellationToken ct)
     {
         var (host, _, placed, consoleMachine) = await PlacedAsync(caller, proof, "the record of a cluster's set-up", ct);
-        if (request != placed.Zone.Name) throw new SuiteTrustRefusedException($"the host's node is of the zone '{placed.Zone.Name}', and it says it set up '{request}'");
-        await Refused(async () => { await _signer.SealSetUpAsync(caller!, request, proof!, consoleMachine, ct); return 0; });
-        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"{host} set up the OpenBao cluster of the zone {request} and revoked its root token.");
+        VaultSetUpReport report;
+        try { report = VaultSetUpReport.Read(request); }
+        catch (ArgumentException ex) { throw new SuiteTrustRefusedException(ex.Message, ex); }
+        if (report.Zone != placed.Zone.Name) throw new SuiteTrustRefusedException($"the host's node is of the zone '{placed.Zone.Name}', and it says it set up '{report.Zone}'");
+        await Refused(async () => { await _signer.SealSetUpAsync(caller!, request!, proof!, consoleMachine, ct); return 0; });
+        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"{host} set up the OpenBao cluster {report.Cluster} of the zone {report.Zone} and revoked its root token.");
         return new SealWaiting([]);
     }
 
     /// <summary>
     /// Whether the cluster of the zone <paramref name="request"/> names, whose node the policy places on <paramref name="caller"/>'s machine, was set up
-    /// by the host of its first node, as the signer recorded it.
+    /// by the host of its first node, and the id of that cluster, as the signer recorded it.
     /// Design: docs/vaults.md#a-cluster-someone-else-initialised
     /// </summary>
     public async Task<SealState> SealStateAsync(X509Certificate2? caller, string? request, RenewalProof? proof, CancellationToken ct)
     {
         var (_, _, placed, consoleMachine) = await PlacedAsync(caller, proof, "whether a zone's cluster is set up", ct);
         if (request != placed.Zone.Name) throw new SuiteTrustRefusedException($"the host's node is of the zone '{placed.Zone.Name}', and it asked about '{request}'");
-        return new SealState(await Refused(() => _signer.SealStateAsync(caller!, request, proof!, consoleMachine, ct)));
+        return await Refused(() => _signer.SealStateAsync(caller!, request, proof!, consoleMachine, ct));
     }
 
     private static VaultSealRequest ReadSeal(string? request, string zone, string machine)

@@ -218,13 +218,15 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         Assert.Equal(sealKey, DbDataKit.Trust.VaultSealKey.Unwrap(given.Wrapped!, secondRequest, "work"));
 
         // the first node's host says the cluster is set up; the second node's cannot
-        Assert.Contains("places no first node of the zone 'work'", (await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() => secondKeeper.SealSetUpAsync("work", ct))).Message);
+        const string cluster = "c808c508-ed91-89e5-64f5-1211abd91324";
+        Assert.Contains("places no first node of the zone 'work'", (await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() => secondKeeper.SealSetUpAsync("work", cluster, ct))).Message);
         // either host asks whether the cluster is set up: no until the first node's host says it is, about its own zone only
-        Assert.False(await secondKeeper.SealStateAsync("work", ct));
+        Assert.False((await secondKeeper.SealStateAsync("work", ct)).SetUp);
         Assert.Contains("it asked about 'eu'", (await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() => secondKeeper.SealStateAsync("eu", ct))).Message);
-        await keeper.SealSetUpAsync("work", ct);
-        Assert.True(await secondKeeper.SealStateAsync("work", ct));
-        Assert.True(await keeper.SealStateAsync("work", ct));
+        await keeper.SealSetUpAsync("work", cluster, ct);
+        // both get the id of the cluster the first node's host set up
+        Assert.Equal(new DbDataKit.Trust.SealState(true, cluster), await secondKeeper.SealStateAsync("work", ct));
+        Assert.Equal(new DbDataKit.Trust.SealState(true, cluster), await keeper.SealStateAsync("work", ct));
     }
 
     private async Task<DbDataKit.Trust.SuiteTrustFolder> JoinVaultAsync(string machine, CancellationToken ct)

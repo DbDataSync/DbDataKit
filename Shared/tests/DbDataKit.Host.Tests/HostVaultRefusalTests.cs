@@ -53,11 +53,12 @@ public sealed class HostVaultRefusalTests : IDisposable
         var node = new Initialised();
         var asked = 0;
         var recorded = false;
-        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _) => Task.CompletedTask, (zone, _) =>
+        string? signerCluster = null;
+        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _, _) => Task.CompletedTask, (zone, _) =>
         {
             Assert.Equal("work", zone);
             asked++;
-            return Task.FromResult(recorded);
+            return Task.FromResult(new DbDataKit.Trust.SealState(recorded, signerCluster));
         }, clock);
 
         Assert.False(await setUp.EnsureAsync(First, Cancel));
@@ -78,11 +79,20 @@ public sealed class HostVaultRefusalTests : IDisposable
         Assert.Equal(Severity.Error, finding!.Severity);
         Assert.Contains(HostVaultReconciler.RefusedStops, finding.Message);
 
-        // the host asks again only after a minute; once the signer records the set-up by another host, the cluster is used and the error goes
+        // the host asks again only after a minute; a set-up the signer records of another cluster is still refused as an error
         var before = asked;
         Assert.False(await setUp.EnsureAsync(First, Cancel));
         Assert.Equal(before, asked);
         recorded = true;
+        signerCluster = SetUpCluster;
+        clock.Advance(HostVaultSetUp.RetryAfter);
+        Assert.False(await setUp.EnsureAsync(First, Cancel));
+        refused = await setUp.RefusalAsync(First, Cancel);
+        Assert.True(refused!.Error);
+        Assert.Contains($"holds the cluster {node.Cluster}, and the signer recorded the cluster {SetUpCluster}", refused.Why);
+
+        // once the signer records the set-up of this cluster by another host, the cluster is used and the error goes
+        signerCluster = node.Cluster;
         clock.Advance(HostVaultSetUp.RetryAfter);
         Assert.False(await setUp.EnsureAsync(First, Cancel));
         Assert.Null(await setUp.RefusalAsync(First, Cancel));
@@ -99,7 +109,7 @@ public sealed class HostVaultRefusalTests : IDisposable
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
         var secrets = Secrets();
         var setUp = new HostVaultSetUp(secrets, _ => throw new InvalidOperationException("only the first node's host calls its node to set it up"),
-            (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(false), clock);
+            (_, _, _) => Task.CompletedTask, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), clock);
         Assert.False(await setUp.EnsureAsync(Second, Cancel));
         var refused = await setUp.RefusalAsync(Second, Cancel);
         Assert.False(refused!.Error);
@@ -116,9 +126,50 @@ public sealed class HostVaultRefusalTests : IDisposable
         Assert.Equal(Severity.Warning, link.Evaluate(clock.GetUtcNow() + LinkHealth.WarnAfter)!.Severity);
 
         // a console that cannot be asked is a refusal too: no rule is written while the host cannot tell
-        var unasked = new HostVaultSetUp(secrets, _ => throw new InvalidOperationException("not called"), (_, _) => Task.CompletedTask,
+        var unasked = new HostVaultSetUp(secrets, _ => throw new InvalidOperationException("not called"), (_, _, _) => Task.CompletedTask,
             (_, _) => throw new DbDataKit.Trust.SuiteTrustException("The console at https://console.example.com:7802 could not be reached.", refused: false), clock);
         Assert.Contains("could not ask whether", (await unasked.RefusalAsync(Second, Cancel))!.Why);
+    }
+
+    [Fact]
+    public async Task Another_host_of_the_zone_writes_rules_only_while_its_node_holds_the_cluster_the_signer_recorded()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero));
+        var secrets = Secrets();
+        var node = new Initialised { Cluster = SetUpCluster };
+        var state = new DbDataKit.Trust.SealState(true, SetUpCluster);
+        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _, _) => throw new InvalidOperationException("only the first node's host reports a set-up"),
+            (_, _) => Task.FromResult(state), clock);
+        Assert.Null(await setUp.RefusalAsync(Second, Cancel));
+
+        // every volume of the zone was lost and someone initialised the nodes again: the cluster is not the one the signer recorded
+        node.Cluster = "3c422f67-0523-15d7-6530-7272f41dc9ab";
+        var refused = await setUp.RefusalAsync(Second, Cancel);
+        Assert.True(refused!.Error);
+        Assert.Contains($"holds the cluster 3c422f67-0523-15d7-6530-7272f41dc9ab, and the signer recorded the cluster {SetUpCluster}", refused.Why);
+        var links = new LinkBook(clock);
+        var reconciler = new HostVaultReconciler(secrets, (_, _) => throw new InvalidOperationException("no part is fetched for a refused cluster"),
+            (_, _, _) => throw new InvalidOperationException("no node is called for a refused cluster"), clock, links: links, refusal: setUp.RefusalAsync);
+        Assert.Null(await reconciler.LookAsync(Second, Cancel, now: true));
+        Assert.Equal(Severity.Error, links.All().Single(l => l.Link == LinkNames.VaultRules).Evaluate(clock.GetUtcNow())!.Severity);
+
+        // a node that is not initialised waits to join the cluster, and a sealed node cannot say which it holds: refusals, and no error
+        node.Initialized = false;
+        Assert.False((await setUp.RefusalAsync(Second, Cancel))!.Error);
+        node.Initialized = true;
+        node.Sealed = true;
+        Assert.False((await setUp.RefusalAsync(Second, Cancel))!.Error);
+
+        // after a person reset the cluster, the first node's host reports the new id and the node that joined it is used again
+        node.Sealed = false;
+        state = new DbDataKit.Trust.SealState(true, node.Cluster);
+        Assert.Null(await setUp.RefusalAsync(Second, Cancel));
+
+        // a set-up the signer recorded before it kept the id cannot be compared, and the cluster is used
+        state = new DbDataKit.Trust.SealState(true);
+        node.Cluster = "9f1d0c2e-5b7a-4c1e-8d3f-2a6b4e9c7d10";
+        Assert.Null(await setUp.RefusalAsync(Second, Cancel));
     }
 
     [Fact]
@@ -129,16 +180,20 @@ public sealed class HostVaultRefusalTests : IDisposable
         secrets.StoreRecovery("work", RandomNumberGenerator.GetBytes(32), configured: true, reported: true);
         secrets.MarkCluster("work", SetUpCluster);
         var node = new Initialised { Cluster = SetUpCluster };
-        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _) => Task.CompletedTask,
+        var reports = new List<(string, string)>();
+        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (zone, cluster, _) => { reports.Add((zone, cluster)); return Task.CompletedTask; },
             (_, _) => throw new InvalidOperationException("the host that set the cluster up does not ask"));
         Assert.Null(await setUp.RefusalAsync(First, Cancel));
         Assert.False(await setUp.EnsureAsync(First, Cancel));
         Assert.Equal(0, node.Inits);
 
-        // a record written before the host kept the cluster's id takes the id its node answers
+        // a record written before the host kept the cluster's id takes the id its node answers, and the host reports it to the signer again
         secrets.StoreRecovery("work", RandomNumberGenerator.GetBytes(32), configured: true, reported: true);
         Assert.Null(await setUp.RefusalAsync(First, Cancel));
-        Assert.Equal(SetUpCluster, secrets.RecoveryRecord("work")!.Cluster);
+        Assert.Equal((SetUpCluster, false), (secrets.RecoveryRecord("work")!.Cluster, secrets.RecoveryRecord("work")!.Reported));
+        Assert.True(await setUp.EnsureAsync(First, Cancel));
+        Assert.Equal([("work", SetUpCluster)], reports);
+        Assert.True(secrets.RecoveryRecord("work")!.Reported);
     }
 
     [Fact]
@@ -150,7 +205,7 @@ public sealed class HostVaultRefusalTests : IDisposable
         secrets.StoreRecovery("work", RandomNumberGenerator.GetBytes(32), configured: true, reported: true);
         secrets.MarkCluster("work", SetUpCluster);
         var node = new Initialised { Initialized = false };
-        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _) => Task.CompletedTask,
+        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _, _) => Task.CompletedTask,
             (_, _) => throw new InvalidOperationException("the host that set the cluster up does not ask"), clock);
 
         // the only node lost its volume: the host does not initialise it again by itself, and the zone's reconciler writes nothing, as an error
@@ -200,7 +255,7 @@ public sealed class HostVaultRefusalTests : IDisposable
         secrets.MarkCluster("work", SetUpCluster);
         secrets.MarkReset("work", true);
         var node = new Initialised { Cluster = SetUpCluster };
-        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(true));
+        var setUp = new HostVaultSetUp(secrets, _ => node.Client(), (_, _, _) => Task.CompletedTask, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(true, SetUpCluster)));
         Assert.False(await setUp.EnsureAsync(First, Cancel));
         Assert.Equal(0, node.Inits);
         Assert.Equal(new HostVaultRecovery("work", true, true, SetUpCluster, false), secrets.RecoveryRecord("work"));

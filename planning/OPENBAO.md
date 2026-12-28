@@ -159,9 +159,10 @@ What changes is what a person or an outside tool can do with a node.
 
 **What the rule stops, and what it does not.** It stops every program that holds no suite certificate. It does not stop a program that holds
 one: every Runner, Gateway, Workspace and host of every zone has one, and any of them can still initialise an empty node first, or start or
-cancel a `generate-root` attempt (the calls that make a root token from the recovery key). The host catches the first case: it refuses a cluster
-it did not set up, before the set-up and, with this branch, after it too (a node that lost its volume and was initialised again by someone else),
-so no service of the zone gets a role there and Monitoring shows an error. Nobody can finish a `generate-root` attempt without the recovery key.
+cancel a `generate-root` attempt (the calls that make a root token from the recovery key). The hosts catch the first case: the first node's host
+refuses a cluster it did not set up, before the set-up and, with this branch, after it too (a node that lost its volume and was initialised
+again by someone else), and every other host of the zone refuses a cluster whose id is not the one the signer recorded at the set-up, even when
+every node of the zone lost its volume. No service of the zone gets a role in such a cluster, and Monitoring shows an error. Nobody can finish a `generate-root` attempt without the recovery key.
 
 **Example.** An administrator runs `curl https://runner-1.example.com:8200/v1/sys/health` from a laptop to look at the cluster, a backup job
 takes its own snapshot from the node's address, or a load balancer checks the node's health.

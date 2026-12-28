@@ -209,6 +209,12 @@ public sealed record SignerAnswer(string? Schema)
     /// <summary><see cref="SignerProtocol.SealState"/>: true when the host of the zone's first node recorded that it set the zone's cluster up.</summary>
     public bool? SetUp { get; init; }
 
+    /// <summary>
+    /// <see cref="SignerProtocol.SealState"/>: the id of the cluster the host of the zone's first node set up last; null when the signer recorded the
+    /// set-up before it kept the id.
+    /// </summary>
+    public string? Cluster { get; init; }
+
     /// <summary>How many certificates a revocation revoked.</summary>
     public int? Revoked { get; init; }
 
