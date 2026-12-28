@@ -47,8 +47,8 @@ public sealed class LibraryValidateJob : RunnerJob<LibraryValidateInput, NoProgr
         if (!IsName(connectionName)) throw new TaskFailureException(TaskFailureKind.Permanent, $"The input `connection` names a connection of config/connections/ (letters, digits, `.`, `_` and `-`), not '{connectionName}'.");
 
         var (repoRoot, scratch) = PreviewTasks.Folders(Input.RepoDir);
-        var secrets = SecretStore.ForProviders();
-        var config = ConfigRepository.ReadOnly(Path.Combine(repoRoot, "config"), secrets);
+        var configRoot = Path.Combine(repoRoot, "config");
+        var (config, secrets) = await ChannelConnections.OpenAsync(Slots, configRoot, ChannelConnections.Named(ConfigRepository.ReadOnly(configRoot, SecretStore.ForProviders()), connectionName), ct).ConfigureAwait(false);
         ConnectionConfig connection;
         try { connection = config.LoadConnection(connectionName); }
         catch (FileNotFoundException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, $"The set has no connection '{connectionName}'.", inner: ex); }

@@ -70,7 +70,7 @@ public sealed class TrialJob : RunnerJob<TrialInput, NoProgress, NoSlots>
         var configRoot = Path.Combine(repoRoot, "config");
         var (task, mappings, connections) = Plan(ConfigRepository.ReadOnly(configRoot, SecretStore.ForProviders()), replication, Input.Mapping.Trim());
 
-        var (config, secrets) = await ChannelConnections.OpenAsync(configRoot, connections, (slot, token) => Slots.OpenAsync<ConnectionGrant>(slot, token), ct).ConfigureAwait(false);
+        var (config, secrets) = await ChannelConnections.OpenAsync(Slots, configRoot, connections, ct).ConfigureAwait(false);
         var engine = EngineComposition.Compose(config, repoRoot, new ScriptCacheDirectory(Path.Combine(scratch, "script-cache")));
         var state = new TrialRunnerState(Run.Log);
         var executor = new RunExecutor(config, engine.Drivers, secrets, engine.Libraries, repoRoot, state, new Outputs(this), engine.Scripts, Path.Combine(scratch, "state.db"), Run.KeepFailure, rowLimit: rows);
@@ -116,14 +116,7 @@ public sealed class TrialJob : RunnerJob<TrialInput, NoProgress, NoSlots>
             : throw new TaskFailureException(TaskFailureKind.Permanent, $"The replication '{task.Name}' has no mapping '{mapping}' in the published version.", mapping);
         if (mappings.Count == 0) throw new TaskFailureException(TaskFailureKind.Permanent, $"The replication '{task.Name}' has no table mapping to try.", task.Name);
 
-        var connections = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var name in mappings)
-        {
-            var loaded = definition.LoadTableMapping(task.Name, name);
-            foreach (var source in loaded.Sources) connections.Add(EndpointResolution.ResolveSource(task, source).ConnectionName);
-            foreach (var target in loaded.Targets) connections.Add(EndpointResolution.ResolveTarget(task, target).ConnectionName);
-        }
-
+        var connections = new SortedSet<string>(ChannelConnections.Of(task, mappings.Select(name => definition.LoadTableMapping(task.Name, name))), StringComparer.Ordinal);
         return (task, mappings, [.. connections]);
     }
 

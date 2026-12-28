@@ -870,9 +870,10 @@ Example: Ana plans `orders`. The source side says it is not known from the cache
 | the keys agree (the mapping's key against the target's primary or unique key; no key column nullable) | yes | yes |
 | where the replication's state is kept (the `tracking:` schema on the target) | the configured place is named | the schema and tables exist or the login may create them |
 
-**The live findings.** Every Sync package carries the task `preflight` beside `provision`. It reads each mapping of each enabled replication with
-the connections of the slots the channel binds, so with the run login a pass uses. Its input `replication` names one replication; empty, the default,
-checks them all. A finding's `about` is the connection it was read on.
+**The live findings.** Every Sync package carries the task `preflight` beside `provision`. It reads each mapping of each enabled replication
+through the connection the channel binds to each connection's slot: the address and the login of that connection, whatever it is named, as a pass
+of the drain opens it ([How a Sync set's tasks open their connections](../DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections)).
+Its input `replication` names one replication; empty, the default, checks them all. A finding's `about` is the connection it was read on.
 
 The preflight writes nothing. It reads the catalogs. It asks the engine whether the login holds a privilege (on SQL Server `HAS_PERMS_BY_NAME`, on
 PostgreSQL `has_table_privilege`, `has_schema_privilege` and the table's owner). It runs the read `SELECT <mapped columns> FROM <table> WHERE

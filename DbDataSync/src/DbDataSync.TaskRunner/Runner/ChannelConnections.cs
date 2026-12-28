@@ -13,7 +13,7 @@ namespace DbDataSync.TaskRunner.Runner;
 /// The connections of a replication set opened where the run's channel binds them: the task asks the Runner for each connection's slot (<c>ResolveConnection</c>) and gets the address and the login of the
 /// connection the channel binds it to. The definition is read with those (<see cref="ConfigRepository.ReadOnly(string, SecretStore, IReadOnlyDictionary{string, ChannelBoundConnection})"/>), and the logins are kept in
 /// this process's memory for the run, under each connection's own secret name. A slot the Runner refuses fails the run, naming the connection, the slot and the Runner's words.
-/// Design: DbDataRunner/README.md#how-a-sync-trial-opens-its-connections
+/// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
 /// </summary>
 internal static class ChannelConnections
 {
@@ -49,6 +49,87 @@ internal static class ChannelConnections
         }
 
         return (ConfigRepository.ReadOnly(configRoot, secrets, bound), secrets);
+    }
+
+    /// <summary><see cref="OpenAsync(string, IEnumerable{string}, SlotOpener, CancellationToken)"/> through the slots of the running job.</summary>
+    public static Task<(ConfigRepository Config, SecretStore Secrets)> OpenAsync(Slots slots, string configRoot, IEnumerable<string> connections, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        return OpenAsync(configRoot, connections, (slot, token) => slots.OpenAsync<ConnectionGrant>(slot, token), ct);
+    }
+
+    /// <summary>The connections <paramref name="task"/> reads and writes through <paramref name="mappings"/>: its endpoints' and each mapping's sides, as they resolve.</summary>
+    public static IEnumerable<string> Of(ReplicationTaskConfig task, IEnumerable<TableMappingConfig> mappings)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        foreach (var endpoint in new[] { task.Endpoints.Source?.ConnectionName, task.Endpoints.Target?.ConnectionName })
+            if (!string.IsNullOrWhiteSpace(endpoint)) yield return endpoint;
+        foreach (var mapping in mappings)
+        {
+            foreach (var source in mapping.Sources) yield return EndpointResolution.ResolveSource(task, source).ConnectionName;
+            foreach (var target in mapping.Targets) yield return EndpointResolution.ResolveTarget(task, target).ConnectionName;
+        }
+    }
+
+    /// <summary>
+    /// The connections of the replications named, every mapping of each, read from the definition's files. A replication or a mapping that does not read adds none: the task reads it again and fails or reports it
+    /// in its own words, as it would with no channel binding.
+    /// </summary>
+    public static IReadOnlyList<string> OfReplications(ConfigRepository definition, IEnumerable<string> replications)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        var connections = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var name in replications.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r.Trim()))
+        {
+            ReplicationTaskConfig task;
+            try { task = definition.LoadReplicationTask(name); }
+            catch (Exception ex) when (SetPreflight.IsConfig(ex))
+            {
+                // recovery: the task reads the replication itself and fails or reports with this reason
+                _ = ex;
+                continue;
+            }
+
+            connections.UnionWith(Of(task, []).Where(c => c.Length > 0));
+            IReadOnlyList<string> mappings;
+            try { mappings = definition.ListTableMappings(task.Name); }
+            catch (Exception ex) when (SetPreflight.IsConfig(ex))
+            {
+                // recovery: the task lists the mappings itself and fails or reports with this reason
+                _ = ex;
+                continue;
+            }
+
+            foreach (var mapping in mappings)
+            {
+                try { connections.UnionWith(Of(task, [definition.LoadTableMapping(task.Name, mapping)]).Where(c => c.Length > 0)); }
+                catch (Exception ex) when (SetPreflight.IsConfig(ex))
+                {
+                    // recovery: the task reads the mapping again and fails or reports with this reason
+                    _ = ex;
+                }
+            }
+        }
+
+        return [.. connections];
+    }
+
+    /// <summary>The connection an input names, when the definition has it; none when it does not, so the task says so in its own words.</summary>
+    public static IReadOnlyList<string> Named(ConfigRepository definition, string name)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        if (string.IsNullOrWhiteSpace(name)) return [];
+        try
+        {
+            definition.LoadConnection(name.Trim());
+            return [name.Trim()];
+        }
+        catch (Exception ex) when (SetPreflight.IsConfig(ex) || ex is ArgumentException)
+        {
+            // recovery: the task loads the connection itself and fails with this reason, in its own words
+            _ = ex;
+            return [];
+        }
     }
 
     /// <summary>The address and login a grant carries, for the definition's connection <paramref name="name"/>; refused, naming the slot, where the bound connection cannot stand in for it.</summary>

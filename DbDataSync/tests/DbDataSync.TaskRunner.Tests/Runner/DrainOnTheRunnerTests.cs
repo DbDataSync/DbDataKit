@@ -546,6 +546,32 @@ public sealed class DrainOnTheRunnerTests(Xunit.Abstractions.ITestOutputHelper o
     }
 
     [Fact]
+    public async Task ADrainWhoseSlotsAreBoundToConnectionsOfOtherNames_OpensThemThroughTheSlots_WithNoLoginInItsEnvironment()
+    {
+        // Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections. The channel binds the slots of `src-conn` and `tgt-conn` to `crm-reader` and `warehouse`: a login in the environment would be
+        // named after those, and the definition's own names would find none. Nothing is in the environment at all; the drain asks each slot.
+        var start = await CurrentVersionAsync();
+        await InsertRowsAsync(5);
+        var source = await PackageSourceAsync();
+        var slots = new BoundSlots(_ => _databaseName);
+        using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, new Dictionary<string, string>(), slots);
+        rig.SeedWatermark("main", _watermarkKey, start);
+
+        var result = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-sync", connectionHandles: new Dictionary<string, string>
+        {
+            [ConnectionSlots.NameOf("src-conn")] = "crm-reader",
+            [ConnectionSlots.NameOf("tgt-conn")] = "warehouse",
+        }));
+
+        Assert.True(result.End.State == TaskEndState.Succeeded && result.ExitCode == 0, Describe(rig, result));
+        Assert.Equal(5, (await TargetFingerprintAsync(_runnerTarget)).Count);
+        Assert.Equal(
+            [(ConnectionSlots.NameOf("src-conn"), "crm-reader"), (ConnectionSlots.NameOf("tgt-conn"), "warehouse")],
+            slots.Asked.Select(a => (a.Slot, a.Connection)).Distinct().Order());
+        Assert.DoesNotContain(TestSupport.TestEngines.MsSql.Password, rig.LogText(result.RunId));
+    }
+
+    [Fact]
     public async Task ATrialWhoseSlotIsBoundToAnotherEngine_FailsNamingTheConnectionAndTheSlot_AndWritesNothing()
     {
         await InsertRowsAsync(5);

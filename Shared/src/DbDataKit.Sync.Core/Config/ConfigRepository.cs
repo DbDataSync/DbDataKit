@@ -37,7 +37,7 @@ public sealed class ConfigRepository
     /// <see cref="ReadOnly(string, SecretStore)"/> with the connections of <paramref name="bound"/> where a Runner's channel binds them: each loads with the bound address and login
     /// (<see cref="ChannelBoundConnection.Apply"/>), and a replication's endpoints and a mapping's sides on it follow the bound database (<see cref="ChannelBoundConnection.DatabaseFor"/>).
     /// A connection not named keeps its file. The files are not changed.
-    /// Design: DbDataRunner/README.md#how-a-sync-trial-opens-its-connections
+    /// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
     /// </summary>
     public static ConfigRepository ReadOnly(string configRoot, SecretStore secrets, IReadOnlyDictionary<string, ChannelBoundConnection> bound) => new(configRoot, secrets, bound);
 
@@ -492,14 +492,21 @@ public sealed class ConfigRepository
                 $"Table mapping '{mappingName}' was not found on replication '{replicationName}'.", path);
 
         var mapping = StrictConfigFile.Load(text, path, YamlConfigSerializer.Deserialize<TableMappingConfig>);
-        if (_bound is not null)
-        {
-            // a side that names its database itself follows the binding of its own connection, or of the replication's endpoint it inherits the connection from
-            var endpoints = LoadReplicationTask(replicationName).Endpoints;
-            foreach (var source in mapping.Sources) source.Database = BoundDatabase(string.IsNullOrWhiteSpace(source.ConnectionName) ? endpoints.Source?.ConnectionName : source.ConnectionName, source.Database);
-            foreach (var target in mapping.Targets) target.Database = BoundDatabase(string.IsNullOrWhiteSpace(target.ConnectionName) ? endpoints.Target?.ConnectionName : target.ConnectionName, target.Database);
-        }
+        return _bound is null ? mapping : FollowBinding(LoadReplicationTask(replicationName), mapping);
+    }
 
+    /// <summary>
+    /// <paramref name="mapping"/> of <paramref name="task"/> with each side that names its database itself following the binding of its own connection, or of the replication's endpoint it inherits the
+    /// connection from (<see cref="ChannelBoundConnection.DatabaseFor"/>); unchanged where no connection is bound. A mapping read from a draft's text goes through it as a mapping of the version does.
+    /// </summary>
+    public TableMappingConfig FollowBinding(ReplicationTaskConfig task, TableMappingConfig mapping)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(mapping);
+        if (_bound is null) return mapping;
+        var endpoints = task.Endpoints;
+        foreach (var source in mapping.Sources) source.Database = BoundDatabase(string.IsNullOrWhiteSpace(source.ConnectionName) ? endpoints.Source?.ConnectionName : source.ConnectionName, source.Database);
+        foreach (var target in mapping.Targets) target.Database = BoundDatabase(string.IsNullOrWhiteSpace(target.ConnectionName) ? endpoints.Target?.ConnectionName : target.ConnectionName, target.Database);
         return mapping;
     }
 

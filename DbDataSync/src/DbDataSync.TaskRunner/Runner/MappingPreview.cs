@@ -113,7 +113,7 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
         try
         {
             var task = config.LoadReplicationTask(replication.Trim());
-            return (task, string.IsNullOrWhiteSpace(mappingText) ? config.LoadTableMapping(replication.Trim(), mapping.Trim()) : ConfigRepository.ReadTableMapping(mappingText, file));
+            return (task, string.IsNullOrWhiteSpace(mappingText) ? config.LoadTableMapping(replication.Trim(), mapping.Trim()) : config.FollowBinding(task, ConfigRepository.ReadTableMapping(mappingText, file)));
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {

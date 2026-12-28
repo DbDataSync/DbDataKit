@@ -172,7 +172,7 @@ public sealed class SetDiscoverJob : RunnerJob<SetDiscoverInput, NoProgress, NoS
 {
     protected override async Task RunAsync(CancellationToken ct)
     {
-        var read = Compose(Input.RepoDir);
+        var read = await ComposeAsync(Slots, Input.RepoDir, Input.Connection, ct).ConfigureAwait(false);
         Status($"{SetCatalogSteps.Discover} {Input.Connection}");
         CacheConnection answer;
         try { answer = await read.DiscoverAsync(Input.Connection, SetCatalogSteps.SchemasOf(Input.Schemas), Input.Pattern, Input.Table, ct).ConfigureAwait(false); }
@@ -187,11 +187,12 @@ public sealed class SetDiscoverJob : RunnerJob<SetDiscoverInput, NoProgress, NoS
         }, ct).ConfigureAwait(false);
     }
 
-    internal static SetCatalogRead Compose(string repoDir)
+    /// <summary>The read of the set's connection <paramref name="connection"/>, opened as the channel binds its slot.</summary>
+    internal static async Task<SetCatalogRead> ComposeAsync(Slots slots, string repoDir, string connection, CancellationToken ct)
     {
         var (repoRoot, scratch) = PreviewTasks.Folders(repoDir);
-        var secrets = SecretStore.ForProviders();
-        var config = ConfigRepository.ReadOnly(Path.Combine(repoRoot, "config"), secrets);
+        var configRoot = Path.Combine(repoRoot, "config");
+        var (config, secrets) = await ChannelConnections.OpenAsync(slots, configRoot, ChannelConnections.Named(ConfigRepository.ReadOnly(configRoot, SecretStore.ForProviders()), connection), ct).ConfigureAwait(false);
         var engine = EngineComposition.Compose(config, repoRoot, new ScriptCacheDirectory(Path.Combine(scratch, "script-cache")));
         return new SetCatalogRead(config, new RunLoginConnections(config, engine.Drivers, engine.Libraries, repoRoot, secrets), new ScriptedMetadata(engine.Scripts, config));
     }
@@ -207,7 +208,7 @@ public sealed class SetDescribeJob : RunnerJob<SetDescribeInput, NoProgress, NoS
 {
     protected override async Task RunAsync(CancellationToken ct)
     {
-        var read = SetDiscoverJob.Compose(Input.RepoDir);
+        var read = await SetDiscoverJob.ComposeAsync(Slots, Input.RepoDir, Input.Connection, ct).ConfigureAwait(false);
         Status($"{SetCatalogSteps.Describe} {Input.Connection}");
         SetDescribeAnswer answer;
         try { answer = await read.DescribeAsync(Input.Connection, Input.Sql, ct).ConfigureAwait(false); }

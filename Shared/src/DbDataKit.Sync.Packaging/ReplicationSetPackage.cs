@@ -217,7 +217,8 @@ public static class ReplicationSetPackage
                 var slot = SlotNameOf(connectionName);
                 if (slotNames.TryGetValue(slot, out var clash)) { problems.Add($"{file}: the connections `{clash}` and `{connectionName}` both make the slot `{slot}`; rename one of them."); continue; }
                 slotNames[slot] = connectionName;
-                slots.Add(new ConnectionSlot(slot, DriverFailures.EngineFor(connection.DriverType).Value, SlotEnvironmentFormats.SyncSecret));
+                // no login in the environment: each task of the set asks the Runner for the slot's address and login (Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections)
+                slots.Add(new ConnectionSlot(slot, DriverFailures.EngineFor(connection.DriverType).Value));
             }
 
             // the drain, named for the replication: its input says which replication of the definition it drains (the template has where the definition is in the package and the retries)
