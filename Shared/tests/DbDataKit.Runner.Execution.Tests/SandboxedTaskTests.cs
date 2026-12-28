@@ -341,7 +341,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         try
         {
             // the runtime the host chooses: runsc where gVisor is registered, which the gVisor job of the Shared tests requires
-            var runtime = await HostRuns.ContainerRuntimeAsync(_engine.Docker, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, Cancel);
+            var runtime = await HostRuns.ContainerRuntimeAsync(_engine.Docker, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, keeperVm: false, Cancel);
             if (ContainerRuntime == SandboxLauncherSettings.GvisorRuntime) Assert.Equal(SandboxLauncherSettings.GvisorRuntime, runtime);
             await using var host = new InProcessHost(_engine.Docker, image, _root, "runner", runtime);
             var log = await RunProbeAsync(Policy(host.Client(Path.Combine(_root, "runs")), SandboxMissing.Refuse));
