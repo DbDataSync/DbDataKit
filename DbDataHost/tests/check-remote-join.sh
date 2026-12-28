@@ -83,11 +83,11 @@ for _ in $(seq 1 90); do curl --noproxy "*" -skf "$console_url/version" > /dev/n
 curl --noproxy "*" -skf "$console_url/version" | grep -q '"product":"dbdatakit-console"' || { echo "the console does not answer at $console_url"; exit 1; }
 
 # the console's command line, through the first host: a machine's token and the command that spends it
-invite() { "$program" setup invite host "$@" --url "$console_url" --format json --settings "$root/one.yaml"; }
+invite() { "$program" setup invite host "$@" --machine "$machine" --url "$console_url" --format json --settings "$root/one.yaml"; }
 made=$(invite runner gateway)
 token=$(jq -r .data.token <<< "$made")
 thumbprint=$(jq -r .data.suite_root <<< "$made")
-jq -e --arg c "sudo dbdatakit join --console $peers_url --token $token --suite-root $thumbprint" '.data.command == $c' <<< "$made" > /dev/null \
+jq -e --arg c "sudo dbdatakit join --console $peers_url --token $token --suite-root $thumbprint --machine $machine" '.data.command == $c' <<< "$made" > /dev/null \
   || { echo "the console printed another command: $made"; exit 1; }
 # a token that ends in a minute, spent at the end of the check once it has ended
 expiring=$(invite runner --minutes 1 | jq -r .data.token)
@@ -110,6 +110,12 @@ echo "the second machine joined the console, and its settings name the console a
 if join <<< "$token" > "$root/refused.txt" 2>&1; then echo "the token joined a second time"; exit 1; fi
 grep -q "The join token was already used" "$root/refused.txt" || { echo "the refusal does not say why:"; cat "$root/refused.txt"; exit 1; }
 echo "a token that was used is refused, saying so"
+
+# a second token for a machine that holds a host's certificate joins nothing: the machine is forgotten on the console first
+again=$(invite runner | jq -r .data.token)
+if join <<< "$again" > "$root/refused.txt" 2>&1; then echo "a second token joined a machine that holds a certificate"; exit 1; fi
+grep -q "holds a host's certificate already" "$root/refused.txt" || { echo "the refusal does not say why:"; cat "$root/refused.txt"; exit 1; }
+echo "a second join of a machine that holds a certificate is refused, saying so"
 
 console() { docker exec ddk1-console dbdatakit-console "$@"; }
 # a service joined when the console lists it at this machine's address and its port, ready
