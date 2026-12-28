@@ -472,9 +472,9 @@ public static class RunnerApi
                 var (outcome, task) = control.CancelRun(id, ActorOf(context));
                 return outcome switch
                 {
-                    RunCancelOutcome.Unknown => Results.NotFound(new { error = $"There is no run {id} on the queue (it may have ended long ago, or a retry gave it a new id)." }),
-                    RunCancelOutcome.AlreadyEnded => Results.Json(new JsonObject { ["run_id"] = id.ToString(), ["task"] = task?.ToString(), ["cancelled"] = false, ["error"] = $"The run {id} ended already." }, statusCode: StatusCodes.Status409Conflict),
-                    _ => Results.Json(new JsonObject { ["run_id"] = id.ToString(), ["task"] = task?.ToString(), ["cancelled"] = true, ["state"] = outcome == RunCancelOutcome.Cancelled ? "cancelled" : "stopping" }, statusCode: StatusCodes.Status202Accepted),
+                    RunCancelOutcome.Unknown => Results.NotFound(new { error = RunCancelText.Unknown(id) }),
+                    RunCancelOutcome.AlreadyEnded => Results.Json(new JsonObject { ["run_id"] = id.ToString(), ["task"] = task?.ToString(), ["cancelled"] = false, ["error"] = RunCancelText.AlreadyEnded(id) }, statusCode: StatusCodes.Status409Conflict),
+                    _ => Results.Json(new JsonObject { ["run_id"] = id.ToString(), ["task"] = task?.ToString(), ["cancelled"] = true, ["state"] = RunCancelText.State(outcome) }, statusCode: StatusCodes.Status202Accepted),
                 };
             });
         });

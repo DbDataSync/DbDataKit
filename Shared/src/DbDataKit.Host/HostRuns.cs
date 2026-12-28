@@ -96,6 +96,9 @@ public sealed class HostRuns : IDisposable
     /// <summary>The container platform's runtime of the runs' and the shares' containers: <c>runc</c>, or <c>runsc</c> for gVisor.</summary>
     public string ContainerRuntime { get; init; } = SandboxLauncherSettings.RuncRuntime;
 
+    /// <summary>The AppArmor option of the runs' and the shares' containers (<see cref="HostAppArmor.OptionAsync"/>), or null for none.</summary>
+    public string? AppArmor { get; init; }
+
     /// <summary>
     /// The ceilings of a request and the limits of the runs: the launcher's defaults (<see cref="SandboxLauncherSettings"/>), with the one runtime
     /// <c>dotnet</c> in <see cref="Image"/>, the relay as each run's channel and <see cref="ContainerRuntime"/>, whose allowance for gVisor's own
@@ -567,7 +570,7 @@ public sealed class HostRuns : IDisposable
     /// <summary>
     /// The body of <c>POST /containers/create</c> for a run's or a share's container: every option is the host's own. No network, the runs' account,
     /// a read-only root with an in-memory <c>/tmp</c>, every capability dropped, <c>no-new-privileges</c>, a small init, the limits, and the mounts
-    /// named and no other; the first process's standard input is open for the host. It runs on <see cref="ContainerRuntime"/>, and its process
+    /// named and no other; the first process's standard input is open for the host. It runs on <see cref="ContainerRuntime"/> under <see cref="AppArmor"/>, and its process
     /// limit is <paramref name="pids"/> with the allowance for gVisor's own processes under <c>runsc</c>.
     /// </summary>
     internal JsonObject Body(IReadOnlyList<string> command, IReadOnlyDictionary<string, string> labels, IReadOnlyList<string> binds, int memoryMb, double cpus, int pids,
@@ -575,6 +578,8 @@ public sealed class HostRuns : IDisposable
     {
         var limits = Limits;
         var memory = memoryMb * 1024L * 1024L;
+        var security = new JsonArray("no-new-privileges");
+        if (AppArmor is not null) security.Add(AppArmor);
         return new JsonObject
         {
             ["Image"] = Image,
@@ -596,7 +601,7 @@ public sealed class HostRuns : IDisposable
                 ["ReadonlyRootfs"] = true,
                 ["Privileged"] = false,
                 ["CapDrop"] = new JsonArray("ALL"),
-                ["SecurityOpt"] = new JsonArray("no-new-privileges"),
+                ["SecurityOpt"] = security,
                 ["IpcMode"] = "private",
                 ["Init"] = true,
                 ["Memory"] = memory,

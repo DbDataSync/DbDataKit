@@ -149,7 +149,7 @@ public sealed class RunnerCliTests : IDisposable
     }
 
     [Fact]
-    public async Task A_package_is_installed_listed_run_paused_and_resumed_from_the_command_line()
+    public async Task A_package_is_installed_listed_run_paused_and_resumed_and_its_run_cancelled_from_the_command_line()
     {
         var manifest = SamplePackage.WriteManifest(SamplePackage.Manifest(SamplePackage.Task("ok", TimeSpan.FromHours(1)), SamplePackage.Task("fails")));
 
@@ -178,8 +178,21 @@ public sealed class RunnerCliTests : IDisposable
         Assert.Equal(2, (await Run("tasks", "run", "sample-dev-ok")).Exit);
         Assert.Equal(2, (await Run("tasks", "run", "sample/dev/ok", "noequals")).Exit);
 
+        // the queued run had not started, so its cancel ends it; a second cancel finds it ended, and an id no run has is refused
+        var queued = System.Text.RegularExpressions.Regex.Match(run.Out, @"\(run ([0-9a-f-]{36})\)").Groups[1].Value;
+        var cancel = await Run("runs", "cancel", queued);
+        Assert.True(cancel.Exit == 0, cancel.Error);
+        Assert.Contains($"Cancelled the run {queued} of sample/dev/ok: it had not started.", cancel.Out);
+        var again = await Run("runs", "cancel", queued);
+        Assert.Equal(1, again.Exit);
+        Assert.Contains($"The run {queued} ended already.", again.Error);
+        var unknown = Guid.NewGuid();
+        Assert.Contains($"There is no run {unknown} on the queue", (await Run("runs", "cancel", unknown.ToString())).Error);
+        Assert.Equal(2, (await Run("runs", "cancel", "sample/dev/ok")).Exit);
+        Assert.Equal(2, (await Run("runs", "cancel")).Exit);
+
         var entries = new AuditLog(RunnerState.Open(_directory, State.ResolvedSettings), RunnerState.ServiceId).Read(new AuditQuery(VerbPrefix: "runner.")).Select(e => e.Entry.Verb).Reverse().ToList();
-        Assert.Equal(["runner.package.install", "runner.task.pause", "runner.task.resume", "runner.task.run"], entries.Distinct());
+        Assert.Equal(["runner.package.install", "runner.task.pause", "runner.task.resume", "runner.task.run", "runner.run.cancel"], entries.Distinct());
 
         Assert.Contains("No run yet.", (await Run("runs", "list")).Out);
         Assert.Equal(2, (await Run("runs", "list", "--outcome", "sideways")).Exit);

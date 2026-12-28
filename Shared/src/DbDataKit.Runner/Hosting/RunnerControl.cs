@@ -29,6 +29,19 @@ public sealed record ControlApprovalRecord(string Approver, string StatementsSha
 /// <summary>What <see cref="RunnerControl.CancelRun"/> did: <see cref="RunCancelOutcome.Unknown"/> (no such run on the queue), <see cref="RunCancelOutcome.Requested"/> (the loop that holds it is asked to stop it), <see cref="RunCancelOutcome.Cancelled"/> (it had not started) or <see cref="RunCancelOutcome.AlreadyEnded"/>.</summary>
 public enum RunCancelOutcome { Unknown, Requested, Cancelled, AlreadyEnded }
 
+/// <summary>The words the API, the operation <c>run cancel</c> and the command <c>runs cancel</c> say of a cancel's outcome.</summary>
+public static class RunCancelText
+{
+    /// <summary>The refusal of a run that is not on the queue.</summary>
+    public static string Unknown(Guid run) => $"There is no run {run} on the queue (it may have ended long ago, or a retry gave it a new id).";
+
+    /// <summary>The refusal of a run that has ended.</summary>
+    public static string AlreadyEnded(Guid run) => $"The run {run} ended already.";
+
+    /// <summary>The state a run is left in: <c>cancelled</c> (it had not started) or <c>stopping</c> (its loop is asked to stop it).</summary>
+    public static string State(RunCancelOutcome outcome) => outcome == RunCancelOutcome.Cancelled ? "cancelled" : "stopping";
+}
+
 /// <summary>What <see cref="RunnerControl.ResolveStep"/> did: whether the step was waiting for an answer, and the run queued afterwards when the operator asked for one (<see cref="RunId"/> is null when none was, or one is queued already).</summary>
 public sealed record StepResolution(bool Resolved, Guid? RunId, bool RetryQueued);
 
