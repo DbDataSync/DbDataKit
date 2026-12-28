@@ -589,6 +589,7 @@ example the variable names of plan 33 SC31a).
 - **Fixed: on Windows, `service install` of the console, the Gateway, the Runner and the Workspace, `dbdatakit setup single-server` and `dbdatakit-sandbox install` register the service's source in the Application event log (`dbdatakit`, `dbdatagateway`, `dbdatarunner`, `dbdataworkspace`, `dbdatakit-sandbox`), and `service uninstall` removes it.** A service's account cannot create the source itself, so until now what a service wrote to the event log was lost. What to do: run `service install` (or `dbdatakit-sandbox install`) once more as an administrator on a machine installed before; it changes nothing else.
 - **Fixed: under gVisor, a task the Runner runs in the sandbox reaches the Runner.** `install-gvisor.sh` registers the runtime `runsc` with `--host-uds=open`, so a run can connect to the Runner's socket in its own folder. A run still cannot reach a socket of the host outside its mounts, and cannot make one the host sees (`docs/sandbox.md`, "gVisor"). What to do: on a machine where gVisor was registered before, run `sudo bash /opt/dbdatakit-runner/sandbox/install-gvisor.sh` again; it restarts Docker.
 - **New: the host service runs sandboxed runs on gVisor where Docker has the runtime `runsc`.** The host asks Docker at its start; every run's container and every share's container then runs on `runsc`, with gVisor's process allowance (256) added to its limit, and `limits` answers 256 processes in place of 512. Where `runsc` is not registered, the runs use `runc` as before and the host's journal holds one warning at its start that says how to install gVisor (`docs/host-service.md`, "gVisor"). What to do: nothing; to run the runs on gVisor, install it with `install-gvisor.sh`.
+- **New: on Windows, installed with Scoop, the host in the keeper's VM runs its sandboxed runs on gVisor with no step of its own.** The host's Scoop package downloads gVisor's own archive (`gvisor.tar.bz2`, about 85 MB) from gVisor's address and puts it beside the program, and Scoop checks it against the sha512 in `gvisor.pin`; the suite's release does not carry gVisor. `dbdatakit service install` and `dbdatakit upgrade --release` take the archive beside the program, `--gvisor <archive>` names another, and `dbdatakit vm create` takes `--gvisor`. The keeper checks the archive against the pin before it changes anything and puts it on the seed disk; the seed unpacks `runsc` and its helpers onto the VM's data disk, checks them and registers `runsc` with Docker, and a unit registers it again at each boot. `dbdatakit status` gains the line `runs`, which says whether the sandboxed runs run on gVisor. `install-gvisor.sh` takes `--archives <folder>`, which keeps the checked archive and registers nothing (`docs/vm-keeper.md`, "gVisor"). What to do: nothing for a new VM installed with Scoop. A VM made before keeps running its runs on runc; make it again to run them on gVisor. Without the archive, a new VM runs its runs on runc and the host warns at its start.
 
 ## Outbound lists of the Runner and the Workspace
 
@@ -1180,6 +1181,17 @@ into the files under it and it could crash. The new files take effect at the pro
   signal to another process in the same container, with either `network` setting. What to do: on such a machine use Docker to run tasks, since a
   Runner there cannot end a task's process when the task is cancelled or goes over its memory limit, and a service cannot end a child process it
   started; `docs/host-service.md`, "The gateway network on Podman" and "What the platform needs".
+- **New: on rootful Podman with AppArmor (Ubuntu), the host starts every container under its own AppArmor profile, `dbdatakit-container`.** The
+  processes of a container can then signal each other, so a Runner ends a task's process when the task is cancelled or goes over its memory limit,
+  and the egress sidecar runs under the profile in place of `apparmor=unconfined`. `install.sh` writes `/etc/apparmor.d/dbdatakit-container` and
+  loads it with `apparmor_parser -r`; `dbdatakit container apparmor` prints it; `dbdatakit check` starts a short container under it and says what
+  went wrong. What to do: run `install.sh --system` of this release again on such a machine (it keeps `host.yaml` and loads the profile), then
+  `dbdatakit upgrade --images`; `docs/host-service.md`, "What the platform needs".
+- **Fixed: the machine's `dbdatakit` command ran `docker` whenever Docker's command was installed, so on a machine running the host on Podman
+  with Docker stopped every command failed with `Cannot connect to the Docker daemon`.** It now uses Docker only when Docker answers. What to do:
+  run `install.sh --system` of this release again, which writes the command anew.
+- **New: `dbdatakit-runner runs cancel <run id>` stops a run from the Runner's command line,** as the operation `run cancel` does, audited the same
+  way. What to do: nothing.
 
 ## The host service installs and runs only releases the suite's release workflow signed
 

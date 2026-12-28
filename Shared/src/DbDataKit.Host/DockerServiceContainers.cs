@@ -65,7 +65,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         var owned = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host };
         foreach (var network in spec.Networks) await api.EnsureNetworkAsync(network, owned, cancel);
         if (spec.Volume is { } volume) await api.EnsureVolumeAsync(volume, owned, cancel);
-        return await api.CreateAsync(await PlaceAsync(Body(spec), spec.Service, spec.Networks, cancel), cancel, spec.Name);
+        return await api.CreateAsync(await SecureAsync(await PlaceAsync(Body(spec), spec.Service, spec.Networks, cancel), cancel), cancel, spec.Name);
     }
 
     public Task StartAsync(string id, CancellationToken cancel) => api.StartAsync(id, cancel);
@@ -98,8 +98,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     public async Task<string> DescribeAsync(CancellationToken cancel)
     {
         var version = await api.VersionAsync(cancel);
-        var podman = version["Components"] is JsonArray components && components.Any(c => c?["Name"]?.GetValue<string>() == "Podman Engine");
-        return $"{(podman ? "Podman" : "Docker")} {version["Version"]?.GetValue<string>() ?? "of an unknown version"} (API {version["ApiVersion"]?.GetValue<string>() ?? "?"}) on {api.SocketPath}";
+        return $"{(DockerApi.IsPodman(version) ? "Podman" : "Docker")} {version["Version"]?.GetValue<string>() ?? "of an unknown version"} (API {version["ApiVersion"]?.GetValue<string>() ?? "?"}) on {api.SocketPath}";
     }
 
     private bool? podman;
@@ -109,8 +108,23 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     {
         if (podman is { } known) return known;
         var version = await api.VersionAsync(cancel);
-        podman = version["Components"] is JsonArray components && components.Any(c => c?["Name"]?.GetValue<string>() == "Podman Engine");
+        podman = DockerApi.IsPodman(version);
         return podman.Value;
+    }
+
+    private bool appArmorKnown;
+    private string? appArmor;
+
+    // the AppArmor option of every container this class creates, read once: the host's own profile where Podman uses AppArmor, else none
+    private async Task<JsonObject> SecureAsync(JsonObject body, CancellationToken cancel)
+    {
+        if (!appArmorKnown)
+        {
+            appArmor = await HostAppArmor.OptionAsync(api, cancel);
+            appArmorKnown = true;
+        }
+        if (appArmor is not null) ((JsonArray)body["HostConfig"]!["SecurityOpt"]!).Add(appArmor);
+        return body;
     }
 
     public Task StopAsync(string id, int seconds, CancellationToken cancel) => api.StopAsync(id, seconds, cancel);
@@ -128,13 +142,13 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         var owned = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host };
         foreach (var network in spec.Networks) await api.EnsureNetworkAsync(network, owned, cancel);
         await api.EnsureVolumeAsync(spec.Volume, owned, cancel);
-        return await api.CreateAsync(await PlaceAsync(StateBody(spec), HostStateDatabase.ContainerHost, spec.Networks, cancel), cancel, spec.Name);
+        return await api.CreateAsync(await SecureAsync(await PlaceAsync(StateBody(spec), HostStateDatabase.ContainerHost, spec.Networks, cancel), cancel), cancel, spec.Name);
     }
 
     public async Task<string> CreateAsync(VaultNodeContainerSpec spec, CancellationToken cancel)
     {
         await api.EnsureVolumeAsync(spec.Volume, new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host }, cancel);
-        return await api.CreateAsync(VaultBody(spec), cancel, spec.Name);
+        return await api.CreateAsync(await SecureAsync(VaultBody(spec), cancel), cancel, spec.Name);
     }
 
     /// <summary>
@@ -158,7 +172,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     public async Task<string?> GatewayProblemAsync(CancellationToken cancel)
     {
         var version = await api.VersionAsync(cancel);
-        if (version["Components"] is JsonArray components && components.Any(c => c?["Name"]?.GetValue<string>() == "Podman Engine"))
+        if (DockerApi.IsPodman(version))
         {
             var podmanVersion = version["Version"]?.GetValue<string>() ?? "";
             return System.Version.TryParse(podmanVersion.Split('-', '+')[0], out var parsed) && parsed.Major >= GatewayPodmanMajor
@@ -338,14 +352,8 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     public async Task<string> CreateAsync(EgressContainerSpec spec, CancellationToken cancel)
     {
         var body = await PlaceAsync(EgressBody(spec), GatewayNetwork.Service, [.. spec.Services.Select(a => a.Network)], cancel);
-        // With no-new-privileges, Podman on Ubuntu stacks crun's AppArmor profile on its own, and the stacked profile refuses a signal between
-        // two processes of the container; the sidecar ends a DNS server it replaces with a signal, so on Podman it runs without an AppArmor profile
-        if (await IsPodmanAsync(cancel)) ((JsonArray)body["HostConfig"]!["SecurityOpt"]!).Add(PodmanEgressAppArmor);
-        return await api.CreateAsync(body, cancel, spec.Name);
+        return await api.CreateAsync(await SecureAsync(body, cancel), cancel, spec.Name);
     }
-
-    /// <summary>The egress sidecar's AppArmor setting on Podman. Design: docs/host-service.md#the-gateway-network-on-podman</summary>
-    internal const string PodmanEgressAppArmor = "apparmor=unconfined";
 
     /// <summary>
     /// The body of <c>POST /containers/create</c> for the egress sidecar: the image as root with NET_ADMIN as its one capability, which it needs for

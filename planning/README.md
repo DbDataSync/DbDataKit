@@ -57,7 +57,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 49 | [DEADCODE](DEADCODE.md) | Code nothing uses but is tested and may be useful again, listed so it is neither mistaken for live code nor deleted as a chore | queued | unassigned |
 | 50 | [SECURITYREVIEW](SECURITYREVIEW.md) | Fresh reviews on the Fable model of the security design and its critical code: trust, the signer and OpenBao now; backups and recovery once the recovery key design is approved | queued | unassigned |
 | 51 | [NAMING](NAMING.md) | Clear names for the suite's services, chosen with the owner and applied everywhere; not urgent | queued | unassigned |
-| 52 | [WINDOWSVM](WINDOWSVM.md) | The keeper's Linux VM runs and stops cleanly on every targeted Windows host, with gVisor inside | queued | unassigned |
+| 52 | [WINDOWSVM](WINDOWSVM.md) | The keeper's Linux VM runs and stops cleanly on every targeted Windows host | queued | unassigned |
 
 ## Plans
 

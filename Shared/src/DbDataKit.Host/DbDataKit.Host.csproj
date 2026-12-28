@@ -38,5 +38,7 @@
   <ItemGroup>
     <!-- who may sign a release and Sigstore's roots, the one file install.sh is bound with too -->
     <EmbeddedResource Include="$(ReleaseTrustFile)" LogicalName="release-trust.json" Link="release-trust.json" />
+    <!-- the AppArmor profile of the containers on Podman, which install.sh writes from `dbdatakit container apparmor` -->
+    <EmbeddedResource Include="dbdatakit-container.apparmor" LogicalName="dbdatakit-container.apparmor" />
   </ItemGroup>
 </Project>

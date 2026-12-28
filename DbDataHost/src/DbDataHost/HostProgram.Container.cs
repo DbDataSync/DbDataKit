@@ -11,7 +11,8 @@ namespace DbDataHost;
 /// <summary>
 /// The host in its own image: <c>container install</c> creates the host's container from the settings, <c>container wrapper</c> prints the machine's
 /// <c>dbdatakit</c> command, <c>container health</c> is the container's health check, <c>container handover</c> asks the host in its container to hand over to
-/// another image, and <c>container platform</c> says which container platform the program reaches. The parts of <c>serve</c> that only a host in its own
+/// another image, <c>container platform</c> says which container platform the program reaches, and <c>container apparmor</c> prints the AppArmor profile
+/// install.sh loads where Podman uses AppArmor. The parts of <c>serve</c> that only a host in its own
 /// container runs are here too: its readiness and record, its control socket, the keeper's channel beside it, and the journal read from its log.
 /// Design: docs/host-service.md#the-host-in-its-own-image
 /// </summary>
@@ -22,7 +23,8 @@ public static partial class HostProgram
         "       dbdatakit container wrapper [--image <image>] [--settings <file>]   (prints the machine's dbdatakit command; with --image it runs that image before the host's first start)\n" +
         "       dbdatakit container handover --image <image> [--wait <seconds>]   (in the host's container: hands the services over to a host of another image)\n" +
         "       dbdatakit container health   (in the host's container: 0 when the host is ready)\n" +
-        "       dbdatakit container platform [--settings <file>]   (the container platform this program reaches)";
+        "       dbdatakit container platform [--settings <file>]   (the container platform this program reaches)\n" +
+        "       dbdatakit container apparmor   (prints the AppArmor profile of the containers on Podman, which install.sh writes to " + HostAppArmor.ProfilePath + ")";
 
     /// <summary>How long <c>container install</c> waits for the host to become ready, unless <c>--wait</c> says otherwise: its first start pulls the images and starts the services.</summary>
     public const int InstallWaitSeconds = 900;
@@ -33,9 +35,9 @@ public static partial class HostProgram
     private static async Task<int> HostAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging)
     {
         var verb = args.Length > 1 ? args[1] : "";
-        if (verb is not ("install" or "wrapper" or "health" or "handover" or "platform"))
+        if (verb is not ("install" or "wrapper" or "health" or "handover" or "platform" or "apparmor"))
         {
-            await error.WriteLineAsync($"dbdatakit: container takes install, wrapper, handover, health or platform.\n{HostUsage}");
+            await error.WriteLineAsync($"dbdatakit: container takes install, wrapper, handover, health, platform or apparmor.\n{HostUsage}");
             return 2;
         }
         var path = HostSettingsFile.MachineDefaultPath;
@@ -61,6 +63,11 @@ public static partial class HostProgram
         {
             await error.WriteLineAsync("dbdatakit: the host runs from its image on Linux.");
             return 2;
+        }
+        if (verb == "apparmor")
+        {
+            await output.WriteAsync(HostAppArmor.Profile);
+            return 0;
         }
         if (verb == "health")
         {

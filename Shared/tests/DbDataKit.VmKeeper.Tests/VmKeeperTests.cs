@@ -37,6 +37,17 @@ public sealed class VmKeeperTests : IDisposable
         return new HostRelease(version, zip, [images]);
     }
 
+    // gVisor's pin the keepers of these tests check against: an archive whose text is "gvisor"
+    private static readonly GvisorPin Gvisor = new("1", "https://example.invalid/gvisor.tar.bz2", Convert.ToHexStringLower(SHA512.HashData("gvisor"u8)),
+        [("runsc", new string('0', 128))], "--platform=ptrace --network=none --host-uds=open");
+
+    private string GvisorArchive(string text = "gvisor")
+    {
+        var archive = Path.Combine(root, $"gvisor-{Guid.NewGuid():N}.tar.bz2");
+        File.WriteAllText(archive, text);
+        return archive;
+    }
+
     private (VmKeeper Keeper, FakePlatform Platform, Dictionary<string, (string File, OsImage Pin)> Images) Keeper()
     {
         var images = new Dictionary<string, (string, OsImage)>
@@ -47,7 +58,7 @@ public sealed class VmKeeperTests : IDisposable
             ["c"] = Image("another-system", "c"),
         };
         var platform = new FakePlatform();
-        return (new VmKeeper(Path.Combine(root, "vm"), platform, images.Values.Select(i => i.Item2).ToList()), platform, images);
+        return (new VmKeeper(Path.Combine(root, "vm"), platform, images.Values.Select(i => i.Item2).ToList(), Gvisor), platform, images);
     }
 
     [Fact]
@@ -115,6 +126,35 @@ public sealed class VmKeeperTests : IDisposable
     }
 
     [Fact]
+    public async Task A_vm_given_gvisors_archive_gets_a_seed_with_it_one_without_gets_a_seed_without_and_another_archive_is_refused_before_anything_is_made()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
+        var (keeper, _, images) = Keeper();
+        await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(), null, [], null) { GvisorArchive = GvisorArchive() }, Cancel);
+        var seed = Path.Combine(keeper.Folder, "seed.img");
+        Assert.Equal(["gvisor/SHA512SUMS", "gvisor/gvisor.tar.bz2", "gvisor/runtime-args"], SeedEntries(seed).Where(e => e.StartsWith("gvisor/", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+
+        var other = new VmKeeper(Path.Combine(root, "vm-runc"), new FakePlatform(), images.Values.Select(i => i.Pin).ToList(), Gvisor);
+        await other.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release("8"), null, [], null), Cancel);
+        Assert.DoesNotContain(SeedEntries(Path.Combine(other.Folder, "seed.img")), e => e.StartsWith("gvisor", StringComparison.Ordinal));
+
+        var refused = new VmKeeper(Path.Combine(root, "vm-refused"), new FakePlatform(), images.Values.Select(i => i.Pin).ToList(), Gvisor);
+        var e = await Assert.ThrowsAsync<VmKeeperException>(() => refused.CreateAsync(
+            new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release("9"), null, [], null) { GvisorArchive = GvisorArchive("another") }, Cancel));
+        Assert.Contains("that gvisor.pin pins", e.Message);
+        Assert.False(Directory.Exists(refused.Folder));
+    }
+
+    private static List<string> SeedEntries(string seed)
+    {
+        using var stream = File.OpenRead(seed);
+        using var reader = new System.Formats.Tar.TarReader(stream);
+        var names = new List<string>();
+        while (reader.GetNextEntry() is { } entry) names.Add(entry.Name);
+        return names;
+    }
+
+    [Fact]
     public async Task A_vm_an_earlier_keeper_made_is_refused_a_release_upgrade_naming_how_to_make_it_again_and_the_release_it_runs_is_refused()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
@@ -122,6 +162,9 @@ public sealed class VmKeeperTests : IDisposable
         var made = await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(), null, [], null), Cancel);
         Assert.Equal(Ignition.SeedGeneration, made.SeedScript);
         Assert.Contains("runs release 7 already", (await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeReleaseAsync(Release(), [], TimeSpan.Zero, Cancel))).Message);
+        // a gVisor archive that is not the pinned one is refused before the VM is stopped
+        Assert.Contains("that gvisor.pin pins", (await Assert.ThrowsAsync<VmKeeperException>(() =>
+            keeper.UpgradeReleaseAsync(Release("8"), [], TimeSpan.Zero, Cancel, GvisorArchive("another")))).Message);
 
         var file = Path.Combine(keeper.Folder, "vm.json");
         var record = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();

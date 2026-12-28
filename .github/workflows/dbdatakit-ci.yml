@@ -472,7 +472,7 @@ jobs:
 
   # What the VM jobs run: the images of the console, the Gateway, the Runner and the sandboxed runs with PostgreSQL, OpenBao's image of the vault node
   # and the host service's own image (dist/images/Dockerfile.host) in one `docker save` archive, the host service's Linux release with its
-  # images.json, and the sample package, built once and handed to them as an artifact kept for a day. The host image is also in an archive of its own, for the job host-image. A test Sigstore
+  # images.json, and the sample package, built once and handed to them as an artifact kept for a day. The host image is also in an archive of its own, for the job host-image, and the Workspace's and the egress sidecar's images in one, for the job podman-install. A test Sigstore
   # signs the releases, and the host image's program is built with its trust, so the host in the VM accepts them.
   vm-inputs:
     needs: changes
@@ -484,6 +484,8 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@v7
+      # gVisor's pinned archive, which the VM checks give the keeper as the Scoop package gives it on Windows (vm-inputs/gvisor)
+      - uses: ./.github/actions/gvisor-cache
       # the base image's native parts come from the build context's .duckdb-archives, .native-archives and .bun-archives, filled by these caches
       - uses: ./.github/actions/duckdb-cache
         with:
@@ -502,6 +504,11 @@ jobs:
         with:
           name: images-host
           dockerfile: dist/images/Dockerfile.host
+      # the egress sidecar's packages come from .apt-archives/images-egress, inside its build context (the job podman-install starts it)
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-egress
+          dockerfile: dist/images/Dockerfile.egress
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: DbDataHost/global.json
@@ -521,6 +528,9 @@ jobs:
             docker build -f "dist/images/Dockerfile.$image" -t "dbdatakit-$image:dev" dist/images
           done
           docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
+          # the Workspace and the egress sidecar, which only the job podman-install starts
+          docker build -f dist/images/Dockerfile.workspace -t dbdatakit-workspace:dev dist/images
+          docker build -f dist/images/Dockerfile.egress -t dbdatakit-egress:dev .
           docker pull postgres:17
           # the release's vault image is OpenBao's own, which the release copies by the pin's digest
           openbao="$(grep -v '^#' dist/images/openbao.pin | head -n 1)"
@@ -571,7 +581,10 @@ jobs:
             "${zips[@]}" --file "$folder/images.json" --file "$folder/SHA256SUMS" "${subjects[@]}"
           SH
           bash "$RUNNER_TEMP/release.sh" "$out/release" "$(date -u +%Y.%-m.%-d.%H%M)" "$out/images.tar" dbdatakit-runner:dev dbdatakit-host:dev windows
+          mkdir -p "$out/gvisor"
+          cp "$RUNNER_TEMP/gvisor-archives/gvisor.tar.bz2" "$out/gvisor/"
           dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$out/sample"
+          docker save -o "$out/images-podman.tar" dbdatakit-workspace:dev dbdatakit-egress:dev
       # The second release windows-host-hyperv moves the host in the VM to and back from (`dbdatakit upgrade --release` on Windows): a later version
       # with a Runner image and a host image of its own, in an archive of its own
       - name: A second release of the host, attested by a test Sigstore
@@ -635,13 +648,13 @@ jobs:
           key: vm-os-images-fedora-coreos-qemu-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
       - name: The keeper
         run: |
-          rm "$RUNNER_TEMP/vm-inputs/host-image.tar" "$RUNNER_TEMP/vm-inputs/images-second.tar"
+          rm "$RUNNER_TEMP/vm-inputs/host-image.tar" "$RUNNER_TEMP/vm-inputs/images-second.tar" "$RUNNER_TEMP/vm-inputs/images-podman.tar"
           echo "HOST_RELEASE=$(ls "$RUNNER_TEMP"/vm-inputs/release/dbdatakit-v*-linux-x64.zip)" >> "$GITHUB_ENV"
           dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host" "-p:ReleaseTrustFile=$RUNNER_TEMP/vm-inputs/release-trust.json"
       - name: The suite runs in the VM, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
         run: |
           DbDataHost/tests/check-vm.sh "$RUNNER_TEMP/host/dbdatakit" "$HOST_RELEASE" "$RUNNER_TEMP/os-images" "$RUNNER_TEMP/vm-inputs/sample" \
-            "$RUNNER_TEMP/vm-inputs/images.tar" console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \
+            "$RUNNER_TEMP/vm-inputs/images.tar" "$RUNNER_TEMP/vm-inputs/gvisor/gvisor.tar.bz2" console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \
             runtime=dbdatakit-runtime:dev state=postgres:17 vault=dbdatakit-vault:dev
 
   # The host service from its own image (docs/host-service.md, "The host in its own image"), on the runner's Docker: one `docker run` of the image
@@ -697,6 +710,46 @@ jobs:
           loaded=$(sudo podman load -q -i "$RUNNER_TEMP/vm-inputs/host-image.tar" | sed -n 's/^Loaded image[^:]*: *//p' | tail -n 1)
           sudo DbDataHost/tests/check-podman-restart.sh "$loaded"
 
+  # The install on rootful Podman with AppArmor, as on Ubuntu (DbDataHost/tests/check-podman-install.sh; docs/host-service.md, "What the platform
+  # needs"): with Docker stopped, install.sh --system writes and loads the host's AppArmor profile and starts the host's container on Podman, which
+  # starts the state container and the four services under the profile; in each a process ends another with a signal; `dbdatakit check` passes with
+  # the profile loaded and names Podman's error without it; the Runner cancels a running task of the sample package, which ignores the stop request,
+  # and ends it after the grace period. The images and the release are vm-inputs', loaded into Podman.
+  podman-install:
+    needs: [changes, vm-inputs]
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: vm-inputs
+          path: ${{ runner.temp }}/vm-inputs
+      - name: Podman alone, as root, with the images of vm-inputs
+        run: |
+          sudo systemctl stop docker.socket docker.service
+          sudo iptables -P FORWARD ACCEPT
+          sudo systemctl start podman.socket
+          sudo podman version --format 'Podman {{.Server.Version}}'
+          sudo podman info --format 'AppArmor {{.Host.Security.AppArmorEnabled}}'
+          for archive in images.tar host-image.tar images-podman.tar; do
+            sudo podman load -q -i "$RUNNER_TEMP/vm-inputs/$archive"
+          done
+          rm "$RUNNER_TEMP/vm-inputs/images.tar" "$RUNNER_TEMP/vm-inputs/host-image.tar" "$RUNNER_TEMP/vm-inputs/images-podman.tar" \
+            "$RUNNER_TEMP/vm-inputs/images-second.tar"
+      - name: install.sh on rootful Podman loads the host's AppArmor profile, every container runs under it, and the Runner cancels a running task
+        run: |
+          zip=$(ls "$RUNNER_TEMP"/vm-inputs/release/dbdatakit-v*-linux-x64.zip)
+          version=${zip##*/dbdatakit-v}
+          version=${version%-linux-x64.zip}
+          sudo DbDataHost/tests/check-podman-install.sh "$RUNNER_TEMP/vm-inputs/release" "$version" "$GITHUB_SHA" "$RUNNER_TEMP/vm-inputs/sample" \
+            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev \
+            runtime=dbdatakit-runtime:dev egress=dbdatakit-egress:dev state=postgres:17 host=dbdatakit-host:dev
+
   # The same check on Windows (DbDataHost/tests/check-vm.ps1): the keeper's Windows build boots Fedora CoreOS's pinned Hyper-V image under a
   # differencing VHDX on the runner's Hyper-V (the windows-2025 image has the role on), with Secure Boot on, the Ignition config in the VM's key-value
   # pairs and a virtual TPM the host seals its master key to; the commands reach the guest over TCP on the keeper's switch, where the check reaches it too.
@@ -732,7 +785,7 @@ jobs:
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           ./DbDataHost/tests/check-vm.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
-            (Join-Path $in 'sample') (Join-Path $in 'images.tar') `
+            (Join-Path $in 'sample') (Join-Path $in 'images.tar') (Join-Path $in 'gvisor/gvisor.tar.bz2') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
       - name: What Hyper-V showed of the VM when the check failed
         if: failure()
@@ -784,12 +837,13 @@ jobs:
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           $second = (Get-ChildItem (Join-Path $in 'release-second') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           ./DbDataHost/tests/check-windows-host.ps1 -Program (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') -Release $release -OsImages (Join-Path $env:RUNNER_TEMP 'os-images') `
-            -Archive (Join-Path $in 'images.tar') -Upgrade:($env:UPGRADE_CYCLE -eq 'true') -Second $second -SecondImages (Join-Path $in 'images-second.tar') `
+            -Archive (Join-Path $in 'images.tar') -Gvisor (Join-Path $in 'gvisor/gvisor.tar.bz2') -Upgrade:($env:UPGRADE_CYCLE -eq 'true') -Second $second -SecondImages (Join-Path $in 'images-second.tar') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
 
   # The Windows release of the host, installed the way an administrator installs it (docs/install.md, "On Windows"): the check binds the Scoop manifest
-  # of DbDataHost/dist.json to the release's files (the Windows zip, the Linux zip, SHA256SUMS and the attestation of vm-inputs), runs `scoop install -g`,
-  # then `dbdatakit service install` with no release named, which takes the one beside the installed program, and reaches the console through the front and
+  # of DbDataHost/dist.json to the release's files (the Windows zip, the Linux zip, SHA256SUMS and the attestation of vm-inputs) and gVisor's archive
+  # (served from the runner in place of gVisor's own address, with the pinned hash), runs `scoop install -g`,
+  # then `dbdatakit service install` with no release named, which takes the one and gVisor's archive beside the installed program, and reaches the console through the front and
   # the host's commands as windows-host-hyperv does (DbDataHost/tests/check-windows-host.ps1 -Scoop). `scoop uninstall -g` removes the service and keeps the VM.
   # It does not move the host to a second release: windows-host-hyperv does, with a program published from the source.
   windows-host-scoop:
@@ -817,5 +871,5 @@ jobs:
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           ./DbDataHost/tests/check-windows-host.ps1 -Scoop -Release $release -OsImages (Join-Path $env:RUNNER_TEMP 'os-images') `
-            -Archive (Join-Path $in 'images.tar') `
+            -Archive (Join-Path $in 'images.tar') -Gvisor (Join-Path $in 'gvisor/gvisor.tar.bz2') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17

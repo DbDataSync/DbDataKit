@@ -202,8 +202,10 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
             else
             @FALLBACK@
             fi
+            # the platform as install.sh finds it: Docker when it answers, else Podman; Docker is asked only when both commands are there, since a
+            # machine can keep Docker's command with Docker stopped and run the host on Podman
             engine=docker
-            command -v docker > /dev/null 2>&1 || engine=podman
+            if ! command -v docker > /dev/null 2>&1 || { command -v podman > /dev/null 2>&1 && ! docker info > /dev/null 2>&1; }; then engine=podman; fi
             options=(--interactive)
             if [[ -t 0 && -t 1 ]]; then options+=(--tty); fi
             if [[ $("$engine" container inspect --format '{{.State.Running}}' "$name" 2> /dev/null) == true ]]; then

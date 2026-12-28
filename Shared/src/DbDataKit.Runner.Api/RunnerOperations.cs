@@ -557,9 +557,9 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             var (outcome, task) = Control().CancelRun(id, callers.Actor(caller));
             return outcome switch
             {
-                RunCancelOutcome.Unknown => throw new OperationFailedException($"There is no run {id} on the queue (it may have ended long ago, or a retry gave it a new id).") { Reason = OperationFailures.NotFound },
-                RunCancelOutcome.AlreadyEnded => throw new OperationFailedException($"The run {id} ended already.") { Reason = OperationFailures.Conflict },
-                _ => Task.FromResult(new RunnerRunCancelled(id.ToString(), task?.ToString(), outcome == RunCancelOutcome.Cancelled ? "cancelled" : "stopping")),
+                RunCancelOutcome.Unknown => throw new OperationFailedException(RunCancelText.Unknown(id)) { Reason = OperationFailures.NotFound },
+                RunCancelOutcome.AlreadyEnded => throw new OperationFailedException(RunCancelText.AlreadyEnded(id)) { Reason = OperationFailures.Conflict },
+                _ => Task.FromResult(new RunnerRunCancelled(id.ToString(), task?.ToString(), RunCancelText.State(outcome))),
             };
         })
     {

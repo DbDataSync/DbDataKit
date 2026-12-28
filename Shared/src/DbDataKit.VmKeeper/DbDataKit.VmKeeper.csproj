@@ -15,5 +15,7 @@
   <ItemGroup>
     <!-- the pinned operating system images the keeper boots -->
     <EmbeddedResource Include="os-images.json" LogicalName="os-images.json" />
+    <!-- gVisor's pinned release, the pin install-gvisor.sh reads on Linux: the keeper checks the archive it puts on the seed disk against it -->
+    <EmbeddedResource Include="..\..\..\DbDataSandbox\src\DbDataSandbox\gvisor.pin" LogicalName="gvisor.pin" />
   </ItemGroup>
 </Project>
