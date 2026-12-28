@@ -67,7 +67,7 @@ On the server's machine, the command writes a small join request into the servic
 deletes the request.
 
 A machine whose services run in containers under the host service joins once with `sudo dbdatakit join` and a token made for the machine
-(`dbdatakit setup invite host`), and the host then joins each service at its start
+(`dbdatakit setup invite host --machine <name>`), whose name the host's certificate carries, and the host then joins each service at its start
 ([host-service.md](host-service.md#joining-a-console-on-another-machine)).
 
 What protects the join:
@@ -79,6 +79,9 @@ What protects the join:
   console is refused.
 - After the join, the console and the server each remember the other's certificate and refuse any other.
 - Every token made, used, refused or cancelled is recorded in the console's audit, with who made it and never its value.
+- A machine's token names the machine, and the machine's certificate carries that name, so the holder of one token cannot take the name of a machine
+  that holds a zone's vault node and get that zone's certificates or seal key. A machine that holds a certificate joins again only once it is
+  forgotten on the console.
 
 What you do:
 
