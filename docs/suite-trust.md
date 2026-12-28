@@ -384,7 +384,8 @@ Each trusted suite peer keeps its trust in the folder `trust/` of its volume:
 | `console.txt` | the address of the console's listener for trusted suite peers |
 | `links.json` | its links and when each last worked ([Link health](#link-health)) |
 
-The key of its certificate is in the trusted suite peer's secret store. A host service keeps its key in `host-keys/suite/key.pem`.
+The key of its certificate is in the trusted suite peer's secret store. A host service keeps its key in `host-keys/suite/key.json`, wrapped under its master key
+([The host's suite key](host-service.md#the-hosts-suite-key)).
 
 A trusted suite peer checks every peer's certificate the same way: it chains to the suite's root through a listed issuing key, it is valid now, it is for client
 and server use, it names one peer, it is not revoked, it is on the list of issued certificates, and it names the kind and group the caller
