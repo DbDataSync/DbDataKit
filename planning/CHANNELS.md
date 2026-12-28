@@ -25,17 +25,32 @@ abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CHANNELS-2 | Build's channel targets: a Runner task makes the target (`dw_test`); it declares `ddl` and starts only after the one approval of its exact statements on `task run` (`docs/publishing.md`, "Runs of a deployed build"). The console puts a copy of the target's connection on the Runner, its login a `vault:` reference (`RunnerChannelConnections.PutCopyAsync`), and binds the write slot in `test` to it (`BindAsync`); no login value is sent (`SendLoginAsync` is not used); the task opens the connection the channel's binding gives. A test-channel version then runs with that binding, and only the changed models and their dependents are built (the rest are read from production's target). Waits for CHANNELS-P1; the target, how unchanged models are read and the Done when are written with the answer. | none | L | Build conformance on SQL Server and PostgreSQL: the target task for `test` makes `dw_test`, a test-channel refresh writes nothing into production's tables (the rest is written with the answer to CHANNELS-P1) |
-| CHANNELS-4 | The table of a channel override as a lineage node of its own, marked with the channel | CHANNELS-2 | S | a `DbDataKit.Lineage` test records `dw_test.orders` with `channel: test` beside `dw.orders`, and a vitest of the lineage page shows the channel |
+| CHANNELS-4 | The table of a channel override as a lineage node of its own, marked with the channel Waits for the open design "How a test refresh reads the models it does not build". | none | S | a `DbDataKit.Lineage` test records `dw_test.orders` with `channel: test` beside `dw.orders`, and a vitest of the lineage page shows the channel |
 
 ## Needs from other subjects
 
 ## Proposed decisions
 
-### CHANNELS-P1: Where Build's test target is, and how a test refresh reads the models it does not build
+None.
 
-Awaiting the owner. CHANNELS-2 is stopped until it is answered: what the target task creates, the database the console's copy names and how a
-test-channel refresh reads production all follow from the answer.
+## Open designs
+
+### How a test refresh reads the models it does not build, and where Build's test target is
+
+The owner's direction (2026-12-28):
+- On SQL Server, a view in the test database replacing the three-part name (`dw_test.sales.customers` as a view over `dw.sales.customers`) lets
+  a test refresh read production's unchanged models where they are.
+- Copying production's tables into the test target is allowed, but never automatic and not always in full: a person chooses which tables are
+  copied and how much (for example a filter or a sample).
+- The rest is open: PostgreSQL's way (`postgres_fdw`, with Kerberos delegation so no password is stored in the database; schemas beside
+  production's; or copies), who makes the views, and how a test refresh knows which tables are views and which are copies.
+
+**Starting points** (the former task on Build's channel targets, folded in here by the owner on 2026-12-28; the tasks are written once the design is settled):
+- Build's channel targets: a Runner task makes the target (`dw_test`); it declares `ddl` and starts only after the one approval of its exact statements on `task run` (`docs/publishing.md`, "Runs of a deployed build"). The console puts a copy of the target's connection on the Runner, its login a `vault:` reference (`RunnerChannelConnections.PutCopyAsync`), and binds the write slot in `test` to it (`BindAsync`); no login value is sent (`SendLoginAsync` is not used); the task opens the connection the channel's binding gives. A test-channel version then runs with that binding, and only the changed models and their dependents are built (the rest are read from production's target)..
+- Done when, under every design: Build conformance on SQL Server and PostgreSQL shows a test-channel refresh writes nothing into production's
+  tables.
+
+**The analysis so far** (the options as they stood when this was a proposal):
 
 **In short.** A test refresh builds only the models that changed, so it needs production's tables for the rest. A Build refresh runs each query on
 one connection, and PostgreSQL cannot read another database's tables in one query. So the test refresh copies those tables into a test database
@@ -59,7 +74,7 @@ the server-level rights to make a database.
 
 **The scenario.** Ana changes the model `orders` of the project `shop`, whose target is the connection `warehouse` (database `dw`). `orders` reads the
 unchanged model `customers` and the mapped model `products` (a table in `dw` that Build reads and does not build); `order_totals` reads `orders`.
-She deploys the draft to the channel `test`. CHANNELS-2 says the test refresh builds `orders` and `order_totals` in the test target and reads
+She deploys the draft to the channel `test`. The starting points above say the test refresh builds `orders` and `order_totals` in the test target and reads
 `customers` and `products` from production's target.
 
 **What stops it.** A Build refresh writes and reads through one connection, the slot `warehouse` with its read and write logins
@@ -138,7 +153,6 @@ with `vault:warehouse-server-admin`; where an administrator would rather not giv
 make `dw_test` by hand and the task makes only its schemas. The console's copy is production's connection with the database `dw_test`, its login a
 `vault:` reference.
 
-## Open designs
 
 ### The tabs that run a deployed build, when a draft goes to several channels
 
