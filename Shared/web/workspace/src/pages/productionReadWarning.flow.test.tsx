@@ -104,18 +104,17 @@ describe('the Runs tab of a Build project', () => {
   it('warns beside every run button, of the version each one runs, and shows the run\'s warning once queued', async () => {
     await mount(<ProjectRunsPanel project="p" id="d" kind="build" paths={['connections/wh.yaml']} />)
     const beside = [...host.querySelectorAll('[data-testid="wsp-runs-reads-production"]')].map((e) => e.textContent!.slice(1))
+    // an operation's line has one warning, of the version the deploy put there, which its Dry run and Apply both run
     expect(beside.sort()).toEqual([
-      before('check', 'd-1 served'), before('preflight', 'd-1 served'), before('refresh', 'd-1 served'), before('sample_data', 'd-ops served'), before('status', 'd-1 served'),
+      before('check', 'd-1 served'), before('preflight', 'd-1 served'), before('refresh', 'd-1 served'), before('sample_data', 'd-ops staged'), before('status', 'd-1 served'),
     ])
-    const operation = [...q('[data-testid="wsp-runs-operation"][data-task="sample_data"]')!.querySelectorAll('[data-testid^="wsp-runs-reads-production"]')]
-    expect(operation[0].previousElementSibling!.textContent).toBe('Dry run')
-    expect(operation.map((e) => e.textContent!.slice(1))).toEqual([before('sample_data', 'd-ops staged'), before('sample_data', 'd-ops served')])
+    expect(q('[data-testid="wsp-runs-operation"][data-task="sample_data"]')!.querySelectorAll('[data-testid^="wsp-runs-reads-production"]')).toHaveLength(1)
 
     await click('wsp-runs-run-now')
     expect(server.runs().at(-1)).toMatchObject({ task: 'refresh', served: true })
     expect(text('wsp-runs-warning')).toBe(`!${after('refresh')}`)
 
-    // a dry run is of the version the deploy staged, which the console refuses together with "served"
+    // an operation runs the version the deploy staged, and the console refuses a dry run together with "served"
     await click('wsp-runs-operation-dry-run')
     expect(server.runs().at(-1)).toMatchObject({ task: 'sample_data', dryRun: true })
     expect(server.runs().at(-1)).not.toHaveProperty('served')

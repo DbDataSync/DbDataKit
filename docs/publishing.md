@@ -338,12 +338,17 @@ and the version, so the Workspace server is never asked where a build went and n
 - The **Models and plan** tab of a Build project: **Make a plan** runs `deploy_plan` of the newest operations package ([A Build project's deploy plan](#a-build-projects-deploy-plan)).
 - The **Runs** tab of a Sync or Build project: **Run now** runs a task of the version the channel serves, and **Test** tries the login bound to a
   connection's slot. For a Build project it also offers `apply_plan`, `ack`, `sample_data` and `seeds` of the newest operations package
-  ([A Build project's operations package](#a-build-projects-operations-package)), each with its inputs, **Dry run** and **Run**. `apply_plan`
-  takes the plan's text, which is its statements: **Apply** stays off until the person ticks that they read and approve them.
+  ([A Build project's operations package](#a-build-projects-operations-package)), each with its inputs, **Dry run** and **Apply** (**Run** for
+  `ack`). `apply_plan` takes the plan's text, which is its statements: **Apply** stays off until the person ticks that they read and approve them.
 - The Sync Designer: **Preview rows** of a mapping and **Try** of a segmenting strategy run the set's tasks `preview` and `try-strategy` and show
   their answer.
 - The **Deploy** tab of a Store project: **Dry run** builds the draft, has the console stage the model's package (`POST /api/deploys` with the
   `model` and the slot `storage` bound), then runs a dry run of its task `deploy`; **Deploy** and the contract step run on that same deploy.
+
+On the Runs tab, a Build operation and its dry run run the version the newest deploy of the operations package put on the Runner, also while the channel serves another one.
+The person approves the statements of a dry run, and the run that follows is of the same version, the one **Make a plan** planned. Example: `prod`
+serves version 2 of `shop-ops`, and Ana stages version 3, whose seed table `ref.country` has a wider `code`. **Dry run** of `seeds` reports
+version 3's `CREATE TABLE`, and **Apply** runs version 3 with it. **Run now** of the refresh package's tasks runs what `prod` serves.
 
 Each tab takes the newest deploy of a build of the draft that the Runner took (`GET /api/deploys?workspace_server=&project=&workspace=`). A refused
 deploy and a deploy to a Gateway are skipped. When no deploy put a version on a Runner, the tab says to publish the build first.
@@ -378,8 +383,8 @@ would expand instead, its statements would differ from the ones Ana approved, an
 The statements of Build's `apply_plan` are the plan's text, which the run carries as `plan_text`. Those of `init` and `sample_data` are the
 script their command lists without applying, which connects to nothing; the run lists it again and compares it before it applies. Those of
 `seeds` are the `CREATE` statements of the seed tables the connection lacks, which the dry run reads from the database; when every seed table
-exists there are none, and the person approves an empty list. On the Runs tab, **Apply** of `sample_data` and `seeds` waits for a dry run with
-the same inputs, shows its statements and starts the run with them once the person ticks that they read them.
+exists there are none, and the person approves an empty list. On the Runs tab, **Apply** of `sample_data` and `seeds` waits for a dry run of the
+same deploy with the same inputs, shows its statements and starts the run with them once the person ticks that they read them.
 
 A Store model's contract step removes what the model no longer has. It runs in two steps:
 
