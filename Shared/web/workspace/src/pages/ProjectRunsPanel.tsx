@@ -6,7 +6,7 @@ import type { BindingTestAnswer, StagedRun, StagedRunStarted } from '../api'
 import { deployApi, OPERATIONS_ROUTE, useRunnerVersion } from '../deploys'
 import { connectionsOf, replicationsOf } from '../syncSchemas'
 import { followStagedRun } from './SyncProvisioningPanel'
-import { authoringReadApi } from '../authoringReads'
+import { awaitedAnswer } from '../authoringReads'
 import { NewestChecks } from './AuthoringReads'
 import { findingsSummary, PREFLIGHT_STEP, PREFLIGHT_TASK, PreflightFindings, preflightFindingsOf } from './PreflightCard'
 
@@ -104,11 +104,7 @@ export const viewResultOf = (run: StagedRun): ViewResult | null => ((run.steps ?
  * recorded. Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept
  */
 async function askedWithValues(deploy: string, task: string, inputs: Record<string, string>, intervalMs = 2000): Promise<{ runId: string; run: StagedRun }> {
-  let answered = await authoringReadApi.answer<ViewResult>(deploy, task, inputs)
-  while (answered.state === 'running') {
-    await new Promise((r) => setTimeout(r, intervalMs))
-    answered = await authoringReadApi.followAnswer<ViewResult>(deploy, answered.run_id)
-  }
+  const answered = await awaitedAnswer<ViewResult>(deploy, task, inputs, intervalMs)
   const runId = answered.run_id
   const run = await followStagedRun(() => deployApi.runOf(deploy, runId, 'view-result'))
   return { runId, run: { ...run, steps: [{ key: 'view-result', started: run.started, completed: run.finished, result: answered.answer }] } }

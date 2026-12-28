@@ -292,6 +292,21 @@ public sealed class DockerApi : IDisposable
         return (await response.Content.ReadFromJsonAsync<JsonObject>(cancel))!;
     }
 
+    /// <summary>Whether <paramref name="version"/>, the answer of <see cref="VersionAsync"/>, is Podman's: it lists the component <c>Podman Engine</c>.</summary>
+    public static bool IsPodman(JsonObject version) =>
+        version["Components"] is JsonArray components && components.Any(c => c?["Name"]?.GetValue<string>() == "Podman Engine");
+
+    /// <summary>
+    /// What Podman says of itself and its machine through its own API (<c>GET /libpod/info</c>), such as <c>host.security.apparmorEnabled</c>.
+    /// Only Podman answers it.
+    /// </summary>
+    public async Task<JsonObject> PodmanInfoAsync(CancellationToken cancel)
+    {
+        using var response = await Call(() => http.GetAsync($"{PodmanApiPath}info", cancel));
+        await EnsureAsync(response, "say what it is (Podman's info)", cancel);
+        return (await response.Content.ReadFromJsonAsync<JsonObject>(cancel))!;
+    }
+
     /// <summary>The names of the container runtimes the platform has registered (<c>GET /info</c>, its <c>Runtimes</c>), such as <c>runc</c> and <c>runsc</c>.</summary>
     public async Task<IReadOnlySet<string>> RuntimesAsync(CancellationToken cancel)
     {

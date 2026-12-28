@@ -18,6 +18,9 @@ using DbDataKit.Build.Commands.Runner;
 
 namespace DbDataKit.Build.Runner;
 
+/// <summary>What the deploy plan task is started with: the connection, and the text of an answers file with the person's choices for the questions the plan asks.</summary>
+public sealed record DeployPlanInput(string Connection, string Answers = "");
+
 /// <summary>What the apply task is started with: the connection, the stored plan (its id in the tracking tables, or its id with the plan's text in <see cref="PlanText"/> for a plan that lives in a file), and what the person allowed.</summary>
 public sealed record ApplyPlanInput(string Connection, string Plan, string PlanText = "", bool AllowRisky = false, string AllowDestructive = "", string AllowConsumers = "", string InputPins = "");
 
@@ -281,6 +284,60 @@ public sealed class SeedsJob : RunnerJob<SeedsInput, NoProgress, NoSlots>
             var line = $"{c.Table}: {c.Rows} row(s) from {c.File}, {c.Inserted} inserted, {c.Updated} updated, {c.Deleted} deleted{(created ? " (the table is created)" : "")}{(c.GuardRefuses ? $" (its delete guard refuses deleting {c.Deleted} of {c.TargetRows} row(s); a load needs this seed confirmed)" : "")}";
             if (Run.DryRun) Run.WouldDo(line);
             else Console.Out.WriteLine("seeds " + line);
+        }
+    }
+}
+
+/// <summary>
+/// Makes a deploy plan (`connection deploy --write-plan`) on the project the package holds, with the target read through the slot the runner fills. Nothing is written to a target or to tracking tables. The whole
+/// result (the open questions with their options and proposals, or the plan with its text) is the run's answer, which the console passes to the person who started the run and nothing keeps; the recorded step
+/// holds the plan's id, the open questions' ids and the codes of what was blocked, without the values a plan computes.
+/// Design: docs/publishing.md#a-build-projects-deploy-plan
+/// </summary>
+[RunnerTask(BuildOperations.DeployPlan)]
+public sealed class DeployPlanJob : RunnerJob<DeployPlanInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var project = Environment.GetEnvironmentVariable(RefreshJob.PackageDirectoryVariable);
+        if (string.IsNullOrWhiteSpace(project) || !Directory.Exists(project))
+            throw new TaskFailureException(TaskFailureKind.Permanent, $"The package directory ({RefreshJob.PackageDirectoryVariable}) is not set or does not exist; a plan is made from the project the package holds.");
+        var inputs = InputBinder.ToStrings(Input);
+        if (BuildOperations.Refusal(BuildOperations.DeployPlan, inputs) is { } refusal) throw new TaskFailureException(TaskFailureKind.Permanent, $"{BuildOperations.DeployPlan}: {refusal}");
+        if (Run.DryRun)
+        {
+            Run.WouldDo($"make a deploy plan of {Input.Connection} from the project and the target; nothing is written");
+            return;
+        }
+
+        var scratch = Environment.GetEnvironmentVariable(DbDataKit.Runner.Protocol.RunnerProtocolNames.ScratchVariable);
+        if (string.IsNullOrEmpty(scratch)) throw new TaskFailureException(TaskFailureKind.Permanent, "The run has no scratch directory to put the plan in.");
+        var directory = Path.Combine(scratch, "deploy-plan", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string? answers = null;
+        if (Input.Answers.Length > 0)
+        {
+            answers = Path.Combine(directory, "answers.yml");
+            await File.WriteAllTextAsync(answers, Input.Answers, new System.Text.UTF8Encoding(false), ct).ConfigureAwait(false);
+        }
+
+        var call = BuildOperations.Call(BuildOperations.DeployPlan, inputs, project, null, dryRun: false, answers, directory);
+        Status($"{BuildOperations.DeployPlan} {Input.Connection}");
+        var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable, Run, keepMessages: false), ct).ConfigureAwait(false);
+        using var document = invoked.Document;
+        var planFile = Directory.EnumerateFiles(directory, "*.plan.yml").SingleOrDefault();
+        var planText = planFile is null ? null : await File.ReadAllTextAsync(planFile, ct).ConfigureAwait(false);
+        await AnswerAsync(new { operation = BuildOperations.DeployPlan, exit_code = invoked.Exit, document = DeployPlanDocument.Answered(document), plan_text = planText }, ct).ConfigureAwait(false);
+
+        using var kept = DeployPlanDocument.Kept(document);
+        var recorded = BuildOperations.Recorded(BuildOperations.DeployPlan, invoked.Exit, kept);
+        await Step(BuildOperations.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
+        // open questions and blocked models are what a plan is asked for: the document says them
+        if (invoked.Exit is not (CommandExit.Ok or CommandExit.Findings))
+        {
+            var said = RefreshJob.Describe(document);
+            if (said.Length == 0) said = string.Join(" ", RefreshJob.Lines(document, "errors").TakeLast(5));
+            throw new TaskFailureException(invoked.Exit == CommandExit.Busy ? TaskFailureKind.Temporary : TaskFailureKind.Permanent, $"`connection deploy` ended with exit code {invoked.Exit}. {said}".TrimEnd());
         }
     }
 }

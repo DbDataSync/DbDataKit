@@ -210,6 +210,19 @@ public static partial class HostProgram
                 await error.WriteLineAsync(e.Message);
                 return 1;
             }
+            // where Podman uses AppArmor, every container runs under the host's own profile, which must be loaded and allow a signal in a container
+            if (await HostAppArmor.OptionAsync(docker, stop) is not null)
+            {
+                if (await CheckImageAsync(docker, settings, stop) is not { } image)
+                    await output.WriteLineAsync($"Podman on {settings.Platform} uses AppArmor, and no image of the settings is on this machine yet to check the profile {HostAppArmor.ProfileName} with; " +
+                        "run `dbdatakit check` again once the host has pulled the images.");
+                else if (await HostAppArmor.ProblemAsync(docker, image, settings.Prefix + "-apparmor-check", stop) is { } appArmorProblem)
+                {
+                    await error.WriteLineAsync(appArmorProblem);
+                    return 1;
+                }
+                else await output.WriteLineAsync($"Podman on {settings.Platform} uses AppArmor, and a container under the profile {HostAppArmor.ProfileName} ends a process of its own with a signal.");
+            }
             await output.WriteLineAsync($"The settings in {path} are right, and the container platform answers on {settings.Platform}.");
             return 0;
         }
@@ -340,6 +353,8 @@ public static partial class HostProgram
         HostRuns? runs = null;
         // gVisor's runsc for the runs where the platform has it, asked once at the start: install-gvisor.sh restarts the platform, and the host with it
         string? containerRuntime = null;
+        // the AppArmor profile of the runs' containers where Podman uses AppArmor, asked once with the runtime
+        string? runsAppArmor = null;
         // the parts of a host in its own container: the control socket that takes the machine's commands, and the keeper's channel in the keeper's VM
         var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var parts = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -357,11 +372,13 @@ public static partial class HostProgram
                 {
                     containerRuntime = await ContainerRuntimeAsync(docker, settings.Platform, loggers.CreateLogger<HostRuns>(), error, stop);
                     if (containerRuntime is null) return 1;
+                    runsAppArmor = await HostAppArmor.OptionAsync(docker, stop);
                 }
                 runs = new HostRuns(settings.Prefix, settings.Runtime, relay, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
                 {
                     BeforePull = attested.CheckAsync,
                     ContainerRuntime = containerRuntime ?? SandboxLauncherSettings.RuncRuntime,
+                    AppArmor = runsAppArmor,
                 };
                 if (settings.Runtime is null)
                     loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);
@@ -491,6 +508,21 @@ public static partial class HostProgram
     }
 
     /// <summary><c>settings init</c>, which the install runs: writes the first settings file from a release's image list.</summary>
+    /// <summary>
+    /// An image on this machine that <c>check</c> starts its AppArmor check from: the image of the host's container this command runs in, or that its
+    /// one-off container was told, else the first image of the settings (the runtime image, then each service's) the platform has. Null when none is
+    /// there yet, before the host's first start pulled them.
+    /// </summary>
+    private static async Task<string?> CheckImageAsync(DockerApi docker, HostSettings settings, CancellationToken stop)
+    {
+        if (HostContainerSelf.Name is { } self && await docker.TryInspectAsync(self, stop) is { } inspected && inspected["Config"]?["Image"]?.GetValue<string>() is { Length: > 0 } own)
+            return own;
+        if (Environment.GetEnvironmentVariable(HostContainerSpec.ImageVariable) is { Length: > 0 } told) return told;
+        foreach (var image in new[] { settings.Runtime }.Concat(settings.Services.Select(s => s.Image)).OfType<string>())
+            if (await docker.ImageExistsAsync(image, stop)) return image;
+        return null;
+    }
+
     // the container runtimes the platform has, asked when the host starts; a platform that does not answer ends the host's start, with the whole
     // exception in the host's log and its words and id on the error output
     [DbDataKit.Failures.FailureEdge("the host's start, when it asks the container platform for its runtimes")]

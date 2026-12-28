@@ -34,6 +34,8 @@ dbdatakit-runner runs: The run history of the tasks
 Verbs:
   runs list [--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] [--repo <server directory>]
       The runs, newest first: when, how it ended, which task and version, the attempt and why it failed [Offline only]
+  runs cancel <run id> [--repo <server directory>]
+      Stop a run: one not started is cancelled, one that runs is asked to stop and its process is ended after the grace period (a running server does it); it is not retried [Target writes (data only)]
 
 $ dbdatakit-runner tasks help
 dbdatakit-runner tasks: The scheduled tasks of the installed packages

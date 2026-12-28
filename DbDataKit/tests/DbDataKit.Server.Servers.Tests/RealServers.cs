@@ -310,6 +310,16 @@ internal static class Programs
         }
     }
 
+    /// <summary>The dbdatabuild-runtime program as built, the files of the runtime package <c>dbdatabuild-runtime</c> in the tests.</summary>
+    public static string BuildRuntimeOutput
+    {
+        get
+        {
+            Built("DbDataBuild/src/DbDataBuild.Runtime", "dbdatabuild-runtime.dll");
+            return Path.Combine(RepositoryRoot, "DbDataBuild/src/DbDataBuild.Runtime", "bin", Configuration, "net10.0");
+        }
+    }
+
     /// <summary>The Sync engine as built (the TaskRunner's output folder), the files of the runtime package <c>dbdatasync-runtime</c> in the tests.</summary>
     public static string EngineBuildOutput
     {

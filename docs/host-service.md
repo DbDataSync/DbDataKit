@@ -48,10 +48,11 @@ to check the release's attestation. The host runs in a container of the release'
 on the machine; the platform's restart policy starts the host's container at each boot ([Kept running by the
 platform](#kept-running-by-the-platform)).
 
-**Rootful Podman with AppArmor.** On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a signal
-to another process in the same container, with either `network` setting. A Runner then cannot end a task's process when the task is cancelled or
-goes over its memory limit, and a service cannot end a child process it started. Use Docker on such a machine to run tasks. [What the platform
-needs](#what-the-platform-needs) says why.
+**Rootful Podman with AppArmor.** On Ubuntu, and other systems where Podman uses AppArmor, the install writes one file outside the host's
+folders: the AppArmor profile `/etc/apparmor.d/dbdatakit-container`, which it loads with `apparmor_parser -r`. The host starts every container under
+it, so the processes of a container can signal each other ([What the platform needs](#what-the-platform-needs) says why). The system's AppArmor
+service loads it again at each boot. The machine needs `apparmor_parser` (the package `apparmor`); without it the install stops before it writes
+the settings.
 
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
@@ -97,6 +98,9 @@ The install does these things:
 3. It keeps the release's files in `/etc/dbdatakit/releases/<version>`, which only root reads. The host reads the attestation there, and
    `dbdatakit upgrade --images` and `dbdatakit release check` read the files there.
 4. It pulls the host image by its digest.
+   On rootful Podman that reports AppArmor enabled (`podman info`), it writes the profile `/etc/apparmor.d/dbdatakit-container` from the host
+   image (`dbdatakit container apparmor`) and loads it with `apparmor_parser -r`. It does so at every install, so an install of a release whose
+   profile changed loads the new one.
 5. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json --state-database <choice>`,
    run in a one-off container of the host image. The file names the four services, each with its image of the release by its digest, and the
    release's runtime image of sandboxed runs as `runtime`. With `postgres` it also has the `state:` section of the state container, from the
@@ -775,12 +779,12 @@ networks through Podman's own API, on the same socket, from what netavark has:
   on the machine's network. Its firewall rules name those interfaces, for example `eth1`, where on Docker the rule names `svc-runner`.
 - Podman gives the sidecar a default route on each of its networks, each with the metric 100. The sidecar adds its own default route through the
   outside network with the metric 0, so every connection out leaves that way.
-- The sidecar currently runs without an AppArmor profile on Podman (`apparmor=unconfined`); every other security option of its container is as on
-  Docker. On Ubuntu, Podman's AppArmor profile refuses every signal between two processes of the same container ([What the platform
-  needs](#what-the-platform-needs)). The sidecar stops a service's DNS server with a signal when that service's list changes, so under Podman's
-  profile the new list never takes effect: the host's log says `The egress sidecar could not put its settings in force (exit code 1):
-  dbdatakit-egress: the workspace's DNS server (process 135) did not end within 10 seconds (kill: ... Permission denied ...)`. A machine without
-  AppArmor (Podman on Fedora) accepts `apparmor=unconfined` and runs the sidecar the same way.
+- Where Podman uses AppArmor, the sidecar runs under the host's profile `dbdatakit-container`, as every other container does ([What the platform
+  needs](#what-the-platform-needs)). The sidecar stops a service's DNS server with a signal when that service's list changes, and the profile
+  allows that signal. Under Podman's own profile the new list would never take effect, and the host's log would say `The egress sidecar could
+  not put its settings in force (exit code 1): dbdatakit-egress: the workspace's DNS server (process 135) did not end within 10 seconds (kill:
+  ... Permission denied ...)`: load the profile again ([What the platform needs](#what-the-platform-needs)). Every other security option of the
+  sidecar's container is as on Docker.
 
 What a service reaches, the sidecar's firewall and the commands to look at it are the same as on Docker, with `podman` in place of `docker`:
 
@@ -804,13 +808,34 @@ true false 0.0.0.0/0 via 10.89.3.1
   4.9.3. Use `network: relay` on this platform.
   ```
 
-  On Ubuntu, and other systems where Podman uses AppArmor, a process in a service's container cannot send a signal to another process in the same
-  container, with either `network` setting. A Runner then cannot end a task's process when the task is cancelled or goes over its memory limit, and
-  a service cannot end a child process it started. Use Docker on such a machine to run tasks, until the profile below is built ([Planned
-  changes](#planned-changes)). With `no-new-privileges`, which the host sets on every container, Podman on Ubuntu runs each process under its own
-  profile stacked on the profile of its runtime, crun, and the process carries the label `containers-default-0.66.0//&crun`. Podman's profile allows
-  a signal only to the label `containers-default-0.66.0`, so it refuses every signal between two processes of the same container. Podman's own stop
-  of a container works.
+  On Ubuntu, and other systems where Podman uses AppArmor, the host starts every container under a profile of its own, `dbdatakit-container`.
+  The reason: with `no-new-privileges`, which the host sets on every container, Podman runs each process under the container's profile stacked on
+  the profile of its runtime, crun. Under Podman's own profile the process carries the label `containers-default-0.66.0//&crun`, and that profile
+  allows a signal only to the label `containers-default-0.66.0`, so it refuses every signal between two processes of the same container. A Runner
+  could then not end a task's process when the task is cancelled or goes over its memory limit, and a service could not end a child process it
+  started. The host's profile has the rules of Podman's own profile and allows signals between the processes of one container under both labels,
+  `dbdatakit-container` and `crun//&dbdatakit-container`.
+
+  - install.sh writes the profile to `/etc/apparmor.d/dbdatakit-container` and loads it with `apparmor_parser -r` ([Install it on
+    Linux](#install-it-on-linux)). The system's AppArmor service loads it again at each boot. The profile comes from the host image, and
+    `dbdatakit container apparmor` prints it. An upgrade with `dbdatakit upgrade --images` keeps the profile that is loaded; when a release
+    changes the profile, run its install.sh again to load the new one.
+  - Where Podman reports AppArmor enabled (`host.security.apparmorEnabled` in Podman's `/libpod/info`), the host starts each service container,
+    the state container, the vault node, the egress sidecar and each sandboxed run with `--security-opt apparmor=dbdatakit-container`. Without
+    AppArmor (Podman on Fedora) Podman refuses a named profile, so the host leaves the option out there. Docker gets no AppArmor option from the
+    host. The host's own container keeps Podman's default profile: it runs without `no-new-privileges`, so its processes are not stacked.
+  - `dbdatakit check` starts a short container under the profile, in which one process ends another with a signal, and reports what went wrong:
+
+    ```
+    $ sudo dbdatakit check
+    Podman could not start a container under the AppArmor profile dbdatakit-container: The container platform could not start the container (500):
+    {"cause":"AppArmor profile \"dbdatakit-container\" specified but not loaded", ...} Write and load the profile with install.sh, or with
+    `dbdatakit container apparmor > /etc/apparmor.d/dbdatakit-container` and `apparmor_parser -r /etc/apparmor.d/dbdatakit-container`.
+    ```
+
+    With the profile loaded it says `Podman on /run/podman/podman.sock uses AppArmor, and a container under the profile dbdatakit-container ends
+    a process of its own with a signal.` The check needs an image on the machine; before the host's first start pulled one, it says so and
+    checks the rest.
 - With an older Docker the message names its version.
 - Run one container platform on the machine. Docker sets the firewall's policy for forwarded packets to drop, and the policy stays after Docker
   stops. The gateway network on Podman is tested on a machine where Docker is stopped and the policy is set back with
@@ -2432,8 +2457,9 @@ runs       sandboxed runs on gVisor (the runtime runsc)
 runs       sandboxed runs on runc, without gVisor: the container platform at /var/run/docker.sock has no runtime runsc (docs/host-service.md, "gVisor")
 ```
 
-In the keeper's VM, and so on Windows, gVisor needs no step of its own: the Scoop package downloads gVisor's own archive beside the program, and
-the keeper puts it on the VM's seed disk, whose script installs it and registers `runsc` before the host starts ([vm-keeper.md](vm-keeper.md#gvisor)).
+On Windows, installed with Scoop, gVisor needs no step of its own: the Scoop package downloads gVisor's own archive and puts it beside the program,
+and the keeper puts it on the VM's seed disk, whose script installs it and registers `runsc` before the host starts ([vm-keeper.md](vm-keeper.md#gvisor)).
+On Linux, `dbdatakit vm create --gvisor <archive>` gives the keeper's VM gVisor.
 
 To run the runs on gVisor on a Linux machine, install it there with `install-gvisor.sh` ([sandbox.md](sandbox.md#gvisor)). The script and the pin file it
 reads are in the repository, beside the sandbox launcher; take them from the commit the release was built from, which `dbdatakit status` names:
@@ -2766,7 +2792,8 @@ and the options it runs with. Then:
 - No host runs: the command runs in a one-off container of the recorded image with the same options, removed when the command ends. The record names
   the image the host last ran ready, so a rollback still works when a new host's container fails at every start.
 
-The script uses `docker`, or `podman` where Docker is not installed. The record is readable by root alone, so the command runs as root. The
+The script finds the platform as `install.sh` does: `docker` when Docker answers, else `podman`. It asks Docker only where both commands are
+installed, so a machine that keeps Docker's command with Docker stopped runs the host on Podman. The record is readable by root alone, so the command runs as root. The
 program outside a container is not on the machine; run every command through this one. `dbdatakit journal` run outside the host's container says so.
 
 ### A handover
@@ -3012,12 +3039,4 @@ account.
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
 - **Planned:** sandboxed runs on wslc, once wslc is stable. On Windows they run in the keeper's VM today, on gVisor ([gVisor](#gvisor)).
-- **Planned:** a profile of our own for Podman with AppArmor. Where AppArmor is enabled, `install.sh` writes `/etc/apparmor.d/dbdatakit-container`
-  and loads it with `apparmor_parser -r`; it is the one file the install puts on the machine, and the system's AppArmor service loads it again at
-  each boot. An upgrade that changes the profile needs `install.sh` again. The profile keeps the rules of Podman's own profile and allows signals
-  between the processes of one container under both labels, `dbdatakit-container` and `crun//&dbdatakit-container`. Where Podman reports AppArmor
-  enabled (`host.security.apparmorEnabled` in `/libpod/info`), the host starts every container with `apparmor=dbdatakit-container`, the egress
-  sidecar included in place of `apparmor=unconfined`; without AppArmor, Podman refuses a named profile, so the host leaves the option out there.
-  `dbdatakit check` starts a short container with the profile and reports Podman's error when the profile is not loaded. A Runner can then end a
-  task's process, and a service a child process, on Podman on Ubuntu. The keeper's VM (Fedora CoreOS, Docker, SELinux) gets no profile.
 - **Planned:** the gateway network on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

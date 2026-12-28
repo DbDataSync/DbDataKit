@@ -32,6 +32,7 @@ dbdatakit-runner lineage where <definition> [--channel <channel>] [--repo <serve
 dbdatakit-runner lineage on <runner> [--repo <server directory>]   # what is deployed on a runner (an instance id or a host)
 dbdatakit-runner lineage runs <definition> <version> [--repo <server directory>]   # the runs that named a version
 dbdatakit-runner runs list [--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] [--repo <server directory>]
+dbdatakit-runner runs cancel <run id> [--repo <server directory>]   # stops a run, as the operation run cancel does: a running server asks the task to stop and ends its process after the grace period
 dbdatakit-runner state show [--offline] [--engine sqlserver|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
 dbdatakit-runner state test [--engine sqlserver|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
 dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <server directory>]
@@ -173,7 +174,7 @@ These tasks of the built-in packages declare `dry-run`:
 | Package | Tasks | What their dry run does |
 | --- | --- | --- |
 | A Build project's refresh package | `tests`, `status`, `compare`, `inspect`, `monitor`, `semantic_check`, `key_map_show`, `check`, `preflight` | says what it would read and reads nothing |
-| A Build project's operations package | `apply_plan`, `ack`, `sample_data`, `seeds`, `init`, `publish`, `key_map_repair` | the command's own dry run: `--dry-run` for an apply; sample data, `init` and a key map repair without `--apply`; an acknowledgement and a publish say what they would record; `seeds` counts its changes in a transaction it rolls back |
+| A Build project's operations package | `deploy_plan` (reads only), `apply_plan`, `ack`, `sample_data`, `seeds`, `init`, `publish`, `key_map_repair` | a deploy plan says what it would read; the command's own dry run: `--dry-run` for an apply; sample data, `init` and a key map repair without `--apply`; an acknowledgement and a publish say what they would record; `seeds` counts its changes in a transaction it rolls back |
 | A Sync replication set | `preflight` | says what it would read and reads nothing |
 
 These tasks do not declare it and are refused a dry run:

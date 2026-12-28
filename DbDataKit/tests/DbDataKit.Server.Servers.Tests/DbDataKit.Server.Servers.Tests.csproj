@@ -17,6 +17,7 @@
     <PackageReference Include="Npgsql" />
     <ProjectReference Include="..\..\src\DbDataKit.Server\DbDataKit.Server.csproj" />
     <ProjectReference Include="..\..\..\DbDataStore\src\DbDataStore.Runtime\DbDataStore.Runtime.csproj" />   <!-- the program of the Store's runtime package, installed on a real runner -->
+    <ProjectReference Include="..\..\..\DbDataBuild\src\DbDataBuild.Runtime\DbDataBuild.Runtime.csproj" />   <!-- the program of Build's runtime package, installed on a real runner -->
     <ProjectReference Include="..\..\..\DbDataWorkspace\src\DbDataWorkspace.Server\DbDataWorkspace.Server.csproj" />   <!-- a real Workspace server in this process: the trace across the relay (plan 22a GP29) -->
     <ProjectReference Include="..\..\..\DbDataGateway\src\DbDataGateway.Core\DbDataGateway.Core.csproj" />   <!-- the Flight client (a library; the Gateway itself is still the program) -->
     <ProjectReference Include="..\..\..\DbDataOdbcProxy\src\DbDataOdbcProxy\DbDataOdbcProxy.csproj" />   <!-- an ODBC proxy in this process, publishing its sources through the console's relay -->
