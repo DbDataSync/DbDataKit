@@ -15,7 +15,7 @@ until it exists.
 The keeper's VM runs the sandboxed runs on gVisor (`docs/vm-keeper.md`, "gVisor"). The Windows Scoop package downloads gVisor's own archive from
 the address in `DbDataSandbox/src/DbDataSandbox/gvisor.pin`, checked against the pin's hash; the keeper checks it again, puts it on the seed disk,
 and the seed unpacks `runsc` and its helpers onto the data disk and registers `runsc` with the VM's Docker, and a unit registers it again at each
-boot. `dbdatakit status` says what the runs run on, and the VM checks in CI require gVisor.
+boot. `dbdatakit status` says what the runs run on, and `check-vm.sh`, `check-vm.ps1` and `check-windows-host.ps1` require gVisor.
 
 ## Tasks
 

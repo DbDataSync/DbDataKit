@@ -2432,8 +2432,9 @@ runs       sandboxed runs on gVisor (the runtime runsc)
 runs       sandboxed runs on runc, without gVisor: the container platform at /var/run/docker.sock has no runtime runsc (docs/host-service.md, "gVisor")
 ```
 
-In the keeper's VM, and so on Windows, gVisor needs no step of its own: the Scoop package downloads gVisor's own archive beside the program, and
-the keeper puts it on the VM's seed disk, whose script installs it and registers `runsc` before the host starts ([vm-keeper.md](vm-keeper.md#gvisor)).
+On Windows, installed with Scoop, gVisor needs no step of its own: the Scoop package downloads gVisor's own archive and puts it beside the program,
+and the keeper puts it on the VM's seed disk, whose script installs it and registers `runsc` before the host starts ([vm-keeper.md](vm-keeper.md#gvisor)).
+On Linux, `dbdatakit vm create --gvisor <archive>` gives the keeper's VM gVisor.
 
 To run the runs on gVisor on a Linux machine, install it there with `install-gvisor.sh` ([sandbox.md](sandbox.md#gvisor)). The script and the pin file it
 reads are in the repository, beside the sandbox launcher; take them from the commit the release was built from, which `dbdatakit status` names:

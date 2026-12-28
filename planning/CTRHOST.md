@@ -119,7 +119,7 @@ pods through the Kubernetes API instead of the platform's socket; the host's wor
 ### The keeper's VM on Windows
 
 Built: on Windows the suite runs in a Linux VM that the VM keeper makes on Hyper-V, with the unchanged Linux host inside it (`docs/vm-keeper.md`;
-`docs/host-service.md`, "On Windows, in the VM keeper's VM"). The same keeper running the host in a WSL distribution is parked (`planning/PARKED.md`). What is left on Windows hosts (the stops on ESXi and on hardware, gVisor in the VM) is WINDOWSVM's.
+`docs/host-service.md`, "On Windows, in the VM keeper's VM"). The same keeper running the host in a WSL distribution is parked (`planning/PARKED.md`). What is left on Windows hosts (the stops on ESXi and on hardware) is WINDOWSVM's.
 
 ### A SQL Server state container
 
