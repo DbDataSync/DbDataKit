@@ -289,6 +289,11 @@ jobs:
           sudo podman version --format 'Podman {{.Server.Version}}'
           sudo podman info --format 'network backend {{.Host.NetworkBackend}} ({{.Host.NetworkBackendInfo.Version}})'
           dpkg-query -W -f '${Package} ${Version}\n' catatonit tini dumb-init 2>&1 || true
+          # the host starts the sidecar under its own AppArmor profile where Podman uses AppArmor, as install.sh loads it on such a machine
+          if [ "$(sudo podman info --format '{{.Host.Security.AppArmorEnabled}}')" = true ]; then
+            sudo apparmor_parser -r Shared/src/DbDataKit.Host/dbdatakit-container.apparmor
+            sudo grep '^dbdatakit-container ' /sys/kernel/security/apparmor/profiles
+          fi
       - name: Test the gateway network on rootful Podman
         run: |
           test_env=("DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DBDATAKIT_TEST_CONTAINER_SOCKET=/run/podman/podman.sock DBDATAKIT_TEST_REQUIRE_DOCKER=true)

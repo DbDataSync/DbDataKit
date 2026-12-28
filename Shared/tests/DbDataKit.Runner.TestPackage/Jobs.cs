@@ -538,6 +538,22 @@ public sealed class Sandboxed : RunnerJob<NoInput, NoProgress, NoSlots>
     }
 }
 
+/// <summary>
+/// A task written for hosted connections that prints that it is ready and then ignores the stop request: a cancel ends it only when the Runner ends
+/// its process after the grace period. A check of a whole machine cancels it to see that the Runner can end a task's process there.
+/// </summary>
+[RunnerTask("holds"), HostedConnections]
+public sealed class Holds : RunnerJob<NoInput, NoProgress, NoSlots>
+{
+    protected override Task RunAsync(CancellationToken ct)
+    {
+        Console.WriteLine("ready");
+        // on purpose: fake work that ignores the stop request, until the process is ended
+        Thread.Sleep(TimeSpan.FromMinutes(10));
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>The slots of <see cref="GrantsHttp"/>: two API slots of the older kind, each asked for its grant.</summary>
 public sealed class GrantsHttpSlots : Slots
 {

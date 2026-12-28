@@ -183,6 +183,23 @@ public sealed class HostContainerTests
             File.SetUnixFileMode(first, (UnixFileMode)0b111_101_101);
             Assert.Equal($"docker run --rm --interactive --env {HostContainerSpec.ImageVariable}=ghcr.io/example/dbdatakit-host@sha256:beef --network host --volume /etc/it's:/etc/it's ghcr.io/example/dbdatakit-host@sha256:beef container install --wait 0",
                 Run(first, bin, "false", "container", "install", "--wait", "0"));
+
+            // Docker's command kept with Docker stopped, and the host on rootful Podman: the command runs through Podman
+            var both = Path.Combine(root, "both");
+            Directory.CreateDirectory(both);
+            File.WriteAllText(Path.Combine(both, "docker"), """
+                #!/bin/sh
+                echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2
+                exit 1
+                """);
+            File.WriteAllText(Path.Combine(both, "podman"), """
+                #!/bin/sh
+                if [ "$1 $2" = "container inspect" ]; then echo "$FAKE_STATE"; exit 0; fi
+                echo "podman $*"
+                """);
+            File.SetUnixFileMode(Path.Combine(both, "docker"), (UnixFileMode)0b111_101_101);
+            File.SetUnixFileMode(Path.Combine(both, "podman"), (UnixFileMode)0b111_101_101);
+            Assert.Equal("podman exec --interactive dbdatakit /opt/dbdatakit/dbdatakit status", Run(wrapper, both, "true", "status"));
         }
         finally
         {

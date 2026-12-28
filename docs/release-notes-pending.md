@@ -1181,6 +1181,17 @@ into the files under it and it could crash. The new files take effect at the pro
   signal to another process in the same container, with either `network` setting. What to do: on such a machine use Docker to run tasks, since a
   Runner there cannot end a task's process when the task is cancelled or goes over its memory limit, and a service cannot end a child process it
   started; `docs/host-service.md`, "The gateway network on Podman" and "What the platform needs".
+- **New: on rootful Podman with AppArmor (Ubuntu), the host starts every container under its own AppArmor profile, `dbdatakit-container`.** The
+  processes of a container can then signal each other, so a Runner ends a task's process when the task is cancelled or goes over its memory limit,
+  and the egress sidecar runs under the profile in place of `apparmor=unconfined`. `install.sh` writes `/etc/apparmor.d/dbdatakit-container` and
+  loads it with `apparmor_parser -r`; `dbdatakit container apparmor` prints it; `dbdatakit check` starts a short container under it and says what
+  went wrong. What to do: run `install.sh --system` of this release again on such a machine (it keeps `host.yaml` and loads the profile), then
+  `dbdatakit upgrade --images`; `docs/host-service.md`, "What the platform needs".
+- **Fixed: the machine's `dbdatakit` command ran `docker` whenever Docker's command was installed, so on a machine running the host on Podman
+  with Docker stopped every command failed with `Cannot connect to the Docker daemon`.** It now uses Docker only when Docker answers. What to do:
+  run `install.sh --system` of this release again, which writes the command anew.
+- **New: `dbdatakit-runner runs cancel <run id>` stops a run from the Runner's command line,** as the operation `run cancel` does, audited the same
+  way. What to do: nothing.
 
 ## The host service installs and runs only releases the suite's release workflow signed
 

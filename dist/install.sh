@@ -453,6 +453,19 @@ if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
   "$ENGINE" pull -q "$HOST_IMAGE" >/dev/null || die "the host image $HOST_IMAGE could not be pulled ($ENGINE pull)."
   # a command of the host image with the host's folders, before the host's container is there
   one_off() { "$ENGINE" run --rm --network host --security-opt label=disable --volume "$HOST_FOLDERS:$HOST_FOLDERS" "$HOST_IMAGE" "$@"; }
+  # Where Podman uses AppArmor, the host starts every container under its own profile, which lets the processes of a container signal each other;
+  # Podman's own profile refuses that under no-new-privileges. The profile comes from the host image, and the system's AppArmor service loads it
+  # again at each boot. Design: docs/host-service.md#what-the-platform-needs
+  if [ "$ENGINE" = podman ] && [ "$(podman info --format '{{.Host.Security.AppArmorEnabled}}' 2>/dev/null)" = true ]; then
+    APPARMOR_PROFILE=/etc/apparmor.d/dbdatakit-container
+    command -v apparmor_parser >/dev/null 2>&1 ||
+      die "Podman uses AppArmor on this machine, and apparmor_parser, which loads the host's profile $APPARMOR_PROFILE, is not installed. Install the package apparmor, then run the install again."
+    mkdir -p /etc/apparmor.d
+    one_off container apparmor > "$APPARMOR_PROFILE.installing" || die "the host's AppArmor profile could not be written (see the message above)."
+    mv -f "$APPARMOR_PROFILE.installing" "$APPARMOR_PROFILE"
+    apparmor_parser -r "$APPARMOR_PROFILE" || die "the host's AppArmor profile $APPARMOR_PROFILE could not be loaded (see apparmor_parser's message above)."
+    echo "Wrote and loaded the AppArmor profile $APPARMOR_PROFILE: every container of the host runs under it."
+  fi
   trust_args=()
   for commit in $TRUSTED_COMMITS; do trust_args+=(--trusted-release-commit "$commit"); done
   one_off settings init --images "$RELEASE_FILES/images.json" --state-database "$STATE_DATABASE" "${trust_args[@]}" --settings "$HOST_SETTINGS" ||
