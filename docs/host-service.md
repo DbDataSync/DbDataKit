@@ -2414,7 +2414,8 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 ### gVisor
 
 When `serve` starts, the host asks the container platform which runtimes it has. Where gVisor's runtime `runsc` is registered, every container
-the host makes for a run or a share runs on gVisor, which puts gVisor's own kernel between the run and the machine's kernel. gVisor is optional:
+the host makes for a run or a share runs on gVisor, which puts gVisor's own kernel between the run and the machine's kernel. Those containers start
+with `label=disable`, since `runsc` refuses a container with an SELinux label ([sandbox.md](sandbox.md#selinux-and-gvisor)). gVisor is optional:
 
 - `runsc` is registered: the runs use it, and the host's journal says `The host runs sandboxed runs on gVisor`.
 - `runsc` is not registered: the runs use `runc`, and the host writes one warning at its start:

@@ -224,7 +224,8 @@ once Docker lists `runsc`, so the host finds `runsc` at its first start. Files t
 it was.
 
 Docker's settings are on the system disk, which an upgrade of the system boots fresh. `dbdatakit-gvisor.service` runs the same script at each
-boot, before Docker starts, so the host finds `runsc` after every boot. A seed that brings another gVisor replaces the files on the data disk, and
+boot, before Docker starts, so the host finds `runsc` after every boot. The VM enforces SELinux, and `runsc` refuses a container with an SELinux
+label, so the host starts each run's container with `label=disable` ([sandbox.md](sandbox.md#selinux-and-gvisor)). A seed that brings another gVisor replaces the files on the data disk, and
 the runs that start after the seed use it.
 
 `dbdatakit status` in the VM says what the runs run on:

@@ -600,7 +600,7 @@ public sealed class HostRuns : IDisposable
                 ["ReadonlyRootfs"] = true,
                 ["Privileged"] = false,
                 ["CapDrop"] = new JsonArray("ALL"),
-                ["SecurityOpt"] = new JsonArray("no-new-privileges"),
+                ["SecurityOpt"] = new JsonArray([.. limits.SecurityOptions.Select(o => (JsonNode)o)]),
                 ["IpcMode"] = "private",
                 ["Init"] = true,
                 ["Memory"] = memory,
