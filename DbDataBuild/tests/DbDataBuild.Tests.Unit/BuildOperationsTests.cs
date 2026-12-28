@@ -92,12 +92,12 @@ public sealed class BuildOperationsTests : IDisposable
     }
 
     [Fact]
-    public void The_refresh_package_is_what_it_was_and_holds_none_of_the_operations()
+    public void The_refresh_package_holds_none_of_the_operations_and_the_same_project_files()
     {
         var diagnostics = new List<Diagnostic>();
         var refresh = RunnerProject.Build(project, "sales", "0.4.x", diagnostics)!;
         Assert.DoesNotContain(refresh.Manifest.Tasks, t => BuildOperations.All.Contains(t.Name));
-        Assert.DoesNotContain(refresh.Files, f => f.Path.StartsWith("models/", StringComparison.Ordinal));
+        Assert.Equal(OperationsPackage.Build(project, "sales-ops", "0.4.x", diagnostics)!.Files.Select(f => f.Path), refresh.Files.Select(f => f.Path));
     }
 
     [Fact]
