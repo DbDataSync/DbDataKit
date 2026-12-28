@@ -4,8 +4,9 @@
 ## Goal
 
 A reviewer that took no part in the design checks the suite's security and backup design and the code paths that keep it safe, and reports what
-is wrong or missing. It runs on the Fable model, in a session of its own, once the owner has approved the design section "The suite's recovery
-key" in `planning/BACKUPRESTORE.md`.
+is wrong or missing. It runs on the Fable model, in two sessions of their own (owner, 2026-12-28): the first covers trust,
+the signer and OpenBao now, so the work that waits on it (TRUST-1, then OPENBAO's secret writes) can start; the second covers backups and
+recovery once the owner has approved the design section "The suite's recovery key" in `planning/BACKUPRESTORE.md`.
 
 ## What exists today
 
@@ -36,7 +37,7 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
   cluster's health in Monitoring").
 - Hosts on other machines are to send their links with the 10-minute fetch of the trust policy, which changes the trust protocol (TRUST-1, built
   after this review).
-- The Raft snapshots are files only root can read, opened by the seal key: a snapshot and the seal key together give every secret of the zone
+- (Second review.) The Raft snapshots are files only root can read, opened by the seal key: a snapshot and the seal key together give every secret of the zone
   (`docs/vaults.md`, "Snapshots of the cluster").
 - The signer signs any trust policy file that is valid. A compromised console could have a policy it wrote signed, and the signer only reports that the policy was widened (`SuiteSigner.cs`).
 
@@ -44,11 +45,12 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SECURITYREVIEW-1 | A fresh session on the Fable model reviews the security and backup design and the security-critical code paths: the signer and its rules, joins and renewals, the trust policy, the host's keys and their protection, OpenBao's set-up, seal and policies, the vault references, the backups and the recovery key. It covers every item listed above. Its findings become task rows and proposals in the subject that owns the code or design each finding is about. | none (runs once the owner has approved the design section "The suite's recovery key" in `planning/BACKUPRESTORE.md`) | M | Checked by hand: the owner has read the findings, and each one is a task row, a proposal or a note of why it needs no change. |
+| SECURITYREVIEW-1 | A fresh session on the Fable model reviews the trust, signer and OpenBao design and their security-critical code paths: the signer and its rules, joins and renewals, the trust policy and its parts, the host's keys and their protection, OpenBao's set-up, seal, policies and the zone's rules, and the vault references. It covers every item listed above except those marked for the second review, and the design TRUST-1 and OPENBAO-3 still have to build (the passkey approval over a change's digest, the signer's check of a secret write). Its findings become task rows and proposals in the subject that owns the code or design each finding is about. | none | M | Checked by hand: the owner has read the findings, and each one is a task row, a proposal or a note of why it needs no change. |
+| SECURITYREVIEW-2 | A second fresh session on the Fable model reviews the backup and recovery design and its code: the backup set, the key backups, the suite's recovery key, restores and the restore drill, the Raft snapshots and the seal key, and how a stolen machine is handled; it also checks that SECURITYREVIEW-1's findings were dealt with. Its findings become task rows and proposals as the first review's do. Why not now: it runs once the owner has approved the design section "The suite's recovery key" in `planning/BACKUPRESTORE.md`. | SECURITYREVIEW-1 | M | Checked by hand: the owner has read the findings, and each one is a task row, a proposal or a note of why it needs no change. |
 
 ## Needs from other subjects
 
-- BACKUPRESTORE: the owner's approval of its design section "The suite's recovery key".
+- BACKUPRESTORE: the owner's approval of its design section "The suite's recovery key" (for SECURITYREVIEW-2).
 
 ## Proposed decisions
 
