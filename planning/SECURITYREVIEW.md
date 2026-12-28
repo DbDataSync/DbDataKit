@@ -24,6 +24,13 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 - The zone's rules (`docs/vaults.md`, "The zone's rules"): the host writes an ACL policy and a certificate role for each group a `read_secrets`
   rule names, from the zone's signed part, and removes the `dbdatakit-read-` ones the policy no longer names. Its check of a secret's path before
   the path goes into a policy's text, and a role's `allowed_uri_sans` glob (`dbdatakit:runner:eu:*`), decide who reads what.
+- Revocation at OpenBao: the certificate roles were first written without the policy's revocation list, so a revoked certificate signed in
+  until it ended (30 days at most); a fix that writes the list is in progress (OPENBAO-3). The review checks that a revoked service and a revoked
+  reconciler are both refused, and what happens when the reconciler itself is the one revoked.
+- An older policy part: the reconciler first took a signed part with a lower number than the host's own policy, so a taken-over console could
+  hand back an older part and restore a read the policy had removed; a fix that refuses it is in progress (OPENBAO-3).
+- The reconciler's own OpenBao grants (`sys/policies/acl/*`, `auth/cert/certs/*`) carry no `dbdatakit-read-` prefix: that it never changes
+  `dbdatakit-nodes` or `dbdatakit-reconciler` holds only in the host's code.
 - The host service signs in to OpenBao as a node every 10 minutes to read the cluster's health, then revokes the token (`HostVaultWatch`). The
   host of the console's machine gives the links it finds to the console, where only administrators see their messages (`docs/vaults.md`, "The
   cluster's health in Monitoring").
