@@ -459,6 +459,159 @@ public sealed class DrainOnTheRunnerTests(Xunit.Abstractions.ITestOutputHelper o
         Assert.DoesNotContain(TestSupport.TestEngines.MsSql.Password, rig.LogText(result.RunId));
     }
 
+    /// <summary>The runner's answer to a slot: the connection the channel binds it to, on the test SQL Server, in the database <paramref name="databaseOf"/> names for that connection.</summary>
+    private sealed class BoundSlots(Func<string, string> databaseOf) : DbDataKit.Runner.Protocol.Server.ISlotResolver
+    {
+        public List<(string Slot, string Connection, string Role)> Asked { get; } = [];
+
+        public IReadOnlyDictionary<string, string> Handles(TaskRef task, IReadOnlyList<ConnectionSlot> slots) => throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+
+        public Task<DbDataKit.Jobs.ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct)
+        {
+            lock (Asked) Asked.Add((slot, connection, role));
+            return Task.FromResult(new DbDataKit.Jobs.ConnectionGrant
+            {
+                Slot = slot, Connection = connection, Engine = DbDataKit.Dialect.EngineNames.SqlServer, Role = role,
+                Host = "localhost", Port = TestSupport.TestEngines.MsSql.Port, Database = databaseOf(connection),
+                AuthMode = "sql", User = "sa", Password = TestSupport.TestEngines.MsSql.Password,
+            });
+        }
+    }
+
+    [Fact]
+    public async Task ATrialInTheTestChannel_WritesAtMostItsRowsIntoTheTargetTheChannelBinds_AndLeavesProductionsTargetAndPositionAsTheyWere()
+    {
+        // Design: DbDataRunner/README.md#a-sync-trial-run. The channel `test` binds the target's slot to `dw-test`, a second database with the same table; the source's slot to `crm`, production's database.
+        // No login is in the engine's environment: each comes from the slot the trial opens.
+        var testDatabase = _databaseName + "_test";
+        await using (var bootstrap = new SqlConnection(ServerConnectionString))
+        {
+            await bootstrap.OpenAsync();
+            await ExecuteAsync(bootstrap, $"CREATE DATABASE [{testDatabase}];");
+            await ExecuteAsync(bootstrap, $"CREATE TABLE [{testDatabase}].dbo.[{_runnerTarget}] (Id INT NOT NULL PRIMARY KEY, Name NVARCHAR(50) NOT NULL);");
+        }
+
+        try
+        {
+            var start = await CurrentVersionAsync();
+            await InsertRowsAsync(500);
+            var source = await PackageSourceAsync();
+            var slots = new BoundSlots(connection => connection == "dw-test" ? testDatabase : _databaseName);
+            using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, new Dictionary<string, string>(), slots);
+            rig.SeedWatermark("main", _watermarkKey, start);
+            var production = rig.DrainCheckpoints();
+            var drain = await rig.DrainRequestAsync(source, "runner-sync", connectionHandles: new Dictionary<string, string>
+            {
+                [ConnectionSlots.NameOf("src-conn")] = "crm",
+                [ConnectionSlots.NameOf("tgt-conn")] = "dw-test",
+            });
+            var request = drain with
+            {
+                Task = new TaskRef(RunnerRig.Package, "test", TrialTasks.Name), RunId = Guid.NewGuid(), Chain = Guid.CreateVersion7().ToString(),
+                Inputs = new Dictionary<string, string> { ["replication"] = "runner-sync", ["rows"] = "120", ["mapping"] = "", ["repo_dir"] = "repo" },
+            };
+
+            var result = await rig.Executor.RunAsync(request);
+
+            Assert.True(result.End.State == TaskEndState.Succeeded && result.ExitCode == 0, Describe(rig, result));
+            Assert.Equal(
+                [(ConnectionSlots.NameOf("src-conn"), "crm"), (ConnectionSlots.NameOf("tgt-conn"), "dw-test")],
+                slots.Asked.Select(a => (a.Slot, a.Connection)).Order());
+            await using (var test = new SqlConnection(new SqlConnectionStringBuilder(ServerConnectionString) { InitialCatalog = testDatabase }.ConnectionString))
+            {
+                await test.OpenAsync();
+                await using var count = test.CreateCommand();
+                count.CommandText = $"SELECT COUNT_BIG(*) FROM dbo.[{_runnerTarget}];";
+                Assert.Equal(120L, (long)(await count.ExecuteScalarAsync())!);
+            }
+
+            Assert.Equal(0, (await TargetFingerprintAsync(_runnerTarget)).Count);
+            Assert.Equal(production, rig.DrainCheckpoints());
+            var steps = new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, "test", TrialTasks.Name)).List(request.Chain);
+            var record = System.Text.Json.JsonSerializer.Deserialize<TrialRecord>(steps.Single(s => s.Name == TrialSteps.Trial.Name).ResultJson!, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+            Assert.Equal(("runner-sync", 120), (record.Replication, record.Rows));
+            Assert.Equal([("main", nameof(RunStatus.Succeeded), 120L)], record.Mappings.Select(m => (m.Mapping, m.Status, m.RowsWritten)));
+            Assert.Single(steps, s => s.Name == PassRecordText.StepName);
+            Assert.DoesNotContain(TestSupport.TestEngines.MsSql.Password, rig.LogText(result.RunId));
+        }
+        finally
+        {
+            await using var bootstrap = new SqlConnection(ServerConnectionString);
+            await bootstrap.OpenAsync();
+            await MsSqlScratch.DropDatabaseAsync(bootstrap, testDatabase);
+        }
+    }
+
+    [Fact]
+    public async Task ADrainWhoseSlotsAreBoundToConnectionsOfOtherNames_OpensThemThroughTheSlots_WithNoLoginInItsEnvironment()
+    {
+        // Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections. The channel binds the slots of `src-conn` and `tgt-conn` to `crm-reader` and `warehouse`: a login in the environment would be
+        // named after those, and the definition's own names would find none. Nothing is in the environment at all; the drain asks each slot.
+        var start = await CurrentVersionAsync();
+        await InsertRowsAsync(5);
+        var source = await PackageSourceAsync();
+        var slots = new BoundSlots(_ => _databaseName);
+        using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, new Dictionary<string, string>(), slots);
+        rig.SeedWatermark("main", _watermarkKey, start);
+
+        var result = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-sync", connectionHandles: new Dictionary<string, string>
+        {
+            [ConnectionSlots.NameOf("src-conn")] = "crm-reader",
+            [ConnectionSlots.NameOf("tgt-conn")] = "warehouse",
+        }));
+
+        Assert.True(result.End.State == TaskEndState.Succeeded && result.ExitCode == 0, Describe(rig, result));
+        Assert.Equal(5, (await TargetFingerprintAsync(_runnerTarget)).Count);
+        Assert.Equal(
+            [(ConnectionSlots.NameOf("src-conn"), "crm-reader"), (ConnectionSlots.NameOf("tgt-conn"), "warehouse")],
+            slots.Asked.Select(a => (a.Slot, a.Connection)).Distinct().Order());
+        Assert.DoesNotContain(TestSupport.TestEngines.MsSql.Password, rig.LogText(result.RunId));
+    }
+
+    [Fact]
+    public async Task ATrialWhoseSlotIsBoundToAnotherEngine_FailsNamingTheConnectionAndTheSlot_AndWritesNothing()
+    {
+        await InsertRowsAsync(5);
+        var source = await PackageSourceAsync();
+        var slots = new PostgresSlots();
+        using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, new Dictionary<string, string>(), slots);
+        var drain = await rig.DrainRequestAsync(source, "runner-sync", connectionHandles: new Dictionary<string, string>
+        {
+            [ConnectionSlots.NameOf("src-conn")] = "crm",
+            [ConnectionSlots.NameOf("tgt-conn")] = "dw-test",
+        });
+        var request = drain with
+        {
+            Task = new TaskRef(RunnerRig.Package, "test", TrialTasks.Name), RunId = Guid.NewGuid(), Chain = Guid.CreateVersion7().ToString(),
+            Inputs = new Dictionary<string, string> { ["replication"] = "runner-sync", ["rows"] = "10", ["mapping"] = "main", ["repo_dir"] = "repo" },
+        };
+
+        var result = await rig.Executor.RunAsync(request);
+
+        Assert.Equal(TaskEndState.Failed, result.End.State);
+        Assert.True(result.End.Failure?.Message.Contains($"The connection 'src-conn' (slot '{ConnectionSlots.NameOf("src-conn")}') is bound to 'crm' in this channel, and it is a postgres connection, and the replication's connection is sqlserver.", StringComparison.Ordinal), Describe(rig, result) + "\nfailure: " + result.End.Failure?.Message);
+        Assert.Equal(0, (await TargetFingerprintAsync(_runnerTarget)).Count);
+    }
+
+    /// <summary>Binds every slot to a PostgreSQL connection: a SQL Server replication cannot write through it.</summary>
+    private sealed class PostgresSlots : DbDataKit.Runner.Protocol.Server.ISlotResolver
+    {
+        public IReadOnlyDictionary<string, string> Handles(TaskRef task, IReadOnlyList<ConnectionSlot> slots) => throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+
+        public Task<DbDataKit.Jobs.ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct) =>
+            Task.FromResult(new DbDataKit.Jobs.ConnectionGrant
+            {
+                Slot = slot, Connection = connection, Engine = DbDataKit.Dialect.EngineNames.Postgres, Role = role,
+                Host = "localhost", Port = 5432, Database = "postgres", AuthMode = "sql", User = "postgres", Password = "not-used",
+            });
+    }
+
     /// <summary>The names and contents of everything under a directory, to say afterwards that nothing in it was written, added or removed.</summary>
     private static SortedDictionary<string, string> Snapshot(string directory) =>
         new(Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.AllDirectories).ToDictionary(

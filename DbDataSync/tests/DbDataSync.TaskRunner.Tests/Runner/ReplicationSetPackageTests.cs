@@ -93,14 +93,14 @@ public sealed class ReplicationSetPackageTests : IDisposable
         var built = Build(out var problems);
 
         Assert.Empty(problems);
-        Assert.Equal(["customers", "events", "orders", ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, PreviewTasks.Preview, PreviewTasks.TryStrategy, SetCatalogSteps.Discover, SetCatalogSteps.Describe, ReplicationSetPackage.LibraryValidateTask], built.Manifest.Tasks.Select(t => t.Name));
-        var drains = built.Manifest.Tasks.Where(t => t.Name is not (ReplicationSetPackage.ProvisionTask or ReplicationSetPackage.PreflightTask or PreviewTasks.Preview or PreviewTasks.TryStrategy or SetCatalogSteps.Discover or SetCatalogSteps.Describe or ReplicationSetPackage.LibraryValidateTask)).ToList();
+        Assert.Equal(["customers", "events", "orders", ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, PreviewTasks.Preview, PreviewTasks.TryStrategy, SetCatalogSteps.Discover, SetCatalogSteps.Describe, ReplicationSetPackage.LibraryValidateTask, ReplicationSetPackage.TrialTask], built.Manifest.Tasks.Select(t => t.Name));
+        var drains = built.Manifest.Tasks.Where(t => t.Name is not (ReplicationSetPackage.ProvisionTask or ReplicationSetPackage.PreflightTask or PreviewTasks.Preview or PreviewTasks.TryStrategy or SetCatalogSteps.Discover or SetCatalogSteps.Describe or ReplicationSetPackage.LibraryValidateTask or ReplicationSetPackage.TrialTask)).ToList();
         var orders = built.Manifest.Tasks.Single(t => t.Name == "orders");
         Assert.Equal("*/15 * * * *", orders.Schedule.Cron);
         Assert.Equal(TimeSpan.FromSeconds(30), built.Manifest.Tasks.Single(t => t.Name == "events").Schedule.Every);
         Assert.Equal(["crm_src", "dwh"], orders.Connections.Select(c => c.Name));
         Assert.Equal([EngineNames.SqlServer, EngineNames.Postgres], orders.Connections.Select(c => c.Kind));     // the engine ids the runner's connections have
-        Assert.All(orders.Connections, c => Assert.Equal(SlotEnvironmentFormats.SyncSecret, c.Env));
+        Assert.All(orders.Connections, c => Assert.Null(c.Env));     // the tasks ask the Runner for each slot; no login is put in their environment
         Assert.Equal("orders", orders.Inputs.Single(i => i.Name == "replication").Default);
         Assert.Equal(ReplicationSetPackage.RepoDir, orders.Inputs.Single(i => i.Name == "repo_dir").Default);
         // plan 28c E12g: a killed drain is run again by the retry chain, so a periodic bulk load does not wait for its next cron time; it survives the manifest's text
@@ -169,6 +169,16 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.Empty(validate.StepList);
         Assert.Equal(["library", "connection", "repo_dir"], validate.Inputs.Select(i => i.Name));
         Assert.Equal(["replication", "mapping", "rows", "repo_dir", "mapping_text"], built.Manifest.Tasks.Single(t => t.Name == PreviewTasks.Preview).Inputs.Select(i => i.Name));
+
+        // the trial: by hand and never scheduled, one attempt, not overlapping itself (it writes), over every connection of the set, with the limit as a required input
+        var trial = built.Manifest.Tasks.Single(t => t.Name == ReplicationSetPackage.TrialTask);
+        Assert.Equal((1, false), (trial.Limits.Attempts, trial.AllowOverlap));
+        Assert.Null(trial.Schedule.Cron);
+        Assert.Null(trial.Schedule.Every);
+        Assert.Equal([TriggerKind.Manual], trial.Triggers.Select(t => t.Kind));
+        Assert.Equal(provision.Connections.Select(c => c.Name), trial.Connections.Select(c => c.Name));
+        Assert.Equal(["replication", "rows", "mapping", "repo_dir"], trial.Inputs.Select(i => i.Name));
+        Assert.True(trial.Inputs.Single(i => i.Name == "rows").Required);
         Assert.Equal(["replication", "mapping", "strategy", "name", "column", "repo_dir", "mapping_text"], built.Manifest.Tasks.Single(t => t.Name == PreviewTasks.TryStrategy).Inputs.Select(i => i.Name));
 
         var load = PackageManifestReader.Load(built.ManifestText, "package.yaml");
@@ -284,6 +294,17 @@ public sealed class ReplicationSetPackageTests : IDisposable
 
         Assert.Null(built);
         Assert.Contains(problems, p => p.Contains(Path.Combine("preflight", "task.yaml")) && p.Contains("the name of the set's preflight"));
+    }
+
+    [Fact]
+    public void AReplicationNamedTrialIsRefused()
+    {
+        Replication(ReplicationSetPackage.TrialTask, ScheduleMode.Periodic, cron: "0 1 * * *");
+
+        var built = Build(out var problems);
+
+        Assert.Null(built);
+        Assert.Contains(problems, p => p.Contains(Path.Combine(ReplicationSetPackage.TrialTask, "task.yaml")) && p.Contains("the name of the set's trial run"));
     }
 
     [Theory]

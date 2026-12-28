@@ -37,6 +37,7 @@ public static class ReplicationSetTemplateSource
             Screen(typeof(SetDiscoverJob), SetCatalogSteps.DiscoverInputs(repoDir)),
             Screen(typeof(SetDescribeJob), SetCatalogSteps.DescribeInputs(repoDir)),
             Screen(typeof(LibraryValidateJob), LibraryValidateJob.Inputs(repoDir)),
+            ByHand(typeof(TrialJob), TrialTasks.Inputs(repoDir)),
         ];
     }
 
@@ -45,6 +46,13 @@ public static class ReplicationSetTemplateSource
         "The tasks of a Sync replication set as the engine's jobs declare them; a package fills in the replications and the connections.",
         new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(ReplicationSetPackage.RuntimeName, "*")),
         new BuiltAgainst(ReplicationSetPackage.TargetDotnet(), null, RunnerProtocol.V1), Tasks()));
+
+    /// <summary>A task a person starts by hand that is never scheduled and runs once: the trial, which writes, so it does not overlap itself.</summary>
+    private static PackageTask ByHand(Type job, IReadOnlyList<TaskInput> inputs)
+    {
+        var declared = ManifestGenerator.TaskOf(job);
+        return declared with { Entry = new TaskEntry(), Schedule = new Schedule(), Triggers = [TaskTrigger.ByHand()], Connections = [], Inputs = inputs, Limits = declared.Limits with { Attempts = 1 } };
+    }
 
     /// <summary>A task a person starts from a screen and waits for: by hand only, one attempt, five minutes at most, overlapping itself.</summary>
     private static PackageTask Screen(Type job, IReadOnlyList<TaskInput> inputs)

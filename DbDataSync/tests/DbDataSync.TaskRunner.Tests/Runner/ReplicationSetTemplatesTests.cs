@@ -44,8 +44,9 @@ public sealed class ReplicationSetTemplatesTests
         Assert.Equal(LibraryValidateJob.TaskName, ReplicationSetPackage.LibraryValidateTask);
         Assert.Equal(new[] { PreviewTasks.Preview, PreviewTasks.TryStrategy }, ReplicationSetPackage.PreviewTaskNames);
         Assert.Equal(new[] { SetCatalogSteps.Discover, SetCatalogSteps.Describe }, ReplicationSetPackage.CatalogTaskNames);
+        Assert.Equal(TrialTasks.Name, DbDataKit.Jobs.ManifestGenerator.TaskOf(typeof(TrialJob)).Name);
         Assert.Equal(
-            (string[])[ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, .. ReplicationSetPackage.PreviewTaskNames, .. ReplicationSetPackage.CatalogTaskNames, ReplicationSetPackage.LibraryValidateTask],
+            (string[])[ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, .. ReplicationSetPackage.PreviewTaskNames, .. ReplicationSetPackage.CatalogTaskNames, ReplicationSetPackage.LibraryValidateTask, ReplicationSetPackage.TrialTask],
             ReplicationSetTemplates.SetTasks.Select(t => t.Name));
     }
 

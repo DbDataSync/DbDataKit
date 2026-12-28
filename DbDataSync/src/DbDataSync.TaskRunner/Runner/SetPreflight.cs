@@ -85,7 +85,8 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
         return parts;
     }
 
-    private static bool IsConfig(Exception ex) =>
+    /// <summary>Whether <paramref name="ex"/> says the definition does not read (a missing or malformed file), as against a database's failure.</summary>
+    internal static bool IsConfig(Exception ex) =>
         ex is IOException or InvalidDataException or InvalidOperationException or FormatException or YamlDotNet.Core.YamlException or ConfigValidationException or MappingLoadingException or UnauthorizedAccessException;
 
     private static string Describe(Exception ex) => ex is DbException db ? DriverFailures.Describe(db) : ex.Message;

@@ -49,8 +49,9 @@ public sealed class SetPreflightJob : RunnerJob<SetPreflightInput, NoProgress, N
             return;
         }
 
-        var secrets = SecretStore.ForProviders();
-        var config = ConfigRepository.ReadOnly(Path.Combine(repoRoot, "config"), secrets);
+        var configRoot = Path.Combine(repoRoot, "config");
+        var definition = ConfigRepository.ReadOnly(configRoot, SecretStore.ForProviders());
+        var (config, secrets) = await ChannelConnections.OpenAsync(Slots, configRoot, ChannelConnections.OfReplications(definition, Replications(definition, Input.Replication), enabledOnly: string.IsNullOrWhiteSpace(Input.Replication)), ct).ConfigureAwait(false);
         var engine = EngineComposition.Compose(config, repoRoot, new ScriptCacheDirectory(Path.Combine(scratch, "script-cache")));
         var connections = new RunLoginConnections(config, engine.Drivers, engine.Libraries, repoRoot, secrets);
         var provisioner = new MappingProvisioner(config, connections, new NothingAfterApply(),
@@ -62,6 +63,19 @@ public sealed class SetPreflightJob : RunnerJob<SetPreflightInput, NoProgress, N
             Status($"{Preflight.TaskName} {part.Part}");
             var document = Preflight.Document(part.Part, part.Findings);
             await Step(SetPreflightSteps.Findings, document).Repeatable().RunAsync(_ => Task.FromResult(document), ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The replications the preflight reads: the one named, or every one of the set; none when the set's list does not read, which the preflight reports.</summary>
+    private static IReadOnlyList<string> Replications(ConfigRepository definition, string replication)
+    {
+        if (!string.IsNullOrWhiteSpace(replication)) return [replication];
+        try { return definition.ListReplications(); }
+        catch (Exception ex) when (SetPreflight.IsConfig(ex))
+        {
+            // recovery: the preflight lists them again and reports this reason as a finding
+            _ = ex;
+            return [];
         }
     }
 }
