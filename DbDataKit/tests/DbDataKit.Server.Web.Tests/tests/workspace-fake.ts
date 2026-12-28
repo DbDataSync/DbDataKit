@@ -277,6 +277,8 @@ export interface FakeOptions {
   syncFiles?: Record<string, string>
   /** The tasks a Sync build's package lists once deployed; `orders` and `provision` when not given (a story of the set's preflight adds `preflight`). */
   syncTasks?: string[]
+  /** A Build deploy to a Runner sends the operations package with the refresh package, as the console does: a deploy of its own that has the deploy plan task. */
+  operations?: boolean
 }
 
 export async function mockWorkspace(page: Page, options: FakeOptions = {}): Promise<FakeWorkspace> {
@@ -340,8 +342,23 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       const error = `The preflight of version 1 found 1 error, so it was not activated in prod: warehouse: ${PREFLIGHT_FINDINGS[0].message} It stays staged. To activate it anyway, confirm; the confirmation is kept in the Runner's record of the activation.`
       return json(route, { error, steps: [...steps, `Staged ${project.id} on prod: version 1.`, 'The preflight found 1 error(s) and 1 warning(s).'], deployed: answer, deploy: record('ok', answer, null) }, 409)
     }
-    return json(route, { steps, deployed: answer, deploy: record('ok', answer, null) })
+    const kept = record('ok', answer, null)
+    if (!gateway && project.kind === 'build' && options.operations) {
+      deploys.unshift({ ...kept, id: `${String(kept.id)}-ops`, route: 'operations-package', name: `${project.id}-ops`, tasks: ['deploy_plan', 'apply_plan'] })
+    }
+    return json(route, { steps, deployed: answer, deploy: kept })
   })
+
+  // the deploy plan the operations task answers: a column of the model was renamed, so it asks until the answers file says what happened to it, then plans
+  const deployPlanAnswer = (inputs: Record<string, string>) => {
+    const answered = (inputs.answers ?? '').includes('Q-rename-marts.fct_sales.amount')
+    const data = answered
+      ? { plan: { id: '2026-11-11-0a1b2c3d', steps: [{ id: 's1', type: 'ddl', object: 'marts.fct_sales', description: 'Rename column amount to total', risk: 'risky' }] } }
+      : { open_questions: [{ id: 'Q-rename-marts.fct_sales.amount', prompt: 'Column amount of marts.fct_sales is gone and total is new.', context: ['marts.fct_sales on sqlserver'],
+            options: [{ key: 'rename_to', description: 'The column was renamed', consequence: 'Its data is kept.', takes_value: true, value_hint: 'new column' }, { key: 'drop_and_add', description: 'One column is dropped and another added', consequence: 'The data of amount is lost.' }],
+            proposal: { option: 'rename_to', value: 'total', certainty: 'normal', evidence: ['amount and total have the type DECIMAL(14, 2)'] } }] }
+    return { operation: 'deploy_plan', exit_code: answered ? 0 : 1, document: { data, diagnostics: [], messages: [], errors: [] }, plan_text: answered ? 'id: "2026-11-11-0a1b2c3d"\nconnection: "sqlserver"\n' : null }
+  }
 
   // what a run recorded: a Store model's deploy reports on the draft the deploy was built from (its seeds counted against an empty channel), any other task as `stepsOf` says
   const runSteps = (deploy: Record<string, unknown>, task: string, inputs: Record<string, string>, step: string | null, dryRun = false) => {
@@ -361,6 +378,9 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       const body = JSON.parse(request.postData() ?? '{}') as { task: string; inputs?: Record<string, string>; served?: boolean }
       runs.push({ deploy: deployId!, task: body.task, inputs: body.inputs ?? {}, served: body.served === true, dryRun: body.dryRun === true, ...(body.statements ? { statements: body.statements } : {}) })
       const id = `6f1c0f1e-0000-4000-8000-${String(runs.length).padStart(12, '0')}`
+      if (body.task === 'deploy_plan') {
+        return json(route, { state: 'done', run_id: id, runner: deploy.target, runner_name: deploy.target_name, channel: deploy.channel, production: deploy.channel === 'prod', link: `/servers/${String(deploy.target)}/runs?run=${id}`, answer: deployPlanAnswer(body.inputs ?? {}) })
+      }
       return json(route, { steps: [`Started ${body.task} of ${String(deploy.name)}: run ${id}.`], run: { run_id: id, task: body.task, package: deploy.name, channel: deploy.channel, version: body.served ? 'served' : String(deploy.version), target: deploy.target_name, runner: 'https://runner.invalid', instance: deploy.target, on_behalf_of: 'tester' } }, 202)
     }
     // the newest run of a task in the deploy's channel: the newest started through any deploy to the same Runner and channel

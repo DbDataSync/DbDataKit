@@ -14,8 +14,11 @@ namespace DbDataKit.Build.Commands.Runner;
 /// </summary>
 internal static class OperationsPackage
 {
-    /// <summary>The folders of the project's sources a package carries, beside the project file and the connection files.</summary>
-    public static readonly string[] SourceFolders = ["models", "samples", "seeds", "macros", "hooks", "views"];
+    /// <summary>
+    /// The folders of the project a package carries, beside the project file and the connection files: the sources, and what a deploy plan checks before it reads the target (the compiled files, which must match the
+    /// sources, the semantic models and the tests the project gates on).
+    /// </summary>
+    public static readonly string[] SourceFolders = ["models", "samples", "seeds", "macros", "hooks", "views", "semantic", "tests", "rendered"];
 
     /// <summary>How long each task may run: an apply may rebuild large tables; an acknowledgement is one row.</summary>
     private static TimeSpan TimeoutOf(string task) => task switch { BuildOperations.Ack or BuildOperations.Init or BuildOperations.KeyMapRepair or BuildOperations.DeployPlan => TimeSpan.FromMinutes(15), BuildOperations.Publish => TimeSpan.FromMinutes(30), _ => TimeSpan.FromHours(6) };

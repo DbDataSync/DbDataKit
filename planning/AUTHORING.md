@@ -10,8 +10,9 @@ same screen. Every authoring screen has a browser story.
 
 A project holds connection slots (CONNECTIONS); the Workspace edits them with the one shared slot form and holds no address, login or secret
 (WORKSPACEISOLATION, OPENBAO). Every read and every write of a database is a Runner task through the channel's binding. Build, Sync and the Store are
-libraries; no screen or task here names a command-line verb (CLI). AUTHORING-33 is the condition that remains for removing Build's command line
-(CLI-6). Tasks are written when the owner asks.
+libraries; no screen or task here names a command-line verb (CLI). A deploy plan's questions are answered on the Models and plan tab of a build
+project (docs/publishing.md, "A Build project's deploy plan"), so no screen depends on Build's command line or web page for them (CLI-6 removes both).
+Tasks are written when the owner asks.
 
 The Runner's built-in package `dbdatakit-metadata` is part of the Runner's release: its code ships in the Runner's image, which the release
 signature covers, so a group's `require_signatures` applies to published versions only, and the Runner's audit records the built-in package's install
@@ -42,7 +43,6 @@ with the release it came from. Today a group with `require_signatures` on refuse
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | AUTHORING-32 | One shared step that makes registering a Workspace project kind a recipe (schema, check, build, publish, editor), before the agent, action and knowledge editors | none | M | a test kind registered by the recipe alone gets the editor, check, build and publish |
-| AUTHORING-33 | A build project's plan screen answers a deploy plan's questions, as Build's web page does today: the plan is made against the target the channel binds to the project's slot, the screen shows each question with its options, their consequences and Build's proposal, the person chooses (nothing is answered for them), and the answers are kept in the draft so the plan is made again with them | none | M | vitest of the screen; Playwright: a plan with a question about a renamed column is answered on the screen and made again with no question left |
 | AUTHORING-38 | **A project follows a git remote.** On the Workspace's screens a person creates a project from a git remote (cloned through the outbound list, the remote's login a `vault:` reference), or gives an existing project a remote. The Workspace fetches the remote and shows when it has moved; a draft is updated from it (a pull, with conflicting files shown to resolve). A merge pushes the draft's branch and gives the pull-request link, through the push path already built for a project's remote (`WorkspaceApi`), which nothing sets today (`WorkspaceProjects.Find` passes none). BACKUPRESTORE-1 leaves a project with a git remote out of the Workspace's snapshot; BACKUPRESTORE-4 pushes the console's repository with `GitRemotePusher`. Merge refuses a remote project today (`WorkspaceOperations.cs`, `WorkspaceApi.cs`, `DbDataWorkspace/README.md`); the merge operation becomes the push. The Workspace reads the remote's login through `VaultChains`, as the Runner and the Gateway do | none | L | a test creates a project from a test remote; a commit made on the remote shows in the Workspace and pulls into a draft; a merge pushes a branch and returns its link; a remote not on the outbound list is refused, naming it |
 
 ## Needs from other subjects

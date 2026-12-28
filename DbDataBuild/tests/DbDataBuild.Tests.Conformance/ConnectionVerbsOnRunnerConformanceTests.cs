@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DbDataKit.Build.Core;
 using DbDataKit.Build.Runner;
 using DbDataKit.Monitoring;
 using DbDataKit.Jobs.Testing;
@@ -35,17 +36,28 @@ public partial class ApplyConformanceTests
         await using var engine = run.Engine;
         try
         {
+            // a full load: an incremental model whose query changes is blocked until the change is acknowledged, and no question is asked
+            var full = FctYaml.Replace("kind: {incremental_by_unique_key: {unique_key: [order_id]}}", "kind: full", StringComparison.Ordinal);
+            run.Write("models/marts/fct_orders.yml", full);
             Ok(run.Cli("connection", "init", "--apply"), "init");
             Ok(run.Cli("project", "compile"), "compile");
             var first = run.Cli("connection", "deploy", "--write-plan");
             Ok(first, "plan");
             Ok(run.Cli("connection", "deploy", "--apply-plan", run.PlanFile(first.Out)), "apply");
             var fct = $"{run.Q("marts")}.{run.Q("fct_orders")}";
-            run.Write("models/marts/fct_orders.yml", FctYaml.Replace("name: amount", "name: total", StringComparison.Ordinal));
+            run.Write("models/marts/fct_orders.yml", full.Replace("name: amount", "name: total", StringComparison.Ordinal));
             run.Write("models/marts/fct_orders.sql", "SELECT o.order_id, o.amount AS total FROM staging.orders o\n");
+            Ok(run.Cli("project", "compile"), "compile the rename");
+            // the plan task runs from the operations package as a runner lays it out, not from the project folder
+            var packages = Directory.CreateTempSubdirectory("ddb-deploy-plan-").FullName;
+            var diagnostics = new List<Diagnostic>();
+            var built = OperationsPackage.Build(run.Dir, "sales-ops", "0.4.x", diagnostics);
+            Assert.True(built is not null, string.Join("\n", diagnostics.Select(DiagnosticFormatter.Format)));
+            RunnerProject.Write(built!, packages);
+            var package = Path.Combine(packages, "files");
             var events = $"{run.Q("dbdatabuild")}.{run.Q("migration_log")}";
             var before = await CountAsync(run, events);
-            using var env = new TaskEnvironment(run.Dir, name, engine.ConnectionString, Person);
+            using var env = new TaskEnvironment(package, name, engine.ConnectionString, Person);
 
             // no answers: the open questions are answered, with their options and the proposal, and nothing is planned or written
             var questions = await DeployPlanAsync(new DeployPlanInput(name));
@@ -56,11 +68,11 @@ public partial class ApplyConformanceTests
             Assert.Null(questions.Answer["plan_text"]);
             Assert.Contains((string)rename["id"]!, questions.Kept.ToJsonString(), StringComparison.Ordinal);
 
-            // the answers file says what was chosen; the plan has no question left
+            // the answers file says what was chosen: the proposal where there is one, else what the person picks; the plan has no question left
             var answers = "answers:\n" + string.Concat(open.Select(q =>
             {
-                var proposal = q!["proposal"]!;
-                return $"  - id: {(string)q["id"]!}\n    choice: {(string)proposal["option"]!}\n" + (proposal["value"] is { } value ? $"    value: {(string)value!}\n" : "");
+                var proposal = q!["proposal"];
+                return $"  - id: {(string)q["id"]!}\n    choice: {(proposal is null ? "not_backfilled" : (string)proposal["option"]!)}\n" + (proposal?["value"] is { } value ? $"    value: {(string)value!}\n" : "");
             }));
             var planned = await DeployPlanAsync(new DeployPlanInput(name, answers));
             Assert.Equal(0, (int)planned.Answer["exit_code"]!);

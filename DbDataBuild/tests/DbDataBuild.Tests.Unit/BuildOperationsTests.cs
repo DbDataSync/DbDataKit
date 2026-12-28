@@ -58,7 +58,7 @@ public sealed class BuildOperationsTests : IDisposable
     }
 
     [Fact]
-    public void The_operations_package_has_eight_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
+    public void The_operations_package_has_eight_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_written_plan()
     {
         var built = Built();
         Assert.Equal(["deploy_plan", "apply_plan", "ack", "sample_data", "seeds", "init", "publish", "key_map_repair"], built.Manifest.Tasks.Select(t => t.Name));
@@ -81,7 +81,7 @@ public sealed class BuildOperationsTests : IDisposable
         var paths = built.Files.Select(f => f.Path).ToList();
         Assert.Contains("dbdatabuild.yml", paths);
         Assert.Contains(paths, p => p.StartsWith("models/", StringComparison.Ordinal));
-        Assert.DoesNotContain(paths, p => p.StartsWith("plans/", StringComparison.Ordinal) || p.StartsWith("rendered/", StringComparison.Ordinal) || p.StartsWith(".dbdatabuild", StringComparison.Ordinal));
+        Assert.DoesNotContain(paths, p => p.StartsWith("plans/", StringComparison.Ordinal) || p.StartsWith(".dbdatabuild", StringComparison.Ordinal));
 
         // the runner's own reader and validator accept the manifest, and it comes back the same
         var load = PackageManifestReader.Load(built.ManifestText, "package.yaml");
