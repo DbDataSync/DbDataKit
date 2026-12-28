@@ -19,8 +19,11 @@ public static class HostFolderNames
     /// <summary>The parts of the policy imported on the machine from a file, one file a part, in <see cref="SuiteFolder"/>.</summary>
     public const string ImportedPolicyFolder = "imported";
 
-    /// <summary>The key of the host's suite certificate, in <see cref="SuiteFolder"/>.</summary>
-    public const string SuiteKeyFile = "key.pem";
+    /// <summary>The key of the host's suite certificate, wrapped under the master key, in <see cref="SuiteFolder"/>.</summary>
+    public const string SuiteKeyFile = "key.json";
+
+    /// <summary>A suite key in a plain file in <see cref="SuiteFolder"/>, which the host refuses.</summary>
+    public const string PlainSuiteKeyFile = "key.pem";
 
     /// <summary>The machine key, in <see cref="KeyFolder"/>.</summary>
     public const string MachineKeyFolder = "machine";

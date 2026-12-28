@@ -506,98 +506,31 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     /// </summary>
     public Task<string?> RewrapAsync(Action rewrapped, CancellationToken cancel)
     {
-        var (to, from) = master.RewrapKeys(KeyPurpose);
-        try
+        foreach (var path in new[] { SealFile, CertificateFile, ReconcilerFile, RecoveryFile })
         {
-            foreach (var path in new[] { SealFile, CertificateFile, ReconcilerFile, RecoveryFile })
-            {
-                cancel.ThrowIfCancellationRequested();
-                JsonObjectText? kept;
-                try { kept = Read(path); }
-                // recovery: the rewrap stops at a file it cannot read and answers which one and why
-                catch (Exception e) when (e is InvalidDataException or JsonException) { return Task.FromResult<string?>($"{path} cannot be read: {e.Message}"); }
-                if (kept?.Wrapped is not { } wrapped) continue;
-                if (TryOpen(wrapped, to) is { } done)
-                {
-                    CryptographicOperations.ZeroMemory(done);
-                    continue;
-                }
-                if ((from is null ? null : TryOpen(wrapped, from)) is not { } plain)
-                    return Task.FromResult<string?>($"{path} opens under neither the old nor the new master key; give the host its vault node's keys again");
-                try { Write(path, kept with { Wrapped = WrapWith(plain, to) }); }
-                finally { CryptographicOperations.ZeroMemory(plain); }
-            }
-            rewrapped();
-            return Task.FromResult<string?>(null);
+            cancel.ThrowIfCancellationRequested();
+            JsonObjectText? kept;
+            try { kept = Read(path); }
+            // recovery: the rewrap stops at a file it cannot read and answers which one and why
+            catch (Exception e) when (e is InvalidDataException or JsonException) { return Task.FromResult<string?>($"{path} cannot be read: {e.Message}"); }
+            if (kept?.Wrapped is not { } wrapped) continue;
+            if (Keys.Rewrap(wrapped) is not { } again)
+                return Task.FromResult<string?>($"{path} opens under neither the old nor the new master key; give the host its vault node's keys again");
+            if (again != wrapped) Write(path, kept with { Wrapped = again });
         }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(to);
-            if (from is not null) CryptographicOperations.ZeroMemory(from);
-        }
+        rewrapped();
+        return Task.FromResult<string?>(null);
     }
 
-    private string Wrap(ReadOnlySpan<byte> plain)
-    {
-        var key = master.ServiceKey(KeyPurpose);
-        try { return WrapWith(plain, key); }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    }
+    private HostKeyWrap Keys => new(master, KeyPurpose);
 
-    // AES-GCM under key: nonce, tag, then the sealed bytes, in base64
-    private static string WrapWith(ReadOnlySpan<byte> plain, byte[] key)
-    {
-        var nonce = RandomNumberGenerator.GetBytes(12);
-        var sealedBytes = new byte[plain.Length];
-        var tag = new byte[16];
-        using (var aes = new AesGcm(key, 16)) aes.Encrypt(nonce, plain, sealedBytes, tag);
-        return Convert.ToBase64String([.. nonce, .. tag, .. sealedBytes]);
-    }
+    private string Wrap(ReadOnlySpan<byte> plain) => Keys.Wrap(plain);
 
-    // the plain bytes when key opens wrapped, else null
-    private static byte[]? TryOpen(string wrapped, byte[] key)
-    {
-        var bytes = Convert.FromBase64String(wrapped);
-        var plain = new byte[bytes.Length - 28];
-        try
-        {
-            using var aes = new AesGcm(key, 16);
-            aes.Decrypt(bytes.AsSpan(0, 12), bytes.AsSpan(28), bytes.AsSpan(12, 16), plain);
-            return plain;
-        }
-        catch (AuthenticationTagMismatchException)
-        {
-            // recovery: the caller tries the other key
-            return null;
-        }
-    }
+    private byte[] Unwrap(string wrapped) => Keys.Unwrap(wrapped)
+        ?? throw new InvalidOperationException($"The vault node's secrets in {keyFolder} are wrapped under a master key this host no longer holds; give the host the seal key and the certificate again.");
 
-    // opened with the active master key's derivation, or, while a rotation runs, with the other one
-    private byte[] Unwrap(string wrapped)
-    {
-        foreach (var key in new[] { master.ServiceKey(KeyPurpose), master.OtherServiceKey(KeyPurpose) })
-        {
-            if (key is null) continue;
-            try
-            {
-                if (TryOpen(wrapped, key) is { } plain) return plain;
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(key);
-            }
-        }
-        throw new InvalidOperationException($"The vault node's secrets in {keyFolder} are wrapped under a master key this host no longer holds; give the host the seal key and the certificate again.");
-    }
-
-    private static void Write(string path, JsonObjectText value)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + ".new";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(value with { Version = KeysVersion }, JsonOptions));
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        File.Move(temporary, path, overwrite: true);
-    }
+    private static void Write(string path, JsonObjectText value) =>
+        HostKeyWrap.WriteFile(path, JsonSerializer.Serialize(value with { Version = KeysVersion }, JsonOptions));
 
     private static JsonObjectText? Read(string path)
     {

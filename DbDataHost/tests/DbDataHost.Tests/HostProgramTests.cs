@@ -738,6 +738,27 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task A_suite_key_in_a_plain_file_stops_the_start_and_the_join_naming_the_file()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+        var plain = Path.Combine(root, "host-keys", "suite", "key.pem");
+        Directory.CreateDirectory(Path.GetDirectoryName(plain)!);
+        File.WriteAllText(plain, "a plain key");
+
+        var (code, _, error) = await Run("serve", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains($"{plain} is a suite key in a plain file", error);
+        Assert.Contains("Join again", error);
+
+        // the join is refused before the token is read or spent: nothing answers at the address, and the message is the file's
+        (code, _, error) = await RunWith("", ["join", "--console", "https://127.0.0.1:1", "--suite-root", ConsoleThumbprint, "--settings", path, "--token", DbDataKit.Web.Trust.JoinTokenText.New(), "--machine", "m1.example.com"]);
+        Assert.Equal(1, code);
+        Assert.Contains($"{plain} is a suite key in a plain file", error);
+        Assert.DoesNotContain("could not be reached", error);
+    }
+
+    [Fact]
     public async Task Join_refuses_a_machine_that_runs_its_own_console_or_has_joined_another_naming_the_lines()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");

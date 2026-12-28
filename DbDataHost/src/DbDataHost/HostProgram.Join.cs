@@ -89,6 +89,13 @@ public static partial class HostProgram
             }
         }
 
+        // refused before the token is spent: the host would not start with that file
+        if (HostSuiteKeys.PlainKeyProblem(settings.KeyFolder) is { } plainKey)
+        {
+            await error.WriteLineAsync(plainKey);
+            return 1;
+        }
+
         string? line;
         if (token != "-")
             line = token;
@@ -105,9 +112,9 @@ public static partial class HostProgram
         }
 
         ConsoleSigningKey key;
+        var master = HostMasterKey.For(settings, path);
         try
         {
-            var master = HostMasterKey.For(settings, path);
             master.Ensure();
             key = master.MachineKey();
         }
@@ -132,7 +139,7 @@ public static partial class HostProgram
         try
         {
             if (answer.Suite is not { } issued) throw new InvalidDataException("the console's answer holds no suite certificate for this machine");
-            await settings.SuiteTrust().KeepIssuedAsync(suiteKey, issued, "from the console's answer to the join", remote.Address, stop);
+            await settings.SuiteTrust(master).KeepIssuedAsync(suiteKey, issued, "from the console's answer to the join", remote.Address, stop);
             HostSettingsFile.WriteConsole(path, remote);
         }
         catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException or InvalidDataException or DbDataKit.Trust.PublishedPolicyException)
