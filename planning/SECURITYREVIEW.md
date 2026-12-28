@@ -16,10 +16,14 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
   Anyone who reaches port 8200 can start or block a generate-root attempt.
 - The OpenBao policies given at certificate sign-in (`docs/vaults.md`, "What a node may do when it signs in"): `dbdatakit-nodes` grants a node's
   certificate only the cluster's health, its snapshot and the end of its sign-in; `dbdatakit-reconciler` grants the cluster's ACL policies and
-  certificate roles, which is as strong as the root token, to a certificate of the kind `reconciler` that the signer does not issue yet.
+  certificate roles, which is as strong as the root token, to a certificate of the kind `reconciler`, which the signer issues to the host of each
+  machine that holds a node of the zone.
 - The reconciler's certificate kind (the owner's answer A to OPENBAO's proposal on which certificate writes a cluster's rules,
   `docs/vaults.md`, "What a node may do when it signs in"): its key stays in the host's key folder; the owner's answer holds only if this review
   passes it.
+- The zone's rules (`docs/vaults.md`, "The zone's rules"): the host writes an ACL policy and a certificate role for each group a `read_secrets`
+  rule names, from the zone's signed part, and removes the `dbdatakit-read-` ones the policy no longer names. Its check of a secret's path before
+  the path goes into a policy's text, and a role's `allowed_uri_sans` glob (`dbdatakit:runner:eu:*`), decide who reads what.
 - The host service signs in to OpenBao as a node every 10 minutes to read the cluster's health, then revokes the token (`HostVaultWatch`). The
   host of the console's machine gives the links it finds to the console, where only administrators see their messages (`docs/vaults.md`, "The
   cluster's health in Monitoring").

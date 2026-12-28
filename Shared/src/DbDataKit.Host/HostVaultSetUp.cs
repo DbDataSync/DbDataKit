@@ -9,8 +9,8 @@ namespace DbDataKit.Host;
 
 /// <summary>
 /// Sets a zone's OpenBao cluster up from the host of its first node, with no person: initialises it through the node's API (<c>sys/init</c>, one
-/// recovery key), keeps the recovery key wrapped under the master key before anything else, turns on the certificate sign-in for the zone's nodes
-/// and for the zone's reconciler with the root token, revokes the root token, and tells the signer the cluster is set up. The root token stays in this process's memory only. A
+/// recovery key), keeps the recovery key wrapped under the master key before anything else, mounts the key-value engine the zone's secrets are kept
+/// in and turns on the certificate sign-in for the zone's nodes and for the zone's reconciler with the root token, revokes the root token, and tells the signer the cluster is set up. The root token stays in this process's memory only. A
 /// host stopped half way finishes at its next look, making a new root token from the recovery key (<c>sys/generate-root</c>).
 /// Design: docs/vaults.md#setting-up-the-cluster
 /// </summary>
@@ -204,11 +204,15 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         return true;
     }
 
-    // the certificate sign-in at its mount; the nodes' policy and role, which take a certificate under the suite's root naming a node of the zone; the
-    // reconciler's policy and role, which take one naming a reconciler of the zone;
+    // the key-value engine the zone's secrets are kept in; the certificate sign-in at its mount; the nodes' policy and role, which take a certificate
+    // under the suite's root naming a node of the zone; the reconciler's policy and role, which take one naming a reconciler of the zone;
     // each call can be made again, so a set-up stopped half way finishes
     private async Task ConfigureAsync(HttpClient http, string token, string zone, CancellationToken cancel)
     {
+        var engines = await SendAsync(http, HttpMethod.Get, "v1/sys/mounts", null, token, cancel);
+        var kv = DbDataKit.Connections.VaultSpec.DefaultMount;
+        if (engines[kv + "/"] is null && engines["data"]?[kv + "/"] is null)
+            await SendAsync(http, HttpMethod.Post, $"v1/sys/mounts/{kv}", new JsonObject { ["type"] = "kv", ["options"] = new JsonObject { ["version"] = "2" } }, token, cancel);
         var mount = DbDataKit.Trust.TrustZoneVault.CertificateMount;
         var mounts = await SendAsync(http, HttpMethod.Get, "v1/sys/auth", null, token, cancel);
         if (mounts[mount + "/"] is null && mounts["data"]?[mount + "/"] is null)

@@ -308,19 +308,21 @@ public sealed class SuiteSigner : IDisposable
         return Issued(await IssueAsync(request.Request, name, SuiteCertificates.AddressesOf(caller), SuiteCertificates.CeilingOf(caller), row.HostKey, ct));
     }
 
-    // a vault node's certificate: the caller is a host whose certificate the signer issued, the request is signed with that certificate's key, the name
-    // the console expects is the vault node of the machine the host's certificate names, and the policy the signer signed last places that zone's node
-    // on that machine (a zone that names no machine has its node on the console's machine, which the console says the host is). The certificate names
-    // the machine, and is revoked with the host.
+    // a vault node's certificate, or the certificate of the zone's reconciler on the node's machine: the caller is a host whose certificate the signer
+    // issued, the request is signed with that certificate's key, the name the console expects is the vault node (or the reconciler) of the machine the
+    // host's certificate names, and the policy the signer signed last places that zone's node on that machine (a zone that names no machine has its node
+    // on the console's machine, which the console says the host is). The certificate names the machine, and is revoked with the host.
+    // Design: docs/vaults.md#the-nodes-certificate
     private async Task<SignerAnswer> VaultAsync(SignerRequest request, CancellationToken ct)
     {
         if (request.Certificate is null || request.Proof is null) throw new SignerRefusedException("the request carries no host's certificate or no proof signed with the host's key");
         using var caller = Load(request.Certificate);
         var row = await KnownAsync(caller, ct);
         if (SuiteName.Parse(row.Name)?.Kind != SuiteKinds.Host)
-            throw new SignerRefusedException($"a vault node's certificate is asked for by the host of the node's machine, and {row.Name} is not a host");
+            throw new SignerRefusedException($"a vault node's or a zone's reconciler's certificate is asked for by the host of the node's machine, and {row.Name} is not a host");
         if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
-        if (Expected(request.Name) is not { Kind: SuiteKinds.Vault, Group: { } zone } name) throw new SignerRefusedException("the console names no vault node of a zone");
+        if (Expected(request.Name) is not { Kind: SuiteKinds.Vault or SuiteKinds.Reconciler, Group: { } zone } name)
+            throw new SignerRefusedException("the console names no vault node or reconciler of a zone");
         var machine = SuiteCertificates.AddressesOf(caller).FirstOrDefault() ?? throw new SignerRefusedException($"the certificate of {row.Name} names no machine");
         if (!string.Equals(name.Instance, machine, StringComparison.OrdinalIgnoreCase))
             throw new SignerRefusedException($"the console asked for {name}, and the host's certificate is of the machine {machine}");
@@ -492,9 +494,10 @@ public sealed class SuiteSigner : IDisposable
                     if (c.HostKey is { } key && SuiteName.Parse(c.Name)?.Kind == SuiteKinds.Host) hostKeys.Add(key);
                     count++;
                 }
-            // a forgotten host's vault node goes with it: its certificate carries the host's key
+            // a forgotten host's vault node and the zone's reconciler on its machine go with it: their certificates carry the host's key
             for (var i = 0; i < book.Certificates.Count; i++)
-                if (book.Certificates[i] is { RevokedAt: null, HostKey: { } key } c && hostKeys.Contains(key) && c.NotAfter > now && SuiteName.Parse(c.Name)?.Kind == SuiteKinds.Vault)
+                if (book.Certificates[i] is { RevokedAt: null, HostKey: { } key } c && hostKeys.Contains(key) && c.NotAfter > now
+                    && SuiteName.Parse(c.Name)?.Kind is SuiteKinds.Vault or SuiteKinds.Reconciler)
                 {
                     book.Certificates[i] = c with { RevokedAt = now };
                     count++;
@@ -560,12 +563,13 @@ public sealed class SuiteSigner : IDisposable
         return [.. named.Where(p => current.Contains((p.Instance, p.Group))).DistinctBy(p => p.Instance).OrderBy(p => p.Instance, StringComparer.Ordinal)];
     }
 
-    // a vault node's certificate whose zone no longer places a node on its machine is revoked by the policy that drops it, so the machine reads none of
-    // the zone's secrets from then on; a zone that names no machine keeps its node on the console's machine
+    // a vault node's certificate, or a zone's reconciler's, whose zone no longer places a node on its machine is revoked by the policy that drops it, so
+    // the machine reads none of the zone's secrets and writes none of its rules from then on; a zone that names no machine keeps its node on the
+    // console's machine
     private static void RevokeUnplaced(SignerBook book, TrustPolicy policy, DateTimeOffset now)
     {
         for (var i = 0; i < book.Certificates.Count; i++)
-            if (book.Certificates[i] is { RevokedAt: null } c && c.NotAfter > now && SuiteName.Parse(c.Name) is { Kind: SuiteKinds.Vault } node
+            if (book.Certificates[i] is { RevokedAt: null } c && c.NotAfter > now && SuiteName.Parse(c.Name) is { Kind: SuiteKinds.Vault or SuiteKinds.Reconciler } node
                 && !(policy.ZonesOrDefault.FirstOrDefault(z => z.Name == node.Group)?.Keeps is { RunBySuite: true } vault
                     && (vault.OnConsoleMachine || vault.Nodes.Any(n => string.Equals(n.Machine, node.Instance, StringComparison.OrdinalIgnoreCase)))))
                 book.Certificates[i] = c with { RevokedAt = now };
