@@ -147,52 +147,7 @@ suite's policy lets it read. No code path of the console and no person reads a v
 
 ## Proposed decisions
 
-### OPENBAO-P5: A node's listener keeps asking for a suite certificate after the set-up
-
-Awaiting the owner. Built as option A on `backup/openbao-6`, which waits for the answer before it merges.
-
-**In short.** SECURITYREVIEW-1 finding 2 asked that, until a zone's cluster is set up, its nodes answer only their host, so that nobody else can
-initialise a new cluster first and hold its root token. The branch does it by making every node accept only a caller that presents a suite
-certificate (`tls_require_and_verify_client_cert = true`). The question is whether that rule stays after the set-up (A) or is lifted once the
-set-up is finished (B). Nothing of the suite itself changes either way: the host, the other nodes and the services already present a certificate.
-What changes is what a person or an outside tool can do with a node.
-
-**What the rule stops, and what it does not.** It stops every program that holds no suite certificate. It does not stop a program that holds
-one: every Runner, Gateway, Workspace and host of every zone has one, and any of them can still initialise an empty node first, or start or
-cancel a `generate-root` attempt (the calls that make a root token from the recovery key). The hosts catch the first case: the first node's host
-refuses a cluster it did not set up, before the set-up and, with this branch, after it too (a node that lost its volume and was initialised
-again by someone else), and every other host of the zone refuses a cluster whose id is not the one the signer recorded at the set-up, even when
-every node of the zone lost its volume. No service of the zone gets a role in such a cluster, and Monitoring shows an error. Nobody can finish
-a `generate-root` attempt without the recovery key.
-
-**Example.** An administrator runs `curl https://runner-1.example.com:8200/v1/sys/health` from a laptop to look at the cluster, a backup job
-takes its own snapshot from the node's address, or a load balancer checks the node's health.
-
-- **A. Always a suite certificate (built, recommended).** Each of those calls fails at the TLS handshake. The administrator opens a shell in the
-  node's container on the first node's machine, where `bao` presents the node's certificate (`docs/vaults.md`, "Setting up the cluster", has the
-  commands). The node's configuration never changes, so no node restarts when the set-up finishes, and a restart cannot leave a node open by
-  mistake. What it costs:
-  - an outside tool (a backup job taking its own snapshot, a metrics scraper, a load balancer's health check) needs a suite certificate, and no
-    way exists for a person to get one;
-  - a snapshot is restored only from inside the container: copy the file in and run `bao operator raft snapshot restore` there
-    (`docs/vaults.md`, "Snapshots of the cluster");
-  - on a machine where the host runs in the keeper's VM, the administrator needs a shell inside the VM, which takes an SSH key given when the VM
-    was made (`dbdatakit vm create --ignition`); a VM made without one is made again;
-  - making a root token from the recovery key also happens only inside the container. No person can get the recovery key today, since no
-    command hands it out, so this cost starts once the suite's key backup hands it out (BACKUPRESTORE-2).
-
-  In practice: administrators work on a node only from inside its container.
-- **B. Open again once the set-up is finished.** The calls from the laptop, the backup job and the load balancer work, as they did before this
-  branch. Each host must learn that its zone is set up (the signer's answer to `seal-state`), keep that in its key folder so that a restart does
-  not close the node again, and make the node's container again with the open configuration: every node of the zone restarts once after the
-  set-up. Anyone who reaches port 8200 can again start or cancel a `generate-root` attempt, and can initialise a first node that lost its volume
-  before a person restores it; the hosts still refuse that cluster, and the zone stays without its secrets until a person acts.
-
-  In practice: anyone on the network can disrupt a set-up that resumes from the recovery key (by cancelling its attempt) and keep a lost node
-  from coming back.
-
-Recommendation: A. It leaves fewer programs able to disturb a node, needs no state and no restart, and what it takes away is work a person or a
-tool does from another machine, which the container still offers.
+None.
 
 ## Needs from other subjects
 

@@ -232,12 +232,20 @@ the first look after its node answers:
    signed with the key of its suite certificate. The signer keeps the id, and only the host of the zone's first node can report it. From then on
    the signer makes no second seal key for the zone, and a host that lost its key gets it from a host of the cluster.
 
-Only the host can make the first call. The node's listener takes only a caller that presents a certificate issued under the suite's root
-(`tls_require_and_verify_client_cert`), and refuses any other at the TLS handshake, before OpenBao reads the call. A program on the network that
-holds no suite certificate therefore cannot initialise a new cluster before its host does, and cannot reach any other call of the API either.
+Only the host can make the first call. The node always asks its caller for a certificate issued under the suite's root
+(`tls_require_and_verify_client_cert`), and refuses any other caller at the TLS handshake, before OpenBao reads the call. A program on the network
+that holds no suite certificate therefore cannot initialise a new cluster before its host does, and cannot reach any other call of the API either.
 The host presents its node's certificate, the other nodes theirs when they join, and the zone's services their own when they sign in to read a
-secret, so the listener stays this way after the set-up and after a restart. For example, `curl https://runner-1.example.com:8200/v1/sys/health`
-from an administrator's laptop fails with a TLS error, while `dbdatakit status` on the machine reads the cluster's health.
+secret, so the node asks for one after the set-up and after a restart too. Fewer programs can then disturb a node, and its configuration never
+changes: the host keeps no record of whether the node should be open, no node restarts when the set-up finishes, and a restart cannot leave a
+node open by mistake. The certificate does not stop a program that holds one, such as a Runner or a Gateway of any zone: it can still initialise
+an empty node first, or start or cancel a `generate-root` attempt ([A cluster someone else initialised](#a-cluster-someone-else-initialised)).
+
+A person therefore works on a node from inside its container, with the shell shown below. On a machine where the host runs in the keeper's VM,
+that means a shell inside the VM over SSH. A tool on another machine cannot call a node, because no command hands a person or an outside tool a
+suite certificate: `curl https://runner-1.example.com:8200/v1/sys/health` from an administrator's laptop fails with a TLS error, and so do a
+backup job that takes its own snapshot, a metrics scraper and a load balancer's health check. `dbdatakit status` on the machine reads the
+cluster's health, and the host takes the cluster's snapshots ([Snapshots of the cluster](#snapshots-of-the-cluster)).
 
 A set-up that fails is in the host's log and is tried again a minute later, from the step where it stopped. The first try often fails: it comes
 as soon as the node has its files, before OpenBao's server answers on its address. Once the set-up finishes, the host looks at the cluster at
