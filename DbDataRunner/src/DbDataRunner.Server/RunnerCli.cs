@@ -311,45 +311,7 @@ public static class RunnerCli
             $"[--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] {Where}",
             (args, context) => RunsListAsync(args, context, environment),
             DataSchemas.Object([("runs", DataSchemas.ListOf(RunSchema))], "runs")),
-        new Verb("cancel", "Stop a run: one not started is cancelled, one that runs is asked to stop and its process is ended after the grace period (a running server does it); it is not retried", EffectClass.TargetDataWrites,
-            $"<run id> {Where}", (args, context) => RunsCancelAsync(args, context, environment),
-            DataSchemas.Object([("run_id", DataSchemas.String), ("task", DataSchemas.String), ("state", DataSchemas.String)], "run_id", "state")),
     ]);
-
-    private static async Task<int> RunsCancelAsync(string[] args, CliContext context, Func<string, string?>? environment)
-    {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1)
-        {
-            await context.Error.WriteLineAsync($"Usage: runs cancel <run id> {Where}");
-            return CliExit.Usage;
-        }
-        if (!Guid.TryParse(parsed.Words[0], out var id))
-        {
-            await context.Error.WriteLineAsync($"'{parsed.Words[0]}' is not a run id: write the id 'runs list' shows, such as 0f8c2a1e-5b7d-4c3e-9a61-2d4e8f0b7c95.");
-            return CliExit.Usage;
-        }
-
-        var state = OpenState(parsed, environment);
-        // the same act as the operation run cancel, audited the same way; the server that holds the run stops it at its next heartbeat
-        var (outcome, task) = ControlOf(parsed, state, environment).CancelRun(id, RunnerActor.Local());
-        switch (outcome)
-        {
-            case RunCancelOutcome.Unknown:
-                await context.Error.WriteLineAsync(RunCancelText.Unknown(id));
-                return CliExit.Failure;
-            case RunCancelOutcome.AlreadyEnded:
-                await context.Error.WriteLineAsync(RunCancelText.AlreadyEnded(id));
-                return CliExit.Failure;
-        }
-        context.Data["run_id"] = id.ToString();
-        context.Data["task"] = task?.ToString();
-        context.Data["state"] = RunCancelText.State(outcome);
-        await context.Out.WriteLineAsync(outcome == RunCancelOutcome.Cancelled
-            ? $"Cancelled the run {id} of {task}: it had not started."
-            : $"Asked the run {id} of {task} to stop. A running server stops it within a few seconds, and ends its process if it has not stopped after the grace period.");
-        return CliExit.Ok;
-    }
 
     private static async Task<int> RunsListAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {

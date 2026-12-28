@@ -159,7 +159,15 @@ for _ in $(seq 1 15); do runs_container=$(podman ps -q --filter label=dbdatakit.
 # the task's process runs and ignores the stop request: the Runner ends it after the grace period of 30 seconds
 sleep 5
 asked=$(date +%s)
-in_runner dbdatakit-runner runs cancel "$run"
+# The Runner's API takes only a signed-in person's call through the console, which a script has none of, so the check writes the request the API
+# writes, on the run's row of the work queue in the state container; the Runner reads it and stops the run as after a call
+requested=0
+for table in $(podman exec -u postgres dbdatakit-state psql -d dbdatakit -tAc "SELECT format('%I.%I', table_schema, table_name) FROM information_schema.tables WHERE table_name LIKE '%work\_item'"); do
+  wrote=$(podman exec -u postgres dbdatakit-state psql -d dbdatakit -v ON_ERROR_STOP=1 -tAc \
+    "WITH asked AS (UPDATE $table SET cancel_requested_at = now() WHERE run_id::text = '$run' RETURNING 1) SELECT count(*) FROM asked")
+  requested=$((requested + wrote))
+done
+[[ $requested == 1 ]] || { echo "the run $run is not on the Runner's work queue ($requested rows)"; exit 1; }
 for _ in $(seq 1 60); do
   runs=$(in_runner dbdatakit-runner runs list --package sample --channel dev --task holds)
   [[ $runs != *"  running  "* ]] && break

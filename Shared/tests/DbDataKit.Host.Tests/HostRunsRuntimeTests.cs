@@ -43,6 +43,17 @@ public sealed class HostRunsRuntimeTests : IDisposable
     }
 
     [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task In_the_keeper_s_vm_the_warning_says_to_give_the_keeper_gvisor_s_archive()
+    {
+        var log = new ListLogger();
+        await RuntimeOnAsync("""{"Runtimes":{"runc":{"path":"runc"}}}""", log, keeperVm: true);
+
+        var warning = Assert.Single(log.Entries, e => e.Level >= LogLevel.Warning);
+        Assert.Contains("--gvisor on the next dbdatakit upgrade --release", warning.Message);
+        Assert.DoesNotContain("install-gvisor.sh", warning.Message);
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
     public async Task A_platform_that_lists_no_runtimes_is_taken_as_runc()
     {
         var log = new ListLogger();
@@ -84,7 +95,7 @@ public sealed class HostRunsRuntimeTests : IDisposable
         };
 
     // asks a platform that answers GET /info with the body, as the host does at its start
-    private async Task<string> RuntimeOnAsync(string info, ILogger log)
+    private async Task<string> RuntimeOnAsync(string info, ILogger log, bool keeperVm = false)
     {
         var path = Path.Combine(root, "docker.sock");
         using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -92,7 +103,7 @@ public sealed class HostRunsRuntimeTests : IDisposable
         listener.Listen();
         var answering = AnswerAsync(listener, info);
         using var docker = new DockerApi(path);
-        var runtime = await HostRuns.ContainerRuntimeAsync(docker, log, Cancel);
+        var runtime = await HostRuns.ContainerRuntimeAsync(docker, log, keeperVm, Cancel);
         Assert.StartsWith("GET /v1.44/info ", await answering);
         File.Delete(path);
         return runtime;

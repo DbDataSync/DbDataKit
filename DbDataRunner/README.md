@@ -32,7 +32,6 @@ dbdatakit-runner lineage where <definition> [--channel <channel>] [--repo <serve
 dbdatakit-runner lineage on <runner> [--repo <server directory>]   # what is deployed on a runner (an instance id or a host)
 dbdatakit-runner lineage runs <definition> <version> [--repo <server directory>]   # the runs that named a version
 dbdatakit-runner runs list [--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] [--repo <server directory>]
-dbdatakit-runner runs cancel <run id> [--repo <server directory>]   # stops a run, as the operation run cancel does: a running server asks the task to stop and ends its process after the grace period
 dbdatakit-runner state show [--offline] [--engine sqlserver|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
 dbdatakit-runner state test [--engine sqlserver|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
 dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <server directory>]

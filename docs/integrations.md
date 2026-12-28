@@ -618,6 +618,9 @@ its hash, `platform: linux-x64` and `source_path: usr/lib/x86_64-linux-gnu`, and
 `bin/` beside `libSkiaSharp.so` and the font into `bin/fonts/`, writes `platform: linux-x64`, and the task's `libSkiaSharp.so` loads with every
 library found in `bin/`.
 
+CI checks neither the example's hashes nor what the images hold. Both are checked by hand: each package is downloaded from its address and its
+hash compared with `sha256sum`, and the two images' `/usr/lib/x86_64-linux-gnu` is listed for `libbz2` and zlib.
+
 The package `fontconfig-config`, which `libfontconfig1` depends on, is not named: its files go in `/etc/fonts`, outside the package, where a task
 cannot put them. Without it, fontconfig writes `Fontconfig error: Cannot load default config file` to the task's error output and finds no fonts,
 because neither image has any. The integration opens its font by path instead, from the package's `bin/fonts/` folder with `SKTypeface.FromFile`, and

@@ -109,26 +109,29 @@ public sealed class HostRuns : IDisposable
 
     /// <summary>
     /// The runtime the host's runs use on <paramref name="docker"/>: <c>runsc</c> when the platform has gVisor registered under that name, otherwise
-    /// <c>runc</c>, with one warning that says how to run them on gVisor.
+    /// <c>runc</c>, with one warning that says how to run them on gVisor: in the keeper's VM (<paramref name="keeperVm"/>) by giving the keeper gVisor's
+    /// archive, elsewhere with <c>install-gvisor.sh</c>.
     /// Design: docs/host-service.md#gvisor
     /// </summary>
-    public static async Task<string> ContainerRuntimeAsync(DockerApi docker, ILogger log, CancellationToken cancel) =>
-        ContainerRuntimeOf(await docker.RuntimesAsync(cancel), docker.SocketPath, log);
+    public static async Task<string> ContainerRuntimeAsync(DockerApi docker, ILogger log, bool keeperVm, CancellationToken cancel) =>
+        ContainerRuntimeOf(await docker.RuntimesAsync(cancel), docker.SocketPath, keeperVm, log);
 
     /// <summary>The runtime the host's runs use on a platform with the runtimes <paramref name="registered"/>: <c>runsc</c> when it is among them, otherwise <c>runc</c>.</summary>
     public static string RuntimeOf(IReadOnlySet<string> registered) =>
         registered.Contains(SandboxLauncherSettings.GvisorRuntime) ? SandboxLauncherSettings.GvisorRuntime : SandboxLauncherSettings.RuncRuntime;
 
-    internal static string ContainerRuntimeOf(IReadOnlySet<string> registered, string platform, ILogger log)
+    internal static string ContainerRuntimeOf(IReadOnlySet<string> registered, string platform, bool keeperVm, ILogger log)
     {
         if (RuntimeOf(registered) == SandboxLauncherSettings.GvisorRuntime)
         {
             log.LogInformation("The host runs sandboxed runs on gVisor: the container platform at {Platform} has the runtime {Runtime}.", platform, SandboxLauncherSettings.GvisorRuntime);
             return SandboxLauncherSettings.GvisorRuntime;
         }
-        log.LogWarning("The container platform at {Platform} has no runtime {Runtime}, so the host runs sandboxed runs on {Fallback}, without gVisor. " +
-            "To run them on gVisor, install it with install-gvisor.sh, which restarts the platform and the host with it (docs/host-service.md, \"gVisor\").",
-            platform, SandboxLauncherSettings.GvisorRuntime, SandboxLauncherSettings.RuncRuntime);
+        var remedy = keeperVm
+            ? "give the keeper gVisor's archive with --gvisor on the next dbdatakit upgrade --release (docs/vm-keeper.md, \"gVisor\")"
+            : "install it with install-gvisor.sh, which restarts the platform and the host with it (docs/host-service.md, \"gVisor\")";
+        log.LogWarning("The container platform at {Platform} has no runtime {Runtime}, so the host runs sandboxed runs on {Fallback}, without gVisor. To run them on gVisor, {Remedy}.",
+            platform, SandboxLauncherSettings.GvisorRuntime, SandboxLauncherSettings.RuncRuntime, remedy);
         return SandboxLauncherSettings.RuncRuntime;
     }
 

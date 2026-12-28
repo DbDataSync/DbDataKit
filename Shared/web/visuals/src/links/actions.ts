@@ -60,7 +60,7 @@ export type BatchOutcome =
 export interface ActionHost {
   /** Submits the pending set as one batch (one transaction, one change request when the model asks for approval). Absent: a host that cannot says so and the shell does not stage. */
   submit?(request: BatchRequest): Promise<BatchOutcome>
-  /** What will happen to a set over this model: applies together, or waits for approval as one request. */
+  /** What will happen to a set over this model: applies together, waits for approval as one request, or is refused. */
   forecastBatch?(request: BatchRequest, signal?: AbortSignal): Promise<ActionForecast | null>
   run(request: ActionRequest): Promise<ActionOutcome>
   /** What will happen, before the person confirms; null when the host cannot say. */
