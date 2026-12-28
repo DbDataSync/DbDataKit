@@ -451,8 +451,7 @@ Run this on runner-1.example.com, as root, before 2026-12-19 10:15:00Z. It works
     sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c… --machine runner-1.example.com
 ```
 
-The token names the machine it joins, and the host's suite certificate carries that name, whatever name the joining host states: a join that
-states another name is refused, naming both ([suite-trust.md](suite-trust.md#a-machines-name)). The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and
+The token names the machine it joins. The host's certificate names that machine, spelled as the token spells it; a host that joins under another name is refused, and the refusal names both ([suite-trust.md](suite-trust.md#a-machines-name)). The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and
 scoped to the services it names, each with its group, and a role ceiling; the suite root's fingerprint makes the first connection trusted. `dbdatakit join` takes
 the token as its argument, or with `--token -` asks for it without echo; no settings file keeps it. It spends the token once for the machine, records the
 console's address and the suite's root in `host.yaml`, and restarts the host service. At each service's start, the host asks the console for a token of
@@ -490,8 +489,7 @@ the one the token names, a machine that holds a host's certificate already, or a
 
 **Join tokens are rows of the console's state**: a table of the `trust` module, added by its own migration, holding a verifier made from the token, its
 product, role ceiling and group, who made it and when it ends; a machine's token is a row of the `host` module, with the machine and the services
-it names. The
-verifier is the public half of a key derived from the token. It checks a join's signature and cannot make one, so a copy of the console's state is
+it names. The verifier is the public half of a key derived from the token. It checks a join's signature and cannot make one, so a copy of the console's state is
 not enough to join a server. The console's Add a server screen lists the tokens still waiting, never their values, and cancels them.
 
 **Groups.** The instances of a Gateway group or a Runner group share one state database, and with it one instance id. The token names the group
@@ -650,8 +648,7 @@ console's first start.
 The console's **Add a server** screen (in the Servers group of the navigation, for administrators) makes the same token:
 
 - **Make the command.** The administrator chooses "A machine's services", names the machine (the name or address the console calls its services
-  at), ticks each service the machine runs and names a Gateway's or a Runner's
-  group beside it, ticks the roles of the ceiling (admin is ticked to start with), sets how many minutes the token works (15 to start with) and
+  at), ticks each service the machine runs and names a Gateway's or a Runner's group beside it, ticks the roles of the ceiling (admin is ticked to start with), sets how many minutes the token works (15 to start with) and
   checks the console's address. The address starts as the one the browser opened the console at; a machine elsewhere needs an address it
   reaches. The screen shows the command and the token once, each with a Copy button: the console keeps no copy of the token, and a command that
   names a loopback address carries a note that only the console's own machine reaches it. The services, the roles and the limits on the form
