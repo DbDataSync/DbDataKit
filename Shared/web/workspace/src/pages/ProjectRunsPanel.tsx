@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link as ConsoleLink } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, isProduction, SUCCEEDED, useReleaseChannels } from '@dbdatakit/shell'
 import type { BindingTestAnswer, StagedRun, StagedRunStarted } from '../api'
 import { deployApi, OPERATIONS_ROUTE, useRunnerVersion } from '../deploys'
@@ -103,11 +103,11 @@ export const viewResultOf = (run: StagedRun): ViewResult | null => ((run.steps ?
  * A view run with **read values** ticked (`show_values`): the Runner answers the values to the person who started it and records only the counts, so the document shown is the run's answer, in place of the one the run
  * recorded. Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept
  */
-async function askedWithValues(deploy: string, task: string, inputs: Record<string, string>, intervalMs = 2000): Promise<{ runId: string; run: StagedRun }> {
+async function askedWithValues(deploy: string, task: string, inputs: Record<string, string>, intervalMs = 2000): Promise<{ runId: string; warning?: string | null; run: StagedRun }> {
   const answered = await awaitedAnswer<ViewResult>(deploy, task, inputs, intervalMs)
   const runId = answered.run_id
   const run = await followStagedRun(() => deployApi.runOf(deploy, runId, 'view-result'))
-  return { runId, run: { ...run, steps: [{ key: 'view-result', started: run.started, completed: run.finished, result: answered.answer }] } }
+  return { runId, warning: answered.warning, run: { ...run, steps: [{ key: 'view-result', started: run.started, completed: run.finished, result: answered.answer }] } }
 }
 
 /** A view's line: its inputs and Run; the command runs on the Runner with the bound read logins. */
@@ -333,11 +333,18 @@ export function trialProblem(rows: string): string | null {
 /** The inputs of a trial of a replication: every mapping, or the one chosen. */
 export const trialInputs = (replication: string, rows: string, mapping: string): Record<string, string> => ({ replication, rows: rows.trim(), mapping })
 
+/** A warning in the Runner's words. */
+function RunnerWarning({ text, testid }: { text: string; testid: string }) {
+  return <div className="banner" role="alert" style={{ marginTop: 6, flexBasis: '100%' }} data-testid={testid}><span className="mark">!</span><span>{text}</span></div>
+}
+
 /** A replication's line: run now, a bulk load of one of its mappings as asked, divided by the drain, and a trial of a few rows into the connections the channel binds. */
-function ReplicationRow({ replication, mappings, busy, onRun, trial, production }: {
+function ReplicationRow({ replication, mappings, busy, onRun, trial, production, readsProduction }: {
   replication: string; mappings: string[]; busy: boolean; onRun: (task: string, inputs: Record<string, string>) => void
   /** The published version has the trial task; `production` names the channel when it is a production one. */
   trial: boolean; production: string | null
+  /** What the Runner warns a trial reads of production's data, or null. */
+  readsProduction: string | null
 }) {
   const [mapping, setMapping] = useState('')
   const [rows, setRows] = useState('100')
@@ -376,6 +383,7 @@ function ReplicationRow({ replication, mappings, busy, onRun, trial, production 
         <button type="button" className="btn btn-sm" disabled={busy || trialProblem(rows) !== null} data-testid="wsp-runs-trial"
           onClick={() => onRun(TRIAL_TASK, trialInputs(replication, rows, trialMapping))}>Try</button>
         {trialProblem(rows) && <span className="hint" data-testid="wsp-runs-trial-why">{trialProblem(rows)}</span>}
+        {readsProduction && <RunnerWarning text={readsProduction} testid="wsp-runs-trial-reads-production" />}
         {production && (
           <div className="hint warn" style={{ flexBasis: '100%' }} data-testid="wsp-runs-trial-production">
             {production} is a production channel: the trial writes into the tables its connections are bound to there. A mapping whose load writer reloads (the default) replaces the target table's rows with the rows the trial reads.
@@ -401,15 +409,20 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
   const instance = at?.target ?? null
   const queries = useQueryClient()
   const [read, setRead] = useState<DryRunStatements | null>(null)
+  // what the Runner warned of the run just queued, shown from then on: the run itself is waited for and may outlast the reading of it
+  const [warning, setWarning] = useState<string | null>(null)
   const start = useMutation({
     mutationFn: async ({ task, inputs, operation, options }: { task: string; inputs: Record<string, string>; operation?: boolean; options?: { dryRun?: boolean; statements?: string } }): Promise<Started> => {
       const on = operation ? ops : at
+      setWarning(null)
       if (!on) throw new Error('No build of this draft is published to a Runner. Build it and publish it to a Runner (Builds tab); then its tasks run from here.')
       if (isBuildView(task) && inputs.show_values === 'true') {
-        const { runId, run } = await askedWithValues(on.deploy, task, inputs)
+        const { runId, warning: warned, run } = await askedWithValues(on.deploy, task, inputs)
+        setWarning(warned ?? null)
         return { started: { run_id: runId, task, package: on.package, channel: on.channel, version: on.version, target: on.targetName, runner: on.targetName, instance: on.target, on_behalf_of: '' }, run, values: true }
       }
       const started = (await deployApi.run(on.deploy, task, inputs, true, options ?? {})).run
+      setWarning(started.warning ?? null)
       const step = operation ? OPERATION_STEP : task === PREFLIGHT_TASK ? PREFLIGHT_STEP : kind === 'sync' ? 'pass-record' : isBuildView(task) ? 'view-result' : task === CHECK_TASK ? CHECK_STEP : undefined
       return { started, run: await followStagedRun(() => deployApi.runOf(on.deploy, started.run_id, step)) }
     },
@@ -435,6 +448,13 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
   const tasks = kind === 'sync' ? [] : (at?.tasks ?? []).filter((t) => !isBuildView(t) && t !== CHECK_TASK && t !== PREFLIGHT_TASK)
   const preflight = (at?.tasks ?? []).includes(PREFLIGHT_TASK)
   const trial = (at?.tasks ?? []).includes(TRIAL_TASK)
+  // asked of the Runner, which decides it from the channel's bindings, so it is read again each time the tab is opened
+  const readsProduction = useQuery({
+    queryKey: ['console', 'production-read-warning', at?.deploy, TRIAL_TASK],
+    queryFn: () => deployApi.productionReadWarning(at!.deploy, TRIAL_TASK),
+    enabled: at !== null && kind === 'sync' && trial,
+    retry: false,
+  })
   const channels = useReleaseChannels()
   const production = at && isProduction(channels, at.channel) ? at.channel : null
   const recheck = kind !== 'sync' && (at?.tasks ?? []).includes(CHECK_TASK)
@@ -462,7 +482,8 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
         </div>
       )}
       {at && kind === 'sync' && replications.length === 0 && <div className="hint" data-testid="wsp-runs-no-replication">No replication of this draft is in the published version.</div>}
-      {at && kind === 'sync' && replications.map((r) => <ReplicationRow key={r} replication={r} mappings={mappingsOfReplication(paths, r)} busy={start.isPending} onRun={(task, inputs) => start.mutate({ task, inputs })} trial={trial} production={production} />)}
+      {at && kind === 'sync' && replications.map((r) => <ReplicationRow key={r} replication={r} mappings={mappingsOfReplication(paths, r)} busy={start.isPending} onRun={(task, inputs) => start.mutate({ task, inputs })} trial={trial} production={production} readsProduction={readsProduction.data ?? null} />)}
+      {readsProduction.error && <div className="hint warn" data-testid="wsp-runs-trial-reads-unknown">Whether a trial reads production's data could not be asked of the Runner: {readsProduction.error.message}</div>}
       {at && tasks.map((t) => (
         <div key={t} className="grid-row" style={{ gap: 8, alignItems: 'center' }} data-testid="wsp-runs-task" data-task={t}>
           <span className="mono" style={{ minWidth: 160 }}>{t}</span>
@@ -483,6 +504,7 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
         </div>
       )}
       {start.isPending && <div className="hint" data-testid="wsp-runs-running">Running on the Runner...</div>}
+      {warning && <RunnerWarning text={warning} testid="wsp-runs-warning" />}
       {start.data && <RunLine result={start.data} instance={start.data.started.instance ?? instance} />}
     </div>
   )

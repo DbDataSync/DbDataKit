@@ -9,7 +9,7 @@
 .github/workflows/dbdatakit-ci.yml: 15
 .github/workflows/dbdatarunner-release.yml: 1
 .github/workflows/dbdatastore-ci.yml: 1
-.github/workflows/dbdatastore-release.yml: 2
+.github/workflows/dbdatastore-release.yml: 1
 .github/workflows/dbdatasync-benchmarks.yml: 1
 .github/workflows/dbdatasync-ci.yml: 1
 .github/workflows/dbdatasync-release.yml: 3
@@ -21,7 +21,6 @@
 CLAUDE.md: 10
 DbDataBuild/DESIGN.md: 30
 DbDataBuild/README.md: 1
-DbDataBuild/docs/commands.md: 1
 DbDataBuild/docs/keys.md: 3
 DbDataBuild/docs/operations.md: 6
 DbDataBuild/docs/progress/OPEN-ITEMS.md: 4
@@ -44,7 +43,6 @@ Shared/src/DbDataKit.Build.Commands/BuildSemantic.cs: 1
 Shared/src/DbDataKit.Build.Commands/BuildState.cs: 2
 Shared/src/DbDataKit.Build.Commands/BuildTrackedConnections.cs: 4
 Shared/src/DbDataKit.Build.Commands/CheckCommand.cs: 2
-DbDataBuild/src/DbDataBuild.Cli/CliApp.cs: 1
 DbDataBuild/src/DbDataBuild.Cli/DbDataBuild.Cli.csproj: 11
 DbDataBuild/src/DbDataBuild.Cli/FileSchemas.cs: 1
 Shared/src/DbDataKit.Build.Commands/ImportCatalog.cs: 1
@@ -60,7 +58,6 @@ DbDataBuild/src/DbDataBuild.Cli/ProjectFileCommand.cs: 1
 Shared/src/DbDataKit.Build.Commands/ProjectViews.cs: 1
 Shared/src/DbDataKit.Build.Commands/RefreshCommand.cs: 4
 Shared/src/DbDataKit.Build.Commands/RefreshViews.cs: 1
-Shared/src/DbDataKit.Build.Commands/Runner/OperationsPackage.cs: 1
 Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublish.cs: 9
 Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublishGateway.cs: 3
 Shared/src/DbDataKit.Build.Commands/Runner/RunnerTrackingCopy.cs: 1
@@ -1262,7 +1259,7 @@ Shared/src/DbDataKit.Runner/ArtifactCache.cs: 2
 Shared/src/DbDataKit.Runner/ArtifactFile.cs: 1
 Shared/src/DbDataKit.Runner/ArtifactKeep.cs: 1
 Shared/src/DbDataKit.Runner/Connections/IConnectionCatalog.cs: 4
-Shared/src/DbDataKit.Runner/Connections/RunnerSlotResolver.cs: 6
+Shared/src/DbDataKit.Runner/Connections/RunnerSlotResolver.cs: 5
 Shared/src/DbDataKit.Runner/DbDataKit.Runner.csproj: 1
 Shared/src/DbDataKit.Runner/Deployments/RunnerDeploymentLineage.cs: 7
 Shared/src/DbDataKit.Runner/Execution/InDoubtReconciler.cs: 1
@@ -1815,7 +1812,7 @@ Shared/tests/DbDataKit.ReportCatalogs.Tests/SnapshotProviderTests.cs: 1
 Shared/tests/DbDataKit.ReportCatalogs.Tests/answers/README.md: 1
 Shared/tests/DbDataKit.Runner.Abstractions.Tests/RunModelTests.cs: 2
 Shared/tests/DbDataKit.Runner.Abstractions.Tests/RuntimeManifestTests.cs: 1
-Shared/tests/DbDataKit.Runner.Execution.Tests/ConnectionSlotTests.cs: 3
+Shared/tests/DbDataKit.Runner.Execution.Tests/ConnectionSlotTests.cs: 2
 Shared/tests/DbDataKit.Runner.Execution.Tests/SchedulerExecutionTests.cs: 1
 Shared/tests/DbDataKit.Runner.Execution.Tests/TaskExecutorTests.cs: 3
 Shared/tests/DbDataKit.Jobs.Landing.Tests/LandingTests.cs: 1

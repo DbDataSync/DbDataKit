@@ -66,14 +66,15 @@ describe('a view of the Runs tab asked for values', () => {
 })
 
 /** The console in memory with a replication set served in production: its drain `orders` and the set's `trial`, and the trial's run with the pass it recorded. */
-function syncConsole() {
+function syncConsole(reads: { before: string | null; after: string | null } = { before: null, after: null }) {
   const asked: { path: string; body: unknown }[] = []
   const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
   const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost')
     asked.push({ path: `${init?.method ?? 'GET'} ${url.pathname}`, body: init?.body ? JSON.parse(String(init.body)) : null })
     if (url.pathname === '/api/deploys') return reply({ deploys: [{ id: 'deploy-1', build: 'b1', outcome: 'ok', product: 'runner', target: 'runner-1', target_name: 'runners-eu', name: 'sales-sync', channel: 'prod', version: 3, mode: 'serve', tasks: ['orders', 'trial'] }] })
-    if (url.pathname === '/api/deploys/deploy-1/runs') return reply({ run: { run_id: 'run-7', task: 'trial', package: 'sales-sync', channel: 'prod', version: '3', target: 'runners-eu', runner: 'runners-eu', on_behalf_of: 'ana' } })
+    if (url.pathname === '/api/deploys/deploy-1/runs') return reply({ run: { run_id: 'run-7', task: 'trial', package: 'sales-sync', channel: 'prod', version: '3', target: 'runners-eu', runner: 'runners-eu', on_behalf_of: 'ana', warning: reads.after } })
+    if (url.pathname === '/api/deploys/deploy-1/production-read-warning') return reply({ warning: reads.before })
     if (url.pathname === '/api/deploys/deploy-1/runs/run-7') return reply({ run: { id: 'run-7', task: 'trial', outcome: 'succeeded', started: '', finished: 'now', version: '3', failure: null, steps: [{ key: 'x', started: '', completed: '', result: { mapping: 'lines', kind: 'BulkLoad', status: 'Succeeded', rowsRead: 25, rowsWritten: 25 } }] } })
     return reply({ error: `no ${url.pathname}` }, 404)
   })
@@ -115,5 +116,38 @@ describe('a trial on the Runs tab of a Sync project', () => {
     await settle()
     expect(server.asked.find((a) => a.path === 'POST /api/deploys/deploy-1/runs')!.body).toMatchObject({ task: 'trial', served: true, inputs: { replication: 'orders', rows: '25', mapping: '' } })
     expect(q('[data-testid="wsp-runs-pass"]')!.textContent).toContain('lines: BulkLoad Succeeded, 25 read, 25 written')
+  })
+})
+
+describe('a trial that reads production\'s data', () => {
+  const before = "sales-sync/test/trial reads production's data: the slot 'crm' has no binding in 'test', so it reads the connection 'erp' that the production channel 'prod' binds it to."
+  const after = `${before} The run is given the read login of that connection only, never a write login.`
+  let server: ReturnType<typeof syncConsole>
+  beforeEach(() => { server = syncConsole({ before, after }); vi.stubGlobal('fetch', server.fetcher) })
+  afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
+
+  it('shows the Runner\'s warning beside Try before the run, and the one the run\'s answer carries once it started', async () => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <ModuleProvider info={{ basePath: '/servers/ws-1', apiBase: '/relay/ws-1' }}>
+            <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+              <ProjectRunsPanel project="p" id="d" kind="sync" paths={['config/replications/orders/task.yaml', 'config/replications/orders/table-mappings/lines.yaml']} />
+            </QueryClientProvider>
+          </ModuleProvider>
+        </MemoryRouter>,
+      )
+    })
+    await settle()
+    expect(q('[data-testid="wsp-runs-trial-reads-production"]')!.textContent).toBe(`!${before}`)
+    expect(server.asked.some((a) => a.path === 'GET /api/deploys/deploy-1/production-read-warning')).toBe(true)
+    expect(q('[data-testid="wsp-runs-warning"]')).toBeNull()
+
+    await act(async () => { q('[data-testid="wsp-runs-trial"]')!.click() })
+    await settle()
+    expect(q('[data-testid="wsp-runs-warning"]')!.textContent).toBe(`!${after}`)
   })
 })

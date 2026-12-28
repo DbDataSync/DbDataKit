@@ -85,6 +85,9 @@ export const deployApi = {
   /** A run on the deploy's Runner, with the steps named `step` it recorded; 404 while it is still queued. */
   runOf: (deploy: string, run: string, step?: string) =>
     request<{ run: StagedRun }>(`/api/deploys/${encodeURIComponent(deploy)}/runs/${encodeURIComponent(run)}${step ? `?step=${encodeURIComponent(step)}` : ''}`).then((r) => r.run),
+  /** What a run of `task` would warn of because a read slot the deploy's channel leaves unbound reads production's connection, in the Runner's words; null when it reads none. */
+  productionReadWarning: (deploy: string, task: string) =>
+    request<{ warning: string | null }>(`/api/deploys/${encodeURIComponent(deploy)}/production-read-warning?task=${encodeURIComponent(task)}`).then((r) => r.warning),
   /** The Runner's test of the login the deploy's channel binds to a slot. */
   bindingTest: (deploy: string, slot: string, role: 'default' | 'read' | 'write' = 'default') =>
     request<{ test: BindingTestAnswer }>(`/api/deploys/${encodeURIComponent(deploy)}/binding-test`, { method: 'POST', body: JSON.stringify({ slot, role }) }).then((r) => r.test),

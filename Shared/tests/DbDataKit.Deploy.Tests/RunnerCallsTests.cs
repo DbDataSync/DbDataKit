@@ -42,6 +42,26 @@ public sealed class RunnerCallsTests
         Assert.Equal("served", (string?)answer["version"]);
     }
 
+    [Fact]
+    public async Task A_run_keeps_the_warning_the_runner_answers_with()
+    {
+        using var link = new FakeLink(Runner.Url) { Answer = (_, _, _) => (202, new JsonObject { ["run_id"] = "run-2", ["warning"] = "reads production's data" }) };
+        var calls = new RunnerCalls(link, Runner);
+
+        var served = await calls.RunServedTaskAsync("sales", "test", "trial", null, "Ada", _ => { });
+        var staged = await calls.RunStagedTaskAsync("sales", "test", "3", "setup", null, "Ada", _ => { });
+
+        Assert.Equal(("reads production's data", "reads production's data"), ((string?)served["warning"], (string?)staged["warning"]));
+    }
+
+    [Fact]
+    public async Task The_warning_of_a_run_is_read_from_the_task_s_schedule()
+    {
+        using var link = new FakeLink(Runner.Url) { Answer = (method, path, _) => (method, FakeLink.PathOf(path)) == ("GET", "tasks/sales/test/trial/schedule") ? (200, new JsonObject { ["production_read_warning"] = "reads production's data" }) : null };
+
+        Assert.Equal("reads production's data", await new RunnerCalls(link, Runner).ProductionReadWarningAsync("sales", "test", "trial"));
+    }
+
     [Theory]
     [InlineData(409, 409, "sales/dev/setup is queued or running already on jobs; wait for that run to end.")]
     [InlineData(403, 403, "The runner refused to run sales/dev/setup (403): The caller is not an operator.")]

@@ -81,7 +81,7 @@ export interface PublishedAnswer {
 /** The Runner's test of a slot's binding, asked through the console for what a deploy published (`POST /api/deploys/{id}/binding-test`): how far the bound login got and where it was tried; never a value. */
 export interface BindingTestAnswer { slot: string; ok: boolean; step: string; message: string; connected: boolean; package: string; channel: string; target: string; instance?: string }
 /** A task started on a Runner for the signed-in person (`POST /api/deploys/{id}/runs`). */
-export interface StagedRunStarted { run_id: string; task: string; package: string; channel: string; version: string; target: string; runner: string; instance?: string; on_behalf_of: string }
+export interface StagedRunStarted { run_id: string; task: string; package: string; channel: string; version: string; target: string; runner: string; instance?: string; on_behalf_of: string; warning?: string | null }
 /** A run read back from the Runner through the console (`GET /api/deploys/{id}/runs/{run}`): its outcome, its failure and, with `step`, the steps of that name it recorded (their results). */
 export interface StagedRun { id: string; task: string; outcome: string; started: string; finished: string | null; version: string | null; failure: { kind: string | null; message: string } | null; steps?: { key: string; started: string; completed: string | null; result: unknown }[] }
 /** What a publish says besides the target and the note: for a Runner the channel (and whether it serves at once, the slots to bind), for a Gateway the data source of the models and, once the person confirmed it (plan 33 SC21f), the data sources made by hand the models may go on (`adopt`). */
