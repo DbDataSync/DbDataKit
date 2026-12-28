@@ -41,7 +41,7 @@ public sealed record DeployContractBody(string? PlanRun, string? Approve, List<s
 /// <summary>
 /// The deploy of a build from a Workspace server to a Runner or a Gateway, by the console as the signed-in person (<see cref="ConsoleDeploys"/>): <c>POST api/deploys</c> deploys, <c>GET api/deploys?workspace_server=&amp;project=&amp;workspace=&amp;build=</c>
 /// lists what was deployed from a Workspace server, newest first (each parameter after the server narrows the one before), the record the Builds and Runs tabs read. The runs of a deploy to a Runner go through the console too
-/// (<see cref="ConsoleDeployRuns"/>): <c>POST api/deploys/{id}/runs</c> starts a task (with <c>answer</c>, waits for its answer), <c>GET api/deploys/{id}/runs/{run}/answer</c> takes the answer of a run started earlier, <c>GET api/deploys/{id}/runs/{run}?step=</c> reads a run and its steps, <c>GET api/deploys/{id}/runs?task=&amp;step=</c> reads the newest run of a task in the deploy's channel, <c>GET api/deploys/{id}/production-read-warning?task=</c> says what a run of a task would warn of when a read slot reads production's connection, <c>POST api/deploys/{id}/binding-test</c> tests a slot's login on the Runner,
+/// (<see cref="ConsoleDeployRuns"/>): <c>POST api/deploys/{id}/runs</c> starts a task (with <c>answer</c>, waits for its answer), <c>GET api/deploys/{id}/runs/{run}/answer</c> takes the answer of a run started earlier, <c>GET api/deploys/{id}/runs/{run}?step=</c> reads a run and its steps, <c>GET api/deploys/{id}/runs?task=&amp;step=</c> reads the newest run of a task in the deploy's channel, <c>GET api/deploys/{id}/production-read-warning?task=&amp;served=</c> says what a run of a task would warn of when a read slot reads production's connection, <c>POST api/deploys/{id}/binding-test</c> tests a slot's login on the Runner,
 /// <c>POST api/deploys/{id}/contract</c> runs a Store model's approved contract, and <c>POST api/deploys/{id}/activate</c> activates a version a deploy staged in production for its preflight. <c>POST api/deploys/handover</c> makes the console the owner, on a Gateway, of what the
 /// Workspace servers' publisher keys published there.
 /// </summary>
@@ -125,11 +125,11 @@ public sealed class DeploysController(ConsoleDeploys deploys, ConsoleDeployRuns 
 
     [HttpGet("{id}/production-read-warning")]
     [Authorize(Policies.Viewer)]
-    public async Task<IActionResult> ProductionReadWarning(string id, [FromQuery] string? task, CancellationToken ct)
+    public async Task<IActionResult> ProductionReadWarning(string id, [FromQuery] string? task, [FromQuery] bool served, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(task) || task.Length > 64)
             return BadRequest(new { error = "Name the task whose run to warn about: ?task=." });
-        var done = await runs.ProductionReadWarningAsync(id, task.Trim(), Person, ct);
+        var done = await runs.ProductionReadWarningAsync(id, task.Trim(), served, Person, ct);
         return StatusCode(done.Status, done.Body);
     }
 

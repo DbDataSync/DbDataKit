@@ -29,6 +29,9 @@ export interface RunnerTaskCalls<T> {
 /** A run of one of the set's tasks that ended: its answer, the run on the Runner (its link and the Runner's name), the build and the version it staged. */
 export interface RunnerTaskRun<T> { answer: T; run_id: string; link: string; runner_name: string; channel: string; build: string; version: number | null }
 
+/** What a screen is told while the run is made: the console's deploy once the build is staged, before the task starts, and what the Runner warned of when it queued the run. */
+export interface RunnerTaskEvents { onStaged?: (deploy: string) => void; onQueued?: (warning: string | null) => void }
+
 /** How often a build and a run are asked again, and for how long at most. */
 const POLL_MS = 1200
 const BUILD_LIMIT_MS = 10 * 60_000
@@ -52,7 +55,7 @@ export function channelProblem(channel: string): string | null {
  * Runs the set's task `task` with `inputs` on the saved draft: builds the draft, waits for the build, stages it in `place.channel` of `place.runner` through the console (with `note` on the version), runs the task there and
  * waits for its answer. `what` names the run in the words of a failure ("The validation") and `notRun` says what did not happen when the draft does not build ("the library was not validated"). Throws with the reason when the build fails, the console or the Runner refuses, or the run fails.
  */
-export async function runTaskOnRunner<T>(calls: RunnerTaskCalls<T>, place: RunnerTaskPlace, task: string, inputs: Record<string, string>, note: string, what: string, notRun: string, onPhase: (phase: RunnerTaskPhase) => void): Promise<RunnerTaskRun<T>> {
+export async function runTaskOnRunner<T>(calls: RunnerTaskCalls<T>, place: RunnerTaskPlace, task: string, inputs: Record<string, string>, note: string, what: string, notRun: string, onPhase: (phase: RunnerTaskPhase) => void, events: RunnerTaskEvents = {}): Promise<RunnerTaskRun<T>> {
   const refused = channelProblem(place.channel)
   if (refused) throw new Error(refused)
 
@@ -70,7 +73,9 @@ export async function runTaskOnRunner<T>(calls: RunnerTaskCalls<T>, place: Runne
 
   onPhase('running')
   const deploy = staged.deploy.id
+  events.onStaged?.(deploy)
   let run = await calls.answer(deploy, task, inputs)
+  events.onQueued?.(run.warning ?? null)
   for (let waited = 0; run.state === 'running'; waited += POLL_MS) {
     if (waited > RUN_LIMIT_MS) throw new Error(`${what} is still running on ${run.runner_name}; its run is ${run.link}.`)
     await calls.wait(POLL_MS)

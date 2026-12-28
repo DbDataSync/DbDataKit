@@ -7,6 +7,7 @@ import { OPERATIONS_ROUTE, useRunnerVersion, type RunnerVersion } from '../deplo
 import { answersPath, DEPLOY_PLAN, isAnswered, optionOf, withAnswers, type Choice, type DeployPlanAnswer, type Question } from '../deployPlan'
 import { filesKey } from '../draft'
 import { buildConnectionsOf } from './ProjectRunsPanel'
+import { ReadsProduction, RunnerWarning } from './ProductionReadWarning'
 
 const EMPTY: Choice = { option: '', value: '', note: '' }
 
@@ -103,6 +104,8 @@ export function BuildDeployPlan({ project, id, paths, canWrite }: { project: str
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const client = useQueryClient()
   const kept = answersPath(connection)
+  // what the Runner warned of when it queued the plan's run, shown from then on
+  const [warning, setWarning] = useState<string | null>(null)
 
   const answersText = async () => workspaceApi.readFile(project, id, kept).catch((e: unknown) => {
     if (e instanceof ApiError && e.status === 404) return ''
@@ -111,8 +114,9 @@ export function BuildDeployPlan({ project, id, paths, canWrite }: { project: str
 
   const plan = useMutation({
     mutationFn: async (on: RunnerVersion): Promise<DeployPlanAnswer> => {
+      setWarning(null)
       const answers = await answersText()
-      const done = await awaitedAnswer<DeployPlanAnswer>(on.deploy, DEPLOY_PLAN, answers ? { connection, answers } : { connection })
+      const done = await awaitedAnswer<DeployPlanAnswer>(on.deploy, DEPLOY_PLAN, answers ? { connection, answers } : { connection }, undefined, { onQueued: setWarning })
       if (done.state !== 'done' || !done.answer) throw new Error(done.error ?? 'The run\'s answer is gone. Make the plan again.')
       return done.answer
     },
@@ -131,7 +135,7 @@ export function BuildDeployPlan({ project, id, paths, canWrite }: { project: str
       await workspaceApi.deleteFile(project, id, kept)
       await client.invalidateQueries({ queryKey: filesKey(project, id) })
     },
-    onSuccess: () => { setChoices({}); plan.reset(); answer.reset() },
+    onSuccess: () => { setChoices({}); setWarning(null); plan.reset(); answer.reset() },
   })
   const busy = plan.isPending || answer.isPending
   const usable = at !== null && at.tasks.includes(DEPLOY_PLAN)
@@ -140,7 +144,7 @@ export function BuildDeployPlan({ project, id, paths, canWrite }: { project: str
     <div data-testid="wsp-deploy-plan">
       <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         {connections.length > 1 && (
-          <select className="input" aria-label="Connection" value={connection} onChange={(e) => { setPicked(e.target.value); setChoices({}); plan.reset(); answer.reset() }} data-testid="wsp-plan-connection">
+          <select className="input" aria-label="Connection" value={connection} onChange={(e) => { setPicked(e.target.value); setChoices({}); setWarning(null); plan.reset(); answer.reset() }} data-testid="wsp-plan-connection">
             {connections.map((c) => <option key={c}>{c}</option>)}
           </select>
         )}
@@ -150,6 +154,8 @@ export function BuildDeployPlan({ project, id, paths, canWrite }: { project: str
         {at && !usable && <span className="hint" data-testid="wsp-plan-unpublished">The version on {at.targetName} has no plan task. Build this draft again and publish it.</span>}
         {paths.includes(kept) && <button type="button" className="btn-link" disabled={!canWrite || forget.isPending} onClick={() => forget.mutate()} data-testid="wsp-plan-forget">Delete the kept answers ({kept})</button>}
       </div>
+      {usable && <ReadsProduction deploy={at.deploy} task={DEPLOY_PLAN} testid="wsp-plan-reads-production" />}
+      {warning && <RunnerWarning text={warning} testid="wsp-plan-warning" />}
       <ErrorBanner error={published.error ?? plan.error ?? answer.error ?? forget.error} />
       {plan.data && !busy && (questions.length > 0
         ? <QuestionsForm questions={questions} choices={choices} onChange={setChoices} busy={busy} why={canWrite ? null : 'You cannot change this draft, so the answers cannot be saved.'} onAnswer={() => answer.mutate(at!)} />

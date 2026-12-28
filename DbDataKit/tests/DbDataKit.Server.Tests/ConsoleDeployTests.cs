@@ -388,7 +388,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.True(served.Status == HttpStatusCode.OK, served.Body?.ToJsonString());
         var deploy = (string)served.Body!["deploy"]!["id"]!;
 
-        var asked = await As(HttpMethod.Get, $"/api/deploys/{deploy}/production-read-warning?task=load");
+        var asked = await As(HttpMethod.Get, $"/api/deploys/{deploy}/production-read-warning?task=load&served=true");
         Assert.True(asked.Status == HttpStatusCode.OK, asked.Body?.ToJsonString());
         var warning = (string?)asked.Body!["warning"];
         Assert.Contains("the slot 'source' has no binding in 'dev', so it reads the connection 'erp' that the production channel 'prod' binds it to", warning);
@@ -396,6 +396,9 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         var ran = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "load", ["served"] = true });
         Assert.True(ran.Status == HttpStatusCode.Accepted, ran.Body?.ToJsonString());
         Assert.Equal(warning, (string?)ran.Body!["run"]!["warning"]);
+        // without served, the warning is of the version the deploy staged, as a run without it is
+        var staged = await As(HttpMethod.Get, $"/api/deploys/{deploy}/production-read-warning?task=load");
+        Assert.Equal(warning, (string?)staged.Body!["warning"]);
     }
 
     [Fact]

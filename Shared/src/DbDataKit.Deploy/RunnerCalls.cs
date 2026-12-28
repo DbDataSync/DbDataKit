@@ -58,10 +58,13 @@ public sealed class RunnerCalls
         catch (RunnerClientException ex) { throw Refused(ex); }
     }
 
-    /// <summary>What a run of the task in the channel would warn of because a read slot the channel leaves unbound reads production's connection, in the Runner's words; null when it reads none.</summary>
-    public async Task<string?> ProductionReadWarningAsync(string package, string channel, string task, CancellationToken ct = default)
+    /// <summary>
+    /// What a run of the task in the channel would warn of because a read slot the channel leaves unbound reads production's connection, in the Runner's words; null when it reads none. Of <paramref name="version"/>, or of the
+    /// version the channel serves when it is null.
+    /// </summary>
+    public async Task<string?> ProductionReadWarningAsync(string package, string channel, string task, string? version = null, CancellationToken ct = default)
     {
-        try { return await client.ProductionReadWarningAsync(package, channel, task, null, ct); }
+        try { return await client.ProductionReadWarningAsync(package, channel, task, version, null, ct); }
         catch (RunnerClientException ex) { throw Refused(ex); }
     }
 

@@ -144,6 +144,8 @@ describe('a trial that reads production\'s data', () => {
     await settle()
     expect(q('[data-testid="wsp-runs-trial-reads-production"]')!.textContent).toBe(`!${before}`)
     expect(server.asked.some((a) => a.path === 'GET /api/deploys/deploy-1/production-read-warning')).toBe(true)
+    // the replication's own Run now and Load warn too
+    expect(q('[data-testid="wsp-runs-reads-production"]')!.textContent).toBe(`!${before}`)
     expect(q('[data-testid="wsp-runs-warning"]')).toBeNull()
 
     await act(async () => { q('[data-testid="wsp-runs-trial"]')!.click() })

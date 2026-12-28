@@ -506,7 +506,7 @@ public static class RunnerApi
         MapSchedule(app, root, engine, context => Deny(context, ServerRole.Viewer));
     }
 
-    /// <summary>Where a task's schedule stands: <c>GET .../tasks/{package}/{channel}/{task}/schedule</c> (position, pause, items in flight, the version served), the warning a recorded run of the task would carry (null outside production), which the task's panel shows when recording is ticked, and the warning a run carries when a read slot its channel leaves unbound reads production's connection (null when none does), which the panel shows above its run button.</summary>
+    /// <summary>Where a task's schedule stands: <c>GET .../tasks/{package}/{channel}/{task}/schedule?version=</c> (position, pause, items in flight, the version served; <c>version</c> names a version the Runner holds whose production-read warning is wanted instead of the served one's), the warning a recorded run of the task would carry (null outside production), which the task's panel shows when recording is ticked, and the warning a run carries when a read slot its channel leaves unbound reads production's connection (null when none does), which the panel shows above its run button.</summary>
     private static void MapSchedule(IEndpointRouteBuilder app, string root, Func<RunnerHost> engine, Func<HttpContext, IResult?> viewer)
     {
         static string? Time(DateTimeOffset? at) => at?.UtcDateTime.ToString("O");
@@ -515,7 +515,7 @@ public static class RunnerApi
         {
             if (!ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
             if (viewer(context) is { } denied) return denied;
-            var readsProduction = engine().Control is { } warns ? await warns.ProductionReadWarningAsync(reference!, null, context.RequestAborted) : null;
+            var readsProduction = engine().Control is { } warns ? await warns.ProductionReadWarningAsync(reference!, context.Request.Query["version"] is [{ Length: > 0 } version] ? version : null, context.RequestAborted) : null;
             return Control(engine(), control =>
             {
                 var state = control.ScheduleState(reference!);

@@ -344,11 +344,15 @@ public sealed class RunnerPublishClient
         return (string?)queued["run_id"] is { } id ? new ClientQueuedRun(id, (string?)queued["warning"]) : null;
     }
 
-    /// <summary>What a run of the task in the channel would warn of because a read slot the channel leaves unbound reads production's connection; null when it reads none (<c>GET .../schedule</c>).</summary>
-    public async Task<string?> ProductionReadWarningAsync(string package, string channel, string task, Action<string>? log = null, CancellationToken ct = default)
+    /// <summary>
+    /// What a run of the task in the channel would warn of because a read slot the channel leaves unbound reads production's connection, of <paramref name="version"/> or, when it is null, of the version the channel serves;
+    /// null when it reads none (<c>GET .../schedule</c>).
+    /// </summary>
+    public async Task<string?> ProductionReadWarningAsync(string package, string channel, string task, string? version = null, Action<string>? log = null, CancellationToken ct = default)
     {
         using var link = await OpenAsync(log, ct);
-        using var response = await link.SendAsync(HttpMethod.Get, TaskPath(package, channel, task) + "/schedule", null, ct);
+        var path = TaskPath(package, channel, task) + "/schedule" + (version is null ? "" : "?version=" + Uri.EscapeDataString(version));
+        using var response = await link.SendAsync(HttpMethod.Get, path, null, ct);
         if (!response.IsSuccessStatusCode) throw await link.RefusedAsync(response, $"to read the schedule of {package}/{channel}/{task}", ct);
         return (string?)JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!["production_read_warning"];
     }

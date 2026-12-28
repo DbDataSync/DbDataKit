@@ -1,6 +1,7 @@
 // What a kind's Designer reads through the frame rather than asking a server itself: the draft's check, where the draft stands against what a
 // deploy last put on a Runner, and a Sync replication's provisioning plan with its apply. The calls are the frame's (the Workspace server through
 // the console's relay, and the console's own deploy and run calls), so a Designer package needs no client of its own for them.
+import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ApiError } from '@dbdatakit/shell'
 import { workspaceApi, type Commit, type StagedRun } from './api'
@@ -59,6 +60,9 @@ export function useDraftPublication(project: string, id: string): { data: DraftP
 /** The step the Sync task `provision` records its report as. */
 export const AppliedStep = 'provision-applied'
 
+/** The set's manual task that applies a plan. */
+export const PROVISION_TASK = 'provision'
+
 /**
  * Reads a run back until it ended (each `intervalMs`, at most `attempts` times); the last read when it has not ended by then. A run the Runner has queued but not started is not on its record yet: a read answered 404 is tried
  * again until the run is seen, `queuedAttempts` times at most.
@@ -111,13 +115,17 @@ export interface ProvisioningApply { replication: string; mapping: string; actio
  */
 export function useProvisioningApply(project: string, id: string) {
   const staged = useRunnerVersion(project, id)
+  // what the Runner warned of when it queued the run, shown from then on: the run is waited for and may outlast the reading of it
+  const [warning, setWarning] = useState<string | null>(null)
   const apply = useMutation({
     mutationFn: async ({ replication, mapping, action }: ProvisioningApply) => {
       const at = staged.data
+      setWarning(null)
       if (!at) throw new Error('No build of this draft is staged on a Runner. Build it and publish it to a Runner (staged, not served); then apply.')
-      const started = await deployApi.run(at.deploy, 'provision', { replication, mapping, action, steps: '', repo_dir: 'repo' })
+      const started = await deployApi.run(at.deploy, PROVISION_TASK, { replication, mapping, action, steps: '', repo_dir: 'repo' })
+      setWarning(started.run.warning ?? null)
       return followStagedRun(() => deployApi.runOf(at.deploy, started.run.run_id, AppliedStep))
     },
   })
-  return { staged, apply }
+  return { staged, apply, warning }
 }

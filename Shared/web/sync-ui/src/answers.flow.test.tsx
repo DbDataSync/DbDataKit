@@ -32,12 +32,13 @@ function fakeConsole(channel = 'dev') {
         name: 'plant', channel, version: 4, mode: 'serve', signature: null, deployed_by: 'ana', deployed_at: '2026-11-24T10:00:00Z', outcome: 'ok', error: null, tasks: ['orders', 'preview', 'try-strategy'],
       }] })
     }
+    if (path.endsWith('/production-read-warning')) return reply({ warning: `before ${url.searchParams.get('task')}` })
     const base = { runner: 'r-1', runner_name: 'runners-eu', channel, production: channel === 'prod', link: '/servers/r-1/runs?run=run-7' }
     if (path === '/api/deploys/d-1/runs' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { task: string }
-      if (body.task === 'preview') return reply({ ...base, run_id: 'run-7', state: 'running' }, 202)
+      if (body.task === 'preview') return reply({ ...base, run_id: 'run-7', state: 'running', warning: 'after preview' }, 202)
       return reply({
-        ...base, run_id: 'run-8', state: 'done',
+        ...base, run_id: 'run-8', state: 'done', warning: 'after try-strategy',
         answer: { replication: 'orders', mapping: 'dbo.orders', strategy: 'by-month', kind: 'SourceSql', column: 'placed_at', readsADatabase: true,
           candidates: [{ label: '2026-10', column: 'placed_at', start: '2026-10-01', end: '2026-11-01', segment: '2026-10', selected: false }, { label: '2026-11', column: 'placed_at', start: '2026-11-01', end: '2026-12-01', segment: '2026-11', selected: true }] },
       })
@@ -104,6 +105,7 @@ describe('what a person waits for on a Runner: the rows of a mapping and the tri
 
   it('Preview rows starts the set\'s preview through the console, follows a long run, and shows the rows it answered', async () => {
     await mount(<WithUnsavedMapping><MappingRowsPreview replication="orders" mapping="dbo.orders" /></WithUnsavedMapping>)
+    expect(q('[data-testid="mapping-rows-preview-reads-production"]')?.textContent).toBe('!before preview')
     expect(q('[data-testid="mapping-rows-preview-version"]')?.textContent).toContain('as this mapping is in the draft with its unsaved edits, read on dev of runners-eu (version 4)')
     await click('[data-testid="mapping-rows-preview-go"]')
     // the mapping goes as the draft has it, the unsaved filter included
@@ -111,6 +113,8 @@ describe('what a person waits for on a Runner: the rows of a mapping and the tri
       task: 'preview', inputs: { replication: 'orders', mapping: 'dbo.orders', rows: '20', repo_dir: 'repo', mapping_text: UNSAVED }, answer: true,
     })
     expect(q('[data-testid="mapping-rows-preview-running"]')?.textContent).toContain('takes longer than 10 seconds')
+    // the warning comes with the call that queued the run, and stays while the run is followed
+    expect(q('[data-testid="mapping-rows-preview-warning"]')?.textContent).toBe('!after preview')
     await act(async () => { await new Promise((r) => setTimeout(r, 2100)) })
     await settle()
     await act(async () => { await new Promise((r) => setTimeout(r, 2100)) })
@@ -120,6 +124,7 @@ describe('what a person waits for on a Runner: the rows of a mapping and the tri
     // the rows came in the answer only: nothing the screen sent holds them
     expect(server.asked.filter((a) => JSON.stringify(a.body ?? '').includes(ROW_VALUE))).toEqual([])
     expect(q('[data-testid="mapping-rows-preview-production"]')).toBeNull()
+    expect(q('[data-testid="mapping-rows-preview-warning"]')?.textContent).toBe('!after preview')
   }, 15_000)
 
   it('Try runs the strategy as it is being edited over a mapping and a column, and shows every candidate', async () => {
@@ -128,7 +133,9 @@ describe('what a person waits for on a Runner: the rows of a mapping and the tri
     expect((q('[data-testid="try-strategy-button"]') as HTMLButtonElement).disabled).toBe(true)   // no column yet
     await type('[data-testid="try-strategy-column"]', 'placed_at')
     await settle()
+    expect(q('[data-testid="try-strategy-reads-production"]')?.textContent).toBe('!before try-strategy')
     await click('[data-testid="try-strategy-button"]')
+    expect(q('[data-testid="try-strategy-warning"]')?.textContent).toBe('!after try-strategy')
     const sent = server.asked.find((a) => a.path === 'POST /api/deploys/d-1/runs')?.body as { task: string; inputs: Record<string, string>; answer: boolean }
     expect(sent.task).toBe('try-strategy')
     expect(sent.answer).toBe(true)

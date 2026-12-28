@@ -34,7 +34,7 @@ export function MappingRowsPreview({ replication, mapping }: { replication: stri
         </span>
       </div>
       <div className="card-body">
-        <RunAnswerStatus version={run.version} pending={run.pending} running={run.running} error={run.error} testId="mapping-rows-preview" />
+        <RunAnswerStatus version={run.version} task={PREVIEW_TASK} warning={run.warning} pending={run.pending} running={run.running} error={run.error} testId="mapping-rows-preview" />
         {answer && (
           <div data-testid="mapping-rows-preview-result" data-run={run.run?.run_id}>
             <div className="hint" data-testid="mapping-rows-preview-summary">{previewLine(answer)}</div>
