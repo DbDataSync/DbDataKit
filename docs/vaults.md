@@ -97,8 +97,8 @@ zones:
 `provider` says who runs the vault:
 
 - `openbao`, the default: an OpenBao cluster the suite runs. `nodes` names the machines whose host service runs one of its nodes, by the name the
-  machine joined the console with (`dbdatakit join --machine`, or the machine's full host name). The machine's name is also the node's name in its
-  cluster.
+  machine's join token named (the console's own machine: its full host name). The host's certificate carries that name, whatever name the joining
+  host states ([suite-trust.md](suite-trust.md#a-machines-name)). The machine's name is also the node's name in its cluster.
 - `hashicorp-vault` or `azure-key-vault`: a vault your organisation runs. Such a zone names no nodes. The services of the zone read it through
   their vault connections ([A vault connection](#a-vault-connection)).
 
@@ -196,8 +196,9 @@ Every other host gets the key from a host of the cluster, through the console:
 1. The host signs a request in the same way, and the console keeps it in memory for an hour. The host asks again at each of its looks with the
    same request key.
 2. Each host that keeps the key asks the console for the requests of its zone at each of its looks. It checks each one itself: the requesting
-   host's certificate chains to the suite's root, is not revoked, and is of a machine the policy it holds places a node of the zone on, and the
-   request is signed with that certificate's key. It then seals the key for the request's key and gives it to the console.
+   host's certificate chains to the suite's root, is not revoked, names exactly one machine, the node the request names, which the policy it
+   holds places a node of the zone on, and the request is signed with that certificate's key. A host that joined with a token made for
+   `m9.example.com` holds a certificate for `m9.example.com`, so its request for the key of the node `m2.example.com` is not answered. It then seals the key for the request's key and gives it to the console.
 3. The requesting host takes the sealed key at its next look and keeps it.
 
 A request that fails one of those checks is not answered, and the giving host's log says why:

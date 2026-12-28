@@ -7,9 +7,10 @@ public sealed record SuiteIssued(string Certificate, string Issuing, string Auth
 
 /// <summary>
 /// A join token as the signer records it when the console makes it: the public key the join's proof is checked with, the product it joins, its group
-/// (null for none), the role names of its ceiling and when it stops working. The token's value never leaves the console's answer to the person.
+/// (null for none), the role names of its ceiling and when it stops working; a machine's token (product <c>host</c>) also names the machine it joins,
+/// which the host's certificate carries whatever name the joining host states. The token's value never leaves the console's answer to the person.
 /// </summary>
-public sealed record SuiteToken(string Verifier, string Product, string? Group, IReadOnlyList<string> Ceiling, DateTimeOffset ExpiresAt);
+public sealed record SuiteToken(string Verifier, string Product, string? Group, IReadOnlyList<string> Ceiling, DateTimeOffset ExpiresAt, string? Machine = null);
 
 /// <summary>
 /// What a join hands the signer to issue a certificate: the name, addresses and ceiling the console expects, the certificate request, and the join as

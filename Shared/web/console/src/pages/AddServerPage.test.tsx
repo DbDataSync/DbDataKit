@@ -42,7 +42,7 @@ const formHtml = (over?: Partial<InviteFormViewProps>) => renderToStaticMarkup(I
 describe('the Add a server form', () => {
   it('opens with no server chosen, the admin ceiling, 15 minutes and the address this browser reached the console at', () => {
     const form = emptyInviteForm('https://console.example.com:7800', choices)
-    expect(form).toEqual({ product: '', roles: ['admin'], group: '', minutes: '15', url: 'https://console.example.com:7800', services: [], serviceGroups: {} })
+    expect(form).toEqual({ product: '', roles: ['admin'], group: '', minutes: '15', url: 'https://console.example.com:7800', services: [], serviceGroups: {}, machine: '' })
     expect(Object.keys(inviteProblems(form, choices))).toEqual(['product'])
   })
 
@@ -67,7 +67,7 @@ describe('the Add a server form', () => {
   })
 
   it('names each problem beside its field once Make was pressed, and not before', () => {
-    const bad: InviteForm = { product: 'store', roles: [], group: 'no spaces', minutes: '2000', url: 'http://console:7800', services: [], serviceGroups: {} }
+    const bad: InviteForm = { product: 'store', roles: [], group: 'no spaces', minutes: '2000', url: 'http://console:7800', services: [], serviceGroups: {}, machine: '' }
     expect(inviteProblems(bad, choices)).toEqual({
       product: 'Choose the server that joins.',
       roles: 'Choose at least one role.',
@@ -93,7 +93,7 @@ describe('the Add a server form', () => {
   })
 
   it('sends the roles in the form\'s order, an empty group as none, the minutes as a number and the address without a trailing slash', () => {
-    expect(inviteRequest({ product: 'workspace', roles: ['admin', 'viewer', 'author'], group: '  ', minutes: ' 30 ', url: 'https://console.example.com:7800/', services: [], serviceGroups: {} }, choices))
+    expect(inviteRequest({ product: 'workspace', roles: ['admin', 'viewer', 'author'], group: '  ', minutes: ' 30 ', url: 'https://console.example.com:7800/', services: [], serviceGroups: {}, machine: '' }, choices))
       .toEqual({ product: 'workspace', roles: ['viewer', 'author', 'admin'], group: null, minutes: 30, url: 'https://console.example.com:7800' })
     expect(inviteRequest({ ...filled, group: ' night ' }, choices).group).toBe('night')
   })
@@ -128,15 +128,22 @@ describe('the Add a server form', () => {
 })
 
 describe('a machine\'s token', () => {
-  const machine: InviteForm = { ...emptyInviteForm('https://console.example.com:7800', choices), product: 'host' }
+  const machine: InviteForm = { ...emptyInviteForm('https://console.example.com:7800', choices), product: 'host', machine: 'runner-1.example.com' }
 
-  it('is offered first, and asks for the machine\'s services in place of a group', () => {
+  it('is offered first, and asks for the machine and its services in place of a group', () => {
     const html = formHtml({ form: machine })
     expect(html).toContain('data-testid="add-server-product-host"')
+    expect(html).toContain('data-testid="add-server-machine-input"')
     for (const s of choices.machine.services) expect(html).toContain(`data-testid="add-server-service-${s}"`)
     expect(html).not.toContain('add-server-group-input')
     expect(allProducts(choices)[0].id).toBe('host')
     expect(productLabel(allProducts(choices), 'host')).toBe("A machine's services (host service)")
+  })
+
+  it('needs the machine it joins, and a single server\'s form asks for none', () => {
+    expect(inviteProblems({ ...machine, machine: '  ' }, choices).machine).toBe('Name the machine: the name or address the console calls its services at.')
+    expect(formHtml({ form: { ...machine, product: 'runner' } })).not.toContain('add-server-machine-input')
+    expect(inviteProblems({ ...machine, product: 'runner', machine: '' }, choices).machine).toBeUndefined()
   })
 
   it('takes no service for a machine that only holds a vault node, and a group for a Gateway or a Runner only', () => {
@@ -150,19 +157,19 @@ describe('a machine\'s token', () => {
 
   it('sends the services in the console\'s order, a group after a colon, and no group of its own', () => {
     expect(inviteRequest({ ...machine, group: 'ignored', services: ['workspace', 'runner'], serviceGroups: { runner: ' eu ', workspace: 'no' } }, choices))
-      .toEqual({ product: 'host', roles: ['admin'], group: null, minutes: 15, url: 'https://console.example.com:7800', services: ['runner:eu', 'workspace'] })
+      .toEqual({ product: 'host', roles: ['admin'], group: null, minutes: 15, url: 'https://console.example.com:7800', machine: 'runner-1.example.com', services: ['runner:eu', 'workspace'] })
     expect(toggleService(['runner'], 'runner', true)).toEqual(['runner'])
     expect(toggleService(['runner', 'gateway'], 'runner', false)).toEqual(['gateway'])
   })
 
   it('shows the command and, apart from it, the token the command asks for', () => {
     const made: JoinTokenMade = {
-      command: 'sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c',
+      command: 'sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c --machine runner-1.example.com',
       tokenId: 'jt-host', product: 'host', roles: ['admin'], group: null, expires: '2026-11-21T09:15:00Z', loopback: false,
-      token: 'k7d2mq4x5vbn6r3ta2wq4zj7pa', services: ['runner:eu'],
+      token: 'k7d2mq4x5vbn6r3ta2wq4zj7pa', services: ['runner:eu'], machine: 'runner-1.example.com',
     }
     const html = renderToStaticMarkup(<MemoryRouter><MadeCommandView products={allProducts(choices)} made={made} now={NOW} onCopy={() => {}} /></MemoryRouter>)
-    expect(html).toContain('Run this on the machine')
+    expect(html).toContain('Run this on runner-1.example.com')
     expect(html).toContain('As root')
     expect(html).toContain(made.command)
     expect(html).not.toContain('add-server-token')
@@ -201,6 +208,7 @@ describe('the tokens waiting to be used', () => {
   const tokens: WaitingJoinToken[] = [
     { id: 'jt-a', product: 'runner', roles: ['viewer', 'operator'], group: 'night', madeBy: 'Ada', madeAt: '2026-11-21T08:58:00Z', expires: '2026-11-21T09:13:00Z', tries: 0 },
     { id: 'jt-b', product: 'gateway', roles: ['admin'], group: null, madeBy: 'ops (command line)', madeAt: '2026-11-21T08:00:00Z', expires: '2026-11-21T12:00:00Z', tries: 2 },
+    { id: 'jt-c', product: 'host', roles: ['admin'], group: null, madeBy: 'Ada', madeAt: '2026-11-21T08:58:00Z', expires: '2026-11-21T09:13:00Z', tries: 0, machine: 'vault-1.example.com' },
   ]
   const props = (over: Partial<WaitingTokensViewProps> = {}): WaitingTokensViewProps => ({ tokens, products: choices.products, loading: false, listError: null, busy: null, failure: null, now: NOW, onCancel: () => {}, ...over })
 
@@ -210,6 +218,8 @@ describe('the tokens waiting to be used', () => {
     expect(html).toContain('Runner')
     expect(html).toContain('viewer, operator')
     expect(html).toContain('night')
+    // a machine's token shows the machine it joins
+    expect(html).toContain('vault-1.example.com')
     expect(html).toContain('ops (command line)')
     expect(html).toContain('in 13 min')
     expect(html).toContain('in 3 h')

@@ -446,12 +446,13 @@ On the console's machine, the Servers page (Add a server, "A machine's services"
 run on the other machine:
 
 ```
-$ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
-Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-    sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
+$ sudo dbdatakit setup invite host runner:eu gateway --machine runner-1.example.com --url https://console.example.com:7800
+Run this on runner-1.example.com, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
+    sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c… --machine runner-1.example.com
 ```
 
-The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and
+The token names the machine it joins, and the host's suite certificate carries that name, whatever name the joining host states: a join that
+states another name is refused, naming both ([suite-trust.md](suite-trust.md#a-machines-name)). The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and
 scoped to the services it names, each with its group, and a role ceiling; the suite root's fingerprint makes the first connection trusted. `dbdatakit join` takes
 the token as its argument, or with `--token -` asks for it without echo; no settings file keeps it. It spends the token once for the machine, records the
 console's address and the suite's root in `host.yaml`, and restarts the host service. At each service's start, the host asks the console for a token of
@@ -462,14 +463,14 @@ automation is a subcommand of our programs, never an OS-specific script.
 
 ```
 console (Servers page or setup invite host)   the other machine (root)                     the host service, then each service
- invite: services, groups, role  ─────►  sudo dbdatakit join --console ... --token <token> --suite-root ...
+ invite: machine, services, role  ────►  sudo dbdatakit join --console ... --token <token> --suite-root ... --machine ...
    keeps a verifier made from the token     GET /api/v1/trust/root, kept when its fingerprint matches;
                                             POST /api/v1/join/host, TLS checked against that root
                                             {token proof, services, machine name, machine's public key, suite key's request}
-   checks the token (services, groups,  ◄──
-   expiry, unused), records the machine,
-   spends the token, issues the host's
-   suite certificate  ────────────────────►  writes console: into host.yaml, restarts the host
+   checks the token (machine, services, ◄──
+   groups, expiry, unused), spends it,
+   issues the host's suite certificate
+   for the token's machine, records it ───►  writes console: into host.yaml, restarts the host
                                                                                  at a service's start:
                                                                                    POST /api/v1/join/host/token, with the host's suite certificate
    mints a 15-minute token for the service ─────────────────────────────────►     writes join-request.yaml into the service's host folder
@@ -483,17 +484,18 @@ console (Servers page or setup invite host)   the other machine (root)          
 ```
 
 **The token never travels in clear.** The join carries a proof made from it, over TLS checked against the suite's root, so a machine in the middle
-neither learns the token nor passes for the console. Another suite's root, an expired or spent token, a token for one server, or a service the token
-does not name is refused, and audited with who made the token and nothing of its value. `dbdatakit join` prints the console's reason, for example
+neither learns the token nor passes for the console. Another suite's root, an expired or spent token, a token for one server, a machine other than
+the one the token names, a machine that holds a host's certificate already, or a service the token does not name is refused, and audited with who made the token and nothing of its value. `dbdatakit join` prints the console's reason, for example
 `The join token was already used. Make a new command on the console (dbdatakit-console setup invite host).`
 
 **Join tokens are rows of the console's state**: a table of the `trust` module, added by its own migration, holding a verifier made from the token, its
-product, role ceiling and group, who made it and when it ends; a machine's token is a row of the `host` module, with the services it names. The
+product, role ceiling and group, who made it and when it ends; a machine's token is a row of the `host` module, with the machine and the services
+it names. The
 verifier is the public half of a key derived from the token. It checks a join's signature and cannot make one, so a copy of the console's state is
 not enough to join a server. The console's Add a server screen lists the tokens still waiting, never their values, and cancels them.
 
 **Groups.** The instances of a Gateway group or a Runner group share one state database, and with it one instance id. The token names the group
-after a colon (`sudo dbdatakit setup invite host gateway:sales`). The console keeps one key per group in its own secret store and hands it over in the join's answer: it
+after a colon (`sudo dbdatakit setup invite host gateway:sales --machine gw-1.example.com`). The console keeps one key per group in its own secret store and hands it over in the join's answer: it
 makes the key at the first instance's join, and every further instance that joins with a token for the group gets the same key, so nobody copies a key
 by hand. The instance keeps the key in its own secret store. A key that does not open what the group's state already holds is refused, naming the
 secret, and the join step fails. A Gateway that starts with a join request waiting makes no key of its own until the join has given it the group's.
@@ -629,14 +631,15 @@ through the home. A person's roles on the console and on each server are what th
 break-glass administrators still sign in, and people of the home cannot until it is back
 ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).
 
-`dbdatakit setup invite host <service>[:<group>]... [--role <ceiling>] [--minutes <n>] [--url <address>]` makes a machine's token and prints the
-command for that machine, with the token in it. The console's own container runs it as `dbdatakit-console setup invite host`; the
+`dbdatakit setup invite host <service>[:<group>]... --machine <name> [--role <ceiling>] [--minutes <n>] [--url <address>]` makes a machine's token
+and prints the command for that machine, with the token and the machine's name in it. `--machine` is the name or address the console calls the
+machine's services at; the host's certificate names it. The console's own container runs it as `dbdatakit-console setup invite host`; the
 console's Add a server screen makes the same call.
 
 ```
-$ sudo dbdatakit setup invite host runner:eu gateway --role operator --url https://console.example.com:7800
-Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-    sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
+$ sudo dbdatakit setup invite host runner:eu gateway --machine runner-1.example.com --role operator --url https://console.example.com:7800
+Run this on runner-1.example.com, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
+    sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c… --machine runner-1.example.com
 ```
 
 `--url` is the address the other machine reaches the console at; without it the command names the console's `listen:` address, and a loopback
@@ -646,14 +649,15 @@ console's first start.
 
 The console's **Add a server** screen (in the Servers group of the navigation, for administrators) makes the same token:
 
-- **Make the command.** The administrator chooses "A machine's services", ticks each service the machine runs and names a Gateway's or a Runner's
+- **Make the command.** The administrator chooses "A machine's services", names the machine (the name or address the console calls its services
+  at), ticks each service the machine runs and names a Gateway's or a Runner's
   group beside it, ticks the roles of the ceiling (admin is ticked to start with), sets how many minutes the token works (15 to start with) and
   checks the console's address. The address starts as the one the browser opened the console at; a machine elsewhere needs an address it
   reaches. The screen shows the command and the token once, each with a Copy button: the console keeps no copy of the token, and a command that
   names a loopback address carries a note that only the console's own machine reaches it. The services, the roles and the limits on the form
   come from the console (`GET /api/join-tokens/choices`), so the screen offers exactly what `setup invite` accepts.
 - **Waiting to be used.** Every token made on the screen or with `setup invite` is listed until it is spent or ends: what it joins, the ceiling,
-  the group, who made it and when it ends. Cancel ends a token, so its command joins nothing. The console's audit records who made a token on the
+  the group or, for a machine's token, the machine, who made it and when it ends. Cancel ends a token, so its command joins nothing. The console's audit records who made a token on the
   screen (`join_token.create`) and who cancelled one (`join_token.cancel`); a token made with `setup invite` is recorded as `server.invite`.
 - **Joined.** Once the machine has joined, its token leaves the list, and each of its services is listed under All servers once it has joined.
 

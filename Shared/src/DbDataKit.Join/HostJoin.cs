@@ -40,6 +40,24 @@ public sealed record HostTokenRequest(string? Service, string? Group, string? In
 /// <summary>The console's answer: <see cref="Listed"/> when it lists the service's instance at the address asked about already, otherwise a single-use token for it.</summary>
 public sealed record HostTokenAnswer(bool Listed, string? Token, DateTimeOffset? Expires);
 
+/// <summary>
+/// A machine's name as a machine's join token names it and the host's certificate carries it: a DNS name or an IP address, letters, digits, dots and
+/// hyphens, starting and ending with a letter or a digit, at most <see cref="DbDataKit.Secrets.DnsName.MaxLength"/> characters. Two names are the
+/// same machine when they differ only in letter case, as DNS names do.
+/// Design: docs/suite-trust.md#a-machines-name
+/// </summary>
+public static partial class MachineName
+{
+    /// <summary>Whether <paramref name="name"/> is a machine's name.</summary>
+    public static bool Is(string? name) => name is not null && name.Length <= DbDataKit.Secrets.DnsName.MaxLength && Pattern().IsMatch(name);
+
+    /// <summary>Whether two names are of the same machine.</summary>
+    public static bool Same(string? a, string? b) => a is not null && b is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")]
+    private static partial System.Text.RegularExpressions.Regex Pattern();
+}
+
 /// <summary>The routes of a machine's join on the console: the join takes the token's proof, the token request the host's suite certificate; neither takes a sign-in.</summary>
 public static class HostJoinPaths
 {

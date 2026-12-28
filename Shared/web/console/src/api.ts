@@ -166,6 +166,8 @@ export interface JoinTokenRequest {
   url: string | null
   /** For a machine's token (`host`): the services it may join, a group after a colon (`runner:eu`). */
   services?: string[]
+  /** For a machine's token (`host`): the machine it joins, which the host's certificate names. */
+  machine?: string
 }
 
 /** A join token just made: the command that spends it, shown once, and the token's id, scope and end. */
@@ -182,6 +184,8 @@ export interface JoinTokenMade {
   token?: string | null
   /** The services a machine's token names. */
   services?: string[] | null
+  /** The machine a machine's token joins. */
+  machine?: string | null
 }
 
 /** The token for a machine's services (`dbdatakit join`): its product id, names, the services a machine's host joins and those that take a group. */
@@ -222,6 +226,8 @@ export interface WaitingJoinToken {
   madeAt: string
   expires: string
   tries: number
+  /** The machine a machine's token joins; absent for a single server's. */
+  machine?: string | null
 }
 
 /** A link of a Runner group with a Gateway group, as the console's configuration holds it (`GET /api/instances/links`). */

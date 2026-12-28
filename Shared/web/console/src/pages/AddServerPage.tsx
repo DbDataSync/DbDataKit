@@ -68,6 +68,13 @@ export function InviteFormView({ choices, form, tried, making, failure, onChange
           </span>
           {problem('roles')}
         </Field>
+        {machine && (
+          <Field label="The machine">
+            <span className="hint">The name or address the console calls the machine&apos;s services at, such as runner-1.example.com. The machine&apos;s certificate names it, and the command joins under it; a machine that holds a certificate already joins again only once it is forgotten.</span>
+            <input className="input mono" placeholder="runner-1.example.com" value={form.machine} onChange={(e) => onChange({ ...form, machine: e.target.value })} data-testid="add-server-machine-input" />
+            {problem('machine')}
+          </Field>
+        )}
         {machine
           ? (
             <Field label="Services on the machine">
@@ -115,7 +122,7 @@ export function MadeCommandView({ made, products, now, onCopy }: { made: JoinTok
   const noun = productNoun(products, made.product)
   return (
     <div className="card" style={{ marginTop: 20 }} data-testid="add-server-made">
-      <div className="card-head"><span className="card-title">{made.services ? 'Run this on the machine' : <>Run this on the {noun}&apos;s machine</>}</span></div>
+      <div className="card-head"><span className="card-title">{made.services ? <>Run this on {made.machine ?? 'the machine'}</> : <>Run this on the {noun}&apos;s machine</>}</span></div>
       <div className="card-body">
         <span className="hint" data-testid="add-server-made-note">
           As {made.services ? 'root' : 'an administrator'}, before {new Date(made.expires).toLocaleString()} ({endsIn(made.expires, now)}). It works once. This page shows the command only now: copy it before you leave.
@@ -158,14 +165,14 @@ export function WaitingTokensView({ tokens, products, loading, listError, busy, 
         {!loading && !listError && (tokens ?? []).length === 0 && <div className="empty" data-testid="add-server-waiting-empty">No token is waiting.</div>}
         {(tokens ?? []).length > 0 && (
           <div className="grid-head" style={{ gridTemplateColumns: COLUMNS, gap: 14 }}>
-            <span>Server</span><span>Role ceiling</span><span>Group</span><span>Made by</span><span>Ends</span><span></span>
+            <span>Server</span><span>Role ceiling</span><span>Group or machine</span><span>Made by</span><span>Ends</span><span></span>
           </div>
         )}
         {(tokens ?? []).map((token) => (
           <div key={token.id} className="grid-row" style={{ gridTemplateColumns: COLUMNS, gap: 14 }} data-testid={`waiting-token-${token.id}`}>
             <span>{productLabel(products, token.product)}</span>
             <span className="mono">{token.roles.join(', ')}</span>
-            <span>{token.group ?? '—'}</span>
+            <span className={token.machine ? 'mono' : undefined} data-testid="waiting-token-scope">{token.machine ?? token.group ?? '—'}</span>
             <span title={token.madeAt}>{token.madeBy}</span>
             <span title={token.expires} data-testid="waiting-token-ends">{endsIn(token.expires, now)}{token.tries > 0 ? <span className="hint"> ({token.tries} refused)</span> : null}</span>
             <span>

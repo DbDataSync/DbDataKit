@@ -63,10 +63,37 @@ public sealed class HostVaultSealKeyTests : IDisposable
         Assert.DoesNotContain(Convert.ToBase64String(console.Made), console.Carried);
     }
 
-    private (X509Certificate2 Certificate, ECDsa Key, string Id) Certificate(string id, string machine)
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task A_host_that_joined_under_another_machine_s_name_gets_no_seal_key()
+    {
+        // the signer writes the machine its join token named into a host's certificate: a host whose token was made for m9 and that states m2, a
+        // node of the zone, holds a certificate for m9 (or one that names m2 beside m9, which no signer issues), and asks for m2's key
+        var keeper = Certificate("h-1", "m1.example.com");
+        var claimed = Certificate("h-9", "m9.example.com");
+        var both = Certificate("h-8", "m2.example.com", "m9.example.com");
+        var issued = new[] { keeper, claimed, both }.Select(h => new IssuedCertificate(h.Certificate.SerialNumber, SuiteKinds.Host, null)).ToList();
+        var first = await HostAsync(keeper, issued);
+        var node = new HostVaultNodeSettings("image", "work", "m1.example.com", "m1.example.com", ["m2.example.com"]);
+        Assert.True(await first.Seal.EnsureAsync(node, CancellationToken.None));
+        var asM2 = node with { Node = "m2.example.com", Address = "m2.example.com", Peers = ["m1.example.com"] };
+
+        var attacker = await HostAsync(claimed, issued);
+        Assert.False(await attacker.Seal.EnsureAsync(asM2, CancellationToken.None));
+        var named = await HostAsync(both, issued);
+        Assert.False(await named.Seal.EnsureAsync(asM2, CancellationToken.None));
+
+        // the host that keeps the key answers neither request, and neither host gets the key
+        Assert.Equal(0, await first.Seal.GiveAsync(node, CancellationToken.None));
+        Assert.False(await attacker.Seal.EnsureAsync(asM2, CancellationToken.None));
+        Assert.False(await named.Seal.EnsureAsync(asM2, CancellationToken.None));
+        Assert.Null(attacker.Secrets.SealZone());
+        Assert.Null(named.Secrets.SealZone());
+    }
+
+    private (X509Certificate2 Certificate, ECDsa Key, string Id) Certificate(string id, params string[] machines)
     {
         var key = SuiteCredential.NewKey();
-        return (authority.Issue(SuiteCredential.Request(key), SuiteName.Of(SuiteKinds.Host, null, id), [machine], [], Now), key, id);
+        return (authority.Issue(SuiteCredential.Request(key), SuiteName.Of(SuiteKinds.Host, null, id), machines, [], Now), key, id);
     }
 
     private async Task<(HostVaultSealKey Seal, HostVaultSecrets Secrets)> HostAsync((X509Certificate2 Certificate, ECDsa Key, string Id) host, List<IssuedCertificate> issued)

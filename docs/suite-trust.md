@@ -86,7 +86,8 @@ not allow, and the console passes the refusal on:
 - **A server's certificate**: only for a join token the console recorded with the signer when it made the token, still waiting, and only when the
   join is signed with that token over the suite's root. The certificate names the token's kind, group and ceiling, and the signer marks the token
   spent, so a token joins once.
-- **A machine's host certificate**: the same, for a machine's token, signed by the host service's join.
+- **A machine's host certificate**: the same, for a machine's token, signed by the host service's join. The certificate names the machine the token
+  names, and the signer issues none for a machine that holds a host's certificate already ([A machine's name](#a-machines-name)).
 - **A renewal**: only of a certificate the signer issued and did not revoke, with the proof signed with the peer's current key (see "Renewal"), and
   never while it waits for a person to confirm a restore. The new certificate names what the old one named.
 - **The console's own certificate**: once, while the signer holds no current certificate for a console. After that the console renews it like any
@@ -182,7 +183,8 @@ $ sudo dbdatakit console setup invite runner --group eu --url https://console.ex
 dbdatakit-runner pair --host https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c...
 ```
 
-A machine's host service joins the same way, with `sudo dbdatakit join --console https://console.example.com:7802 --token ... --suite-root sha256:...`.
+A machine's host service joins the same way, with `sudo dbdatakit join --console https://console.example.com:7802 --token ... --suite-root sha256:...
+--machine runner-1.example.com`, the machine its token was made for ([A machine's name](#a-machines-name)).
 
 The command names the port two above the console's web address. When the console was started with `--peers-listen` on another port, give that
 address to `setup invite` as `--peers-url https://console.example.com:9443`; it must have the same host as the console's address.
@@ -210,6 +212,31 @@ https://console.example.com:7802 gave the suite's root sha256:9a1e..., which is 
 The command names the root's fingerprint rather than the whole root certificate, because a fingerprint is short enough to read aloud and compare by
 eye, while the certificate is about 700 characters of base64. The first read sends nothing secret, and the fingerprint proves the root, so that one
 unchecked read cannot be used to pass for the console.
+
+### A machine's name
+
+A machine's token names the machine it joins: the name or address the console calls the machine's services at, such as `runner-1.example.com`. The
+person who makes the token names it (the Add a server screen's "The machine", `setup invite host --machine`, the agent tool `join_token_create`
+with `machine`), the console records it with the signer, and the command the console prints passes it to `dbdatakit join --machine`.
+
+The signer writes the token's name into the host's certificate, not the name the joining host states. The name matters beyond the host itself: the
+signer issues a zone's vault node and reconciler certificates to the host whose certificate names a machine the policy places a node on, and a host
+of the zone's cluster hands the zone's seal key only to such a host. So a token made for `runner-1.example.com` gets a certificate for
+`runner-1.example.com` and nothing more, whatever name its holder states.
+
+- **A host that states another name** is refused, and the refusal names both, so a person sees the mistake rather than a certificate under a name
+  they did not expect: `The join token was made for the machine runner-1.example.com, and this host joins as runner-2.example.com. Run the command as
+  the console printed it (with --machine runner-1.example.com), or make a new command for runner-2.example.com on the console.` A name that differs
+  only in letter case is the same machine; the certificate carries the token's spelling.
+- **A machine that holds a host's certificate** that has not ended and is not revoked gets no second one, even with a token made for it:
+  `the machine runner-1.example.com holds a host's certificate already (dbdatakit:host::h-4f2c, serial ..., until ...); forget the machine on the
+  console first, which revokes it, and join it again`. Forgetting the machine (`dbdatakit-console host forget runner-1.example.com`) revokes its
+  certificates, its vault node's and its reconciler's, and a new token then joins it under a new host id.
+- **A token made before tokens named their machine** names none, and its join is refused with `The join token names no machine`. Make a new command
+  for the machine.
+
+A host of the zone's cluster also checks the name itself before it gives the seal key: the asking host's certificate must name exactly one machine,
+the node the request names ([vaults.md](vaults.md#the-seal-key)).
 
 ## The console's listener for trusted suite peers
 

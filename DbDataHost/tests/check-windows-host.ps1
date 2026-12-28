@@ -339,8 +339,8 @@ try {
     if ($rootPem -notmatch '-----BEGIN CERTIFICATE-----') { throw "the console's listener for trusted suite peers at ${name}:7802 gave no suite root: $rootPem" }
     $root = [Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($rootPem)
     $suiteRoot = 'sha256:' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($root.RawData)).ToLowerInvariant()
-    $said = HostCommand 60 setup invite host runner --url "https://${name}:7800"
-    if ($said -notmatch 'dbdatakit join --console (\S+) --token (\S+) --suite-root (\S+)') { throw "setup invite host printed no join command: $said" }
+    $said = HostCommand 60 setup invite host runner --machine joincheck.test --url "https://${name}:7800"
+    if ($said -notmatch 'dbdatakit join --console (\S+) --token (\S+) --suite-root (\S+) --machine joincheck\.test') { throw "setup invite host printed no join command for joincheck.test: $said" }
     $invite = $Matches
     if ($invite[1] -ne "https://${name}:7802") { throw "the console's join command names $($invite[1]), not its listener for trusted suite peers https://${name}:7802" }
     if ($invite[3] -ne $suiteRoot) { throw "the console's join command names $($invite[3]), not the fingerprint $suiteRoot of the suite's root the console gives at ${name}:7802" }
