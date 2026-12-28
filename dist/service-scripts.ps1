@@ -156,8 +156,9 @@ if ($registered -and -not (UnderFolder $registered $appDir)) {
 #endregion
 
 #region keep_post_install
-# the zips the release carries for the system in the VM are saved under another extension so that Scoop copies them instead of unpacking them
-foreach ($kept in @(Get-ChildItem -LiteralPath $dir -Filter '*.zip_' -File -ErrorAction SilentlyContinue)) {
+# the zips the release carries for the system in the VM, and gVisor's archive, are saved under another extension so that Scoop copies them instead of
+# unpacking them (KEPT_WHOLE in dist.py)
+foreach ($kept in @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.zip_' -or $_.Name -like '*.bz2_' })) {
   Move-Item -LiteralPath $kept.FullName -Destination ($kept.FullName.Substring(0, $kept.FullName.Length - 1)) -Force
 }
 # an update the administrator began with the service stopped starts it again: it runs from `current`, which now names this version

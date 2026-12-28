@@ -22,6 +22,9 @@ public sealed record VmCreate(
     public int MemoryMib { get; init; } = 4096;
     public int DataGib { get; init; } = 40;
     public IReadOnlyList<PortForward> Ports { get; init; } = [];
+
+    /// <summary>gVisor's own archive of the pinned release (<see cref="GvisorPin"/>), which the seed installs in the VM, or null for a VM whose sandboxed runs run on <c>runc</c>.</summary>
+    public string? GvisorArchive { get; init; }
 }
 
 /// <summary>
@@ -96,9 +99,10 @@ public enum VmStopped
 /// passes <c>dbdatakit</c> commands to the Linux host inside through the channel. The platform under it is <see cref="IVirtualMachines"/>.
 /// Design: docs/vm-keeper.md
 /// </summary>
-public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnlyList<OsImage>? pinned = null)
+public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnlyList<OsImage>? pinned = null, GvisorPin? gvisorPin = null)
 {
     private readonly IReadOnlyList<OsImage> images = pinned ?? OsImages.All;
+    private readonly GvisorPin gvisor = gvisorPin ?? GvisorPin.Current;
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -116,14 +120,21 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     private string? SeedFile => platform.SeedDiskOf(SeedArchive) is var disk && File.Exists(disk) ? disk : null;
     private string ImagesFolder => Path.Combine(Folder, "images");
 
+    // the seed disk of a release, with gVisor's archive when one is given (checked against the pin before anything changed)
+    private string WriteSeed(HostRelease release, string hostImage, string? hostSettings, IReadOnlyList<string> imageArchives, string? gvisorArchive) =>
+        SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, hostSettings, imageArchives, release.TrustedCommits,
+            gvisorArchive is null ? null : (gvisorArchive, gvisor));
+
     /// <summary>
     /// Makes the VM: checks the image against its pin and keeps a read-only copy, makes the system disk on it, an empty data disk, the seed disk and the
-    /// Ignition configuration with a new channel key, and writes the record. A folder that holds a VM already is refused.
+    /// Ignition configuration with a new channel key, and writes the record. A folder that holds a VM already is refused, and so is a gVisor archive
+    /// that is not the pinned one.
     /// </summary>
     public async Task<VmRecord> CreateAsync(VmCreate create, CancellationToken ct)
     {
         if (File.Exists(RecordFile)) throw new VmKeeperException($"{Folder} holds the VM {Read().Name} already.");
         CheckName(create.Name);
+        if (create.GvisorArchive is { } archive) GvisorFiles.Check(archive, gvisor);
         var image = OsImages.Find(images, create.Os, create.OsVersion, platform.ImagePlatform);
         Directory.CreateDirectory(Folder);
         RestrictToOwner(Folder, folder: true);
@@ -150,7 +161,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         var guest = platform.Guest(Machine(record));
         WriteOwnerOnly(IgnitionFile, Encoding.UTF8.GetBytes(Ignition.Write(create.Name, create.Os, key, extra, guest)));
         if (extra is not null) WriteOwnerOnly(Path.Combine(Folder, "ignition-extra.json"), Encoding.UTF8.GetBytes(extra));
-        SeedDisk.Write(SeedArchive, create.Release.Version, create.Release.HostImage(), create.Release.Files, create.HostSettings, create.ImageArchives, create.Release.TrustedCommits);
+        WriteSeed(create.Release, create.Release.HostImage(), create.HostSettings, create.ImageArchives, create.GvisorArchive);
         platform.MakeSeedDisk(SeedArchive);
 
         await platform.CreateOverlayAsync(baseImage, Path.Combine(Folder, system.Disk), ct);
@@ -254,18 +265,20 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
 
     /// <summary>
     /// Moves the host in the VM to <paramref name="release"/>: shuts the VM down (never forcing it), writes a new seed disk with the release's files and
-    /// <paramref name="imageArchives"/>, and starts the VM, whose seed loads the images and leaves the release for the host; the host applies it at its
-    /// start by an upgrade with a way back and a handover to the release's host image. The keeper waits for the seed's report to settle. The VM is
-    /// left running. A VM an earlier keeper made, or the release it runs, is refused before anything changes.
+    /// <paramref name="imageArchives"/>, and gVisor's archive <paramref name="gvisorArchive"/> when given, and starts the VM, whose seed loads the
+    /// images, puts gVisor in place and leaves the release for the host; the host applies it at its start by an upgrade with a way back and a handover
+    /// to the release's host image. The keeper waits for the seed's report to settle. The VM is left running. A VM an earlier keeper made, the release
+    /// it runs, or a gVisor archive that is not the pinned one is refused before anything changes; without an archive the VM keeps its gVisor.
     /// Design: docs/vm-keeper.md#upgrading-the-hosts-release
     /// </summary>
-    public async Task<(VmRecord Record, SeedReport Report)> UpgradeReleaseAsync(HostRelease release, IReadOnlyList<string> imageArchives, TimeSpan grace, CancellationToken ct)
+    public async Task<(VmRecord Record, SeedReport Report)> UpgradeReleaseAsync(HostRelease release, IReadOnlyList<string> imageArchives, TimeSpan grace, CancellationToken ct, string? gvisorArchive = null)
     {
         var record = ReadForRelease();
         if (release.Version == record.Release) throw new VmKeeperException($"The host in the VM {record.Name} runs release {release.Version} already.");
         var hostImage = release.HostImage();
+        if (gvisorArchive is not null) GvisorFiles.Check(gvisorArchive, gvisor);
         await StopAsync(Machine(record), grace, force: false, ct);
-        var seedId = SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, null, imageArchives, release.TrustedCommits);
+        var seedId = WriteSeed(release, hostImage, null, imageArchives, gvisorArchive);
         platform.MakeSeedDisk(SeedArchive);
         await platform.StartAsync(Machine(record), ct);
         var report = await SettledReportAsync(ct, seedId);

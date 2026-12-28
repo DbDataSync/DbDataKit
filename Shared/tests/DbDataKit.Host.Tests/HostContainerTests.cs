@@ -183,10 +183,45 @@ public sealed class HostContainerTests
             File.SetUnixFileMode(first, (UnixFileMode)0b111_101_101);
             Assert.Equal($"docker run --rm --interactive --env {HostContainerSpec.ImageVariable}=ghcr.io/example/dbdatakit-host@sha256:beef --network host --volume /etc/it's:/etc/it's ghcr.io/example/dbdatakit-host@sha256:beef container install --wait 0",
                 Run(first, bin, "false", "container", "install", "--wait", "0"));
+
+            // Docker's command kept with Docker stopped, and the host on rootful Podman: the command runs through Podman
+            var both = Path.Combine(root, "both");
+            Directory.CreateDirectory(both);
+            File.WriteAllText(Path.Combine(both, "docker"), """
+                #!/bin/sh
+                echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2
+                exit 1
+                """);
+            File.WriteAllText(Path.Combine(both, "podman"), """
+                #!/bin/sh
+                if [ "$1 $2" = "container inspect" ]; then echo "$FAKE_STATE"; exit 0; fi
+                echo "podman $*"
+                """);
+            File.SetUnixFileMode(Path.Combine(both, "docker"), (UnixFileMode)0b111_101_101);
+            File.SetUnixFileMode(Path.Combine(both, "podman"), (UnixFileMode)0b111_101_101);
+            Assert.Equal("podman exec --interactive dbdatakit /opt/dbdatakit/dbdatakit status", Run(wrapper, both, "true", "status"));
         }
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    // Starts a script the test has just written. A process another test starts at the same time holds a copy of this process's open descriptors from
+    // its fork until its exec, the script's write descriptor among them, and executing the script in that window fails with ETXTBSY ("Text file
+    // busy", errno 26); the window ends at that process's exec, so the start is tried again for up to five seconds.
+    private static Process StartWritten(ProcessStartInfo start)
+    {
+        for (var tries = 1; ; tries++)
+        {
+            try
+            {
+                return Process.Start(start)!;
+            }
+            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 26 && tries < 100)
+            {
+                Thread.Sleep(50);
+            }
         }
     }
 
@@ -196,7 +231,7 @@ public sealed class HostContainerTests
         foreach (var arg in args) start.ArgumentList.Add(arg);
         start.Environment["PATH"] = bin + ":/usr/bin:/bin";
         start.Environment["FAKE_STATE"] = state;
-        using var process = Process.Start(start)!;
+        using var process = StartWritten(start);
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEnd();
         var errors = process.StandardError.ReadToEnd();

@@ -64,6 +64,9 @@ public sealed class HostRunsRuntimeTests : IDisposable
         Assert.Equal(("runc", 64), ((string)onRunc["Runtime"]!, (int)onRunc["PidsLimit"]!));
         var allowance = runsc.Limits.GvisorProcessAllowance;
         Assert.Equal(("runsc", 64 + allowance), ((string)onRunsc["Runtime"]!, (int)onRunsc["PidsLimit"]!));
+        // runsc refuses a container with an SELinux label, which the platform gives every container where SELinux is enforced
+        Assert.Equal(["no-new-privileges"], onRunc["SecurityOpt"]!.AsArray().Select(n => (string?)n));
+        Assert.Equal(["no-new-privileges", "label=disable"], onRunsc["SecurityOpt"]!.AsArray().Select(n => (string?)n));
         // what a request may ask for: the ceiling less the allowance, as the launcher answers under runsc
         Assert.Equal(runc.Limits.MaxProcesses, (int)runc.LimitsAnswer()["limits"]!["processes"]!);
         Assert.Equal(runsc.Limits.MaxProcesses - allowance, (int)runsc.LimitsAnswer()["limits"]!["processes"]!);

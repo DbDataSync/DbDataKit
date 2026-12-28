@@ -3,7 +3,7 @@
 The suite in a VM the keeper runs on Hyper-V (`dbdatakit vm`, docs/vm-keeper.md, "Hyper-V on Windows"): the Windows build of the keeper boots the
 vendor's Hyper-V image of Fedora CoreOS under a differencing disk, with the data disk, the seed disk and the Ignition configuration in the VM's key-value
 pairs; the Linux host service inside starts the console, the Gateway and the Runner from the images on the seed disk and joins them to the console. The
-check runs a sandboxed task of the sample package on the Runner, upgrades the system to the next pinned release, checks that the services kept their
+check runs a sandboxed task of the sample package on the Runner on gVisor, which the seed installs from gVisor's archive, upgrades the system to the next pinned release, checks that the services kept their
 data and still run a sandboxed task, rolls back to the first release and checks it again. It is check-vm.sh's check, on Windows: the commands reach the
 guest over the Hyper-V socket, and the check reaches it over SSH and HTTPS at its address on the keeper's switch. It prints the time of each part, and
 adds it to the job's summary.
@@ -11,8 +11,8 @@ adds it to the job's summary.
 Run as an administrator of a machine with the Hyper-V role, with the images saved in one archive, the host's Linux release packaged, the keeper's
 Windows program published and the sample package published:
   pwsh DbDataHost/tests/check-vm.ps1 <the dbdatakit program> <the release's zip> <a folder for the OS images> <the sample package's folder> `
-    <the images' archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
-The archive is `docker save` of the five images and the host image the release's images.json names. The check boots the first release of the system pinned for Hyper-V and upgrades to the second
+    <the images' archive> <gVisor's archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+The archive is `docker save` of the five images and the host image the release's images.json names; gVisor's archive is the one gvisor.pin pins. The check boots the first release of the system pinned for Hyper-V and upgrades to the second
 (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
 #>
 param(
@@ -21,6 +21,7 @@ param(
     [Parameter(Mandatory, Position = 2)][string]$OsImages,
     [Parameter(Mandatory, Position = 3)][string]$Package,
     [Parameter(Mandatory, Position = 4)][string]$Archive,
+    [Parameter(Mandatory, Position = 5)][string]$Gvisor,
     [Parameter(ValueFromRemainingArguments)][string[]]$Named
 )
 $ErrorActionPreference = 'Stop'
@@ -211,7 +212,7 @@ try {
     # the release's images.json (which names the host image), SHA256SUMS and attestation beside its zip, which the keeper checks before it puts
     # them on the seed disk
     & $Program vm create --folder $vm --os $os --os-version $from --image $fromImage --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --release-file (Join-Path (Split-Path $Release) 'images.json') --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20
+        --release-file (Join-Path (Split-Path $Release) 'images.json') --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --gvisor $Gvisor --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20
     $status = Keeper status
     $address = ($status | Select-String '^address\s+(\S+),').Matches[0].Groups[1].Value
     $consolePipe = ($status | Select-String '^console\s+(\S+)$').Matches[0].Groups[1].Value
@@ -230,6 +231,13 @@ try {
             Start-Sleep -Seconds 2
         }
         throw "the Gateway and the Runner are not both listed as ready by the console: $listed"
+    }
+
+    # the host runs its sandboxed runs on gVisor: the seed registered runsc from gVisor's archive, and each boot registers it again, a fresh system
+    # disk's included
+    function OnGvisor([string]$when) {
+        $said = (& $Program vm run --folder $vm --wait 5 -- status) -join "`n"
+        if ($said -notmatch '(?m)^runs .*sandboxed runs on gVisor') { Write-Host $said; throw "$when the host in the VM does not run its sandboxed runs on gVisor" }
     }
 
     # a run of the sample task that succeeds only in the sandbox; the number of its succeeded runs is the Runner's data that must be kept
@@ -294,13 +302,15 @@ tasks:
     InRunner "sh -c 'cat > /volume/check-vm/package.yaml' < /tmp/package.yaml"
     InRunner "tar -x -C /volume/check-vm/files < /tmp/sample.tar"
     InRunner 'dbdatakit-runner package install /volume/check-vm/package.yaml /volume/check-vm/files --channel dev' | Out-Null
+    OnGvisor 'at the first boot'
     $mark = Clock
     SandboxedRun 1
     $took.task = (Clock) - $mark
-    Write-Host "the Runner ran the sample task in the sandbox (as the account 65534, with no network) in $($took.task) s"
+    Write-Host "the Runner ran the sample task in the sandbox (on gVisor, as the account 65534, with no network) in $($took.task) s"
 
     function Kept([string]$when, [int]$expected) {
         Joined
+        OnGvisor $when
         SandboxedRun $expected
         if ((Guest 'sudo find /etc/dbdatakit -name join-request.yaml')) { throw "the host wrote a join request again $when" }
         Write-Host "$when the services kept their data: they are joined with no new request, and the Runner lists its earlier runs and ran the task again"
