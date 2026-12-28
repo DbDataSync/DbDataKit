@@ -35,7 +35,7 @@ server as current; what the deleted plans decided and is still true is in the pr
   inventory, is built and documented in `DbDataRunner/README.md`. The decisions that docs carried only in part (plan 27's decisions 1 to 34 and 43 to
   46, 27a SD8 to SD17 and SD23, 23a D1 to D7 and QF1 to QF10, plan 32's custom-view decisions D1 to D9, 14a D26 and 14 R2a) were read against their
   docs; what was missing is written in the Agents, Quality and Knowledge READMEs, `docs/agent-tools.md`, `docs/knowledge.md`, `docs/views.md` and
-  `docs/lineage.md`; seven that later work overturned were dropped on the owner's word; git keeps the plans.
+  `docs/lineage.md`. The ones later work overturned (plan 27 decisions 4, 14 and 28, 27a SD17, 23a D5 and QF6, the second half of plan 32 D2, and 14 R2a) were dropped by the owner on 2026-12-28 (git keeps them).
 
 ## Tasks
 
