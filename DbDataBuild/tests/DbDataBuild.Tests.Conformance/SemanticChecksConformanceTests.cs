@@ -17,7 +17,7 @@ public class SemanticChecksConformanceTests
 {
     public static TheoryData<string> Engines => new() { EngineNames.SqlServer, EngineNames.Postgres };
 
-    private const string PostgresConfig = "defaults: {connections: [postgres]}\ntracking: { connection: postgres }\nparameters:\n  fiscal_start_month: 7\nstring_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\npolicy:\n  severity:\n    approximated: note\n";
+    internal const string PostgresConfig = "defaults: {connections: [postgres]}\ntracking: { connection: postgres }\nparameters:\n  fiscal_start_month: 7\nstring_semantics:\n  case: sensitive\n  trailing_space: significant\n  collations:\n    default: { duckdb: NFC, postgres: C }\npolicy:\n  severity:\n    approximated: note\n";
 
     [SkippableTheory, MemberData(nameof(Engines))]
     public async Task The_generated_checks_pass_on_what_the_project_built_and_find_each_fault_made_by_hand(string name)

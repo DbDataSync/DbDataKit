@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { isAnswered, withAnswers, type Question } from './deployPlan'
+import { answersPath, isAnswered, withAnswers, type Question } from './deployPlan'
+
+// the file Build's own loader reads in its unit tests (AnswerFileTests), so the two writers of the format agree
+const written = fileURLToPath(new URL('../../../../DbDataBuild/tests/DbDataBuild.Tests.Unit/Golden/answers/workspace-written.yml', import.meta.url))
 
 const rename: Question = {
   id: 'Q-rename-marts.fct.amount', prompt: 'Was `amount` renamed?', context: [],
@@ -33,5 +38,13 @@ describe('the answers of a deploy plan', () => {
   })
   it('does not write over a file that is not YAML', () => {
     expect(() => withAnswers('answers: [', [rename], {})).toThrow('not valid YAML')
+  })
+  it('writes the file Build reads, at the place Build defines', () => {
+    const text = withAnswers('', [rename, history], {
+      [rename.id]: { option: 'rename_to', value: 'total', note: 'kept: as agreed # in review' },
+      [history.id]: { option: 'not_backfilled', value: '', note: '' },
+    })
+    expect(text).toBe(readFileSync(written, 'utf8'))
+    expect(answersPath('sqlserver')).toBe('answers/sqlserver.yml')
   })
 })

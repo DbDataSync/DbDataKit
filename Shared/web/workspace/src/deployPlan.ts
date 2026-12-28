@@ -1,6 +1,7 @@
 // The deploy plan of a Build project: the answer of the operations task `deploy_plan` (Design: docs/publishing.md#a-build-projects-deploy-plan), the choices a person makes for its questions and the answers
-// file of the draft that keeps them, in Build's own format (`schemas/answers.schema.json`).
+// file of the draft that keeps them, in Build's own format (`schemas/answers.schema.json`), at the place Build's library defines (`answers-file.json`, which `AnswerFileLoader.PathOf` reads too).
 import { appendAt, parseYaml, toYaml } from '@dbdatakit/shell'
+import place from '../../../src/DbDataKit.Build.Models/answers-file.json'
 
 /** The task of the operations package that makes a plan (`BuildOperations.DeployPlan`). */
 export const DEPLOY_PLAN = 'deploy_plan'
@@ -26,8 +27,8 @@ export interface DeployPlanAnswer {
 /** A choice the person made for one question: the option, the value where the option takes one, and a note. */
 export interface Choice { option: string; value: string; note: string }
 
-/** The file of the draft that keeps the answers for a connection. */
-export const answersPath = (connection: string): string => `answers/${connection}.yml`
+/** The file of the draft that keeps the answers for a connection (`answers/sqlserver.yml`). */
+export const answersPath = (connection: string): string => `${place.folder}/${connection}${place.extension}`
 
 export const optionOf = (question: Question, key: string | undefined): QuestionOption | undefined => question.options.find((o) => o.key === key)
 

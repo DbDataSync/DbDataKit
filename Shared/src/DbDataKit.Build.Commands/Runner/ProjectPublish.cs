@@ -196,7 +196,7 @@ internal static class RunnerProject
         }
 
         var (lineage, lineageProblem) = DesignLineage(root, package, config);
-        return new BuiltPackage(package, manifest, text, Files(root, rendered, extra), plans, lineage, lineageProblem);
+        return new BuiltPackage(package, manifest, text, PackageSources.Files(root, extra), plans, lineage, lineageProblem);
     }
 
     /// <summary>
@@ -235,21 +235,6 @@ internal static class RunnerProject
         {
             return (null, $"The package carries no design lineage: the project's graph could not be made ({ex.GetType().Name}).");
         }
-    }
-
-    private static List<PackageFile> Files(string root, string rendered, IEnumerable<string> extra)
-    {
-        var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        void Add(string relative, string full) { if (File.Exists(full)) files[relative] = full; }
-        Add(ProductInfo.ConfigFile, Path.Combine(root, ProductInfo.ConfigFile));
-        Add(ProductInfo.DialectLockFile, Path.Combine(root, ProductInfo.DialectLockFile));
-        var connections = Path.Combine(root, "connections");
-        if (Directory.Exists(connections))
-            foreach (var path in Directory.EnumerateFiles(connections, "*", SearchOption.AllDirectories)) files[Path.GetRelativePath(root, path).Replace('\\', '/')] = path;
-        if (Directory.Exists(rendered))
-            foreach (var path in Directory.EnumerateFiles(rendered, "*", SearchOption.AllDirectories)) files[Path.GetRelativePath(root, path).Replace('\\', '/')] = path;
-        foreach (var file in extra) Add(file, Path.GetFullPath(Path.Combine(root, file)));
-        return [.. files.Select(f => new PackageFile(f.Key, f.Value))];
     }
 
     /// <summary>

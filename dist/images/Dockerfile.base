@@ -26,8 +26,9 @@ ARG APT_PACKAGES="unixodbc odbc-postgresql odbc-mariadb krb5-user libsasl2-modul
 FROM node:24 AS web
 WORKDIR /src
 COPY Shared/web Shared/web
-# the Runner's answer limits, which the Workspace's build screens read from the library that defines them
+# the Runner's answer limits and the place of a Build project's answers file, which the Workspace's build screens read from the libraries that define them
 COPY Shared/src/DbDataKit.Build.Commands/Runner/view-limits.json Shared/src/DbDataKit.Build.Commands/Runner/view-limits.json
+COPY Shared/src/DbDataKit.Build.Models/answers-file.json Shared/src/DbDataKit.Build.Models/answers-file.json
 # The docs of every module the console serves (a module registers its folder in its package.json); the console's build fails without them.
 COPY DbDataKit/docs DbDataKit/docs
 COPY DbDataSync/docs DbDataSync/docs

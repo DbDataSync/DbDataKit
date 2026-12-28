@@ -26,4 +26,9 @@
     <Using Include="DbDataKit.Schema.Questions" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- where a project keeps a connection's answers; the Workspace's web app imports the same file -->
+    <EmbeddedResource Include="answers-file.json" LogicalName="DbDataKit.Build.Models.answers-file.json" />
+  </ItemGroup>
+
 </Project>

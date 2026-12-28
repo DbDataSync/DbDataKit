@@ -5,9 +5,31 @@ using DbDataKit.Build.Models.Yaml;
 
 namespace DbDataKit.Build.Models;
 
-/// <summary>Loads an answers file (<c>answers.yml</c>, DESIGN.md 10.1) with the strict YAML rules. Each answer is explicit: a `choice` (plus `value` where the option takes one) or `accept: inferred`.</summary>
+/// <summary>
+/// Loads an answers file (DESIGN.md 10.1) with the strict YAML rules. Each answer is explicit: a `choice` (plus `value` where the option takes one) or `accept: inferred`. A project keeps the answers to a connection's
+/// deploy plan at <see cref="PathOf"/>, which `answers-file.json` defines for this library and the Workspace's web app alike.
+/// </summary>
 public static partial class AnswerFileLoader
 {
+    /// <summary>The format's number. The file has no version key: a file of another format is refused by its shape, naming the file and the key.</summary>
+    public const int Version = 1;
+
+    private static readonly (string Folder, string Extension) Place = ReadPlace();
+
+    private static (string Folder, string Extension) ReadPlace()
+    {
+        using var stream = typeof(AnswerFileLoader).Assembly.GetManifestResourceStream("DbDataKit.Build.Models.answers-file.json")
+            ?? throw new InvalidOperationException("answers-file.json is not embedded in the assembly.");
+        using var place = System.Text.Json.JsonDocument.Parse(stream);
+        return (place.RootElement.GetProperty("folder").GetString()!, place.RootElement.GetProperty("extension").GetString()!);
+    }
+
+    /// <summary>The folder of a project that holds the answers files, one per connection.</summary>
+    public static string Folder => Place.Folder;
+
+    /// <summary>The answers file of <paramref name="connection"/>, relative to the project, with `/` (<c>answers/sqlserver.yml</c>).</summary>
+    public static string PathOf(string connection) => $"{Place.Folder}/{connection}{Place.Extension}";
+
     private static readonly string[] TopKeys = ["answers"];
     private static readonly string[] AnswerKeys = ["id", "choice", "value", "accept", "note"];
 

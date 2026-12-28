@@ -194,7 +194,7 @@ Operation, the Workspace's build project (AGENTTOOLS-8):
 Operation, a Runner task of the build package, started from the Workspace's Deploy and Runs tabs (AGENTTOOLS-9, runs):
 
 - `connection refresh` [Runner (`refresh`), person, tests].
-- `connection deploy` [Runner (`apply_plan`, `ack`, and `preflight`), person, tests].
+- `connection deploy` [Runner (`deploy_plan`, `apply_plan`, `ack`, and `preflight`), person, tests].
 - `connection seed` [Runner (`seed`), person, tests].
 - `connection status`, `connection compare` [Runner (the view tasks `status`, `compare`), person, tests].
 - `connection inspect|monitor|check|key-map show` [person, tests]: the view tasks `inspect`, `monitor`, `semantic_check` and `key_map_show` of the refresh package.
