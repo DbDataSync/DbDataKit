@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ErrorBanner, InheritableToggle } from '@dbdatakit/shell'
-import { ProvisioningRunResult, useDraft, useProvisioningApply, type RunnerVersion } from '@dbdatakit/workspace'
+import { PROVISION_TASK, ProvisioningRunResult, ReadsProduction, RunnerWarning, useDraft, useProvisioningApply, type RunnerVersion } from '@dbdatakit/workspace'
 import { useDraftProvisioningPlan } from '../api/hooks'
 import { isQuestionPath } from '../api/syncApi'
 import { NewestPreflight } from './NewestPreflight'
@@ -35,7 +35,7 @@ export function ProvisioningTab({ project, id, replication, draft, setDraft, map
 }) {
   const files = useDraft()
   const plan = useDraftProvisioningPlan(replication)
-  const { staged, apply } = useProvisioningApply(project, id)
+  const { staged, apply, warning } = useProvisioningApply(project, id)
   const settings = provisioningOf(draft)
   const unsaved = files.dirtyPaths.filter(isQuestionPath).length
 
@@ -80,6 +80,7 @@ export function ProvisioningTab({ project, id, replication, draft, setDraft, map
         </button>
       </div>
       <span className="hint" data-testid="provisioning-staged">{stagedLine(staged.data, staged.isLoading)}</span>
+      <ReadsProduction deploy={staged.data?.deploy} task={PROVISION_TASK} testid="provisioning-reads-production" />
       <ErrorBanner error={plan.error ?? staged.error} />
       {plan.isLoading && <div className="empty">Planning…</div>}
       {plan.data && (
@@ -91,6 +92,7 @@ export function ProvisioningTab({ project, id, replication, draft, setDraft, map
         />
       )}
       {apply.isPending && <div className="hint" data-testid="provisioning-applying">Applying on the Runner…</div>}
+      {warning && <RunnerWarning text={warning} testid="provisioning-warning" />}
       <ErrorBanner error={apply.error} />
       {apply.data && <ProvisioningRunResult run={apply.data} />}
       <NewestPreflight project={project} id={id} replication={replication} />

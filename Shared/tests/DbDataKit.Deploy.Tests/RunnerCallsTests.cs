@@ -60,6 +60,9 @@ public sealed class RunnerCallsTests
         using var link = new FakeLink(Runner.Url) { Answer = (method, path, _) => (method, FakeLink.PathOf(path)) == ("GET", "tasks/sales/test/trial/schedule") ? (200, new JsonObject { ["production_read_warning"] = "reads production's data" }) : null };
 
         Assert.Equal("reads production's data", await new RunnerCalls(link, Runner).ProductionReadWarningAsync("sales", "test", "trial"));
+        Assert.DoesNotContain("version=", link.Calls.Last().Path);
+        Assert.Equal("reads production's data", await new RunnerCalls(link, Runner).ProductionReadWarningAsync("sales", "test", "trial", "3"));
+        Assert.EndsWith("/schedule?version=3", link.Calls.Last().Path);
     }
 
     [Theory]

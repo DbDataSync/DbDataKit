@@ -2,14 +2,16 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { ErrorBanner, SUCCEEDED } from '@dbdatakit/shell'
 import { workspaceApi, type CheckDiagnostic, type ProvisioningPlan, type ProvisioningSide, type StagedRun, type ToolAnswer } from '../api'
-import { useProvisioningApply } from '../designerData'
+import { PROVISION_TASK, useProvisioningApply } from '../designerData'
 import { useDraftOrNull } from '../draft'
 import { unsavedOf } from '../unsaved'
 import { replicationsOf } from '../syncSchemas'
 import type { SourceSettings } from '../authoringReads'
 import { SourceSettingsRead } from './SourceSettingsRead'
+import { ReadsProduction, RunnerWarning } from './ProductionReadWarning'
 
 export { AppliedStep, followStagedRun } from '../designerData'
+
 
 interface ReportStep { title?: string; succeeded?: boolean; error?: string | null }
 /** The statements a run of `provision` reports, each with whether it ran (the run's `provision-applied` step). */
@@ -104,11 +106,12 @@ export function SyncProvisioningPanel({ project, id, paths }: { project: string;
     plan.mutate({ name: replication, facts })
   }
   // the version the console's newest deploy of a build of this draft put on a Runner, and the task provision of it
-  const { staged, apply } = useProvisioningApply(project, id)
+  const { staged, apply, warning } = useProvisioningApply(project, id)
   return (
     <div data-testid="wsp-prov">
       <div className="hint" style={{ marginBottom: 6 }}>The plan of a replication's tables, made offline from the catalog cache of this draft and its unsaved edits. Applying it runs DDL on a Runner, as the task provision of the version a build of this draft staged there.</div>
       <div className="hint" data-testid="wsp-prov-staged">{staged.data ? `${staged.data.mode === 'serve' ? 'Published' : 'Staged'}: ${staged.data.package} version ${staged.data.version} on ${staged.data.channel} of ${staged.data.targetName}.` : staged.isLoading ? '' : 'No build of this draft is staged on a Runner yet, so nothing can be applied.'}</div>
+      <ReadsProduction deploy={staged.data?.deploy} task={PROVISION_TASK} testid="wsp-prov-reads-production" />
       {replications.length === 0
         ? <div className="hint" data-testid="wsp-prov-no-replication">No replication yet.</div>
         : (
@@ -124,6 +127,7 @@ export function SyncProvisioningPanel({ project, id, paths }: { project: string;
       {plan.data && <ProvisioningPlanView answer={plan.data.answer} onApply={staged.data && !apply.isPending ? (mapping, action) => apply.mutate({ replication, mapping, action }) : undefined} />}
       {[...new Set([...unread, ...Object.keys(read)])].map((connection) => <SourceSettingsRead key={connection} project={project} connection={connection} onRead={settingsRead} />)}
       {apply.isPending && <div className="hint" data-testid="wsp-prov-applying">Applying on the Runner...</div>}
+      {warning && <RunnerWarning text={warning} testid="wsp-prov-warning-run" />}
       <ErrorBanner error={apply.error} />
       {apply.data && <RunResult run={apply.data} />}
     </div>
