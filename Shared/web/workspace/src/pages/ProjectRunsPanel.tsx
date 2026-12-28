@@ -164,8 +164,8 @@ export function operationProblem(task: BuildOperation, inputs: Record<string, st
 /** The document an operation recorded (`operation-result`). */
 export interface OperationResult { operation?: string; exit_code?: number; document?: unknown; truncated?: boolean; bytes?: number; head?: string; statementText?: string }
 
-/** The statements a dry run of an operation reported, with the inputs it ran with: what the person approves to run it with the same inputs. */
-export interface DryRunStatements { task: string; inputs: string; statements: string }
+/** The statements a dry run of an operation reported, with the deploy and the inputs it ran with: what the person approves to run that version with the same inputs. */
+export interface DryRunStatements { deploy?: string; task: string; inputs: string; statements: string }
 
 /** The key of an operation's inputs, so a dry run's statements are offered only for the inputs they were read with. */
 export const inputsKey = (inputs: Record<string, string>): string => JSON.stringify(Object.entries(inputs).filter(([, v]) => v.trim() !== '').sort(([a], [b]) => a.localeCompare(b)))
@@ -173,8 +173,8 @@ export const operationResultOf = (run: StagedRun): OperationResult | null =>
   ((run.steps ?? []).map((s) => s.result as OperationResult | null).filter((r): r is OperationResult => !!r && typeof r === 'object' && 'operation' in r).pop() ?? null)
 
 /**
- * An operation's line: its inputs, a dry run, and the run itself. An operation that creates, alters or drops tables runs only after the person ticks that they read its statements; the console then signs them with the run and the task
- * runs exactly those. For `apply_plan` they are the plan's text; for `sample_data` and `seeds` they are the ones the last dry run with these inputs reported (`read`), shown here, and Apply waits for that dry run.
+ * An operation's line: its inputs, a dry run, and the run itself, both of the version `deploy` put on the Runner, served or not. An operation that creates, alters or drops tables runs only after the person ticks that they read its statements; the console then signs them with the run and the task
+ * runs exactly those. For `apply_plan` they are the plan's text; for `sample_data` and `seeds` they are the ones the last dry run of this version with these inputs reported (`read`), shown here, and Apply waits for that dry run.
  */
 export function OperationRow({ task, connections, deploy, busy, read, onRun }: { task: BuildOperation; connections: string[]; deploy?: string; busy: boolean; read?: DryRunStatements | null; onRun: (inputs: Record<string, string>, options: { dryRun?: boolean; statements?: string }) => void }) {
   const [inputs, setInputs] = useState<Record<string, string>>({ connection: connections[0] ?? '' })
@@ -182,7 +182,7 @@ export function OperationRow({ task, connections, deploy, busy, read, onRun }: {
   const given = () => Object.fromEntries(Object.entries(inputs).filter(([, v]) => v.trim() !== ''))
   const ddl = DDL_OPERATIONS.includes(task)
   const fromDryRun = ddl && task !== APPLY_PLAN
-  const readNow = fromDryRun && read && read.task === task && read.inputs === inputsKey(inputs) ? read.statements : null
+  const readNow = fromDryRun && read && read.deploy === deploy && read.task === task && read.inputs === inputsKey(inputs) ? read.statements : null
   const problem = operationProblem(task, inputs) ?? (fromDryRun && readNow === null ? 'Run the dry run first: Apply runs the statements it reports, once you approve them.' : null)
   const statements = task === APPLY_PLAN ? inputs.plan_text ?? '' : readNow ?? ''
   const dryProblem = operationProblem(task, inputs)
@@ -195,8 +195,6 @@ export function OperationRow({ task, connections, deploy, busy, read, onRun }: {
           ? <textarea key={i.name} className="input mono" rows={4} style={{ width: '100%' }} aria-label={i.label} placeholder={i.label} value={inputs[i.name] ?? ''} onChange={(e) => { setInputs({ ...inputs, [i.name]: e.target.value }); setApproved(false) }} data-testid={`wsp-runs-operation-${i.name}`} />
           : <input key={i.name} className="input mono" style={{ width: 150 }} aria-label={i.label} placeholder={i.label} value={inputs[i.name] ?? ''} onChange={(e) => setInputs({ ...inputs, [i.name]: e.target.value })} data-testid={`wsp-runs-operation-${i.name}`} />)}
       <button type="button" className="btn btn-sm" disabled={busy || dryProblem !== null} data-testid="wsp-runs-operation-dry-run" onClick={() => { setApproved(false); onRun(given(), { dryRun: true }) }}>Dry run</button>
-      {/* A dry run is of the version the deploy staged, and the run below of the version the channel serves, so each has its own warning. */}
-      <ReadsProduction deploy={deploy} task={task} testid="wsp-runs-reads-production-dry-run" />
       {readNow !== null && (
         <pre className="mono" style={{ width: '100%', maxHeight: 200, overflow: 'auto', whiteSpace: 'pre-wrap' }} data-testid="wsp-runs-operation-statements">{readNow || 'No table is created: every table exists.'}</pre>
       )}
@@ -204,7 +202,7 @@ export function OperationRow({ task, connections, deploy, busy, read, onRun }: {
       <button type="button" className="btn btn-sm" disabled={busy || problem !== null || (ddl && !approved)} data-testid="wsp-runs-operation-run"
         onClick={() => onRun(given(), ddl ? { statements } : {})}>{ddl ? 'Apply' : 'Run'}</button>
       {problem && <span className="hint" data-testid="wsp-runs-why">{problem}</span>}
-      <ReadsProduction deploy={deploy} task={task} served testid="wsp-runs-reads-production" />
+      <ReadsProduction deploy={deploy} task={task} testid="wsp-runs-reads-production" />
     </div>
   )
 }
@@ -264,7 +262,7 @@ function PreflightRow({ deploy, busy, onRun }: { deploy: string; busy: boolean; 
 interface PassStep { mapping?: string; kind?: string; segment?: string | null; status?: string; rowsRead?: number; rowsWritten?: number; summary?: string | null; failureKind?: string | null }
 export const passesOf = (run: StagedRun): PassStep[] => (run.steps ?? []).map((s) => (s.result ?? {}) as PassStep).filter((p) => !!p.mapping)
 
-interface Started { started: StagedRunStarted; run: StagedRun; values?: boolean }
+interface Started { started: StagedRunStarted; run: StagedRun; deploy: string; values?: boolean }
 
 function RunLine({ result, instance }: { result: Started; instance: string | null }) {
   const { run, started } = result
@@ -420,19 +418,19 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
       if (isBuildView(task) && inputs.show_values === 'true') {
         const { runId, warning: warned, run } = await askedWithValues(on.deploy, task, inputs)
         setWarning(warned ?? null)
-        return { started: { run_id: runId, task, package: on.package, channel: on.channel, version: on.version, target: on.targetName, runner: on.targetName, instance: on.target, on_behalf_of: '' }, run, values: true }
+        return { started: { run_id: runId, task, package: on.package, channel: on.channel, version: on.version, target: on.targetName, runner: on.targetName, instance: on.target, on_behalf_of: '' }, run, deploy: on.deploy, values: true }
       }
-      // a dry run is of the version the deploy staged; every other run here is of the version the channel serves
-      const started = (await deployApi.run(on.deploy, task, inputs, !options?.dryRun, options ?? {})).run
+      // an operation, its dry run included, runs the version the deploy put on the Runner, so the statements a dry run reports are those its Apply runs; every other run here is of the version the channel serves
+      const started = (await deployApi.run(on.deploy, task, inputs, !operation, options ?? {})).run
       setWarning(started.warning ?? null)
       const step = operation ? OPERATION_STEP : task === PREFLIGHT_TASK ? PREFLIGHT_STEP : kind === 'sync' ? 'pass-record' : isBuildView(task) ? 'view-result' : task === CHECK_TASK ? CHECK_STEP : undefined
-      return { started, run: await followStagedRun(() => deployApi.runOf(on.deploy, started.run_id, step)) }
+      return { started, run: await followStagedRun(() => deployApi.runOf(on.deploy, started.run_id, step)), deploy: on.deploy }
     },
     // a Re-check is the newest check of its channel now; a dry run of an operation that changes tables keeps the statements it reported, which the person approves to run it
     onSuccess: (done, { task, inputs, operation, options }) => {
       if (task === PREFLIGHT_TASK) void queries.invalidateQueries({ queryKey: ['console', 'newest-run'] })
       const statements = operationResultOf(done.run)?.statementText
-      if (operation && options?.dryRun && done.run.outcome === SUCCEEDED && typeof statements === 'string') setRead({ task, inputs: inputsKey(inputs), statements })
+      if (operation && options?.dryRun && done.run.outcome === SUCCEEDED && typeof statements === 'string') setRead({ deploy: done.deploy, task, inputs: inputsKey(inputs), statements })
     },
   })
   const screens = at && instance ? runnerScreens(instance, at.package) : null
@@ -492,7 +490,7 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
       {at && preflight && <NewestChecks project={project} id={id} />}
       {ops && (
         <div style={{ marginTop: 6 }} data-testid="wsp-runs-operations">
-          <div className="hint">Operations, from {ops.package} version {ops.version} on {ops.channel}: each writes to the database the channel binds. Dry run says what it would do and changes nothing.</div>
+          <div className="hint">Operations, from {ops.package} version {ops.version} on {ops.channel}: each writes to the database the channel binds. Dry run says what it would do and changes nothing. Dry run and Apply (or Run) both run this version, also while the channel serves another one.</div>
           {BUILD_OPERATIONS.filter((t) => ops.tasks.length === 0 || ops.tasks.includes(t)).map((t) => (
             <OperationRow key={t} task={t} connections={buildConnectionsOf(paths)} deploy={ops.deploy} busy={start.isPending} read={read} onRun={(inputs, options) => start.mutate({ task: t, inputs, operation: true, options })} />
           ))}
