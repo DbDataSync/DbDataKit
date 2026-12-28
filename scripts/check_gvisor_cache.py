@@ -5,9 +5,9 @@ The sibling of check_bun_cache.py, for the archive DbDataSandbox/src/DbDataSandb
 No job downloads it itself: the action .github/actions/gvisor-cache restores it from the Actions cache (keyed on the hash of gvisor.pin) or
 downloads it once with retries, and sets DBDATAKIT_GVISOR_RELEASE_BASE for the rest of the job. This fails when
 
-  * a job has a step that needs gVisor's release (runs install-gvisor.sh, or packages the host service with DbDataHost/scripts/package.sh, whose
-    Linux zip carries gVisor's files) and no earlier step of the job uses the gvisor-cache action, and the job, the workflow or the step does not
-    set DBDATAKIT_GVISOR_RELEASE_BASE itself, or
+  * a job has a step that needs gVisor's release (runs install-gvisor.sh, or takes the archive from the action's folder gvisor-archives, as the
+    VM checks' inputs do) and no earlier step of the job uses the gvisor-cache action, and the job, the workflow or the step does not set
+    DBDATAKIT_GVISOR_RELEASE_BASE itself, or
   * the action is not as the rule needs it: gvisor-cache keys on the hash of the pin, runs install-gvisor.sh --archives, saves a miss and exports
     DBDATAKIT_GVISOR_RELEASE_BASE.
 
@@ -19,25 +19,24 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_duckdb_cache import read, split_job_steps, split_jobs  # noqa: E402
-from check_native_cache import run_command, working_directory  # noqa: E402
+from check_native_cache import run_command  # noqa: E402
 
 ACTION_FILE = ".github/actions/gvisor-cache/action.yml"
 CACHE_ACTION = "./.github/actions/gvisor-cache"
 VARIABLE = "DBDATAKIT_GVISOR_RELEASE_BASE"
 INSTALLS = re.compile(r"install-gvisor\.sh")
-HOST_PACKAGE = re.compile(r"DbDataHost/scripts/package\.sh")
-LOCAL_PACKAGE = re.compile(r"(?:^|[\s;&|(])(?:\./)?scripts/package\.sh")
+CACHED_FOLDER = re.compile(r"gvisor-archives")
 
 
-def step_needs_gvisor(step, directory=None):
-    """Why this step needs gVisor's pinned release, or None. `directory` is the job's or workflow's default working-directory."""
+def step_needs_gvisor(step):
+    """Why this step needs gVisor's pinned release, or None."""
     command = run_command(step)
     if command is None:
         return None
     if INSTALLS.search(command):
         return "it runs install-gvisor.sh"
-    if HOST_PACKAGE.search(command) or (working_directory(step) or directory) in ("DbDataHost", "./DbDataHost") and LOCAL_PACKAGE.search(command):
-        return "it packages the host service, whose Linux zip carries gVisor's files"
+    if CACHED_FOLDER.search(command):
+        return "it takes gVisor's archive from the folder gvisor-archives"
     return None
 
 
@@ -69,7 +68,6 @@ def check(root):
         header, jobs = split_jobs(read(os.path.join(workflows, name)))
         for job, job_text in sorted(jobs.items()):
             job_header, steps = split_job_steps(job_text)
-            directory = working_directory(job_header) or working_directory(header)
             if VARIABLE in header or VARIABLE in job_header:
                 continue
             cached = False
@@ -78,7 +76,7 @@ def check(root):
                 if uses and uses.group(1) == CACHE_ACTION:
                     cached = True
                     continue
-                why = step_needs_gvisor(step, directory)
+                why = step_needs_gvisor(step)
                 if why is None or cached or VARIABLE in step:
                     continue
                 problems.append(f".github/workflows/{name}: job {job}, step {number}: {why}, but no step before it uses {CACHE_ACTION} "

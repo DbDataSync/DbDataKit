@@ -14,17 +14,18 @@ It stops the service, which shuts the VM down, and uninstalls it, which removes 
 
 With -Scoop the program is the release's Windows package, installed the way an administrator installs it (docs/install.md, "On Windows"): the check
 binds the Scoop manifest of DbDataHost/dist.json to the release files beside the Linux zip (the Windows zip, SHA256SUMS, release.sigstore.json and
-images.json when there is one), serves them on this machine, and runs `scoop install -g`. `dbdatakit service install` is then given no release: it
-finds the Linux zip and its files beside the installed program. No program is given. At the end `scoop uninstall -g` removes the service, as
+images.json when there is one), serves them and gVisor's archive on this machine (the manifest names gVisor's own address, which the check replaces
+with its own server's, with the same pinned hash), and runs `scoop install -g`. `dbdatakit service install` is then given no release and no gVisor:
+it finds the Linux zip, its files and gVisor's archive beside the installed program. No program is given. At the end `scoop uninstall -g` removes the service, as
 `dbdatakit service uninstall` does, and keeps the VM.
 
 Run as an administrator of a machine with the Hyper-V role and nothing of an earlier install in C:\ProgramData\DbDataKit, with the images saved in
 one archive, the host's Linux release packaged and the host's Windows program published:
   pwsh DbDataHost/tests/check-windows-host.ps1 -Program <the dbdatakit program> -Release <the release's zip> -OsImages <a folder for the OS images> `
-    -Archive <the images' archive> [-Upgrade -Second <the second release's zip> -SecondImages <its images' archive>] console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+    -Archive <the images' archive> -Gvisor <gVisor's archive> [-Upgrade -Second <the second release's zip> -SecondImages <its images' archive>] console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
   pwsh DbDataHost/tests/check-windows-host.ps1 -Scoop -Release <the release's zip> -OsImages <a folder for the OS images> -Archive <the images' archive> `
-    console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
-The archive is `docker save` of the five images and the host image the release's images.json names. The second release's folder holds its
+    -Gvisor <gVisor's archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+The archive is `docker save` of the five images and the host image the release's images.json names; gVisor's archive is the one gvisor.pin pins. The second release's folder holds its
 images.json, SHA256SUMS and release.sigstore.json beside the zip, signed by a test Sigstore whose trust the host image is built with; its archive
 holds the Runner image and the host image its images.json names. The check boots the first release of the system pinned for Hyper-V
 (Shared/src/DbDataKit.VmKeeper/os-images.json); the folder of the OS images may hold it already, from a cache.
@@ -38,6 +39,7 @@ param(
     [Parameter(Mandatory)][string]$Release,
     [Parameter(Mandatory)][string]$OsImages,
     [Parameter(Mandatory)][string]$Archive,
+    [Parameter(Mandatory)][string]$Gvisor,
     [switch]$Scoop,
     [switch]$Upgrade,
     [string]$Second,
@@ -202,9 +204,13 @@ function InstallWithScoop {
     $serve = Join-Path $work "serve\dbdatakit\v$releaseVersion"
     New-Item -ItemType Directory -Path $serve | Out-Null
     foreach ($file in Get-ChildItem $folder -File) { Copy-Item $file.FullName $serve }
+    # gVisor's archive from this machine in place of gVisor's own address; Scoop checks it against the pinned hash all the same
+    $gvisorServe = Join-Path $work 'serve\gvisor'
+    New-Item -ItemType Directory -Path $gvisorServe | Out-Null
+    Copy-Item $Gvisor (Join-Path $gvisorServe 'gvisor.tar.bz2')
     $manifests = Join-Path $work 'manifest'
     & python -I (Join-Path $repo 'dist/dist.py') bind --meta (Join-Path $repo 'DbDataHost/dist.json') --version $releaseVersion --sums (Join-Path $folder 'SHA256SUMS') `
-        --base-url 'http://127.0.0.1:8099' --out $manifests
+        --base-url 'http://127.0.0.1:8099' --pinned-base 'http://127.0.0.1:8099/gvisor' --out $manifests
     $script:fileServer = Start-Process python -ArgumentList '-I', '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', (Join-Path $work 'serve') -PassThru -WindowStyle Hidden
     Start-Sleep -Seconds 2
     $PSNativeCommandUseErrorActionPreference = $false
@@ -214,7 +220,7 @@ function InstallWithScoop {
     # Scoop exits 0 after some of its refusals; they are its ERROR lines
     if ($LASTEXITCODE -ne 0 -or $said -match '(?m)^ERROR ') { throw "scoop install -g dbdatakit failed: $said" }
     $installedBeside = Split-Path $Program
-    foreach ($beside in "dbdatakit-v$releaseVersion-linux-x64.zip", 'SHA256SUMS', 'release.sigstore.json', 'images.json', 'relay\dbdatakit-relay.dll') {
+    foreach ($beside in "dbdatakit-v$releaseVersion-linux-x64.zip", 'SHA256SUMS', 'release.sigstore.json', 'images.json', 'gvisor.tar.bz2', 'relay\dbdatakit-relay.dll') {
         if (-not (Test-Path (Join-Path $installedBeside $beside))) { throw "the Scoop package put no $beside beside the program in $installedBeside" }
     }
     if (-not (Test-Path $Program)) { throw "Scoop installed no program at $Program" }
@@ -270,13 +276,13 @@ try {
     # the release's images.json (which names the host image), SHA256SUMS and attestation beside its zip, which the keeper checks before it puts
     # them on the seed disk
     if ($Scoop) {
-        # no release is named: the program takes the one the package put beside it
+        # no release and no gVisor are named: the program takes the ones the package put beside it
         HostCommand 600 service install --os $os --os-version $from --image $image --host-settings (Join-Path $work 'host.yaml') `
             --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
     }
     else {
         HostCommand 600 service install --os $os --os-version $from --image $image --release $Release --host-settings (Join-Path $work 'host.yaml') `
-            --release-file (Join-Path (Split-Path $Release) 'images.json') --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
+            --release-file (Join-Path (Split-Path $Release) 'images.json') --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --gvisor $Gvisor --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
     }
     $took.install = (Clock) - $mark
     $registered = Get-CimInstance Win32_Service -Filter "Name = '$service'"
@@ -350,7 +356,7 @@ try {
     $said = HostCommand 120 status
     if ($said -notmatch '(?m)^vm\s+\S+, running,') { throw "dbdatakit status does not report the VM running: $said" }
     if ($said -notmatch 'console') { throw "dbdatakit status does not report the host in the VM's services: $said" }
-    # the seed registered gVisor's runsc from the release's zip before the host started, so the host runs its sandboxed runs on it
+    # the seed registered gVisor's runsc from gVisor's archive before the host started, so the host runs its sandboxed runs on it
     if ($said -notmatch '(?m)^runs .*sandboxed runs on gVisor') { throw "dbdatakit status does not report the sandboxed runs on gVisor: $said" }
     $logs = HostCommand 60 logs console --lines 20
     if (-not $logs.Trim()) { throw 'dbdatakit logs console printed nothing' }
@@ -394,7 +400,7 @@ try {
         $mark = Clock
         # the words are written out: PowerShell binds a splatted word that starts with a dash as a parameter of the function
         $said = HostCommand 1800 upgrade --release $Second --release-file $secondFiles[0] --release-file $secondFiles[1] --release-file $secondFiles[2] `
-            --load-images $SecondImages
+            --load-images $SecondImages --gvisor $Gvisor
         $took.upgrade = (Clock) - $mark
         if ($said -notmatch "Upgraded the host in the VM \S+ from release $([regex]::Escape($firstRelease)) to $([regex]::Escape($secondRelease))") { throw "the upgrade did not report the move to $($secondRelease): $said" }
         Start-Service $service

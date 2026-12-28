@@ -1,19 +1,87 @@
-using System.IO.Compression;
 using System.Security.Cryptography;
 
 namespace DbDataKit.VmKeeper;
 
 /// <summary>
-/// gVisor's files, which the host's Linux release zip carries in <c>gvisor/</c> and the seed disk carries to the VM: <c>runsc</c> and the helpers it
-/// starts from <c>gvisor-bin/</c>, <c>SHA512SUMS</c> (each file with the sha512 gVisor's pinned release has for it) and <c>runtime-args</c> (the
-/// options Docker starts <c>runsc</c> with). The guest keeps them on the data disk and registers <c>runsc</c> with Docker at each boot, so the host's
-/// sandboxed runs run on gVisor. A release without them gives a VM whose runs run on <c>runc</c>.
+/// gVisor's pinned release as the keeper reads it from <c>gvisor.pin</c> (the pin <c>install-gvisor.sh</c> reads on Linux, built into the library):
+/// the release, the address of its archive for the VM's architecture with the archive's sha512, the files of the archive Docker runs gVisor with, each
+/// with its sha512 (<c>runsc</c> and the helpers it starts from <c>gvisor-bin/</c>), and the options <c>runsc</c> is registered with.
+/// </summary>
+/// <param name="Release">gVisor's release, such as <c>20261116</c>.</param>
+/// <param name="Url">The address gVisor publishes the archive at.</param>
+/// <param name="Sha512">The sha512 of the archive.</param>
+/// <param name="Files">Each file of the archive the VM keeps, by its path in the archive, with its sha512.</param>
+/// <param name="RuntimeArgs">The options <c>runsc</c> is registered with, on one line.</param>
+public sealed record GvisorPin(string Release, string Url, string Sha512, IReadOnlyList<(string Path, string Sha512)> Files, string RuntimeArgs)
+{
+    /// <summary>The architecture of the keeper's VMs, as the pin names it: the pinned images of the system are x86_64.</summary>
+    public const string Architecture = "x86_64";
+
+    private static readonly Lazy<GvisorPin> Pinned = new(() =>
+    {
+        using var stream = typeof(GvisorPin).Assembly.GetManifestResourceStream("gvisor.pin")
+            ?? throw new InvalidOperationException("The library carries no gvisor.pin.");
+        using var reader = new StreamReader(stream);
+        return Parse(reader.ReadToEnd(), "gvisor.pin");
+    });
+
+    /// <summary>The pin built into the library.</summary>
+    public static GvisorPin Current => Pinned.Value;
+
+    /// <summary>The name of the archive, the last part of its address (<c>gvisor.tar.bz2</c>): the name it has beside the program a Scoop package installs.</summary>
+    public string ArchiveName => Url[(Url.LastIndexOf('/') + 1)..];
+
+    /// <summary>Reads a pin's text; <paramref name="source"/> names it in an error.</summary>
+    public static GvisorPin Parse(string text, string source)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        var files = new List<(string, string)>();
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var equals = line.IndexOf('=');
+            if (equals <= 0) throw new VmKeeperException($"{source} has the line '{line}', which is not '<name>=<value>'.");
+            var (name, value) = (line[..equals], line[(equals + 1)..]);
+            if (name.StartsWith($"{Architecture}.file.", StringComparison.Ordinal))
+            {
+                var path = name[$"{Architecture}.file.".Length..];
+                if (!IsPath(path) || !IsSha512(value)) throw new VmKeeperException($"{source} has the line '{line}', which is not '{Architecture}.file.<path>=<sha512>'.");
+                files.Add((path, value));
+            }
+            else values[name] = value;
+        }
+        string Value(string name) => values.TryGetValue(name, out var value) && value.Length > 0
+            ? value
+            : throw new VmKeeperException($"{source} has no {name}.");
+        var sha = Value($"{Architecture}.sha512");
+        if (!IsSha512(sha)) throw new VmKeeperException($"{source} has the {Architecture}.sha512 '{sha}', which is not a sha512.");
+        if (files.Count == 0) throw new VmKeeperException($"{source} lists no {Architecture}.file.<path>.");
+        return new GvisorPin(Value("release"), Value($"{Architecture}.url"), sha, files, Value("runtime_args"));
+    }
+
+    // a path inside the archive, of letters, digits, '-', '_', '.' and '/', never going out of it
+    private static bool IsPath(string path) => path.Length > 0 && !path.StartsWith('/') && !path.Split('/').Any(p => p is "" or "." or "..")
+        && path.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/');
+
+    private static bool IsSha512(string text) => text.Length == 128 && text.All(char.IsAsciiHexDigit);
+}
+
+/// <summary>
+/// gVisor on its way to the VM. The keeper is given gVisor's own archive of the pinned release (on Windows, the one the Scoop package downloads beside
+/// the program), checks it against the pin and puts it on the seed disk in <c>gvisor/</c>, with <c>SHA512SUMS</c> (each file the VM keeps with its
+/// sha512 from the pin) and <c>runtime-args</c> (the options Docker starts <c>runsc</c> with). The guest unpacks those files onto the data disk, checks
+/// them against the list and registers <c>runsc</c> with Docker at each boot, so the host's sandboxed runs run on gVisor. A seed without them leaves the
+/// VM's gVisor as it was: a new VM then runs its runs on <c>runc</c>.
 /// Design: docs/vm-keeper.md#gvisor
 /// </summary>
 public static class GvisorFiles
 {
-    /// <summary>The folder of gVisor's files in the release zip and on the seed disk.</summary>
+    /// <summary>The folder of gVisor's files on the seed disk.</summary>
     public const string Folder = "gvisor";
+
+    /// <summary>The name of gVisor's archive on the seed disk, whatever its name where the keeper was given it.</summary>
+    public const string ArchiveFile = "gvisor.tar.bz2";
 
     /// <summary>The list of gVisor's files with their sha512, in the form <c>sha512sum -c</c> reads.</summary>
     public const string SumsFile = "SHA512SUMS";
@@ -22,85 +90,18 @@ public static class GvisorFiles
     public const string ArgsFile = "runtime-args";
 
     /// <summary>
-    /// Takes gVisor's files out of the release zip <paramref name="zip"/> into the new folder <paramref name="into"/>, each checked against the zip's
-    /// <c>gvisor/SHA512SUMS</c>. Returns false, and makes nothing, when the zip carries no <c>gvisor/SHA512SUMS</c>; a file the list names that is
-    /// missing, outside the folder or of another sha512 is refused naming it.
+    /// Checks the archive <paramref name="archive"/> against the pin <paramref name="pin"/>; one that is missing or of another sha512 is refused naming
+    /// both hashes and the address of the pinned one.
     /// </summary>
-    public static bool Extract(string zip, string into)
+    public static void Check(string archive, GvisorPin pin)
     {
-        using var archive = Open(zip);
-        var sums = archive.GetEntry($"{Folder}/{SumsFile}");
-        if (sums is null) return false;
-        var listed = Listed(zip, sums);
-        var args = archive.GetEntry($"{Folder}/{ArgsFile}") ?? throw new VmKeeperException($"{zip} lists gVisor's files in {Folder}/{SumsFile} and has no {Folder}/{ArgsFile}.");
-        Directory.CreateDirectory(into);
-        Copy(sums, Path.Combine(into, SumsFile), out _);
-        Copy(args, Path.Combine(into, ArgsFile), out _);
-        foreach (var (path, sha) in listed)
-        {
-            var entry = archive.GetEntry($"{Folder}/{path}") ?? throw new VmKeeperException($"{zip} lists {Folder}/{path} in {Folder}/{SumsFile} and does not carry it.");
-            var target = Path.Combine(into, path);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            Copy(entry, target, out var actual);
-            if (!string.Equals(actual, sha, StringComparison.OrdinalIgnoreCase))
-                throw new VmKeeperException($"{zip} carries {Folder}/{path} with the sha512 {actual}, not the {sha} its {Folder}/{SumsFile} lists.");
-        }
-        return true;
+        if (!File.Exists(archive)) throw new VmKeeperException($"gVisor's archive {archive} is not there: give the archive of gVisor {pin.Release} ({pin.Url}).");
+        string actual;
+        using (var stream = File.OpenRead(archive)) actual = Convert.ToHexStringLower(SHA512.HashData(stream));
+        if (!string.Equals(actual, pin.Sha512, StringComparison.OrdinalIgnoreCase))
+            throw new VmKeeperException($"{archive} has the sha512 {actual}, not the {pin.Sha512} of gVisor {pin.Release} that gvisor.pin pins ({pin.Url}); nothing was changed.");
     }
 
-    /// <summary>The files a folder made by <see cref="Extract"/> holds, relative to it, with '/' between folders: the list, the options, then each file it lists.</summary>
-    public static IReadOnlyList<string> Files(string folder) =>
-        [SumsFile, ArgsFile, .. Listed(Path.Combine(folder, SumsFile), File.ReadAllLines(Path.Combine(folder, SumsFile))).Select(f => f.Path)];
-
-    private static ZipArchive Open(string zip)
-    {
-        try
-        {
-            return ZipFile.OpenRead(zip);
-        }
-        catch (InvalidDataException e)
-        {
-            throw new VmKeeperException($"{zip} is not a zip archive, as the host's release is: {e.Message}", e);
-        }
-    }
-
-    private static List<(string Path, string Sha)> Listed(string zip, ZipArchiveEntry sums)
-    {
-        using var reader = new StreamReader(sums.Open());
-        var lines = new List<string>();
-        while (reader.ReadLine() is { } line) lines.Add(line);
-        return Listed($"{zip} ({Folder}/{SumsFile})", lines);
-    }
-
-    // each line is "<sha512>  <path>", the path relative to the folder, of letters, digits, '-', '_', '.' and '/', never going out of it
-    private static List<(string Path, string Sha)> Listed(string source, IEnumerable<string> lines)
-    {
-        var listed = new List<(string, string)>();
-        foreach (var line in lines.Where(l => l.Length > 0))
-        {
-            var parts = line.Split("  ", 2);
-            if (parts.Length != 2 || parts[0].Length != 128 || !parts[0].All(char.IsAsciiHexDigit)
-                || parts[1].Length == 0 || parts[1].StartsWith('/') || parts[1].Split('/').Any(p => p is "" or "." or "..")
-                || !parts[1].All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/'))
-                throw new VmKeeperException($"{source} has the line '{line}', which is not '<sha512>  <file>'.");
-            listed.Add((parts[1], parts[0]));
-        }
-        if (listed.Count == 0) throw new VmKeeperException($"{source} lists no file.");
-        return listed;
-    }
-
-    private static void Copy(ZipArchiveEntry entry, string target, out string sha512)
-    {
-        using var from = entry.Open();
-        using var to = File.Create(target);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
-        var buffer = new byte[1 << 16];
-        int read;
-        while ((read = from.Read(buffer)) > 0)
-        {
-            hash.AppendData(buffer, 0, read);
-            to.Write(buffer, 0, read);
-        }
-        sha512 = Convert.ToHexStringLower(hash.GetHashAndReset());
-    }
+    /// <summary>The list the guest checks the unpacked files against: one line <c>&lt;sha512&gt;  &lt;path&gt;</c> for each file the pin names.</summary>
+    public static string Sums(GvisorPin pin) => string.Concat(pin.Files.Select(f => $"{f.Sha512}  {f.Path}\n"));
 }

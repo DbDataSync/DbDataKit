@@ -5,19 +5,19 @@
 # runs the zone main's one node on the console's machine, sets its cluster up with no person, and `dbdatakit status` in the guest says the cluster
 # is healthy and lists a snapshot. The host runs in a container of the host image
 # the release's images.json names (docs/host-service.md, "The host in its own image"), which the seed installs, with the keeper's channel in it. The
-# check runs a sandboxed task of the sample package on the Runner on gVisor, which the seed installs from the release's zip, upgrades the operating system to the next pinned release, checks that the
+# check runs a sandboxed task of the sample package on the Runner on gVisor, which the seed installs from gVisor's archive, upgrades the operating system to the next pinned release, checks that the
 # services kept their data and still run a sandboxed task, rolls back to the first release and checks it again, and checks that the host still runs
 # in its container. It prints the time of each part, and adds it to the job's summary.
 # Run as a user who can open /dev/kvm and /dev/vhost-vsock, with the images saved in one archive, the host's release packaged beside its images.json,
 # SHA256SUMS and attestation, and the sample package published:
 #   DbDataHost/tests/check-vm.sh <the dbdatakit program> <the release's zip> <a folder for the OS images> <the sample package's folder> \
-#     <the images' archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image> [vault=<image>]
-# The archive is `docker save` of those images and the host image the release's images.json names.
+#     <the images' archive> <gVisor's archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image> [vault=<image>]
+# The archive is `docker save` of those images and the host image the release's images.json names. gVisor's archive is the one gvisor.pin pins.
 # The check boots the first release of Fedora CoreOS pinned for QEMU and upgrades to the second
 # (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
 set -euo pipefail
-[[ $# -ge 6 ]] || { sed -n '2,16p' "$0" >&2; exit 2; }
-program=$(readlink -f "$1") release=$(readlink -f "$2") os_images=$3 package=$(readlink -f "$4") archive=$(readlink -f "$5"); shift 5
+[[ $# -ge 7 ]] || { sed -n '2,16p' "$0" >&2; exit 2; }
+program=$(readlink -f "$1") release=$(readlink -f "$2") os_images=$3 package=$(readlink -f "$4") archive=$(readlink -f "$5") gvisor=$(readlink -f "$6"); shift 6
 os=fedora-coreos
 here=$(cd "$(dirname "$0")" && pwd)
 
@@ -111,7 +111,7 @@ in_runner() { guest sudo docker exec -i dbdatakit-runner "$@"; }
 # the seed disk
 "$program" vm create --folder "$vm" --os "$os" --os-version "$from" --image "$from_image" --release "$release" --host-settings "$work/host.yaml" \
   --release-file "$(dirname "$release")/images.json" --release-file "$(dirname "$release")/SHA256SUMS" --release-file "$(dirname "$release")/release.sigstore.json" \
-  --load-images "$archive" --ignition "$work/extra.ign" --publish 2222:22 --publish 7800 --cpus 2 --memory-mib 6144 --data-gib 20
+  --load-images "$archive" --gvisor "$gvisor" --ignition "$work/extra.ign" --publish 2222:22 --publish 7800 --cpus 2 --memory-mib 6144 --data-gib 20
 
 # The services are up when the console lists the Gateway and the Runner as ready; the host's commands reach the guest over the channel
 joined() {
@@ -126,7 +126,7 @@ joined() {
   return 1
 }
 
-# the host runs its sandboxed runs on gVisor: the seed registered runsc from the release's zip, and each boot registers it again, a fresh system
+# the host runs its sandboxed runs on gVisor: the seed registered runsc from gVisor's archive, and each boot registers it again, a fresh system
 # disk's included
 on_gvisor() {
   local said

@@ -8,7 +8,8 @@ namespace DbDataKit.VmKeeper.Tests;
 /// records what it is asked and answers <c>settings init</c> and <c>container wrapper</c> as the host image does: a new VM gets its settings with the
 /// keeper's channel, the machine's command and the host's container; a seed of the release the host runs changes nothing; a newer release is left
 /// for the host to apply; a seed is applied once; an image archive that does not load changes nothing; the machine's command comes back at each boot;
-/// gVisor's files go on the data disk and runsc is registered before the host's container is made, and files that do not match change nothing.
+/// gVisor's files are taken out of its archive onto the data disk and runsc is registered before the host's container is made, and files that do not
+/// match change nothing.
 /// </summary>
 public sealed class SeedScriptTests : IDisposable
 {
@@ -27,7 +28,7 @@ public sealed class SeedScriptTests : IDisposable
 
     private string Calls => File.Exists(Path_("/calls")) ? File.ReadAllText(Path_("/calls")) : "";
 
-    private string Seed(string version, bool images = false, string? settings = null, IReadOnlyList<string>? trusted = null, string? gvisor = null)
+    private string Seed(string version, bool images = false, string? settings = null, IReadOnlyList<string>? trusted = null, (string Archive, GvisorPin Pin)? gvisor = null)
     {
         var device = Path_(Device);
         Directory.CreateDirectory(Path.GetDirectoryName(device)!);
@@ -219,18 +220,28 @@ public sealed class SeedScriptTests : IDisposable
         Assert.True(File.Exists(Path_(GuestLayout.Command)));
     }
 
-    // gVisor's files as GvisorFiles.Extract leaves them: a runsc that records how it was called, a helper, their list and the options
-    private string Gvisor(string sentry = "sentry")
+    // gVisor's archive as gVisor publishes it (bzip2), with a runsc that records how it was called, a helper, and a file the VM does not keep; the pin
+    // lists runsc and the helper, the helper's sha512 being the one of sentry, so an archive with another helper does not match it
+    private (string Archive, GvisorPin Pin) Gvisor(string sentry = "sentry")
     {
         var folder = Path.Combine(work, "gvisor-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(folder, "gvisor-bin"));
-        var files = new Dictionary<string, string> { ["runsc"] = "#!/bin/bash\necho \"runsc $*\" >> \"$SEED_TEST_ROOT/calls\"\n", ["gvisor-bin/gvisor_sentry"] = "sentry" };
+        var files = new Dictionary<string, string>
+        {
+            ["runsc"] = "#!/bin/bash\necho \"runsc $*\" >> \"$SEED_TEST_ROOT/calls\"\n",
+            ["gvisor-bin/gvisor_sentry"] = sentry,
+            ["containerd-shim-runsc-v1"] = "shim",
+        };
         foreach (var (path, text) in files) File.WriteAllText(Path.Combine(folder, path), text);
-        File.WriteAllText(Path.Combine(folder, GvisorFiles.SumsFile), string.Concat(files.Select(f =>
-            $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA512.HashData(System.Text.Encoding.UTF8.GetBytes(f.Value)))}  {f.Key}\n")));
-        File.WriteAllText(Path.Combine(folder, GvisorFiles.ArgsFile), "--platform=ptrace --network=none --host-uds=open\n");
-        if (sentry != "sentry") File.WriteAllText(Path.Combine(folder, "gvisor-bin", "gvisor_sentry"), sentry);
-        return folder;
+        File.SetUnixFileMode(Path.Combine(folder, "runsc"), (UnixFileMode)0x1ED);
+        var archive = folder + ".tar.bz2";
+        var tar = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("tar", ["-cjf", archive, "-C", folder, "runsc", "gvisor-bin", "containerd-shim-runsc-v1"]))!;
+        Assert.True(tar.WaitForExit(60_000) && tar.ExitCode == 0, "tar did not make the archive");
+        static string Sha(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA512.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+        string archiveSha;
+        using (var stream = File.OpenRead(archive)) archiveSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA512.HashData(stream));
+        return (archive, new GvisorPin("1", "https://example.invalid/gvisor.tar.bz2", archiveSha,
+            [("runsc", Sha(files["runsc"])), ("gvisor-bin/gvisor_sentry", Sha("sentry"))], "--platform=ptrace --network=none --host-uds=open"));
     }
 
     [Fact]
@@ -242,6 +253,8 @@ public sealed class SeedScriptTests : IDisposable
 
         Assert.True(code == 0, output);
         Assert.Equal("sentry", File.ReadAllText(Path_(GuestLayout.GvisorFolder + "/gvisor-bin/gvisor_sentry")));
+        // only the files the list names are taken out of the archive, with the list and the options
+        Assert.Equal(["SHA512SUMS", "gvisor-bin", "runsc", "runtime-args"], Directory.GetFileSystemEntries(Path_(GuestLayout.GvisorFolder)).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Contains($"runsc install --config_file {root}/etc/docker/daemon.json --runtime runsc -- --platform=ptrace --network=none --host-uds=open", Calls);
         // Docker reads its runtimes again without stopping a container, and lists runsc before the host's container is made
         Assert.Contains("systemctl kill --kill-whom=main --signal=HUP docker.service", Calls);
@@ -267,8 +280,9 @@ public sealed class SeedScriptTests : IDisposable
         var (code, output) = Boot();
 
         Assert.Equal(1, code);
-        Assert.Contains("gVisor's files on the seed of release 1.0.0 do not match their SHA512SUMS", output);
+        Assert.Contains("gVisor's files from the archive on the seed of release 1.0.0 do not match their SHA512SUMS", output);
         Assert.False(Directory.Exists(Path_(GuestLayout.GvisorFolder)));
+        Assert.False(Directory.Exists(Path_(GuestLayout.GvisorFolder + ".new")));
         Assert.DoesNotContain("container install", Calls);
         Assert.DoesNotContain("runsc", Calls);
     }

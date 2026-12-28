@@ -113,6 +113,28 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public void Service_install_takes_gvisors_archive_the_package_downloaded_beside_the_program_unless_one_is_named()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "program")).FullName;
+        var single = new Dictionary<string, string> { ["--release"] = "other.zip" };
+        HostProgram.UseReleaseBesideProgram(folder, single, []);
+        Assert.False(single.ContainsKey("--gvisor"));
+        Assert.Null(HostProgram.GvisorBesideProgram(folder));
+
+        // the archive takes the name of gVisor's own address, as Scoop saves it
+        var archive = Path.Combine(folder, DbDataKit.VmKeeper.GvisorPin.Current.ArchiveName);
+        Assert.Equal("gvisor.tar.bz2", Path.GetFileName(archive));
+        File.WriteAllText(archive, "archive");
+        HostProgram.UseReleaseBesideProgram(folder, single, []);
+        Assert.Equal(archive, single["--gvisor"]);
+        Assert.Equal(archive, HostProgram.GvisorBesideProgram(folder));
+
+        single["--gvisor"] = "mine.tar.bz2";
+        HostProgram.UseReleaseBesideProgram(folder, single, []);
+        Assert.Equal("mine.tar.bz2", single["--gvisor"]);
+    }
+
+    [Fact]
     public void Service_install_uses_the_release_and_the_files_its_options_name_as_given()
     {
         var folder = Directory.CreateDirectory(Path.Combine(root, "program")).FullName;

@@ -2,8 +2,8 @@ name: Cache gVisor's pinned archive
 description: >
   Puts the archive of gVisor's release that DbDataSandbox/src/DbDataSandbox/gvisor.pin names into $RUNNER_TEMP/gvisor-archives/ (restored from the Actions cache,
   keyed on the hash of gvisor.pin, or downloaded once on a miss with retries and saved) and sets DBDATAKIT_GVISOR_RELEASE_BASE=file://<that folder>
-  for the rest of the job, so install-gvisor.sh and DbDataHost/scripts/package.sh (which puts gVisor's files in the host's Linux zip) read the cache,
-  hash-checked as ever. The folder is outside the checkout, so a Docker build whose context is the repository does not carry the archive. Needs
+  for the rest of the job, so install-gvisor.sh reads the cache, hash-checked as ever, and a job can copy the archive from that folder (the VM
+  checks' inputs, which give it to the keeper). The folder is outside the checkout, so a Docker build whose context is the repository does not carry the archive. Needs
   the repository checked out, on Linux.
 
 runs:

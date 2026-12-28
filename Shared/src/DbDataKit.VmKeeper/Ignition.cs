@@ -319,20 +319,26 @@ public static class Ignition
             exit 1
           fi
         done
-        # gVisor's files go on the data disk, replacing those of before, and runsc is registered with Docker, which reads it again without stopping a
-        # container; the host's container is created only once Docker lists the runtime, so the host runs its sandboxed runs on it
+        # gVisor's archive on the seed is gVisor's own, compressed with bzip2, which the system's tar unpacks with the system's bzip2: only the files the
+        # list names are taken out of it, checked against the list, and put on the data disk in place of those of before. runsc is then registered with
+        # Docker, which reads it again without stopping a container; the host's container is created only once Docker lists the runtime, so the host
+        # runs its sandboxed runs on it
         if [[ -f $work/{{GvisorFiles.Folder}}/{{GvisorFiles.SumsFile}} ]]; then
-          if ! (cd "$work/{{GvisorFiles.Folder}}" && sha512sum -c --quiet {{GvisorFiles.SumsFile}}); then
+          mapfile -t files < <(cut -d ' ' -f 3- "$work/{{GvisorFiles.Folder}}/{{GvisorFiles.SumsFile}}")
+          rm -rf "$gvisor.new" "$gvisor.old"
+          mkdir -p "$gvisor.new"
+          if ! tar -xjf "$work/{{GvisorFiles.Folder}}/{{GvisorFiles.ArchiveFile}}" -C "$gvisor.new" "${files[@]}" \
+              || ! cp "$work/{{GvisorFiles.Folder}}/{{GvisorFiles.SumsFile}}" "$work/{{GvisorFiles.Folder}}/{{GvisorFiles.ArgsFile}}" "$gvisor.new/" \
+              || ! (cd "$gvisor.new" && sha512sum -c --quiet {{GvisorFiles.SumsFile}}); then
+            rm -rf "$gvisor.new"
             echo "failed $(cat "$installed" 2> /dev/null || echo "$version")" > "$state/outcome"
-            echo "gVisor's files on the seed of release $version do not match their {{GvisorFiles.SumsFile}}; the host stays as it is"
+            echo "gVisor's files from the archive on the seed of release $version do not match their {{GvisorFiles.SumsFile}}; the host stays as it is"
             echo "$id" > "$state/applied"
             rm -rf "$work"
             [[ -f $installed ]] && exit 0
             exit 1
           fi
-          echo "putting gVisor's files of release $version in {{GuestLayout.GvisorFolder}}"
-          rm -rf "$gvisor.new" "$gvisor.old"
-          cp -R "$work/{{GvisorFiles.Folder}}" "$gvisor.new"
+          echo "putting gVisor's files in {{GuestLayout.GvisorFolder}}"
           if [[ -d $gvisor ]]; then mv "$gvisor" "$gvisor.old"; fi
           mv "$gvisor.new" "$gvisor"
           rm -rf "$gvisor.old"
