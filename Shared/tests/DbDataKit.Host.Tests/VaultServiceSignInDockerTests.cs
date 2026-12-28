@@ -115,14 +115,13 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         using (var read = Chain(us))
             Assert.Equal("crm-pass", await ReadAsync(read.Chain, "vault:work/connections/crm/login#password"));
 
-        // the certificate alone, without the issuing certificate it was issued under, does not sign in at a role that trusts only the root
+        // the certificate alone, without the issuing certificate it was issued under, is refused by the node's listener, which trusts only the root
         using var alone = runner.WithKey();
         var handler = new SocketsHttpHandler { UseProxy = false };
         handler.SslOptions.ClientCertificates = [alone];
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) => SuiteServer(certificate);
         using var bare = new HttpClient(handler) { BaseAddress = new Uri($"https://{address}:{HostVaultNodeSettings.ApiPort}/") };
-        using var login = await bare.PostAsJsonAsync($"v1/auth/{TrustZoneVault.CertificateMount}/login", new { }, Cancel);
-        Assert.False(login.IsSuccessStatusCode, await login.Content.ReadAsStringAsync(Cancel));
+        await Assert.ThrowsAnyAsync<HttpRequestException>(() => bare.PostAsJsonAsync($"v1/auth/{TrustZoneVault.CertificateMount}/login", new { }, Cancel));
     }
 
     [Fact(Timeout = HostTestTimeouts.Docker)]

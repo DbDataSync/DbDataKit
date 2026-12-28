@@ -1711,7 +1711,9 @@ zones:
 ```
 
 The host fetches the policy every 10 minutes, so a node added to a zone starts within 10 minutes. When the policy changes the zone's other nodes,
-the host makes the node's container again with the new peers, and keeps its volume. When the policy no longer places a node on the machine, the host
+the host makes the node's container again with the new peers, and keeps its volume. It does the same when a new release of the host configures
+the node otherwise: the container's fingerprint covers the node's configuration, so the node restarts once on the new one, unseals itself and
+rejoins its cluster. When the policy no longer places a node on the machine, the host
 removes the node's container and keeps its volume:
 
 ```
@@ -1737,14 +1739,17 @@ then read their secrets from it.
 OpenBao's configuration of the node:
 
 - Raft storage, joining the zone's other nodes at their API addresses, checked against the zone's authority.
-- A TLS listener with the node's certificate.
+- A TLS listener with the node's certificate, which takes only a caller that presents a certificate issued under the suite's root: the host as its
+  node, the other nodes of the zone, and the services that read secrets. Any other caller is refused at the TLS handshake, so no program on the
+  network can initialise the cluster before the host does ([vaults.md](vaults.md#setting-up-the-cluster)).
 - The static seal reading the seal key from the in-memory folder.
 - No user interface.
 
 The host asks the console for the node's certificate of the kind `vault`, and renews it
 ([vaults.md](vaults.md#the-nodes-certificate)). It gets the zone's seal key the same way, and gives it to the other hosts of the cluster
 ([vaults.md](vaults.md#the-seal-key)). The host of the zone's first node initialises the cluster
-([vaults.md](vaults.md#setting-up-the-cluster)). The host signs in to the cluster with its node's certificate only to read the cluster's health and
+([vaults.md](vaults.md#setting-up-the-cluster)), and refuses a cluster it finds initialised by someone else: it writes no rules into it, and
+Monitoring raises an error ([vaults.md](vaults.md#a-cluster-someone-else-initialised)). The host signs in to the cluster with its node's certificate only to read the cluster's health and
 take its snapshots, and that sign-in cannot read a secret or change a rule ([vaults.md](vaults.md#what-a-node-may-do-when-it-signs-in)). A host that holds no seal key of the zone, or no certificate for the node, does not start the
 node, and its log says which is missing.
 

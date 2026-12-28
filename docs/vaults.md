@@ -216,7 +216,7 @@ cluster, and a recovery key, with which a person can later make a new root token
 the first look after its node answers:
 
 1. It calls `PUT /v1/sys/init` on the node's API address over TLS, checking that the node presents the certificate of the zone's node on its
-   machine, and asks for one recovery key.
+   machine and presenting that certificate itself, and asks for one recovery key.
 2. It keeps the recovery key in its key folder, wrapped under its master key (`vault-recovery.json`), before it does anything else.
 3. With the root token, which stays in the host's memory and is never written, an argument or an environment variable, it mounts the key-value
    engine (version 2) that holds the zone's secrets at `secret`, and turns on OpenBao's certificate sign-in (`auth/cert`) with two roles, each with a policy of the same name
@@ -228,6 +228,13 @@ the first look after its node answers:
 4. It revokes the root token (`auth/token/revoke-self`).
 5. It tells the signer, through the console (`POST /api/v1/trust/vault/seal/set-up`), that the zone's cluster is set up. From then on the signer makes no second seal key for the zone, and
    a host that lost its key gets it from a host of the cluster.
+
+Only the host can make the first call. The node's listener takes only a caller that presents a certificate issued under the suite's root
+(`tls_require_and_verify_client_cert`), and refuses any other at the TLS handshake, before OpenBao reads the call. A program on the network that
+holds no suite certificate therefore cannot initialise a new cluster before its host does, and cannot reach any other call of the API either.
+The host presents its node's certificate, the other nodes theirs when they join, and the zone's services their own when they sign in to read a
+secret, so the listener stays this way after the set-up and after a restart. For example, `curl https://runner-1.example.com:8200/v1/sys/health`
+from an administrator's laptop fails with a TLS error, while `dbdatakit status` on the machine reads the cluster's health.
 
 A set-up that fails is in the host's log and is tried again a minute later, from the step where it stopped. The first try often fails: it comes
 as soon as the node has its files, before OpenBao's server answers on its address. Once the set-up finishes, the host looks at the cluster at
@@ -241,9 +248,48 @@ who needs a root token makes one from it with OpenBao's own `generate-root` call
 
 When the host stops between the initialisation and the revocation, its next look finds the cluster initialised with its recovery key kept and not
 yet set up: it makes a new root token from the recovery key (`sys/generate-root`), finishes the steps, and revokes that token. For this each
-node's listener allows `sys/generate-root` without a token (`disable_unauthed_generate_root_endpoints = false`); a caller still needs the recovery
-key to finish one. A host whose node's
+node's listener allows `sys/generate-root` without a token (`disable_unauthed_generate_root_endpoints = false`); a caller still needs a suite
+certificate to reach the listener and the recovery key to finish one. A host whose node's
 volume was lost finds a cluster that is not initialised and initialises it again, replacing the recovery key it kept.
+
+A person who makes a root token from the recovery key runs OpenBao's command in the node's container, which presents the node's certificate.
+On the first node's machine, with the machine's name in `BAO_TLS_SERVER_NAME`:
+
+```
+docker exec -it -e BAO_ADDR=https://127.0.0.1:8200 -e BAO_TLS_SERVER_NAME=runner-1.example.com \
+  -e BAO_CACERT=/run/dbdatakit-vault/authority.pem -e BAO_CLIENT_CERT=/run/dbdatakit-vault/node.pem \
+  -e BAO_CLIENT_KEY=/run/dbdatakit-vault/node.key dbdatakit-vault bao operator generate-root -init
+```
+
+### A cluster someone else initialised
+
+The host of the zone's first node may find its node's cluster initialised while it keeps no recovery key. That is right when another host set the
+cluster up: the policy made another machine the zone's first, or the host's key folder was made again after the set-up. The signer records each
+set-up (step 5 above), so the host asks it, through the console (`POST /api/v1/trust/vault/seal/state`):
+
+- The signer records a set-up: the host leaves the cluster as it is and uses it.
+- The signer records none: someone other than the host initialised the cluster, for example a program holding a suite certificate that reached
+  the node first, and holds its root token. The host refuses the cluster. Its log says so at the error level, and the zone's rules are not
+  written into it, so no group gets a role there and no service of the zone signs in to it:
+
+  ```
+  fail: DbDataKit.Host.HostVaultSetUp[0] The OpenBao cluster of the zone work is initialised, and neither this host nor any other host of the zone reports keeping its recovery key: someone else initialised it. ...
+  ```
+
+The link `vault-rules` of the host fails with the reason `refused` and a deadline at once, so Monitoring raises it as an error rather than a
+warning after an hour, and `dbdatakit status` prints it ([The cluster's health in Monitoring](#the-clusters-health-in-monitoring)):
+
+```
+link       error: vault-rules (https://runner-1.example.com:8200): past its deadline of 2026-12-28 10:00:00Z: no service of the zone gets a role in its cluster (last failure: refused, the OpenBao cluster of the zone 'work' was initialised by someone other than the host of its first node: ...)
+```
+
+To recover, start the cluster again. On each machine of the zone, stop the host service, remove the
+node's container and its volume (`docker rm -f dbdatakit-vault`, `docker volume rm dbdatakit-vault`), and start the host service again. The first
+node's host then initialises the cluster at its next look, the other nodes join it, and the error goes at the reconciler's next pass. Look for
+how the other program reached the node: it held a suite certificate, so find the peer it was issued to and forget it on the console.
+
+The host of the first node asks the signer again every minute while it refuses the cluster, so a set-up the signer records later is used without
+a restart.
 
 ### Snapshots of the cluster
 
@@ -291,7 +337,8 @@ revokes it afterwards.
 The other steps need no node sign-in:
 
 - The set-up runs with the root token, which the host revokes at its end.
-- The host's check that its node answers is `GET /v1/sys/health`, which OpenBao answers without a token.
+- The host's check that its node answers is `GET /v1/sys/health`, which OpenBao answers without a token; the host presents its node's
+  certificate, as every caller of the node's listener must.
 - A node joins the cluster through Raft's own join (`retry_join`): it proves itself with its certificate over TLS and answers the leader's
   challenge, without a token.
 
@@ -374,7 +421,11 @@ info: DbDataKit.Host.HostVaultReconciler[0] The host wrote the OpenBao rules of 
 ```
 
 The host writes the rules every 10 minutes, and at once after the set-up and after it gets a new reconciler certificate. Every host of the zone
-does the same; writing the same rules again changes nothing. A change to the policy reaches the cluster at the next pass. When the console does
+does the same; writing the same rules again changes nothing. A host writes them only once the signer records that the host of the zone's first
+node set the cluster up: before each pass it asks, through the console (`POST /api/v1/trust/vault/seal/state`). The host that set the cluster up
+knows it already and does not ask. Until then, and while the console does not answer the question, the pass writes nothing and fails the link
+`vault-rules` with the reason `answer`, which Monitoring warns of after an hour. A zone whose cluster someone else initialised gets no rules at all
+([A cluster someone else initialised](#a-cluster-someone-else-initialised)). A change to the policy reaches the cluster at the next pass. When the console does
 not answer, the cluster keeps the rules written last, and the host's log and its link `vault-rules` say why the pass failed
 ([The cluster's health in Monitoring](#the-clusters-health-in-monitoring)):
 
@@ -509,8 +560,10 @@ The host's reconciler records a third link at each pass of [the zone's rules](#t
 
 - `vault-rules`, to its node's address: the last time the host wrote the zone's rules and revocation list, or why not. A sign-in or a write the
   node refused fails the link with the reason `refused`, and so does a part of the policy the console refused or answered older; before the host
-  holds a reconciler certificate the link fails with the reason `certificate`. Monitoring warns once it has failed for an hour; it has no deadline,
-  since the cluster keeps the rules written last:
+  holds a reconciler certificate the link fails with the reason `certificate`, and before the signer records the cluster's set-up with the reason
+  `answer`. Monitoring warns once it has failed for an hour; it has no deadline, since the cluster keeps the rules written last. A cluster someone
+  else initialised is the exception: the link gets a deadline at once and Monitoring raises an error
+  ([A cluster someone else initialised](#a-cluster-someone-else-initialised)):
 
   ```
   vault-rules (https://runner-1.example.com:8200): failing for 2 hours (last failure: refused, POST v1/auth/cert/login answered 400: ["invalid certificate or no client certificate supplied"]); last worked at 2026-12-24 08:00:00Z.

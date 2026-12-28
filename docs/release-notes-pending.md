@@ -2306,3 +2306,20 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: a Sync project's Runs tab shows the Runner's warning beside Try when the trial reads production's data through a read slot its channel leaves unbound, and the Runs tab of every project shows the warning of a run it started once the run is queued.** The console's run calls (`POST /api/deploys/{id}/runs`) carry the warning as `warning`, and `GET /api/deploys/{id}/production-read-warning?task=` gives it before a run. What to do: nothing.
 
+
+## Only the host initialises a zone's OpenBao cluster
+
+- **Changed: a vault node's listener takes only a caller that presents a certificate issued under the suite's root.** Any other caller is
+  refused at the TLS handshake, so a program on the network can no longer initialise a new zone's cluster (`sys/init`) before its host does. The
+  host, the other nodes and the services already present one. The node's configuration is now part of its container's fingerprint, so each node
+  restarts once after the upgrade, unseals itself and rejoins its cluster. What to do: a person who called a node's API from another machine (with
+  `curl` or `bao`) runs the command in the node's container instead, with the node's certificate (docs/vaults.md, "Setting up the cluster").
+- **Changed: the host of a zone's first node refuses a cluster it finds initialised while no host of the zone keeps its recovery key.** It used
+  to log "initialised by another host" and use the cluster. It now asks the signer whether the cluster's set-up was recorded (the console's
+  route `POST /api/v1/trust/vault/seal/state`, the signer protocol's call `seal-state`); when it was not, the host logs an error, writes none of
+  the zone's rules into the cluster, and its link `vault-rules` is an error in Monitoring at once. What to do: if Monitoring shows it, remove the
+  node's container and volume on each machine of the zone so that the host initialises the cluster again (docs/vaults.md, "A cluster someone else
+  initialised").
+- **Changed: every host of a zone writes the zone's OpenBao rules only once the signer records that the cluster was set up.** Until then the link
+  `vault-rules` fails with the reason `answer`. A host of this release whose console or signer is older cannot ask, and writes no rules until
+  both are upgraded; the cluster keeps the rules written before. What to do: upgrade the console's machine first.
