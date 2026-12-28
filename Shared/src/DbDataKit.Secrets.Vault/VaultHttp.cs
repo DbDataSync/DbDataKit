@@ -11,9 +11,10 @@ internal static class VaultHttp
 {
     /// <summary>
     /// The client of a vault connection: its endpoint, timeouts and TLS rules. With <paramref name="certificate"/>, the service's suite certificate is offered, and
+    /// with <paramref name="issuing"/>, the issuing certificate it was issued under, and
     /// for an <c>openbao</c> connection the node's certificate is checked by <paramref name="peer"/> as a vault node of the connection's zone in place of the usual rules.
     /// </summary>
-    public static HttpConnectionClient Create(ConnectionDefinition definition, ISecretResolver secrets, VaultProviderOptions options, VaultPeerTrust? peer = null, X509Certificate2? certificate = null)
+    public static HttpConnectionClient Create(ConnectionDefinition definition, ISecretResolver secrets, VaultProviderOptions options, VaultPeerTrust? peer = null, X509Certificate2? certificate = null, X509Certificate2? issuing = null)
     {
         var zone = definition.Vault?.Zone;
         var signIn = certificate is null ? new SignInSpec { Method = "none" } : new SignInSpec { Method = "client_certificate" };
@@ -30,6 +31,8 @@ internal static class VaultHttp
         return HttpConnections.Create(http, secrets, new HttpConnectionOptions(options.InnerHandler, options.Time)
         {
             ClientCertificate = certificate,
+            // OpenBao's certificate sign-in trusts the suite's root only, so the issuing certificate goes with the service's own
+            ClientCertificateContext = certificate is not null && issuing is not null ? DbDataKit.Trust.SuiteCredential.ClientContext(certificate, [issuing]) : null,
             ServerCertificate = peer is not null && definition.KindName == ConnectionKinds.OpenBao && zone is not null ? (node, chain, _) => peer.NodeProblem(node, DbDataKit.Trust.SuitePeers.SentBy(chain), zone) is null : null,
         });
     }
