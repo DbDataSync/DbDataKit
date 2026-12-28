@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-28 03:07 UTC from `dev` at [0f9da9a305](https://github.com/DbDataSync/DbDataKit/commit/0f9da9a30529e7b9f997522327c3199939440751) (committed 2026-12-28 03:04 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-28 03:16 UTC from `dev` at [0f9da9a305](https://github.com/DbDataSync/DbDataKit/commit/0f9da9a30529e7b9f997522327c3199939440751) (committed 2026-12-28 03:04 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -344,9 +344,9 @@ The newest, [c69e409e8](https://github.com/DbDataSync/DbDataKit/commit/c69e409e8
 | [7ad2e8f00](https://github.com/DbDataSync/DbDataKit/commit/7ad2e8f002020d5e775f8bc37600e52d076fc0e3) | 2026-12-24 | worker.md, reviewer.md, agent-batches and agent-workflow.md follow the merge rul... | 3 | 93 → 17 | 87% → 71% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 17 → 15 | 19 → 4 | 1022 → 503 | 318 → 208 |
 | [f32419228](https://github.com/DbDataSync/DbDataKit/commit/f324192286a2e41d94c4580b3439d12d46cc21a2) | 2026-12-24 | ROLES.md: a worker and the reviewer merge on the local tiers and the premerge ch... | 3 | 93 → 17 | 87% → 71% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 17 → 15 | 19 → 4 | 1022 → 503 | 318 → 208 |
 | [76a078092](https://github.com/DbDataSync/DbDataKit/commit/76a0780920c3745acdcae4ecf5a6b69891e0cd21) | 2026-12-24 | CLAUDE.md: a worker merges on its local tiers and the premerge checks, waiting f... | 3 | 93 → 17 | 87% → 71% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 17 → 15 | 19 → 4 | 1022 → 503 | 318 → 208 |
-| [878e91614](https://github.com/DbDataSync/DbDataKit/commit/878e9161427a32a4eed4e916067e1d3e3524ca09) | 2026-12-24 | CI-46: one tier numbering (1 to 6) across the CI docs, merge rule as CLAUDE.md s... | 3 | 88 → 22 | 86% → 77% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 17 → 15 | 19 → 4 | 1022 → 503 | 316 → 210 |
-| [af15fa508](https://github.com/DbDataSync/DbDataKit/commit/af15fa5084cdcd2221410eccc05ac24c6ff4f887) | 2026-12-24 | Review of the owner's answers of 2026-12-23: SANDBOX and INTEGRATIONS say the te... | 3 | 88 → 22 | 86% → 77% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 17 → 15 | 19 → 4 | 1022 → 503 | 316 → 210 |
-| [323c014bf](https://github.com/DbDataSync/DbDataKit/commit/323c014bffc15e7bce1966a13c5e3698296917a1) | 2026-12-24 | CI-46: the list of open CI failures, its check and reader, the status page's CI ... | 3 | 88 → 22 | 86% → 77% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 17 → 15 | 19 → 4 | 1022 → 503 | 315 → 211 |
+| [878e91614](https://github.com/DbDataSync/DbDataKit/commit/878e9161427a32a4eed4e916067e1d3e3524ca09) | 2026-12-24 | CI-46: one tier numbering (1 to 6) across the CI docs, merge rule as CLAUDE.md s... | 4 | 88 → 22 | 86% → 77% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 17 → 15 | 19 → 4 | 1022 → 503 | 316 → 210 |
+| [af15fa508](https://github.com/DbDataSync/DbDataKit/commit/af15fa5084cdcd2221410eccc05ac24c6ff4f887) | 2026-12-24 | Review of the owner's answers of 2026-12-23: SANDBOX and INTEGRATIONS say the te... | 4 | 88 → 22 | 86% → 77% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 17 → 15 | 19 → 4 | 1022 → 503 | 316 → 210 |
+| [323c014bf](https://github.com/DbDataSync/DbDataKit/commit/323c014bffc15e7bce1966a13c5e3698296917a1) | 2026-12-24 | CI-46: the list of open CI failures, its check and reader, the status page's CI ... | 4 | 88 → 22 | 86% → 77% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 17 → 15 | 19 → 4 | 1022 → 503 | 315 → 211 |
 | [0cfc4476f](https://github.com/DbDataSync/DbDataKit/commit/0cfc4476f504841ffb0ca3de15d5f96a11c729b1) | 2026-12-23 | Merging pull requests: no new CI run after merging dev into a green change; merg... | 4 | 84 → 26 | 86% → 81% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 16 → 16 | 18 → 5 | 1022 → 503 | 297 → 229 |
 | [e26b363ce](https://github.com/DbDataSync/DbDataKit/commit/e26b363ced87cda987af70949852cda93440c879) | 2026-12-23 | CLAUDE.md: the Gateway row no longer owns the 32-bit ODBC worker, deleted by CI-... | 4 | 84 → 26 | 86% → 81% | 166 → 16 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 10.6 | 10 → 4 | 122 → 78 | 0.1 → 0.7 | 16 → 16 | 18 → 5 | 1022 → 503 | 297 → 229 |
 | [14ff654c4](https://github.com/DbDataSync/DbDataKit/commit/14ff654c4fd64dcba967436387ced55dece80cc7) | 2026-12-22 | CLAUDE.md, ROLES.md, the product-docs skill and architecture.md follow the plann... | 5 | 79 → 31 | 85% → 84% | 157 → 25 | 32% → 22% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 8.7 | 8 → 6 | 102 → 98 | 0.2 → 0.4 | 10 → 22 | 8 → 15 | 804 → 721 | 226 → 300 |
@@ -435,7 +435,7 @@ The newest, [c69e409e8](https://github.com/DbDataSync/DbDataKit/commit/c69e409e8
 
 </details>
 
-GitHub API calls in this run: 171.
+GitHub API calls in this run: 169.
 
 ## Tests retried in the last 7 days
 
