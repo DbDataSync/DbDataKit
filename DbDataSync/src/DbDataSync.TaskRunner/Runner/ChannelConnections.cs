@@ -58,12 +58,13 @@ internal static class ChannelConnections
         return OpenAsync(configRoot, connections, (slot, token) => slots.OpenAsync<ConnectionGrant>(slot, token), ct);
     }
 
-    /// <summary>The connections <paramref name="task"/> reads and writes through <paramref name="mappings"/>: its endpoints' and each mapping's sides, as they resolve.</summary>
+    /// <summary>
+    /// The connections <paramref name="task"/> reads and writes through <paramref name="mappings"/>: each mapping's sides, as they resolve. These are the connections the set's package declares a slot for
+    /// (<c>ReplicationSetPackage</c>); an endpoint no mapping uses has none.
+    /// </summary>
     public static IEnumerable<string> Of(ReplicationTaskConfig task, IEnumerable<TableMappingConfig> mappings)
     {
         ArgumentNullException.ThrowIfNull(task);
-        foreach (var endpoint in new[] { task.Endpoints.Source?.ConnectionName, task.Endpoints.Target?.ConnectionName })
-            if (!string.IsNullOrWhiteSpace(endpoint)) yield return endpoint;
         foreach (var mapping in mappings)
         {
             foreach (var source in mapping.Sources) yield return EndpointResolution.ResolveSource(task, source).ConnectionName;
@@ -72,10 +73,10 @@ internal static class ChannelConnections
     }
 
     /// <summary>
-    /// The connections of the replications named, every mapping of each, read from the definition's files. A replication or a mapping that does not read adds none: the task reads it again and fails or reports it
+    /// The connections of the replications named (with <paramref name="enabledOnly"/>, those that are on), every mapping of each, read from the definition's files. A replication or a mapping that does not read adds none: the task reads it again and fails or reports it
     /// in its own words, as it would with no channel binding.
     /// </summary>
-    public static IReadOnlyList<string> OfReplications(ConfigRepository definition, IEnumerable<string> replications)
+    public static IReadOnlyList<string> OfReplications(ConfigRepository definition, IEnumerable<string> replications, bool enabledOnly = false)
     {
         ArgumentNullException.ThrowIfNull(definition);
         var connections = new SortedSet<string>(StringComparer.Ordinal);
@@ -90,7 +91,7 @@ internal static class ChannelConnections
                 continue;
             }
 
-            connections.UnionWith(Of(task, []).Where(c => c.Length > 0));
+            if (enabledOnly && !task.Enabled) continue;   // a replication that is off is not published, so the package has no slot for what only it uses
             IReadOnlyList<string> mappings;
             try { mappings = definition.ListTableMappings(task.Name); }
             catch (Exception ex) when (SetPreflight.IsConfig(ex))

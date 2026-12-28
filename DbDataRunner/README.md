@@ -302,9 +302,9 @@ and the drain of `orders` in `prod` is where it was.
 Every task of a replication set opens each connection it uses through the connection's slot, with `ResolveConnection`, as the channel binds it.
 Which connections each task opens:
 
-- `drain` and `provision`: every connection of the replication.
+- `drain` and `provision`: every connection the replication's mappings read or write.
 - `trial`: the connections of the mappings it tries.
-- `preflight`: every connection of the replication it checks, or of every replication of the set.
+- `preflight`: the connections of the mappings of the replication it checks, or of every enabled replication of the set.
 - `preview` and `try-strategy`: the connections of the mapping, the draft's mapping when the run is given its text.
 - `discover`, `describe` and `library-validate`: the one connection their input names.
 
