@@ -2304,5 +2304,5 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 ## The Workspace's Runs tab warns when a run reads production's data
 
-- **New: a Sync project's Runs tab shows the Runner's warning beside Try when the trial reads production's data through a read slot its channel leaves unbound, and shows the warning of a run once it is queued.** The console's run calls (`POST /api/deploys/{id}/runs`) carry the warning as `warning`, and `GET /api/deploys/{id}/production-read-warning?task=` gives it before a run. What to do: nothing.
+- **New: a Sync project's Runs tab shows the Runner's warning beside Try when the trial reads production's data through a read slot its channel leaves unbound, and the Runs tab of every project shows the warning of a run it started once the run is queued.** The console's run calls (`POST /api/deploys/{id}/runs`) carry the warning as `warning`, and `GET /api/deploys/{id}/production-read-warning?task=` gives it before a run. What to do: nothing.
 

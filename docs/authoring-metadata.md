@@ -576,6 +576,9 @@ What the console answers:
   the reason went to the person who asked.
 - The answer was taken already, or it waited more than 10 minutes: 410, `"state": "gone"`. Ask again.
 
+Every answer of the call that started the run has `warning`: the Runner's warning when a read slot the channel leaves unbound reads
+production's connection, or null. `GET .../runs/{run}/answer` does not repeat it.
+
 The person needs what every run call needs ([Runs of a deployed build](publishing.md#runs-of-a-deployed-build)): to read the project on the Workspace
 server, and the operator role on the Runner. The console's audit names the run, never a value.
 
