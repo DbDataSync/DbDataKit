@@ -345,7 +345,7 @@ and the version, so the Workspace server is never asked where a build went and n
 - The **Deploy** tab of a Store project: **Dry run** builds the draft, has the console stage the model's package (`POST /api/deploys` with the
   `model` and the slot `storage` bound), then runs a dry run of its task `deploy`; **Deploy** and the contract step run on that same deploy.
 
-On the Runs tab, a Build operation and its dry run run the version that deploy put on the Runner, also while the channel serves another one.
+On the Runs tab, a Build operation and its dry run run the version the newest deploy of the operations package put on the Runner, also while the channel serves another one.
 The person approves the statements of a dry run, and the run that follows is of the same version, the one **Make a plan** planned. Example: `prod`
 serves version 2 of `shop-ops`, and Ana stages version 3, whose seed table `ref.country` has a wider `code`. **Dry run** of `seeds` reports
 version 3's `CREATE TABLE`, and **Apply** runs version 3 with it. **Run now** of the refresh package's tasks runs what `prod` serves.
