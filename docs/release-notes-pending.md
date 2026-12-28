@@ -2239,3 +2239,9 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: a move into a production channel warns, and a Runner package goes there as a deploy into production goes.** The Channels page warns before **Move** when the target is production, and the answer of `channel-orphan move` carries the warning (`warning`). A package that declares the preflight task is staged held, its preflight runs, and it is activated when the preflight finds no error; errors refuse it until the person confirms (**Activate anyway**, `confirm_preflight: true`). A staged version of a Runner package moved into production is staged held. A preflight that has not ended within the wait leaves the version staged and held there and refuses the move; move it again once the run has ended.
 - **Fixed: a Runner whose `runner.yaml` names a channel the list does not hold starts.** It serves the channels that are on the list, logs the stray name and lists it with the problems of its status (`GET /api/v1/status`, the Runner's Tasks page), so it stays up and accepts the corrected copy the console sends; the channels it serves change at its next start. Before, it did not start.
 - **Changed: `channel-orphan move` and `channel-orphan remove` carry the traits `writes-data`, `reads-definitions` and `writes-definitions` (effect class target data writes), and `remove` also `deletes`.** They change what the servers serve and run. An agent policy that leaves out tools which write data leaves them out too.
+
+## Build's deploy plan in the Workspace
+
+- **New: the Models and plan tab of a `build` draft makes a deploy plan on the Runner and takes the answers to its questions.** It needs a build
+  published to a Runner with this release, whose operations package has the task `deploy_plan`; publish the build again. The answers are written to
+  `answers/<connection>.yml` of the draft, to be committed with it.

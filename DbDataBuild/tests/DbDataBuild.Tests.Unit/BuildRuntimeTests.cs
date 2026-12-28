@@ -17,6 +17,7 @@ public sealed class BuildRuntimeTests
     {
         { BuildOperations.ApplyPlan, typeof(ApplyPlanJob) },
         { BuildOperations.Ack, typeof(AckJob) },
+        { BuildOperations.DeployPlan, typeof(DeployPlanJob) },
         { BuildOperations.SampleData, typeof(SampleDataJob) },
         { BuildOperations.Seeds, typeof(SeedsJob) },
         { BuildOperations.Init, typeof(InitJob) },
