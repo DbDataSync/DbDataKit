@@ -213,8 +213,8 @@ the first look after its node answers:
 1. It calls `PUT /v1/sys/init` on the node's API address over TLS, checking that the node presents the certificate of the zone's node on its
    machine, and asks for one recovery key.
 2. It keeps the recovery key in its key folder, wrapped under its master key (`vault-recovery.json`), before it does anything else.
-3. With the root token, which stays in the host's memory and is never written, an argument or an environment variable, it turns on OpenBao's
-   certificate sign-in (`auth/cert`) with two roles, each with a policy of the same name
+3. With the root token, which stays in the host's memory and is never written, an argument or an environment variable, it mounts the key-value
+   engine (version 2) that holds the zone's secrets at `secret`, and turns on OpenBao's certificate sign-in (`auth/cert`) with two roles, each with a policy of the same name
    ([What a node may do when it signs in](#what-a-node-may-do-when-it-signs-in)):
    - `dbdatakit-nodes`: a client certificate issued under the suite's root whose suite name is a node of the zone (`dbdatakit:vault:work:*`) signs
      in, for an hour at most.
@@ -302,21 +302,65 @@ reads secrets, and the certificate roles that map a suite certificate to those p
 | `auth/token/revoke-self` | `update` | to end its sign-in when it is done |
 
 Its role takes a certificate whose suite name is of the kind `reconciler` with the zone as its group (`dbdatakit:reconciler:work:runner-1.example.com`),
-never a node's certificate. The signer issues one to the host of each machine that holds a node of the zone, and the host renews it, as it does the
-node's certificate ([The node's certificate](#the-nodes-certificate)); it is revoked with the node or the host. Its key stays in the host's key
-folder, wrapped under the host's master key, and never enters the node's container. For example, someone who breaks into the OpenBao container on
+never a node's certificate. The signer issues one to the host of each machine that holds a node of the zone, with the same checks as the node's
+certificate, and the host renews it as it does the node's ([The node's certificate](#the-nodes-certificate)); it is revoked with the node or the
+host. Its key stays in the host's key folder, wrapped under the host's master key (`vault-reconciler.json`), and never enters the node's container. For example, someone who breaks into the OpenBao container on
 `runner-2` and reads the node's key can read the cluster's health and take a snapshot, which opens only with the seal key, but cannot change the
-cluster's rules: for that they must also take the host, which is root on the machine. The signer does not issue certificates of the kind
-`reconciler` yet, so currently no one signs in with this role.
+cluster's rules: for that they must also take the host, which is root on the machine.
 
 Writing policies and certificate roles is as strong as the root token: a program that may write both can grant itself any path. The role is kept
 apart from the nodes' so that this right belongs to one certificate, of one kind, kept on the host.
+
+### The zone's rules
+
+Which service reads which secret of a zone is written once, in the trust policy's `read_secrets` rules
+([suite-trust.md](suite-trust.md#the-trust-policy)). The host of each machine that holds a node of the zone turns them into the cluster's own rules,
+signed in with the zone's reconciler certificate:
+
+1. It fetches the zone's part of the signed policy (`reconciler/<zone>`) from the console with that certificate, and checks the signature against
+   the suite's root. The part holds the zone, the rules whose caller is a group of the zone with the paths of the zone's secrets, and the
+   certificates of the zone's nodes and reconcilers ([suite-trust.md](suite-trust.md#each-peers-part-of-the-policy)).
+2. For each group that reads secrets it makes an ACL policy and a certificate role, both named `dbdatakit-read-<kind>-<group>`
+   (`dbdatakit-read-gateway` for a rule on every group of a kind). The policy grants `read` on each path in the engine `secret`, and nothing else;
+   the role takes a client certificate under the suite's root whose suite name is of that group (`dbdatakit:runner:eu:*`), for an hour at most,
+   with no other policy, OpenBao's `default` included.
+3. It signs in under `dbdatakit-reconciler`, writes each policy and role, removes each `dbdatakit-read-` policy and role the signed policy no
+   longer names, and revokes its sign-in. It never changes `dbdatakit-nodes` or `dbdatakit-reconciler`.
+
+For example, with this rule a Runner of the group `eu` signs in at the role `dbdatakit-read-runner-eu` and reads `connections/erp/login`:
+
+```yaml
+rules:
+  - caller: runner/eu
+    read_secrets: [connections/erp/*]
+```
+
+```hcl
+path "secret/data/connections/erp/*" {
+  capabilities = ["read"]
+}
+```
+
+A secret's name in the policy is its path in the engine, and a trailing `*` takes every path that starts so. A path that holds anything but
+letters, digits, `.`, `_`, `-` and `/` (or a `..` part) is left out of the cluster's rules, and the host's log names it. A Runner of `us`, the
+console, or any group no rule names, finds no role that takes its certificate: its sign-in is refused, and the read fails naming the secret
+([When a read fails](#when-a-read-fails)).
+
+The host writes the rules every 10 minutes, and at once after the set-up and after it gets a new reconciler certificate. Every host of the zone
+does the same; writing the same rules again changes nothing. A change to the policy reaches the cluster at the next pass. When the console does
+not answer, the cluster keeps the rules written last, and the host's log says why the pass failed:
+
+```
+warn: DbDataKit.Host.HostVaultReconciler[0] The host could not write the OpenBao rules of the zone work from the policy: ...
+```
 
 ### OpenBao
 
 The suite runs OpenBao itself, one cluster per DbDataKit security zone. The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with
 `?version=<n>` for a pinned version), after signing in with its suite certificate through OpenBao's certificate method (`auth/cert/login`).
-`vault.role` names the role when the method has several; `vault.auth_mount` names the method's mount when it is not `cert`.
+The service presents the issuing certificate its own was issued under beside it, since the zone's roles trust only the suite's root and OpenBao
+finds no issuing certificate of its own. `vault.role` names the role when the method has several; `vault.auth_mount` names the method's mount when
+it is not `cert`.
 
 Before it signs in, the service checks the node it reached with the suite's trust library: the node's certificate must chain to the suite's root,
 be on the console's published list of issued certificates, not be revoked, and be of the kind `vault` with the connection's zone as its group
@@ -451,7 +495,7 @@ The error names the vault connection and the path, never a value:
 | --- | --- |
 | Nothing answers at the vault's address | "The vault connection 'corp' (https://vault.example.com:8200) could not be reached to read 'db/orders': the connection was refused" |
 | The node's certificate is not a vault node's of the connection's zone | "The vault connection 'corp' (https://vault.example.com:8200) reached a server whose certificate is not a vault node's of the zone 'main', so the service did not sign in there." |
-| The vault does not take the service's certificate | "The vault connection 'corp' was refused signing in with this service's suite certificate (at auth/cert; HTTP 400)." |
+| The vault does not take the service's certificate (no rule lets its group read a secret of the zone) | "The vault connection 'corp' was refused signing in with this service's suite certificate to read 'db/orders' (at auth/cert; HTTP 400): no role of the vault takes this service's certificate, so its rules let this service's group read no secret there." |
 | The service holds no suite certificate | "The vault connection 'corp' signs in with this service's suite certificate, and this service holds none." |
 | The service has not joined yet | "... and this service has not joined yet, so it holds none." |
 | The service's policy is past the staleness ceiling | "This service reads no secret now, so 'db/orders' of the vault connection 'corp' is not read: ..." |

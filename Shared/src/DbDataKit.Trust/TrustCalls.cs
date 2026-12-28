@@ -18,6 +18,12 @@ public static class TrustPaths
     /// <summary>A certificate for the vault node the policy places on the caller's machine, over mutual TLS with the certificate of the machine's host.</summary>
     public const string Vault = "/api/v1/trust/vault";
 
+    /// <summary>
+    /// A certificate of the kind <c>reconciler</c> for the zone whose vault node the policy places on the caller's machine, over mutual TLS with the
+    /// certificate of the machine's host.
+    /// </summary>
+    public const string Reconciler = "/api/v1/trust/vault/reconciler";
+
     /// <summary>The zone's seal key for the vault node the policy places on the caller's machine, sealed for a key the host made for the request.</summary>
     public const string Seal = "/api/v1/trust/vault/seal";
 
@@ -222,18 +228,25 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
 
     /// <summary>
     /// A certificate of the vault node <paramref name="node"/> for <paramref name="key"/>, for a host whose machine the policy places the node on: asked of
-    /// the console (<see cref="TrustPaths.Vault"/>) over mutual TLS with the host's certificate, the request signed with the host's key. The answer is
+    /// the console (<see cref="TrustPaths.Vault"/>) over mutual TLS with the host's certificate, the request signed with the host's key. A name of the kind
+    /// <see cref="SuiteKinds.Reconciler"/> asks for the certificate of the zone's reconciler on the same machine (<see cref="TrustPaths.Reconciler"/>). The answer is
     /// checked: it chains to the root the host holds and names <paramref name="node"/>. Throws <see cref="SuiteTrustException"/> when the host holds no
     /// certificate or no console, the console refused or could not be reached, or the answer is not that certificate.
     /// Design: docs/vaults.md#the-nodes-certificate
     /// </summary>
     public async Task<SuiteIssuedChain> VaultCertificateAsync(ECDsa key, SuiteName node, CancellationToken ct)
     {
-        using var credential = await folder.CredentialAsync(ct) ?? throw new SuiteTrustException("The host holds no suite certificate, so it cannot ask for its vault node's.", refused: false);
-        var target = console() ?? throw new SuiteTrustException("The host has joined no console, so it cannot ask for its vault node's certificate.", refused: false);
+        var path = node.Kind switch
+        {
+            SuiteKinds.Vault => TrustPaths.Vault,
+            SuiteKinds.Reconciler => TrustPaths.Reconciler,
+            _ => throw new ArgumentException($"{node} is neither a vault node nor a zone's reconciler.", nameof(node)),
+        };
+        using var credential = await folder.CredentialAsync(ct) ?? throw new SuiteTrustException($"The host holds no suite certificate, so it cannot ask for the certificate of {node}.", refused: false);
+        var target = console() ?? throw new SuiteTrustException($"The host has joined no console, so it cannot ask for the certificate of {node}.", refused: false);
         using var through = (handler ?? Handler)(credential);
         var request = Convert.ToBase64String(SuiteCredential.Request(key));
-        var answer = await PostAsync(target, through, TrustPaths.Vault, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+        var answer = await PostAsync(target, through, path, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
         X509Certificate2 issued, issuing, root;
         try
         {
@@ -243,7 +256,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         }
         catch (Exception ex) when (ex is FormatException or CryptographicException)
         {
-            throw new SuiteTrustException($"{Text(target)} answered the request for the vault node's certificate with something that is not a certificate.", refused: false, ex);
+            throw new SuiteTrustException($"{Text(target)} answered the request for the certificate of {node} with something that is not a certificate.", refused: false, ex);
         }
         var chain = new SuiteIssuedChain(issued, issuing, root);
         if (CertificateFingerprint.Of(root) != CertificateFingerprint.Of(credential.Root) || !new SuitePeers(root, () => [issuing], clock: _clock).Check(issued).Ok
@@ -280,6 +293,32 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         var target = console() ?? throw new SuiteTrustException($"The host has joined no console, so it cannot ask for {what}.", refused: false);
         using var through = (handler ?? Handler)(credential);
         return await PostAsync<T>(target, through, path, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+    }
+
+    /// <summary>
+    /// The zone's part of the policy (<c>reconciler/&lt;zone&gt;</c>, <see cref="PolicyParts"/>), fetched from the console over mutual TLS with
+    /// <paramref name="reconciler"/>, the certificate of the zone's reconciler the host keeps. It is checked against the suite's root this host holds and must
+    /// be that zone's part; it is not kept, since the reconciler only writes the cluster's rules from it. Throws <see cref="SuiteTrustException"/> when the
+    /// console refused or could not be reached, or the answer is not that part.
+    /// Design: docs/vaults.md#the-zones-rules
+    /// </summary>
+    public async Task<PublishedPolicy> ZonePartAsync(SuiteCredential reconciler, CancellationToken ct)
+    {
+        var key = PolicyParts.KeyOf(reconciler.Name);
+        if (reconciler.Name.Kind != SuiteKinds.Reconciler || key is null) throw new ArgumentException($"{reconciler.Name} is not a zone's reconciler.", nameof(reconciler));
+        var target = console() ?? throw new SuiteTrustException("The host has joined no console, so it cannot fetch its zone's part of the policy.", refused: false);
+        using var root = folder.Root() ?? throw new SuiteTrustException("The host holds no suite root, so it cannot check its zone's part of the policy.", refused: false);
+        using var through = (handler ?? Handler)(reconciler);
+        var answer = await PostAsync(target, through, TrustPaths.Policy, new TrustCall(null, null), ct);
+        try
+        {
+            var part = PublishedPolicy.Verify(answer.Policy ?? throw new PublishedPolicyException($"{Text(target)} answered with no policy."), root, $"from {Text(target)}", _clock.GetUtcNow());
+            return part.For == key ? part : throw new PublishedPolicyException($"{Text(target)} answered with the part for {part.For ?? "the console"}, not {key}.");
+        }
+        catch (PublishedPolicyException ex)
+        {
+            throw new SuiteTrustException(ex.Message, refused: false, ex);
+        }
     }
 
     private async Task FetchPolicyAsync(Uri console, HttpMessageHandler through, CancellationToken ct)

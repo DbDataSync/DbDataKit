@@ -9,8 +9,8 @@ namespace DbDataKit.Host;
 
 /// <summary>
 /// Sets a zone's OpenBao cluster up from the host of its first node, with no person: initialises it through the node's API (<c>sys/init</c>, one
-/// recovery key), keeps the recovery key wrapped under the master key before anything else, turns on the certificate sign-in for the zone's nodes
-/// and for the zone's reconciler with the root token, revokes the root token, and tells the signer the cluster is set up. The root token stays in this process's memory only. A
+/// recovery key), keeps the recovery key wrapped under the master key before anything else, mounts the key-value engine the zone's secrets are kept
+/// in and turns on the certificate sign-in for the zone's nodes and for the zone's reconciler with the root token, revokes the root token, and tells the signer the cluster is set up. The root token stays in this process's memory only. A
 /// host stopped half way finishes at its next look, making a new root token from the recovery key (<c>sys/generate-root</c>).
 /// Design: docs/vaults.md#setting-up-the-cluster
 /// </summary>
@@ -136,19 +136,11 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     {
         var peers = folder.Peers() ?? throw new InvalidOperationException("The host holds no suite root, so it cannot check its vault node's certificate.");
         var handler = new SocketsHttpHandler();
-        if (presented is not null) handler.SslOptions.ClientCertificateContext = ClientContext(presented, intermediates);
+        if (presented is not null) handler.SslOptions.ClientCertificateContext = DbDataKit.Trust.SuiteCredential.ClientContext(presented, intermediates);
         handler.SslOptions.RemoteCertificateValidationCallback = peers.ValidateServer(DbDataKit.Trust.SuiteExpectation.Exactly(
             DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, node.Zone, node.Node)));
         return new HttpClient(handler) { BaseAddress = new Uri(node.ApiAddress + "/"), Timeout = TimeSpan.FromSeconds(30) };
     }
-
-    /// <summary>
-    /// What the host presents when it signs in as its node: the node's certificate and the issuing certificate it was issued under. OpenBao's
-    /// certificate sign-in trusts the suite's root only, so it needs the whole chain from the client, which finds no issuing certificate of its own.
-    /// </summary>
-    public static System.Net.Security.SslStreamCertificateContext ClientContext(System.Security.Cryptography.X509Certificates.X509Certificate2 presented,
-        System.Security.Cryptography.X509Certificates.X509Certificate2Collection? intermediates) =>
-        System.Net.Security.SslStreamCertificateContext.Create(presented, intermediates ?? [], offline: true);
 
     /// <summary>
     /// One look: sets the cluster of <paramref name="node"/>'s zone up when this host runs its first node and the set-up is not finished; true when it
@@ -212,11 +204,15 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         return true;
     }
 
-    // the certificate sign-in at its mount; the nodes' policy and role, which take a certificate under the suite's root naming a node of the zone; the
-    // reconciler's policy and role, which take one naming a reconciler of the zone;
+    // the key-value engine the zone's secrets are kept in; the certificate sign-in at its mount; the nodes' policy and role, which take a certificate
+    // under the suite's root naming a node of the zone; the reconciler's policy and role, which take one naming a reconciler of the zone;
     // each call can be made again, so a set-up stopped half way finishes
     private async Task ConfigureAsync(HttpClient http, string token, string zone, CancellationToken cancel)
     {
+        var engines = await SendAsync(http, HttpMethod.Get, "v1/sys/mounts", null, token, cancel);
+        var kv = DbDataKit.Connections.VaultSpec.DefaultMount;
+        if (engines[kv + "/"] is null && engines["data"]?[kv + "/"] is null)
+            await SendAsync(http, HttpMethod.Post, $"v1/sys/mounts/{kv}", new JsonObject { ["type"] = "kv", ["options"] = new JsonObject { ["version"] = "2" } }, token, cancel);
         var mount = DbDataKit.Trust.TrustZoneVault.CertificateMount;
         var mounts = await SendAsync(http, HttpMethod.Get, "v1/sys/auth", null, token, cancel);
         if (mounts[mount + "/"] is null && mounts["data"]?[mount + "/"] is null)

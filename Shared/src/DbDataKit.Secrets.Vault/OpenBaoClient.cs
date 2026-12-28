@@ -18,6 +18,9 @@ internal sealed class OpenBaoClient : IVaultClient
 {
     private static readonly TimeSpan Skew = TimeSpan.FromSeconds(30);
 
+    // what a check of the connection's link reads in place of a reference
+    private const string TestReference = "(test)";
+
     private readonly ConnectionDefinition _d;
     private readonly VaultProviderOptions _options;
     private readonly HttpConnectionClient _http;
@@ -26,15 +29,20 @@ internal sealed class OpenBaoClient : IVaultClient
     private DateTimeOffset _until;
 
     private readonly X509Certificate2 _certificate;
+    private readonly X509Certificate2 _issuing;
 
-    /// <summary>A client of <paramref name="definition"/> that signs in with <paramref name="certificate"/> (the service's suite certificate with its key, which the client owns) and checks nodes with <paramref name="peer"/>.</summary>
-    public OpenBaoClient(ConnectionDefinition definition, ISecretResolver secrets, VaultProviderOptions options, VaultPeerTrust peer, X509Certificate2 certificate)
+    /// <summary>
+    /// A client of <paramref name="definition"/> that signs in with <paramref name="certificate"/> (the service's suite certificate with its key) and
+    /// <paramref name="issuing"/>, the issuing certificate it was issued under, both owned by the client, and checks nodes with <paramref name="peer"/>.
+    /// </summary>
+    public OpenBaoClient(ConnectionDefinition definition, ISecretResolver secrets, VaultProviderOptions options, VaultPeerTrust peer, X509Certificate2 certificate, X509Certificate2 issuing)
     {
         _d = definition;
         _options = options;
         _certificate = certificate;
-        // the shared client does the TLS part: the service's certificate, and for a suite-run node the check of the node's certificate and zone
-        _http = VaultHttp.Create(definition, secrets, options, peer, certificate);
+        _issuing = issuing;
+        // the shared client does the TLS part: the service's certificate with its chain, and for a suite-run node the check of the node's certificate and zone
+        _http = VaultHttp.Create(definition, secrets, options, peer, certificate, issuing);
     }
 
     public async Task<IReadOnlyDictionary<string, string>> ReadAsync(string reference, string path, string? version, CancellationToken ct)
@@ -65,7 +73,7 @@ internal sealed class OpenBaoClient : IVaultClient
 
     public async Task<string> TestAsync(CancellationToken ct)
     {
-        const string reference = "(test)";
+        const string reference = TestReference;
         try
         {
             var token = await TokenAsync(reference, "auth/token/lookup-self", stale: null, ct).ConfigureAwait(false);
@@ -106,7 +114,7 @@ internal sealed class OpenBaoClient : IVaultClient
             using var response = await _http.Client.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw (int)response.StatusCode is 400 or 401 or 403
-                    ? new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' was refused signing in with this service's suite certificate (at auth/{mount}; HTTP {(int)response.StatusCode}).", temporary: false)
+                    ? new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' was refused signing in with this service's suite certificate{(reference != TestReference ? $" to read '{path}'" : "")} (at auth/{mount}; HTTP {(int)response.StatusCode}): no role of the vault takes this service's certificate, so its rules let this service's group read no secret there.", temporary: false)
                     : VaultHttp.Refused(reference, _d, path, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
             var token = body?["auth"]?["client_token"]?.GetValue<string>()
@@ -124,5 +132,6 @@ internal sealed class OpenBaoClient : IVaultClient
         _http.Dispose();
         _gate.Dispose();
         _certificate.Dispose();
+        _issuing.Dispose();
     }
 }

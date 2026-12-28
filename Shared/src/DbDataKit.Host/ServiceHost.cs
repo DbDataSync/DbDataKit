@@ -37,6 +37,12 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>Keeps the vault node's certificate current, from the console; null on a host that holds no suite certificate's keeper.</summary>
     public HostVaultCertificate? VaultCertificate { get; init; }
 
+    /// <summary>Keeps the certificate of the zone's reconciler on this machine current, for a machine that holds a node; null for none.</summary>
+    public HostVaultCertificate? ReconcilerCertificate { get; init; }
+
+    /// <summary>Writes the zone's OpenBao rules from its part of the policy, on a machine that holds a node; null for none.</summary>
+    public HostVaultReconciler? VaultReconciler { get; init; }
+
     /// <summary>Gets the zone's seal key for the vault node and gives it to the cluster's other hosts; null on a host that runs no node.</summary>
     public HostVaultSealKey? VaultSealKey { get; init; }
 
@@ -389,6 +395,12 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             // a cluster set up now is looked at at once, so its health and its first snapshot do not wait for the watch's next look
             var setUpNow = await SetUpVaultAsync(node, cancel);
             if (VaultWatch is not null && vaultContainer is not null && node.Placed().Node is { } placed) await VaultWatch.LookAsync(placed, cancel, now: setUpNow);
+            // the zone's rules, written from the policy by the reconciler's certificate, which the host keeps beside the node's
+            if (vaultContainer is not null && node.Placed().Node is { } ruled)
+            {
+                var reconcilerKept = ReconcilerCertificate is not null && await ReconcilerCertificate.EnsureAsync(ruled, cancel);
+                if (VaultReconciler is not null) await VaultReconciler.LookAsync(ruled, cancel, now: setUpNow || reconcilerKept);
+            }
         }
         if (Signer is not null)
         {

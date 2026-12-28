@@ -4,8 +4,9 @@
 ## Goal
 
 A reviewer that took no part in the design checks the suite's security and backup design and the code paths that keep it safe, and reports what
-is wrong or missing. It runs on the Fable model, in a session of its own, once the owner has approved the design section "The suite's recovery
-key" in `planning/BACKUPRESTORE.md`.
+is wrong or missing. It runs on the Fable model, in two sessions of their own (owner, 2026-12-28): the first covers trust,
+the signer and OpenBao now, so the work that waits on it (TRUST-1, then OPENBAO's secret writes) can start; the second covers backups and
+recovery once the owner has approved the design section "The suite's recovery key" in `planning/BACKUPRESTORE.md`.
 
 ## What exists today
 
@@ -16,16 +17,27 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
   Anyone who reaches port 8200 can start or block a generate-root attempt.
 - The OpenBao policies given at certificate sign-in (`docs/vaults.md`, "What a node may do when it signs in"): `dbdatakit-nodes` grants a node's
   certificate only the cluster's health, its snapshot and the end of its sign-in; `dbdatakit-reconciler` grants the cluster's ACL policies and
-  certificate roles, which is as strong as the root token, to a certificate of the kind `reconciler` that the signer does not issue yet.
+  certificate roles, which is as strong as the root token, to a certificate of the kind `reconciler`, which the signer issues to the host of each
+  machine that holds a node of the zone.
 - The reconciler's certificate kind (the owner's answer A to OPENBAO's proposal on which certificate writes a cluster's rules,
   `docs/vaults.md`, "What a node may do when it signs in"): its key stays in the host's key folder; the owner's answer holds only if this review
   passes it.
+- The zone's rules (`docs/vaults.md`, "The zone's rules"): the host writes an ACL policy and a certificate role for each group a `read_secrets`
+  rule names, from the zone's signed part, and removes the `dbdatakit-read-` ones the policy no longer names. Its check of a secret's path before
+  the path goes into a policy's text, and a role's `allowed_uri_sans` glob (`dbdatakit:runner:eu:*`), decide who reads what.
+- Revocation at OpenBao: the certificate roles were first written without the policy's revocation list, so a revoked certificate signed in
+  until it ended (30 days at most); a fix that writes the list is in progress (OPENBAO-3). The review checks that a revoked service and a revoked
+  reconciler are both refused, and what happens when the reconciler itself is the one revoked.
+- An older policy part: the reconciler first took a signed part with a lower number than the host's own policy, so a taken-over console could
+  hand back an older part and restore a read the policy had removed; a fix that refuses it is in progress (OPENBAO-3).
+- The reconciler's own OpenBao grants (`sys/policies/acl/*`, `auth/cert/certs/*`) carry no `dbdatakit-read-` prefix: that it never changes
+  `dbdatakit-nodes` or `dbdatakit-reconciler` holds only in the host's code.
 - The host service signs in to OpenBao as a node every 10 minutes to read the cluster's health, then revokes the token (`HostVaultWatch`). The
   host of the console's machine gives the links it finds to the console, where only administrators see their messages (`docs/vaults.md`, "The
   cluster's health in Monitoring").
 - Hosts on other machines are to send their links with the 10-minute fetch of the trust policy, which changes the trust protocol (TRUST-1, built
   after this review).
-- The Raft snapshots are files only root can read, opened by the seal key: a snapshot and the seal key together give every secret of the zone
+- (Second review.) The Raft snapshots are files only root can read, opened by the seal key: a snapshot and the seal key together give every secret of the zone
   (`docs/vaults.md`, "Snapshots of the cluster").
 - The signer signs any trust policy file that is valid. A compromised console could have a policy it wrote signed, and the signer only reports that the policy was widened (`SuiteSigner.cs`).
 
@@ -33,11 +45,12 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SECURITYREVIEW-1 | A fresh session on the Fable model reviews the security and backup design and the security-critical code paths: the signer and its rules, joins and renewals, the trust policy, the host's keys and their protection, OpenBao's set-up, seal and policies, the vault references, the backups and the recovery key. It covers every item listed above. Its findings become task rows and proposals in the subject that owns the code or design each finding is about. | none (runs once the owner has approved the design section "The suite's recovery key" in `planning/BACKUPRESTORE.md`) | M | Checked by hand: the owner has read the findings, and each one is a task row, a proposal or a note of why it needs no change. |
+| SECURITYREVIEW-1 | A fresh session on the Fable model reviews the trust, signer and OpenBao design and their security-critical code paths: the signer and its rules, joins and renewals, the trust policy and its parts, the host's keys and their protection, OpenBao's set-up, seal, policies and the zone's rules, and the vault references. It covers every item listed above except those marked for the second review, and the design TRUST-1 and OPENBAO-3 still have to build (the passkey approval over a change's digest, the signer's check of a secret write). Its findings become task rows and proposals in the subject that owns the code or design each finding is about. | none | M | Checked by hand: the owner has read the findings, and each one is a task row, a proposal or a note of why it needs no change. |
+| SECURITYREVIEW-2 | A second fresh session on the Fable model reviews the backup and recovery design and its code: the backup set, the key backups, the suite's recovery key, restores and the restore drill, the Raft snapshots and the seal key, and how a stolen machine is handled; it also checks that SECURITYREVIEW-1's findings were dealt with. Its findings become task rows and proposals as the first review's do. Why not now: it runs once the owner has approved the design section "The suite's recovery key" in `planning/BACKUPRESTORE.md`. | SECURITYREVIEW-1 | M | Checked by hand: the owner has read the findings, and each one is a task row, a proposal or a note of why it needs no change. |
 
 ## Needs from other subjects
 
-- BACKUPRESTORE: the owner's approval of its design section "The suite's recovery key".
+- BACKUPRESTORE: the owner's approval of its design section "The suite's recovery key" (for SECURITYREVIEW-2).
 
 ## Proposed decisions
 
