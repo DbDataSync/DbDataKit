@@ -91,14 +91,14 @@ public static class CachedProvisioningPlan
     }
 
     /// <summary>
-    /// The source's side: a reader that scans (<c>Watermark</c>, <c>BatchReload</c>) needs nothing of the source, as every driver's planner answers; any other needs the live server. The database settings, when they were read of
+    /// The source's side: a reader that only reads (<see cref="BuiltInReaderEffects.OnlyReads"/>) needs nothing of the source, as every driver's planner answers; any other needs the live server. The database settings, when they were read of
     /// this database, settle what they can; the table's own state is never in them.
     /// </summary>
     private static SidePlan SourceSide(ReplicationTaskConfig task, TableMappingConfig mapping, TableRef source, SourceSettings? read)
     {
         const string Action = ProvisioningActions.EnableSourceChangeCapture;
         var reader = PipelineResolution.Reader(task, mapping);
-        if (reader.Kind is GenericDriverKinds.Watermark or GenericDriverKinds.BatchReload)
+        if (BuiltInReaderEffects.OnlyReads(reader.Kind))
             return new(Action, "satisfied", [], []);
 
         var apply = "Apply it on the Runner, or run the set's preflight to see the statements.";

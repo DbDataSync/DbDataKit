@@ -698,7 +698,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         });
         foreach (var (slot, connection) in new[] { ("inbox", "inbox_files"), ("direct", "direct_db") })
             publisher!.Bind(ExecutorHarness.Channel, "integration", ExecutorHarness.Package, slot, connection, "test");
-        ConnectionSlot[] slots = [new("inbox", "sftp"), new("direct", EngineNames.Postgres, Env: SlotEnvironmentFormats.SyncSecret)];
+        ConnectionSlot[] slots = [new("inbox", "sftp"), new("direct", EngineNames.Postgres, Env: SlotEnvironmentFormats.BuildLogin)];
         var request = await h.SampleRequest("sandbox-probe", r => r.Inputs = new Dictionary<string, string> { ["host_file"] = hostFileInside, ["address"] = address });
         request = request with { Code = RunCode.Author, Hosted = true, Slots = slots, ConnectionHandles = resolver!.Handles(request.Task, slots), Limits = new TaskLimits(Timeout: TimeSpan.FromSeconds(120), MemoryMb: 512) };
 
@@ -712,6 +712,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.Contains("uid: 65534", log);
         var variables = log.Split('\n').Single(l => l.StartsWith("variables: ", StringComparison.Ordinal));
         Assert.DoesNotContain("DBDATAKIT_SECRET", variables);
+        Assert.DoesNotContain("DBDATAKIT_BUILD", variables);
         Assert.Contains("DBDATAKIT_RUNNER_TOKEN", variables);
         foreach (var login in new[] { InboxPassword, DirectPassword }) Assert.DoesNotContain(login, log);
         // no file of the host, and no network: the listener on the machine sees nothing

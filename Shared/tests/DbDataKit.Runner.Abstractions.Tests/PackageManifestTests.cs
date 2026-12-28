@@ -373,10 +373,10 @@ public sealed class PackageManifestTests
     [Fact]
     public void A_connection_slot_names_how_its_login_is_injected_and_it_survives_writing()
     {
-        var m = Valid(Edited("      - { name: inbox, kind: folder }\n", "      - { name: inbox, kind: folder }\n      - { name: warehouse, kind: sqlserver, env: build-login }\n      - { name: target, kind: postgres, env: sync-secret }\n"));
+        var m = Valid(Edited("      - { name: inbox, kind: folder }\n", "      - { name: inbox, kind: folder }\n      - { name: warehouse, kind: sqlserver, env: build-login }\n      - { name: target, kind: postgres }\n"));
 
         var slots = m.Tasks[0].Connections;
-        Assert.Equal([new ConnectionSlot("source", EngineNames.SqlServer), new ConnectionSlot("inbox", "folder"), new ConnectionSlot("warehouse", EngineNames.SqlServer, "build-login"), new ConnectionSlot("target", EngineNames.Postgres, "sync-secret")], slots);
+        Assert.Equal([new ConnectionSlot("source", EngineNames.SqlServer), new ConnectionSlot("inbox", "folder"), new ConnectionSlot("warehouse", EngineNames.SqlServer, "build-login"), new ConnectionSlot("target", EngineNames.Postgres)], slots);
         var text = PackageManifestWriter.Write(m);
         Assert.Contains("env: build-login", text, StringComparison.Ordinal);
         Assert.Equal(slots, Valid(text).Tasks[0].Connections);
@@ -403,11 +403,22 @@ public sealed class PackageManifestTests
     [Fact]
     public void An_injection_form_the_runner_does_not_know_is_refused_naming_the_slot_and_the_forms()
     {
-        AssertRefused(Edited("      - { name: inbox, kind: folder }\n", "      - { name: inbox, kind: folder, env: DBDATAKIT_ANYTHING }\n"), "tasks[0].connections[1].env", "sync-secret, build-login");
+        AssertRefused(Edited("      - { name: inbox, kind: folder }\n", "      - { name: inbox, kind: folder, env: DBDATAKIT_ANYTHING }\n"), "tasks[0].connections[1].env", "The forms: build-login.");
 
         var task = new PackageTask("pull", new TaskEntry()) { Connections = [new ConnectionSlot("db", EngineNames.Postgres, "free-text")] };
         var manifest = new PackageManifest("p", null, new PackageLaunch(LaunchKind.Executable, Command: "x"), new BuiltAgainst(null, null, "dbdatakit.runner.v1"), [task]);
         Assert.Contains(PackageManifestValidator.Problems(manifest), p => p.KeyPath == "tasks[0].connections[0].env" && p.Message.Contains("'db'", StringComparison.Ordinal) && p.Message.Contains("free-text", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_removed_injection_form_sync_secret_is_refused_naming_the_file_and_that_it_is_gone()
+    {
+        var load = PackageManifestReader.Load(Edited("      - { name: inbox, kind: folder }\n", "      - { name: inbox, kind: folder, env: sync-secret }\n"), "orders/package.yaml");
+
+        Assert.False(load.Ok);
+        var problem = Assert.Single(load.Diagnostics, d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error);
+        Assert.Contains("orders/package.yaml", problem.ToString(), StringComparison.Ordinal);
+        Assert.Contains("`env: sync-secret` is a form this version no longer has", problem.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

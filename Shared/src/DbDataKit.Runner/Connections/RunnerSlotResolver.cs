@@ -14,9 +14,9 @@ namespace DbDataKit.Runner.Connections;
 /// secrets are references into the runner's secret store (<see cref="ISecretResolver"/>): a package never holds a value. Three uses:
 /// <list type="bullet">
 /// <item><see cref="Handles"/>, when a run starts: slot to connection name by the rule a publish checks (<see cref="DefinitionPublisher.ResolveSlots(string, string, string, IReadOnlyList{DefinitionSlot})"/>): the task's own channel's binding, and for a read slot the channel does not bind, the binding of the production channel it reads from; a slot with neither is refused naming the slot and the channel.</item>
-/// <item><see cref="EnvironmentAsync(IReadOnlyDictionary{string, string}, IReadOnlyList{ConnectionSlot}, IReadOnlyCollection{string}, CancellationToken)"/>, for the slots that declare an injection form: the variables of <see cref="SlotEnvironmentFormats"/> (<c>sync-secret</c>: <c>DBDATAKIT_SECRET_&lt;NAME&gt;</c>; <c>build-login</c>:
-/// <c>DBDATAKIT_BUILD_&lt;CONNECTION&gt;_READ|WRITE</c>), written by the runner into the child's environment and nowhere else. Every value is registered with the redactor. A read slot that reads production's binding
-/// (<see cref="ReadLoginOnly"/>) gets its read login only: no <c>WRITE</c> variable, and for Sync the read login under the plain name and no run login.</item>
+/// <item><see cref="EnvironmentAsync(IReadOnlyDictionary{string, string}, IReadOnlyList{ConnectionSlot}, IReadOnlyCollection{string}, CancellationToken)"/>, for the slots that declare an injection form: the variables of <see cref="SlotEnvironmentFormats"/> (<c>build-login</c>:
+/// <c>DBDATAKIT_BUILD_&lt;SLOT&gt;_READ|WRITE</c>), written by the runner into the child's environment and nowhere else. Every value is registered with the redactor. A read slot that reads production's binding
+/// (<see cref="ReadLoginOnly"/>) gets its read login only: no <c>WRITE</c> variable.</item>
 /// <item><see cref="ResolveAsync"/>, for a task that asks through the protocol: a <see cref="ConnectionGrant"/> for one role. A read request never gets the write login, and a write request on a read-only connection is refused.</item>
 /// </list>
 /// A secret that is not in the store is a <see cref="SlotResolutionException"/> naming the slot, the connection and the reference, never a fallback to another role.
@@ -55,11 +55,6 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
         redactor?.Register(value);
         return value.RevealString();
     }
-
-    public const string SyncSecretPrefix = "dbdatakit:sync:connection:";
-
-    /// <summary>The part of Sync's secret name for the run login of a connection that has a second one (<c>dbdatakit:sync:connection:&lt;name&gt;:run</c>, plan 28c E20).</summary>
-    public const string SyncRunPart = "run";
 
     /// <summary>The install's channels list, which says which channels are production; the host sets it from its <c>channels.yaml</c>.</summary>
     public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannels { get; init; } = () => DbDataKit.Dialect.ReleaseChannelList.Default;
@@ -130,26 +125,6 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
             var readOnly = readLoginOnly.Contains(slot.Name);
             switch (slot.Env)
             {
-                case SlotEnvironmentFormats.SyncSecret when readOnly:
-                    {
-                        // production's connection, read through a slot its channel leaves unbound: the read login under the plain name, and no run login at all
-                        var value = await PrimarySecretAsync(slot.Name, connection, LoginRole.Read, ct).ConfigureAwait(false)
-                            ?? throw new SlotResolutionException($"The slot '{slot.Name}' reads production's connection '{connection}', and that connection has no read login to put in the environment.");
-                        variables[EnvSecretProvider.VariableNameFor(SyncSecretPrefix + connection)] = value;
-                        break;
-                    }
-
-                case SlotEnvironmentFormats.SyncSecret:
-                    {
-                        var value = await PrimarySecretAsync(slot.Name, connection, LoginRole.Default, ct).ConfigureAwait(false)
-                            ?? throw new SlotResolutionException($"The connection '{connection}' bound to the slot '{slot.Name}' has no login to put in the environment.");
-                        // The login the runner holds for the connection is its run login (Sync keeps the read login to itself, and it is never on a runner). A Sync connection with one login reads its secret under the plain name, one with a second
-                        // login under the run name (E20); the runner does not know which, so the same value is given under both names. The read secret has no name here at all.
-                        variables[EnvSecretProvider.VariableNameFor(SyncSecretPrefix + connection)] = value;
-                        variables[EnvSecretProvider.VariableNameFor($"{SyncSecretPrefix}{connection}:{SyncRunPart}")] = value;
-                        break;
-                    }
-
                 case SlotEnvironmentFormats.BuildLogin:
                     foreach (var role in readOnly ? [LoginRole.Read] : new[] { LoginRole.Read, LoginRole.Write })
                     {

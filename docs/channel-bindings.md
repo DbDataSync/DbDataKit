@@ -31,7 +31,7 @@ This rule is how a bindings file (`bindings.yml`, the delivery channels and the 
 
 A read slot the channel leaves unbound uses the binding of the production channel it reads from, with its read login only; a write slot unbound in the channel refuses the run, naming the slot. The connection is production's, so the run gets read access to it and nothing more:
 
-- a slot that asks for its login in the environment gets the read login: `build-login` puts `DBDATAKIT_BUILD_<SLOT>_READ` and no `_WRITE`, and `sync-secret` puts the read login under the plain name `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_<CONNECTION>` and no run login (`RunnerSlotResolver.EnvironmentAsync`);
+- a slot that asks for its login in the environment (`env: build-login`) gets the read login: `DBDATAKIT_BUILD_<SLOT>_READ` and no `_WRITE` (`RunnerSlotResolver.EnvironmentAsync`);
 - a task that opens the slot through the protocol, or as a hosted connection, gets the read login when it asks for the default one, and is refused when it asks for the write login, naming the slot and the channel (`TaskStart.ReadLoginOnlySlots`);
 - the task's panel on the Runner's Tasks page shows a warning above its run button, and the answer of `task run` (and of the run call the panel makes) carries it: the channel, each such slot, the connection and the production channel whose binding it is. The run goes ahead: reading production from a test channel is what `reads_from` is for.
 

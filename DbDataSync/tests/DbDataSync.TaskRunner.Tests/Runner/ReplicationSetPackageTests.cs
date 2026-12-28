@@ -29,7 +29,8 @@ public sealed class ReplicationSetPackageTests : IDisposable
 
     public void Dispose() => GitTempDirectory.DeleteRecursively(_root);
 
-    private void Replication(string name, ScheduleMode mode, string? cron = null, int? frequency = null, bool cached = true, bool enabled = true, bool targetCached = true)
+    private void Replication(string name, ScheduleMode mode, string? cron = null, int? frequency = null, bool cached = true, bool enabled = true, bool targetCached = true,
+        string reader = "MsSqlChangeTracking", List<HookConfig>? sourceHooks = null, Dictionary<string, string>? readerOptions = null)
     {
         _config.SaveReplicationTask(new ReplicationTaskConfig
         {
@@ -38,7 +39,7 @@ public sealed class ReplicationSetPackageTests : IDisposable
             Scheduling = new SchedulingConfig { Mode = mode, CronExpression = cron, FrequencySeconds = frequency, IdleTimeoutSeconds = frequency is null ? null : frequency * 4 },
             ChangeProcessing = new ChangeProcessingConfig
             {
-                Reader = new ReaderConfig { Kind = "MsSqlChangeTracking" },
+                Reader = new ReaderConfig { Kind = reader, Options = readerOptions ?? [] },
                 Cache = new CacheConfig { Kind = "MsSqlStagingTable" },
                 Writer = new WriterConfig { Kind = "PostgresMerge" },
             },
@@ -51,6 +52,7 @@ public sealed class ReplicationSetPackageTests : IDisposable
                 Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = $"t{i}" }],
                 SourceColumns = cached ? [new CachedColumn("id", "bigint", false, true, false, 1)] : [],
                 TargetColumns = cached && targetCached ? [new CachedColumn("id", "bigint", false, true, false, 1)] : [],
+                Hooks = sourceHooks is null ? [] : new() { [HookPoints.BeforeStage] = sourceHooks },
             }, Author);
     }
 
@@ -187,6 +189,61 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.Empty(PackageManifestValidator.Validate(load.Manifest!, "package.yaml"));
         Assert.Equal(["orders", "customers", "events"], built.Replications.Select(r => r.Replication).OrderBy(r => r == "orders" ? 0 : r == "customers" ? 1 : 2));
         Assert.All(built.Replications, r => Assert.Equal(2, r.Mappings));
+    }
+
+    private List<(string Slot, SlotAccess Access)> AccessesOf(BuiltReplicationSet built, string task) =>
+        [.. built.Manifest.Tasks.Single(t => t.Name == task).Connections.Select(c => (c.Name, c.Access))];
+
+    private void OnlyReplications(string reader, List<HookConfig>? sourceHooks = null)
+    {
+        foreach (var name in new[] { "orders", "customers", "events" }) Replication(name, ScheduleMode.Periodic, cron: "0 4 * * *", reader: reader, sourceHooks: sourceHooks);
+    }
+
+    [Theory]
+    [InlineData("Watermark")]
+    [InlineData("BatchReload")]
+    [InlineData("OracleFlashback")]
+    public void ASourceThatIsOnlyReadIsPublishedAsAReadSlot_InEveryTaskOfTheSet(string reader)
+    {
+        OnlyReplications(reader);
+
+        var built = Build(out var problems);
+
+        Assert.Empty(problems);
+        Assert.All(built.Manifest.Tasks, t => Assert.Equal([("crm_src", SlotAccess.Read), ("dwh", SlotAccess.Write)], AccessesOf(built, t.Name)));
+        Assert.Contains("access: read", built.ManifestText, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("MsSqlChangeTracking")]
+    [InlineData("MsSqlCdc")]
+    [InlineData("TriggerAudit")]
+    [InlineData("PgLogicalSlot")]
+    [InlineData("SomeReaderOfTheRepository")]
+    public void ASourceTheReaderNeedsSetUpOnIsAWriteSlot(string reader)
+    {
+        OnlyReplications(reader);
+
+        var built = Build(out var problems);
+
+        Assert.Empty(problems);
+        Assert.All(built.Manifest.Tasks, t => Assert.All(AccessesOf(built, t.Name), c => Assert.Equal(SlotAccess.Write, c.Access)));
+    }
+
+    [Fact]
+    public void ASourceAHookRunsOnIsAWriteSlot_AndOneReplicationThatWritesItMakesItWrittenForTheWholeSet()
+    {
+        OnlyReplications("Watermark");
+        Replication("events", ScheduleMode.Continuous, frequency: 30, reader: "Watermark", sourceHooks: [new HookConfig { Sql = "UPDATE dbo.marks SET seen = 1", Connection = HookConnectionSide.Source }]);
+
+        var built = Build(out var problems);
+
+        Assert.Empty(problems);
+        Assert.All(built.Manifest.Tasks, t => Assert.All(AccessesOf(built, t.Name), c => Assert.Equal(SlotAccess.Write, c.Access)));
+
+        // a hook on the target leaves the source read
+        Replication("events", ScheduleMode.Continuous, frequency: 30, reader: "Watermark", sourceHooks: [new HookConfig { Sql = "UPDATE dbo.marks SET seen = 1" }]);
+        Assert.Equal([("crm_src", SlotAccess.Read), ("dwh", SlotAccess.Write)], AccessesOf(Build(out _), "events"));
     }
 
     [Fact]

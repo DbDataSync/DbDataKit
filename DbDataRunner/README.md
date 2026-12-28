@@ -261,7 +261,26 @@ Sync's engine, Build's engine and the Store's runtime are not plain assemblies, 
 
 A replication set has a slot for each connection its enabled replications use, named after the connection (`ConnectionSlots.NameOf`:
 lower case, every character other than a letter, a digit or `_` written as `_`, `c_` in front of a name that does not start with a letter, at most 64
-characters; the connection `src-conn` has the slot `src_conn`). Every task of the
+characters; the connection `src-conn` has the slot `src_conn`).
+
+A slot is either written to or only read (`access: read` in the manifest). The set writes to a connection when:
+
+- a mapping of an enabled replication has it as a target;
+- it is the source of a mapping whose reader needs setup on the source, which `provision` applies: SQL Server change tracking or CDC, the trigger
+  audit reader (with `pruneAcknowledged`, the drain also deletes from the shadow table), the PostgreSQL logical slot reader (with `advanceSlot`,
+  the drain also moves the slot), or a reader of a driver in the repository;
+- it is the source of a mapping with a hook that runs on the source (`connection: source`), set on the mapping, its replication or the
+  target's connection.
+
+Every other connection is only read: the source of a `Watermark`, `BatchReload`, Oracle Flashback or scripted-query reader with no source
+hook. The access is the whole set's: a connection one replication writes to is written to in every task.
+
+What a slot's access changes is a channel that does not bind it ([Channel bindings](../docs/channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound)):
+a slot the set only reads uses production's binding with its read login, and a slot the set writes to must be bound, or the run is refused.
+For example, the replication `orders` reads `crm` with `BatchReload` and writes `dw`. The channel `test` binds `dw` to `dw-test` and leaves
+`crm` unbound: its tasks read production's `crm` and write `dw-test`. With the change tracking reader instead, `test` must bind `crm`.
+
+Every task of the
 set signs in with the login of the connection the channel binds to that slot. That connection may have any name. Its login is set on the Packages page (the group's
 state keeps it) or stored in the Runner's own secret store by hand:
 
@@ -290,12 +309,18 @@ The Runs tab of a Sync project in the Workspace has **Try** on each replication'
 trial runs too. The line then shows a warning beside **Try** that the trial writes into the tables the channel binds, and **Try** starts the run with
 no further step. A mapping whose load writer reloads (`DeleteInsert`, the default) replaces the target table's rows with the rows the trial reads.
 
-Every connection of the set needs a binding in the channel the trial runs in, the source's as well as the target's. A slot bound in `test` to a
-connection production's channel binds runs only after an administrator confirms that binding (`package allow-production-binding`,
-[Channel bindings](../docs/channel-bindings.md)); a source that reads production's data needs that confirmation.
+What the channel of a trial needs, for each connection of the replication:
 
-For example, Ana changed the mapping `lines` of the replication `orders` and published the set to the channel `test`, which binds the target's slot
-to `dw-test` and the source's slot, with an administrator's confirmation, to production's `crm`. She enters 50 and presses **Try**: `dw_test.dbo.lines` holds 50 rows, the run shows `lines: BulkLoad Succeeded, 50 read, 50 written`,
+- The set writes to it ([Logins of a Sync replication set](#logins-of-a-sync-replication-set)): the channel binds it.
+- The set only reads it, and the trial is to read its own data: the channel binds it to a connection of its own.
+- The set only reads it, and the trial is to read production's data: leave it unbound in the channel. The run reads production's connection with
+  the read login, and the Runner warns before and after starting it.
+
+A slot the channel binds to the connection production's channel binds, rather than leaving it unbound, runs only after an administrator confirms
+that binding (`package allow-production-binding`, [Channel bindings](../docs/channel-bindings.md)).
+
+For example, Ana changed the mapping `lines` of the replication `orders`, which reads `crm` with `BatchReload`, and published the set to the channel
+`test`, which binds the target's slot to `dw-test` and leaves the source's slot unbound. The trial reads production's `crm`. She enters 50 and presses **Try**: `dw_test.dbo.lines` holds 50 rows, the run shows `lines: BulkLoad Succeeded, 50 read, 50 written`,
 and the drain of `orders` in `prod` is where it was.
 
 ### How a Sync set's tasks open their connections
@@ -318,6 +343,9 @@ database is `dw_test`. An endpoint that names another database of the same serve
 A slot bound to a connection of another engine, one with no host and no connection string, or one that signs in any other way than a user and password, integrated sign-in or none (a token, for example) fails the run,
 naming the connection, the slot and the bound connection. A connection that no enabled replication uses has no slot, so `discover`, `describe` and
 `library-validate` fail on it, naming the slot.
+
+`library-validate` writes a scratch table into the connection its input names. In a channel that leaves a read slot unbound, the run has only
+production's read login for it, so the validation fails unless that login may create tables: bind the slot in the channel to validate against it.
 
 ## The security posture
 
