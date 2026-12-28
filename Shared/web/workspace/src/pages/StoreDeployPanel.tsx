@@ -3,9 +3,10 @@ import { Link as ConsoleLink } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ErrorBanner, parseYaml, PRODUCTION, SUCCEEDED } from '@dbdatakit/shell'
 import { workspaceApi, type BuildSummary, type StagedRun, type StagedRunStarted } from '../api'
-import { deployApi, deployBody, deployTargets, useHostedServer } from '../deploys'
+import { deployApi, deployBody, deployTargets, useDeployOn, useHostedServer } from '../deploys'
 import { BUILD_STATUS, buildBusy } from '../model'
 import { followStagedRun } from './SyncProvisioningPanel'
+import { ReadsProduction, RunnerWarning } from './ProductionReadWarning'
 
 /** The step the task `deploy` records its report as (`DbDataKit.DataModel.Runner`, `ModelDeploySteps.Report`). */
 export const DeployStep = 'deploy-report'
@@ -201,10 +202,20 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
   const text = useQuery({ queryKey: ['workspace', project, id, 'file', file], queryFn: () => workspaceApi.readFile(project, id, file!), enabled: !!file })
   const storage = connection ?? storageConnectionOf(text.data ?? '')
 
+  // the deploy the runs are of: what this screen staged, or else the newest one of the model's package on the channel, so the warning can be read before anything is staged
+  const [stagedDeploy, setStagedDeploy] = useState<string | null>(null)
+  const previous = useDeployOn(project, id, runner, channel.trim(), model ? packageOf(model) : null)
+  const asked = stagedDeploy ?? previous.data?.deploy ?? null
+  // what the Runner warned of when it queued the newest run started here
+  const [warning, setWarning] = useState<string | null>(null)
+  const forgetStaged = () => { setStagedDeploy(null); setWarning(null) }
+
   // the dry run is the Runner's and needs no approval; the deploy itself carries the statements the person read in the dry run's report, which the console signs and the task checks
   const run = async (deploy: string, dry: boolean, statements = ''): Promise<Deployed> => {
     const inputs: Record<string, string> = schema.trim() ? { schema: schema.trim() } : {}
+    setWarning(null)
     const started = (await deployApi.run(deploy, 'deploy', inputs, false, dry ? { dryRun: true } : { statements })).run
+    setWarning(started.warning ?? null)
     return { started, deploy, run: await followStagedRun(() => deployApi.runOf(deploy, started.run_id, DeployStep)) }
   }
   // builds the draft as it is and has the console stage the model's package on the Runner's channel, its slot storage bound; the console's deploy is what the tasks run of
@@ -216,6 +227,7 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
     const built = await followBuild(async () => (await workspaceApi.build(project, id, requested.id)).build)
     if (built.status !== BUILD_STATUS.succeeded) throw new Error(`The build ${built.status === BUILD_STATUS.failed ? 'failed' : 'did not end'}${built.message ? `: ${built.message}` : ''}. See the Builds tab.`)
     const deployed = await deployApi.deploy(deployBody({ workspaceServer: server, project, workspace: id, build: built.id }, runner, '', { channel: channel.trim(), model, bind: { storage: storage.trim() } }))
+    setStagedDeploy(deployed.deploy.id)
     return deployed.deploy.id
   }
   const dry = useMutation({ mutationFn: async (): Promise<Deployed> => run(await stage(), true) })
@@ -226,7 +238,9 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
   const plan = useMutation({
     mutationFn: async (): Promise<Deployed> => {
       const deploy = dry.data?.deploy ?? await stage()
+      setWarning(null)
       const started = (await deployApi.run(deploy, 'contract', schema.trim() ? { schema: schema.trim() } : {}, false, { dryRun: true })).run
+      setWarning(started.warning ?? null)
       return { started, deploy, run: await followStagedRun(() => deployApi.runOf(deploy, started.run_id, ContractStep)) }
     },
   })
@@ -234,7 +248,9 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
   const contract = useMutation({
     mutationFn: async (): Promise<Deployed> => {
       const { deploy, run: read } = plan.data!
+      setWarning(null)
       const started = (await deployApi.contract(deploy, { planRun: read.id, approve: planned!.hash, statements: planned!.statementText ?? '', allowConsumer: allowancesOf(allow) })).run
+      setWarning(started.warning ?? null)
       return { started, deploy, run: await followStagedRun(() => deployApi.runOf(deploy, started.run_id, ContractStep)) }
     },
   })
@@ -249,18 +265,20 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
           : 'Creates the tables of a model, or adds what the model has gained, on a Runner: the draft is built and the model\'s package staged there (not served), then its task deploy runs for you with the Runner\'s login. A dry run comes first and writes nothing; removing a column or a table is never done here.'}
       </div>
       <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <select className="input mono" aria-label="Model" value={model} onChange={(e) => { setChosen(e.target.value); setConnection(null); dry.reset(); apply.reset(); plan.reset(); contract.reset() }} data-testid="wsp-deploy-model">
+        <select className="input mono" aria-label="Model" value={model} onChange={(e) => { setChosen(e.target.value); setConnection(null); forgetStaged(); dry.reset(); apply.reset(); plan.reset(); contract.reset() }} data-testid="wsp-deploy-model">
           {models.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
-        <select className="input" aria-label="Runner" value={runner} onChange={(e) => setTarget(e.target.value)} data-testid="wsp-deploy-runner" disabled={runners.length === 0}>
+        <select className="input" aria-label="Runner" value={runner} onChange={(e) => { setTarget(e.target.value); forgetStaged() }} data-testid="wsp-deploy-runner" disabled={runners.length === 0}>
           {runners.length === 0 ? <option value="">No Runner</option> : runners.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        <input className="input mono" style={{ width: 110 }} aria-label="Channel" value={channel} onChange={(e) => setChannel(e.target.value)} data-testid="wsp-deploy-channel" />
+        <input className="input mono" style={{ width: 110 }} aria-label="Channel" value={channel} onChange={(e) => { setChannel(e.target.value); forgetStaged() }} data-testid="wsp-deploy-channel" />
         <input className="input mono" style={{ width: 150 }} aria-label="Connection on the Runner" placeholder="connection" value={storage} onChange={(e) => setConnection(e.target.value)} data-testid="wsp-deploy-connection" />
         <input className="input mono" style={{ width: 150 }} aria-label="Schema" placeholder={`schema (${model})`} value={schema} onChange={(e) => setSchema(e.target.value)} data-testid="wsp-deploy-schema" />
         <button type="button" className="btn btn-primary" disabled={busy || !runner || channel.trim() === ''} data-testid="wsp-deploy-dry" onClick={() => { apply.reset(); dry.mutate() }}>{dry.isPending ? 'Building and planning...' : 'Dry run'}</button>
         <button type="button" className="btn" disabled={busy || !canApply(report)} data-testid="wsp-deploy-apply" onClick={() => apply.mutate()}>{apply.isPending ? 'Deploying...' : 'Deploy'}</button>
       </div>
+      <ReadsProduction deploy={asked} task="deploy" testid="wsp-deploy-reads-production" />
+      {warning && <RunnerWarning text={warning} testid="wsp-deploy-warning" />}
       {servers.isSuccess && runners.length === 0 && <div className="hint" data-testid="wsp-deploy-no-runner">The console manages no Runner: an administrator adds one under Servers.</div>}
       <ErrorBanner error={dry.error ?? apply.error} />
       {dry.data && <DeployResult result={dry.data} />}
@@ -277,6 +295,7 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
             </>
           )}
         </div>
+        <ReadsProduction deploy={asked} task="contract" testid="wsp-contract-reads-production" />
         <ErrorBanner error={plan.error ?? contract.error} />
         {plan.data && <ContractResult result={plan.data} />}
         {contract.data && <ContractResult result={contract.data} />}

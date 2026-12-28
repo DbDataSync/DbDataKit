@@ -577,7 +577,9 @@ What the console answers:
 - The answer was taken already, or it waited more than 10 minutes: 410, `"state": "gone"`. Ask again.
 
 Every answer of the call that started the run has `warning`: the Runner's warning when a read slot the channel leaves unbound reads
-production's connection, or null. `GET .../runs/{run}/answer` does not repeat it.
+production's connection, or null. `GET .../runs/{run}/answer` does not repeat it. **Preview rows**, **Try** and **Compare** show that warning
+beside the button before the run, and the run's own `warning` once the console answers the call that started it (at most 10 seconds later)
+([Channel bindings](channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound)).
 
 The person needs what every run call needs ([Runs of a deployed build](publishing.md#runs-of-a-deployed-build)): to read the project on the Workspace
 server, and the operator role on the Runner. The console's audit names the run, never a value.
@@ -746,7 +748,8 @@ The built-in package, the cache, the channel picker, **Refresh**, **Describe**, 
 | `BuildAndStage`, `buildAndStage` | **Build and stage for `<channel>`**: the draft built, and the build staged in the channel through the console's deploy, where a read by the project's own package needs a build there | under **Refresh** and **Describe columns** when the console answers `needs_build` |
 | `NewestChecks`, `NewestCheck` | per Runner and channel the draft was published to, the newest `preflight` run: version, outcome, time, findings, the run's link | the Runs tab, under **Re-check** |
 | `usePublishedChannels`, `useNewestRun` | the channels the draft was published to, and the newest run of a task in one of them | the newest-check card; the Sync Designer's **Newest preflight** on the Provisioning sub-tabs |
-| `useRunAnswer`, `RunAnswerStatus` | a manual task of the version the draft's newest deploy put on a Runner, run for the person through the console, and its answer ([above](#rows-and-trials-are-answered-never-kept)); a run longer than 10 seconds is followed by its link | the Sync Designer's **Preview rows** and **Try** |
+| `useRunAnswer`, `RunAnswerStatus` | a manual task of the version the draft's newest deploy put on a Runner, run for the person through the console, and its answer ([above](#rows-and-trials-are-answered-never-kept)); a run longer than 10 seconds is followed by its link | the Sync Designer's **Preview rows** and **Try**, and Build's **Compare**; it also shows the run's reads-production warning |
+| `ReadsProduction`, `RunnerWarning` | the Runner's reads-production warning for a task of a deploy, asked before the run, and the warning a run carried | every screen listed in [Channel bindings](channel-bindings.md) |
 
 The newest-check card reads the console's deploys of the draft (`GET /api/deploys?workspace_server=&project=&workspace=`), takes the newest one of each
 Runner and channel, and asks the console for the newest run of `preflight` there (`GET /api/deploys/{id}/runs?task=preflight&step=preflight-findings`,
