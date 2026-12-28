@@ -39,7 +39,7 @@ Where the warning shows:
 
 - The task's panel on the Runner's Tasks page shows it above its run button.
 - The answer of `task run`, of the run call the panel makes, and of the console's `POST /api/deploys/{id}/runs` carries it.
-- Each Workspace screen that starts a run through the console shows it beside the button before the run, and shows the warning of the run it queued once the run is queued or answered:
+- Each Workspace screen that runs a task of a deployed version (`POST /api/deploys/{id}/runs`) shows it beside the button before the run, and shows the warning of the run it queued once the run is queued or answered:
   - every run button of a project's **Runs** tab;
   - **Preview rows** of a mapping, **Try** of a segmenting strategy and **Compare** of two tables;
   - **Apply** on the Provisioning tabs;
@@ -47,7 +47,7 @@ Where the warning shows:
   - **Dry run**, **Deploy** and the contract step of a Store project's **Deploy** tab;
   - **Validate** on the Libraries tab.
 
-  On the Deploy and Libraries tabs, the run is of a version the screen stages when the button is pressed. Before that, the warning is the one of the newest version the console put on the chosen Runner and channel, when there is one. Once the new version is staged, the screen asks again for that version.
+  On the Deploy tab, **Dry run** (and the contract plan, when no dry run came first) stages a new version, and **Deploy** runs the version the dry run staged; on the Libraries tab, **Validate** stages one. Before that, the warning is the one of the newest version the console put on the chosen Runner and channel, when there is one. Once the new version is staged, the screen asks again for that version.
 
 Example: `prod` binds the read slot `source` of `crm-sync` to `erp`, and `test` binds nothing. The task `refresh` of `crm-sync` in `test` shows "crm-sync/test/refresh reads production's data: the slot 'source' has no binding in 'test', so it reads the connection 'erp' that the production channel 'prod' binds it to. The run is given the read login of that connection only, never a write login." Its run reads `erp` with `erp`'s read login; a write it tries runs with that read login, so it fails unless the database lets that login write.
 
