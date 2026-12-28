@@ -14,7 +14,7 @@ The design it reviews is in `docs/suite-trust.md`, `docs/host-service.md`, `docs
 BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover, beyond the design as a whole:
 
 - OpenBao's listener is set with `disable_unauthed_generate_root_endpoints=false`, so a half-done set-up can be resumed from the recovery key.
-  Anyone who reaches port 8200 can start or block a generate-root attempt.
+  A program holding a suite certificate that reaches port 8200 can start or block a generate-root attempt; the listener refuses any other caller at the TLS handshake.
 - The OpenBao policies given at certificate sign-in (`docs/vaults.md`, "What a node may do when it signs in"): `dbdatakit-nodes` grants a node's
   certificate only the cluster's health, its snapshot and the end of its sign-in; `dbdatakit-reconciler` grants the cluster's ACL policies and
   certificate roles, which is as strong as the root token, to a certificate of the kind `reconciler`, which the signer issues to the host of each
