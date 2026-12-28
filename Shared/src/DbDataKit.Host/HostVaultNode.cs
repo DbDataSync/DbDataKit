@@ -357,6 +357,16 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
 
     private string RecoveryFile => Path.Combine(keyFolder, DbDataKit.Hosting.Startup.HostFolderNames.VaultRecoveryFile);
 
+    private string ReconcilerFile => Path.Combine(keyFolder, DbDataKit.Hosting.Startup.HostFolderNames.VaultReconcilerFile);
+
+    // the file of the certificate of kind (the node's, or the zone's reconciler's on this machine)
+    private string FileOf(string kind) => kind switch
+    {
+        DbDataKit.Trust.SuiteKinds.Vault => CertificateFile,
+        DbDataKit.Trust.SuiteKinds.Reconciler => ReconcilerFile,
+        _ => throw new ArgumentException($"The host keeps no vault certificate of the kind '{kind}'.", nameof(kind)),
+    };
+
     /// <summary>
     /// Keeps the recovery key of <paramref name="zone"/>'s cluster, wrapped under the master key, in place of one kept before, with how far the cluster's
     /// set-up has come: <paramref name="configured"/> once the certificate sign-in is on and the root token revoked, <paramref name="reported"/> once the
@@ -395,22 +405,50 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     /// <summary>The seal key of <paramref name="zone"/> this host keeps, or null when it keeps none of that zone. The caller zeroes it.</summary>
     public byte[]? SealKey(string zone) => Read(SealFile) is { Zone: { } held, Wrapped: { } wrapped } && held == zone ? Unwrap(wrapped) : null;
 
-    /// <summary>Keeps the node's certificate and key (PEM) and the authority of the zone's nodes, the key wrapped under the master key.</summary>
-    public void StoreCertificate(string certificatePem, string keyPem, string authorityPem) =>
-        Write(CertificateFile, new JsonObjectText { Certificate = certificatePem, Wrapped = Wrap(Encoding.ASCII.GetBytes(keyPem)), Authority = authorityPem });
+    /// <summary>
+    /// Keeps the node's certificate and key (PEM) and the authority of the zone's nodes, the key wrapped under the master key; with <paramref name="kind"/>
+    /// <see cref="DbDataKit.Trust.SuiteKinds.Reconciler"/>, the certificate of the zone's reconciler on this machine, in a file of its own.
+    /// </summary>
+    public void StoreCertificate(string certificatePem, string keyPem, string authorityPem, string kind = DbDataKit.Trust.SuiteKinds.Vault) =>
+        Write(FileOf(kind), new JsonObjectText { Certificate = certificatePem, Wrapped = Wrap(Encoding.ASCII.GetBytes(keyPem)), Authority = authorityPem });
 
-    /// <summary>The node's certificate this host keeps, without its key; null before its first. The caller disposes it.</summary>
-    public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate() =>
-        Read(CertificateFile)?.Certificate is { } pem ? System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem) : null;
+    /// <summary>The node's certificate this host keeps (or the reconciler's, by <paramref name="kind"/>), without its key; null before its first. The caller disposes it.</summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate(string kind = DbDataKit.Trust.SuiteKinds.Vault) =>
+        Read(FileOf(kind))?.Certificate is { } pem ? System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem) : null;
 
     /// <summary>
-    /// The certificates kept after the node's own (the issuing certificate it was issued under), which the host presents with it to sign in; empty
-    /// before the first certificate. The caller disposes them.
+    /// The certificate of the zone's reconciler this host keeps, with its key, the issuing certificate it was issued under and the suite's root, which
+    /// the host presents to fetch the zone's part of the policy; null before its first. The caller disposes it.
     /// </summary>
-    public System.Security.Cryptography.X509Certificates.X509Certificate2Collection ClientIntermediates()
+    public DbDataKit.Trust.SuiteCredential? ReconcilerCredential()
+    {
+        if (Read(ReconcilerFile) is not { Certificate: { } pem, Wrapped: { } wrapped, Authority: { } authority }) return null;
+        var chain = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
+        chain.ImportFromPem(pem);
+        using var root = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(authority);
+        var key = Unwrap(wrapped);
+        try
+        {
+            if (chain.Count < 2) throw new InvalidDataException($"{ReconcilerFile} holds no issuing certificate beside the reconciler's own.");
+            var ecdsa = ECDsa.Create();
+            ecdsa.ImportFromPem(Encoding.ASCII.GetString(key));
+            return new DbDataKit.Trust.SuiteCredential(ecdsa, chain[0], chain[1], root);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            foreach (var c in chain) c.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The certificates kept after the node's own (or the reconciler's, by <paramref name="kind"/>): the issuing certificate it was issued under, which
+    /// the host presents with it to sign in; empty before the first certificate. The caller disposes them.
+    /// </summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2Collection ClientIntermediates(string kind = DbDataKit.Trust.SuiteKinds.Vault)
     {
         var all = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
-        if (Read(CertificateFile)?.Certificate is not { } pem) return all;
+        if (Read(FileOf(kind))?.Certificate is not { } pem) return all;
         all.ImportFromPem(pem);
         if (all.Count > 0)
         {
@@ -422,12 +460,12 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     }
 
     /// <summary>
-    /// The node's certificate with its key, which the host presents to sign in to its zone's cluster as the node (OpenBao's certificate sign-in);
-    /// null before its first. The caller disposes it.
+    /// The node's certificate with its key, which the host presents to sign in to its zone's cluster as the node (OpenBao's certificate sign-in), or
+    /// the reconciler's, by <paramref name="kind"/>; null before its first. The caller disposes it.
     /// </summary>
-    public System.Security.Cryptography.X509Certificates.X509Certificate2? ClientCertificate()
+    public System.Security.Cryptography.X509Certificates.X509Certificate2? ClientCertificate(string kind = DbDataKit.Trust.SuiteKinds.Vault)
     {
-        if (Read(CertificateFile) is not { Certificate: { } pem, Wrapped: { } wrapped }) return null;
+        if (Read(FileOf(kind)) is not { Certificate: { } pem, Wrapped: { } wrapped }) return null;
         var key = Unwrap(wrapped);
         try
         {
@@ -471,7 +509,7 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
         var (to, from) = master.RewrapKeys(KeyPurpose);
         try
         {
-            foreach (var path in new[] { SealFile, CertificateFile, RecoveryFile })
+            foreach (var path in new[] { SealFile, CertificateFile, ReconcilerFile, RecoveryFile })
             {
                 cancel.ThrowIfCancellationRequested();
                 JsonObjectText? kept;
@@ -647,8 +685,18 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
 /// the master key. A request that fails is tried again after <see cref="DbDataKit.Trust.SuiteTrustKeeper.Interval"/>.
 /// Design: docs/vaults.md#the-nodes-certificate
 /// </summary>
-public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Trust.SuiteTrustKeeper keeper, TimeProvider? clock = null, ILogger? log = null)
+/// <param name="secrets">Where the host keeps the certificate and its key.</param>
+/// <param name="keeper">Asks the console for the certificate, signed with the host's own key.</param>
+/// <param name="clock">The clock.</param>
+/// <param name="log">Where the certificates kept and the failures are written.</param>
+/// <param name="kind">The kind of certificate kept: the node's (<see cref="DbDataKit.Trust.SuiteKinds.Vault"/>), or the zone's reconciler's on this machine
+/// (<see cref="DbDataKit.Trust.SuiteKinds.Reconciler"/>), which only the host holds and with which it writes the cluster's rules.</param>
+public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Trust.SuiteTrustKeeper keeper, TimeProvider? clock = null, ILogger? log = null,
+    string kind = DbDataKit.Trust.SuiteKinds.Vault)
 {
+    // how the host's log names the certificate's holder
+    private string What => kind == DbDataKit.Trust.SuiteKinds.Vault ? "its vault node" : "the zone's reconciler on this machine";
+
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
     private readonly ILogger log = log ?? NullLogger.Instance;
     private DateTimeOffset failedAt = DateTimeOffset.MinValue;
@@ -659,9 +707,9 @@ public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Tru
     /// </summary>
     public async Task<bool> EnsureAsync(HostVaultNodeSettings node, CancellationToken cancel)
     {
-        var name = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, node.Zone, node.Node);
+        var name = DbDataKit.Trust.SuiteName.Of(kind, node.Zone, node.Node);
         var now = clock.GetUtcNow();
-        using (var held = secrets.Certificate())
+        using (var held = secrets.Certificate(kind))
             if (held is not null && string.Equals(DbDataKit.Trust.SuiteCertificates.NameOf(held)?.ToString(), name.ToString(), StringComparison.OrdinalIgnoreCase)
                 && now < DbDataKit.Trust.SuiteCredential.RenewalAtOf(held))
                 return false;
@@ -671,16 +719,16 @@ public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Tru
         {
             using var chain = await keeper.VaultCertificateAsync(key, name, cancel);
             secrets.StoreCertificate(chain.Certificate.ExportCertificatePem() + "\n" + chain.Issuing.ExportCertificatePem() + "\n", key.ExportPkcs8PrivateKeyPem(),
-                chain.Root.ExportCertificatePem() + "\n");
+                chain.Root.ExportCertificatePem() + "\n", kind);
             failedAt = DateTimeOffset.MinValue;
-            log.LogInformation("The host keeps the certificate of its vault node {Name}, until {End:u}.", name, chain.Certificate.NotAfter.ToUniversalTime());
+            log.LogInformation("The host keeps the certificate of {What} {Name}, until {End:u}.", What, name, chain.Certificate.NotAfter.ToUniversalTime());
             return true;
         }
         catch (DbDataKit.Trust.SuiteTrustException e)
         {
             // retry: asked again at a look after the keeper's interval; the node keeps the certificate it holds until it ends
             failedAt = now;
-            log.LogWarning(e, "The host could not get a certificate for its vault node {Name}: {Problem}", name, e.Message);
+            log.LogWarning(e, "The host could not get a certificate for {What} {Name}: {Problem}", What, name, e.Message);
             return false;
         }
     }

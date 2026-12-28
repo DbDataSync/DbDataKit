@@ -21,6 +21,13 @@ public static class SuiteKinds
     /// <summary>An OpenBao node; its group is its zone. Copying secrets to another zone is a job of the source zone's vault nodes, under this kind.</summary>
     public const string Vault = "vault";
 
+    /// <summary>
+    /// The program on the host of a machine that holds a vault node, which writes the zone's OpenBao rules from the signed policy; its group is its zone.
+    /// Its certificate is the only one the cluster's role for writing rules takes, and its key stays in the host's key folder, never in the node's container.
+    /// Design: docs/vaults.md#the-zones-rules
+    /// </summary>
+    public const string Reconciler = "reconciler";
+
     /// <summary>The group an ODBC proxy joins when its join token names none: a caller's connection names a proxy by its group, so a proxy always has one.</summary>
     public const string ProxyDefaultGroup = "windows";
 
@@ -28,7 +35,7 @@ public static class SuiteKinds
     public static string? DefaultGroup(string? kind) => kind == Proxy ? ProxyDefaultGroup : null;
 
     /// <summary>Every kind, in the order the docs list them.</summary>
-    public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault];
+    public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault, Reconciler];
 
     /// <summary>The kind of a peer that joins as <paramref name="product"/> (a service's data folder: <c>gateway</c>, <c>proxy-x32</c>); null for a product that is no peer.</summary>
     public static string? ForProduct(string? product) =>
