@@ -81,9 +81,12 @@ public sealed record VaultNodeContainerSpec(string Name, string Image, string Vo
     /// <summary>The ports published on the machine's addresses: the API and the cluster port.</summary>
     public IReadOnlyList<int> Publish => [HostVaultNodeSettings.ApiPort, HostVaultNodeSettings.ClusterPort];
 
-    /// <summary>A hash of everything the spec asks for; another one (a new image digest, another peer) makes the host replace the container.</summary>
+    /// <summary>
+    /// A hash of everything the spec asks for, the node's configuration included; another one (a new image digest, another peer, a release that
+    /// configures the node otherwise) makes the host replace the container, so the node reads the new configuration.
+    /// </summary>
     public string Fingerprint => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize<object[]>(
-        [Name, Image, Volume, Host, Node.Zone, Node.Node, Node.Address, Node.Peers, Node.Voter, Command]))))[..32];
+        [Name, Image, Volume, Host, Node.Zone, Node.Node, Node.Address, Node.Peers, Node.Voter, Command, OpenBaoNodeConfig.Render(Node)]))))[..32];
 
     /// <summary>The labels the container carries.</summary>
     public IReadOnlyDictionary<string, string> Labels => new Dictionary<string, string>
@@ -96,8 +99,9 @@ public sealed record VaultNodeContainerSpec(string Name, string Image, string Vo
 
 /// <summary>
 /// OpenBao's configuration of a node: Raft storage in the node's volume, joined to the zone's other nodes over TLS checked against the zone's
-/// authority; a TLS listener with the node's certificate of the kind <c>vault</c>; the static seal reading the zone's seal key from the in-memory
-/// folder; no user interface.
+/// authority; a TLS listener with the node's certificate of the kind <c>vault</c> that takes only a caller presenting a certificate under the suite's
+/// root, so no program without one reaches the API, <c>sys/init</c> included; the static seal reading the zone's seal key from the in-memory folder;
+/// no user interface.
 /// Design: docs/host-service.md#the-vault-node
 /// </summary>
 public static class OpenBaoNodeConfig
@@ -140,6 +144,9 @@ public static class OpenBaoNodeConfig
               tls_cert_file = {{Quote(run + "/node.pem")}}
               tls_key_file = {{Quote(run + "/node.key")}}
               tls_client_ca_file = {{Quote(run + "/authority.pem")}}
+              # only a caller with a certificate under the suite's root: the host as its node, the other nodes joining, the services signing in;
+              # a program on the network without one cannot initialise a new cluster before the host does
+              tls_require_and_verify_client_cert = true
               tls_min_version = "tls12"
               # a root token is made again only from the recovery key, which the host of the first node keeps: it finishes a set-up stopped half way
               disable_unauthed_generate_root_endpoints = false
@@ -376,8 +383,33 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
         Write(RecoveryFile, new JsonObjectText { Zone = zone, Wrapped = Wrap(recoveryKey), Configured = configured, Reported = reported });
 
     /// <summary>How far the set-up of <paramref name="zone"/>'s cluster has come by this host; null when it keeps no recovery key of that zone.</summary>
-    public (bool Configured, bool Reported)? Recovery(string zone) =>
-        Read(RecoveryFile) is { Zone: { } held } kept && held == zone ? (kept.Configured == true, kept.Reported == true) : null;
+    public (bool Configured, bool Reported)? Recovery(string zone) => RecoveryRecord(zone) is { } kept ? (kept.Configured, kept.Reported) : null;
+
+    /// <summary>
+    /// The record of the cluster of <paramref name="zone"/> this host set up, without its recovery key; null when it keeps no recovery key of that zone.
+    /// </summary>
+    public HostVaultRecovery? RecoveryRecord(string zone) =>
+        Read(RecoveryFile) is { Zone: { } held } kept && held == zone ? new(held, kept.Configured == true, kept.Reported == true, kept.Cluster, kept.Reset == true) : null;
+
+    /// <summary>The zone whose recovery key this host keeps; null while it keeps none.</summary>
+    public string? RecoveryZone() => Read(RecoveryFile)?.Zone;
+
+    /// <summary>Records the id of the cluster of <paramref name="zone"/> this host set up, as the cluster's <c>sys/seal-status</c> answers it.</summary>
+    public void MarkCluster(string zone, string cluster)
+    {
+        if (Read(RecoveryFile) is not { Zone: { } held } kept || held != zone) throw new InvalidOperationException($"This host keeps no recovery key of the zone '{zone}' ({RecoveryFile}).");
+        Write(RecoveryFile, kept with { Cluster = cluster });
+    }
+
+    /// <summary>
+    /// Records that a person asked the host to set the cluster of <paramref name="zone"/> up again (<paramref name="reset"/>), or that the host no longer
+    /// needs to: while it is set, the host initialises the cluster again when it finds its node not initialised.
+    /// </summary>
+    public void MarkReset(string zone, bool reset)
+    {
+        if (Read(RecoveryFile) is not { Zone: { } held } kept || held != zone) throw new InvalidOperationException($"This host keeps no recovery key of the zone '{zone}' ({RecoveryFile}).");
+        Write(RecoveryFile, kept with { Reset = reset ? true : null });
+    }
 
     /// <summary>The recovery key of <paramref name="zone"/>'s cluster this host keeps, or null. The caller zeroes it.</summary>
     public byte[]? RecoveryKey(string zone) => Read(RecoveryFile) is { Zone: { } held, Wrapped: { } wrapped } && held == zone ? Unwrap(wrapped) : null;
@@ -548,12 +580,21 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
         public int? Version { get; set; }
         public bool? Configured { get; set; }
         public bool? Reported { get; set; }
+        public string? Cluster { get; set; }
+        public bool? Reset { get; set; }
         public string? Zone { get; set; }
         public string? Certificate { get; set; }
         public string? Authority { get; set; }
         public string? Wrapped { get; set; }
     }
 }
+
+/// <summary>
+/// The record of a zone's cluster that the host of its first node set up: <paramref name="Configured"/> once the certificate sign-in is on and the root
+/// token revoked, <paramref name="Reported"/> once the signer was told, <paramref name="Cluster"/> the cluster's id as OpenBao answers it (null in a
+/// record written before the host kept it), and <paramref name="Reset"/> while a person asked the host to set the cluster up again.
+/// </summary>
+public sealed record HostVaultRecovery(string Zone, bool Configured, bool Reported, string? Cluster, bool Reset);
 
 /// <summary>
 /// Where the trust policy places this machine's OpenBao node. Each zone of the policy names its vault: an OpenBao zone lists the machines of its nodes

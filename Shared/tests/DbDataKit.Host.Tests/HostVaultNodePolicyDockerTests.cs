@@ -194,7 +194,7 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         var node = new HostVaultNode(settings, new Networked(new DockerServiceContainers(engine.Docker!), engine.Docker!, Network), secrets, () => (placed, null));
         var said = new Said();
         var host = new NodeHost(placed, node, secrets, null!, said, prefix, nodePem, keyPem);
-        return host with { SetUp = new HostVaultSetUp(secrets, _ => Client(host, authority), (_, _) => Task.CompletedTask, log: said) };
+        return host with { SetUp = new HostVaultSetUp(secrets, _ => Client(host, authority), (_, _, _) => Task.CompletedTask, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), log: said) };
     }
 
     // the node's address in the test's network, which the test reaches from the engine's machine
@@ -208,7 +208,8 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
     {
         // the nodes' addresses are the engine's own network, which a proxy the machine names cannot reach
         var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false };
-        if (presented is not null) handler.SslOptions.ClientCertificates = [presented];
+        // the node takes only a caller with a certificate under the suite's root; the test calls as the host, with the node's certificate
+        handler.SslOptions.ClientCertificates = [presented ?? host.Secrets.ClientCertificate()!];
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
         {
             if (certificate is null) return false;

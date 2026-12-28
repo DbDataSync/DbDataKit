@@ -64,7 +64,8 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         var id = await host.EnsureAsync(Cancel);
         Assert.NotNull(id);
 
-        using var http = Client(authority);
+        using var self = Presented(node, key);
+        using var http = Client(authority, self);
         Assert.Equal(HttpStatusCode.NotImplemented, await HealthAsync(http));   // up, not initialized yet
 
         // with a static seal, initialising gives recovery keys and a root token, and the node unseals itself
@@ -104,7 +105,8 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         var placed = new HostVaultNodeSettings(PinnedImage(), "test", "node-1", "127.0.0.1", []) { First = true };
         var host = new HostVaultNode(settings, platform, new Given(new VaultNodeSecrets(RandomNumberGenerator.GetBytes(32), node, key, authority.ExportCertificatePem())), () => (placed, null));
         Assert.NotNull(await host.EnsureAsync(Cancel));
-        using (var waiting = Client(authority))
+        using var self = Presented(node, key);
+        using (var waiting = Client(authority, self))
             Assert.Equal(HttpStatusCode.NotImplemented, await HealthAsync(waiting));   // up, not initialised
         var master = new HostMasterKey(Path.Combine(root, "keys"));
         master.Ensure();
@@ -112,7 +114,7 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         secrets.StoreCertificate(node, key, authority.ExportCertificatePem());
         var reported = new List<string>();
         var log = new Said();
-        var setUp = new HostVaultSetUp(secrets, _ => Client(authority), (zone, _) => { reported.Add(zone); return Task.CompletedTask; }, log: log);
+        var setUp = new HostVaultSetUp(secrets, _ => Client(authority, self), (zone, _, _) => { reported.Add(zone); return Task.CompletedTask; }, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), log: log);
 
         Assert.True(await setUp.EnsureAsync(placed, Cancel), log.Text);
         Assert.Equal(["test"], reported);
@@ -125,18 +127,24 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         // a host stopped before the revocation finishes from the recovery key at its next look
         var recovery = secrets.RecoveryKey("test")!;
         secrets.StoreRecovery("test", recovery);
-        Assert.True(await new HostVaultSetUp(secrets, _ => Client(authority), (zone, _) => { reported.Add(zone); return Task.CompletedTask; }, log: log).EnsureAsync(placed, Cancel), log.Text);
+        Assert.True(await new HostVaultSetUp(secrets, _ => Client(authority, self), (zone, _, _) => { reported.Add(zone); return Task.CompletedTask; }, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), log: log).EnsureAsync(placed, Cancel), log.Text);
         Assert.Equal(2, reported.Count);
         Assert.Contains(TrustZoneVaultRole, await SignInAsync(authority, node, key));
     }
 
     private const string TrustZoneVaultRole = DbDataKit.Trust.TrustZoneVault.NodesRole;
 
+    // the node's certificate with its key, which the host presents: the node's listener takes only a caller with a certificate under the authority
+    private static X509Certificate2 Presented(string nodePem, string keyPem)
+    {
+        using var certificate = X509Certificate2.CreateFromPem(nodePem, keyPem);
+        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), null);
+    }
+
     // signs in at the certificate sign-in with the node's certificate; the policies of the token it gets
     private static async Task<string> SignInAsync(X509Certificate2 authority, string nodePem, string keyPem)
     {
-        using var certificate = X509Certificate2.CreateFromPem(nodePem, keyPem);
-        using var exported = X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12), null);
+        using var exported = Presented(nodePem, keyPem);
         using var http = Client(authority, exported);
         using var login = await http.PostAsJsonAsync($"v1/auth/{DbDataKit.Trust.TrustZoneVault.CertificateMount}/login", new { name = TrustZoneVaultRole }, Cancel);
         var text = await login.Content.ReadAsStringAsync(Cancel);
@@ -163,9 +171,10 @@ public sealed class HostVaultNodeDockerTests(ServiceHostDockerTests.Engine engin
         }
     }
 
-    private static HttpClient Client(X509Certificate2 authority, X509Certificate2? presented = null)
+    // a client of the node at 127.0.0.1 that checks the node against the authority and presents presented, or no certificate when it is null
+    private static HttpClient Client(X509Certificate2 authority, X509Certificate2? presented)
     {
-        var handler = new SocketsHttpHandler();
+        var handler = new SocketsHttpHandler { UseProxy = false };
         if (presented is not null) handler.SslOptions.ClientCertificates = [presented];
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
         {

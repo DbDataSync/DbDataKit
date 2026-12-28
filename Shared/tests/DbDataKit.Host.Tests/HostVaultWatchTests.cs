@@ -79,7 +79,7 @@ public sealed class HostVaultWatchTests : IDisposable
         {
             tries++;
             throw new HttpRequestException("The SSL connection could not be established: the node's server does not answer yet.");
-        }, (_, _) => Task.CompletedTask, clock);
+        }, (_, _, _) => Task.CompletedTask, (_, _) => Task.FromResult(new DbDataKit.Trust.SealState(false)), clock);
 
         Assert.False(await setUp.EnsureAsync(First, Cancel));
         Assert.Equal(1, tries);

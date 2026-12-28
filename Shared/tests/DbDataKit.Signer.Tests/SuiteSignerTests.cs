@@ -382,9 +382,27 @@ public sealed class SuiteSignerTests : IDisposable
             _client.SealAsync(second, elsewhere, RenewalProof.Make(secondKey, elsewhere, _clock.GetUtcNow()), false, Ct)));
 
         // once the first node's host says the cluster is set up, the signer makes no second key for the zone, and only that host may say so
+        var report = new VaultSetUpReport("work", "c808c508-ed91-89e5-64f5-1211abd91324").Text();
         Assert.Contains("places no first node of the zone 'work'", await RefusedAsync(() =>
-            _client.SealSetUpAsync(second, "work", RenewalProof.Make(secondKey, "work", _clock.GetUtcNow()), false, Ct)));
-        await _client.SealSetUpAsync(first, "work", RenewalProof.Make(firstKey, "work", _clock.GetUtcNow()), false, Ct);
+            _client.SealSetUpAsync(second, report, RenewalProof.Make(secondKey, report, _clock.GetUtcNow()), false, Ct)));
+        // a report that names no cluster id, as a host of an earlier release sends it, is refused naming why
+        Assert.Contains("a host of an earlier release sends only the zone", await RefusedAsync(() =>
+            _client.SealSetUpAsync(first, "work", RenewalProof.Make(firstKey, "work", _clock.GetUtcNow()), false, Ct)));
+        // any host of the zone may ask whether it is set up; until the first node's host says so, the answer is no
+        Assert.Equal(new SealState(false), await _client.SealStateAsync(second, "work", RenewalProof.Make(secondKey, "work", _clock.GetUtcNow()), false, Ct));
+        Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
+            _client.SealStateAsync(second, "other", RenewalProof.Make(secondKey, "other", _clock.GetUtcNow()), false, Ct)));
+        Assert.Contains("not signed with the key", await RefusedAsync(() =>
+            _client.SealStateAsync(second, "work", RenewalProof.Make(SuiteCredential.NewKey(), "work", _clock.GetUtcNow()), false, Ct)));
+        await _client.SealSetUpAsync(first, report, RenewalProof.Make(firstKey, report, _clock.GetUtcNow()), false, Ct);
+        // every host of the zone gets the id of the cluster the first node's host set up, which it compares its node's with
+        Assert.Equal(new SealState(true, "c808c508-ed91-89e5-64f5-1211abd91324"), await _client.SealStateAsync(second, "work", RenewalProof.Make(secondKey, "work", _clock.GetUtcNow()), false, Ct));
+        Assert.Equal(new SealState(true, "c808c508-ed91-89e5-64f5-1211abd91324"), await _client.SealStateAsync(first, "work", RenewalProof.Make(firstKey, "work", _clock.GetUtcNow()), false, Ct));
+        // after a person reset the cluster, the first node's host reports the new one, and the signer keeps its id in place of the old
+        var reset = new VaultSetUpReport("work", "3c422f67-0523-15d7-6530-7272f41dc9ab").Text();
+        await _client.SealSetUpAsync(first, reset, RenewalProof.Make(firstKey, reset, _clock.GetUtcNow()), false, Ct);
+        Assert.Equal("3c422f67-0523-15d7-6530-7272f41dc9ab", (await _client.SealStateAsync(second, "work", RenewalProof.Make(secondKey, "work", _clock.GetUtcNow()), false, Ct)).Cluster);
+        Assert.Contains("\"cluster\": \"3c422f67-0523-15d7-6530-7272f41dc9ab\"", await File.ReadAllTextAsync(Directory.GetFiles(_folder, SignerRecords.FileName, SearchOption.AllDirectories).Single(), Ct));
         var again = await _client.SealAsync(first, asked, RenewalProof.Make(firstKey, asked, _clock.GetUtcNow()), false, Ct);
         Assert.True(again.SealHeld);
         Assert.Null(again.SealKey);

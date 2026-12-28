@@ -49,6 +49,41 @@ public sealed record SealAsked(string Id, string Certificate, string Request, Re
 /// <summary>The requests for a zone's seal key that wait for a host of its cluster.</summary>
 public sealed record SealWaiting(IReadOnlyList<SealAsked> Asked);
 
+/// <summary>
+/// Whether a zone's cluster was set up by the host of its first node, as the signer recorded it, and the id of the cluster that host set up
+/// (<paramref name="Cluster"/>, as OpenBao's <c>sys/seal-status</c> answers it); null for a set-up the signer recorded before it kept the id.
+/// </summary>
+public sealed record SealState(bool SetUp, string? Cluster = null);
+
+/// <summary>
+/// The report of a zone's set-up as the host of its first node signs it: the zone, and the id of the cluster it initialised. The signer keeps the id,
+/// and every host of the zone compares its node's cluster with it before it writes the zone's rules.
+/// Design: docs/vaults.md#a-node-that-lost-its-cluster
+/// </summary>
+public sealed record VaultSetUpReport(string Zone, string Cluster)
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    /// <summary>The report as the host signs it.</summary>
+    public string Text() => System.Text.Json.JsonSerializer.Serialize(this, Json);
+
+    /// <summary>The report <paramref name="text"/> says; throws <see cref="ArgumentException"/> when it is not one.</summary>
+    public static VaultSetUpReport Read(string? text)
+    {
+        try
+        {
+            var read = System.Text.Json.JsonSerializer.Deserialize<VaultSetUpReport>(text ?? "", Json);
+            if (read is not { Zone: { Length: > 0 }, Cluster: { Length: > 0 } })
+                throw new ArgumentException("the report of a cluster's set-up names no zone or no cluster id; a host of an earlier release sends only the zone, so upgrade it");
+            return read;
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            throw new ArgumentException("the report of a cluster's set-up is not JSON of a zone and a cluster id; a host of an earlier release sends only the zone, so upgrade it: " + ex.Message, ex);
+        }
+    }
+}
+
 /// <summary>A host of the cluster's answer to the waiting request <see cref="Id"/>.</summary>
 public sealed record SealGiven(string Id, WrappedSealKey Wrapped);
 

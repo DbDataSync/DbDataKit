@@ -76,6 +76,7 @@ public static partial class HostProgram
         "       dbdatakit container install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit container` lists the options)\n" +
         "       dbdatakit signer export-root|replace-keys <file> | export-policy <part> <file> | revoke-console|confirm-restore|status [--settings <file>]   (the suite's signer on the console's machine)\n" +
         "       dbdatakit policy import <file> [--settings <file>]   (a group's part of the policy that `dbdatakit signer export-policy` wrote, for a machine that cannot reach the console)\n" +
+        "       dbdatakit vault reset [--settings <file>]   (on the machine of a zone's first OpenBao node whose volume was lost: the host sets the cluster up again, with no secrets)\n" +
         "       dbdatakit console|gateway|runner|workspace <command> [--settings <file>]   (asked of that service: runs as `dbdatakit-<service> <command>` in its container)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
@@ -105,6 +106,7 @@ public static partial class HostProgram
         if (command == "container") return await HostAsync(args, output, error, stop, logging);
         if (command == "signer") return await SignerAsync(args, output, error, input, stop);
         if (command == "policy") return await PolicyAsync(args, output, error, input);
+        if (command == "vault") return await VaultAsync(args, output, error);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -423,6 +425,10 @@ public static partial class HostProgram
                     : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(master), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
                         fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval);
                 var vaultSecrets = new HostVaultSecrets(settings.KeyFolder, master);
+                // the set-up presents the node's certificate: the node's listener takes only a caller with a certificate under the suite's root
+                var vaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets,
+                    node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, vaultSecrets.ClientCertificate(), vaultSecrets.ClientIntermediates()),
+                    trustKeeper.SealSetUpAsync, trustKeeper.SealStateAsync, log: loggers.CreateLogger<HostVaultSetUp>());
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
@@ -432,10 +438,9 @@ public static partial class HostProgram
                         : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>(), kind: DbDataKit.Trust.SuiteKinds.Reconciler),
                     VaultReconciler = trustKeeper is null ? null : new HostVaultReconciler(vaultSecrets, trustKeeper.ZonePartAsync,
                         (node, certificate, intermediates) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, intermediates), log: loggers.CreateLogger<HostVaultReconciler>(),
-                        links: hostLinks),
+                        links: hostLinks, refusal: vaultSetUp!.RefusalAsync),
                     VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
-                    VaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets, node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node), trustKeeper.SealSetUpAsync,
-                        log: loggers.CreateLogger<HostVaultSetUp>()),
+                    VaultSetUp = vaultSetUp,
                     VaultWatch = trustKeeper is null ? null : new HostVaultWatch(vaultSecrets,
                         (node, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, vaultSecrets.ClientIntermediates()),
                         new HostVaultSnapshots(settings.VaultBackupDirectory), hostLinks, log: loggers.CreateLogger<HostVaultWatch>()),

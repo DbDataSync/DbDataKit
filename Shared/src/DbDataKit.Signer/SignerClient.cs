@@ -104,12 +104,28 @@ public sealed class SignerClient(ISignerChannel channel)
     public async Task<SuiteIssued> RenewAsync(X509Certificate2 caller, string? request, RenewalProof? proof, CancellationToken ct) =>
         Issued(await CallAsync(Call(SignerProtocol.Renew) with { Certificate = Convert.ToBase64String(caller.RawData), Request = request, Proof = proof }, ct));
 
-    /// <summary>Records that the host that presented <paramref name="host"/> set up the cluster of <paramref name="zone"/>, signed with its key.</summary>
-    public async Task SealSetUpAsync(X509Certificate2 host, string zone, RenewalProof proof, bool consoleMachine, CancellationToken ct) =>
+    /// <summary>
+    /// Records that the host that presented <paramref name="host"/> set up a zone's cluster, as <paramref name="report"/> says it (a
+    /// <see cref="DbDataKit.Trust.VaultSetUpReport"/>: the zone and the cluster's id), signed with its key.
+    /// </summary>
+    public async Task SealSetUpAsync(X509Certificate2 host, string report, RenewalProof proof, bool consoleMachine, CancellationToken ct) =>
         await CallAsync(Call(SignerProtocol.SealSetUp) with
+        {
+            Certificate = Convert.ToBase64String(host.RawData), Request = report, Proof = proof, ConsoleMachine = consoleMachine ? true : null,
+        }, ct);
+
+    /// <summary>
+    /// Whether the cluster of <paramref name="zone"/> was set up by the host of its first node, and that cluster's id, asked by the host that presented
+    /// <paramref name="host"/>, whose node is of that zone, signed with its key.
+    /// </summary>
+    public async Task<DbDataKit.Trust.SealState> SealStateAsync(X509Certificate2 host, string zone, RenewalProof proof, bool consoleMachine, CancellationToken ct)
+    {
+        var answer = await CallAsync(Call(SignerProtocol.SealState) with
         {
             Certificate = Convert.ToBase64String(host.RawData), Request = zone, Proof = proof, ConsoleMachine = consoleMachine ? true : null,
         }, ct);
+        return new DbDataKit.Trust.SealState(answer.SetUp == true, answer.Cluster);
+    }
 
     /// <summary>
     /// The zone's seal key for the host that presented <paramref name="host"/> and signed <paramref name="request"/> (a <see cref="DbDataKit.Trust.VaultSealRequest"/>)

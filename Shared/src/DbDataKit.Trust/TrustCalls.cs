@@ -36,6 +36,9 @@ public static class TrustPaths
     /// <summary>The first node's host says the zone's cluster is set up, after which the signer makes no second seal key for it.</summary>
     public const string SealSetUp = "/api/v1/trust/vault/seal/set-up";
 
+    /// <summary>Whether the caller's zone's cluster was set up by the host of its first node, as the signer recorded it.</summary>
+    public const string SealState = "/api/v1/trust/vault/seal/state";
+
     /// <summary>A server's route the console pushes a new policy to: the policy is signed, so the route takes it from anyone and keeps only a good one.</summary>
     public const string Push = "/api/v1/trust/policy";
 }
@@ -284,8 +287,21 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     public Task GiveSealKeyAsync(SealGiven given, CancellationToken ct) =>
         SealCallAsync<SealWaiting>(TrustPaths.SealGiven, JsonSerializer.Serialize(given, Json), "the seal key for a waiting request", ct);
 
-    /// <summary>Tells the console that the cluster of <paramref name="zone"/> is set up (<see cref="TrustPaths.SealSetUp"/>), for the signer to record.</summary>
-    public Task SealSetUpAsync(string zone, CancellationToken ct) => SealCallAsync<SealWaiting>(TrustPaths.SealSetUp, zone, "the record of the cluster's set-up", ct);
+    /// <summary>
+    /// Tells the console that the cluster of <paramref name="zone"/>, whose id is <paramref name="cluster"/>, is set up (<see cref="TrustPaths.SealSetUp"/>),
+    /// for the signer to record.
+    /// </summary>
+    public Task SealSetUpAsync(string zone, string cluster, CancellationToken ct) =>
+        SealCallAsync<SealWaiting>(TrustPaths.SealSetUp, new VaultSetUpReport(zone, cluster).Text(), "the record of the cluster's set-up", ct);
+
+    /// <summary>
+    /// Whether the cluster of <paramref name="zone"/> was set up by the host of its first node, and the id of that cluster, as the signer recorded it
+    /// (<see cref="TrustPaths.SealState"/>).
+    /// Throws <see cref="SuiteTrustException"/> when the host holds no certificate or no console, or the console refused.
+    /// Design: docs/vaults.md#a-cluster-someone-else-initialised
+    /// </summary>
+    public Task<SealState> SealStateAsync(string zone, CancellationToken ct) =>
+        SealCallAsync<SealState>(TrustPaths.SealState, zone, "whether the zone's cluster is set up", ct);
 
     private async Task<T> SealCallAsync<T>(string path, string request, string what, CancellationToken ct) where T : class
     {

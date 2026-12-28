@@ -35,7 +35,9 @@ public sealed record SignerCertificateRow(string Serial, string Fingerprint, str
 /// <param name="GivenAt">When the signer gave it.</param>
 /// <param name="SetUpAt">When the host said the cluster was set up under it; null before. From then on a host of the cluster gives the key, and the
 /// signer makes none for the zone.</param>
-public sealed record SignerSealRow(string Zone, string Machine, DateTimeOffset GivenAt, DateTimeOffset? SetUpAt = null);
+/// <param name="Cluster">The id of the cluster that host set up last, which every host of the zone compares its node's with; null before, and in
+/// a record of a set-up made before the signer kept it.</param>
+public sealed record SignerSealRow(string Zone, string Machine, DateTimeOffset GivenAt, DateTimeOffset? SetUpAt = null, string? Cluster = null);
 
 /// <summary>The policy the signer signs: its number, the digest of what it says, the text it was read from, and when the signer found it was restored.</summary>
 public sealed record SignerPolicyRow(long Sequence, string Digest, string? Text, DateTimeOffset? RestoredAt = null)

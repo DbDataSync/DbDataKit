@@ -2314,6 +2314,44 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Changed: the host keeps the key of its suite certificate in `host-keys/suite/key.json`, wrapped under its master key, and no longer in the plain file `suite/key.pem`; `dbdatakit key rotate` wraps it again.** A host that finds `suite/key.pem` does not start, and `dbdatakit join` refuses it, naming the file. What to do: on each host, delete `host-keys/suite/key.pem` and `host-keys/suite/certificate.pem` and join again. The host of the console's machine joins by itself; for another machine, forget it with `sudo dbdatakit host forget <machine>` on the console's machine and run the join command the console prints.
 
+## Only the host initialises a zone's OpenBao cluster
+
+- **Changed: a vault node's listener takes only a caller that presents a certificate issued under the suite's root.** Any other caller is
+  refused at the TLS handshake, so a program on the network can no longer initialise a new zone's cluster (`sys/init`) before its host does. The
+  host, the other nodes and the services already present one. The node's configuration is now part of its container's fingerprint, so each node
+  restarts once after the upgrade, unseals itself and rejoins its cluster. What to do: a person who called a node's API from another machine (with
+  `curl` or `bao`) runs the command in the node's container instead, with the node's certificate (docs/vaults.md, "Setting up the cluster"; a
+  snapshot is restored there too, "Snapshots of the cluster").
+- **Changed: the host of a zone's first node refuses a cluster it finds initialised while it keeps no recovery key and the signer has no record
+  of the zone's set-up.** It used to log "initialised by another host" and use the cluster. It now asks the signer whether the cluster's set-up
+  was recorded (the console's route `POST /api/v1/trust/vault/seal/state`, the signer protocol's call `seal-state`); when it was not, the host
+  logs an error, writes none of the zone's rules into the cluster, and its link `vault-rules` is an error at once. `dbdatakit status` on the
+  first node's machine prints it as an error, and the console's Monitoring shows it when that machine is the console's. What to do: if it shows,
+  remove the node's container and volume on each machine of the zone so that the host initialises the cluster again (docs/vaults.md, "A cluster
+  someone else initialised").
+- **Changed: every host of a zone checks, once the cluster is set up, that its node holds that cluster, and the first node's host no longer
+  initialises a node that lost its volume by itself.** The first node's host keeps the cluster's id in `vault-recovery.json` and reports it to
+  the signer with the set-up: the signer protocol's call `seal-set-up` now takes JSON of `zone` and `cluster`, the signer keeps the id in its
+  records, and `seal-state` answers it. Each host compares the id its node answers (`GET /v1/sys/seal-status`) with that id before each pass of
+  the zone's rules. A node that is not initialised in a zone of one node, or that holds another cluster, is refused as an error, the same way as
+  a cluster someone else initialised, also when every node of the zone lost its volume. A `seal-set-up` of the zone alone, as a host of an
+  earlier release sends it, is refused naming why. What to do: after a node lost its volume, restore a snapshot of the cluster in the node's
+  container, which brings the cluster's id back, or run `dbdatakit vault reset` on the first node's machine to set the cluster up again with no
+  secrets (docs/vaults.md, "A node that lost its cluster").
+- **Check a zone set up before this release.** Neither its first node's host nor the signer kept the cluster's id. At its first look after the
+  upgrade, the first node's host takes the id its node holds then and reports it to the signer; until then the other hosts cannot compare and use
+  the cluster with a warning in their log. If someone initialised a node before the upgrade, that id is theirs, and no one can tell from the id. What
+  to do: read the first node's host's log from before the upgrade (`docker logs dbdatakit`). A line that the cluster was "initialised by another
+  host", where no other host was the zone's first, means someone else holds the cluster's root token; so does a log that does not reach back to
+  the set-up, if you cannot rule it out. Then set the zone up again: remove every node's container and volume, run `dbdatakit vault reset` on the
+  first node's machine, and write the zone's secrets again (docs/vaults.md, "A node that lost its cluster").
+- **New: `dbdatakit vault reset` on the machine of a zone's first OpenBao node.** It asks the host to initialise its node as a new cluster at its
+  next look, when it finds the node not initialised, and changes nothing while the node still holds the cluster the host set up. What to do:
+  nothing.
+- **Changed: every host of a zone writes the zone's OpenBao rules only once the signer records that the cluster was set up.** Until then the link
+  `vault-rules` fails with the reason `answer`. A host of this release whose console or signer is older cannot ask, and writes no rules until
+  both are upgraded; the cluster keeps the rules written before. What to do: upgrade the console's machine first.
+
 ## A machine's join token names its machine
 
 - **Changed: a machine's join token names the machine it joins, and the host's suite certificate carries that name, not the name the joining host states.** `setup invite host` takes `--machine <name>`, the Add a server screen asks for "The machine" beside the services, and `POST /api/join-tokens` and the agent tool `join_token_create` take `machine` for the product `host`; the printed command passes it to `dbdatakit join --machine`. A join that states another name is refused, naming both, and a machine that holds a host's certificate that has not ended and is not revoked gets no second one until it is forgotten on the console (`dbdatakit host forget`). A host of a zone's cluster gives the seal key only to a host whose certificate names exactly one machine, the node it asks for. The console's state gains the column `machine` of the `host_token` table, added at its start. What to do: a machine's token made before this release names no machine, and its join is refused with `The join token names no machine`: make a new command for the machine. A script that runs `setup invite host` adds `--machine`. A machine that joined already keeps its certificate, and the signer records its machine from that certificate at its next renewal, so the machine gets no second certificate from then on. A host that lost its suite certificate is refused until its machine is forgotten, the console's own machine included; the host of the console's machine tries such a join again after a wait that doubles up to five minutes, and joins by itself once the machine is forgotten.
