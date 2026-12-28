@@ -2304,10 +2304,10 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 ## The Workspace warns when a run reads production's data
 
-## The host's suite key is wrapped under its master key
-
-- **Changed: the host keeps the key of its suite certificate in `host-keys/suite/key.json`, wrapped under its master key, and no longer in the plain file `suite/key.pem`; `dbdatakit key rotate` wraps it again.** A host that finds `suite/key.pem` does not start, and `dbdatakit join` refuses it, naming the file. What to do: on each host, delete `host-keys/suite/key.pem` and `host-keys/suite/certificate.pem` and join again. The host of the console's machine joins by itself; for another machine, forget it on the console and run the join command the console prints.
-
 - **New: every Workspace screen that runs a task of a deployed version shows the Runner's warning when the run reads production's data through a read slot its channel leaves unbound.** It shows beside the button before the run, and again once the run is queued or answered: on every button of a project's Runs tab, on Preview rows, Try and Compare, on Apply of the Provisioning tabs, on the deploy plan, on a Store project's Deploy tab and on Validate of the Libraries tab. The console's run calls (`POST /api/deploys/{id}/runs`) carry the warning as `warning`, and `GET /api/deploys/{id}/production-read-warning?task=&served=` gives it before a run: of the version the deploy put on the Runner, or with `served=true` of the version the channel serves. What to do: a script that called the read without `served` for a run of the served version adds `served=true`.
 - **Fixed: a view run with Show values on the Runs tab runs the version the channel serves**, as every other run there does; before, it ran the version the deploy staged. What to do: nothing.
 - **Fixed: Dry run of a Build operation on the Runs tab runs.** It was refused with "A dry run is of the version the deploy staged". What to do: nothing.
+
+## The host's suite key is wrapped under its master key
+
+- **Changed: the host keeps the key of its suite certificate in `host-keys/suite/key.json`, wrapped under its master key, and no longer in the plain file `suite/key.pem`; `dbdatakit key rotate` wraps it again.** A host that finds `suite/key.pem` does not start, and `dbdatakit join` refuses it, naming the file. What to do: on each host, delete `host-keys/suite/key.pem` and `host-keys/suite/certificate.pem` and join again. The host of the console's machine joins by itself; for another machine, forget it on the console and run the join command the console prints.
