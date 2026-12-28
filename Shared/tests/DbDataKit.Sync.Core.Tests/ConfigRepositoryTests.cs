@@ -55,6 +55,50 @@ public sealed class ConfigRepositoryTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ReadOnly_WithChannelBoundConnections_LoadsTheBoundAddressAndLogin_AndEndpointsOnTheConnectionsDatabaseFollowIt()
+    {
+        // a channel binds the slot of `orders-db` (database App) to a connection on sql-test whose database is App_test
+        _repository.SaveConnection(SqlAuthInput("orders-db"), Author);
+        _repository.SaveConnection(SqlAuthInput("crm-db"), Author);
+        _repository.SaveReplicationTask(new ReplicationTaskConfig
+        {
+            Name = "orders",
+            Scheduling = new SchedulingConfig { Mode = ScheduleMode.Periodic },
+            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "crm-db", Database = "App" }, Target = new EndpointRef { ConnectionName = "orders-db", Database = "App" } },
+        }, Author);
+        _repository.SaveTableMapping("orders", new TableMappingConfig
+        {
+            Name = "lines",
+            Sources = [new SourceTableSpec { Schema = "dbo", Table = "Lines" }],
+            Targets = [new TableSpec { Database = "App", Schema = "dbo", Table = "Lines" }, new TableSpec { Database = "Archive", Schema = "dbo", Table = "Lines" }],
+        }, Author);
+        var bound = new Dictionary<string, ChannelBoundConnection>
+        {
+            ["orders-db"] = new("sql-test", 14330, "App_test", null, AuthMode.SqlAuth, "svc_test"),
+        };
+
+        var view = ConfigRepository.ReadOnly(_configRoot, _secrets, bound);
+
+        var connection = view.LoadConnection("orders-db");
+        Assert.Equal(("sql-test", (int?)14330, "App_test", "svc_test"), (connection.Host, connection.Port, connection.Database, connection.UserId));
+        Assert.Equal(SecretRefs.ForConnection("orders-db"), connection.CredentialSecretRef);
+        Assert.Null(connection.RunCredentialSecretRef);
+        Assert.Equal(DriverIds.MsSql, connection.DriverType);
+        Assert.Equal("sql01", view.LoadConnection("crm-db").Host);
+
+        var task = view.LoadReplicationTask("orders");
+        Assert.Equal("App_test", task.Endpoints.Target!.Database);
+        Assert.Equal("App", task.Endpoints.Source!.Database);
+        var mapping = view.LoadTableMapping("orders", "lines");
+        Assert.Equal(["App_test", "Archive"], mapping.Targets.Select(t => t.Database));
+        Assert.Null(mapping.Sources[0].Database);
+
+        // the files are as they were
+        Assert.Equal("sql01", _repository.LoadConnection("orders-db").Host);
+        Assert.Equal("App", _repository.LoadTableMapping("orders", "lines").Targets[0].Database);
+    }
+
     private static void CopyTree(string from, string to)
     {
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))

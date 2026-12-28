@@ -83,7 +83,8 @@ internal sealed class RunnerRig : IDisposable
 
     /// <param name="engine">The runner's state engine.</param>
     /// <param name="taskEnvironment">What the executor adds to the engine process's environment (the logins, <c>DBDATAKIT_SECRET_...</c>, as ED11 has them); never argv.</param>
-    public static async Task<RunnerRig> StartAsync(string engine, IReadOnlyDictionary<string, string> taskEnvironment)
+    /// <param name="slots">What answers a task that opens a slot (<c>ResolveConnection</c>): the connection the run's channel binds it to; none when the tasks only read their logins from the environment.</param>
+    public static async Task<RunnerRig> StartAsync(string engine, IReadOnlyDictionary<string, string> taskEnvironment, DbDataKit.Runner.Protocol.Server.ISlotResolver? slots = null)
     {
         var cleanups = new List<Action>();
         DbDataKit.State.StateModule[] modules =
@@ -101,6 +102,7 @@ internal sealed class RunnerRig : IDisposable
             DefaultMemoryMb = null,
             DefaultTimeout = TimeSpan.FromMinutes(20),
             ExtraEnvironment = taskEnvironment,
+            Slots = slots,
         });
         var rig = new RunnerRig(database, host, executor, data);
         rig._cleanups.AddRange(cleanups);
@@ -171,6 +173,14 @@ internal sealed class RunnerRig : IDisposable
         var parts = new Dictionary<string, DbDataKit.State.ProgressValue> { ["position"] = DbDataKit.State.ProgressValue.OfText(position) };
         if (!store.Advance("watermark", parts, expectedVersion: 0, itemKey: DbDataSync.State.WatermarkCheckpoint.ItemKey(mapping, key), actor: "test"))
             throw new InvalidOperationException($"The checkpoint for '{mapping}' on '{key}' was already there.");
+    }
+
+    /// <summary>The checkpoints of the drain's progress in <paramref name="channel"/>: every item and its version, to show that a run of another task left them as they were.</summary>
+    public IReadOnlyList<(string Item, string Position, long Version)> DrainCheckpoints(string channel = Channel)
+    {
+        var store = new DbDataKit.State.ProgressStore(Database, new DbDataKit.State.ProgressKey(Package, channel, "drain"));
+        return [.. store.CheckpointNames().SelectMany(name => store.ItemKeys(name).Select(item => store.GetCheckpoint(name, item)!))
+            .Select(c => ($"{c.Name}/{c.ItemKey}", string.Join(";", c.Parts.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={Convert.ToString(p.Value.Value, System.Globalization.CultureInfo.InvariantCulture)}")), c.Version))];
     }
 
     public StoredRun Run(Guid runId) => Runs.Get(runId) ?? throw new InvalidOperationException($"No run {runId}.");
