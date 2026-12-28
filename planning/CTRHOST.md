@@ -74,7 +74,7 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
   `dbdatakit config show [<service>] [--json]` prints `HostConfigReport`, the report the host API's call `config` gives the console, from the
   settings on the machine. CI's
   job `windows-host-hyperv` (`DbDataHost/tests/check-windows-host.ps1`) installs it on the `windows-2025` runner, reaches the console through the
-  front, runs `status` and `logs`, reads the event log, stops and uninstalls it; a stop that ends in the hang WINDOWSVM-1 counts warns.
+  front, runs `status` and `logs`, reads the event log, stops and uninstalls it; a stop that ends in Hyper-V's hang (`docs/vm-keeper.md`, "What a Windows VM needs from its machine") fails the check with a message naming it.
 - The VM keeper `dbdatakit vm` (library `Shared/src/DbDataKit.VmKeeper`, `docs/vm-keeper.md`) runs the unchanged Linux host in a VM on Linux
   with KVM and QEMU and on Windows with Hyper-V: Fedora CoreOS from the vendor's pinned image under an overlay (qcow2, or a differencing VHDX), a
   data disk of its own, the machine set up by Ignition, the host's commands over vsock (TCP on the keeper's network on Windows) with a key, and an upgrade
@@ -119,7 +119,7 @@ pods through the Kubernetes API instead of the platform's socket; the host's wor
 ### The keeper's VM on Windows
 
 Built: on Windows the suite runs in a Linux VM that the VM keeper makes on Hyper-V, with the unchanged Linux host inside it (`docs/vm-keeper.md`;
-`docs/host-service.md`, "On Windows, in the VM keeper's VM"). The same keeper running the host in a WSL distribution is parked (`planning/PARKED.md`).
+`docs/host-service.md`, "On Windows, in the VM keeper's VM"). The same keeper running the host in a WSL distribution is parked (`planning/PARKED.md`). What is left on Windows hosts (the stops on ESXi and on hardware, gVisor in the VM) is WINDOWSVM's.
 
 ### A SQL Server state container
 
