@@ -162,7 +162,8 @@ one: every Runner, Gateway, Workspace and host of every zone has one, and any of
 cancel a `generate-root` attempt (the calls that make a root token from the recovery key). The hosts catch the first case: the first node's host
 refuses a cluster it did not set up, before the set-up and, with this branch, after it too (a node that lost its volume and was initialised
 again by someone else), and every other host of the zone refuses a cluster whose id is not the one the signer recorded at the set-up, even when
-every node of the zone lost its volume. No service of the zone gets a role in such a cluster, and Monitoring shows an error. Nobody can finish a `generate-root` attempt without the recovery key.
+every node of the zone lost its volume. No service of the zone gets a role in such a cluster, and Monitoring shows an error. Nobody can finish
+a `generate-root` attempt without the recovery key.
 
 **Example.** An administrator runs `curl https://runner-1.example.com:8200/v1/sys/health` from a laptop to look at the cluster, a backup job
 takes its own snapshot from the node's address, or a load balancer checks the node's health.
@@ -185,7 +186,7 @@ takes its own snapshot from the node's address, or a load balancer checks the no
   branch. Each host must learn that its zone is set up (the signer's answer to `seal-state`), keep that in its key folder so that a restart does
   not close the node again, and make the node's container again with the open configuration: every node of the zone restarts once after the
   set-up. Anyone who reaches port 8200 can again start or cancel a `generate-root` attempt, and can initialise a first node that lost its volume
-  before a person restores it; the host still refuses that cluster, and the zone stays without its secrets until a person acts.
+  before a person restores it; the hosts still refuse that cluster, and the zone stays without its secrets until a person acts.
 
   In practice: anyone on the network can disrupt a set-up that resumes from the recovery key (by cancelling its attempt) and keep a lost node
   from coming back.
