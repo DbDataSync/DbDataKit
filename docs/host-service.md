@@ -1435,9 +1435,10 @@ With `network: gateway`, the console's address and port are on the list of every
 
 The host keeps the key of its suite certificate, together with that certificate, in `/etc/dbdatakit/host-keys/suite/key.json`, wrapped under its
 [master key](#the-key-of-each-service) in the same way as the [vault node's keys](#the-vault-node). The folder holds no readable private key. With
-`master_key: tpm`, a copy of the disk or of the folder therefore cannot sign as this host: the key opens only on the machine whose TPM sealed the
-master key. A [rotation of the master key](#rotating-the-master-key) wraps the suite key again under the new one. A host that imports another master
-key after it joined cannot open its suite key, and joins again.
+`master_key: tpm`, a copy of the disk or of the folder therefore cannot sign as this host: the key opens only with that master key: on the machine
+whose TPM sealed it, or where its export is imported. A [rotation of the master key](#rotating-the-master-key) wraps the suite key again under the new one. A host that imports another master
+key after it joined cannot open its suite key. Its `policy` and `renewal` links fail with a message naming `key.json`. Import the master key it
+was wrapped under again (`dbdatakit key import`), or delete `key.json` and `certificate.pem` and join again.
 
 A host that finds a plain `suite/key.pem` does not start, and `dbdatakit join` refuses before it spends the token:
 
@@ -1447,7 +1448,7 @@ Join again: delete /etc/dbdatakit/host-keys/suite/key.pem and /etc/dbdatakit/hos
 ```
 
 To join again, delete both files. The host of the console's machine then joins its console by itself. On another machine, forget the machine on the
-console and run the join command the console prints.
+console (`sudo dbdatakit host forget <machine>` on the console's machine) and run the join command the console prints.
 
 ### The host's links
 
@@ -2702,7 +2703,8 @@ standard input piped from a file or another program, as in the import above, the
 characters. The file is the secret store's key backup
 (`secret-key` in [formats.json](formats.json)): the key sealed with AES-256-GCM under a key derived from the passphrase, and nothing about the machine. An
 import makes the imported key the one the services' keys come from; the master key the host had stays in its folder, so importing its own export
-undoes the import.
+undoes the import. A host that already joined a console before the import can no longer open its suite key;
+[The host's suite key](#the-hosts-suite-key) says what to do.
 
 ## The host in its own image
 

@@ -278,7 +278,8 @@ Practise this once on a spare machine; the steps are the order that works.
 2. **Restore the keys** before any service starts: `dbdatakit key import <file>` on a host machine, or `secret key-restore <file>` for each service
    installed without the host.
 3. **Restore the host folders and volumes** you copied: `host.yaml` and the services' settings files; from your copy of `host-keys/`, only
-   `machine/`, `suite/` and the `vault-*.json` files (the master key came back in step 2); the console's volume with `instances.yaml` and its
+   `machine/`, `suite/` and the `vault-*.json` files (the master key came back in step 2; a copy of `suite/` that holds `key.pem` is from an older
+   release: leave it out and join again); the console's volume with `instances.yaml` and its
    configuration repository; each other service's volume, with its key ring and secret store (for a service installed without the host, leave its key ring folder
    `secrets/keys/` out of the copy, because step 2's `secret key-restore` wrote it); and the signer's folder `/etc/dbdatakit/signer`
    with its keys. A machine key sealed to the old machine's TPM does not open on a new one. If this machine joined a console on another machine,
