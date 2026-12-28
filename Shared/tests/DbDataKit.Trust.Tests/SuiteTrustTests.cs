@@ -656,6 +656,37 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Equal(DbDataKit.Monitoring.Severity.Error, cut.Evaluate(cut.Deadline!.Value.AddHours(-12))!.Severity);
     }
 
+    [Fact]
+    public async Task The_zone_s_part_is_refused_when_its_number_is_lower_than_the_policy_the_host_holds()
+    {
+        var clock = ClockAt(Now);
+        var trust = new SuiteTrustFolder(NewFolder(), new MemoryKeys(), clock);
+        var key = SuiteCredential.NewKey();
+        using (var host = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(SuiteKinds.Host, null, "srv-1"), ["srv-1"], ["admin"], Now))
+            await trust.KeepAsync(key, host, _authority.Issuing, _authority.Root);
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 5, Now, TrustPolicy.Empty, [], null, part: PolicyParts.Hosts), "from the console");
+        using var reconciler = Issue(SuiteName.Of(SuiteKinds.Reconciler, TrustPolicy.DefaultZone, "srv-1"));
+        var answered = 4L;
+        var keeper = new SuiteTrustKeeper(trust, () => new Uri("https://console:7802"), _ => new Answering(() =>
+            new TrustAnswer(null, null, null, PublishedPolicy.Sign(_authority, answered, Now, TrustPolicy.Empty, [], null, part: $"{SuiteKinds.Reconciler}/{TrustPolicy.DefaultZone}"))), clock);
+
+        // a console restored from a backup, or an old answer replayed, would take back revocations and rules the cluster holds
+        var refused = await Assert.ThrowsAsync<SuiteTrustException>(() => keeper.ZonePartAsync(reconciler, default));
+        Assert.Contains("the zone's part of policy number 4, older than number 5, which this host holds", refused.Message);
+
+        answered = 5;
+        Assert.Equal(5, (await keeper.ZonePartAsync(reconciler, default)).Sequence);
+        answered = 6;
+        Assert.Equal(6, (await keeper.ZonePartAsync(reconciler, default)).Sequence);
+    }
+
+    // a console that answers every call with the same trust answer
+    private sealed class Answering(Func<TrustAnswer> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(answer()) });
+    }
+
     private string NewFolder()
     {
         var folder = Path.Combine(Path.GetTempPath(), "trust-" + Guid.NewGuid().ToString("N")[..8]);
