@@ -152,7 +152,9 @@ A trusted suite peer's certificate is valid 30 days. It names the peer as a URI,
 - `dbdatakit:host::m-4f2c`: the host service of a machine.
 
 The kinds are `console`, `gateway`, `runner`, `workspace`, `proxy`, `host` and `vault` (an OpenBao node,
-whose group is its DbDataKit security zone, and which also copies secrets to the zones its zone may copy to). Group and instance names use letters, digits, `.`, `_` and `-`; a group has at most 64 of them, an instance at most 253, the length of a DNS
+whose group is its DbDataKit security zone, and which also copies secrets to the zones its zone may copy to) and `reconciler` (the program on the host of a
+machine that holds a zone's node, which writes the zone's OpenBao rules from the policy; its group is the zone and its instance the machine,
+[vaults.md](vaults.md#the-zones-rules)). Group and instance names use letters, digits, `.`, `_` and `-`; a group has at most 64 of them, an instance at most 253, the length of a DNS
 name, since a vault node's instance is its machine's name.
 
 The certificate also carries:
@@ -323,6 +325,11 @@ Write a call across zones with the caller's group (`runner/eu`) to tell the othe
 
 The hosts' part (`host`) holds each zone's name and vault, which tell a host the vault nodes it runs, and no group, secret or rule; and the
 certificates of the console, the hosts and the vault nodes.
+
+A zone's reconciler part (`reconciler/work`) holds the zone with its groups and secrets; each rule that reads secrets whose caller is a group of
+the zone, with only the zone's secrets in it; and the certificates of the console, the hosts and the zone's nodes and reconcilers. It holds no other
+zone, no rule that calls a service or reads a source, and no ODBC proxy. A host fetches it with the reconciler's certificate each time it writes
+the zone's OpenBao rules, and keeps no copy.
 
 A policy that names no zones has one zone that holds everything, so each group's part holds the whole policy but the other groups' own ceilings.
 

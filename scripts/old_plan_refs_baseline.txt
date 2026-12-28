@@ -2422,7 +2422,7 @@ docs/testing-environment.md: 3
 docs/ui-coverage.md: 130
 docs/ui-editors.md: 273
 docs/views-testing.md: 11
-docs/views.md: 72
+docs/views.md: 71
 duckdb.pin: 1
 fonts.pin: 2
 scripts/bundle_views_schemas.py: 1

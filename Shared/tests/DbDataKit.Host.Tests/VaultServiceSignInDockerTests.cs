@@ -12,9 +12,10 @@ using DbDataKit.Trust;
 namespace DbDataKit.Host.Tests;
 
 /// <summary>
-/// A service of the suite reads a secret from a zone's OpenBao node from the release's image, the way the Runner and the Gateway read one: it signs in
-/// with its own suite certificate, which an issuing certificate under the suite's root issued, at a certificate role that trusts the suite's root and
-/// nothing else, and reads what that role's policy grants. The node is started by its host and set up by it, with certificates of one suite authority.
+/// A zone's OpenBao node from the release's image, started and set up by its host with certificates of one suite authority: the zone's reconciler
+/// writes the cluster's rules from its part of the policy, and a service of the suite reads a secret the way the Runner and the Gateway read one,
+/// signed in with its own suite certificate and the issuing certificate beside it at a role that trusts the suite's root and nothing else. It reads
+/// only what its group's rule grants; another group and the console are refused, the read naming the secret.
 /// Skips where no Docker engine answers, and fails there with <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>.
 /// </summary>
 public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine engine) : IClassFixture<ServiceHostDockerTests.Engine>, IAsyncLifetime
@@ -53,44 +54,65 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
     }
 
     [Fact(Timeout = HostTestTimeouts.Docker)]
-    public async Task A_service_signs_in_with_its_suite_certificate_and_issuing_certificate_at_a_role_that_trusts_only_the_root_and_reads_what_it_grants()
+    public async Task The_reconciler_writes_the_zone_s_rules_from_the_policy_and_a_service_reads_only_what_its_group_is_granted()
     {
         engine.Need();
-        var (secrets, setUp) = await StartAsync();
+        var (secrets, _) = await StartAsync();
 
-        // what the zone's rules would say for the Runners of the group eu: read the logins of erp, no other secret
+        // the secrets, written with a root token from the recovery key; the set-up mounted the engine they are kept in
         var token = await RootAsync(secrets);
         using (var http = Client(token))
         {
-            (await http.PostAsJsonAsync("v1/sys/mounts/secret", new { type = "kv", options = new { version = "2" } }, Cancel)).EnsureSuccessStatusCode();
             (await http.PostAsJsonAsync("v1/secret/data/connections/erp/login", new { data = new { user = "erp", password = "erp-pass" } }, Cancel)).EnsureSuccessStatusCode();
             (await http.PostAsJsonAsync("v1/secret/data/connections/crm/login", new { data = new { password = "crm-pass" } }, Cancel)).EnsureSuccessStatusCode();
-            (await http.PutAsJsonAsync("v1/sys/policies/acl/runner-eu", new { policy = """path "secret/data/connections/erp/*" { capabilities = ["read"] }""" }, Cancel)).EnsureSuccessStatusCode();
-            (await http.PostAsJsonAsync($"v1/auth/{TrustZoneVault.CertificateMount}/certs/runner-eu", new JsonObject
-            {
-                ["certificate"] = suite.RootPem,
-                ["allowed_uri_sans"] = "dbdatakit:runner:eu:*",
-                ["token_policies"] = "runner-eu",
-                ["token_no_default_policy"] = true,
-                ["token_ttl"] = "1h",
-            }, Cancel)).EnsureSuccessStatusCode();
             (await http.PostAsync("v1/auth/token/revoke-self", null, Cancel)).EnsureSuccessStatusCode();
         }
 
-        using var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1"));
-        var (chain, vault) = Chain(runner);
-        Assert.Equal("erp-pass", await ReadAsync(chain, "vault:work/connections/erp/login#password"));
-        Assert.Equal("erp", await ReadAsync(chain, "vault:work/connections/erp/login#user"));
-        var refused = await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(chain, "vault:work/connections/crm/login#password"));
-        Assert.Contains("was refused reading 'connections/crm/login' (HTTP 403)", refused.Message);
-        vault.Dispose();
+        // the zone's reconciler on this machine, with a certificate of its own kind, writes the rules from its part of the policy
+        using (var reconcilerCredential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+            secrets.StoreCertificate(reconcilerCredential.Certificate.ExportCertificatePem() + "\n" + reconcilerCredential.Issuing.ExportCertificatePem() + "\n",
+                reconcilerCredential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
+        var policy = "schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n";
+        var reconciler = new HostVaultReconciler(secrets, (credential, _) =>
+        {
+            Assert.Equal(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), credential.Name);
+            return Task.FromResult(Part(policy));
+        }, (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)));
+        var placed = Placed;
+        var applied = await reconciler.LookAsync(placed, Cancel, now: true);
+        Assert.Equal(["dbdatakit-read-runner-eu"], applied!.Written);
+        // the same policy again changes nothing
+        var again = await reconciler.LookAsync(placed, Cancel, now: true);
+        Assert.Equal((0, 0), (again!.Written.Count, again.Removed.Count));
 
-        // a Runner of another group has no role that takes its certificate
-        using var other = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "us", "runner-9"));
-        var (otherChain, otherVault) = Chain(other);
-        var stranger = await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(otherChain, "vault:work/connections/erp/login#password"));
-        Assert.Contains("was refused signing in with this service's suite certificate", stranger.Message);
-        otherVault.Dispose();
+        using var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1"));
+        using (var read = Chain(runner))
+        {
+            Assert.Equal("erp-pass", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
+            Assert.Equal("erp", await ReadAsync(read.Chain, "vault:work/connections/erp/login#user"));
+            var refused = await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(read.Chain, "vault:work/connections/crm/login#password"));
+            Assert.Contains("was refused reading 'connections/crm/login' (HTTP 403)", refused.Message);
+        }
+
+        // a group the policy does not list, and the console, are refused, the read naming the secret
+        foreach (var name in new[] { SuiteName.Of(SuiteKinds.Runner, "us", "runner-9"), SuiteName.Of(SuiteKinds.Console, null, "console-1") })
+        {
+            using var other = suite.Peer(name);
+            using var read = Chain(other);
+            var refused = await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
+            Assert.Contains("was refused signing in with this service's suite certificate to read 'connections/erp/login'", refused.Message);
+        }
+
+        // a policy that moves the rule to another group: the old role and policy go, and the Runner of eu signs in no more
+        policy = "schema: trust-policy/1\nrules:\n  - caller: runner/us\n    read_secrets: [connections/crm/*]\n";
+        applied = await reconciler.LookAsync(placed, Cancel, now: true);
+        Assert.Equal(["dbdatakit-read-runner-us"], applied!.Written);
+        Assert.Equal(["dbdatakit-read-runner-eu"], applied.Removed);
+        using (var read = Chain(runner))
+            Assert.Contains("refused signing in", (await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(read.Chain, "vault:work/connections/erp/login#password"))).Message);
+        using (var us = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "us", "runner-9")))
+        using (var read = Chain(us))
+            Assert.Equal("crm-pass", await ReadAsync(read.Chain, "vault:work/connections/crm/login#password"));
 
         // the certificate alone, without the issuing certificate it was issued under, does not sign in at a role that trusts only the root
         using var alone = runner.WithKey();
@@ -100,8 +122,19 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         using var bare = new HttpClient(handler) { BaseAddress = new Uri($"https://{address}:{HostVaultNodeSettings.ApiPort}/") };
         using var login = await bare.PostAsJsonAsync($"v1/auth/{TrustZoneVault.CertificateMount}/login", new { }, Cancel);
         Assert.False(login.IsSuccessStatusCode, await login.Content.ReadAsStringAsync(Cancel));
-        Assert.NotNull(setUp);
     }
+
+    private long sequence;
+
+    // the zone's part of a policy as the signer signs it for the zone's reconciler
+    private PublishedPolicy Part(string text)
+    {
+        var part = PolicyParts.For($"{SuiteKinds.Reconciler}/{Zone}", TrustPolicy.Read(text, TrustPolicy.FileName), [], [], []);
+        var signed = PublishedPolicy.Sign(suite.Authority, ++sequence, DateTimeOffset.UtcNow, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, $"{SuiteKinds.Reconciler}/{Zone}");
+        return PublishedPolicy.Verify(signed, suite.Authority.Root, "the test", DateTimeOffset.UtcNow);
+    }
+
+    private static HostVaultNodeSettings Placed => new(HostVaultNodeDockerTests.PinnedImage(), Zone, Machine, Machine, []) { First = true };
 
     // the zone's one node, started and set up by its host with a node certificate of the test's suite authority
     private async Task<(HostVaultSecrets Secrets, HostVaultSetUp SetUp)> StartAsync()
@@ -112,7 +145,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             Prefix = Prefix,
             VaultImage = HostVaultNodeDockerTests.PinnedImage(),
         };
-        var placed = new HostVaultNodeSettings(HostVaultNodeDockerTests.PinnedImage(), Zone, Machine, Machine, []) { First = true };
+        var placed = Placed;
         var keys = Path.Combine(root, "host", "keys");
         var master = new HostMasterKey(keys);
         master.Ensure();
@@ -130,9 +163,9 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
     }
 
     // a service's chain over one vault connection of kind openbao to the node, with the service's trust as a joined service holds it
-    private (SecretResolverChain Chain, VaultSecretProvider Vault) Chain(SuiteCredential service)
+    private Reader Chain(SuiteCredential service)
     {
-        var folder = Path.Combine(root, "vaults-" + service.Name.Instance);
+        var folder = Path.Combine(root, "vaults-" + service.Name.Kind + "-" + service.Name.Instance);
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "work.yaml"), $"""
             schema: connection/2
@@ -147,7 +180,12 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             """);
         var trust = VaultPeerTrust.Of(service, new SuitePeers(suite.Authority.Root, () => [suite.Authority.Issuing]));
         var vault = new VaultSecretProvider(new VaultConnectionFolder(folder), new VaultProviderOptions { Peer = trust });
-        return (new SecretResolverChain([vault]), vault);
+        return new Reader(new SecretResolverChain([vault]), vault);
+    }
+
+    private sealed record Reader(SecretResolverChain Chain, VaultSecretProvider Vault) : IDisposable
+    {
+        public void Dispose() => Vault.Dispose();
     }
 
     private static async Task<string> ReadAsync(SecretResolverChain chain, string reference)
@@ -162,9 +200,10 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         return await VaultRootToken.MakeAsync(http, secrets, Zone, Cancel);
     }
 
-    private HttpClient Client(string? token = null)
+    private HttpClient Client(string? token = null, System.Net.Security.SslStreamCertificateContext? presented = null)
     {
         var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false };
+        if (presented is not null) handler.SslOptions.ClientCertificateContext = presented;
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) => SuiteServer(certificate);
         var http = new HttpClient(handler) { BaseAddress = new Uri($"https://{address}:{HostVaultNodeSettings.ApiPort}/"), Timeout = TimeSpan.FromSeconds(30) };
         if (token is not null) http.DefaultRequestHeaders.Add("X-Vault-Token", token);

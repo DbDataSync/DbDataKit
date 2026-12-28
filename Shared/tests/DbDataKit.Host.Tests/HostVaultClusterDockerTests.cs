@@ -75,7 +75,6 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         var token = await RootAsync(hosts[0], authority);
         using (var http = await ClientAsync(hosts[0], authority, token))
         {
-            (await http.PostAsJsonAsync("v1/sys/mounts/secret", new { type = "kv", options = new { version = "2" } }, Cancel)).EnsureSuccessStatusCode();
             await WaitAsync(async () => await VotersAsync(http) == 3, "three voters in the cluster");
             (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "one" } }, Cancel)).EnsureSuccessStatusCode();
         }
@@ -174,7 +173,6 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         var token = await RootAsync(work, authority);
         using (var http = await ClientAsync(work, authority, token))
         {
-            (await http.PostAsJsonAsync("v1/sys/mounts/secret", new { type = "kv", options = new { version = "2" } }, Cancel)).EnsureSuccessStatusCode();
             (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "work's" } }, Cancel)).EnsureSuccessStatusCode();
             // the cluster is its own node only
             var configuration = (await http.GetFromJsonAsync<JsonObject>("v1/sys/storage/raft/configuration", Cancel))!;

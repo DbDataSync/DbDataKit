@@ -18,6 +18,9 @@ internal sealed class OpenBaoClient : IVaultClient
 {
     private static readonly TimeSpan Skew = TimeSpan.FromSeconds(30);
 
+    // what a check of the connection's link reads in place of a reference
+    private const string TestReference = "(test)";
+
     private readonly ConnectionDefinition _d;
     private readonly VaultProviderOptions _options;
     private readonly HttpConnectionClient _http;
@@ -70,7 +73,7 @@ internal sealed class OpenBaoClient : IVaultClient
 
     public async Task<string> TestAsync(CancellationToken ct)
     {
-        const string reference = "(test)";
+        const string reference = TestReference;
         try
         {
             var token = await TokenAsync(reference, "auth/token/lookup-self", stale: null, ct).ConfigureAwait(false);
@@ -111,7 +114,7 @@ internal sealed class OpenBaoClient : IVaultClient
             using var response = await _http.Client.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw (int)response.StatusCode is 400 or 401 or 403
-                    ? new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' was refused signing in with this service's suite certificate (at auth/{mount}; HTTP {(int)response.StatusCode}).", temporary: false)
+                    ? new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' was refused signing in with this service's suite certificate{(reference != TestReference ? $" to read '{path}'" : "")} (at auth/{mount}; HTTP {(int)response.StatusCode}): no role of the vault takes this service's certificate, so its rules let this service's group read no secret there.", temporary: false)
                     : VaultHttp.Refused(reference, _d, path, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
             var token = body?["auth"]?["client_token"]?.GetValue<string>()

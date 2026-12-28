@@ -106,6 +106,36 @@ public sealed class PolicyPartsTests : IDisposable
     }
 
     [Fact]
+    public void A_zone_s_reconciler_is_sent_its_zone_the_rules_that_read_its_secrets_and_the_certificates_of_its_nodes_and_no_other_zone()
+    {
+        var read = TrustPolicy.Read(Policy, "trust-policy.yaml");
+        // a rule of a group of the zone that also names a secret of another zone keeps only the zone's own
+        var policy = read with { Rules = [.. read.Rules, new TrustRule(new PeerSelector(SuiteKinds.Gateway, "main"), ReadSecrets: ["connections/erp/login", "connections/web/x"])] };
+        Assert.Equal("reconciler/work", PolicyParts.KeyOf(SuiteName.Of(SuiteKinds.Reconciler, "work", "m1.example.com")));
+        var issued = Issued.Append(new IssuedCertificate("09", SuiteKinds.Reconciler, "work")).Append(new IssuedCertificate("10", SuiteKinds.Reconciler, "dmz")).ToArray();
+        var work = PolicyParts.For("reconciler/work", policy, Revoked, issued, Proxies);
+        Assert.Equal(["work"], work.Policy.Zones.Select(z => z.Name));
+        Assert.Equal(["runner/eu", "gateway/main", "proxy/windows"], work.Policy.Zones.Single().Groups.Select(g => g.ToString()));
+        Assert.Equal([["connections/erp/*"], ["connections/erp/login"]], work.Policy.Rules.Select(r => r.ReadSecrets!.ToArray()));
+        Assert.All(work.Policy.Rules, r => Assert.NotNull(r.ReadSecrets));
+        Assert.Equal(["01", "06", "07", "09"], work.Certificates.Select(c => c.Serial));
+        Assert.Empty(work.Revoked);
+        Assert.Empty(work.Proxies);
+
+        var dmz = PolicyParts.For("reconciler/dmz", policy, Revoked, issued, Proxies);
+        Assert.Equal([["connections/web/*"]], dmz.Policy.Rules.Select(r => r.ReadSecrets!.ToArray()));
+        Assert.Equal(["01", "06", "08", "10"], dmz.Certificates.Select(c => c.Serial));
+
+        // a policy that names no zones has one, main, which holds every secret every rule reads
+        var flat = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: gateway\n    read_secrets: [db/*]\n  - caller: runner\n    call: gateway\n", "trust-policy.yaml");
+        var main = PolicyParts.For($"reconciler/{TrustPolicy.DefaultZone}", flat, Revoked, issued, Proxies);
+        Assert.Empty(main.Policy.Zones);
+        Assert.Equal(["gateway"], main.Policy.Rules.Select(r => r.Caller.ToString()));
+        // a zone the policy does not name gets no rule
+        Assert.Empty(PolicyParts.For("reconciler/gone", policy, Revoked, issued, Proxies).Policy.Rules);
+    }
+
+    [Fact]
     public void A_proxy_is_sent_the_rules_that_read_through_any_proxy_only_for_callers_of_its_zones()
     {
         // a published policy carries rules as the console holds them; a rule that reads a source through any proxy reaches only a proxy its caller
