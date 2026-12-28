@@ -112,6 +112,16 @@ public sealed class SignerClient(ISignerChannel channel)
         }, ct);
 
     /// <summary>
+    /// Whether the cluster of <paramref name="zone"/> was set up by the host of its first node, asked by the host that presented <paramref name="host"/>,
+    /// whose node is of that zone, signed with its key.
+    /// </summary>
+    public async Task<bool> SealStateAsync(X509Certificate2 host, string zone, RenewalProof proof, bool consoleMachine, CancellationToken ct) =>
+        (await CallAsync(Call(SignerProtocol.SealState) with
+        {
+            Certificate = Convert.ToBase64String(host.RawData), Request = zone, Proof = proof, ConsoleMachine = consoleMachine ? true : null,
+        }, ct)).SetUp == true;
+
+    /// <summary>
     /// The zone's seal key for the host that presented <paramref name="host"/> and signed <paramref name="request"/> (a <see cref="DbDataKit.Trust.VaultSealRequest"/>)
     /// with its key: the answer holds the key sealed for the request, or says a host of the cluster gives it (<see cref="SignerAnswer.SealHeld"/>).
     /// </summary>

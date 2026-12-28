@@ -218,7 +218,12 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
 
         // the first node's host says the cluster is set up; the second node's cannot
         Assert.Contains("places no first node of the zone 'work'", (await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() => secondKeeper.SealSetUpAsync("work", ct))).Message);
+        // either host asks whether the cluster is set up: no until the first node's host says it is, about its own zone only
+        Assert.False(await secondKeeper.SealStateAsync("work", ct));
+        Assert.Contains("it asked about 'eu'", (await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() => secondKeeper.SealStateAsync("eu", ct))).Message);
         await keeper.SealSetUpAsync("work", ct);
+        Assert.True(await secondKeeper.SealStateAsync("work", ct));
+        Assert.True(await keeper.SealStateAsync("work", ct));
     }
 
     private async Task<DbDataKit.Trust.SuiteTrustFolder> JoinVaultAsync(string machine, CancellationToken ct)

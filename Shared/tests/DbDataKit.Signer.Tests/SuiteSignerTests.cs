@@ -316,7 +316,15 @@ public sealed class SuiteSignerTests : IDisposable
         // once the first node's host says the cluster is set up, the signer makes no second key for the zone, and only that host may say so
         Assert.Contains("places no first node of the zone 'work'", await RefusedAsync(() =>
             _client.SealSetUpAsync(second, "work", RenewalProof.Make(secondKey, "work", _clock.GetUtcNow()), false, Ct)));
+        // any host of the zone may ask whether it is set up; until the first node's host says so, the answer is no
+        Assert.False(await _client.SealStateAsync(second, "work", RenewalProof.Make(secondKey, "work", _clock.GetUtcNow()), false, Ct));
+        Assert.Contains("places no node of the zone 'other'", await RefusedAsync(() =>
+            _client.SealStateAsync(second, "other", RenewalProof.Make(secondKey, "other", _clock.GetUtcNow()), false, Ct)));
+        Assert.Contains("not signed with the key", await RefusedAsync(() =>
+            _client.SealStateAsync(second, "work", RenewalProof.Make(SuiteCredential.NewKey(), "work", _clock.GetUtcNow()), false, Ct)));
         await _client.SealSetUpAsync(first, "work", RenewalProof.Make(firstKey, "work", _clock.GetUtcNow()), false, Ct);
+        Assert.True(await _client.SealStateAsync(second, "work", RenewalProof.Make(secondKey, "work", _clock.GetUtcNow()), false, Ct));
+        Assert.True(await _client.SealStateAsync(first, "work", RenewalProof.Make(firstKey, "work", _clock.GetUtcNow()), false, Ct));
         var again = await _client.SealAsync(first, asked, RenewalProof.Make(firstKey, asked, _clock.GetUtcNow()), false, Ct);
         Assert.True(again.SealHeld);
         Assert.Null(again.SealKey);

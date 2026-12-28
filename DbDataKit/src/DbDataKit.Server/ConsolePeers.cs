@@ -73,6 +73,9 @@ public static class ConsoleSuiteTrustRoutes
         app.MapPost(TrustPaths.SealSetUp, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.SealSetUpAsync(http.Connection.ClientCertificate, call.Request, call.Proof, http.RequestAborted), "record of a cluster's set-up"))
             .AllowAnonymous().OnPeersListener(peers);
+        app.MapPost(TrustPaths.SealState, (HttpContext http, ConsoleSuiteTrust trust) =>
+            AnswerAsync(http, call => trust.SealStateAsync(http.Connection.ClientCertificate, call.Request, call.Proof, http.RequestAborted), "question whether a cluster is set up"))
+            .AllowAnonymous().OnPeersListener(peers);
         app.MapPost(TrustPaths.Policy, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.PolicyAsync(http.Connection.ClientCertificate, call.Held, http.RequestAborted), "fetch of the policy"))
             .AllowAnonymous().OnPeersListener(peers);

@@ -187,6 +187,88 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         Assert.Null((await onSecond.LookAsync(Placed, Cancel, now: true))!.Revoked);
     }
 
+    [Fact(Timeout = HostTestTimeouts.Docker)]
+    public async Task A_cluster_someone_else_initialised_before_its_host_is_refused_with_an_error_and_no_service_gets_a_role_in_it()
+    {
+        engine.Need();
+        var secrets = await StartNodeAsync();
+
+        // a program on the network with no certificate under the suite's root reaches no API of the node, sys/init included
+        using (var bare = Client(bare: true))
+            await Assert.ThrowsAnyAsync<HttpRequestException>(() => bare.PutAsJsonAsync("v1/sys/init", new { recovery_shares = 1, recovery_threshold = 1 }, Cancel));
+        using (var host = Client())
+            Assert.False((bool)(await host.GetFromJsonAsync<JsonObject>("v1/sys/init", Cancel))!["initialized"]!);
+
+        // a peer that holds a suite certificate initialises it first, keeps its root token, and lets any reconciler of the zone write rules
+        using var intruder = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-x"));
+        string rootToken;
+        using (var http = Client(presented: intruder.ClientContext()))
+        {
+            using var init = await http.PutAsJsonAsync("v1/sys/init", new { recovery_shares = 1, recovery_threshold = 1 }, Cancel);
+            var text = await init.Content.ReadAsStringAsync(Cancel);
+            Assert.True(init.IsSuccessStatusCode, text);
+            rootToken = (string)JsonNode.Parse(text)!["root_token"]!;
+        }
+        await WaitAsync(async () => await HealthAsync() == HttpStatusCode.OK, "the node to unseal and become active");
+        using (var http = Client(rootToken))
+        {
+            (await http.PostAsJsonAsync($"v1/sys/auth/{TrustZoneVault.CertificateMount}", new { type = "cert" }, Cancel)).EnsureSuccessStatusCode();
+            (await http.PutAsJsonAsync($"v1/sys/policies/acl/{TrustZoneVault.ReconcilerRole}", new { policy = HostVaultSetUp.ReconcilerPolicy }, Cancel)).EnsureSuccessStatusCode();
+            (await http.PostAsync($"v1/auth/{TrustZoneVault.CertificateMount}/certs/{TrustZoneVault.ReconcilerRole}",
+                JsonContent.Create(HostVaultSetUp.ReconcilerRoleSettings(suite.RootPem, Zone)), Cancel)).EnsureSuccessStatusCode();
+        }
+
+        // the host of the zone's first node finds it initialised, keeps no recovery key, and the signer has no record of a set-up: it refuses it
+        var said = new Said();
+        var setUp = new HostVaultSetUp(secrets, _ => Client(), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(false), log: said);
+        Assert.False(await setUp.EnsureAsync(Placed, Cancel));
+        Assert.Null(secrets.Recovery(Zone));
+        Assert.Contains("someone else initialised it", said.Text);
+        Assert.True((await setUp.RefusalAsync(Placed, Cancel))!.Error);
+
+        // the zone's reconciler writes no rule into it, and its link is an error at once
+        using (var reconcilerCredential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+            secrets.StoreCertificate(reconcilerCredential.Certificate.ExportCertificatePem() + "\n" + reconcilerCredential.Issuing.ExportCertificatePem() + "\n",
+                reconcilerCredential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
+        const string policy = "schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n";
+        HostVaultReconciler Reconciler(DbDataKit.Monitoring.LinkBook links, Func<HostVaultNodeSettings, CancellationToken, Task<HostVaultRefusal?>>? refusal) =>
+            new(secrets, (_, _) => Task.FromResult(Part(policy)), (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)),
+                links: links, refusal: refusal);
+        var links = new DbDataKit.Monitoring.LinkBook();
+        Assert.Null(await Reconciler(links, setUp.RefusalAsync).LookAsync(Placed, Cancel, now: true));
+        var finding = links.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultRules).Evaluate(DateTimeOffset.UtcNow);
+        Assert.Equal(DbDataKit.Monitoring.Severity.Error, finding!.Severity);
+        Assert.Contains(HostVaultReconciler.RefusedStops, finding.Message);
+        Assert.DoesNotContain("dbdatakit-read-runner-eu", await RolesAsync(rootToken));
+
+        // the refusal is what keeps the rules out: a reconciler that does not ask would have given the group a role in the intruder's cluster
+        var ungated = await Reconciler(new DbDataKit.Monitoring.LinkBook(), null).LookAsync(Placed, Cancel, now: true);
+        Assert.Equal(["dbdatakit-read-runner-eu"], ungated!.Written);
+    }
+
+    // the certificate roles the cluster holds, listed with a root token
+    private async Task<string> RolesAsync(string token)
+    {
+        using var http = Client(token);
+        using var listed = await http.SendAsync(new HttpRequestMessage(new HttpMethod("LIST"), $"v1/auth/{TrustZoneVault.CertificateMount}/certs"), Cancel);
+        return await listed.Content.ReadAsStringAsync(Cancel);
+    }
+
+    // what the set-up wrote, so a step names itself in the assertion
+    private sealed class Said : Microsoft.Extensions.Logging.ILogger
+    {
+        private readonly List<string> lines = [];
+
+        public string Text => string.Join("\n", lines);
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => lines.Add(formatter(state, exception));
+    }
+
     private long sequence;
 
     // the zone's part of a policy as the signer signs it for the zone's reconciler
@@ -202,28 +284,38 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
     // the zone's one node, started and set up by its host with a node certificate of the test's suite authority
     private async Task<(HostVaultSecrets Secrets, HostVaultSetUp SetUp)> StartAsync()
     {
+        var secrets = await StartNodeAsync();
+        var setUp = new HostVaultSetUp(secrets, _ => Client(), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(false));
+        Assert.True(await setUp.EnsureAsync(Placed, Cancel));
+        return (secrets, setUp);
+    }
+
+    // the zone's one node, started by its host and answering, not initialised; the test's clients call as the host, with the node's certificate
+    private async Task<HostVaultSecrets> StartNodeAsync()
+    {
         using var nodeCredential = suite.Peer(SuiteName.Of(SuiteKinds.Vault, Zone, Machine), Machine);
         var settings = new HostSettings(DockerApi.DockerSocket, Path.Combine(root, "host"), [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
         {
             Prefix = Prefix,
             VaultImage = HostVaultNodeDockerTests.PinnedImage(),
         };
-        var placed = Placed;
         var keys = Path.Combine(root, "host", "keys");
         var master = new HostMasterKey(keys);
         master.Ensure();
         var secrets = new HostVaultSecrets(keys, master);
         secrets.StoreCertificate(nodeCredential.Certificate.ExportCertificatePem() + "\n" + nodeCredential.Issuing.ExportCertificatePem() + "\n", nodeCredential.KeyPem(), suite.RootPem);
         secrets.StoreSealKey(Zone, RandomNumberGenerator.GetBytes(32));
-        var node = new HostVaultNode(settings, new HostVaultNodePolicyDockerTests.Networked(new DockerServiceContainers(engine.Docker!), engine.Docker!, Network), secrets, () => (placed, null));
+        asHost = SuiteCredential.ClientContext(secrets.ClientCertificate()!, secrets.ClientIntermediates());
+        var node = new HostVaultNode(settings, new HostVaultNodePolicyDockerTests.Networked(new DockerServiceContainers(engine.Docker!), engine.Docker!, Network), secrets, () => (Placed, null));
         Assert.NotNull(await node.EnsureAsync(Cancel));
         var inspected = await engine.Docker!.InspectAsync($"{Prefix}-{VaultNodeContainerSpec.Service}", Cancel);
         address = (string)inspected["NetworkSettings"]!["Networks"]![Network]!["IPAddress"]!;
         await WaitAsync(async () => await HealthAsync() == HttpStatusCode.NotImplemented, "the node to listen, not initialised");
-        var setUp = new HostVaultSetUp(secrets, _ => Client(), (_, _) => Task.CompletedTask);
-        Assert.True(await setUp.EnsureAsync(placed, Cancel));
-        return (secrets, setUp);
+        return secrets;
     }
+
+    // the node's certificate with its issuing certificate, which the test presents when it calls as the host
+    private System.Net.Security.SslStreamCertificateContext? asHost;
 
     // a service's chain over one vault connection of kind openbao to the node, with the service's trust as a joined service holds it
     private Reader Chain(SuiteCredential service)
@@ -263,10 +355,11 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         return await VaultRootToken.MakeAsync(http, secrets, Zone, Cancel);
     }
 
-    private HttpClient Client(string? token = null, System.Net.Security.SslStreamCertificateContext? presented = null)
+    // a client of the node; it presents the host's certificate unless it is given another, or none with bare
+    private HttpClient Client(string? token = null, System.Net.Security.SslStreamCertificateContext? presented = null, bool bare = false)
     {
         var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false };
-        if (presented is not null) handler.SslOptions.ClientCertificateContext = presented;
+        if (!bare) handler.SslOptions.ClientCertificateContext = presented ?? asHost;
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) => SuiteServer(certificate);
         var http = new HttpClient(handler) { BaseAddress = new Uri($"https://{address}:{HostVaultNodeSettings.ApiPort}/"), Timeout = TimeSpan.FromSeconds(30) };
         if (token is not null) http.DefaultRequestHeaders.Add("X-Vault-Token", token);

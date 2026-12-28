@@ -417,6 +417,10 @@ public static partial class HostProgram
                     : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console?.Address ?? settings.SuiteTrust().Console(), links: hostLinks,
                         fetchAfter: DbDataKit.Trust.SuiteTrustKeeper.Interval);
                 var vaultSecrets = new HostVaultSecrets(settings.KeyFolder, master);
+                // the set-up presents the node's certificate: the node's listener takes only a caller with a certificate under the suite's root
+                var vaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets,
+                    node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, vaultSecrets.ClientCertificate(), vaultSecrets.ClientIntermediates()),
+                    trustKeeper.SealSetUpAsync, trustKeeper.SealStateAsync, log: loggers.CreateLogger<HostVaultSetUp>());
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
@@ -426,10 +430,9 @@ public static partial class HostProgram
                         : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>(), kind: DbDataKit.Trust.SuiteKinds.Reconciler),
                     VaultReconciler = trustKeeper is null ? null : new HostVaultReconciler(vaultSecrets, trustKeeper.ZonePartAsync,
                         (node, certificate, intermediates) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, intermediates), log: loggers.CreateLogger<HostVaultReconciler>(),
-                        links: hostLinks),
+                        links: hostLinks, refusal: vaultSetUp!.RefusalAsync),
                     VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
-                    VaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets, node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node), trustKeeper.SealSetUpAsync,
-                        log: loggers.CreateLogger<HostVaultSetUp>()),
+                    VaultSetUp = vaultSetUp,
                     VaultWatch = trustKeeper is null ? null : new HostVaultWatch(vaultSecrets,
                         (node, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, vaultSecrets.ClientIntermediates()),
                         new HostVaultSnapshots(settings.VaultBackupDirectory), hostLinks, log: loggers.CreateLogger<HostVaultWatch>()),

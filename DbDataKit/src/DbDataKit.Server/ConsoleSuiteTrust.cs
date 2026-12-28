@@ -503,6 +503,18 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
         return new SealWaiting([]);
     }
 
+    /// <summary>
+    /// Whether the cluster of the zone <paramref name="request"/> names, whose node the policy places on <paramref name="caller"/>'s machine, was set up
+    /// by the host of its first node, as the signer recorded it.
+    /// Design: docs/vaults.md#a-cluster-someone-else-initialised
+    /// </summary>
+    public async Task<SealState> SealStateAsync(X509Certificate2? caller, string? request, RenewalProof? proof, CancellationToken ct)
+    {
+        var (_, _, placed, consoleMachine) = await PlacedAsync(caller, proof, "whether a zone's cluster is set up", ct);
+        if (request != placed.Zone.Name) throw new SuiteTrustRefusedException($"the host's node is of the zone '{placed.Zone.Name}', and it asked about '{request}'");
+        return new SealState(await Refused(() => _signer.SealStateAsync(caller!, request, proof!, consoleMachine, ct)));
+    }
+
     private static VaultSealRequest ReadSeal(string? request, string zone, string machine)
     {
         VaultSealRequest asked;

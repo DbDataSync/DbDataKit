@@ -49,6 +49,9 @@ public sealed record SealAsked(string Id, string Certificate, string Request, Re
 /// <summary>The requests for a zone's seal key that wait for a host of its cluster.</summary>
 public sealed record SealWaiting(IReadOnlyList<SealAsked> Asked);
 
+/// <summary>Whether a zone's cluster was set up by the host of its first node, as the signer recorded it.</summary>
+public sealed record SealState(bool SetUp);
+
 /// <summary>A host of the cluster's answer to the waiting request <see cref="Id"/>.</summary>
 public sealed record SealGiven(string Id, WrappedSealKey Wrapped);
 

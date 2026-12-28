@@ -135,10 +135,16 @@ public sealed record HostVaultRulesApplied(IReadOnlyList<string> Written, IReadO
 /// <param name="clock">The clock.</param>
 /// <param name="log">Where changes and failures are written; never a token.</param>
 /// <param name="links">The host's link health, which hears of each pass; null records none.</param>
+/// <param name="refusal">Why the host does not use the zone's cluster yet, or null when it does (<see cref="HostVaultSetUp.RefusalAsync"/>): while it
+/// says why, the pass writes nothing and fails the link, at once as an error when someone else initialised the cluster. Null writes into any cluster.</param>
 public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCredential, CancellationToken, Task<PublishedPolicy>> part,
     Func<HostVaultNodeSettings, System.Security.Cryptography.X509Certificates.X509Certificate2, System.Security.Cryptography.X509Certificates.X509Certificate2Collection, HttpClient> client,
-    TimeProvider? clock = null, ILogger? log = null, DbDataKit.Monitoring.LinkBook? links = null)
+    TimeProvider? clock = null, ILogger? log = null, DbDataKit.Monitoring.LinkBook? links = null,
+    Func<HostVaultNodeSettings, CancellationToken, Task<HostVaultRefusal?>>? refusal = null)
 {
+    /// <summary>What the link <c>vault-rules</c> says stops, when someone other than the host initialised the zone's cluster.</summary>
+    public const string RefusedStops = "no service of the zone gets a role in its cluster";
+
     /// <summary>How often the reconciler writes the zone's rules: as often as the host fetches the policy.</summary>
     public static readonly TimeSpan Interval = SuiteTrustKeeper.Interval;
 
@@ -157,6 +163,17 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
         var at = clock.GetUtcNow();
         if (!now && at - lookedAt < Interval) return null;
         lookedAt = at;
+        if (refusal is not null && await refusal(node, cancel) is { } refused)
+        {
+            log.Log(refused.Error ? LogLevel.Error : LogLevel.Information, "The host writes none of the OpenBao rules of the zone {Zone}: {Why}", node.Zone, refused.Why);
+            links?.Failed(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress,
+                refused.Error ? DbDataKit.Monitoring.LinkFailure.Refused : DbDataKit.Monitoring.LinkFailure.Answer, refused.Why);
+            // a cluster someone else initialised is an error at once: the link's deadline is now
+            if (refused.Error) links?.Deadline(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress, at, RefusedStops);
+            else ClearDeadline(node);
+            return null;
+        }
+        ClearDeadline(node);
         using var credential = secrets.ReconcilerCredential();
         if (credential is null)
         {
@@ -179,6 +196,13 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
             links?.Failed(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress, Classify(e), e.Message);
             return null;
         }
+    }
+
+    // a refusal's deadline goes once the host uses the cluster again, or waits for its set-up, so the link is no longer an error
+    private void ClearDeadline(HostVaultNodeSettings node)
+    {
+        if (links?.All().Any(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultRules && l.Peer == node.ApiAddress && l.Deadline is not null) == true)
+            links.Deadline(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress, null, null);
     }
 
     private async Task<HostVaultRulesApplied> ApplyAsync(HostVaultNodeSettings node, SuiteCredential credential, CancellationToken cancel)

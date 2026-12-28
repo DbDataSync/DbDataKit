@@ -58,6 +58,13 @@ public static class SignerProtocol
     /// </summary>
     public const string SealSetUp = "seal-set-up";
 
+    /// <summary>
+    /// Whether a host of a zone's cluster set it up (<see cref="SealSetUp"/> was recorded): asked by the host of any node of the zone with its
+    /// certificate and signed with its key, the zone in the request. A host writes the zone's rules into the cluster only once the answer is yes, and
+    /// the host of the first node refuses a cluster it finds initialised by someone else while the answer is no.
+    /// </summary>
+    public const string SealState = "seal-state";
+
     /// <summary>Revokes every current certificate of an instance.</summary>
     public const string Revoke = "revoke";
 
@@ -198,6 +205,9 @@ public sealed record SignerAnswer(string? Schema)
 
     /// <summary><see cref="SignerProtocol.Seal"/>: true when the signer gave the zone's seal key before and its cluster is set up, so a host of the cluster gives it.</summary>
     public bool? SealHeld { get; init; }
+
+    /// <summary><see cref="SignerProtocol.SealState"/>: true when the host of the zone's first node recorded that it set the zone's cluster up.</summary>
+    public bool? SetUp { get; init; }
 
     /// <summary>How many certificates a revocation revoked.</summary>
     public int? Revoked { get; init; }

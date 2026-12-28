@@ -81,9 +81,12 @@ public sealed record VaultNodeContainerSpec(string Name, string Image, string Vo
     /// <summary>The ports published on the machine's addresses: the API and the cluster port.</summary>
     public IReadOnlyList<int> Publish => [HostVaultNodeSettings.ApiPort, HostVaultNodeSettings.ClusterPort];
 
-    /// <summary>A hash of everything the spec asks for; another one (a new image digest, another peer) makes the host replace the container.</summary>
+    /// <summary>
+    /// A hash of everything the spec asks for, the node's configuration included; another one (a new image digest, another peer, a release that
+    /// configures the node otherwise) makes the host replace the container, so the node reads the new configuration.
+    /// </summary>
     public string Fingerprint => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize<object[]>(
-        [Name, Image, Volume, Host, Node.Zone, Node.Node, Node.Address, Node.Peers, Node.Voter, Command]))))[..32];
+        [Name, Image, Volume, Host, Node.Zone, Node.Node, Node.Address, Node.Peers, Node.Voter, Command, OpenBaoNodeConfig.Render(Node)]))))[..32];
 
     /// <summary>The labels the container carries.</summary>
     public IReadOnlyDictionary<string, string> Labels => new Dictionary<string, string>
@@ -96,8 +99,9 @@ public sealed record VaultNodeContainerSpec(string Name, string Image, string Vo
 
 /// <summary>
 /// OpenBao's configuration of a node: Raft storage in the node's volume, joined to the zone's other nodes over TLS checked against the zone's
-/// authority; a TLS listener with the node's certificate of the kind <c>vault</c>; the static seal reading the zone's seal key from the in-memory
-/// folder; no user interface.
+/// authority; a TLS listener with the node's certificate of the kind <c>vault</c> that takes only a caller presenting a certificate under the suite's
+/// root, so no program without one reaches the API, <c>sys/init</c> included; the static seal reading the zone's seal key from the in-memory folder;
+/// no user interface.
 /// Design: docs/host-service.md#the-vault-node
 /// </summary>
 public static class OpenBaoNodeConfig
@@ -140,6 +144,9 @@ public static class OpenBaoNodeConfig
               tls_cert_file = {{Quote(run + "/node.pem")}}
               tls_key_file = {{Quote(run + "/node.key")}}
               tls_client_ca_file = {{Quote(run + "/authority.pem")}}
+              # only a caller with a certificate under the suite's root: the host as its node, the other nodes joining, the services signing in;
+              # a program on the network without one cannot initialise a new cluster before the host does
+              tls_require_and_verify_client_cert = true
               tls_min_version = "tls12"
               # a root token is made again only from the recovery key, which the host of the first node keeps: it finishes a set-up stopped half way
               disable_unauthed_generate_root_endpoints = false

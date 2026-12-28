@@ -12,15 +12,19 @@ namespace DbDataKit.Host;
 /// recovery key), keeps the recovery key wrapped under the master key before anything else, mounts the key-value engine the zone's secrets are kept
 /// in and turns on the certificate sign-in for the zone's nodes and for the zone's reconciler with the root token, revokes the root token, and tells the signer the cluster is set up. The root token stays in this process's memory only. A
 /// host stopped half way finishes at its next look, making a new root token from the recovery key (<c>sys/generate-root</c>).
+/// A cluster it finds initialised while it keeps no recovery key and the signer has no record that the zone's cluster was set up was initialised by
+/// someone else: the host refuses it (<see cref="RefusalAsync"/>), and no host of the zone writes the zone's rules into it.
 /// Design: docs/vaults.md#setting-up-the-cluster
 /// </summary>
 /// <param name="secrets">Where the host keeps the recovery key and the node's authority.</param>
-/// <param name="client">A client of the node's API that takes only the node's own certificate.</param>
+/// <param name="client">A client of the node's API that takes only the node's own certificate and presents the node's certificate, as the node's
+/// listener takes only a caller with a certificate under the suite's root.</param>
 /// <param name="setUp">Tells the signer, through the console, that the zone's cluster is set up.</param>
+/// <param name="recorded">Asks the signer, through the console, whether the zone's cluster was set up by the host of its first node.</param>
 /// <param name="clock">The clock.</param>
 /// <param name="log">Where the steps and failures are written; never a key or a token.</param>
 public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeSettings, HttpClient> client, Func<string, CancellationToken, Task> setUp,
-    TimeProvider? clock = null, ILogger? log = null)
+    Func<string, CancellationToken, Task<bool>> recorded, TimeProvider? clock = null, ILogger? log = null)
 {
     /// <summary>
     /// The policy a node of the zone signs in with (<c>dbdatakit-nodes</c>): only the calls a host makes as its node, each path named, so a
@@ -128,6 +132,8 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     private readonly ILogger log = log ?? NullLogger.Instance;
     private DateTimeOffset failedAt = DateTimeOffset.MinValue;
     private bool otherLogged;
+    // the zone whose cluster this host found initialised by someone else, why, and when it last looked
+    private (string Zone, string Why, DateTimeOffset At)? foreign;
 
     /// <summary>
     /// A client of <paramref name="node"/>'s API at its address, which takes only a server presenting the certificate of that node of its zone, checked
@@ -156,6 +162,7 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         if (!node.First || secrets.Recovery(node.Zone) is { Configured: true, Reported: true }) return false;
         var now = clock.GetUtcNow();
         if (now - failedAt < RetryAfter) return false;
+        if (foreign is { } found && found.Zone == node.Zone && now - found.At < RetryAfter) return false;
         try
         {
             var finished = await SetUpAsync(node, cancel);
@@ -188,12 +195,22 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
                 try { secrets.StoreRecovery(node.Zone, recovery); }
                 finally { CryptographicOperations.ZeroMemory(recovery); }
                 token = (string?)answer["root_token"] ?? throw new OpenBaoCallException("sys/init answered no root token");
+                foreign = null;
                 log.LogInformation("The host initialised the OpenBao cluster of the zone {Zone} and keeps its recovery key in its key folder.", node.Zone);
             }
             else if (kept is null)
             {
-                if (!otherLogged) log.LogInformation("The OpenBao cluster of the zone {Zone} was initialised by another host; this host does not set it up.", node.Zone);
-                otherLogged = true;
+                if (await recorded(node.Zone, cancel))
+                {
+                    if (foreign is not null) log.LogInformation("The signer now records that the OpenBao cluster of the zone {Zone} was set up; this host uses it again.", node.Zone);
+                    foreign = null;
+                    if (!otherLogged) log.LogInformation("The OpenBao cluster of the zone {Zone} was set up by another host; this host does not set it up.", node.Zone);
+                    otherLogged = true;
+                    return false;
+                }
+                if (foreign is null || foreign.Value.Zone != node.Zone)
+                    log.LogError("The OpenBao cluster of the zone {Zone} is initialised, and neither this host nor any other host of the zone reports keeping its recovery key: someone else initialised it. The host does not use the cluster, and no host of the zone writes the zone's rules into it. Remove the node's volume on each machine of the zone so that this host initialises the cluster again.", node.Zone);
+                foreign = (node.Zone, ForeignWhy(node.Zone), clock.GetUtcNow());
                 return false;
             }
             else token = await RootFromRecoveryAsync(http, node.Zone, cancel);
@@ -207,6 +224,33 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         secrets.MarkRecovery(node.Zone, configured: true, reported: true);
         log.LogInformation("The signer knows the OpenBao cluster of the zone {Zone} is set up.", node.Zone);
         return true;
+    }
+
+    // what the host says of a cluster someone else initialised
+    private static string ForeignWhy(string zone) =>
+        $"the OpenBao cluster of the zone '{zone}' was initialised by someone other than the host of its first node: no host of the zone keeps its recovery key, and the signer has no record that it was set up; remove the node's volume on each machine of the zone so that the host initialises it again";
+
+    /// <summary>
+    /// Why the host does not use the cluster of <paramref name="node"/>'s zone, or null when it does: the cluster is used once the host of the zone's
+    /// first node has set it up and the signer recorded it. This host knows it set the cluster up itself; any other host asks the signer through the
+    /// console. A cluster this host found initialised by someone else is refused with <see cref="HostVaultRefusal.Error"/>.
+    /// A question the console does not answer is a refusal too, so no rule is written while the host cannot tell.
+    /// Design: docs/vaults.md#a-cluster-someone-else-initialised
+    /// </summary>
+    public async Task<HostVaultRefusal?> RefusalAsync(HostVaultNodeSettings node, CancellationToken cancel)
+    {
+        if (foreign is { } found && found.Zone == node.Zone) return new HostVaultRefusal(found.Why, Error: true);
+        if (node.First && secrets.Recovery(node.Zone) is { Configured: true, Reported: true }) return null;
+        try
+        {
+            return await recorded(node.Zone, cancel) ? null
+                : new HostVaultRefusal($"the signer has no record that the host of the zone '{node.Zone}''s first node set its OpenBao cluster up, so the host does not use it yet", Error: false);
+        }
+        catch (DbDataKit.Trust.SuiteTrustException e)
+        {
+            // retry: asked again at the caller's next pass; until then the cluster is not used
+            return new HostVaultRefusal($"the host could not ask whether the OpenBao cluster of the zone '{node.Zone}' is set up: {e.Message}", Error: false);
+        }
     }
 
     // the key-value engine the zone's secrets are kept in; the certificate sign-in at its mount; the nodes' policy and role, which take a certificate
@@ -303,6 +347,12 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         }
     }
 }
+
+/// <summary>
+/// Why a host does not use its zone's OpenBao cluster: <paramref name="Why"/> in words; <paramref name="Error"/> when someone other than the host of
+/// the zone's first node initialised the cluster, which Monitoring raises as an error at once, rather than a set-up not finished yet.
+/// </summary>
+public sealed record HostVaultRefusal(string Why, bool Error);
 
 /// <summary>A call to an OpenBao node that the node refused or answered with something else; the message names the call.</summary>
 public sealed class OpenBaoCallException(string message, Exception? inner = null, int? status = null) : Exception(message, inner)
