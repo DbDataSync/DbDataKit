@@ -2243,3 +2243,9 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Changed: the Store's command-line zip (`dbdatastore-v<version>-<platform>.zip`) no longer carries `libduckdb.so` / `duckdb.dll`.** A model's
   seeds run in DuckDB in the Store runtime package on a Runner, which carries the engine. What to do: nothing.
+
+## Build's deploy plan in the Workspace
+
+- **New: the Models and plan tab of a `build` draft makes a deploy plan on the Runner and takes the answers to its questions.** It needs a build
+  published to a Runner with this release, whose operations package has the task `deploy_plan`; publish the build again. The answers are written to
+  `answers/<connection>.yml` of the draft, to be committed with it.

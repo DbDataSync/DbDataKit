@@ -7,7 +7,7 @@ using DbDataKit.Tracking.Build;
 namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>
-/// The person-driven writes of Build as manual-only runner tasks: apply a plan, acknowledge a block, load sample data, load the seeds, create or upgrade the tracking tables (`connection init`), store the project's metadata in the
+/// The person-driven operations of Build as manual-only runner tasks: make a deploy plan (which reads and writes nothing), and the writes: apply a plan, acknowledge a block, load sample data, load the seeds, create or upgrade the tracking tables (`connection init`), store the project's metadata in the
 /// connection (`connection publish`) and repair a key map (`connection key-map repair`) (no write login on a server: every person-driven write is a manual runner task). What each task runs is the command
 /// of the same name in the task process, with the command's own class (<see cref="Call"/>) (the seed load, which has no command, calls the library instead), so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person who
 /// asked for it, <see cref="Actor.Variable"/> from the run's record) and where the login comes from (the runner's binding of the slot, never a server's store). Task names have no hyphen, which every refresh task's name has
@@ -15,6 +15,7 @@ namespace DbDataKit.Build.Commands.Runner;
 /// </summary>
 public static class BuildOperations
 {
+    public const string DeployPlan = "deploy_plan";
     public const string ApplyPlan = "apply_plan";
     public const string Ack = "ack";
     public const string SampleData = "sample_data";
@@ -23,7 +24,7 @@ public static class BuildOperations
     public const string Publish = "publish";
     public const string KeyMapRepair = "key_map_repair";
 
-    public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, SampleData, Seeds, Init, Publish, KeyMapRepair];
+    public static IReadOnlyList<string> All { get; } = [DeployPlan, ApplyPlan, Ack, SampleData, Seeds, Init, Publish, KeyMapRepair];
 
     /// <summary>The step a command's document is recorded under, so the run's result holds what the command printed (for <see cref="Seeds"/>, which runs no command, the document of its load).</summary>
     public const string StepName = "operation-result";
@@ -78,6 +79,11 @@ public static class BuildOperations
     /// <summary>The inputs of a task as the manifest declares them (the names a run is started with).</summary>
     public static IReadOnlyList<TaskInput> InputsOf(string task) => task switch
     {
+        DeployPlan =>
+        [
+            new("connection", ProgressType.Text, Required: true, Description: "The connection the plan is made for: the target the channel binds to its slot is read"),
+            new("answers", ProgressType.Text, Default: "", Description: "The text of an answers file: the choices for the questions a plan asks. A question it does not answer is returned, and no plan is made"),
+        ],
         ApplyPlan =>
         [
             new("connection", ProgressType.Text, Required: true, Description: "The connection the plan is for"),
@@ -159,6 +165,8 @@ public static class BuildOperations
             case Seeds:
             case Init:
                 return null;
+            case DeployPlan:
+                return Get("answers").Length > 900_000 ? "`answers` is larger than 900 KB." : null;
             case Publish:
                 foreach (var selector in Split(Get("models"), ',')) if (selector.StartsWith('-')) return $"`models` names `{selector}`, which is not a model selector.";
                 return null;
@@ -175,13 +183,13 @@ public static class BuildOperations
     private static IEnumerable<string> Split(string text, char separator) => text.Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>
-    /// The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`, `connection init`, `connection publish`, `connection key-map repair`. A dry run is the command's own
+    /// The command line of the task: `connection deploy --write-plan` (<c>deploy_plan</c>), `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`, `connection init`, `connection publish`, `connection key-map repair`. A dry run is the command's own
     /// (`--dry-run`, and `init`, sample data and a repair without `--apply`); `publish` has none, so its job says what it would store and runs nothing. The task `seeds` runs no command: its job calls the seed load as a library.
     /// </summary>
     public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun) => [.. Call(task, inputs, project, planFile, dryRun).Arguments];
 
     /// <summary>The command of an operation (every one but <see cref="Seeds"/>): its command line and the call that runs it, written together from the inputs.</summary>
-    public static BuildCall Call(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun)
+    public static BuildCall Call(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun, string? answersFile = null, string? planDirectory = null)
     {
         string Get(string name) => inputs.TryGetValue(name, out var v) ? v : "";
         var connection = Get("connection");
@@ -206,6 +214,17 @@ public static class BuildOperations
                 if (dryRun) args.Add("--dry-run");
                 body = (spec, o, e, env) => DeployCommand.Run(spec, project, connection, [], null, false, null, [], [], [], false, new FileInfo(plan), null, null, risky, destructive, false, dryRun, false, pins,
                     o, e, TextReader.Null, false, env, consumers);
+                break;
+            }
+            case DeployPlan:
+            {
+                // the plan is always written to a directory of the run: without one, a project that keeps its plans in the database would be written to
+                var directory = planDirectory ?? throw new ArgumentException("A deploy plan is written to a directory the caller names.", nameof(planDirectory));
+                command = "connection deploy";
+                args.AddRange(["connection", "deploy", connection, "--write-plan", "--out", directory]);
+                if (answersFile is not null) args.AddRange(["--answers", answersFile]);
+                body = (spec, o, e, env) => DeployCommand.Run(spec, project, connection, [], answersFile is null ? null : new FileInfo(answersFile), false, new DirectoryInfo(directory), [], [], [], true, null, null, null, false, [], false, false, false, [],
+                    o, e, TextReader.Null, false, env);
                 break;
             }
             case Ack:

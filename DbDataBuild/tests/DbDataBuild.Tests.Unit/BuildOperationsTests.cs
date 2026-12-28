@@ -58,10 +58,10 @@ public sealed class BuildOperationsTests : IDisposable
     }
 
     [Fact]
-    public void The_operations_package_has_seven_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
+    public void The_operations_package_has_eight_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_written_plan()
     {
         var built = Built();
-        Assert.Equal(["apply_plan", "ack", "sample_data", "seeds", "init", "publish", "key_map_repair"], built.Manifest.Tasks.Select(t => t.Name));
+        Assert.Equal(["deploy_plan", "apply_plan", "ack", "sample_data", "seeds", "init", "publish", "key_map_repair"], built.Manifest.Tasks.Select(t => t.Name));
         // each records its document: what the command printed, or for the seeds what the load changed
         Assert.All(built.Manifest.Tasks, t => Assert.Equal(["operation-result"], t.StepList.Select(s => s.Name)));
         // the four that create, alter or drop tables declare ddl, so a runner starts them only with a person's approval of their statements
@@ -81,14 +81,14 @@ public sealed class BuildOperationsTests : IDisposable
         var paths = built.Files.Select(f => f.Path).ToList();
         Assert.Contains("dbdatabuild.yml", paths);
         Assert.Contains(paths, p => p.StartsWith("models/", StringComparison.Ordinal));
-        Assert.DoesNotContain(paths, p => p.StartsWith("plans/", StringComparison.Ordinal) || p.StartsWith("rendered/", StringComparison.Ordinal) || p.StartsWith(".dbdatabuild", StringComparison.Ordinal));
+        Assert.DoesNotContain(paths, p => p.StartsWith("plans/", StringComparison.Ordinal) || p.StartsWith(".dbdatabuild", StringComparison.Ordinal));
 
         // the runner's own reader and validator accept the manifest, and it comes back the same
         var load = PackageManifestReader.Load(built.ManifestText, "package.yaml");
         Assert.True(load.Ok, string.Join("\n", load.Diagnostics));
         Assert.Equal(built.ManifestText, PackageManifestWriter.Write(load.Manifest!));
         Assert.Empty(PackageManifestValidator.Validate(load.Manifest!, "package.yaml"));
-        Assert.Equal(["connection", "plan", "plan_text", "allow_risky", "allow_destructive", "allow_consumers", "input_pins"], load.Manifest!.Tasks[0].Inputs.Select(i => i.Name));
+        Assert.Equal(["connection", "plan", "plan_text", "allow_risky", "allow_destructive", "allow_consumers", "input_pins"], load.Manifest!.Tasks[1].Inputs.Select(i => i.Name));
     }
 
     [Fact]
@@ -128,6 +128,37 @@ public sealed class BuildOperationsTests : IDisposable
         Assert.Equal(["connection", "key-map", "repair", "wh", "customer_key", "--operation", "add", "--value", "42", "--part=EU", "--part=Smith, Ann", "--reason=lost in the load of 3 May", "--apply", "--project", "/p", "--format", "json"],
             BuildOperations.Arguments(BuildOperations.KeyMapRepair, Inputs(("connection", "wh"), ("key", "customer_key"), ("operation", "add"), ("value", "42"), ("parts", "EU\nSmith, Ann"), ("reason", "lost in the load of 3 May")), "/p", null, dryRun: false));
         Assert.DoesNotContain("--apply", BuildOperations.Arguments(BuildOperations.KeyMapRepair, Inputs(("connection", "wh"), ("key", "k"), ("operation", "reseed"), ("reason", "r")), "/p", null, dryRun: true));
+    }
+
+    [Fact]
+    public void A_deploy_plan_is_written_to_the_directory_of_the_run_with_the_answers_it_is_given()
+    {
+        Dictionary<string, string> Inputs(params (string, string)[] pairs) => pairs.ToDictionary(p => p.Item1, p => p.Item2);
+        Assert.Equal(["connection", "deploy", "wh", "--write-plan", "--out", "/s/plans", "--answers", "/s/answers.yml", "--project", "/p", "--format", "json"],
+            BuildOperations.Call(BuildOperations.DeployPlan, Inputs(("connection", "wh")), "/p", null, dryRun: false, "/s/answers.yml", "/s/plans").Arguments);
+        // without a directory a project that keeps its plans in the database would be written to, so there is no such call
+        Assert.Throws<ArgumentException>(() => BuildOperations.Call(BuildOperations.DeployPlan, Inputs(("connection", "wh")), "/p", null, dryRun: false));
+        Assert.False(BuildOperations.ChangesStructure(BuildOperations.DeployPlan));
+    }
+
+    [Fact]
+    public void A_deploy_plan_answers_the_questions_and_the_run_records_no_value()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse("""
+            {"data":{"connection":"wh","open_questions":[{"id":"Q-rename-a","context":["secret 42"]}],"inputs":[{"value":"2024-01-01"}],
+              "plan":{"id":"2026-01-01-ab","steps":[{"id":"s1","type":"ddl","object":"a.b","description":"d","risk":"safe","text":"ALTER"}]}},"messages":["secret 42"],"diagnostics":[{"code":"DDB-1","found":"secret"}]}
+            """);
+        var answered = DeployPlanDocument.Answered(document).ToJsonString();
+        Assert.Contains("secret 42", answered);
+        Assert.DoesNotContain("ALTER", answered);
+        Assert.DoesNotContain("2024-01-01", answered);
+        using var kept = DeployPlanDocument.Kept(document);
+        var text = kept.RootElement.GetRawText();
+        Assert.Contains("Q-rename-a", text);
+        Assert.Contains("2026-01-01-ab", text);
+        Assert.Contains("DDB-1", text);
+        Assert.DoesNotContain("secret", text);
+        Assert.DoesNotContain("2024-01-01", text);
     }
 
     [Fact]
