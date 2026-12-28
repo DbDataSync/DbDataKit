@@ -2288,7 +2288,7 @@ Each item below used to get a message of its own naming what replaced it. It now
   unique key", `semantic_check` said the project has no semantic models, and `status` and `preflight` saw no model. What to do: publish the
   build again; a version published before keeps the old files.
 - **New: the answers file is a registered format, `build-answers` (open, `docs/formats.json`).** Its place in a project, `answers/<connection>.yml`,
-  is defined once, in `answers-file.json` of `DbDataKit.Build.Models`, which Build's loader and the Workspace's Models and plan tab both read.
+  is defined once, in `answers-file.json` of `DbDataKit.Build.Models`, which the Workspace's Models and plan tab reads; Build's library offers the same place as `AnswerFileLoader.PathOf`.
   What to do: nothing.
 
 ## A Sync replication set has a trial run

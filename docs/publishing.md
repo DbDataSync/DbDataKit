@@ -320,9 +320,10 @@ For example, Ana renames the column `amount` of `marts.fct_orders` to `total`, p
 incremental model whose query changed is blocked instead (DDB-431) until the task `ack` acknowledges the change.
 
 The answers file is Build's format `build-answers` (`docs/formats.json`; the schema is `DbDataBuild/schemas/answers.schema.json`). Where a project
-keeps it is `answers-file.json` of `DbDataKit.Build.Models`, which Build's loader (`AnswerFileLoader.PathOf`) and the tab both read. Build's loader
-reads the file the tab writes: a fixture written by the tab's writer is loaded by Build's unit tests. Build's terminal interface writes the same format
-with a writer of its own (`AnswerSet`, into `.dbdatabuild/tui-answers.yml`); CLI-6 removes that interface.
+keeps it is `answers-file.json` of `DbDataKit.Build.Models`, which the tab reads to find the file; Build's library offers the same place as `AnswerFileLoader.PathOf`. Build's loader
+reads the file the tab writes: a fixture written by the tab's writer is loaded by Build's unit tests. Build's terminal interface and its web page write the same format
+through `AnswerSerializer` (`DbDataKit.Schema`), into `.dbdatabuild/tui-answers.yml` and `.dbdatabuild/web-answers.yml`; both go when the `dbdatabuild`
+program is removed (`docs/architecture.md`, "Planned architecture changes").
 
 The whole result, the questions or the plan's text, is the run's answer
 ([Rows and trials are answered, never kept](authoring-metadata.md#rows-and-trials-are-answered-never-kept)). The run records the plan's id, the ids
