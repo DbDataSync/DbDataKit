@@ -266,14 +266,14 @@ characters; the connection `src-conn` has the slot `src_conn`).
 A slot is either written to or only read (`access: read` in the manifest). The set writes to a connection when:
 
 - a mapping of an enabled replication has it as a target;
-- it is the source of a mapping whose reader needs setup on the source, which `provision` applies: SQL Server change tracking or CDC, the trigger
+- it is the source of a mapping whose reader writes to the source: SQL Server change tracking or CDC, the trigger
   audit reader (with `pruneAcknowledged`, the drain also deletes from the shadow table), the PostgreSQL logical slot reader (with `advanceSlot`,
-  the drain also moves the slot), or a reader of a driver in the repository;
+  the drain also moves the slot), or a reader of a driver in the repository, which the set cannot tell and counts as writing;
 - it is the source of a mapping with a hook that runs on the source (`connection: source`), set on the mapping, its replication or the
   target's connection.
 
-Every other connection is only read: the source of a `Watermark`, `BatchReload`, Oracle Flashback or scripted-query reader with no source
-hook. The access is the whole set's: a connection one replication writes to is written to in every task.
+Every other connection is only read: the source of a `Watermark`, `BatchReload` (`MsSqlBatchReload` on SQL Server), `KeyReconcile`,
+`OracleFlashback` or `ScriptedQuery` reader with no source hook (`BuiltInReaderEffects.OnlyReads`). The access is the whole set's: a connection one replication writes to is written to in every task.
 
 What a slot's access changes is a channel that does not bind it ([Channel bindings](../docs/channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound)):
 a slot the set only reads uses production's binding with its read login, and a slot the set writes to must be bound, or the run is refused.
@@ -281,7 +281,8 @@ For example, the replication `orders` reads `crm` with `BatchReload` and writes 
 `crm` unbound: its tasks read production's `crm` and write `dw-test`. With the change tracking reader instead, `test` must bind `crm`.
 
 Every task of the
-set signs in with the login of the connection the channel binds to that slot. That connection may have any name. Its login is set on the Packages page (the group's
+set signs in with the login of the connection the channel binds to that slot; a slot the set only reads, left unbound, signs in with the read
+login of production's binding. That connection may have any name. Its login is set on the Packages page (the group's
 state keeps it) or stored in the Runner's own secret store by hand:
 
 1. `<runner directory>/connections/<name>.yaml`, a `connection/1` file, with `auth: {mode: sql, user: <user>, password_secret: secret:<reference>}`.

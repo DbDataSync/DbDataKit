@@ -832,7 +832,8 @@ POST /api/workspace-catalog/ws-1/plant-sync/read
 console answers `needs_build`, the panel offers **Build and stage for `<channel>`**. It builds the draft as the Builds tab's **Build** does, then deploys
 the build to that channel of the Runner through the console (`POST /api/deploys` with the channel and no `serve`), as the Builds tab's publish panel
 does. Staged is enough: the read runs in the build the channel holds, staged or served (outside `prod` the Runner serves a staged version once it has prepared it). When the build is staged, the panel asks the read again. The
-deploy needs every slot of the set bound in the channel; a slot that is not bound is refused with the Runner's words, and **Set up for development**
+deploy needs every slot the set writes to bound in the channel (a slot the set only reads may stay unbound and reads production's binding,
+[DbDataRunner/README.md](../DbDataRunner/README.md#logins-of-a-sync-replication-set)); a slot that is not bound is refused with the Runner's words, and **Set up for development**
 binds it. A build reads the saved files, so the panel says when an edit is not saved. In a production channel the panel offers it too, with the warning a
 read there shows: the build is staged there with a hold, so the Runner does not serve it and no preflight runs, and the Runner's roles decide whether
 the person may stage in a production channel ([publishing.md](publishing.md#preflight-before-activation)).
