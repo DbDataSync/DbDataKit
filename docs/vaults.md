@@ -316,7 +316,9 @@ apart from the nodes' so that this right belongs to one certificate, of one kind
 
 The suite runs OpenBao itself, one cluster per DbDataKit security zone. The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with
 `?version=<n>` for a pinned version), after signing in with its suite certificate through OpenBao's certificate method (`auth/cert/login`).
-`vault.role` names the role when the method has several; `vault.auth_mount` names the method's mount when it is not `cert`.
+The service presents the issuing certificate its own was issued under beside it, since the zone's roles trust only the suite's root and OpenBao
+finds no issuing certificate of its own. `vault.role` names the role when the method has several; `vault.auth_mount` names the method's mount when
+it is not `cert`.
 
 Before it signs in, the service checks the node it reached with the suite's trust library: the node's certificate must chain to the suite's root,
 be on the console's published list of issued certificates, not be revoked, and be of the kind `vault` with the connection's zone as its group
