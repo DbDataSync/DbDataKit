@@ -319,7 +319,11 @@ public sealed class SuiteSigner : IDisposable
         if (await Records.ReadAsync(book => book.Policy?.RestoredAt, ct) is { } restored)
             throw new SignerRefusedException($"the signer's records were restored from a backup (found at {restored:u}), and it renews no certificate until a person confirms it on the signer's machine");
         var name = SuiteName.Parse(row.Name)!;
-        return Issued(await IssueAsync(request.Request, name, SuiteCertificates.AddressesOf(caller), SuiteCertificates.CeilingOf(caller), row.HostKey, ct, machine: row.Machine));
+        var addresses = SuiteCertificates.AddressesOf(caller);
+        // a host's certificate recorded before the signer kept its machine takes the one machine the certificate names, so the renewed certificate
+        // counts as that machine's at its next join
+        var machine = row.Machine ?? (name.Kind == SuiteKinds.Host && addresses.Count == 1 && MachineName.Is(addresses[0]) ? addresses[0] : null);
+        return Issued(await IssueAsync(request.Request, name, addresses, SuiteCertificates.CeilingOf(caller), row.HostKey, ct, machine: machine));
     }
 
     // a vault node's certificate, or the certificate of the zone's reconciler on the node's machine: the caller is a host whose certificate the signer
@@ -465,8 +469,8 @@ public sealed class SuiteSigner : IDisposable
             {
                 if (spend is not null && machine is not null && book.Certificates.FirstOrDefault(c => c.RevokedAt is null && c.NotAfter > now && MachineName.Same(c.Machine, machine)
                     && SuiteName.Parse(c.Name)?.Kind == SuiteKinds.Host) is { } held)
-                    throw new SignerRefusedException($"the machine {machine} holds a host's certificate already ({held.Name}, serial {held.Serial}, until {held.NotAfter:u}); " +
-                        "forget the machine on the console first, which revokes it, and join it again");
+                    throw new SignerRefusedException($"the machine {machine} holds a host's certificate already ({held.Name}, serial {held.Serial}, until {held.NotAfter:u}): " +
+                        $"forget the machine first (sudo dbdatakit host forget {machine} on the console's machine), which revokes it");
                 if (spend is not null)
                 {
                     // the token is spent under the records' lock, so two joins with one token cannot both be issued a certificate

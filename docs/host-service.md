@@ -1404,10 +1404,12 @@ What the console refuses, with what `dbdatakit join` prints:
 - A token past its time: `The join token expired at 2026-12-19 10:15:00Z.`, with the same advice.
 - A token made for one server, such as `setup invite runner`: `The join token was made for a runner, not for a machine's services.`
 - Another machine than the token names: `The join token was made for the machine runner-1.example.com, and this host joins as
-  runner-2.example.com.` Run the command as the console printed it, or make a command for this machine.
+  runner-2.example.com.` The token is not spent: run the command as the console printed it, or make a command for this machine.
 - A machine that holds a host's certificate already, joined before and not forgotten: `the machine runner-1.example.com holds a host's
-  certificate already (...); forget the machine on the console first, which revokes it, and join it again`.
-- A token made before machine's tokens named their machine: `The join token names no machine`, with the advice to make a new command.
+  certificate already (...): forget the machine first (sudo dbdatakit host forget runner-1.example.com on the console's machine), which revokes
+  it`. The console spent the token before the signer refused, so the message ends `The token is spent: forget the machine, then make a new
+  command and run it.`
+- A machine's token from an older release, which names no machine: `The join token names no machine`, with the advice to make a new command.
 - A service in the settings that the token does not name, or a Runner of another group: `The console refused: the workspace is not among the
   services the token names (runner (group eu), gateway).` Nothing is spent: change `services`, or make a token that names what the machine runs.
 - An address that gives another suite's root: the command sends nothing and names both fingerprints.
@@ -1444,7 +1446,8 @@ The host keeps the key of its suite certificate, together with that certificate,
 `master_key: tpm`, a copy of the disk or of the folder therefore cannot sign as this host: the key opens only with that master key: on the machine
 whose TPM sealed it, or where its export is imported. A [rotation of the master key](#rotating-the-master-key) wraps the suite key again under the new one. A host that imports another master
 key after it joined cannot open its suite key. Its `policy` and `renewal` links fail with a message naming `key.json`. Import the master key it
-was wrapped under again (`dbdatakit key import`), or delete `key.json` and `certificate.pem` and join again.
+was wrapped under again (`dbdatakit key import`), or delete `key.json` and `certificate.pem` and join again: forget the machine first (`sudo dbdatakit host forget <machine>` on the console's machine), which revokes its certificate; the host of the console's
+machine then joins by itself, and another machine runs a new join command.
 
 A host that finds a plain `suite/key.pem` does not start, and `dbdatakit join` refuses before it spends the token:
 
@@ -1453,8 +1456,8 @@ A host that finds a plain `suite/key.pem` does not start, and `dbdatakit join` r
 Join again: delete /etc/dbdatakit/host-keys/suite/key.pem and /etc/dbdatakit/host-keys/suite/certificate.pem. ...
 ```
 
-To join again, delete both files. The host of the console's machine then joins its console by itself. On another machine, forget the machine on the
-console (`sudo dbdatakit host forget <machine>` on the console's machine) and run the join command the console prints.
+To join again, delete both files and forget the machine first (`sudo dbdatakit host forget <machine>` on the console's machine), which revokes its certificate; the host of the console's
+machine then joins by itself, and another machine runs a new join command.
 
 ### The host's links
 
@@ -1799,8 +1802,10 @@ the console keep joining it as before, each with a token the host has the consol
 
 The console lists the machine with `dbdatakit host list`, under its full host name. A zone that places one of its nodes on the console's machine
 names it by that name ([vaults.md](vaults.md#a-zones-vault)). A host that lost its suite certificate while the signer still holds a current one for
-the machine is refused a second ([suite-trust.md](suite-trust.md#a-machines-name)) and logs the refusal at each try: forget the machine with
-`dbdatakit host forget <name>`, and the host joins again at its next look.
+the machine is refused a second ([suite-trust.md](suite-trust.md#a-machines-name)). Each try spends a token, so the host logs the refusal and tries
+again after a wait that doubles from `watch_seconds` up to five minutes. Forget the machine with `sudo dbdatakit host forget <name>`, which revokes
+its certificate and no other: the console's and the services' certificates stand. The host then joins by itself at its next try, within five
+minutes.
 
 ## The signer
 

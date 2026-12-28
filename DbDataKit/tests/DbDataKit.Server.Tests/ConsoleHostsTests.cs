@@ -274,6 +274,40 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_host_of_the_console_s_machine_that_lost_its_certificate_is_refused_until_the_machine_is_forgotten_which_revokes_only_its_certificate()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var trust = app.Services.GetRequiredService<ConsoleSuiteTrust>();
+        // the host of the console's machine joins with a token for the machine that names no service, as it does by itself
+        var joined = await HostJoinClient.JoinAsync(console, fingerprint, (string)(await MakeAsync("[]", "console.example.com"))["token"]!, "console.example.com",
+            ConsoleSigningKey.Generate(), [], ct, certificateRequest: NewRequest());
+        string serial;
+        using (var issued = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(joined.Suite!.Certificate)))
+            serial = issued.SerialNumber;
+        var before = trust.IssuedList().Select(c => c.Serial).ToHashSet();
+        Assert.Contains(serial, before);
+
+        // it lost its certificate and joins again with a new token: refused, the token spent, and the message says what to do
+        var token = (string)(await MakeAsync("[]", "console.example.com"))["token"]!;
+        var refused = await RefusedAsync(() => HostJoinClient.JoinAsync(console, fingerprint, token, "console.example.com", ConsoleSigningKey.Generate(), [], ct, certificateRequest: NewRequest()));
+        Assert.Contains("forget the machine first (sudo dbdatakit host forget console.example.com on the console's machine), which revokes it", refused.Message);
+        Assert.Contains("The token is spent: forget the machine, then make a new command and run it.", refused.Message);
+        Assert.Contains("already used", (await RefusedAsync(() => HostJoinClient.JoinAsync(console, fingerprint, token, "console.example.com", ConsoleSigningKey.Generate(), [], ct,
+            certificateRequest: NewRequest()))).Message);
+
+        // forgetting the machine revokes the host's certificate and no other: the console's own and every service's stand
+        Assert.NotNull(await Hosts.ForgetAsync("console.example.com", "ada", "command", ct));
+        var after = trust.IssuedList().Select(c => c.Serial).ToHashSet();
+        before.Remove(serial);
+        Assert.Equal(before.Order(), after.Order());
+        Assert.Contains(trust.RevokedList(), r => r.Serial == serial);
+        // the host's next try joins with a new token
+        var rejoined = await HostJoinClient.JoinAsync(console, fingerprint, (string)(await MakeAsync("[]", "console.example.com"))["token"]!, "console.example.com",
+            ConsoleSigningKey.Generate(), [], ct, certificateRequest: NewRequest());
+        Assert.Equal("console.example.com", rejoined.Machine);
+    }
+
+    [Fact]
     public async Task A_machine_s_token_needs_its_machine_and_one_made_before_tokens_named_it_is_refused()
     {
         var ct = TestContext.Current.CancellationToken;

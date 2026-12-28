@@ -262,10 +262,14 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         }
         catch (Exception ex) when (ex is DbDataKit.Trust.SuiteIssueException or ArgumentException or FormatException)
         {
-            // nothing is recorded: the machine did not join, and its token is spent
+            // nothing is recorded: the machine did not join, and its token is spent (spent first, so two joins with one token never both reach the
+            // issuer). A machine the console lists still holds its host's certificate, which only forgetting the machine revokes.
             Audit("host", record.MadeBy, JoinVerb, AuditEvent.Refused, host.Machine, new() { ["token"] = record.Id, ["host"] = host.Id, ["outcome"] = "the certificate was not issued: " + ex.Message });
+            var listed = List().Any(h => MachineName.Same(h.Machine, host.Machine));
             return new HostOutcome<HostJoinAnswer>(403, null, "the certificate was not issued: " + ex.Message,
-                $"The console did not issue this machine's certificate: {ex.Message}. Make a new command on the console once this is fixed.");
+                $"The console did not issue this machine's certificate: {ex.Message}. " + (listed
+                    ? "The token is spent: forget the machine, then make a new command and run it."
+                    : "The token is spent: make a new command on the console once this is fixed, and run it."));
         }
         // a host that joins again with its key, or a machine whose host's certificate the signer no longer stands by, replaces its record; a certificate
         // the replaced record still holds is revoked, so the machine has one host's certificate
