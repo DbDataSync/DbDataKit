@@ -33,7 +33,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
     /// <summary>
     /// The stand-in of <c>dbdatabuild</c> for the verbs the Workspace runs to check and package a project: a draft with a file named <c>broken</c> is refused in the program's way (the file, on the error output, exit
-    /// 1); otherwise the package is a <c>package/1</c> manifest whose manual tasks <c>load</c>, <c>provision</c> and <c>preview</c> read the connection slot <c>source</c>, with the project's files under <c>files/</c>. A draft with a file named
+    /// 1); otherwise the package is a <c>package/1</c> manifest whose manual tasks <c>load</c>, <c>provision</c> and <c>preview</c> read the connection slot <c>source</c>, with the project's files under <c>files/</c>. A draft with a file named <c>read-only</c> declares the slot <c>access: read</c>. A draft with a file named
 /// <c>preflight</c> also has the manual task <c>preflight</c>, and a draft with a file named <c>native</c> carries a 4 MB native library, <c>bin/libduckdb.so</c>, the same in every build. The operations package
     /// (<c>--operations</c>) is the same manifest under the name it is given, without the native library.
     /// </summary>
@@ -49,6 +49,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
           if [ -e "$root/native" ] && [ "$ops" = "0" ]; then head -c 4194304 /dev/zero | tr '\0' 'n' > "$out/files/bin/libduckdb.so"; fi
           printf 'schema: package/1\nname: %s\nlaunch: { kind: assembly, assembly: bin/Orders.dll }\nbuilt_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: load\n    entry: { type: Orders.Load }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: provision\n    entry: { type: Orders.Provision }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: preview\n    entry: { type: Orders.Preview }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' "$pkg" > "$out/package.yaml"
           if [ -e "$root/preflight" ]; then printf '  - name: preflight\n    entry: { type: Orders.Preflight }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' >> "$out/package.yaml"; fi
+          if [ -e "$root/read-only" ]; then sed -i 's/kind: sqlserver }/kind: sqlserver, access: read }/' "$out/package.yaml"; fi
         fi
         if [ "$verb" = "project publish" ]; then echo "{\"data\":{\"package\":\"$pkg\",\"files\":1,\"tasks\":[{\"name\":\"load\",\"plan\":\"refresh\"}]}}"; exit 0; fi
         echo "{\"package\":\"$pkg\",\"mode\":\"check\",\"files\":1,\"replications\":[{\"replication\":\"orders\",\"task\":\"load\"}]}"
@@ -377,20 +378,20 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_run_in_a_test_channel_that_leaves_a_read_slot_unbound_warns_that_it_reads_productions_data()
+    public async Task A_run_in_a_channel_that_leaves_a_read_slot_unbound_warns_that_it_reads_productions_data()
     {
-        var (draft, build) = await BuildAsync("orders", "sync");
+        var (draft, build) = await BuildAsync("orders", "build", new Dictionary<string, string> { ["read-only"] = "" });
         Directory.CreateDirectory(runner.ConnectionsDirectory);
         File.WriteAllText(Path.Combine(runner.ConnectionsDirectory, "erp.yaml"), "schema: connection/1\nname: erp\nengine: sqlserver\nconnection_string: 'Server=erp;Database=erp'\nauth: { mode: integrated }\n");
         runner.Publishing.Bind("orders", "prod", new Dictionary<string, string> { ["source"] = "erp" }, null, DbDataKit.Runner.RunnerActor.Local());
-        var served = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "test", ["serve"] = true });
+        var served = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["serve"] = true });
         Assert.True(served.Status == HttpStatusCode.OK, served.Body?.ToJsonString());
         var deploy = (string)served.Body!["deploy"]!["id"]!;
 
         var asked = await As(HttpMethod.Get, $"/api/deploys/{deploy}/production-read-warning?task=load");
         Assert.True(asked.Status == HttpStatusCode.OK, asked.Body?.ToJsonString());
         var warning = (string?)asked.Body!["warning"];
-        Assert.Contains("the slot 'source' has no binding in 'test', so it reads the connection 'erp' that the production channel 'prod' binds it to", warning);
+        Assert.Contains("the slot 'source' has no binding in 'dev', so it reads the connection 'erp' that the production channel 'prod' binds it to", warning);
 
         var ran = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "load", ["served"] = true });
         Assert.True(ran.Status == HttpStatusCode.Accepted, ran.Body?.ToJsonString());

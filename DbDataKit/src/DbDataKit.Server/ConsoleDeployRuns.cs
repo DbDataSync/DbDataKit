@@ -213,7 +213,11 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
             var warning = await CallsOf(deployed, person).ProductionReadWarningAsync(deployed.Package, deployed.Channel, task, ct);
             return new(200, new JsonObject { ["warning"] = warning });
         }
-        catch (Exception ex) when (ex is Refusal or DeployException) { return DeployRunOutcome.Error(StatusOf(ex), ex.Message); }
+        catch (Exception ex) when (ex is Refusal or DeployException)
+        {
+            // recovery: the refusal's own words are the answer of the call
+            return DeployRunOutcome.Error(StatusOf(ex), ex.Message);
+        }
     }
 
     /// <summary>The Runner's test of the login the deploy's channel binds to <paramref name="slot"/> (<paramref name="role"/>: default, read or write), tried on the Runner; no value comes back.</summary>
