@@ -43,6 +43,11 @@ public static class HostsModule
             );
             CREATE UNIQUE INDEX {index:joined_host_by_key} ON {table:joined_host}(public_key);
             """,
+            """
+            -- The machine a machine's token joins, as the person named it when making the token: the joining host must state this name, and its
+            -- certificate carries it. A token made before this column names none, and its join is refused.
+            ALTER TABLE {table:host_token} {{addcolumn}} machine {{text}} NULL;
+            """,
         ]);
 }
 
@@ -54,9 +59,9 @@ public sealed record HostOutcome<T>(int Status, T? Answer, string? Reason, strin
 
 /// <summary>
 /// Machines joining the console through their host service. A person makes one single-use token for a machine (<c>setup invite host</c>, the Add a server
-/// screen's "Services on a machine"), naming each service the machine may join with its group and the console's role ceiling there. The host spends it
-/// with <c>dbdatakit join</c> (<see cref="JoinAsync"/>): the console checks the proof, the token, and that every service the host's settings name is one
-/// the token names, then records the machine with the host's own public key. From then on the host asks for a single-use token for each of those services
+/// screen's "Services on a machine"), naming the machine and each service it may join with its group and the console's role ceiling there. The host
+/// spends it with <c>dbdatakit join</c> (<see cref="JoinAsync"/>): the console checks the proof, the token, that the host joins as the machine the token
+/// names and that every service the host's settings name is one the token names, then records the machine with the host's own public key. From then on the host asks for a single-use token for each of those services
 /// whenever one is to join (<see cref="TokenAsync"/>), signed with its key, and writes the service's join request itself, so a service added to the host's
 /// settings later joins with no command. Every refusal names why and is audited; a refused try counts against the machine's token as a server's does.
 /// Design: docs/install.md#joining-the-console
@@ -112,28 +117,50 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     }
 
     /// <summary>
-    /// Makes a machine's token for <paramref name="grants"/> (checked with <see cref="Check"/>), recorded among the console's join tokens as product
-    /// <see cref="Product"/> with the grants beside it, and audited as <c>server.invite</c> when <paramref name="audited"/>.
+    /// Makes a token for the machine <paramref name="machine"/> and its <paramref name="grants"/> (checked with <see cref="Check"/>), recorded among the
+    /// console's join tokens as product <see cref="Product"/> with the machine and the grants beside it, recorded with the signer with the machine, and
+    /// audited as <c>server.invite</c> when <paramref name="audited"/>. Throws <see cref="ArgumentException"/> when the machine's name is not a name.
     /// </summary>
-    public async Task<MintedJoinToken> MintAsync(IReadOnlyList<HostGrant> grants, string madeBy, string? madeByName, TimeSpan? lifetime = null, string actorKind = "person",
-        bool audited = true, CancellationToken ct = default)
+    public async Task<MintedJoinToken> MintAsync(string machine, IReadOnlyList<HostGrant> grants, string madeBy, string? madeByName, TimeSpan? lifetime = null,
+        string actorKind = "person", bool audited = true, CancellationToken ct = default)
     {
+        machine = CheckMachine(machine);
         Check(grants);
         // a token that names no service gives the console no role on the machine; the token's record still names one, the lowest
         var ceiling = grants.Count == 0 ? ServerRole.Viewer : grants.Aggregate(ServerRole.None, (all, g) => ServerRoles.TryParse(g.Roles, out var c) ? all | c : all);
-        var minted = await joins.MintAsync(new JoinScope(Product, ceiling), madeBy, madeByName, lifetime, actorKind, audited, ct);
+        var minted = await joins.MintAsync(new JoinScope(Product, ceiling), madeBy, madeByName, lifetime, actorKind, audited, ct, machine);
         state.Retry(() =>
         {
             using var connection = state.OpenConnection();
-            using var cmd = state.Command(Module, connection, "INSERT INTO {table:host_token} (token_id, grants) VALUES ($id, $grants);");
-            cmd.Bind(state, "id", minted.Record.Id).Bind(state, "grants", JsonSerializer.Serialize(grants, Json)).ExecuteNonQuery();
+            using var cmd = state.Command(Module, connection, "INSERT INTO {table:host_token} (token_id, grants, machine) VALUES ($id, $grants, $machine);");
+            cmd.Bind(state, "id", minted.Record.Id).Bind(state, "grants", JsonSerializer.Serialize(grants, Json)).Bind(state, "machine", machine).ExecuteNonQuery();
         });
         return minted;
     }
 
-    /// <summary>The command a person runs on the machine: <c>sudo dbdatakit join --console https://console:7802 --token ... --suite-root sha256:...</c>.</summary>
-    public static string Command(Uri console, string token, string rootFingerprint) =>
-        $"sudo dbdatakit join --console {console.GetLeftPart(UriPartial.Authority)} --token {token} --suite-root {Thumbprints.Format(rootFingerprint)}";
+    /// <summary>The machine's name as a token names it, trimmed; throws <see cref="ArgumentException"/> when it is not a DNS name or an address.</summary>
+    public static string CheckMachine(string? machine)
+    {
+        var trimmed = machine?.Trim() ?? "";
+        if (trimmed.Length == 0) throw new ArgumentException("Name the machine the token joins: the name or address the console calls its services at, such as runner-1.example.com.");
+        if (!MachineName.Is(trimmed)) throw new ArgumentException($"'{trimmed}' is not a machine's name: a DNS name or an address, letters, digits, dots and hyphens.");
+        return trimmed;
+    }
+
+    /// <summary>The machine a machine's token names; null for a token that names none or is not a machine's.</summary>
+    public string? MachineOf(string tokenId) => state.Retry(() =>
+    {
+        using var connection = state.OpenConnection();
+        using var cmd = state.Command(Module, connection, "SELECT machine FROM {table:host_token} WHERE token_id = $id;");
+        return cmd.Bind(state, "id", tokenId).ExecuteScalar() as string;
+    });
+
+    /// <summary>
+    /// The command a person runs on the machine: <c>sudo dbdatakit join --console https://console:7802 --token ... --suite-root sha256:... --machine
+    /// runner-1.example.com</c>. It names the machine the token names, so the host joins under that name.
+    /// </summary>
+    public static string Command(Uri console, string token, string rootFingerprint, string machine) =>
+        $"sudo dbdatakit join --console {console.GetLeftPart(UriPartial.Authority)} --token {token} --suite-root {Thumbprints.Format(rootFingerprint)} --machine {machine}";
 
     /// <summary>The grants a machine's token names; null for a token that is not a machine's.</summary>
     public IReadOnlyList<HostGrant>? GrantsOf(string tokenId) => state.Retry(() =>
@@ -177,9 +204,10 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
 
     /// <summary>
     /// A machine's join: the token is found by its verifier and checked (proof, unused, not ended, not cancelled, made for a machine), every service the
-    /// host names must be one the token names with the same group, and only then is the token spent and the machine recorded. A host that joins again
-    /// with the same key replaces its record, and the host is issued its suite certificate (<c>dbdatakit:host::&lt;host id&gt;</c>) by
-    /// <paramref name="suite"/>, whose root the host pinned and the proof is made over.
+    /// host names must be one the token names with the same group, the host must join as the machine the token names, and only then is the token spent.
+    /// The host is issued its suite certificate (<c>dbdatakit:host::&lt;host id&gt;</c>, naming the token's machine) by <paramref name="suite"/>, whose
+    /// root the host pinned and the proof is made over, which refuses a machine that holds a host's certificate already; once issued, the machine is
+    /// recorded, replacing a record with the same key or of the same machine.
     /// </summary>
     public async Task<HostOutcome<HostJoinAnswer>> JoinAsync(HostJoinRequest request, DbDataKit.Trust.ISuiteIssuer suite, string consoleId, string consoleName, CancellationToken ct = default)
     {
@@ -187,7 +215,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         var now = _clock.GetUtcNow();
         var key = request.TokenKey is { } k ? Base64Url.Decode(k) : null;
         var record = key is { Length: ConsoleSigningKey.PublicKeyLength } ? joins.Tokens.FindByVerifier(request.TokenKey!) : null;
-        var target = request.Machine is { } m && IsMachineName(m) ? m : "unknown";
+        var target = MachineName.Is(request.Machine) ? request.Machine! : "unknown";
 
         HostOutcome<HostJoinAnswer> Refuse(int status, string reason, string told, bool counts)
         {
@@ -207,6 +235,13 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         var grants = GrantsOf(record.Id) ?? [];
         foreach (var asked in request.Services!)
             if (Mismatch(grants, asked.Service!, asked.Group) is { } wrong) return Refuse(403, $"token {record.Id}: {wrong}", Told(grants, wrong), counts: true);
+        if (MachineOf(record.Id) is not { } machine)
+            return Refuse(403, $"token {record.Id} names no machine: it was made before a machine's token named its machine",
+                "The join token names no machine: it was made before a machine's token named the machine it joins. Make a new command for this machine on the console (dbdatakit-console setup invite host --machine <name>).", counts: false);
+        if (!MachineName.Same(machine, request.Machine))
+            return Refuse(403, $"token {record.Id} was made for the machine {machine}, and the host joins as {request.Machine}",
+                $"The join token was made for the machine {machine}, and this host joins as {request.Machine}. Run the command as the console printed it (with --machine {machine}), " +
+                $"or make a new command for {request.Machine} on the console.", counts: true);
 
         var spentNow = false;
         record = joins.Tokens.Update(record.Id, r =>
@@ -217,18 +252,8 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         }) ?? record;
         if (!spentNow) return Refuse(403, $"token {record.Id} was used by another join at the same time", "The join token was already used. Make a new command on the console (dbdatakit-console setup invite host).", counts: false);
 
-        var host = new JoinedHost("h-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(), request.Machine!, request.PublicKey!, grants, record.Id, record.MadeBy, record.MadeByName, now);
-        state.Retry(() =>
-        {
-            using var connection = state.OpenConnection();
-            using (var remove = state.Command(Module, connection, "DELETE FROM {table:joined_host} WHERE public_key = $key;"))
-                remove.Bind(state, "key", host.PublicKey).ExecuteNonQuery();
-            using var insert = state.Command(Module, connection,
-                "INSERT INTO {table:joined_host} (" + HostColumns + ") VALUES ($id, $machine, $key, $grants, $token, $made_by, $made_by_name, $joined_at);");
-            insert.Bind(state, "id", host.Id).Bind(state, "machine", host.Machine).Bind(state, "key", host.PublicKey).Bind(state, "grants", JsonSerializer.Serialize(host.Grants, Json))
-                .Bind(state, "token", host.TokenId).Bind(state, "made_by", host.MadeBy).Bind(state, "made_by_name", host.MadeByName, System.Data.DbType.String)
-                .Bind(state, "joined_at", host.JoinedAt).ExecuteNonQuery();
-        });
+        // the machine's name is the token's, whatever letter case the host stated it in
+        var host = new JoinedHost("h-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(), machine, request.PublicKey!, grants, record.Id, record.MadeBy, record.MadeByName, now);
         DbDataKit.Trust.SuiteIssued issued;
         try
         {
@@ -237,10 +262,27 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         }
         catch (Exception ex) when (ex is DbDataKit.Trust.SuiteIssueException or ArgumentException or FormatException)
         {
+            // nothing is recorded: the machine did not join, and its token is spent
             Audit("host", record.MadeBy, JoinVerb, AuditEvent.Refused, host.Machine, new() { ["token"] = record.Id, ["host"] = host.Id, ["outcome"] = "the certificate was not issued: " + ex.Message });
-            return new HostOutcome<HostJoinAnswer>(500, null, "the certificate was not issued: " + ex.Message,
-                $"The console recorded this machine but could not issue its certificate: {ex.Message}. Forget the machine on the console and make a new command once this is fixed.");
+            return new HostOutcome<HostJoinAnswer>(403, null, "the certificate was not issued: " + ex.Message,
+                $"The console did not issue this machine's certificate: {ex.Message}. Make a new command on the console once this is fixed.");
         }
+        // a host that joins again with its key, or a machine whose host's certificate the signer no longer stands by, replaces its record; a certificate
+        // the replaced record still holds is revoked, so the machine has one host's certificate
+        var replaced = List().Where(h => h.PublicKey == host.PublicKey || MachineName.Same(h.Machine, host.Machine)).ToList();
+        state.Retry(() =>
+        {
+            using var connection = state.OpenConnection();
+            using (var remove = state.Command(Module, connection, "DELETE FROM {table:joined_host} WHERE public_key = $key OR LOWER(machine) = LOWER($machine);"))
+                remove.Bind(state, "key", host.PublicKey).Bind(state, "machine", host.Machine).ExecuteNonQuery();
+            using var insert = state.Command(Module, connection,
+                "INSERT INTO {table:joined_host} (" + HostColumns + ") VALUES ($id, $machine, $key, $grants, $token, $made_by, $made_by_name, $joined_at);");
+            insert.Bind(state, "id", host.Id).Bind(state, "machine", host.Machine).Bind(state, "key", host.PublicKey).Bind(state, "grants", JsonSerializer.Serialize(host.Grants, Json))
+                .Bind(state, "token", host.TokenId).Bind(state, "made_by", host.MadeBy).Bind(state, "made_by_name", host.MadeByName, System.Data.DbType.String)
+                .Bind(state, "joined_at", host.JoinedAt).ExecuteNonQuery();
+        });
+        if (trust is not null)
+            foreach (var old in replaced) await trust.RevokeAsync(old.Id, ct);
         Audit("host", record.MadeBy, JoinVerb, AuditEvent.Ok, host.Machine, new() { ["token"] = record.Id, ["host"] = host.Id, ["made_by"] = record.MadeByName });
         return new HostOutcome<HostJoinAnswer>(200, new HostJoinAnswer(consoleId, consoleName, host.Machine, [.. grants], issued), null, null);
     }
@@ -343,7 +385,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     private static string? JoinShape(HostJoinRequest r) =>
         r.TokenKey is null || Base64Url.Decode(r.TokenKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the token key is missing or not a 32-byte key"
         : r.Proof is null || Base64Url.Decode(r.Proof) is not { Length: 64 } ? "the proof is missing or not a signature"
-        : r.Machine is not { } m || !IsMachineName(m) ? "the machine's name is missing or not a host name"
+        : !MachineName.Is(r.Machine) ? "the machine's name is missing or not a host name"
         : r.PublicKey is null || Base64Url.Decode(r.PublicKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the public key is missing or not a 32-byte Ed25519 key"
         : r.Services is not { Length: <= 8 } services ? "the services are missing or more than 8"
         : services.Any(s => s?.Service is not { } name || !ServicePattern().IsMatch(name) || (s.Group is { } g && ServerGroup.Problem(g) is not null)) ? "a service is not a service's name with a group name"
@@ -357,11 +399,6 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         : r.InstanceId is { } i && !IdPattern().IsMatch(i) ? "the instance id is not valid"
         : r.Address is { } a && (!Uri.TryCreate(a, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps || a.Length > 300) ? "the address is not an https address"
         : null;
-
-    private static bool IsMachineName(string name) => name.Length <= DnsName.MaxLength && MachinePattern().IsMatch(name);
-
-    [GeneratedRegex("^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")]
-    private static partial Regex MachinePattern();
 
     [GeneratedRegex("^[a-z][a-z0-9-]{0,31}$")]
     private static partial Regex ServicePattern();

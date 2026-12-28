@@ -85,7 +85,7 @@ public sealed class SignerClient(ISignerChannel channel)
     }
 
     public Task RecordTokenAsync(SuiteToken token, CancellationToken ct) =>
-        CallAsync(Call(SignerProtocol.Token) with { Token = new SignerToken(token.Verifier, token.Product, token.Group, [.. token.Ceiling], token.ExpiresAt) }, ct);
+        CallAsync(Call(SignerProtocol.Token) with { Token = new SignerToken(token.Verifier, token.Product, token.Group, [.. token.Ceiling], token.ExpiresAt, token.Machine) }, ct);
 
     public Task CancelTokenAsync(string verifier, CancellationToken ct) => CallAsync(Call(SignerProtocol.Cancel) with { Verifier = verifier }, ct);
 

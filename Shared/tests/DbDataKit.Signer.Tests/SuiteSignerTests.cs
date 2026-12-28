@@ -34,10 +34,10 @@ public sealed class SuiteSignerTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private async Task<string> RecordAsync(string product = "runner", string? group = null, string[]? ceiling = null)
+    private async Task<string> RecordAsync(string product = "runner", string? group = null, string[]? ceiling = null, string? machine = null)
     {
         var token = JoinTokenText.New();
-        await _client.RecordTokenAsync(new SuiteToken(JoinTokenText.VerifierFor(token)!, product, group, ceiling ?? ["admin"], _clock.GetUtcNow().AddMinutes(30)), Ct);
+        await _client.RecordTokenAsync(new SuiteToken(JoinTokenText.VerifierFor(token)!, product, group, ceiling ?? ["admin"], _clock.GetUtcNow().AddMinutes(30), machine), Ct);
         return token;
     }
 
@@ -191,16 +191,63 @@ public sealed class SuiteSignerTests : IDisposable
         await _client.RenewAsync(certificate, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct);
     }
 
-    // a machine's join by its host, as the host's join client makes it; the host's certificate names the machine
-    private async Task<(X509Certificate2 Certificate, ECDsa Key)> HostAsync(string machine, string id)
+    // a machine's join by its host, as the host's join client makes it, with a token made for the machine; the host's certificate names the machine
+    private async Task<(X509Certificate2 Certificate, ECDsa Key)> HostAsync(string machine, string id) =>
+        await HostJoinAsync(await RecordAsync(HostJoinPaths.Product, machine: machine), machine, id);
+
+    // a host's join with a recorded token, stating the machine it joins as
+    private async Task<(X509Certificate2 Certificate, ECDsa Key)> HostJoinAsync(string token, string stated, string id)
     {
-        var token = await RecordAsync(HostJoinPaths.Product);
         var key = SuiteCredential.NewKey();
-        var join = new HostJoinRequest(JoinTokenText.VerifierFor(token), null, machine, Base64Url.Encode(RandomNumberGenerator.GetBytes(32)), [],
+        var join = new HostJoinRequest(JoinTokenText.VerifierFor(token), null, stated, Base64Url.Encode(RandomNumberGenerator.GetBytes(32)), [],
             Convert.ToBase64String(SuiteCredential.Request(key)));
         var proof = JoinTokenText.KeyFor(token)!.Sign(HostJoinProof.Join((await _client.AuthorityAsync(Ct)).Fingerprint, join));
         var issued = await _client.HostJoinAsync(join with { Proof = Base64Url.Encode(proof) }, SuiteName.Of(SuiteKinds.Host, null, id), Ct);
         return (X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate)), key);
+    }
+
+    [Fact]
+    public async Task A_host_s_certificate_names_the_machine_its_token_names_and_a_machine_that_holds_one_gets_no_second()
+    {
+        // the host states the machine the token names, in another letter case: the certificate names the token's
+        var token = await RecordAsync(HostJoinPaths.Product, machine: "Runner-1.example.com");
+        var (host, key) = await HostJoinAsync(token, "runner-1.example.com", "h-1");
+        using (host)
+        {
+            Assert.Equal(["Runner-1.example.com"], SuiteCertificates.AddressesOf(host));
+            // a renewal keeps the machine, and a renewed certificate is no second join
+            var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+            using var renewed = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.RenewAsync(host, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct)).Certificate));
+            Assert.Equal(["Runner-1.example.com"], SuiteCertificates.AddressesOf(renewed));
+        }
+
+        // a join with a token made for runner-1 that states runner-2 is refused, naming both, and the token stays unspent
+        var other = await RecordAsync(HostJoinPaths.Product, machine: "runner-2.example.com");
+        Assert.Contains("the token was made for the machine runner-2.example.com, and the host joins as runner-1.example.com",
+            await RefusedAsync(() => HostJoinAsync(other, "runner-1.example.com", "h-2")));
+        // a second join as a machine that holds a certificate is refused, also with a token made for it, until the machine is forgotten
+        var again = await RecordAsync(HostJoinPaths.Product, machine: "runner-1.example.com");
+        Assert.Contains("the machine runner-1.example.com holds a host's certificate already (dbdatakit:host::h-1",
+            await RefusedAsync(() => HostJoinAsync(again, "runner-1.example.com", "h-3")));
+        Assert.Equal(2, await _client.RevokeAsync("h-1", Ct));
+        var (rejoined, _) = await HostJoinAsync(again, "runner-1.example.com", "h-3");
+        using (rejoined) Assert.Equal(["runner-1.example.com"], SuiteCertificates.AddressesOf(rejoined));
+        var (second, _) = await HostJoinAsync(other, "runner-2.example.com", "h-2");
+        second.Dispose();
+
+        // a machine's token names its machine, and a server's none
+        Assert.Contains("names the machine it joins", await RefusedAsync(() => RecordAsync(HostJoinPaths.Product)));
+        Assert.Contains("names the machine it joins", await RefusedAsync(() => RecordAsync(HostJoinPaths.Product, machine: "not a name")));
+        Assert.Contains("a runner's token names no machine", await RefusedAsync(() => RecordAsync(machine: "runner-1.example.com")));
+
+        // a machine's token recorded before tokens named their machine is refused at the join, saying a new token is needed
+        var old = JoinTokenText.New();
+        await _signer.Records.ChangeAsync(book =>
+        {
+            book.Tokens.Add(new SignerTokenRow(JoinTokenText.VerifierFor(old)!, HostJoinPaths.Product, null, [], _clock.GetUtcNow().AddMinutes(30), _clock.GetUtcNow()));
+            return 0;
+        }, Ct);
+        Assert.Contains("make a new token for the machine on the console", await RefusedAsync(() => HostJoinAsync(old, "runner-9.example.com", "h-9")));
     }
 
     private const string ThreeNodes = "schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes: [{machine: m1.example.com}, {machine: m2.example.com}, {machine: m3.example.com}]\n";
