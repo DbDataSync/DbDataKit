@@ -305,7 +305,8 @@ Back returns to the replication (`DbDataWorkspace/README.md`, "A project's two a
 The **Models and plan** tab of a `build` draft makes a deploy plan: what has to change in the target for it to match the models. **Make a plan**
 runs the task `deploy_plan` of the newest operations package on the Runner, so the target is what the deploy's channel binds to the connection's
 slot, and the login is the Runner's read login. The task writes nothing to the target and nothing to the tracking tables. It plans the models of
-the deployed build, so a change to a model is in the plan after a new build is published.
+the deployed build, so a change to a model is in the plan after a new build is published. The build carries the compiled files under `rendered/`, and
+a plan is refused when they differ from what the models compile to (DDB-424): write them on the **Compile** tab and commit them before the build.
 
 A plan can ask questions, such as whether a column that disappeared was renamed. The tab shows each question with its options, what each does and
 the option Build proposes, with the evidence. No option is chosen until the person clicks one, and **Choose that** is a click on the proposal.
@@ -314,8 +315,9 @@ task again with that text. The file is committed with the draft, so the next pla
 answers** removes it. When no question is open the tab shows the plan's id, its steps and its text; `apply_plan` on the Runs tab applies it.
 
 For example, Ana renames the column `amount` of `marts.fct_orders` to `total`, publishes the build to `plant`'s channel `dev` and makes a plan for
-`wh`. The plan asks `Q-rename-marts.fct_orders.amount` and proposes `rename_to = total`. She chooses it, and the plan made again has no question
-and one step that renames the column.
+`wh`. The model is loaded in full (`kind: full`), so the plan asks what the change is: `Q-rename-marts.fct_orders.amount`, with the proposal
+`rename_to = total`, and what to do about the rows already loaded in `total`. She answers both, and the plan made again has no question. An
+incremental model whose query changed is blocked instead (DDB-431) until the task `ack` acknowledges the change.
 
 The whole result, the questions or the plan's text, is the run's answer
 ([Rows and trials are answered, never kept](authoring-metadata.md#rows-and-trials-are-answered-never-kept)). The run records the plan's id, the ids
