@@ -5,7 +5,7 @@ import { designerOf, designerPath, filesPath } from '../designers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, CodeEditor, DiffViewer, ErrorBanner, Link, Navigate, useIsAdmin, useNavigate } from '@dbdatakit/shell'
 import { workspaceApi, type Change } from '../api'
-import { commitState, conflictsOf, describeEvent, fileTree, languageOf, mergeState, pathProblem, saveState, statusWord, type TreeNode } from '../model'
+import { commitState, conflictsOf, describeEvent, fileTree, languageOf, mergeState, pathProblem, pulledLine, saveState, statusWord, type TreeNode } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
 import { BuildsPanel } from './BuildsPanel'
 import { CheckPanel } from './CheckPanel'
@@ -167,8 +167,12 @@ function ChangeRow({ change }: { change: Change }) {
   )
 }
 
-/** What changed, commit it, push the branch or merge it; each refusal is the server's sentence. */
-function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: string; id: string; editable: boolean; canWrite: boolean; onMerged: (sha: string | null) => void }) {
+/**
+ * What changed, commit it, update it from the project, push the branch or merge it; each refusal is the server's sentence. An update that leaves files to resolve lists them (those still
+ * holding conflict markers marked), and the next commit finishes it; Undo the update puts the draft back. A merge of a project that follows a git remote pushes the branch and shows the
+ * pull request's link; the draft stays.
+ */
+export function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: string; id: string; editable: boolean; canWrite: boolean; onMerged: (sha: string | null) => void }) {
   const client = useQueryClient()
   const [message, setMessage] = useState('')
   const changes = useQuery({ queryKey: ['workspace', 'changes', project, id], queryFn: () => workspaceApi.changes(project, id) })
@@ -176,7 +180,11 @@ function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: 
   const refresh = async () => { await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] }); await client.invalidateQueries({ queryKey: ['workspace', 'history', project, id] }); await client.invalidateQueries({ queryKey: ['workspace', 'events', project, id] }) }
   const commit = useMutation({ mutationFn: () => workspaceApi.commit(project, id, message.trim()), onSuccess: async () => { setMessage(''); await refresh() } })
   const push = useMutation({ mutationFn: () => workspaceApi.push(project, id), onSuccess: refresh })
-  const merge = useMutation({ mutationFn: () => workspaceApi.merge(project, id), onSuccess: (r) => onMerged(r.sha) })
+  const merge = useMutation({ mutationFn: () => workspaceApi.merge(project, id), onSuccess: async (r) => { if (r.merged) onMerged(r.sha ?? null); else await refresh() } })
+  const pull = useMutation({ mutationFn: () => workspaceApi.pull(project, id), onSuccess: async () => { await refresh(); await client.invalidateQueries({ queryKey: ['workspace', 'files'] }) } })
+  const abortPull = useMutation({ mutationFn: () => workspaceApi.abortPull(project, id), onSuccess: async () => { pull.reset(); await refresh() } })
+  const updating = changes.data?.updating ?? null
+  const unresolved = changes.data?.unresolved ?? []
   const list = changes.data?.changes ?? []
   const uncommitted = changes.data?.uncommitted ?? false
   const commits = history.data ?? []
@@ -191,12 +199,27 @@ function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: 
       <form className="row" style={{ gap: 10, margin: '12px 0 6px', flexWrap: 'wrap', alignItems: 'center' }} onSubmit={(e) => { e.preventDefault(); if (c.enabled) commit.mutate() }}>
         <input className="input" style={{ flex: 1, minWidth: 220 }} placeholder="what this change is" aria-label="Commit message" value={message} onChange={(e) => setMessage(e.target.value)} data-testid="wsp-commit-message" />
         <button type="submit" className="btn" disabled={!c.enabled} title={c.why ?? undefined} data-testid="wsp-commit">Commit</button>
+        <button type="button" className="btn" disabled={!editable || !canWrite || !!updating || uncommitted || pull.isPending} title={updating ? 'Finish the update first: resolve the files and commit, or undo it.' : uncommitted ? 'Commit or discard the changes first: an update starts from what is committed.' : undefined} data-testid="wsp-pull" onClick={() => pull.mutate()}>Update from the project</button>
         <button type="button" className="btn" disabled={!editable || !canWrite || commits.length === 0 || push.isPending} data-testid="wsp-push" onClick={() => push.mutate()}>Push the branch</button>
         <button type="button" className="btn btn-primary" disabled={!m.enabled} title={m.why ?? undefined} data-testid="wsp-merge" onClick={() => merge.mutate()}>Merge into the project</button>
       </form>
       {c.why && uncommitted === false && commits.length > 0 && <div className="hint" data-testid="wsp-commit-why">{c.why}</div>}
       {m.why && <div className="hint" data-testid="wsp-merge-why">{m.why}</div>}
-      <div className="hint">Merging needs the approver role and is the project's: what a merge takes is what the scheduler and the deploys read. A project that follows a git remote is pushed to and merged where the remote lives.</div>
+      <div className="hint">Merging needs the approver role and is the project's: what a merge takes is what the scheduler and the deploys read. A project that follows a git remote is merged where the remote lives: Merge pushes the branch and gives the pull request's link.</div>
+      {!updating && (changes.data?.behind ?? 0) > 0 && <div className="hint warn" data-testid="wsp-behind">The project has {changes.data!.behind} {changes.data!.behind === 1 ? 'commit' : 'commits'} this draft does not have. Update from the project to take {changes.data!.behind === 1 ? 'it' : 'them'} in.</div>}
+      {pull.isSuccess && !updating && <div className="hint" data-testid="wsp-pulled">{pulledLine(pull.data)}</div>}
+      {updating && (
+        <div className="empty" data-testid="wsp-updating">
+          <div>{pulledLine({ status: 'conflicts', sha: updating, conflicts: changes.data?.conflicts ?? [] })}</div>
+          {(changes.data?.conflicts ?? []).map((f) => <div key={f} className="mono" data-testid="wsp-update-conflict" data-unresolved={unresolved.includes(f) ? 'true' : 'false'}>{f}{unresolved.includes(f) ? ' (still has conflict markers)' : ' (resolved)'}</div>)}
+          <button type="button" className="btn" disabled={!editable || abortPull.isPending} data-testid="wsp-pull-abort" onClick={() => abortPull.mutate()}>Undo the update</button>
+        </div>
+      )}
+      {merge.isSuccess && merge.data.pushed && (
+        <div className="hint" data-testid="wsp-merge-pushed">This project follows a git remote, so {merge.data.branch} was pushed there. {merge.data.pull_request_url
+          ? <a href={merge.data.pull_request_url} target="_blank" rel="noopener noreferrer" data-testid="wsp-merge-pull-request">Open the pull request</a>
+          : 'Open the pull request where the remote lives.'} Abandon the workspace once it is merged.</div>
+      )}
       {commit.isSuccess && <div className="hint" data-testid="wsp-committed">{commit.data.committed ? `Committed ${commit.data.sha?.slice(0, 8) ?? ''}.` : 'There was nothing to commit.'}</div>}
       {push.isSuccess && (
         <div className="hint" data-testid="wsp-pushed">Pushed {push.data.branch}. {push.data.pull_request_url
@@ -204,7 +227,7 @@ function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: 
           : 'Open the pull request where the remote lives.'}</div>
       )}
       {conflicts.length > 0 && <div className="empty" data-testid="wsp-conflicts">Nothing was merged. These files conflict with the project: {conflicts.join(', ')}</div>}
-      <ErrorBanner error={commit.error ?? push.error ?? merge.error} />
+      <ErrorBanner error={commit.error ?? push.error ?? merge.error ?? pull.error ?? abortPull.error} />
     </div>
   )
 }
