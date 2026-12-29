@@ -32,12 +32,17 @@ are a person's identity, not a peer's, and are IDENTITY's.
 
 ## The design
 
-- **We keep our own signer, and it stops growing** (owner, 2026-12-29; pending a Fable review of this direction, which TRUST-8 waits for). Two comparisons made with the owner on 2026-12-29 (SPIRE, OpenBao's PKI engine, step-ca, AD CS, Teleport; not kept)
+- **We keep our own signer, and it stops growing** (owner, 2026-12-29, after a Fable review of this direction). Two comparisons made with the owner on 2026-12-29 (SPIRE, OpenBao's PKI engine, step-ca, AD CS, Teleport; not kept)
   found that a product could replace only issuing, joining and renewing certificates, about a third of the trust code; the policy each peer enforces
   while the console is down, one OpenBao cluster per zone with its reconciler, and the defences against a taken-over console stay ours under every
   option. So the signer gains no new certificate-authority features beyond the open work here and the security review's findings. The suite moves to
-  SPIRE (SPIFFE's reference server) for issuing and joining when one of these happens: a customer asks for SPIFFE interoperability, the suite runs on
-  Kubernetes, joins or renewals wait on the signer for more than a minute, or a review finds a high-severity flaw in the signer's protocol. Peers are named in SPIFFE's form
+  SPIRE (SPIFFE's reference server) for issuing and joining when one of these happens (owner, 2026-12-29): the suite runs on Kubernetes;
+  the signer must run in more than one place (two consoles, or a standby); a customer needs SPIFFE interoperability that publishing the suite's
+  trust bundle cannot meet; an outside review after TRUST-1 and TRUST-9 finds a high-severity flaw in the signer's protocol; or the next
+  certificate-authority feature is about to be built. Kubernetes and more than one console are both intended eventually, so the move to SPIRE is
+  expected, not only possible: it is planned together with whichever of the two comes first. On Kubernetes no host service starts the containers,
+  and SPIRE proves a service from Kubernetes' own facts; more than one signer must share keys and records, which SPIRE's servers do over one
+  database. Peers are named in SPIFFE's form
   (TRUST-8), so after that move the names in the policy, OpenBao's roles and the logs stay the same; the issued and revocation lists still need a
   source. The owner marks `signer-protocol` frozen in `docs/formats.json` only after a security review by a person or firm that did not write it.
 - **The suite's authority.** At setup, a command on the signer's machine makes a root (ECDSA P-256) that signs only two keys and is then kept only off the machine:
