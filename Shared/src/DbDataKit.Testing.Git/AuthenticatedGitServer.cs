@@ -5,7 +5,7 @@ using System.Text;
 namespace DbDataKit.Testing.Git;
 
 /// <summary>
-/// A stand-in git server that requires a login (plan 13, W12): the real <c>git http-backend</c> behind a small HTTP listener that answers 401 until the request carries basic authentication with the right user and token. A bare repository over
+/// A stand-in git server that requires a login: the real <c>git http-backend</c> behind a small HTTP listener that answers 401 until the request carries basic authentication with the right user and token. A bare repository over
 /// <c>file://</c> cannot test authentication, so this speaks the smart HTTP protocol over a socket. Bare repositories live in <see cref="Root"/>; the address of <c>name.git</c> is <c>BaseAddress + "name.git"</c>. Every request is
 /// recorded (<see cref="Requests"/>) with whether it was authorised, so a test can tell "refused without it" from "never reached".
 /// </summary>

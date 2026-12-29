@@ -930,7 +930,7 @@ Shared/src/DbDataKit.Authoring.Server/WorkspaceAppSettings.cs: 3
 Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: 5
 Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs: 7
 Shared/src/DbDataKit.Authoring.Server/WorkspacePreview.cs: 3
-Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 6
+Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 5
 Shared/src/DbDataKit.Authoring/DbDataKit.Authoring.csproj: 1
 Shared/src/DbDataKit.Authoring/ProjectKinds.cs: 6
 Shared/src/DbDataKit.Authoring/README.md: 3
@@ -1707,7 +1707,6 @@ Shared/tests/DbDataKit.Backlog.Tests/FormatTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/CommandSurfaceTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/JsonDocumentTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/TraitsTests.cs: 1
-Shared/tests/DbDataKit.Config.Git.Tests/AuthenticatedGitServer.cs: 1
 Shared/tests/DbDataKit.Config.Git.Tests/GitCredentialTests.cs: 1
 Shared/tests/DbDataKit.Config.Git.Tests/GitPullRequestLinkTests.cs: 1
 Shared/tests/DbDataKit.Config.Git.Tests/GitRemotePusherTests.cs: 1
