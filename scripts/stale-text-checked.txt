@@ -1,3 +1,3 @@
 # The newest dev commit whose merges scripts/stale_text.py has been run over. `python3 -I scripts/stale_text.py --since-checked --record`
 # lists what merged since and writes the new commit here (docs/agent-workflow.md, "Text that names what changed").
-63dc0518e956c1fbfde5d695daf1616cabefeec8
+753591a6b98a4bd9b06a54639b1ee88622c8efb7

@@ -133,7 +133,7 @@ What brings the signer back depends on what was lost:
 - **The records, with the keys kept**: a copy of them. With the signer in its own container, `dbdatakit signer restore <file>` puts back the
   newest of the host's sealed daily copies (`signer.backup_directory`, [host-service.md](host-service.md#copies-of-the-signers-records)). With the
   signer in the console's process, a copy of the console's volume holds `signer/signer-records.json`. Restoring an older copy works: the signer
-  finds it was restored when a peer holds a higher policy number (see "A restored console").
+  finds it was restored when a peer proves, with its certificate's key, that it holds a policy number at or above the signer's own (see "A restored console").
 - **The records, with no copy**: nothing rebuilds them. The signer then lists no certificate as issued, so every peer refuses the others and the
   signer refuses every renewal. Each server and each machine joins again with a new command from the Add a server screen.
 - **The keys**: the signer's secret store, `secrets/` in `/etc/dbdatakit/signer` (or the console's secret store, with the signer in the console's
@@ -459,7 +459,8 @@ a proof signed with the peer's current key over:
 So a proof made for one call or one name is refused by every other: a host's proof for the certificate of `dbdatakit:vault:work:m2.example.com`
 does not get it the reconciler's certificate, and a proof for the seal key does not renew a certificate. The signer takes each random value once,
 and only within the clock tolerance of its own time, and keeps the values it took in its records for twice the tolerance, so a recorded proof
-cannot be replayed, also after the signer restarts.
+cannot be replayed, also after the signer restarts. The console checks the proofs of `seal-waiting` and `seal-given` itself, for their call,
+name and time; they never reach the signer.
 
 The signer refuses a renewal:
 
@@ -541,7 +542,7 @@ so its calls to the servers stop within the hour.
 ## A restored console
 
 The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
-signed before. Each peer tells the console the number of the policy it holds when it fetches the policy or renews, signed with the key of its
+signed before. Each peer tells the console the number of the policy it holds when it fetches the policy, renews, or asks for a vault node's or reconciler's certificate, signed with the key of its
 suite certificate (the call `held`, see "Renewal"). The signer keeps its own highest number in its records and takes a peer's number at or above it
 only when:
 
