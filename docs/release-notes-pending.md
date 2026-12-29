@@ -2473,6 +2473,8 @@ Each item below used to get a message of its own naming what replaced it. It now
   `embedding-model` (`PUT /api/v1/definitions/embedding-model/all-minilm-l6-v2`); each instance writes them into its volume, checks them against the
   recorded hashes and runs the model in its own process. The Gateway's image is larger by the ONNX Runtime library. What to do: nothing; without a
   binding, knowledge on the Gateway is searched by words.
+- **Changed: a release promotes knowledge projects and embedding models between Gateway groups.** The Releases screen offers the kinds
+  `knowledge-project` and `embedding-model`; the model a group's channel embeds with stays that group's own binding. What to do: nothing.
 - **New: a model connection may say `provider: builtin`**: the built-in embedding models, which run in the product's own process (no endpoint, no
   key, `purpose: embeddings`). The console accepts such a connection and shows it as not usable, because it does not run the model itself. What to
   do: nothing.
