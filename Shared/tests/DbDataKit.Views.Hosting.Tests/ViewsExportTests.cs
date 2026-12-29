@@ -114,7 +114,7 @@ public sealed class ViewsExportTests : IDisposable
     }
 
     private static string RichReport(string title = "Quarterly summary") => """
-        schemaVersion: 1
+        schema: page/1
         kind: report
         title: "__TITLE__"
         widgets:
@@ -138,7 +138,7 @@ public sealed class ViewsExportTests : IDisposable
 
     private void PublishRich(ViewsHarness h, string title = "Quarterly summary")
     {
-        h.Publisher.Publish(new PublishRequest("report", "quarterly", RichReport(title), "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
+        h.Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "quarterly", RichReport(title), "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
         h.Module.Refresh();
     }
 
@@ -152,7 +152,7 @@ public sealed class ViewsExportTests : IDisposable
         await using var __ = exporter;
         PublishRich(h);
 
-        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/reports/quarterly/export?format=pdf", "all");
+        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/pages/quarterly/export?format=pdf", "all");
         Assert.Equal(200, status);
         Assert.Equal("application/pdf", response.Content.Headers.ContentType!.MediaType);
         Assert.Equal("quarterly-print.pdf", response.Content.Headers.ContentDisposition!.FileName);
@@ -169,7 +169,7 @@ public sealed class ViewsExportTests : IDisposable
         Assert.Contains("Quarterly summary", text);                   // {title} in the header (and the page's own heading)
         Assert.Matches(@"\d{4}\D?\d{2}\D?\d{2} \d{2}\D?\d{2} UTC", text);   // {asof} (the text reader may leave out the separators of the header's small type)
 
-        var row = Assert.Single(Audited(h, "view.export")).Entry;
+        var row = Assert.Single(Audited(h, "page.export")).Entry;
         Assert.Equal(("ok", "u-all", "quarterly@2".Replace("@2", "@1")), (row.Outcome, row.ActorId, row.TargetId));
         var detail = JsonNode.Parse(row.Detail!)!;
         Assert.Equal(("pdf", "print", 1), (detail["format"]!.GetValue<string>(), detail["layout"]!.GetValue<string>(), detail["pages"]!.GetValue<int>()));
@@ -185,27 +185,27 @@ public sealed class ViewsExportTests : IDisposable
         await using var _ = h;
         await using var __ = exporter;
 
-        var all = PageTexts((await h.GetBytesAsync("/api/v1/dashboards/sales/export?format=pdf", "all")).Bytes)[0];
-        var west = PageTexts((await h.GetBytesAsync("/api/v1/dashboards/sales/export?format=pdf", "west")).Bytes)[0];
+        var all = PageTexts((await h.GetBytesAsync("/api/v1/pages/sales/export?format=pdf", "all")).Bytes)[0];
+        var west = PageTexts((await h.GetBytesAsync("/api/v1/pages/sales/export?format=pdf", "west")).Bytes)[0];
         Assert.Contains("Metric revenue: 1,600", all);
         Assert.Contains("Metric revenue: 900", west);
         Assert.DoesNotContain("1,600", west);
 
         // a dashboard without a print layout exports its default layout on one page of A4 landscape; a named layout is the one asked for
-        var kpi = await h.GetBytesAsync("/api/v1/dashboards/sales/export?format=pdf&layout=kpi", "all");
+        var kpi = await h.GetBytesAsync("/api/v1/pages/sales/export?format=pdf&layout=kpi", "all");
         Assert.Equal(200, kpi.Status);
         Assert.Equal("sales-kpi.pdf", kpi.Response.Content.Headers.ContentDisposition!.FileName);
-        Assert.Contains("kpi", JsonNode.Parse(Audited(h, "view.export")[^1].Entry.Detail!)!["layout"]!.GetValue<string>());
-        using (var pdf = PdfDocument.Open(all is null ? [] : (await h.GetBytesAsync("/api/v1/dashboards/sales/export", "all")).Bytes))
+        Assert.Contains("kpi", JsonNode.Parse(Audited(h, "page.export")[^1].Entry.Detail!)!["layout"]!.GetValue<string>());
+        using (var pdf = PdfDocument.Open(all is null ? [] : (await h.GetBytesAsync("/api/v1/pages/sales/export", "all")).Bytes))
         {
             Assert.Equal(297 / 25.4 * 72, pdf.GetPage(1).Width, 0.8);
             Assert.Single(pdf.GetPages());
         }
 
         // a parameter from the address narrows the rows, and its value is never in the audit
-        var one = PageTexts((await h.GetBytesAsync("/api/v1/dashboards/sales/export?p.region=West", "all")).Bytes)[0];
+        var one = PageTexts((await h.GetBytesAsync("/api/v1/pages/sales/export?p.region=West", "all")).Bytes)[0];
         Assert.Contains("Metric revenue: 900", one);
-        Assert.DoesNotContain("West", Audited(h, "view.export")[^1].Entry.Detail!);
+        Assert.DoesNotContain("West", Audited(h, "page.export")[^1].Entry.Detail!);
     }
 
     [Fact]
@@ -215,18 +215,18 @@ public sealed class ViewsExportTests : IDisposable
         await using var _ = h;
         await using var __ = exporter;
 
-        var layout = await h.GetAsync("/api/v1/dashboards/sales/export?layout=nope", "all");
+        var layout = await h.GetAsync("/api/v1/pages/sales/export?layout=nope", "all");
         Assert.Equal(400, layout.Status);
         Assert.Contains("nope", layout.Object["message"]!.GetValue<string>());
-        var svg = await h.GetAsync("/api/v1/dashboards/sales/export?format=svg", "all");
+        var svg = await h.GetAsync("/api/v1/pages/sales/export?format=svg", "all");
         Assert.Equal((400, "invalid"), (svg.Status, svg.Object["code"]!.GetValue<string>()));       // a chart's, so it names the widget
         Assert.Contains("widget=<id>", svg.Object["message"]!.GetValue<string>());
-        Assert.Equal((400, "invalid"), ((await h.GetAsync("/api/v1/dashboards/sales/export?format=docx", "all")).Status, "invalid"));
-        Assert.Equal(404, (await h.GetAsync("/api/v1/dashboards/missing/export", "all")).Status);
-        Assert.Equal(401, (await h.GetAsync("/api/v1/dashboards/sales/export", null)).Status);
+        Assert.Equal((400, "invalid"), ((await h.GetAsync("/api/v1/pages/sales/export?format=docx", "all")).Status, "invalid"));
+        Assert.Equal(404, (await h.GetAsync("/api/v1/pages/missing/export", "all")).Status);
+        Assert.Equal(401, (await h.GetAsync("/api/v1/pages/sales/export", null)).Status);
         // an app whose manifest lacks the model is refused before anything is drawn
-        Assert.Equal(403, (await h.GetAsync("/api/v1/dashboards/sales/export", "app-other")).Status);
-        Assert.Equal(["refused", "refused", "refused", "refused", "refused"], Audited(h, "view.export").Select(r => r.Entry.Outcome));
+        Assert.Equal(403, (await h.GetAsync("/api/v1/pages/sales/export", "app-other")).Status);
+        Assert.Equal(["refused", "refused", "refused", "refused", "refused"], Audited(h, "page.export").Select(r => r.Entry.Outcome));
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public sealed class ViewsExportTests : IDisposable
         await using var _ = missing;
         await using var h = await ViewsHarness.StartAsync(engines, exporter: missing, pageAssets: PageAssets());
 
-        var export = await h.GetAsync("/api/v1/dashboards/sales/export", "all");
+        var export = await h.GetAsync("/api/v1/pages/sales/export", "all");
         Assert.Equal((501, "export_unavailable"), (export.Status, export.Object["code"]!.GetValue<string>()));
         Assert.Contains("views.export.path", export.Object["message"]!.GetValue<string>());
         var health = (await h.GetAsync("/health", null)).Object;
@@ -244,7 +244,7 @@ public sealed class ViewsExportTests : IDisposable
         Assert.StartsWith("export unavailable:", health["export"]!["reason"]!.GetValue<string>());
         Assert.Equal("ok", health["state"]!.GetValue<string>());     // the module keeps serving
         Assert.Equal(200, (await h.RenderAsync("all")).Status);
-        Assert.Equal(200, (await h.GetAsync("/api/v1/dashboards/sales", "all")).Status);
+        Assert.Equal(200, (await h.GetAsync("/api/v1/pages/sales", "all")).Status);
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public sealed class ViewsExportTests : IDisposable
         var (h, exporter) = await StartAsync(pageAssets: Path.Combine(Path.GetTempPath(), "no-print-page"));
         await using var _ = h;
         await using var __ = exporter;
-        var export = await h.GetAsync("/api/v1/dashboards/sales/export", "all");
+        var export = await h.GetAsync("/api/v1/pages/sales/export", "all");
         Assert.Equal(501, export.Status);
         Assert.Contains("views.export.page_assets", export.Object["message"]!.GetValue<string>());
         Assert.False((await h.GetAsync("/health", null)).Object["export"]!["available"]!.GetValue<bool>());
@@ -278,7 +278,7 @@ public sealed class ViewsExportTests : IDisposable
         await using var __ = exporter;
         PublishRich(h, "Title </script><script>alert(1)</script>");
 
-        var page = await h.GetBytesAsync("/api/v1/reports/quarterly/print", "all");
+        var page = await h.GetBytesAsync("/api/v1/pages/quarterly/print", "all");
         Assert.Equal(200, page.Status);
         Assert.Equal("text/html", page.Response.Content.Headers.ContentType!.MediaType);
         Assert.Contains("connect-src 'none'", string.Join(";", page.Response.Headers.GetValues("Content-Security-Policy")));
@@ -307,7 +307,7 @@ public sealed class ViewsExportTests : IDisposable
         }
         Assert.Equal(404, (await h.GetBytesAsync("/api/v1/views/print/..%2F..%2Fserver.yaml", null)).Status);
         Assert.Equal(404, (await h.GetBytesAsync("/api/v1/views/print/other.js", null)).Status);
-        Assert.Equal(["ok"], Audited(h, "view.print").Select(r => r.Entry.Outcome));
+        Assert.Equal(["ok"], Audited(h, "page.print").Select(r => r.Entry.Outcome));
     }
 
     [Fact]
@@ -316,10 +316,10 @@ public sealed class ViewsExportTests : IDisposable
         var (h, exporter) = await StartAsync(pageAssets: PageAssets("window.__reportError = 'the print bundle is the wrong version'"));
         await using var _ = h;
         await using var __ = exporter;
-        var export = await h.GetAsync("/api/v1/dashboards/sales/export", "all");
+        var export = await h.GetAsync("/api/v1/pages/sales/export", "all");
         Assert.Equal((500, "export_failed"), (export.Status, export.Object["code"]!.GetValue<string>()));
         Assert.Contains("the print bundle is the wrong version", export.Object["message"]!.GetValue<string>());
-        Assert.Equal("failed", Assert.Single(Audited(h, "view.export")).Entry.Outcome);
+        Assert.Equal("failed", Assert.Single(Audited(h, "page.export")).Entry.Outcome);
     }
 
     [Fact]
@@ -328,14 +328,14 @@ public sealed class ViewsExportTests : IDisposable
         var (h, exporter) = await StartAsync(pageAssets: PageAssets("/* never ready */"), change: s => s with { Deadline = TimeSpan.FromSeconds(3) });
         await using var _ = h;
         await using var __ = exporter;
-        var late = await h.GetAsync("/api/v1/dashboards/sales/export", "all");
+        var late = await h.GetAsync("/api/v1/pages/sales/export", "all");
         Assert.Equal((504, "export_timeout"), (late.Status, late.Object["code"]!.GetValue<string>()));
         Assert.Contains("views.export.deadline_seconds", late.Object["message"]!.GetValue<string>());
 
         var (h2, exporter2) = await StartAsync(pageAssets: PageAssets(StandInScript + "\n document.body.insertAdjacentHTML('beforeend', '<div style=\"break-before:page\">two</div><div style=\"break-before:page\">three</div>');"), change: s => s with { MaxPages = 1 });
         await using var _2 = h2;
         await using var __2 = exporter2;
-        var big = await h2.GetAsync("/api/v1/dashboards/sales/export", "all");
+        var big = await h2.GetAsync("/api/v1/pages/sales/export", "all");
         Assert.Equal((413, "export_too_large"), (big.Status, big.Object["code"]!.GetValue<string>()));
     }
 
@@ -347,7 +347,7 @@ public sealed class ViewsExportTests : IDisposable
         await using var __ = exporter;
         h.PublishDataBoard();
 
-        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/dashboards/rows/export?format=svg&widget=trend", "west");
+        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/pages/rows/export?format=svg&widget=trend", "west");
         Assert.True(status == 200, Encoding.UTF8.GetString(bytes));
         Assert.Equal("image/svg+xml", response.Content.Headers.ContentType!.MediaType);
         Assert.Equal("rows-trend.svg", response.Content.Headers.ContentDisposition!.FileName);
@@ -355,23 +355,23 @@ public sealed class ViewsExportTests : IDisposable
         Assert.Equal("{http://www.w3.org/2000/svg}svg", svg.Root!.Name.ToString());
         var labels = svg.Descendants().Where(e => e.Name.LocalName == "text").Select(e => e.Value).ToList();
         Assert.Equal(["West 900 <&>"], labels);                                              // the caller's rows only, the text escaped
-        var all = System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString((await h.GetBytesAsync("/api/v1/dashboards/rows/export?format=svg&widget=trend", "all")).Bytes));
+        var all = System.Xml.Linq.XDocument.Parse(Encoding.UTF8.GetString((await h.GetBytesAsync("/api/v1/pages/rows/export?format=svg&widget=trend", "all")).Bytes));
         Assert.Equal(["East", "West"], all.Descendants().Where(e => e.Name.LocalName == "text").Select(e => e.Value.Split(' ')[0]).Order(StringComparer.Ordinal));
 
-        var row = Audited(h, "view.export")[0].Entry;
+        var row = Audited(h, "page.export")[0].Entry;
         var detail = JsonNode.Parse(row.Detail!)!;
         Assert.Equal(("ok", "svg", "trend"), (row.Outcome, detail["format"]!.GetValue<string>(), detail["widget"]!.GetValue<string>()));
         Assert.Matches(@"Chrome/\d+\.\d+\.\d+\.\d+$", detail["browser"]!.GetValue<string>());
 
         string Code(Reply r) => r.Object["code"]!.GetValue<string>();
-        var metric = await h.GetAsync("/api/v1/dashboards/rows/export?format=svg&widget=revenue", "all");
+        var metric = await h.GetAsync("/api/v1/pages/rows/export?format=svg&widget=revenue", "all");
         Assert.Equal((400, "widget_not_chart"), (metric.Status, Code(metric)));
-        var table = await h.GetAsync("/api/v1/dashboards/rows/export?format=svg&widget=by_region", "all");
+        var table = await h.GetAsync("/api/v1/pages/rows/export?format=svg&widget=by_region", "all");
         Assert.Equal("widget_not_chart", Code(table));
-        var elsewhere = await h.GetAsync("/api/v1/dashboards/rows/export?format=svg&widget=trend&layout=kpi", "all");
+        var elsewhere = await h.GetAsync("/api/v1/pages/rows/export?format=svg&widget=trend&layout=kpi", "all");
         Assert.Equal((400, "widget_not_placed"), (elsewhere.Status, Code(elsewhere)));
-        Assert.Equal(404, (await h.GetAsync("/api/v1/dashboards/rows/export?format=svg&widget=missing", "all")).Status);
-        Assert.Equal(400, (await h.GetAsync("/api/v1/dashboards/rows/export?format=svg", "all")).Status);
+        Assert.Equal(404, (await h.GetAsync("/api/v1/pages/rows/export?format=svg&widget=missing", "all")).Status);
+        Assert.Equal(400, (await h.GetAsync("/api/v1/pages/rows/export?format=svg", "all")).Status);
     }
 
     [Fact]
@@ -381,12 +381,12 @@ public sealed class ViewsExportTests : IDisposable
         await using var _ = h;
         await using var __ = exporter;
         h.PublishDataBoard();
-        var missing = await h.GetAsync("/api/v1/dashboards/rows/export?format=svg&widget=trend", "all");
+        var missing = await h.GetAsync("/api/v1/pages/rows/export?format=svg&widget=trend", "all");
         Assert.Equal((500, "export_failed"), (missing.Status, missing.Object["code"]!.GetValue<string>()));
         Assert.Contains("no chart 'trend'", missing.Object["message"]!.GetValue<string>());
-        Assert.Equal("failed", Audited(h, "view.export")[0].Entry.Outcome);
+        Assert.Equal("failed", Audited(h, "page.export")[0].Entry.Outcome);
         // the PDF of the same page is unchanged
-        Assert.Equal(200, (await h.GetBytesAsync("/api/v1/dashboards/rows/export?format=pdf", "all")).Status);
+        Assert.Equal(200, (await h.GetBytesAsync("/api/v1/pages/rows/export?format=pdf", "all")).Status);
     }
 
     [Fact]
@@ -403,7 +403,7 @@ public sealed class ViewsExportTests : IDisposable
         await using var __ = exporter;
         PublishRich(h);
 
-        var report = await h.GetBytesAsync("/api/v1/reports/quarterly/export", "all");
+        var report = await h.GetBytesAsync("/api/v1/pages/quarterly/export", "all");
         Assert.True(report.Status == 200, Encoding.UTF8.GetString(report.Bytes));
         var reportText = PageTexts(report.Bytes);
         Assert.Contains("Quarterly summary", reportText[0]);
@@ -411,7 +411,7 @@ public sealed class ViewsExportTests : IDisposable
         Assert.Contains("1,600", reportText[0]);
         Assert.Contains("Page 1 of", reportText[0]);
 
-        var board = await h.GetBytesAsync("/api/v1/dashboards/sales/export", "west");
+        var board = await h.GetBytesAsync("/api/v1/pages/sales/export", "west");
         Assert.True(board.Status == 200, Encoding.UTF8.GetString(board.Bytes));
         var boardText = string.Join(" ", PageTexts(board.Bytes));
         Assert.Contains("customers.region", boardText);        // the table's column heading, drawn by the dashboard's own view

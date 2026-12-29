@@ -325,7 +325,7 @@ Example:
 ```
 view_list {}
 -> {"views":[]}
-dashboard_draft {"name": "notes", "document": {"schemaVersion": 1, "kind": "dashboard", "title": "Notes", "widgets": {...}, "layouts": [...]}}
+dashboard_draft {"name": "notes", "document": {"schema": "page/1", "kind": "dashboard", "title": "Notes", "widgets": {...}, "layouts": [...]}}
 -> pending approval 01a24776-7fba-7f8a-...
 approval_status {"id": "01a24776-7fba-7f8a-..."}
 -> {"id": "01a24776-...", "status": "pending", "tool": "dashboard_draft", "summary": "Save a dashboard 'notes' ('Notes') as a draft of the one who asked."}

@@ -7,7 +7,7 @@ import { WidgetEditor } from './WidgetEditor'
 
 /** The entry controls and the group editor as markup (plan 32 DBR54): what the screen offers for the entries of a table and a matrix and for the document's groups. The behaviour of each change is `entryParts.test.ts` in the visuals. */
 const catalog = retailCatalog
-const doc = (widgets: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ schemaVersion: 1, kind: 'dashboard', title: 'T', widgets, layouts: [], ...extra }) as unknown as ViewsDoc
+const doc = (widgets: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ schema: 'page/1', kind: 'dashboard', title: 'T', widgets, layouts: [], ...extra }) as unknown as ViewsDoc
 const editor = (id: string, d: ViewsDoc) => renderToStaticMarkup(
   <WidgetEditor id={id} widget={d.widgets[id] as WidgetDoc} doc={d} catalog={catalog} catalogNote={null} apply={(_c: EditCommand) => {}} diagnostics={[]} server={[]} preview={async () => ({ type: 'text' }) as never} />,
 )

@@ -13,7 +13,7 @@ import { DashboardView } from './DashboardView'
 
 // A board with one table the server cut (4 rows of 9): a click on a header runs the widget again with `order` (DBR45) when the client sorts on the server.
 const text = `
-schemaVersion: 1
+schema: page/1
 kind: dashboard
 title: Board
 widgets:

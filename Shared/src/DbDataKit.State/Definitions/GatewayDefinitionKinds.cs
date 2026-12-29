@@ -8,7 +8,7 @@ public static class GatewayDefinitionKinds
 {
     public static IReadOnlyList<string> All { get; } =
     [
-        DefinitionKindNames.SemanticModel, DefinitionKindNames.DataSource, DefinitionKindNames.EntityModel, DefinitionKindNames.Dashboard, DefinitionKindNames.Report,
+        DefinitionKindNames.SemanticModel, DefinitionKindNames.DataSource, DefinitionKindNames.EntityModel, DefinitionKindNames.Page,
         DefinitionKindNames.App, DefinitionKindNames.AppInstance, DefinitionKindNames.AppNavigation, DefinitionKindNames.AppApproval,
     ];
 

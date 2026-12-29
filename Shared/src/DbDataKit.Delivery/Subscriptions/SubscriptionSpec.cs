@@ -11,7 +11,7 @@ public sealed class SubscriptionSpecException(string message) : Exception(messag
 /// <summary>
 /// What a person asks for when they subscribe (plan 22a GP17): read <b>strictly</b> from the JSON of a request (an unknown key, a value of the wrong kind or a schedule that cannot be read fails naming the source and the key).
 /// <code>
-/// { "name": "Weekly sales", "kind": "dashboard", "view": "sales",
+/// { "name": "Weekly sales", "kind": "page", "view": "sales",
 ///   "parameters": { "region": ["east"], "year": 2026 },
 ///   "layout": "print",                  // optional: the layout the document names; none: the export rule of the layout selection
 ///   "format": "pdf",                    // pdf (default) | csv | xlsx
@@ -25,7 +25,13 @@ public sealed class SubscriptionSpecException(string message) : Exception(messag
 /// </summary>
 public sealed record SubscriptionSpec(SubscriptionFields Fields)
 {
-    public static IReadOnlyList<string> Kinds { get; } = [DefinitionKindNames.Dashboard, DefinitionKindNames.Report, "page"];
+    /// <summary>A published page (the registry's kind <c>page</c>): <c>view</c> is its name.</summary>
+    public const string Page = DefinitionKindNames.Page;
+
+    /// <summary>An app's custom page: <c>view</c> is <c>&lt;instance&gt;.&lt;name&gt;</c>.</summary>
+    public const string AppPage = "app-page";
+
+    public static IReadOnlyList<string> Kinds { get; } = [Page, AppPage];
 
     public static IReadOnlyList<string> Formats { get; } = ["pdf", "csv", "xlsx"];
 
@@ -44,18 +50,19 @@ public sealed record SubscriptionSpec(SubscriptionFields Fields)
         var name = Required(json, "name", source);
         if (name.Length > 120 || name.Any(char.IsControl)) throw new SubscriptionSpecException($"{source}: name is a line of at most 120 characters.");
         var kind = Required(json, "kind", source);
-        if (!Kinds.Contains(kind)) throw new SubscriptionSpecException($"{source}: kind is `dashboard`, `report` or `page` (a custom page of an app), not `{kind}`.");
+        if (kind is "dashboard" or "report") throw new SubscriptionSpecException($"{source}: kind `{kind}` is gone: dashboards and reports are pages. Write `kind: {Page}` and the page's name in `view`.");
+        if (!Kinds.Contains(kind)) throw new SubscriptionSpecException($"{source}: kind is `{Page}` (a published page) or `{AppPage}` (a custom page of an app), not `{kind}`.");
         var view = Ident(Required(json, "view", source), "view", source);
         var layout = Optional(json, "layout", source) is { } l ? Ident(l, "layout", source) : null;
         var format = Optional(json, "format", source) ?? "pdf";
         if (!Formats.Contains(format)) throw new SubscriptionSpecException($"{source}: format is `pdf`, `csv` or `xlsx`, not `{format}`.");
-        if (kind == "page")
+        if (kind == AppPage)
         {
             // a custom page (plan 32 DBR34): `view` is `<instance>.<name>` of the app instance and the page's name; it is a PDF (with the picture beside it on request), has no layout of its own and no widget rows
-            if (!view.Contains('.', StringComparison.Ordinal) || view.StartsWith('.') || view.EndsWith('.')) throw new SubscriptionSpecException($"{source}: the view of a `page` is `<instance>.<name>`: the app instance and the page's name, joined by a dot.");
-            if (format != "pdf") throw new SubscriptionSpecException($"{source}: a `page` is delivered as a `pdf` (`inline_preview` adds its picture), not `{format}`.");
-            if (layout is not null) throw new SubscriptionSpecException($"{source}: a custom `page` has no layouts: leave `layout` out.");
-            if (Optional(json, "widget", source) is not null) throw new SubscriptionSpecException($"{source}: `widget` is for `csv` and `xlsx` of a dashboard or report; a `page` is a PDF.");
+            if (!view.Contains('.', StringComparison.Ordinal) || view.StartsWith('.') || view.EndsWith('.')) throw new SubscriptionSpecException($"{source}: the view of an `app-page` is `<instance>.<name>`: the app instance and the page's name, joined by a dot.");
+            if (format != "pdf") throw new SubscriptionSpecException($"{source}: an `app-page` is delivered as a `pdf` (`inline_preview` adds its picture), not `{format}`.");
+            if (layout is not null) throw new SubscriptionSpecException($"{source}: an `app-page` has no layouts: leave `layout` out.");
+            if (Optional(json, "widget", source) is not null) throw new SubscriptionSpecException($"{source}: `widget` is for `csv` and `xlsx` of a page; an `app-page` is a PDF.");
         }
         var widget = Optional(json, "widget", source) is { } w ? Ident(w, "widget", source) : null;
         if (format == "csv" && widget is null) throw new SubscriptionSpecException($"{source}: format `csv` is one widget's rows: name it with `widget`.");

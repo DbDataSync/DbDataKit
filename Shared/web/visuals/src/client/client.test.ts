@@ -95,7 +95,7 @@ describe('fixtureClient.resolve', () => {
   it('an image is its recorded bytes by hash, and an error entry when the bundle has none', async () => {
     const hash = `sha256:${'ab'.repeat(32)}`
     const src = 'data:image/png;base64,AAAA'
-    const text = `schemaVersion: 1\nkind: dashboard\ntitle: Logo\nwidgets:\n  logo: {type: image, hash: "${hash}", media_type: image/png, alt: Logo}\nlayouts:\n  - {name: desk, type: reflow, default: true, grid: {columns: 1}, tiles: [{widget: logo, x: 0, y: 0, w: 1, h: 1}]}\n`
+    const text = `schema: page/1\nkind: dashboard\ntitle: Logo\nwidgets:\n  logo: {type: image, hash: "${hash}", media_type: image/png, alt: Logo}\nlayouts:\n  - {name: desk, type: reflow, default: true, grid: {columns: 1}, tiles: [{widget: logo, x: 0, y: 0, w: 1, h: 1}]}\n`
     const ref = { kind: 'dashboard', name: 'logo' } as const
     expect((await fixtureClient({ documents: { 'dashboard/logo': text }, images: { [hash]: src } }).resolve(ref, 'desk', {})).widgets.logo).toEqual({ type: 'image', src })
     expect((await fixtureClient({ documents: { 'dashboard/logo': text } }).resolve(ref, 'desk', {})).widgets.logo).toMatchObject({ type: 'error', code: 'no_recorded_image' })
@@ -218,10 +218,10 @@ describe('moduleClient', () => {
   }
   const rendered = { kind: 'rendered_widgets', layout: 'desk', as_of: FIXTURE_AS_OF, widgets: { net: { type: 'metric', value: { text: '1' } } } }
 
-  it('open reads GET /api/v1/dashboards/{name} and validates the text it gets', async () => {
+  it('open reads GET /api/v1/pages/{name} and validates the text it gets', async () => {
     const { calls, client } = fake([{ body: { name: 'retail-sales-today', version: 'v7', text: bundle.documents['dashboard/retail-sales-today'] } }])
     const opened = await client.open('dashboard', 'retail-sales-today')
-    expect(calls[0]).toMatchObject({ method: 'GET', url: 'https://views.example/api/v1/dashboards/retail-sales-today' })
+    expect(calls[0]).toMatchObject({ method: 'GET', url: 'https://views.example/api/v1/pages/retail-sales-today' })
     expect(calls[0]!.headers).toMatchObject({ authorization: 'Bearer t', accept: 'application/json' })
     expect(opened).toMatchObject({ version: 'v7', diagnostics: [] })
     expect(opened.document!.title).toBe('Retail sales today')
@@ -234,45 +234,46 @@ describe('moduleClient', () => {
     ] }
     const { calls, client } = fake([{ body: versions }, { body: { version: 1, moved: [] } }, { body: { version: 2, moved: ['semantic-model:retail@1'] } }, { body: { retired: true } }, { status: 409, body: { code: 'version_conflict', message: 'it changed since you looked', current_version: 3 } }, { body: { retired: true } }])
     const listed = await client.versions!('dashboard', 'sales')
-    expect(calls[0]).toMatchObject({ method: 'GET', url: 'https://views.example/api/v1/dashboards/sales/versions' })
+    expect(calls[0]).toMatchObject({ method: 'GET', url: 'https://views.example/api/v1/pages/sales/versions' })
     expect(listed.active).toBe(2)
     expect(listed.versions[0]).toEqual({ version: 2, publishedBy: 'Ada', publishedAt: '2026-11-08T10:00:00Z', note: 'second', active: true, dependsOn: ['semantic-model:retail@1'] })
     expect(listed.versions[1]).toMatchObject({ publishedBy: 'Bob', note: null, dependsOn: [] })
     await client.switchTo!('dashboard', 'sales', 1, 2)
-    expect(calls[1]).toMatchObject({ method: 'POST', url: 'https://views.example/api/v1/dashboards/sales/switch', body: { version: 1, expected_version: 2 } })
+    expect(calls[1]).toMatchObject({ method: 'POST', url: 'https://views.example/api/v1/pages/sales/switch', body: { version: 1, expected_version: 2 } })
     expect((await client.rollback!('report', 'monthly', 1)).moved).toEqual(['semantic-model:retail@1'])
-    expect(calls[2]).toMatchObject({ method: 'POST', url: 'https://views.example/api/v1/reports/monthly/rollback', body: { expected_version: 1 } })
+    expect(calls[2]).toMatchObject({ method: 'POST', url: 'https://views.example/api/v1/pages/monthly/rollback', body: { expected_version: 1 } })
     await client.retire!('dashboard', 'sales', 2)
-    expect(calls[3]).toMatchObject({ method: 'DELETE', url: 'https://views.example/api/v1/dashboards/sales?expected_version=2' })
+    expect(calls[3]).toMatchObject({ method: 'DELETE', url: 'https://views.example/api/v1/pages/sales?expected_version=2' })
     // a stale call is refused in the server's words, as a conflict
     await expect(client.retire!('dashboard', 'sales', 1)).rejects.toMatchObject({ code: 'version_conflict', message: 'it changed since you looked' })
     // the editor's Delete on a published source is a retire
     await client.delete!('dashboard', 'sales')
-    expect(calls[5]).toMatchObject({ method: 'DELETE', url: 'https://views.example/api/v1/dashboards/sales' })
+    expect(calls[5]).toMatchObject({ method: 'DELETE', url: 'https://views.example/api/v1/pages/sales' })
   })
 
   it('resolve posts parameters, the layout and the narrowed widgets (`only`) to .../render of the kind', async () => {
     const { calls, client } = fake([{ body: rendered }, { body: rendered }])
     expect(await client.resolve(dashboard, 'desk', { region: ['West'] }, { only: ['net'] })).toEqual(rendered)
     await client.resolve(report, 'paged', {})
-    expect(calls[0]).toMatchObject({ method: 'POST', url: 'https://views.example/api/v1/dashboards/retail-sales-today/render', body: { parameters: { region: ['West'] }, layout: 'desk', only: ['net'] } })
-    expect(calls[1]).toMatchObject({ url: 'https://views.example/api/v1/reports/retail-sales-monthly/render', body: { parameters: {}, layout: 'paged' } })
+    expect(calls[0]).toMatchObject({ method: 'POST', url: 'https://views.example/api/v1/pages/retail-sales-today/render', body: { parameters: { region: ['West'] }, layout: 'desk', only: ['net'] } })
+    expect(calls[1]).toMatchObject({ url: 'https://views.example/api/v1/pages/retail-sales-monthly/render', body: { parameters: {}, layout: 'paged' } })
     expect(calls[1]!.headers['content-type']).toBe('application/json')
   })
 
-  it('preview posts to /api/v1/views/preview; list reads both collections; save puts the text with the expected version', async () => {
+  it('preview posts to /api/v1/views/preview; list reads the one collection of pages, narrowed by kind; save puts the text with the expected version', async () => {
     const { calls, client } = fake([
       { body: { kind: 'rendered_widgets', layout: 'preview', as_of: FIXTURE_AS_OF, widgets: { note: { type: 'text' } } } },
-      { body: { items: [{ name: 'b', title: 'B' }] } },
-      { body: { items: [{ name: 'a', title: 'A' }] } },
+      { body: { items: [{ name: 'b', title: 'B', kind: 'dashboard' }, { name: 'a', title: 'A', kind: 'report' }] } },
+      { body: { items: [{ name: 'a', title: 'A', kind: 'report' }] } },
       { body: { name: 'a', version: 'v2' } },
     ])
     const d = validateText(bundle.documents['dashboard/retail-sales-today']!).document!
     expect(await client.preview({ widget: d.widgets.note!, widgetId: 'note' })).toEqual({ type: 'text' })
     expect(await client.list()).toEqual([{ name: 'a', title: 'A', kind: 'report' }, { name: 'b', title: 'B', kind: 'dashboard' }])
+    expect(await client.list('report')).toEqual([{ name: 'a', title: 'A', kind: 'report' }])
     expect(await client.save('dashboard', 'a', 'text', 'v1')).toEqual({ name: 'a', version: 'v2' })
     expect(calls.map((c) => `${c.method} ${c.url.replace('https://views.example', '')}`)).toEqual([
-      'POST /api/v1/views/preview', 'GET /api/v1/dashboards', 'GET /api/v1/reports', 'PUT /api/v1/dashboards/a',
+      'POST /api/v1/views/preview', 'GET /api/v1/pages', 'GET /api/v1/pages?kind=report', 'PUT /api/v1/pages/a',
     ])
     expect(calls[0]!.body).toMatchObject({ kind: 'dashboard', widget_id: 'note', parameters: {} })
     expect(calls[3]!.body).toEqual({ text: 'text', expected_version: 'v1' })
@@ -392,7 +393,7 @@ describe('moduleClient', () => {
     it('asks GET .../export?format=pdf with the layout and the parameters as p.name (a list repeats, an empty value is left out) and reads the bytes, the page count and the file name', async () => {
       const { urls, heads, client } = exporter([new Response(bytes, { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="retail-sales-monthly.pdf"', 'X-DbData-Export-Pages': '4', 'X-DbData-Export-Browser': 'Chrome/131' } })])
       const file = await client.exportPdf!(report, { layout: 'paged', parameters: { region: ['West', 'East'], year: 2026, none: null, blank: '' } })
-      expect(urls[0]).toBe('https://views.example/api/v1/reports/retail-sales-monthly/export?format=pdf&layout=paged&p.region=West&p.region=East&p.year=2026')
+      expect(urls[0]).toBe('https://views.example/api/v1/pages/retail-sales-monthly/export?format=pdf&layout=paged&p.region=West&p.region=East&p.year=2026')
       expect(heads[0]!.authorization).toBe('Bearer t')
       expect(file).toMatchObject({ fileName: 'retail-sales-monthly.pdf', contentType: 'application/pdf', pages: 4, browser: 'Chrome/131' })
       expect(Array.from(file.bytes)).toEqual(Array.from(bytes))
@@ -452,7 +453,7 @@ describe('exportFile (DBR17)', () => {
       }) as unknown as typeof fetch,
     })
     const file = await client.exportFile!({ kind: 'dashboard', name: 'sales' }, 'csv', { widget: 'grid', layout: 'wide', parameters: { year: 2026 } })
-    expect(asked[0]).toBe('https://m/api/v1/dashboards/sales/export?format=csv&layout=wide&widget=grid&p.year=2026')
+    expect(asked[0]).toBe('https://m/api/v1/pages/sales/export?format=csv&layout=wide&widget=grid&p.year=2026')
     expect(file.fileName).toBe('rows.csv')
     expect(new TextDecoder().decode(file.bytes)).toBe('a,b\n1,2\n')
   })
@@ -464,7 +465,7 @@ describe('exportFile (DBR17)', () => {
 })
 
 describe('a document the host has checked (an app of the apps host, plan 32 DBR13)', () => {
-  const text = 'schemaVersion: 1\nkind: dashboard\ntitle: T\nwidgets:\n  a: {type: nonsense}\nlayouts: []\n'
+  const text = 'schema: page/1\nkind: dashboard\ntitle: T\nwidgets:\n  a: {type: nonsense}\nlayouts: []\n'
 
   it('is only parsed when it is trusted, so a page that may not compile a schema can draw it, and is validated when it is not', () => {
     const trusted = validateText(text, { kind: 'dashboard', file: 'a.yaml', trusted: true })

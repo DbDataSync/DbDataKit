@@ -73,7 +73,7 @@ public sealed partial class ManagementTests
         // every kind the Gateway takes with the policy's keys, as one read for a viewer (what the Publishers screen shows); a publisher reads none of it
         var all = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/trust", ServerRole.Viewer)).Content.ReadAsStringAsync())!["kinds"]!.AsArray();
         Assert.Contains(all, k => (string)k!["kind"]! == "semantic-model");
-        Assert.Contains(all, k => (string)k!["kind"]! == "dashboard");
+        Assert.Contains(all, k => (string)k!["kind"]! == DbDataKit.Views.ViewDefinitions.Page);
         Assert.Equal([key.Fingerprint], all.Single(k => (string)k!["kind"]! == "app-nav")!["keys"]!.AsArray().Select(k => (string)k!["key_id"]!));
         Assert.Equal(HttpStatusCode.Forbidden, (await AsPublisherAsync(server, HttpMethod.Get, "/api/v1/trust", null)).StatusCode);
 

@@ -1,7 +1,8 @@
 # Pages: one document format, `page/1`
 
-The design `page/1` is being built to; the work is [planning/PAGEFORMAT.md](../planning/PAGEFORMAT.md). Until it is built, `docs/views.md` describes
-`dashboard/1`, `report/1` and the shared core as they are, and `docs/apps.md` describes `view-spec/1` and the portal home.
+`page/1` is the format of dashboards and reports: the header `schema: page/1`, one loader, the definition kind `page` and the `external` widget are built,
+and `docs/views.md` describes them with the shared core. The rest of this page (the kinds `screen` and `content`, entity widgets, the portal home as a page)
+is being built; the work is [planning/PAGEFORMAT.md](../planning/PAGEFORMAT.md). Until then `docs/apps.md` describes `view-spec/1` and the portal home.
 
 ## One format with a kind
 
@@ -15,6 +16,9 @@ There is no `home` kind: a portal's home is any page mounted at the root of the 
 screen / Content page"; each makes the same document with the right `kind`, default layout and starter widgets. The kind sets the default layout, the
 template and the keys it owns (`refresh`, `kiosk`, `limits`); it does not restrict widgets. The rename of the definition kinds (registry, routes, catalog,
 audit verbs, lineage, subscriptions, exports, app `views` lists) is one scripted change; an old file is refused with a message naming it.
+
+Example: a file that begins `schemaVersion: 1` and `kind: report` is refused with `DBD-VIEW-067`: "'reports/monthly.yaml' is a report/1 file, which this
+program no longer reads: dashboards and reports are page/1 documents now", and the fix says to write `schema: page/1` in place of `schemaVersion: 1`.
 
 Example: a sales team's landing page is `kind: content` with a `text` widget, a `tiles` widget of the apps each person may open and a small chart; a
 search for Reports does not list it.

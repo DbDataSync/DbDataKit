@@ -13,15 +13,15 @@ namespace DbDataKit.Build.Commands;
 /// </summary>
 internal static class ProjectViews
 {
-    public const string DashboardsFolder = "dashboards";
-    public const string ReportsFolder = "reports";
+    public const string DashboardsFolder = PageKinds.DashboardsFolder;
+    public const string ReportsFolder = PageKinds.ReportsFolder;
 
     private static readonly string[] Extensions = [".yaml", ".yml", ".json"];
 
     /// <summary>One document file of the project: its kind (from the folder), its name (the file's name without the extension) and its project-relative path.</summary>
     internal sealed record ViewFile(ViewKind Kind, string Name, string Path);
 
-    public static string FolderOf(ViewKind kind) => kind == ViewKind.Report ? ReportsFolder : DashboardsFolder;
+    public static string FolderOf(ViewKind kind) => PageKinds.ProjectFolder(kind);
 
     public static ViewKind? KindOfFolder(string folder) => folder switch { DashboardsFolder => ViewKind.Dashboard, ReportsFolder => ViewKind.Report, _ => null };
 
