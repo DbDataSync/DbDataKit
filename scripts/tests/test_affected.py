@@ -92,6 +92,15 @@ class TheRepositoryTests(unittest.TestCase):
             self.assertTrue(result["suites"]["console"]["own"], path)   # the images job starts the images with the host
         self.assertTrue(result["suites"]["shared"]["run"])             # the library's own tests
 
+    def test_a_pinned_download_selects_the_console_s_jobs_that_read_it(self):
+        gvisor = affected.affected(REPO, ["DbDataSandbox/src/DbDataSandbox/gvisor.pin"])
+        self.assertTrue(gvisor["suites"]["console"]["own"])            # the jobs vm-inputs, vm and the Windows host checks
+        self.assertTrue(gvisor["suites"]["console"]["windows"])
+        self.assertIn("dist", runs(gvisor))                            # the tests that bind the host's Scoop package read the pin
+        polyglot = affected.affected(REPO, ["polyglot.pin"])
+        for leg in ("own", "engines", "web"):                          # the images, servers and playwright jobs fetch the library
+            self.assertTrue(polyglot["suites"]["console"][leg], leg)
+
     def test_the_test_environment_starts_the_engines_and_no_windows_leg(self):
         result = affected.affected(REPO, ["testenv/docker-compose.yml"])
         for suite in ("shared", "sync", "gateway", "build"):

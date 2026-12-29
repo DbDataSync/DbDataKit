@@ -1,9 +1,9 @@
 # Open CI failures
 
 This page lists every CI job that fails on the integrated code and has no fix confirmed yet: a push run of **Pull request** on `dev` (tier 4)
-or a **Tier 3 on test** run of the promotion workflow (tier 5). A failure on a pull request's own branch is the job of the worker that opened it
-and does not come here, except on a pull request of Dependabot or the workflow Pin updates (branches `dependabot/` and `pins/`): no worker opened
-it, so its failures are listed here ([ci-lessons.md](ci-lessons.md#keeping-the-packages-current)). How the tiers run: `docs/agent-workflow.md`, "What CI runs for a branch".
+or a **Tier 3 on test** run of the promotion workflow (tier 5). It also lists a failed run of the workflow **Pin updates**, which runs once a
+week with nobody watching. A failure on a pull request's own branch is the job of the worker that opened it and does not come here, except on a
+pull request of Dependabot or the workflow Pin updates (branches `dependabot/` and `pins/`): no worker opened it, so its failures are listed here ([ci-lessons.md](ci-lessons.md#keeping-the-packages-current)). How the tiers run: `docs/agent-workflow.md`, "What CI runs for a branch".
 
 ## This page and the flake list
 
@@ -24,7 +24,8 @@ has usually ended:
 git fetch origin dev && python3 -I scripts/ci_failures.py --repo DbDataSync/DbDataKit --hours 13 --ref origin/dev
 ```
 
-It prints each failed job of the push runs on `dev`, the tier 5 runs on `test` and the runs of dependency pull requests of the last 13 hours that neither page names, such as:
+It prints each failed job of the push runs on `dev`, the tier 5 runs on `test`, the runs of dependency pull requests and the runs of Pin
+updates of the last 13 hours that neither page names, such as:
 
 ```
 51315780307  test  e6247449f5  console / windows-host-hyperv  https://github.com/DbDataSync/DbDataKit/actions/runs/51315780307/job/158557582155
@@ -56,10 +57,12 @@ For each job the script prints, the session reads the job's log, then:
 The worker fixes the failure forward, by a pull request into `dev`. When it merges, the session writes its merge commit and pull request in Fix,
 such as `9e0b03ce2 (#720)`. The row leaves the list in the commit
 that names the first green run of the job after the fix: a push run on `dev` for a failure first seen on `dev`, a tier 5 run on `test` for one
-first seen on `test`. That commit's message names the run.
+first seen on `test`. A row of a **Pin updates** run leaves at the first green run of that workflow after the fix. That commit's message names the
+run.
 
 A row of a dependency pull request names its branch in First seen, such as `2026-12-29, pins/gvisor-20261228, run 51900000000`, and covers its
-job on that branch only. It leaves the list when that pull request is merged or closed. Such a row holds no other merge back.
+job on that branch only. It leaves the list when that pull request merges, or when it is closed because the fix named in Fix has merged. Such a
+row holds no other merge back.
 
 While a row is more than a day old and its failure is on `dev`, or while `main` has not moved for two days, workers merge only fixes. The status
 page shows both: the number of rows here and how long `main` has gone without moving.

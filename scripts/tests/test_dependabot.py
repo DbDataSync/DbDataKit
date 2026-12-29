@@ -48,6 +48,14 @@ class Dependabot(unittest.TestCase):
         self.assertEqual(3, self.text.count("interval: weekly"))
         self.assertEqual(3, self.text.count("update-types: [minor, patch]"))
 
+    def test_a_major_version_in_several_directories_is_one_pull_request(self):
+        """Without it each directory gets its own, and each of those runs CI."""
+        for block in re.split(r"(?m)^  - package-ecosystem:", self.text)[1:]:
+            ecosystem = block.split()[0]
+            if "directories:" in block:
+                with self.subTest(ecosystem):
+                    self.assertRegex(block, r"group-by: dependency-name\n        update-types: \[major\]")
+
     def test_every_lockfile_is_under_a_directory_of_its_ecosystem(self):
         lockfiles = [f for f in self.files if os.path.basename(f) in LOCKFILES]
         self.assertTrue(lockfiles)
