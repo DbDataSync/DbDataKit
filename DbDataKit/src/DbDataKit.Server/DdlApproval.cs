@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DbDataKit.Cli;
 using DbDataKit.Operations;
 using DbDataKit.Runner;
 using DbDataKit.Web.Trust;
@@ -39,9 +40,11 @@ public static class DdlApproval
 
     /// <summary>
     /// Runs <paramref name="run"/> on the Runner <paramref name="instance"/> as <paramref name="caller"/>: the Runner's <c>task run</c>, relayed through the console's pipeline, which checks the caller's role on the Runner, signs the
-    /// statements when it sends the call and records it. Null when the Runner does not list <c>task run</c> (it did not answer since the console started).
+    /// statements when it sends the call and records it. Null when the Runner does not list <c>task run</c> (it did not answer since the console started). <paramref name="approver"/> answers for an agent's call whose
+    /// person approved these statements already, in the call of the console's operation that starts this run (<see cref="Approved"/>).
     /// </summary>
-    public static async Task<OperationResult?> StartAsync(ConsoleServerOperations operations, OperationPipeline pipeline, RegisteredInstance instance, OperationCaller caller, Run run, CancellationToken cancellation)
+    public static async Task<OperationResult?> StartAsync(ConsoleServerOperations operations, OperationPipeline pipeline, RegisteredInstance instance, OperationCaller caller, Run run, CancellationToken cancellation,
+        IOperationApprover? approver = null)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(pipeline);
@@ -53,7 +56,17 @@ public static class DdlApproval
         {
             ["package"] = run.Task.Package, ["channel"] = run.Task.Channel, ["task"] = run.Task.Task, ["inputs"] = inputs, ["version"] = run.Version, [StatementsInput] = run.Statements,
         };
-        return await pipeline.InvokeAsync(operation, operations.CallerOn(operation, caller), input, cancellation: cancellation).ConfigureAwait(false);
+        return await pipeline.InvokeAsync(operation, operations.CallerOn(operation, caller), input, approver, cancellation: cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The person's yes, given already: an agent's call of one of the console's deploy operations that carries statements (<c>deploy-run start</c>, <c>deploy contract</c>) asks the person every time, showing the statements, so
+    /// the run of the Runner's <c>task run</c> it makes with those same statements is not put to the person a second time.
+    /// </summary>
+    public sealed class Approved(string operation) : IOperationApprover
+    {
+        public Task<ApprovalDecision> AskAsync(OperationApprovalPrompt prompt, CancellationToken cancellation) =>
+            Task.FromResult(new ApprovalDecision(true, $"approved with the console's {operation}"));
     }
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

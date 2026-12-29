@@ -58,17 +58,17 @@ Keep:
 - `server run` [Dockerfile, the development instance, CI, tests].
 - `setup link`, `setup invite` [person, the host service, tests].
 - `user invite` [Dockerfile, person, tests]: how a container or a scripted install invites its
-  first people; the same act is also the users operation of AGENTTOOLS-7.
+  first people; the same act is also the console's `invite create` operation.
 - `state export|import|backup|restore|verify|move|show|test|grants|init` (10) [person, tests; `state move` by the console's state page].
 - `health check` [Dockerfile `HEALTHCHECK`, person, tests].
 
 Operation:
 
-- `instance list|remove` [person, tests]: AGENTTOOLS-7, servers (the Servers screen).
-- `user list|set-email` [person, tests]: AGENTTOOLS-7, users and invitations (the Users screen).
-- `release list|show` [person]: AGENTTOOLS-7, releases (the Releases screen).
+- `instance list|remove` [person, tests]: the console's `server` operations, built (the Servers screen).
+- `user list|set-email` [person, tests]: the console's `user` and `invite` operations, built (the Users screen).
+- `release list|show` [person]: the console's `release` operations, built (the Releases screen).
 - `identity client-list|client-redirect-add|user-list|assign|map-group|service-account-add|service-account-list|service-account-remove|token-create|token-list|token-revoke`
-  (10) [person, tests]: AGENTTOOLS-7, users and invitations, on the identity home through the relay (its screens in the console).
+  (10) [person, tests]: the identity home's operations, built (`IdentityOperations`), on the identity home through the relay (its screens in the console).
 - `knowledge check|orphans|context` [person, tests; the Knowledge page prints `knowledge check`]: the console's Knowledge page; the operations
   are built (`KnowledgeOperations` in the console), and the verbs, which have code of their own beside them, are deleted with CLI-5.
 
@@ -133,7 +133,7 @@ Keep:
 Operation:
 
 - `identity client-list|client-redirect-add|user-list|assign|map-group|service-account-add|service-account-list|service-account-remove|token-create|token-list|token-revoke`
-  (10) [person, tests]: AGENTTOOLS-7, users and invitations, as on the console's home.
+  (10) [person, tests]: the identity home's operations, built (`IdentityOperations`), as on the console's home.
 - `access explain|coverage|mask-key-status|mask-key-rotate` [person, tests]: AGENTTOOLS-9, Gateway settings.
 - `apps init|new|store-verify|build|validate` [person, tests]: AGENTTOOLS-8, the Workspace's app project.
 - `apps publish` [person, tests]: the console deploys (AGENTTOOLS-9; PUBLISHING).
@@ -212,7 +212,7 @@ Remove:
 `dbdatakit-taskhost` (the Runner's task host), `dbdata-updater` (the upgrade helper) and
 `dbdata-xmla-forwarder` are started by our services, not typed by a person. `dbdata-update` is a .NET tool CI uses to sign releases.
 
-### The order of the areas of AGENTTOOLS-7 to AGENTTOOLS-9
+### The order of the areas of AGENTTOOLS-8 and AGENTTOOLS-9
 
 By how many verbs an area takes off the programs, and whether it lets a whole program go:
 
@@ -221,7 +221,7 @@ By how many verbs an area takes off the programs, and whether it lets a whole pr
 2. AGENTTOOLS-9, the Runner: runs and tasks, packages, settings, lineage: 18 verbs, and 14 more start a Runner task through it (Build's 12
    connection verbs, Sync's `library validate`, the Store's `storage create`).
 3. AGENTTOOLS-9, the Gateway: apps, views, access, lineage, and the deploys of apps and Store models: 24 verbs.
-4. AGENTTOOLS-7, the console: servers, users and the identity homes, releases, knowledge: 30 verbs.
+4. The console: servers, users and the identity homes, releases, knowledge: 30 verbs, whose operations are built.
 
 The Gateway's `semantic` verbs (4) have their operations: `semantic-model describe|query|explain|members`.
 
@@ -229,7 +229,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
+| CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once its operation is built for its area (the console's areas are built; AGENTTOOLS-8 and -9 build the rest); "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
 | CLI-6 | Remove `dbdatabuild` (with its TUI, `DbDataBuild.Tui`), `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests, and the shared `CertCommand` and `CertVerbs` (`Shared/src/DbDataKit.Hosting.Cli`) once no program uses them. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs. Build's web page goes with the program: `DbDataBuild/src/DbDataBuild.Cli/Web/`, `ToolSurface`, the page's tests (`WebServerTests`, `WebActionsTests`, `OneTimeLinkTests`, `WebApplyConformanceTests`), its Playwright suite `DbDataBuild/tests/DbDataBuild.Web.Tests` and its section of `DbDataBuild/DESIGN.md` (9.7, "The web page") | CLI-5 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
@@ -238,8 +238,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 ## Needs from other subjects
 
 - PUBLISHING-2: the per-kind routes removed and every caller on the shared route, before CLI-9.
-- AGENTTOOLS-7 to AGENTTOOLS-9: the operations, built area by area in the order "The commands" gives (its last part), for CLI-5.
-- AGENTTOOLS-7: the identity home's administration is an area its row does not name yet.
+- AGENTTOOLS-8 and AGENTTOOLS-9: the operations, built area by area in the order "The commands" gives (its last part), for CLI-5.
 
 ## Proposed decisions
 
