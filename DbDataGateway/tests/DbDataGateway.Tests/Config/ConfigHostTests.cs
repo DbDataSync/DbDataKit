@@ -276,7 +276,8 @@ public sealed class ConfigStartupTests
         Assert.Contains("Account: ", text);
         Assert.Contains($"Data folder: {dir}", text);
         Assert.Contains("Exception chain:", text);
-        Assert.Contains(file, error.ToString());
+        // the message names the failure file by its path in the Gateway's logs folder
+        Assert.Contains(StartupFailureFile.Name(file, SuiteServices.LogsRootFor(SuiteServices.Gateway, dir), SuiteServices.Gateway), error.ToString());
         TryDelete(dir);
     }
 
@@ -393,7 +394,7 @@ public sealed class ConfigStartupTests
         Assert.Equal(1, await Cli.RunAsync(run, new DbDataKit.Cli.CliContext(TextWriter.Null, error, TextReader.Null)));
         var text = File.ReadAllText(file);
         Assert.Contains("failed at the folder step", text);
-        Assert.Contains($"--skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in {GatewayConfigFile.PathIn(dir)}", text);
+        Assert.Contains($"--skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in `config/server.yaml` in the data folder of the Gateway (`dbdatakit-gateway`) on `{DbDataKit.Hosting.Startup.ServicePaths.ThisMachine}`", text);
         Assert.Contains("--skip-folder-permissions-check", error.ToString());
         Assert.False(Directory.Exists(GatewayConfigFile.DirectoryIn(dir)));            // nothing was made in the folder
 
@@ -428,7 +429,7 @@ public sealed class ConfigStartupTests
         await Task.Delay(500);
         lock (errors) said = warned.ToString();
         Assert.False(running.IsCompleted, "the gateway stopped instead of serving: " + (File.Exists(file) ? File.ReadAllText(file) : "") + said);
-        Assert.Contains($"(startup.skip_folder_permissions_check: true in {GatewayConfigFile.PathIn(dir)})", said);
+        Assert.Contains($"(startup.skip_folder_permissions_check: true in `config/server.yaml` in the data folder of the Gateway (`dbdatakit-gateway`) on `{DbDataKit.Hosting.Startup.ServicePaths.ThisMachine}`)", said);
         stop2.Cancel();
         Assert.Equal(0, await running);
         TryDelete(dir);

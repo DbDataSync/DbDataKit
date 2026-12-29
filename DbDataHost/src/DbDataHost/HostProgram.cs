@@ -57,7 +57,7 @@ namespace DbDataHost;
 public static partial class HostProgram
 {
     private static readonly string Usage =
-        $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.MachineDefaultPath})\n" +
+        $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.Describe(HostSettingsFile.MachineDefaultPath)})\n" +
         "       dbdatakit logs <service> [--lines <n>] [--settings <file>]   (the last lines of a service's output, the state container's: state, or the vault node's: vault)\n" +
         "       dbdatakit config show [<service>] [--json] [--settings <file>]   (the host's report of the machine and its services, as the console's Bootstrap tab shows it)\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
@@ -191,14 +191,14 @@ public static partial class HostProgram
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
-            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
+            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {HostSettingsFile.Describe(path)}.");
             return 1;
         }
         // the gateway network needs a platform that makes its networks as the host asks; the host starts no service on one that cannot, and
         // status still reports what runs
         if (command != "status" && settings.Network == HostNetwork.Gateway && await new DockerServiceContainers(docker).GatewayProblemAsync(stop) is { } gatewayProblem)
         {
-            await error.WriteLineAsync($"{path}: `network` is {HostNetworks.Gateway}, and {gatewayProblem}. Use `network: {HostNetworks.Relay}` on this platform.");
+            await error.WriteLineAsync($"{HostSettingsFile.Describe(path)}: `network` is {HostNetworks.Gateway}, and {gatewayProblem}. Use `network: {HostNetworks.Relay}` on this platform.");
             return 1;
         }
         if (command == "check")
@@ -225,7 +225,7 @@ public static partial class HostProgram
                 }
                 else await output.WriteLineAsync($"Podman on {settings.Platform} uses AppArmor, and a container under the profile {HostAppArmor.ProfileName} ends a process of its own with a signal.");
             }
-            await output.WriteLineAsync($"The settings in {path} are right, and the container platform answers on {settings.Platform}.");
+            await output.WriteLineAsync($"The settings in {HostSettingsFile.Describe(path)} are right, and the container platform answers on {settings.Platform}.");
             return 0;
         }
 
@@ -302,7 +302,7 @@ public static partial class HostProgram
             }
             catch (HostUpgradeException)
             {
-                await error.WriteLineAsync($"dbdatakit: another host service, or an upgrade or a rollback, runs on {settings.Folders} (it holds {HostLock.PathIn(settings.Folders)}); the host does not start a second time.");
+                await error.WriteLineAsync($"dbdatakit: another host service, or an upgrade or a rollback, runs on {settings.Describe(settings.Folders)} (it holds {settings.Describe(HostLock.PathIn(settings.Folders))}); the host does not start a second time.");
                 return 1;
             }
         }
@@ -320,7 +320,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
+            await error.WriteLineAsync($"The host's master key in {settings.Describe(settings.KeyFolder)} cannot be used: {e.Message}");
             return 1;
         }
         var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>())
@@ -602,13 +602,13 @@ public static partial class HostProgram
             {
                 if (commits.Count == 0 || !File.Exists(path))
                 {
-                    await error.WriteLineAsync(commits.Count == 0 ? $"dbdatakit: settings trust needs at least one commit. {Usage}" : $"dbdatakit: {path} is not there; settings trust adds to the settings file of the machine.");
+                    await error.WriteLineAsync(commits.Count == 0 ? $"dbdatakit: settings trust needs at least one commit. {Usage}" : $"dbdatakit: {HostSettingsFile.Describe(path)} is not there; settings trust adds to the settings file of the machine.");
                     return commits.Count == 0 ? 2 : 1;
                 }
                 var added = HostInstall.AddTrustedCommits(path, commits);
                 await output.WriteLineAsync(added.Count == 0
-                    ? $"{path} lists the commit{(commits.Count == 1 ? "" : "s")} already."
-                    : $"Added {string.Join(", ", added)} to trusted_release_commits of {path}.");
+                    ? $"{HostSettingsFile.Describe(path)} lists the commit{(commits.Count == 1 ? "" : "s")} already."
+                    : $"Added {string.Join(", ", added)} to trusted_release_commits of {HostSettingsFile.Describe(path)}.");
                 return 0;
             }
             if (images is null)
@@ -620,7 +620,7 @@ public static partial class HostProgram
             var release = HostInstall.ReadImages(images);
             if (HostInstall.WriteSettings(path, release, stateDatabase, commits))
             {
-                await output.WriteLineAsync($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release {release.Version}, " + (stateDatabase == HostInstall.StateContainerEngine
+                await output.WriteLineAsync($"Wrote {HostSettingsFile.Describe(path)}: the console, the Gateway, the Runner and the Workspace, each from its image of release {release.Version}, " + (stateDatabase == HostInstall.StateContainerEngine
                     ? $"and their state database in a PostgreSQL container the host starts ({release.State})."
                     : "and no state database: name yours in its state: section before the first start."));
                 return 0;
@@ -628,9 +628,9 @@ public static partial class HostProgram
             var named = HostSettingsFile.Load(path).Services.ToDictionary(s => s.Name, s => s.Image, StringComparer.Ordinal);
             var other = release.Images.Where(i => named.TryGetValue(i.Key, out var image) && image != i.Value).Select(i => i.Key).ToList();
             await output.WriteLineAsync(other.Count == 0
-                ? $"Kept {path}: it is the administrator's, and its services run the images of release {release.Version}."
-                : $"Kept {path}: it is the administrator's. It names other images than release {release.Version} for {string.Join(", ", other)}; "
-                  + $"to run this release's, run `dbdatakit upgrade --images {Path.GetFullPath(images)}`, which keeps a way back.");
+                ? $"Kept {HostSettingsFile.Describe(path)}: it is the administrator's, and its services run the images of release {release.Version}."
+                : $"Kept {HostSettingsFile.Describe(path)}: it is the administrator's. It names other images than release {release.Version} for {string.Join(", ", other)}; "
+                  + $"to run this release's, run `dbdatakit upgrade --images {images}`, which keeps a way back.");
             return 0;
         }
         catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
@@ -690,27 +690,27 @@ public static partial class HostProgram
         }
         if (settings.State is not { } state)
         {
-            await error.WriteLineAsync($"dbdatakit: {path} names no state database (`state`), so each service's own settings file names its database and login.");
+            await error.WriteLineAsync($"dbdatakit: {HostSettingsFile.Describe(path)} names no state database (`state`), so each service's own settings file names its database and login.");
             return 1;
         }
         var services = settings.Services.Where(s => named is null || s.Name == named).ToList();
         if (services.Count == 0)
         {
-            await error.WriteLineAsync($"dbdatakit: {path} does not run a service named '{named}'; it runs {string.Join(", ", settings.Services.Select(s => s.Name))}.");
+            await error.WriteLineAsync($"dbdatakit: {HostSettingsFile.Describe(path)} does not run a service named '{named}'; it runs {string.Join(", ", settings.Services.Select(s => s.Name))}.");
             return 1;
         }
         if (state.Image is not null)
         {
             if (verb == "reset" && admin is null) return await ResetAsync(settings, path, services[0], null, output, error, stop, logging);
             await error.WriteLineAsync(verb == "reset"
-                ? $"dbdatakit: {path} has the host start the state database (`state.image`), whose logins the host changes itself; state reset takes no --admin there."
-                : $"dbdatakit: {path} has the host start the state database (`state.image`), and the host makes each service's login and stores its password itself.");
+                ? $"dbdatakit: {HostSettingsFile.Describe(path)} has the host start the state database (`state.image`), whose logins the host changes itself; state reset takes no --admin there."
+                : $"dbdatakit: {HostSettingsFile.Describe(path)} has the host start the state database (`state.image`), and the host makes each service's login and stores its password itself.");
             return 1;
         }
 
         if (verb == "grants")
         {
-            await output.WriteLineAsync($"-- run as an administrator of the server in {path}; the database {HostStateServer.DatabaseOf(state.Connection)} must be there");
+            await output.WriteLineAsync($"-- run as an administrator of the server in {HostSettingsFile.Describe(path)}; the database {HostStateServer.DatabaseOf(state.Connection)} must be there");
             foreach (var each in services)
                 foreach (var line in HostStateServer.Grants(state, each.Name, each.Group))
                     await output.WriteLineAsync(line);
@@ -721,7 +721,7 @@ public static partial class HostProgram
             if (admin is null)
             {
                 await error.WriteLineAsync(verb == "reset"
-                    ? $"dbdatakit: {path} names an external state server: name an administrator's login there with --admin <login>, whose password the host asks for or reads when piped, and the host sets the {named}'s new password itself. Or set it on the server yourself and give it to the {named}'s store with `dbdatakit state password {named}`."
+                    ? $"dbdatakit: {HostSettingsFile.Describe(path)} names an external state server: name an administrator's login there with --admin <login>, whose password the host asks for or reads when piped, and the host sets the {named}'s new password itself. Or set it on the server yourself and give it to the {named}'s store with `dbdatakit state password {named}`."
                     : $"dbdatakit: state logins makes the logins through an administrator's login of the state server: name it with --admin <login>, whose password the host asks for or reads when piped. {Usage}");
                 return 2;
             }
@@ -830,7 +830,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
         {
-            return new System.Text.Json.Nodes.JsonObject { ["unavailable"] = $"The host could not read its settings file {path}: {e.Message}" };
+            return new System.Text.Json.Nodes.JsonObject { ["unavailable"] = $"The host could not read its settings file {HostSettingsFile.Describe(path)}: {e.Message}" };
         }
     }
 
@@ -843,7 +843,7 @@ public static partial class HostProgram
     {
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
-            return $"no container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.";
+            return $"no container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {HostSettingsFile.Describe(path)}.";
         using var ownLogging = logging is null ? OwnLogging(LogLevel.Warning) : null;
         var loggers = logging ?? ownLogging!;
         var master = HostMasterKey.For(settings, path);
@@ -878,7 +878,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is HostSettingsException or DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
-            await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
+            await error.WriteLineAsync($"The host's master key in {settings.Describe(settings.KeyFolder)} cannot be used: {e.Message}");
             return 1;
         }
     }
@@ -915,7 +915,7 @@ public static partial class HostProgram
         }
         catch (HostSettingsException e)
         {
-            await error.WriteLineAsync($"dbdatakit: '{words[0]}' is not a command of the host service, and the host asks the console for it with the settings in {path}: {e.Message}");
+            await error.WriteLineAsync($"dbdatakit: '{words[0]}' is not a command of the host service, and the host asks the console for it with the settings in {HostSettingsFile.Describe(path)}: {e.Message}");
             return 1;
         }
         byte[]? piped = null;
@@ -942,7 +942,7 @@ public static partial class HostProgram
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
-            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
+            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {HostSettingsFile.Describe(path)}.");
             return 1;
         }
         try
@@ -1095,7 +1095,7 @@ public static partial class HostProgram
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
-            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
+            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {HostSettingsFile.Describe(path)}.");
             return 1;
         }
         using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
@@ -1105,7 +1105,7 @@ public static partial class HostProgram
             if (verb == "rollback")
             {
                 var back = await upgrade.RollbackAsync(login, stop);
-                await output.WriteLineAsync($"Rolled back the upgrade to release {back.Release}: the state database {back.Database} and the host folders are as they were before it, and {path} names the images the services ran then. Start the host again: dbdatakit serve --settings {path}");
+                await output.WriteLineAsync($"Rolled back the upgrade to release {back.Release}: the state database {back.Database} and the host folders are as they were before it, and {HostSettingsFile.Describe(path)} names the images the services ran then. Start the host again: dbdatakit serve --settings {path}");
                 return 0;
             }
             if (verb == "finish")
@@ -1118,11 +1118,11 @@ public static partial class HostProgram
             if (result.StateKept is { } stays) await output.WriteLineAsync(stays);
             if (!result.Upgraded)
             {
-                await output.WriteLineAsync($"The services in {path} run the images of release {release!.Version} already; nothing changed.");
+                await output.WriteLineAsync($"The services in {HostSettingsFile.Describe(path)} run the images of release {release!.Version} already; nothing changed.");
                 return 0;
             }
             foreach (var (service, from, to) in result.Changes) await output.WriteLineAsync($"{service,-10} {from} -> {to}");
-            await output.WriteLineAsync($"Upgraded {path} to the images of release {release!.Version} (commit {release.Commit}), with a way back. Start the host again: dbdatakit serve --settings {path}. " +
+            await output.WriteLineAsync($"Upgraded {HostSettingsFile.Describe(path)} to the images of release {release!.Version} (commit {release.Commit}), with a way back. Start the host again: dbdatakit serve --settings {path}. " +
                 "Each service's new image migrates the state at its first start. `dbdatakit upgrade rollback` goes back to the images, the state and the host folders of before; `dbdatakit upgrade finish` keeps the upgrade and drops the way back.");
             return 0;
         }
@@ -1276,7 +1276,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            await error.WriteLineAsync($"dbdatakit: the master key in {settings.KeyFolder} cannot be rotated now: {e.Message}");
+            await error.WriteLineAsync($"dbdatakit: the master key in {settings.Describe(settings.KeyFolder)} cannot be rotated now: {e.Message}");
             return 1;
         }
         await using var _ = gate;

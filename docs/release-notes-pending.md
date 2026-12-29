@@ -2420,6 +2420,13 @@ Each item below used to get a message of its own naming what replaced it. It now
   there for a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
   (`vault-audit/1`); the operations are `vault-audit show`, `set` and `search`. What to do: watch the free space of the machines that hold a node.
 
+## A message names a file by its service and its server
+
+- **A message that points at a file of a program names the program, its folder and the machine, not an absolute path**, for example "`server.yaml`
+  in the data folder of the Runner (`dbdatakit-runner`) on `db-01`". A service's container is told the machine's name in the new variable
+  `DBDATAKIT_HOST_MACHINE`, so the host service replaces each service's container once at the upgrade. What to do: nothing; a script that matched a
+  path in a message matches the new wording.
+
 ## Replaced keys are refused
 
 - **New: the suite's root signs a key list** naming the issuing key, the policy key and the publisher key in force (`key-list/1`), when the

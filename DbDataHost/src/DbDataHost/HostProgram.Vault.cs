@@ -46,7 +46,7 @@ public static partial class HostProgram
             var secrets = new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, path));
             if (secrets.RecoveryZone() is not { } zone || secrets.RecoveryRecord(zone) is not { } kept)
             {
-                await error.WriteLineAsync($"dbdatakit: this host keeps no recovery key of an OpenBao cluster in {settings.KeyFolder}, so it set no cluster up: run the command on the machine of the zone's first node.");
+                await error.WriteLineAsync($"dbdatakit: this host keeps no recovery key of an OpenBao cluster in {settings.Describe(settings.KeyFolder)}, so it set no cluster up: run the command on the machine of the zone's first node.");
                 return 1;
             }
             if (!kept.Configured)
@@ -62,7 +62,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException or HostSettingsException)
         {
-            await error.WriteLineAsync($"dbdatakit: the host's record of its OpenBao cluster in {settings.KeyFolder} cannot be read or written: {e.Message}");
+            await error.WriteLineAsync($"dbdatakit: the host's record of its OpenBao cluster in {settings.Describe(settings.KeyFolder)} cannot be read or written: {e.Message}");
             return 1;
         }
     }

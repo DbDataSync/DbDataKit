@@ -370,8 +370,12 @@ public sealed class ServiceCommand(
             return new(id, ServiceCheckSeverity.Fail, ex.Message);
         }
 
+        // skipped means by the registered command line, or by the setting, which was read from the data folder
+        var source = skip.ByFlag
+            ? $"{DbDataKit.Hosting.Startup.FolderPermissions.Flag} on the registered command line"
+            : skip.IsOn ? skip.Source(dataFolder!, DbDataKit.Hosting.Startup.ServicePaths.Of(service)) : "";
         return skip.IsOn
-            ? new(id, ServiceCheckSeverity.Warn, $"{context.ServiceName} skips the folder permissions check at every start ({(skip.ByFlag ? $"{skip.Source} on the registered command line" : skip.Source)}): its data folder is used whatever its owner and access list.")
+            ? new(id, ServiceCheckSeverity.Warn, $"{context.ServiceName} skips the folder permissions check at every start ({source}): its data folder is used whatever its owner and access list.")
             : new(id, ServiceCheckSeverity.Pass, $"{context.ServiceName} checks its data folder's owner and access list at every start.");
     }
 
