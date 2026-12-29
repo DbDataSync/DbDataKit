@@ -59,8 +59,9 @@ How a worker merges:
 
 How a failure of tiers 4 to 6 is tracked and fixed:
 
-1. Twice a day the session's scheduled task runs `scripts/ci_failures.py`, which prints each failed job of the push runs on `dev` and the tier 5
-   runs on `test` that `docs/ci-failures.md` and `docs/ci-flakes.md` do not name yet.
+1. Twice a day the session's scheduled task runs `scripts/ci_failures.py`, which prints each failed job of a push run on `dev`, of a tier 5 run
+   on `test`, of a **Pull request** run on a dependency pull request (branches `pins/` and `dependabot/`), or of a run of **Pin updates**, that
+   `docs/ci-failures.md` and `docs/ci-flakes.md` do not name.
 2. The session reads each job's log. A known flake needs nothing more. Any other failure gets a row in `docs/ci-failures.md`, and the session
    starts a worker on it or sends it to the worker whose branch touches that code.
 3. The worker fixes it forward by a pull request into `dev`. When the job is green again on the branch where it failed, the row leaves the list.
