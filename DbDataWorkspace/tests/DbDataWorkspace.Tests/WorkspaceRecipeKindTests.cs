@@ -63,10 +63,10 @@ public sealed class WorkspaceRecipeKindTests
         var folder = Directory.CreateTempSubdirectory("recipe-deploy-").FullName;
         try
         {
-            var fetched = await BuildContents.FetchAsync(item, folder, async (sha, _) =>
+            var fetched = await BuildContents.FetchAsync(item, folder, async (sha, token) =>
             {
                 var (response, _) = await server.Send("ada", ServerRole.Viewer, HttpMethod.Get, builds + "/files/" + sha);
-                return await response.Content.ReadAsByteArrayAsync();
+                return await response.Content.ReadAsByteArrayAsync(token);
             });
             var publishes = new ProjectPublishRoute((string)route["product"]!, (string)route["what"]!, (string)route["description"]!, (string?)route["definition"]);
             var gateway = new DeployTarget("edge", "https://edge:8443", "g1", DeployProducts.Gateway);
