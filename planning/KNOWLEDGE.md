@@ -7,11 +7,13 @@ Workspace projects. The design of what is built is in `docs/knowledge.md` and `d
 
 ## What exists today
 
-- Built: `knowledge/1`, subjects, scope matching, chunking, the embedding abstraction and the built-in ONNX model (not bindable from the console), the
+- Built: `knowledge/1`, subjects, scope matching, chunking, the embedding abstraction and the built-in ONNX model, the
   `knowledge` and `knowledge_vectors` state modules, the access filter, publishing a knowledge project, re-verification and "verify this answer" as
   libraries, the console's owner worklist and chunk preview.
 - Hosted: the Gateway's `knowledge` module follows the knowledge projects published to its group, stages and embeds each version into an index of
-  its own, activates it when every instance is ready and rolls back (`docs/knowledge.md`, "The Gateway's knowledge module"). Its read, query and
+  its own, activates it when every instance is ready and rolls back; each channel embeds with the model its `embeddings` slot binds in
+  `gateway/bindings.yaml`, today `builtin/all-minilm-l6-v2` with its files published to the channel (`docs/knowledge.md`, "The Gateway's knowledge
+  module"). Its read, query and
   suggestion operations exist as libraries and in the console only.
 - Not built: the knowledge app and components, the Workspace's collection of suggestions.
 
@@ -28,8 +30,8 @@ Workspace projects. The design of what is built is in `docs/knowledge.md` and `d
 | KNOWLEDGE-9 | Workspace search (text and file names per repository and branch under the person's rights) and search sources (knowledge and workspace together); definitions not served by the serving group (runner packages, agent projects, skills) as items | KNOWLEDGE-6 | M | a search lists a workspace file and a knowledge item grouped by source; a runner package's description is found |
 | KNOWLEDGE-10 | `@dbdatakit/knowledge-ui`: the client, Search, Subject panel, Suggest edit, Approvals, Verified badge, Verify this answer, Context view | KNOWLEDGE-6 | L | vitest per component; Playwright: search, open a subject, suggest an edit |
 | KNOWLEDGE-11 | The knowledge app shipped with the suite and served by the apps module | KNOWLEDGE-10 | M | Playwright: the app searches, shows a subject's page and its verified queries |
-| KNOWLEDGE-12 | The console's knowledge screens, the rest: bind the built-in embedding model per channel, index progress, chunking and embedding defaults | none | M | Playwright: bind the built-in model to a channel and see the index rebuilt |
-| KNOWLEDGE-25 | The console's knowledge, for administrators, developers and their agents (the install's guardrails and the items about the install), is authored in a Workspace knowledge project and published to the console with the same `knowledge-project` publish the Gateway's module reads ("How knowledge is published, read and generated"): the same definition, versions, signature and staging checks, with the console as one more reader of that publish, never a second publish path. The console reads the published version instead of its folders `install-knowledge/` and `knowledge/`, its knowledge screens edit through the Workspace, and the two folders and the code that reads them are removed once the console reads the published version | none | M | servers suite: a change merged in the Workspace's console-knowledge project appears in the console's `knowledge context` and its screens, through the same publish code the Gateway's module uses, and the console's volume holds no knowledge folder |
+| KNOWLEDGE-12 | The console's knowledge screens, the rest: for a Gateway channel, publish the built-in model's files and bind it in the `embeddings` slot; index progress, chunking and embedding defaults | none | M | Playwright: publish the built-in model's files to a Gateway channel, bind it in the `embeddings` slot and see the index rebuilt |
+| KNOWLEDGE-25 | The console's knowledge, for administrators, developers and their agents (the install's guardrails and the items about the install), is authored in a Workspace knowledge project and published to the console with the same `knowledge-project` publish the Gateway's module reads ("How knowledge is published, read and generated"): the same definition, versions, signature and staging checks, with the console as one more reader of that publish, never a second publish path. The console reads the published version instead of its folders `install-knowledge/` and `knowledge/`, its knowledge screens edit through the Workspace, and the two folders and the code that reads them are removed once the console reads the published version. The console embeds the published version with the model the `embeddings` slot of its own `bindings.yml` binds; a connection with `provider: builtin` becomes usable there, the console running `builtin/all-minilm-l6-v2` in its own process from the model's files checked against the catalog's hashes, so an install with no outside provider searches the console's knowledge by meaning too | none | M | servers suite: a change merged in the Workspace's console-knowledge project appears in the console's `knowledge context` and its screens, through the same publish code the Gateway's module uses, and the console's volume holds no knowledge folder |
 
 ## Needs from other subjects
 
@@ -37,24 +39,7 @@ None.
 
 ## Proposed decisions
 
-### KNOWLEDGE-P1: the Gateway embeds with the built-in model published to its channel (awaiting the owner)
-
-An administrator wants a Gateway group to search its knowledge by meaning. Today the console binds an embedding model to its own index through a
-`model-provider` connection (Ollama, OpenAI-compatible) in its `bindings.yml`; the Gateway has no model-provider connections and no bindings of model
-slots. As built, the administrator publishes the built-in model's files to the Gateway group's channel as the definition `embedding-model`
-(`all-minilm-l6-v2`, the kind the product already has for this). Each Gateway instance writes the files from the group's state into its volume,
-checks them against the hashes the product records, and runs the model in its own process with ONNX Runtime. Retiring the definition unbinds the
-model, and the index answers by words. The Gateway's image grows by ONNX Runtime's library (about 28 MB), listed in `dist/images/native-parts.txt` with
-its MIT licence and its third-party notices.
-
-- A (built): the built-in model, bound by publishing its files to the channel. No network, no key and no outside service; works offline; one model
-  per channel; the same definition and signature checks as every other kind. The console's screen that publishes it to a channel is KNOWLEDGE-12.
-- B: model-provider connections on the Gateway (Ollama, OpenAI-compatible), each key a `vault:` reference read by the Gateway, the host in the
-  Gateway's outbound list, and the binding in a new file of the group's configuration folder. Larger models, but a network call per chunk and per
-  question, a key to keep, and a new file format with its editor.
-- C: both A and B.
-
-Recommendation: A: it needs nothing outside the group, and B can be added later beside it without changing what A stores.
+None.
 
 ## Open designs
 
@@ -68,7 +53,7 @@ commit, each file an artifact by its hash, signed by the control service with it
 
 - **Staging checks subjects and owners too.** The Gateway's stage checks each item with the strict reader (`docs/knowledge.md`, "The Gateway's
   knowledge module"); it is also to check every item's subjects against what the group serves and its owner against the identity home's groups.
-  Until then the publish checks them (`knowledge check` runs before `KnowledgeDefinitions.Publish` stores a version).
+  Until then, a version published through the API is stored without these checks; `dbdatakit-console knowledge publish` runs `knowledge check` before `KnowledgeDefinitions.Publish` stores a version.
 - **Everything reads through the module**, never the state database: the knowledge app, front-end agents, the `knowledge search` and `show` commands,
   back-end agents in the console and unattended agents in Runner tasks, each as its person or service account and under that caller's access rules.
   Knowledge is published in one place and indexed once.

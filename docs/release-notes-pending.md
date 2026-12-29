@@ -2460,7 +2460,12 @@ Each item below used to get a message of its own naming what replaced it. It now
   activates it. A rollback serves the previous version's index at once. The instance's state gains the tables of the `knowledge` module, and of
   `knowledge_vectors` where the engine holds vectors (SQL Server 2025, PostgreSQL with pgvector), only when the module is listed. What to do:
   nothing, unless you want a Gateway group to serve knowledge.
-- **New: the built-in embedding model published to a Gateway channel is the one that channel's knowledge is embedded with.** The Gateway's
-  publish API now takes the kind `embedding-model`; each instance writes the model's files into its volume, checks them against the recorded
-  hashes and runs the model in its own process. The Gateway's image is larger by the ONNX Runtime library. What to do: nothing; without a
-  published model, knowledge on the Gateway is searched by words.
+- **New: a Gateway channel embeds its knowledge with the model its `embeddings` slot binds.** The slot is kept in `gateway/bindings.yaml` under
+  the kind `embedding-model` and the name `knowledge`; bind it with `PUT /api/v1/bindings/<channel>/embedding-model/knowledge` and
+  `{"slots": {"embeddings": "builtin/all-minilm-l6-v2"}}`. The model's files are published to the same channel as the definition
+  `embedding-model` (`PUT /api/v1/definitions/embedding-model/all-minilm-l6-v2`); each instance writes them into its volume, checks them against the
+  recorded hashes and runs the model in its own process. The Gateway's image is larger by the ONNX Runtime library. What to do: nothing; without a
+  binding, knowledge on the Gateway is searched by words.
+- **New: a model connection may say `provider: builtin`**: the built-in embedding models, which run in the product's own process (no endpoint, no
+  key, `purpose: embeddings`). The console accepts such a connection and shows it as not usable, because it does not run the model itself. What to
+  do: nothing.

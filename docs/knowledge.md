@@ -42,7 +42,7 @@
 | --- | --- |
 | The `knowledge/1` item format (role, scope, owner), `_knowledge.yml` defaults, knowledge projects in git | **built as a library** (above); not published, not served, no editor screen yet |
 | Generated knowledge from published definitions (the host that subscribes); the `build-metadata` kind (Build publishing its metadata to the serving group) | the renderers for a semantic model and for Build's metadata are built, and the module as a library follows `build-metadata` (above); nothing in the Gateway subscribes yet, Build does not publish the kind yet, and entity models, data sources and apps are not rendered; the published kinds are `semantic-model`, `entity-model`, `data-source`, `app` |
-| Embedding models (built in, Ollama, OpenAI-compatible), the vector index per channel, `sqlite-vec` | Ollama and OpenAI-compatible embedding connections are built (`EmbeddingClients`, with a Test that reports the dimensions); the vector index is built beside the words as the module `knowledge_vectors` (see above); the built-in ONNX model (KN06) is built as a generator with its catalog, licence and hash-checked files (`DbDataKit.Knowledge.Onnx`) and cannot be bound from the console yet; `sqlite-vec` is not used, because it exists only as a prerelease package, so SQLite searches by words only |
+| Embedding models (built in, Ollama, OpenAI-compatible), the vector index per channel, `sqlite-vec` | Ollama and OpenAI-compatible embedding connections are built (`EmbeddingClients`, with a Test that reports the dimensions); the vector index is built beside the words as the module `knowledge_vectors` (see above); the built-in ONNX model (KN06) is built as a generator with its catalog, licence and hash-checked files (`DbDataKit.Knowledge.Onnx`); a Gateway channel binds it as `builtin/all-minilm-l6-v2` in its `embeddings` slot ("The Gateway's knowledge module"), and the console accepts a connection with `provider: builtin` but does not run it; `sqlite-vec` is not used, because it exists only as a prerelease package, so SQLite searches by words only |
 | `knowledge search`, `show`, `about`, `check`, `context`, `orphans`, `undescribed`, `index`, `publish` commands | **built as the noun `knowledge`** (`DbDataKit.Knowledge.Cli`; the console's command line offers `check`, `orphans` and `context`; the others wait for a host with an index and a caller: the serving layer's `knowledge` module); `suggest`, `suggestions` and `verify` are built (above), no host offers them but the console's screens |
 | The serving layer's `knowledge` module, approvals at the edge (the item owner approves a suggestion, and the Workspace server collects the approved ones into the project), the knowledge app, `@dbdatakit/knowledge-ui` | the module follows, stages, embeds and activates knowledge projects on the Gateway ("The Gateway's knowledge module", below); its search, show and suggestion operations, the approvals, the app and the components are not started; the suggestions themselves are built (above) |
 | Verified queries (`verified-query` items, "Verify this answer", re-verification when a model changes) | the kind, the index table, the noun `query run-verified` and the re-check when a model changes are built (above) and the console starts and shows one; "Verify this answer" is not (KN23); no serving host offers the noun or subscribes the re-check to the models yet |
@@ -53,11 +53,11 @@
 
 ## The Gateway's knowledge module
 
-A Gateway instance serves knowledge when `modules:` in its `server.yaml` lists `knowledge`. The module serves the knowledge projects published to its group: the definition kind `knowledge-project`, published through the group's publish API (`PUT /api/v1/definitions/knowledge-project/<name>` on the management listener) like a semantic model or an app. It reads the group's state only; it has no listener of its own yet.
+A Gateway instance serves knowledge when `modules:` in its `server.yaml` lists `knowledge`. The module serves the knowledge projects published to its group: the definition kind `knowledge-project`, published through the group's publish API (`PUT /api/v1/definitions/knowledge-project/<name>` on the management listener) like a semantic model or an app. It uses only the group's state database; it has no listener of its own yet.
 
 **A version is staged before the channel serves it.** A knowledge project is published staged by default. What happens next, on each instance of the group that serves the module:
 
-1. Every few seconds (`definitionPollSeconds`) the instance looks for staged versions it has not reported on. It checks every item of the version with the strict reader (the subjects and owners were checked by the publish, `knowledge check`). It writes the words of every item into an index of that version's own (the channel `prod/<project>@<version>` of the `knowledge` and `knowledge_vectors` tables), takes over the vectors of chunks whose text the served version already has, and embeds the rest.
+1. Every few seconds (`definitionPollSeconds`) the instance looks for staged versions it has not reported on. It checks every item of the version with the strict reader. Published through the API, a version's subjects and owners are not checked; `dbdatakit-console knowledge publish` checks them first. It writes the words of every item into an index of that version's own (the channel `prod/<project>@<version>` of the `knowledge` and `knowledge_vectors` tables), takes over the vectors of chunks whose text the served version already has, and embeds the rest.
 2. It reports in the group's status of the definition: `preparing`, then `ready`, with a note of the counts (`3 items (2 unchanged); 2 vectors taken over, 1 embedded, 0 failed`), or `failed` with the reason. A file that does not check fails the version naming the file and line (`bad.md:5: ...`). The version served before keeps serving.
 3. The instance that finds every live instance of the module ready activates the version. Each instance's follower then switches its searches to the new index at once, so no search sees half of one version and half of another.
 
@@ -65,15 +65,35 @@ A rollback (`POST /api/v1/definitions/knowledge-project/<name>/rollback`) moves 
 
 Example: an author merges a change to one item of the knowledge project `sales` in the Workspace, and the Workspace publishes version 2. Each Gateway instance of the group stages version 2 and embeds the one chunk that changed. Searches answer from version 1 until the last instance reports ready. Then version 2 serves everywhere. If version 2 turns out wrong, an administrator rolls back and version 1 answers again at once.
 
-**The embedding model is the built-in model published to the channel.** The group's channel is bound to a model when the model's files are published to it as the definition `embedding-model` (`builtin/all-minilm-l6-v2`, 384 dimensions). Each instance writes the files from the group's state into its volume (`knowledge/models/<name>/v<version>`), checks each file against the hash the product records, and runs the model in its own process. Embedding needs no network, no key and no outside service. What a channel has:
+**The channel's `embeddings` slot chooses the embedding model.** A channel embeds its knowledge with the model its `embeddings` slot names, as `connection/model`, the way the console binds its own models. The slot is kept in the group's bindings file, `gateway/bindings.yaml` of the Gateway's configuration folder (`definition-bindings/1`), under the kind `embedding-model` and the name `knowledge`:
 
-- No `embedding-model` published: the index is searched by words only, and nothing is embedded.
-- One published: the module embeds with it; a version staged before it was published gets its vectors in the next pass.
-- One published that cannot be used here (a file that does not check, a signature the group refuses): words only, and the module's health is `Degraded` with the reason.
+```yaml
+schema: definition-bindings/1
+embedding-model:
+  knowledge:
+    prod:
+      slots:
+        embeddings: "builtin/all-minilm-l6-v2"
+```
+
+The one model connection a Gateway has is `builtin`: the models the product runs in the Gateway's own process. Today it offers `builtin/all-minilm-l6-v2` (384 dimensions, English). Its files are published to the channel as the definition `embedding-model` named `all-minilm-l6-v2` (`PUT /api/v1/definitions/embedding-model/all-minilm-l6-v2`, the files fetched first, with `BuiltInEmbeddingModels.FetchAsync`, on a machine that may reach the internet). Each version stores `model.onnx` (90 MB) and `vocab.txt` in the group's state. Each instance writes the files from the group's state into its volume (`knowledge/models/<name>/v<version>`), checks each file against the hash the product records, and runs the model in its own process. Embedding needs no network, no key and no outside service.
+
+An administrator binds the slot with `PUT /api/v1/bindings/<channel>/embedding-model/knowledge` and the body `{"slots": {"embeddings": "builtin/all-minilm-l6-v2"}}`, and unbinds it with `DELETE /api/v1/bindings/<channel>/embedding-model/knowledge/embeddings`. The Gateway writes the file and records the change for the console to take. A bind is refused with 400, naming why, when it names a connection other than `builtin`, a model `builtin` does not offer, a slot other than `embeddings`, or a name other than `knowledge`. The files and the binding can come in either order. What a channel has:
+
+- The slot is unbound: the index is searched by words only, and nothing is embedded. Published files of a model change nothing until the slot names it.
+- The slot names a model whose files are published to the channel: the module embeds with it. A version staged before the binding gets its vectors in the next pass.
+- The slot names a model whose files are not published to the channel: words only, and the module's health is `Degraded` with "its files are not published to prod".
+- The slot names a model whose files cannot be used here (a file that does not check, a signature the group refuses): words only, and the module's health is `Degraded` with the reason.
+
+When the slot is unbound or names another model, the module stops using the model it had. A pass that is embedding at that moment finishes its call, and the model is released when the call ends. The next pass embeds with the model bound now.
+
+Example: an administrator publishes the files of `all-minilm-l6-v2` to `prod` and binds `builtin/all-minilm-l6-v2` in the `embeddings` slot of `prod`. On the next pass every instance embeds the chunks of the served knowledge projects, and a search can match by meaning. The administrator unbinds the slot: the next version of a project is staged with words only, and searches answer by words.
+
+**The console's own index.** The console builds its own index over its folders `install-knowledge/` and `knowledge/` ("The console's knowledge screens" below) and embeds it with the model of the `embeddings` slot of its own `bindings.yml`: a connection of kind `model-provider` with `purpose: embeddings` (Ollama, an OpenAI-compatible server). A connection may say `provider: builtin`, and the console accepts it in the slot, but the console does not run the built-in model: the slot shows it as not usable, with the reason. So while the console reads its own folders, the console's index and a Gateway's index are embedded with different models, and a vector of one is never compared with a vector of the other.
 
 **Where the vectors are kept.** The words are kept on every engine of the Gateway's state. The vectors need SQL Server 2025 or PostgreSQL with pgvector. On SQL Server 2022, or PostgreSQL without pgvector, the module searches by words only, and its health line says so.
 
-**Health.** The module is one component of the Gateway's `/health/ready`, named `knowledge`: `Unhealthy` before it starts or when the state does not answer, `Degraded` while it drains or while a published model cannot be used.
+**Health.** The module is one component of the Gateway's `/health/ready`, named `knowledge`: `Unhealthy` before it starts or when the state does not answer, `Degraded` while it drains or while the model its `embeddings` slot binds cannot be used.
 
 ## The console's knowledge screens (plan 27a KN28, KN36, KN37, KN38)
 
