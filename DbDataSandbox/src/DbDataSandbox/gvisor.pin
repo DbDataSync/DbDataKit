@@ -2,7 +2,8 @@
 # downloaded and checked against the release's own .sha512 file. Each file.<path> line is a file of that archive Docker runs gVisor with (runsc
 # and the helpers it starts from gvisor-bin/ beside it) and its sha512. The VM keeper is built with this pin: the Windows Scoop package downloads
 # the archive from the url with this sha512 (dist/dist.py), the keeper checks it and puts it on its VM's seed disk, and the VM keeps the files these
-# lines name, checked against them (docs/vm-keeper.md, "gVisor"). Raise it with a release: download the new archive, check it the same way, list its
+# lines name, checked against them (docs/vm-keeper.md, "gVisor"). The workflow Pin updates (scripts/update_pins.py) raises it with a pull request.
+# By hand: download the new archive, check it the same way, list its
 # files again (tar -tjf), run the sandbox launcher's tests under it (the gVisor job of the Shared tests), then change these lines.
 # runtime_args are the options runsc is registered with, on Linux by install-gvisor.sh and in the keeper's VM by its seed: the ptrace platform,
 # gVisor's own network off (a sandboxed container has none), and --host-uds=open, so a run can connect to a socket file in its mounts (the Runner's

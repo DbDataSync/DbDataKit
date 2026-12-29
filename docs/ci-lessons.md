@@ -697,6 +697,7 @@ A failed job of a push run on `dev` or of a tier 5 run on `test` is listed in `d
 | **DbDataBuild conformance (full)** (`dbdatabuild-conformance-full.yml`) | tier 5; inside Build's release; by hand | every Build conformance group with every engine, in one job |
 | **Connection conformance** (`connection-conformance.yml`) | weekly; by hand | the conformance suites of the shipped connectors with every engine and test server running and required: databases, files and HTTP (`docs/testing-environment.md`, "The connection conformance suites") |
 | **Promotion** (`promotion.yml`) | twice a day; by hand on `dev`, `test` or `main` | on `dev` and on the schedule: moves `test` to the newest commit of `dev` whose CI is green and starts itself on `test`; on `test` or `main`, tier 5: every suite with every leg, the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; on `test`, then moves `main` to the tested commit when it is green |
+| **Pin updates** (`pin-updates.yml`) | weekly, on Monday; by hand, with a dry run | opens a pull request into `dev` for each pinned vendor download that has a newer release ("Keeping the pins current") |
 | **Status page** (`status.yml`) | a push to `dev`; once a day; by hand | writes `STATUS.md` to the branch `status` |
 | **Test loop** (`test-loop.yml`) | by hand only | one named test run N times on Windows or Linux, each run reported ("A test run many times", below) |
 | **DbDataSync benchmarks** (`dbdatasync-benchmarks.yml`) | by hand only | the staging benchmark of Sync's staging providers; a measurement, not a gate |
@@ -1744,6 +1745,39 @@ install and no restart. When the check fails, the job uploads `vm-hyperv-diagnos
 | Views.Hosting `ViewsActionsTests.Thirty_staged_edits_are_one_call_to_the_store_of_thirty_changes_as_the_viewer` fails once in a while with `Assert.DoesNotContain() Failure: Sub-string found`, `"300"` inside `"batch_id":"df5300cf..."` of the audit's detail | the test proved no edited value reached the audit by searching the detail's whole text for `300`, and the detail holds the batch's random id and the request's trace id, and a 32-digit hex id holds a given three-digit run in about one run of 140 | a test that proves a value is not in a record compares the record's fields one by one (here the detail must be exactly the trace id, the batch id, the counts, the model, the entities and the status); a search of the whole text also matches the digits of a generated id |
 | `console / images` and `console / vm-inputs` fail in the image build's `build-programs.sh --part programs` with `CSC : error CS1566: Error reading resource 'wsl.json' -- Could not find file '/src/dist/wsl.json'` | a project embeds a file from outside its folder (`Shared/src/DbDataKit.Sandbox` embeds `dist/wsl.json`), and the base image's build context drops `dist/` (`Dockerfile.base.dockerignore`) and its `build` stage copies only named folders | a file a library embeds from outside `Shared`, a product's folder or the pins at the root is let through in `Dockerfile.base.dockerignore` (`!dist/wsl.json`) and copied in the `build` stage; build the image (or run `build-programs.sh --part programs` in a tree with only those files) when a project gets a new `EmbeddedResource` with a `..\..\` path |
 | a check script of the host waits for `dbdatakit status \| grep -q ...` to match and never sees it, although the status printed after the timeout shows the line (`check-state-reset.sh`: `the Runner did not answer its health check after the reset`, with `runner running, healthy` below it) | the machine's `dbdatakit` runs the command in the host's container (`docker exec`) and streams its output; `grep -q` exits at its match and closes the pipe, the command is ended by SIGPIPE, and `set -o pipefail` makes the whole test false | read the output whole first: `grep -q ... <<< "$(dbdatakit status)"`, never `dbdatakit ... \| grep -q` in a script under `pipefail` |
+
+## Keeping the pins current
+
+The workflow **Pin updates** (`.github/workflows/pin-updates.yml`, which runs `scripts/update_pins.py`) looks every Monday for a newer release of
+each pinned vendor download, and by hand. It checks each download against the vendor's own checksum before it writes anything.
+
+| Pin | Newest release from | Checked against | What the pull request changes |
+| --- | --- | --- | --- |
+| `duckdb.pin` | DuckDB's latest GitHub release | each asset's sha256 digest | `VERSION`, `BASE`, the sha256 of each archive and of the library inside it |
+| `polyglot.pin` | polyglot's latest GitHub release | the release's `checksums.sha256` | `VERSION`, `COMMIT`, both hashes, `PolyglotNative.PinnedCommit` and `expression-types.txt` |
+| `gvisor.pin` | gVisor's `latest` folder | the `.sha512` file beside each archive | `release`, the address, the archive's sha512 and the sha512 of `runsc` and each file of `gvisor-bin/` |
+
+A pull request comes from the branch `pins/<name>-<release>` and its CI runs the suites that read the pin. While a pull request of a pin is open,
+the workflow leaves that pin alone, so a newer release waits for it to be merged or closed. It also leaves alone a release whose branch exists
+already, which is what a closed pull request leaves behind: delete the branch to have it opened again. No branch is forced.
+
+The pull requests are opened with the repository secret `PIN_UPDATE_TOKEN`, because GitHub starts no CI for a pull request opened with a
+workflow's own token. It is a fine-grained personal access token for this repository with read and write access to Contents and Pull requests
+(Settings, Secrets and variables, Actions). Without it the workflow still reports which pins are behind, and fails naming the secret when one is.
+
+To see what it would do, run **Pin updates** with `dry-run` checked, or `python3 -I scripts/update_pins.py --dry-run`. A dry run downloads and
+checks the releases, prints the changes and writes nothing.
+
+## Keeping the packages current
+
+`.github/dependabot.yml` has Dependabot look at the NuGet packages (`Directory.Packages.props`), the npm lockfiles and the workflows' and actions'
+`uses:` lines every Monday. Each of the three gets one pull request into `dev` with all its minor and patch updates, one pull request for each
+major version, and security updates when they are published. `scripts/tests/test_dependabot.py` fails when a lockfile is added outside the listed
+folders.
+
+**A pull request of Dependabot or Pin updates** is merged by the person or session that looks after `dev` when its CI is green. When its CI fails,
+the failure is listed in [ci-failures.md](ci-failures.md) and a worker fixes it on a task branch that starts from the bot's branch, with a pull
+request of its own; the bot's pull request is then closed.
 
 ## Working in a session (not CI, but it costs the same time)
 

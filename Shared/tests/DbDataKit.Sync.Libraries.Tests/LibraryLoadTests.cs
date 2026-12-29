@@ -32,7 +32,7 @@ public sealed class LibraryLoadTests
     }
 
     /// <summary>
-    /// The `duckdb` catalog entry is the bare DuckDB.NET.Data package; the engine (DuckDB 2.0.0) is added from
+    /// The `duckdb` catalog entry is the bare DuckDB.NET.Data package; the engine is added from
     /// the repository's pin, downloaded and hash-checked. Needs network access to NuGet and to the DuckDB release.
     /// </summary>
     [Fact]
