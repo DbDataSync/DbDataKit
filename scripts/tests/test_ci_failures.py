@@ -249,7 +249,7 @@ class ShapeOfTheList(unittest.TestCase):
             "docs/ci-failures.md:8: Likely cause is empty; write what is known, or 'not known yet'",
             "docs/ci-failures.md:8: Who fixes it is 'Ana', not 'unassigned' or a branch in backticks (`backup/<slug>-<n>`, `work/batch-<n>`)",
             "docs/ci-failures.md:8: Fix is 'soon', not 'none yet' or the fix commit",
-            "docs/ci-failures.md:9: First seen is '2026-12-24, main, run 1', not '<YYYY-MM-DD>, <dev or test>, run <run id>'",
+            "docs/ci-failures.md:9: First seen is '2026-12-24, main, run 1', not '<YYYY-MM-DD>, <dev or test, or a pins/ or dependabot/ branch>, run <run id>'",
             "docs/ci-failures.md:10: 2 cells where the table has 5",
         ], found)
 
