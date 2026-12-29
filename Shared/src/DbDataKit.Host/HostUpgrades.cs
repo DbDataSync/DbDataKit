@@ -256,7 +256,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
     // why the console may not take the host to a release: it is older than the one the services run; null when it is not, or no held release is theirs
     private string? Older(string version, HostSettings current)
     {
-        if (Releases?.Running(current) is not { } now || !DbDataKit.Update.ReleaseVersion.TryParse(version, out var asked)
+        if (Releases?.NewestInUse(current) is not { } now || !DbDataKit.Update.ReleaseVersion.TryParse(version, out var asked)
             || !DbDataKit.Update.ReleaseVersion.TryParse(now.Version, out var held) || asked >= held) return null;
         return $"release {version} is older than release {now.Version}, which the services run, and the host takes no older release from the console. `dbdatakit upgrade rollback` undoes an upgrade while its way back is kept; on the machine, `dbdatakit upgrade` takes the release an administrator names.";
     }

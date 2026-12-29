@@ -204,10 +204,21 @@ public sealed class HostAttestedImages(ReleaseTrust trust, IReadOnlyList<string>
 
     /// <summary>
     /// The release the services of <paramref name="settings"/> run, among the releases the host holds whose attestation checks: the newest one that
-    /// names the image of one of the services (each release builds its own images), or for a host with no service the newest one that names its
-    /// runtime and vault images. Null when none does, as for images built on the machine.
+    /// names every service's image, or for a host with no service the newest one that names its runtime and vault images. Null when none does.
     /// </summary>
-    public ReleaseImages? Running(HostSettings settings)
+    public ReleaseImages? Running(HostSettings settings) => Newest(release => settings.Services.Count > 0
+        ? settings.Services.All(s => release.Images.GetValueOrDefault(s.Name) == s.Image)
+        : release.Runtime == settings.Runtime && release.Vault == settings.VaultImage);
+
+    /// <summary>
+    /// The newest release the host holds that the machine runs anything of: as <see cref="Running"/>, and also a release that names the image of one
+    /// service (each release builds its own images), so a machine with one image of its own is still as new as its other services.
+    /// </summary>
+    public ReleaseImages? NewestInUse(HostSettings settings) => settings.Services.Count > 0
+        ? Newest(release => settings.Services.Any(s => release.Images.GetValueOrDefault(s.Name) == s.Image))
+        : Running(settings);
+
+    private ReleaseImages? Newest(Func<ReleaseImages, bool> runs)
     {
         ReleaseImages? newest = null;
         DbDataKit.Update.ReleaseVersion? version = null;
@@ -223,10 +234,7 @@ public sealed class HostAttestedImages(ReleaseTrust trust, IReadOnlyList<string>
                 // a release that does not check is no release the services run
                 continue;
             }
-            var runs = settings.Services.Count > 0
-                ? settings.Services.Any(s => release.Images.GetValueOrDefault(s.Name) == s.Image)
-                : release.Runtime == settings.Runtime && release.Vault == settings.VaultImage;
-            if (!runs || !DbDataKit.Update.ReleaseVersion.TryParse(release.Version, out var read)) continue;
+            if (!runs(release) || !DbDataKit.Update.ReleaseVersion.TryParse(release.Version, out var read)) continue;
             if (version is null || read > version) (newest, version) = (release, read);
         }
         return newest;
