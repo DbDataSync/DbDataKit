@@ -403,8 +403,8 @@ The Gateway has the same commands, `sudo dbdatakit gateway group-key show` and `
   certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.json`, wrapped under its master key.
 - **Made:** the authority at the signer's first start; a trusted suite peer's key and certificate when it joins.
 - **Expires:** the root after ten years; a trusted suite peer's certificate after 30 days.
-- **Renewed:** a trusted suite peer renews its certificate when two thirds of its life have passed, or at once when the policy no longer lists the issuing key it
-  was issued under.
+- **Renewed:** a trusted suite peer renews its certificate when two thirds of its life have passed, or at once when its key list no longer names the issuing key it
+  was issued under ([suite-trust.md](suite-trust.md#the-key-list)).
 - **Exported:** `dbdatakit signer export-root <file>` on the console's machine seals the root with a passphrase and takes it out of the signer
   (`dbdatakit-console trust export-root <file>` with the signer in the console's process). Keep the file and its passphrase apart, off the
   console's machine.
