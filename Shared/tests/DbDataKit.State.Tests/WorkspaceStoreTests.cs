@@ -258,8 +258,8 @@ public sealed class WorkspaceStoreTests : IDisposable
         var ex = Assert.Throws<InvalidOperationException>(() => location.Open([WorkspaceModule.Module], StateScope.Standalone));
 
         Assert.Contains("'workspace", ex.Message);
+        Assert.Contains("version 4", ex.Message);
         Assert.Contains("version 3", ex.Message);
-        Assert.Contains("version 2", ex.Message);
         Assert.Contains("newer-workspace 2.0", ex.Message);
         Assert.Contains("state database", ex.Message);
     }
