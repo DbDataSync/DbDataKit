@@ -647,7 +647,7 @@ jobs:
           sudo udevadm trigger --name-match=vhost-vsock
           ls -l /dev/kvm /dev/vhost-vsock
       - name: Restore the pinned images of the system
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/os-images/downloads
           key: vm-os-images-fedora-coreos-qemu-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
@@ -779,7 +779,7 @@ jobs:
           name: vm-inputs
           path: ${{ runner.temp }}/vm-inputs
       - name: Restore the pinned images of the system
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/os-images/downloads
           key: vm-os-images-fedora-coreos-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
@@ -828,7 +828,7 @@ jobs:
           path: ${{ runner.temp }}/vm-inputs
       # restored only: vm-hyperv saves the folder with both pinned releases, and this check fetches the first
       - name: Restore the pinned images of the system
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/os-images/downloads
           key: vm-os-images-fedora-coreos-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
@@ -867,7 +867,7 @@ jobs:
           name: vm-inputs
           path: ${{ runner.temp }}/vm-inputs
       - name: Restore the pinned images of the system
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/os-images/downloads
           key: vm-os-images-fedora-coreos-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
