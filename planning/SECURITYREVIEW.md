@@ -13,6 +13,9 @@ recovery once the owner has approved the design section "The suite's recovery ke
 The design it reviews is in `docs/suite-trust.md`, `docs/host-service.md`, `docs/backup-and-recovery.md`, `docs/vaults.md` and the subjects
 BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover, beyond the design as a whole:
 
+- SECURITYREVIEW-1's findings 6, 7 and 14 are built (PR #851): the issued list matches a certificate by its SHA-256 fingerprint
+  (`docs/suite-trust.md`, "Revocation"); the signer takes a held policy number only with the peer's proof and at most an hour above its time ("A
+  restored console"); every peer proof names its call and name, and the signer keeps its nonces across a restart ("Renewal").
 - OpenBao's listener is set with `disable_unauthed_generate_root_endpoints=false`, so a half-done set-up can be resumed from the recovery key.
   A program holding a suite certificate that reaches port 8200 can start or block a generate-root attempt; the listener refuses any other caller at the TLS handshake.
 - The OpenBao policies given at certificate sign-in (`docs/vaults.md`, "What a node may do when it signs in"): `dbdatakit-nodes` grants a node's

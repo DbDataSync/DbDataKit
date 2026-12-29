@@ -286,7 +286,7 @@ Practise this once on a spare machine; the steps are the order that works.
    leave `machine/` out. A host that joins again, because you left out `machine/` or `suite/`, needs its machine forgotten first (`sudo dbdatakit
    host forget <machine>` on the console's machine), which revokes its certificate; the host of the console's machine then joins by itself, and
    another machine runs a new join command. A signer folder with its keys and without its records takes the newest sealed copy: `dbdatakit signer restore <file>`. If the
-   signer then refuses renewals because a server holds a newer policy than its records, check what was made since that copy and run
+   signer then refuses renewals because a server proved it holds a newer policy than its records, check what was made since that copy and run
    `dbdatakit signer confirm-restore` ([suite-trust.md](suite-trust.md#a-restored-console)).
 4. **Restore the state**: point the settings at an empty state database, then `state restore --from <folder>` for each service. `state show`
    lists the modules at this program's versions.

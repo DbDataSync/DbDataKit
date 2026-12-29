@@ -87,8 +87,8 @@ are a person's identity, not a peer's, and are IDENTITY's.
   keys each need a passkey sign-in made in the last few minutes, not only an open session, so a stolen session cannot do them.
 - **What a certificate says comes from the join.** Its kind, group, ceiling and names are those of the join token the console made, never what the
   trusted suite peer asks for; every outbound call names the kind and group it expects, and the library refuses any other.
-- **The list of issued certificates.** The console publishes, signed by the signer with the policy, the serial, kind and group of every certificate
-  the signer issued; a trusted suite peer refuses a certificate not on the list, so an issuing key used outside the signer shows on every peer. Every new
+- **The list of issued certificates.** The console publishes, signed by the signer with the policy, the serial, kind, group and SHA-256 fingerprint of every
+  certificate the signer issued that has not ended and is not revoked; a trusted suite peer refuses a certificate not on the list by all four, so an issuing key used outside the signer shows on every peer. Every new
   instance and every policy change that widens a secret or source read raises an alert on Monitoring.
 - **A ceiling on staleness.** A policy and revocation list carry an issue time and a next-update time. The signer signs them again every hour
   even when nothing changed (a new issue time, the same content), the console pushes them, and a trusted suite peer also asks for them when an hour passes without one, so
