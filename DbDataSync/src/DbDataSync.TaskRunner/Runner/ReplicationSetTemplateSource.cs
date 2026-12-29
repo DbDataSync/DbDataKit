@@ -30,6 +30,8 @@ public static class ReplicationSetTemplateSource
                 Entry = new TaskEntry(), Schedule = new Schedule(), Triggers = [TaskTrigger.ByHand()], Connections = [],
                 Inputs = [.. provision.Inputs.Select(i => i.Name == "repo_dir" ? i with { Default = repoDir } : i)],
                 Limits = provision.Limits with { Attempts = 1 },
+                // it creates and alters tables and enables change capture: a runner starts it only with the statements a person approved, read by its dry run
+                Capabilities = [.. provision.Capabilities, TaskCapabilities.DryRun, TaskCapabilities.Ddl],
             },
             Preflight.Declare([], inputs: SetPreflightSteps.Inputs(repoDir)),
             Screen(typeof(PreviewJob), PreviewTasks.PreviewInputs(repoDir)),
