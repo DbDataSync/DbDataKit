@@ -148,17 +148,32 @@ services.
 When the policy no longer places a node on a machine, that machine's host removes the node's container at its next look and keeps its volume. The
 zone's reconciler on another machine of the zone then removes the node from the Raft cluster (`sys/storage/raft/remove-peer`) at its next pass
 ([The zone's rules](#the-zones-rules)), so the machine that left is no longer a voter and takes no part in the cluster's majority. It removes only
-from a part of the policy inside its staleness ceiling that places its own machine, and it removes the nodes that do not answer first. For example,
-a zone of `runner-1.example.com`, `runner-2.example.com` and `runner-3.example.com` loses `runner-3.example.com` from the policy; the next
-pass on `runner-1.example.com` removes `runner-3.example.com`, and the log says so:
+from a part of the policy inside its staleness ceiling that places its own machine, and only the nodes that part no longer places: a node the policy
+still places stays in the cluster however long it is down. For example, a zone of `runner-1.example.com`, `runner-2.example.com` and
+`runner-3.example.com` loses `runner-3.example.com` from the policy; the next pass on `runner-1.example.com` removes `runner-3.example.com`, and the
+log says so:
 
 ```
 warn: DbDataKit.Host.HostVaultReconciler[0] The host removed the node runner-3.example.com from the OpenBao cluster of the zone work: policy number 43 no longer places it there.
 ```
 
-A removal needs a majority of the voters the cluster has at that moment. When a change takes two of three voters out at once and both their nodes
-stop before a pass runs, the cluster has no majority, cannot remove them and takes no writes. Start one of the removed nodes again (place its machine
-back in the zone) until the reconciler has removed them, or restore a snapshot ([Snapshots of the cluster](#snapshots-of-the-cluster)).
+A removal is committed by a majority of the voters left after it, so a node removed while another voter is down can leave a cluster that never
+reaches a majority again. Before it removes anything, the reconciler counts which nodes answer: the leader's autopilot calls the node healthy, and
+the node answers the reconciler at its own address on port 8200, unsealed, with its node certificate. The autopilot alone still calls a node healthy
+for some seconds after it stopped, so the reconciler asks each node itself. It removes the nodes that do not answer first, and holds back a removal
+when fewer than a majority of the voters left after it answer; the pass stops there and the next pass tries again. For example, the policy takes
+`runner-2.example.com` and `runner-3.example.com` out of the zone, and the host of `runner-3.example.com` has already removed its node: the pass removes
+`runner-3.example.com` first, while `runner-1.example.com` and `runner-2.example.com` still make a majority, then `runner-2.example.com`. If instead
+`runner-2.example.com` stays in the policy but is restarting, the pass keeps `runner-3.example.com`, since `runner-1.example.com` alone is not a
+majority of the two voters left, and the log says so:
+
+```
+warn: DbDataKit.Host.HostVaultReconciler[0] The host keeps the node runner-3.example.com in the OpenBao cluster of the zone work for now: policy number 44 no longer places it there, but 1 of the 2 voters left after its removal answer (runner-1.example.com), which is no majority. The next pass tries again.
+```
+
+When a change takes two of three voters out at once and both their nodes stop before a pass runs, the cluster has no majority, cannot remove them
+and takes no writes. Start one of the removed nodes again (place its machine back in the zone) until the reconciler has removed them, or restore a
+snapshot ([Snapshots of the cluster](#snapshots-of-the-cluster)).
 
 A removed node does not rejoin on the data it kept. To place its machine in the zone again, remove the node's volume first
 (`docker volume rm dbdatakit-vault`); the host then makes a new node, which joins the cluster and copies its data. The kept volume matters only for a

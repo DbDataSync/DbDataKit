@@ -28,7 +28,7 @@ runs:
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
     - name: Restore the Bun archives
       id: restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: .bun-archives
         key: ${{ steps.key.outputs.key }}
@@ -45,7 +45,7 @@ runs:
         scripts/fetch-bun.sh --archives .bun-archives $RIDS
     - name: Save the Bun archives
       if: ${{ steps.restore.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: .bun-archives
         key: ${{ steps.key.outputs.key }}
