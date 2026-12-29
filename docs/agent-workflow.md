@@ -54,7 +54,7 @@ How a worker merges:
   what it finds; otherwise it merges on tiers 1 to 3 and `python3 -I scripts/checks.py --premerge`, and force-cancels the run.
 - **After `dev` moved:** the worker merges the newest `dev` into its branch, runs `--premerge`, pushes, merges at once and force-cancels the run its
   push started (`gh api -X POST repos/DbDataSync/DbDataKit/actions/runs/<id>/force-cancel`). Tier 4 then tests the merge on `dev`.
-- **A failure on `dev` is more than a day old, or `main` has not moved for two days:** workers merge only fixes. The status page shows both
+- **A failure on `dev` is more than a day old (a failed run of Pin updates excepted), or `main` has not moved for two days:** workers merge only fixes. The status page shows both
   (`docs/ci-lessons.md`, "The status page"). A pull request that fixes a listed failure merges as usual.
 
 How a failure of tiers 4 to 6 is tracked and fixed:
