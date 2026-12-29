@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DbDataKit.Hosting.Startup;
 
 namespace DbDataKit.Host;
 
@@ -249,6 +250,12 @@ public sealed record ServiceContainerSpec(
     public IReadOnlyList<string>? Dns { get; init; }
 
     /// <summary>
+    /// The name of the machine the container runs on, which it is told in <see cref="ServicePaths.MachineVariable"/>: the host's own
+    /// (<see cref="ServicePaths.ThisMachine"/>), since the host's container has the machine's host name.
+    /// </summary>
+    public string Machine { get; init; } = ServicePaths.ThisMachine;
+
+    /// <summary>
     /// A hash of everything the spec asks for. A running container whose label holds the same fingerprint is what the settings ask for, and the host
     /// adopts it; another fingerprint (a new image digest, another port) makes the host replace the container.
     /// </summary>
@@ -260,6 +267,7 @@ public sealed record ServiceContainerSpec(
             object[] parts = RelayFolder is null
                 ? [Service, Name, Image, User, HostFolderBind(HostFolder), Volume ?? "", Networks, Publish, Host]
                 : [Service, Name, Image, User, HostFolderBind(HostFolder), Volume ?? "", Networks, Publish, Host, HostEndpoints.RelayBind(RelayFolder)];
+            parts = [.. parts, "machine", Machine];
             if (Entrypoint is not null) parts = [.. parts, Entrypoint];
             if (Dns is not null) parts = [.. parts, "dns", Dns];
             var text = JsonSerializer.Serialize(parts);

@@ -642,13 +642,14 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact(Timeout = HostTestTimeouts.Ordinary)]
-    public async Task No_service_gets_a_variable_from_the_host_the_Gateway_s_management_API_listens_on_the_container_s_addresses_by_its_image()
+    public async Task The_only_variable_of_a_service_the_host_serves_no_endpoint_is_the_machine_s_name_the_Gateway_s_management_API_listens_on_the_container_s_addresses_by_its_image()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var platform = Platform();
         await new ServiceHost(Settings([.. SuiteServices.All]), platform).StartAsync(Cancel);
         Assert.Equal(4, platform.Created.Count);
-        Assert.All(platform.Created, s => Assert.Empty(DockerServiceContainers.Body(s)["Env"]!.AsArray()));
+        Assert.All(platform.Created, s => Assert.Equal([$"DBDATAKIT_HOST_MACHINE={Environment.MachineName.ToLowerInvariant()}"],
+            DockerServiceContainers.Body(s)["Env"]!.AsArray().Select(v => v!.GetValue<string>())));
     }
 
     private const string StateImage = "postgres@sha256:2222222222222222222222222222222222222222222222222222222222222222";

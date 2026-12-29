@@ -37,7 +37,7 @@ internal static class StateImportVerb
         var (opened, failure) = await StateSnapshotSupport.OpenAsync(context, parsed, output);
         if (opened is null) return failure;
 
-        await output.Out.WriteLineAsync($"Importing '{Path.GetFullPath(directory)}' into {opened.Endpoint.Describe()} (the service must be stopped; the target has to be empty).");
+        await output.Out.WriteLineAsync($"Importing '{directory}' into {opened.Endpoint.Describe()} (the service must be stopped; the target has to be empty).");
         try
         {
             var options = ImportOptions.Default with { MigrateAfterImport = migrate, ResetOnFailure = true };

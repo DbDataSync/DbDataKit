@@ -16,7 +16,7 @@ namespace DbDataKit.Sandbox;
 public static class HostRunProtocol
 {
     /// <summary>The host service's program, as a person types it on the machine.</summary>
-    public const string HostProgram = "dbdatakit";
+    public const string HostProgram = DbDataKit.Hosting.Startup.ServicePaths.HostProgram;
 
     /// <summary>
     /// The socket in a service container where the host carries the connections of that service's runs: the container's relay connects each

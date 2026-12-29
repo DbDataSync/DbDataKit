@@ -68,9 +68,10 @@ public sealed class FileSuiteKeys(string path) : ISuiteKeyStore
 /// <summary>
 /// A peer's suite trust on its own machine: its key and certificate in its key store, and in the folder <c>trust/</c> of its volume the suite's root
 /// (<c>authority.pem</c>), the issuing key's certificate (<c>issuing.pem</c>), a copy of its own certificate (<c>certificate.pem</c>, for other programs
-/// on the machine to read), the newest published policy it was given (<c>policy.json</c>) and every revocation it has seen and that has not ended
-/// (<c>revoked.json</c>). A revocation stays until the certificate ends, even when a later policy no longer lists it: a console restored from a backup
-/// cannot admit again a peer this peer saw revoked.
+/// on the machine to read), the newest published policy it was given (<c>policy.json</c>), the highest key list it has seen (<c>key-list.json</c>,
+/// <see cref="SuiteKeyList"/>) and every revocation it has seen and that has not ended (<c>revoked.json</c>). A revocation stays until the certificate
+/// ends, even when a later policy no longer lists it: a console restored from a backup cannot admit again a peer this peer saw revoked. The key list
+/// only rises: a policy or a list numbered below it is refused, so keys that were replaced sign nothing this peer takes.
 /// Design: docs/suite-trust.md#on-each-trusted-suite-peer
 /// </summary>
 /// <param name="folder">The folder <c>trust/</c> of the peer's volume.</param>
@@ -91,7 +92,9 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly Lock _gate = new();
     private PublishedPolicy? _policy;
-    private (DateTime Policy, long Length, DateTime Root)? _policyStamp;
+    private (DateTime Policy, long Length, DateTime Root, DateTime Keys)? _policyStamp;
+    private SuiteKeyList? _keys;
+    private (DateTime Keys, long Length, DateTime Root)? _keysStamp;
 
     /// <summary>The folder of a peer whose volume is <paramref name="volume"/>.</summary>
     public static string In(string volume) => Path.Combine(volume, FolderName);
@@ -99,6 +102,9 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     public string Folder => folder;
 
     public string PolicyPath => Path.Combine(folder, PublishedPolicy.FileName);
+
+    /// <summary>Where the peer keeps the highest key list it has seen.</summary>
+    public string KeysPath => Path.Combine(folder, SuiteKeyList.FileName);
 
     /// <summary>The suite's root the peer keeps; null before its first certificate.</summary>
     public X509Certificate2? Root() => ReadCertificate(AuthorityFile);
@@ -204,7 +210,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         var stamp = PolicyStamp();
         lock (_gate)
             if (_policyStamp == stamp) return _policy;
-        var read = Root() is { } root ? PublishedPolicy.ReadFile(PolicyPath, root, _clock.GetUtcNow()) : null;
+        var read = Root() is { } root ? PublishedPolicy.ReadFile(PolicyPath, root, _clock.GetUtcNow(), KeysForPolicy()) : null;
         lock (_gate)
         {
             _policy = read;
@@ -213,12 +219,81 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         }
     }
 
-    // when the policy's file and the root's were last written, and the policy's length: a missing file reads as the earliest time
-    private (DateTime Policy, long Length, DateTime Root) PolicyStamp()
+    // when the policy's file, the root's and the key list's were last written, and the policy's length: a missing file reads as the earliest time
+    private (DateTime Policy, long Length, DateTime Root, DateTime Keys) PolicyStamp()
     {
         var policy = new FileInfo(PolicyPath);
-        return (policy.Exists ? policy.LastWriteTimeUtc : DateTime.MinValue, policy.Exists ? policy.Length : -1,
-            File.Exists(Path.Combine(folder, AuthorityFile)) ? File.GetLastWriteTimeUtc(Path.Combine(folder, AuthorityFile)) : DateTime.MinValue);
+        return (policy.Exists ? policy.LastWriteTimeUtc : DateTime.MinValue, policy.Exists ? policy.Length : -1, Written(AuthorityFile), Written(SuiteKeyList.FileName));
+    }
+
+    private DateTime Written(string name) => File.Exists(Path.Combine(folder, name)) ? File.GetLastWriteTimeUtc(Path.Combine(folder, name)) : DateTime.MinValue;
+
+    /// <summary>
+    /// The key list in force: the highest the peer has seen, checked against its root; null when it holds none. A file that fails the check throws
+    /// <see cref="SuiteKeyListException"/> with <see cref="SuiteKeyList.Unreadable"/>, and every check that needs the list (<see cref="Policy"/>,
+    /// <see cref="KeepPolicy"/>, <see cref="Peers"/>, a management key's) refuses with that message.
+    /// </summary>
+    public SuiteKeyList? Keys()
+    {
+        var file = new FileInfo(KeysPath);
+        var stamp = (file.Exists ? file.LastWriteTimeUtc : DateTime.MinValue, file.Exists ? file.Length : -1, Written(AuthorityFile));
+        lock (_gate)
+            if (_keysStamp == stamp) return _keys;
+        SuiteKeyList? read = null;
+        if (file.Exists && Root() is { } root)
+        {
+            try { read = SuiteKeyList.Verify(File.ReadAllText(KeysPath, Encoding.UTF8), root, "in this file"); }
+            catch (Exception ex) when (ex is IOException or SuiteKeyListException)
+            {
+                throw new SuiteKeyListException(SuiteKeyList.Unreadable(KeysPath, ex.Message), ex);
+            }
+        }
+        lock (_gate)
+        {
+            _keys = read;
+            _keysStamp = stamp;
+            return _keys;
+        }
+    }
+
+    // the key list held, or none when its file does not read: only for taking a newer list signed by the root, which writes the file again
+    private SuiteKeyList? HeldKeys()
+    {
+        try { return Keys(); }
+        // recovery: a list the root signed is taken in place of a file that does not read; every other check refuses until it does
+        catch (SuiteKeyListException) { return null; }
+    }
+
+    // the key list in force for a policy's check: a file that does not read refuses the policy with the same message as every other check
+    private SuiteKeyList? KeysForPolicy()
+    {
+        try { return Keys(); }
+        catch (SuiteKeyListException ex) { throw new PublishedPolicyException(ex.Message, ex); }
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="text"/> as the peer's key list when the suite's root signed it and it is numbered above the one held; returns the list the
+    /// peer holds after it. Throws <see cref="SuiteKeyListException"/> naming <paramref name="source"/> when the root did not sign it or it is numbered
+    /// below the one held.
+    /// </summary>
+    public SuiteKeyList KeepKeys(string text, string source)
+    {
+        var root = Root() ?? throw new SuiteKeyListException($"The key list {source} cannot be checked: this peer holds no suite root yet.");
+        var held = HeldKeys();
+        var newest = SuiteKeyList.Newest(held, SuiteKeyList.Verify(text, root, source), source);
+        if (newest != held) KeepNewest(newest);
+        return newest;
+    }
+
+    private void KeepNewest(SuiteKeyList keys)
+    {
+        Directory.CreateDirectory(folder);
+        Write(SuiteKeyList.FileName, keys.Text);
+        lock (_gate)
+        {
+            _keys = null;
+            _keysStamp = null;
+        }
     }
 
     /// <summary>Raised when <see cref="KeepPolicy"/> has kept a policy: what a service holds under the policy before it is looked at again.</summary>
@@ -232,7 +307,8 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     public PublishedPolicy KeepPolicy(string text, string source)
     {
         var root = Root() ?? throw new PublishedPolicyException($"The published policy {source} cannot be checked: this peer holds no suite root yet.");
-        var policy = PublishedPolicy.Verify(text, root, source, _clock.GetUtcNow());
+        var keys = KeysForPolicy();
+        var policy = PublishedPolicy.Verify(text, root, source, _clock.GetUtcNow(), keys);
         // a peer takes the whole policy or its own part, never another group's
         if (policy.For is { } part && Own() is { } own && PolicyParts.KeyOf(own) is { } mine && part != mine)
             throw new PublishedPolicyException($"The published policy {source} is the part for {part}; this peer is {mine} and takes only its own part.");
@@ -241,6 +317,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         catch (PublishedPolicyException) { held = null; }
         if (held is not null && (policy.Sequence < held.Sequence || (policy.Sequence == held.Sequence && policy.Issued < held.Issued)))
             throw new PublishedPolicyException($"The published policy {source} is number {policy.Sequence} of {policy.Issued:u}, older than number {held.Sequence} of {held.Issued:u} this peer holds; it is not used.");
+        if (policy.Keys is { } carried && (keys is null || carried.Number > keys.Number)) KeepNewest(carried);
         Directory.CreateDirectory(folder);
         Write(PublishedPolicy.FileName, text);
         AddRevoked(policy.Revoked);
@@ -271,19 +348,12 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         return [.. kept.Where(r => r.Until + SuiteClock.Tolerance > now).DistinctBy(r => r.Serial)];
     }
 
-    /// <summary>The check of peers this peer makes, with its issuing keys and its revocation list; null before its first certificate.</summary>
+    /// <summary>The check of peers this peer makes, with its issuing keys, its key list and its revocation list; null before its first certificate.</summary>
     public SuitePeers? Peers()
     {
         if (Root() is not { } root) return null;
         var issuing = Issuing();
-        return new SuitePeers(root, () => issuing, Revoked, _clock, Issued, Expired, Listed);
-    }
-
-    /// <summary>The issuing keys the peer's policy lists; null while it holds none that reads.</summary>
-    public IReadOnlyCollection<X509Certificate2>? Listed()
-    {
-        try { return Policy()?.Issuing; }
-        catch (PublishedPolicyException) { return null; }
+        return new SuitePeers(root, () => issuing, Revoked, _clock, Issued, Expired, Keys);
     }
 
     /// <summary>The certificates the console published as issued, from the peer's policy; null while it holds none that reads.</summary>

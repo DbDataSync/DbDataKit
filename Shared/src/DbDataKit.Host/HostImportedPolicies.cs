@@ -25,7 +25,10 @@ public sealed class HostImportedPolicies(HostSettings settings)
     {
         var folder = settings.SuiteTrust();
         var root = folder.Root() ?? throw new PublishedPolicyException($"The policy {source} cannot be checked: this machine has joined no console, so it holds no suite root.");
-        var policy = PublishedPolicy.Verify(text, root, source, now);
+        SuiteKeyList? keys;
+        try { keys = folder.Keys(); }
+        catch (SuiteKeyListException ex) { throw new PublishedPolicyException($"The policy {source} cannot be checked: {ex.Message}", ex); }
+        var policy = PublishedPolicy.Verify(text, root, source, now, keys);
         if (policy.For is not { } part)
             throw new PublishedPolicyException($"The policy {source} is the whole policy, which only the console holds; export a group's part with `dbdatakit signer export-policy <part> <file>` on the console's machine.");
         if (Read(part) is { } held && PublishedPolicy.Verify(held, root, $"'{FileOf(part)}'", now) is var kept

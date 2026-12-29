@@ -2420,6 +2420,30 @@ Each item below used to get a message of its own naming what replaced it. It now
   there for a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
   (`vault-audit/1`); the operations are `vault-audit show`, `set` and `search`. What to do: watch the free space of the machines that hold a node.
 
+## A message names a file by its service and its server
+
+- **A message that points at a file of a program names the program, its folder and the machine, not an absolute path**, for example "`server.yaml`
+  in the data folder of the Runner (`dbdatakit-runner`) on `db-01`". A service's container is told the machine's name in the new variable
+  `DBDATAKIT_HOST_MACHINE`, so the host service replaces each service's container once at the upgrade. What to do: nothing; a script that matched a
+  path in a message matches the new wording.
+
+## Replaced keys are refused
+
+- **New: the suite's root signs a key list** naming the issuing key, the policy key and the publisher key in force (`key-list/1`), when the
+  signer makes its keys and at each `dbdatakit signer replace-keys`. Every policy carries it, the console's listener for peers gives it to anyone
+  (`GET /api/v1/trust/keys`), and each peer keeps the highest in `trust/key-list.json`. A peer refuses a policy, a management key, a new version and a
+  certificate made with a key the list does not name, the console's certificate included, and refuses a list numbered below the one it holds, or
+  of the same number naming other keys. `dbdatakit signer status` shows the list's number.
+- **Changed, a clean break: a policy with no key list is refused**, naming where it came from, and a signer whose keys were made before this
+  release signs no policy and no management key. What to do: after upgrading, run `dbdatakit signer replace-keys <sealed root>` on the signer's
+  machine (or `dbdatakit-console trust replace-keys` with the signer in the console's process). Calls between peers stop until each has renewed
+  its certificate, up to ten minutes; a group that lives on imported policies needs the console to renew.
+- **Changed: each zone's OpenBao certificate roles take only the listed issuing key**, the read roles, `dbdatakit-nodes` and
+  `dbdatakit-reconciler` alike, and the reconciler rewrites them when the list changes. A certificate of a replaced issuing key no longer signs
+  in after the reconciler's next pass. When a restored snapshot brings back roles that name a replaced key, the host of the zone's first node
+  rewrites the two cluster roles with a 60-second token made from its recovery key, once per key list and only when they name another key. What to do: nothing; a cluster set up before this release has its
+  roles rewritten at the first pass after the upgrade.
+
 ## Sign-in return addresses at an identity home on another server
 
 - **New: with `apps.home.authority` set, the Gateway's Apps screen lists the return address of each bound host name, warns while the home's client lacks one, and adds it there.** An identity home gets `POST /api/v1/identity/clients/{id}/redirect-uris`, the operation `app-client redirect-add` and `dbdatakit-gateway identity client-redirect-add`: they add https return addresses to a client and keep the ones it has. `GET /api/v1/host-bindings` answers `sign_in` for such a Gateway. What to do: nothing; open the Apps screen of a Gateway whose home is elsewhere to see whether an address is missing.

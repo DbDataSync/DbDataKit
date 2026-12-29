@@ -49,7 +49,7 @@ public sealed class HostProgramTests : IDisposable
 
         (code, var output, _) = await Run("--help");
         Assert.Equal(0, code);
-        Assert.Contains("(default /etc/dbdatakit/host.yaml)", output);
+        Assert.Contains($"(default `host.yaml` in the settings folder of the host service (`dbdatakit`) on `{Environment.MachineName.ToLowerInvariant()}`)", output);
     }
 
     private const string Commit = "26d16513386ffaa790b1c32f927544f1322e4194";
@@ -175,7 +175,7 @@ public sealed class HostProgramTests : IDisposable
         var missing = Path.Combine(root, "none.yaml");
         var (code, _, error) = await Run("user", "list", "--settings", missing);
         Assert.Equal(1, code);
-        Assert.StartsWith($"dbdatakit: 'user' is not a command of the host service, and the host asks the console for it with the settings in {missing}: ", error);
+        Assert.StartsWith($"dbdatakit: 'user' is not a command of the host service, and the host asks the console for it with the settings in `{missing}`: ", error);
 
         // a machine whose settings name no console has none to ask; the platform is asked nothing before that
         var path = Settings($"schema: host/1\nplatform: {Path.Combine(root, "docker.sock")}\nservices:\n  runner:\n    image: {Digest}\n");
@@ -315,7 +315,7 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await Run("policy", "import", Write("other.json", Part("runner/eu", 9, other)), "--settings", path);
         Assert.Equal(1, code);
         Assert.Contains("other.json", error);
-        Assert.Contains("not signed by this suite's policy key", error);
+        Assert.Contains("not signed by this suite's root", error);
         Assert.Equal(File.ReadAllText(eu), imported.Read("runner/eu"));
 
         // the hosts' part is the host's own policy from then on; - reads it from standard input
@@ -446,12 +446,13 @@ public sealed class HostProgramTests : IDisposable
         var missing = Path.Combine(root, "none.yaml");
         var (code, _, error) = await Run("check", "--settings", missing);
         Assert.Equal(1, code);
-        Assert.Equal($"{missing}: the host service's settings file is not there.", error.Trim());
+        // a file the person named outside the host's settings folder is named as they gave it
+        Assert.Equal($"`{missing}`: the host service's settings file is not there.", error.Trim());
 
         var path = Settings("schema: host/1\nservices:\n  runner:\n    image: dbdatakit-runner:dev\n");
         (code, _, error) = await Run("serve", "--settings", path);
         Assert.Equal(1, code);
-        Assert.Contains($"{path}: `services.runner.image` (line 4) is 'dbdatakit-runner:dev', which is not pinned", error);
+        Assert.Contains($"`{path}`: `services.runner.image` (line 4) is 'dbdatakit-runner:dev', which is not pinned", error);
     }
 
     [Fact]
@@ -480,7 +481,7 @@ public sealed class HostProgramTests : IDisposable
 
         var (code, output, error) = await Run("check", "--settings", path);
         Assert.True(code == 0, error);
-        Assert.Equal($"The settings in {path} are right, and the container platform answers on /var/run/docker.sock.", output.Trim());
+        Assert.Equal($"The settings in `{path}` are right, and the container platform answers on /var/run/docker.sock.", output.Trim());
 
         // no container of this machine's host is named dbdatakit-workspace here, or one is: either way status reads it and changes nothing
         (code, output, error) = await Run("status", "--settings", path);
@@ -849,7 +850,7 @@ public sealed class HostProgramTests : IDisposable
         var (code, output, error) = await Run("settings", "init", "--images", Images(), "--settings", path);
 
         Assert.True(code == 0, error);
-        Assert.Equal($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, " +
+        Assert.Equal($"Wrote `{path}`: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, " +
             $"and their state database in a PostgreSQL container the host starts (docker.io/library/postgres@{Digest}).", output.Trim());
         var settings = DbDataKit.Host.HostSettingsFile.Load(path);
         // by default the host starts the state database from the release's PostgreSQL image and makes every service's login itself
@@ -870,7 +871,7 @@ public sealed class HostProgramTests : IDisposable
         var before = File.ReadAllText(path);
         (code, output, _) = await Run("settings", "init", "--images", Images(), "--settings", path);
         Assert.Equal(0, code);
-        Assert.StartsWith($"Kept {path}: it is the administrator's, and its services run the images of release 2026.12.14.1200.", output);
+        Assert.StartsWith($"Kept `{path}`: it is the administrator's, and its services run the images of release 2026.12.14.1200.", output);
 
         var newer = "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64);
         (code, output, _) = await Run("settings", "init", "--images", Images(runner: newer), "--settings", path);
@@ -1036,7 +1037,7 @@ public sealed class HostProgramTests : IDisposable
 
         (code, _, error) = await Run("config", "show", "console", "--settings", path);
         Assert.Equal(1, code);
-        Assert.Equal($"dbdatakit: {path} names no service 'console': it names gateway, runner.", error.Trim());
+        Assert.Equal($"dbdatakit: `{path}` names no service 'console': it names gateway, runner.", error.Trim());
         (code, _, error) = await Run("config", "list");
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: config takes show.", error);

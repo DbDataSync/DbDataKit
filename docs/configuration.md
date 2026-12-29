@@ -237,15 +237,16 @@ Example: a developer starts a Runner on a folder every account can write to.
 
 ```
 $ dbdatakit-runner server run --repo ~/work/runner-a
-The start failed at the folder step: The folder '/home/ada/work/runner-a' is owned by ada, and the service runs as ada. Every account on the machine
-can write to it (mode 0777). The install sets the folder up: the host service (dbdatakit) for the suite's services, `service install` for the ODBC
-proxy. To start on the folder as it is (a test's folder, a checkout), give
-`server run` --skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in /home/ada/work/runner-a/server.yaml. The full reason
-is in /home/ada/work/runner-a/logs/startup-failure-dbdatakit-runner.txt.
+The start failed at the folder step: The data folder of the Runner (`dbdatakit-runner`) on `db-01` is owned by ada, and the service runs as ada.
+Every account on the machine can write to it (mode 0777). The install sets the folder up: the host service (dbdatakit) for the suite's services,
+`service install` for the ODBC proxy. To start on the folder as it is (a test's folder, a checkout), give `server run`
+--skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in `server.yaml` in the data folder of the Runner
+(`dbdatakit-runner`) on `db-01`. The full reason is in `dbdatakit-runner/startup-failure-dbdatakit-runner.txt` in the logs folder of the Runner
+(`dbdatakit-runner`) on `db-01`.
 
 $ dbdatakit-runner server run --repo ~/work/runner-a --skip-folder-permissions-check
-Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
-its owner and access list. The check would refuse it: Every account on the machine can write to it (mode 0777).
+Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder of the Runner (`dbdatakit-runner`)
+on `db-01` is used whatever its owner and access list. The check would refuse it: Every account on the machine can write to it (mode 0777).
 Serving on https://127.0.0.1:7840 ...
 ```
 
@@ -255,8 +256,8 @@ Serving on https://127.0.0.1:7840 ...
 
 - **Protects:** every service's key ring in its volume, on a machine the host service runs. Each service's key is HKDF-SHA256 of the master key and
   the service's name, so one service's key tells nothing of another's.
-- **Kept:** a file only root can read in `/etc/dbdatakit/host-keys/` (mode 0700). With `master_key: tpm` the file is sealed to the machine's TPM by
-  `systemd-creds`, so a copy of the disk does not open it elsewhere.
+- **Kept:** a file only root can read in `host-keys/` in the settings folder of the host service (`dbdatakit`) (mode 0700). With `master_key: tpm` the file is sealed to the
+  machine's TPM by `systemd-creds`, so a copy of the disk does not open it elsewhere.
 - **Made:** by the host at its first start.
 - **Rotates:** `sudo dbdatakit key rotate` makes a new master key and writes every service's key ring again under the keys derived from it
   ([host-service.md](host-service.md#rotating-the-master-key)). The old key is deleted when every service is done. A rotation that stops halfway
@@ -398,14 +399,15 @@ The Gateway has the same commands, `sudo dbdatakit gateway group-key show` and `
 
 - **Protects:** the certificates trusted suite peers present to each other and the policy the console publishes
   ([suite-trust.md](suite-trust.md)).
-- **Kept:** the signer keeps the suite's root, issuing key and policy key in its secret store, with the publisher key: in its own container's host folder
-  `/etc/dbdatakit/signer` when the host service runs it, otherwise in the console's store. The console keeps their certificates in its `trust/` folder. Each
+- **Kept:** the signer keeps the suite's root, issuing key and policy key in its secret store, with the publisher key: in `signer/` in
+  the settings folder of the host service (`dbdatakit`) when the host service runs it, otherwise in the console's store. The console keeps their certificates in its `trust/` folder. Each
   trusted suite peer keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its
-  certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.json`, wrapped under its master key.
+  certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `host-keys/suite/key.json`
+  in the settings folder of the host service (`dbdatakit`), wrapped under its master key.
 - **Made:** the authority at the signer's first start; a trusted suite peer's key and certificate when it joins.
 - **Expires:** the root after ten years; a trusted suite peer's certificate after 30 days.
-- **Renewed:** a trusted suite peer renews its certificate when two thirds of its life have passed, or at once when the policy no longer lists the issuing key it
-  was issued under.
+- **Renewed:** a trusted suite peer renews its certificate when two thirds of its life have passed, or at once when its key list no longer names the issuing key it
+  was issued under ([suite-trust.md](suite-trust.md#the-key-list)).
 - **Exported:** `dbdatakit signer export-root <file>` on the console's machine seals the root with a passphrase and takes it out of the signer
   (`dbdatakit-console trust export-root <file>` with the signer in the console's process). Keep the file and its passphrase apart, off the
   console's machine.

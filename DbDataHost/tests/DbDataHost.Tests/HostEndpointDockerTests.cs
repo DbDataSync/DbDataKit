@@ -91,6 +91,7 @@ public sealed class HostEndpointDockerTests : IClassFixture<HostEndpointDockerTe
             Assert.False(bytes.Contains(text, StringComparison.Ordinal), $"the runner's key is in the container, {form}");
         var variables = (await docker.InspectAsync(runner, Cancel))["Config"]!["Env"]!.AsArray().Select(v => v!.GetValue<string>()).ToList();
         Assert.Contains("DBDATAKIT_HOST_ENDPOINT=unix:/tmp/dbdatakit-host/host.sock", variables);
+        Assert.Contains($"DBDATAKIT_HOST_MACHINE={Environment.MachineName.ToLowerInvariant()}", variables);
         Assert.DoesNotContain(variables, v => v.Contains(Convert.ToBase64String(key), StringComparison.Ordinal) || v.Contains(Convert.ToHexString(key), StringComparison.OrdinalIgnoreCase));
 
         // the Gateway's endpoint gives the Gateway's key and refuses the Runner's, whatever the call claims

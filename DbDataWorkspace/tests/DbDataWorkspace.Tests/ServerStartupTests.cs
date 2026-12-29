@@ -48,7 +48,8 @@ public sealed class ServerStartupTests : IDisposable
         Assert.Contains("Account: ", text);
         Assert.Contains($"Data folder: {_directory}", text);
         Assert.Contains("Exception chain:", text);
-        Assert.Contains(FailureFile, error.ToString());
+        // the message names the failure file by its path in the service's logs folder
+        Assert.Contains(StartupFailureFile.Name(FailureFile, SuiteServices.LogsRootFor(SuiteServices.Workspace, _directory), SuiteServices.Workspace), error.ToString());
         Assert.DoesNotContain("Serving on", output.ToString());
         Assert.False(File.Exists(Path.Combine(_directory, "start-failure.txt")));
     }

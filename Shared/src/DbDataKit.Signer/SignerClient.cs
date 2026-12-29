@@ -30,8 +30,8 @@ public sealed class LocalSignerChannel(SuiteSigner signer) : ISignerChannel
     public Task<string> CallAsync(string line, CancellationToken ct) => signer.HandleAsync(line, ct);
 }
 
-/// <summary>The suite's root, issuing key and policy key, as the signer gave them.</summary>
-public sealed record SignerAuthority(X509Certificate2 Root, X509Certificate2 Issuing, X509Certificate2 PolicyKey, bool RootHeld) : IDisposable
+/// <summary>The suite's root, issuing key and policy key, as the signer gave them, and their key list as the root signed it (null when they have none).</summary>
+public sealed record SignerAuthority(X509Certificate2 Root, X509Certificate2 Issuing, X509Certificate2 PolicyKey, bool RootHeld, string? KeyList = null) : IDisposable
 {
     public string Fingerprint => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(Root);
 
@@ -84,7 +84,7 @@ public sealed class SignerClient(ISignerChannel channel)
     public async Task<SignerAuthority> AuthorityAsync(CancellationToken ct)
     {
         var answer = await CallAsync(Call(SignerProtocol.Authority), ct);
-        return new SignerAuthority(Certificate(answer.Root), Certificate(answer.Issuing), Certificate(answer.PolicyKey), answer.RootHeld == true);
+        return new SignerAuthority(Certificate(answer.Root), Certificate(answer.Issuing), Certificate(answer.PolicyKey), answer.RootHeld == true, answer.KeyList);
     }
 
     public Task RecordTokenAsync(SuiteToken token, CancellationToken ct) =>

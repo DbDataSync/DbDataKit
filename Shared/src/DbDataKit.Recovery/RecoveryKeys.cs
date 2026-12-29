@@ -1,3 +1,5 @@
+using DbDataKit.Hosting.Startup;
+
 namespace DbDataKit.Recovery;
 
 /// <summary>
@@ -33,12 +35,15 @@ public static class RecoveryKeys
     public const string StateLoginPassword = "state-login-password";
     public const string StateLoginKerberosAccount = "state-login-kerberos-account";
 
+    // a file in the host service's settings folder, as a message names it
+    private static string HostFile(string relativePath) => ServicePaths.FileIn(relativePath, ServiceFolder.Settings, ServicePaths.HostService);
+
     /// <summary>Every kind, in the order of the docs.</summary>
     public static IReadOnlyList<RecoveryKeyKind> All { get; } =
     [
         new(HostMasterKey, "The host's master key",
             Protects: "every service's key ring in its volume, on a machine the host service runs. Each service's key is HKDF-SHA256 of the master key and the service's name, so one service's key tells nothing of another's.",
-            Kept: "a file only root can read in `/etc/dbdatakit/host-keys/` (mode 0700). With `master_key: tpm` the file is sealed to the machine's TPM by `systemd-creds`, so a copy of the disk does not open it elsewhere.",
+            Kept: $"a file only root can read in {HostFile(HostFolderNames.KeyFolder + "/")} (mode 0700). With `master_key: tpm` the file is sealed to the machine's TPM by `systemd-creds`, so a copy of the disk does not open it elsewhere.",
             Made: "by the host at its first start.",
             Rotates: "`sudo dbdatakit key rotate` makes a new master key and writes every service's key ring again under the keys derived from it ([host-service.md](host-service.md#rotating-the-master-key)). The old key is deleted when every service is done. A rotation that stops halfway leaves every ring readable, and running the command again finishes it. `dbdatakit status` shows the date of the last rotation. Export the key again after a rotation: an export made before it holds the old key.",
             Expires: null,
@@ -94,7 +99,7 @@ public static class RecoveryKeys
             Lost: "the service makes a new certificate at its next start. No trusted suite peer checks this certificate, so every link stays up; a person's browser or BI tool that was told to trust the old certificate asks again."),
         new(SuiteAuthority, "The suite's authority and each trusted suite peer's suite certificate",
             Protects: "the certificates trusted suite peers present to each other and the policy the console publishes ([suite-trust.md](suite-trust.md)).",
-            Kept: "the signer keeps the suite's root, issuing key and policy key in its secret store, with the publisher key: in its own container's host folder `/etc/dbdatakit/signer` when the host service runs it, otherwise in the console's store. The console keeps their certificates in its `trust/` folder. Each trusted suite peer keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.json`, wrapped under its master key.",
+            Kept: $"the signer keeps the suite's root, issuing key and policy key in its secret store, with the publisher key: in {HostFile(HostFolderNames.SignerFolder + "/")} when the host service runs it, otherwise in the console's store. The console keeps their certificates in its `trust/` folder. Each trusted suite peer keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in {HostFile(HostFolderNames.KeyFolder + "/" + HostFolderNames.SuiteFolder + "/" + HostFolderNames.SuiteKeyFile)}, wrapped under its master key.",
             Made: "the authority at the signer's first start; a trusted suite peer's key and certificate when it joins.",
             Rotates: null,
             Expires: "the root after ten years; a trusted suite peer's certificate after 30 days.",

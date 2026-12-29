@@ -459,7 +459,8 @@ public static class CsxPackageBuilder
     private static IEnumerable<string> DotnetRoots()
     {
         if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } dotnetRoot) return [dotnetRoot];
-        return [.. (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries), "/usr/share/dotnet", "/usr/lib/dotnet", "/usr/local/share/dotnet", @"C:\Program Files\dotnet"];
+        return [.. (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries), "/usr/share/dotnet", "/usr/lib/dotnet", "/usr/local/share/dotnet",
+            .. OperatingSystem.IsWindows() ? [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet")] : Array.Empty<string>()];
     }
 
     /// <summary>The former name of <c>DbDataKit.Jobs</c>, written in two parts so the repository check that refuses the old name in new text passes over this line.</summary>

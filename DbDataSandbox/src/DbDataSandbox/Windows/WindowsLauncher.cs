@@ -109,7 +109,7 @@ internal static class WindowsLauncher
             await File.WriteAllTextAsync(path, SandboxInstall.WindowsSettings(existing, path, serve, runtimes));
             await output.WriteLineAsync($"{(existing is null ? "Wrote" : "Updated")} {path}: the launcher serves {serve}.");
             if (runtimes.Count == 0)
-                await output.WriteLineAsync($"No runtime image for wslc came with this release: list one under `runtimes` in {path} before the service starts.");
+                await output.WriteLineAsync($"No runtime image for wslc came with this release: list one under `runtimes` in {SandboxSettingsFile.Describe(path)} before the service starts.");
 
             // under `dotnet dbdatakit-sandbox.dll` (a package built on another system has no .exe) the service starts it the same way
             var underDotnet = Environment.ProcessPath is { } host && string.Equals(Path.GetFileName(host), "dotnet.exe", StringComparison.OrdinalIgnoreCase);

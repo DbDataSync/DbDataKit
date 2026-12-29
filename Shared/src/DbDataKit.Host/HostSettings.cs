@@ -63,6 +63,14 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public int JoinWaitSeconds { get; init; } = 180;
 
     /// <summary>
+    /// A file or folder of the host at <paramref name="path"/> as a message names it: "`host-keys` in the settings folder of the host service
+    /// (`dbdatakit`) on `db-01`", its path in <see cref="Folders"/>; a path outside it is named as the settings give it.
+    /// </summary>
+    public string Describe(string path) =>
+        DbDataKit.Hosting.Startup.ServicePaths.Describe(path, Folders, DbDataKit.Hosting.Startup.ServiceFolder.Settings,
+            DbDataKit.Hosting.Startup.ServicePaths.HostService, DbDataKit.Hosting.Startup.ServicePaths.ThisMachine);
+
+    /// <summary>
     /// The folder of the host's master key, <c>&lt;Folders&gt;/host-keys</c> (<c>/etc/dbdatakit/host-keys</c>): only root reaches it, and no container
     /// mounts it (<see cref="HostMasterKey"/>).
     /// </summary>
