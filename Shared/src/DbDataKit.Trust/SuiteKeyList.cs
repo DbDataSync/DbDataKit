@@ -98,15 +98,41 @@ public sealed record SuiteKeyList(long Number, DateTimeOffset Issued, string Aut
     }
 
     /// <summary>
+    /// Why a peer whose key list file at <paramref name="path"/> does not read refuses: one message for every check that needs the list (a policy, a
+    /// management key, a peer's certificate), so the peer refuses all of them alike and says what to do.
+    /// </summary>
+    public static string Unreadable(string path, string problem) =>
+        $"This peer's key list '{path}' does not read ({problem}), so it takes no policy, management key or peer certificate until it does. " +
+        "Its next pass reads the list again from the console's listener for peers; deleting the file has the next policy write it again.";
+
+    /// <summary>The message of a peer that holds no key list: it decides no check that needs one.</summary>
+    public const string NoneHeld = "This peer holds no key list from the console's policy, so it takes no management key or peer certificate until it fetches a policy.";
+
+    /// <summary>
+    /// The number of a key list made at <paramref name="now"/> for keys that replace those of the list numbered <paramref name="replaced"/>: the time in
+    /// seconds, and one above <paramref name="replaced"/> when that is higher. Keys restored from an older copy and replaced again get a number above
+    /// any list made before, so no two lists share a number.
+    /// </summary>
+    public static long NumberAt(DateTimeOffset now, long? replaced) => Math.Max(now.ToUnixTimeSeconds(), (replaced ?? 0) + 1);
+
+    /// <summary>
     /// The list a peer decides by when it holds <paramref name="held"/> and is offered <paramref name="offered"/>: the higher of the two. Throws
     /// <see cref="SuiteKeyListException"/> naming <paramref name="source"/> when the offered list is numbered below the one held, so a key list from
-    /// before a replacement of the keys is never taken again.
+    /// before a replacement of the keys is never taken again, and when it has the held list's number and names other keys, which the signer never
+    /// signs (<see cref="NumberAt"/>): one of the two came from keys restored from a copy, and a person decides which.
     /// </summary>
     public static SuiteKeyList Newest(SuiteKeyList? held, SuiteKeyList offered, string source)
     {
         if (held is null || offered.Number > held.Number) return offered;
         if (offered.Number < held.Number)
             throw new SuiteKeyListException($"The key list {source} is number {offered.Number}, older than key list {held.Number} this peer holds; the keys it names were replaced, so it is not used.");
+        if (!offered.SameKeys(held))
+            throw new SuiteKeyListException($"The key list {source} is {offered.Describe()}, and this peer holds {held.Describe()}: two lists of one number name different keys, " +
+                "so the newer is not used. Run `dbdatakit signer replace-keys` on the signer's machine, which makes a list with a higher number.");
         return held;
     }
+
+    // the same keys: a list signed again with the same number and keys (the root's signature differs each time) is the same list
+    private bool SameKeys(SuiteKeyList other) =>
+        Issuing == other.Issuing && Policy == other.Policy && Publisher == other.Publisher && Authority == other.Authority;
 }

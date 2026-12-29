@@ -71,8 +71,15 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
         if (SuiteCertificates.NameOf(peer) is not { } name) return new(null, "its certificate names no peer of the suite");
         // the console's certificate too: a peer that holds an older list reads the newer one from the console's listener for peers, where the root's
         // signature proves it, before it calls the console (SuiteTrustKeeper)
-        if (keys?.Invoke() is { } held && !held.ListsIssuing(through!))
-            return new(name, $"the certificate of {name} was issued by the issuing key {DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(through!)[..16]}, which {held.Describe()} does not name: the key was replaced, and the peer renews its certificate at its next check");
+        if (keys is not null)
+        {
+            SuiteKeyList? held;
+            try { held = keys(); }
+            // recovery: a key list that does not read refuses the peer, with the message every check that needs the list gives
+            catch (SuiteKeyListException ex) { return new(name, ex.Message); }
+            if (held is null) return new(name, SuiteKeyList.NoneHeld);
+            if (!held.ListsIssuing(through!)) return new(name, $"the certificate of {name} was issued by the issuing key {DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(through!)[..16]}, which {held.Describe()} does not name: the key was replaced, and the peer renews its certificate at its next check");
+        }
         var serial = peer.SerialNumber;
         if ((revoked?.Invoke() ?? []).Any(r => string.Equals(r.Serial, serial, StringComparison.OrdinalIgnoreCase)))
             return new(name, $"the certificate of {name} was revoked (the console forgot that peer)");

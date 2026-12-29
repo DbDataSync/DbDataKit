@@ -88,7 +88,7 @@ public sealed record ManagementKey(string Console, byte[] PublicKey, DateTimeOff
         {
             if (!PolicyKeySignature.Holds(body, signature, signer, root, now))
                 throw new ManagementKeyException($"the management key is not signed by this suite's policy key (the suite's root is {CertificateFingerprint.Of(root)})");
-            if (keys is null) throw new ManagementKeyException("this server holds no key list from the console's policy, so it takes no management key");
+            if (keys is null) throw new ManagementKeyException(SuiteKeyList.NoneHeld);
             if (!keys.ListsPolicy(signer))
                 throw new ManagementKeyException($"the management key is signed by the policy key {CertificateFingerprint.Of(signer)[..16]}, which {keys.Describe()} does not name: the key was replaced");
         }

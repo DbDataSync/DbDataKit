@@ -116,7 +116,7 @@ public sealed class SuiteSigner : IDisposable
                 {
                     var now = _clock.GetUtcNow();
                     using var root = SuiteRoot.Create("s-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant(), now);
-                    var made = root.MakeAuthority(now, 1, _publisher.KeyId);
+                    var made = root.MakeAuthority(now, SuiteKeyList.NumberAt(now, null), _publisher.KeyId);
                     // the root first: a start that stops between the two writes makes both again, and nothing was issued under the first
                     await WriteAsync(RootName, root.Export(), ct);
                     await WriteAsync(AuthorityName, made.Export(), ct);
@@ -814,8 +814,9 @@ public sealed class SuiteSigner : IDisposable
 
     /// <summary>
     /// Makes a new issuing key, policy key and publisher key with the root in <paramref name="sealedText"/> (an <see cref="ExportRootAsync"/> file): a
-    /// command on the signer's machine, when the keys may have been stolen. The root signs their key list, numbered one above the list of the keys they
-    /// replace, so every peer refuses what the old keys sign once it holds the new list. The publisher key it replaces is named retired in every policy
+    /// command on the signer's machine, when the keys may have been stolen. The root signs their key list, numbered by the time in seconds and above the
+    /// list of the keys they replace (<see cref="SuiteKeyList.NumberAt"/>), so every peer refuses what the old keys sign once it holds the new list,
+    /// and keys restored from an older copy and replaced again never repeat a number peers hold. The publisher key it replaces is named retired in every policy
     /// from then on, so the versions it signed stay and no new one signed with it is taken. Throws <see cref="InvalidDataException"/> when the file or the
     /// passphrase is not right, or the root is another suite's.
     /// </summary>
@@ -826,7 +827,7 @@ public sealed class SuiteSigner : IDisposable
         if (root.Fingerprint != Authority.Fingerprint)
             throw new InvalidDataException($"The root in the file is {Thumbprints.Format(root.Fingerprint)}; this suite's is {Thumbprints.Format(Authority.Fingerprint)}.");
         var now = _clock.GetUtcNow();
-        var number = Authority.KeyList is { } held ? SuiteKeyList.Verify(held, root.Certificate, "of the signer's keys").Number + 1 : 1;
+        var number = SuiteKeyList.NumberAt(now, Authority.KeyList is { } held ? SuiteKeyList.Verify(held, root.Certificate, "of the signer's keys").Number : null);
         var publisher = SignerPublisher.Make(now, [.. Publisher.Retired, Publisher.Current with { RetiredAt = now }]);
         var made = root.MakeAuthority(now, number, publisher.KeyId);
         await WriteAsync(AuthorityName, made.Export(), ct);

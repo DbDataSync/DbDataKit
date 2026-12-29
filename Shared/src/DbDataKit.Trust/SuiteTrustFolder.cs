@@ -210,7 +210,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         var stamp = PolicyStamp();
         lock (_gate)
             if (_policyStamp == stamp) return _policy;
-        var read = Root() is { } root ? PublishedPolicy.ReadFile(PolicyPath, root, _clock.GetUtcNow(), HeldKeys()) : null;
+        var read = Root() is { } root ? PublishedPolicy.ReadFile(PolicyPath, root, _clock.GetUtcNow(), KeysForPolicy()) : null;
         lock (_gate)
         {
             _policy = read;
@@ -229,8 +229,9 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     private DateTime Written(string name) => File.Exists(Path.Combine(folder, name)) ? File.GetLastWriteTimeUtc(Path.Combine(folder, name)) : DateTime.MinValue;
 
     /// <summary>
-    /// The highest key list the peer has seen, checked against its root; null when it holds none. A file that fails the check throws
-    /// <see cref="SuiteKeyListException"/> naming it.
+    /// The key list in force: the highest the peer has seen, checked against its root; null when it holds none. A file that fails the check throws
+    /// <see cref="SuiteKeyListException"/> with <see cref="SuiteKeyList.Unreadable"/>, and every check that needs the list (<see cref="Policy"/>,
+    /// <see cref="KeepPolicy"/>, <see cref="Peers"/>, a management key's) refuses with that message.
     /// </summary>
     public SuiteKeyList? Keys()
     {
@@ -241,10 +242,11 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         SuiteKeyList? read = null;
         if (file.Exists && Root() is { } root)
         {
-            string text;
-            try { text = File.ReadAllText(KeysPath, Encoding.UTF8); }
-            catch (IOException ex) { throw new SuiteKeyListException($"The key list '{KeysPath}' cannot be read: {ex.Message}", ex); }
-            read = SuiteKeyList.Verify(text, root, $"'{KeysPath}'");
+            try { read = SuiteKeyList.Verify(File.ReadAllText(KeysPath, Encoding.UTF8), root, "in this file"); }
+            catch (Exception ex) when (ex is IOException or SuiteKeyListException)
+            {
+                throw new SuiteKeyListException(SuiteKeyList.Unreadable(KeysPath, ex.Message), ex);
+            }
         }
         lock (_gate)
         {
@@ -254,12 +256,19 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         }
     }
 
-    // the key list held, or none when its file does not read: a policy is then checked by the list it carries, and the file is written again with it
+    // the key list held, or none when its file does not read: only for taking a newer list signed by the root, which writes the file again
     private SuiteKeyList? HeldKeys()
     {
         try { return Keys(); }
-        // recovery: a key list that does not read is no list; the policy's check then refuses the policy, naming the file
+        // recovery: a list the root signed is taken in place of a file that does not read; every other check refuses until it does
         catch (SuiteKeyListException) { return null; }
+    }
+
+    // the key list in force for a policy's check: a file that does not read refuses the policy with the same message as every other check
+    private SuiteKeyList? KeysForPolicy()
+    {
+        try { return Keys(); }
+        catch (SuiteKeyListException ex) { throw new PublishedPolicyException(ex.Message, ex); }
     }
 
     /// <summary>
@@ -298,7 +307,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     public PublishedPolicy KeepPolicy(string text, string source)
     {
         var root = Root() ?? throw new PublishedPolicyException($"The published policy {source} cannot be checked: this peer holds no suite root yet.");
-        var keys = HeldKeys();
+        var keys = KeysForPolicy();
         var policy = PublishedPolicy.Verify(text, root, source, _clock.GetUtcNow(), keys);
         // a peer takes the whole policy or its own part, never another group's
         if (policy.For is { } part && Own() is { } own && PolicyParts.KeyOf(own) is { } mine && part != mine)
@@ -344,7 +353,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     {
         if (Root() is not { } root) return null;
         var issuing = Issuing();
-        return new SuitePeers(root, () => issuing, Revoked, _clock, Issued, Expired, HeldKeys);
+        return new SuitePeers(root, () => issuing, Revoked, _clock, Issued, Expired, Keys);
     }
 
     /// <summary>The certificates the console published as issued, from the peer's policy; null while it holds none that reads.</summary>
