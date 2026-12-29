@@ -27,6 +27,10 @@ public static class IdentityVerbs
         new Verb("client-list", "The registered clients", EffectClass.OfflineOnly, where.Usage,
             (args, context) => ClientListAsync(args, context, where),
             DataSchemas.Object([("clients", DataSchemas.ListOf(DataSchemas.Object([("client_id", DataSchemas.String), ("name", DataSchemas.String), ("redirect_uris", DataSchemas.ListOf(DataSchemas.String)), ("confidential", DataSchemas.Boolean)], "client_id", "name", "confidential")))], "clients")),
+        new Verb("client-redirect-add", "Add sign-in return addresses to a client that is registered, keeping the ones it has (https only)", EffectClass.RepoFilesOnly,
+            $"--client <client id> --redirect <uri>[,<uri>] {where.Usage}",
+            (args, context) => ClientRedirectAddAsync(args, context, where),
+            DataSchemas.Object([("client_id", DataSchemas.String), ("redirect_uris", DataSchemas.ListOf(DataSchemas.String))], "client_id", "redirect_uris")),
         new Verb("user-list", "The people the home knows: name, address, whether enabled, how many ways each can sign in, and the id that assign takes", EffectClass.OfflineOnly, where.Usage,
             (args, context) => UserListAsync(args, context, where),
             DataSchemas.Object([("users", DataSchemas.ListOf(DataSchemas.Object(
@@ -205,6 +209,36 @@ public static class IdentityVerbs
             if (secret is not null) context.Data["secret"] = secret;
             return CliExit.Ok;
         }
+        catch (ArgumentException ex)
+        {
+            await context.Error.WriteLineAsync(ex.Message);
+            return CliExit.Usage;
+        }
+    }
+
+    private static async Task<int> ClientRedirectAddAsync(string[] args, CliContext context, IdentityAdminLocation where)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), Options("client", "redirect"));
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("client") is not { Length: > 0 } id || Uris(parsed.Get("redirect")) is not { Length: > 0 } redirects)
+        {
+            await context.Error.WriteLineAsync($"Usage: identity client-redirect-add --client <client id> --redirect <uri>[,<uri>] {where.Usage}");
+            return CliExit.Usage;
+        }
+        try
+        {
+            var clients = new OidcClients(where.Open(parsed));
+            if (!clients.AddRedirectUris(id, redirects))
+            {
+                await context.Error.WriteLineAsync($"There is no client {id}: identity client-list");
+                return CliExit.Usage;
+            }
+            var all = clients.Find(id)!.RedirectUris.ToList();
+            await context.Out.WriteLineAsync($"{id} may now be sent back to: {string.Join(", ", all)}");
+            context.Data["client_id"] = id;
+            context.Data["redirect_uris"] = all;
+            return CliExit.Ok;
+        }
+        // recovery: an address that is not acceptable is the person's to fix, and the answer says why
         catch (ArgumentException ex)
         {
             await context.Error.WriteLineAsync(ex.Message);

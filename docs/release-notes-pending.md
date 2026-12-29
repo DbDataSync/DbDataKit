@@ -2407,3 +2407,8 @@ Each item below used to get a message of its own naming what replaced it. It now
   `/etc/dbdatakit/releases/<version>`, so the host knows which release it runs. What to do: nothing.
 - **Fixed: a release version whose time has a leading zero, such as `2026.12.20.0900`, is read as a version.** The update checks rejected it, so a
   release cut before 10:00 UTC was not offered. What to do: nothing.
+
+## Sign-in return addresses at an identity home on another server
+
+- **New: with `apps.home.authority` set, the Gateway's Apps screen lists the return address of each bound host name, warns while the home's client lacks one, and adds it there.** An identity home gets `POST /api/v1/identity/clients/{id}/redirect-uris`, the operation `app-client redirect-add` and `dbdatakit-gateway identity client-redirect-add`: they add https return addresses to a client and keep the ones it has. `GET /api/v1/host-bindings` answers `sign_in` for such a Gateway. What to do: nothing; open the Apps screen of a Gateway whose home is elsewhere to see whether an address is missing.
+

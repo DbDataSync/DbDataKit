@@ -680,7 +680,7 @@ serves one. Each name ends with the name the Gateway was joined under. The tool 
 | `group_list_on_edge_gateway`, `group_create_on_edge_gateway`, `group_remove_on_edge_gateway` | lists, makes or removes groups |
 | `group_member_add_on_edge_gateway`, `group_member_remove_on_edge_gateway` | puts a person in a group or takes them out |
 | `role_assignment_list_on_edge_gateway`, `role_assignment_set_on_edge_gateway`, `role_assignment_remove_on_edge_gateway` | lists, gives or removes roles of a person or a group on a server, a project or an app |
-| `app_client_list_on_edge_gateway`, `app_client_register_on_edge_gateway`, `app_client_remove_on_edge_gateway` | lists, registers or removes the apps that sign in through the home; a new client's secret is in the answer once |
+| `app_client_list_on_edge_gateway`, `app_client_register_on_edge_gateway`, `app_client_redirect_add_on_edge_gateway`, `app_client_remove_on_edge_gateway` | lists, registers or removes the apps that sign in through the home, or adds sign-in return addresses to one; a new client's secret is in the answer once |
 | `group_mapping_list_on_edge_gateway`, `group_mapping_set_on_edge_gateway`, `group_mapping_remove_on_edge_gateway` | lists, sets or removes the roles an Entra or Windows group gives its members |
 | `attribute_mapping_list_on_edge_gateway`, `attribute_mapping_add_on_edge_gateway`, `attribute_mapping_remove_on_edge_gateway` | lists, adds or removes the attribute values an Entra or Windows group gives its members |
 | `access_token_list_on_edge_gateway`, `access_token_revoke_on_edge_gateway` | lists anyone's access tokens, never a secret, or revokes one |

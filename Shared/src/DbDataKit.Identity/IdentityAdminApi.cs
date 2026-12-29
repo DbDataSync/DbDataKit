@@ -23,7 +23,7 @@ public sealed record IdentityAdminResult(int Status, JsonNode Body)
 /// <item><c>GET people</c>; <c>POST people</c> <c>{"email","role","app","server"}</c> (an invitation: its link is answered once; <c>app</c> and <c>server</c> name where the role is given when it is redeemed); <c>DELETE people/{id}</c> (disabled, its sessions and tokens ended; kept, so the audit still names it); <c>POST people/{id}/enable</c>.</item>
 /// <item><c>GET groups</c> (with members); <c>POST groups</c> <c>{"name"}</c>; <c>DELETE groups/{id}</c>; <c>POST groups/{id}/members</c> <c>{"user"}</c>; <c>DELETE groups/{id}/members/{user}</c>.</item>
 /// <item><c>GET assignments</c>; <c>POST assignments</c> <c>{"user"|"group", "server" [,"project"] | "app", "roles"}</c> (again replaces); <c>DELETE assignments/{id}</c>.</item>
-/// <item><c>GET clients</c>; <c>POST clients</c> <c>{"name","redirect_uris","logout_redirect_uris","public"}</c> (a confidential client's secret is answered once); <c>DELETE clients/{id}</c>.</item>
+/// <item><c>GET clients</c>; <c>POST clients</c> <c>{"name","redirect_uris","logout_redirect_uris","public"}</c> (a confidential client's secret is answered once); <c>POST clients/{id}/redirect-uris</c> <c>{"redirect_uris"}</c> (added to the ones the client has; https only; an app instance's client is refused); <c>DELETE clients/{id}</c>.</item>
 /// <item><c>GET group-mappings</c>; <c>POST group-mappings</c> <c>{"source","group","server" [,"project"] | "app","roles"}</c>; <c>DELETE group-mappings/{id}</c>.</item>
 /// <item><c>GET attribute-mappings</c>; <c>POST attribute-mappings</c> <c>{"source","group","attribute","value"}</c> (a group gives its members the value; the same again changes nothing; several mappings of one attribute give several values); <c>DELETE attribute-mappings/{id}</c>.</item>
 /// <item><c>GET tokens[?user=]</c> (never a secret); <c>POST tokens</c> <c>{"user","name","days"}</c> (answered once); <c>DELETE tokens/{id}</c> (anyone's); <c>POST tokens/verify</c> <c>{"token"}</c>
@@ -73,6 +73,7 @@ public sealed class IdentityAdminApi(StateDatabase state, string publicUrl, Acce
 
             ("GET", ["clients"]) => (o.AppClientList, [], false),
             ("POST", ["clients"]) => (o.AppClientRegister, Lists(Pick(body, "name", "redirect_uris", "logout_redirect_uris", "public"), "redirect_uris", "logout_redirect_uris"), false),
+            ("POST", ["clients", var id, "redirect-uris"]) => (o.AppClientRedirectAdd, With(Lists(Pick(body, "redirect_uris"), "redirect_uris"), "id", id), true),
             ("DELETE", ["clients", var id]) => (o.AppClientRemove, new JsonObject { ["id"] = id }, true),
 
             ("GET", ["group-mappings"]) => (o.GroupMappingList, [], false),
