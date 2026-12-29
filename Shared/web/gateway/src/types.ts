@@ -252,7 +252,15 @@ export interface HostBindingsAnswer {
   bindings: (HostBinding & { problem: string | null })[]
   names: string[]
   can_edit: boolean
+  /** Set when the identity home is another server's: the client there and the callback of each served name, which that client needs among its redirect addresses. */
+  sign_in?: SignInElsewhere | null
   fileProblem?: string
+}
+
+export interface SignInElsewhere {
+  home: string
+  client_id: string
+  callbacks: { name: string; url: string }[]
 }
 
 /** The list as the Gateway answers it: the addresses the marks give and a warning per name that does not reach this Gateway or whose certificate does not cover it. */

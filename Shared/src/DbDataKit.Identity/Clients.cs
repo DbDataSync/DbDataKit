@@ -77,6 +77,20 @@ public sealed class OidcClients(StateDatabase database)
         });
     }
 
+    /// <summary>
+    /// Adds redirect URIs to a client that already exists, keeping the ones it has; one it has already is not added twice. Each is an https address with no fragment. An app instance's client is refused: the Gateway keeps its
+    /// list. Returns false when there is no such client; an address that is not acceptable is an <see cref="ArgumentException"/>.
+    /// </summary>
+    public bool AddRedirectUris(string clientId, IReadOnlyList<string> redirectUris)
+    {
+        if (redirectUris.Count == 0) throw new ArgumentException("Name the address to add.", nameof(redirectUris));
+        foreach (var uri in redirectUris)
+            if (!Uri.TryCreate(uri, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || u.Fragment.Length > 0 || uri.Contains('\n')) throw new ArgumentException($"An added redirect URI is an https address with no fragment: {uri}", nameof(redirectUris));
+        if (Find(clientId) is not { } client) return false;
+        if (client.App is { } instance) throw new ArgumentException($"The client of the app instance '{instance}' is kept by the Gateway, which sets its redirect URIs from the host bindings.", nameof(clientId));
+        return SetRedirectUris(clientId, [.. client.RedirectUris, .. redirectUris.Except(client.RedirectUris, StringComparer.Ordinal).Distinct(StringComparer.Ordinal)]);
+    }
+
     /// <summary>The client registered for an app instance, or null.</summary>
     public OidcClient? AppClientOf(string instance)
     {

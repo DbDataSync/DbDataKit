@@ -2419,3 +2419,11 @@ Each item below used to get a message of its own naming what replaced it. It now
   under **Vault audit log**; the other nodes' logs stay on their own machines and in the syslog copy. The administrator may name a syslog server
   there for a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
   (`vault-audit/1`); the operations are `vault-audit show`, `set` and `search`. What to do: watch the free space of the machines that hold a node.
+
+## Sign-in return addresses at an identity home on another server
+
+- **New: with `apps.home.authority` set, the Gateway's Apps screen lists the return address of each bound host name, warns while the home's client lacks one, and adds it there.** An identity home gets `POST /api/v1/identity/clients/{id}/redirect-uris`, the operation `app-client redirect-add` and `dbdatakit-gateway identity client-redirect-add`: they add https return addresses to a client and keep the ones it has. `GET /api/v1/host-bindings` answers `sign_in` for such a Gateway. What to do: nothing; open the Apps screen of a Gateway whose home is elsewhere to see whether an address is missing.
+
+## Entra group overage is logged
+
+- **New: the identity home logs a warning when a person signs in through Entra with a token that left their groups out** (more groups than a token carries), naming `groupMembershipClaims`. The person is signed in and no Entra group gives them a role, as before. What to do: nothing, unless the warning appears; then limit the groups the app registration sends.

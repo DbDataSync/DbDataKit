@@ -3,7 +3,7 @@
   "goldens": {
     "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "04d262dbd30c29665d3d057368ca6a32b625b405d9743a391a350ee4713ef277",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c1a689c4fd5a5c6da7c0c1982e8190ca20cdbcc23ac46430a8b939cf236f0e1",
-    "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
+    "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "7f12da2737760719350738c1f972dee7ee4f2c9139d12bbeb99342890b8c63b5",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "70d4f06620378de84b952c34ad28ed4b576c7ec08b9b65686d8d33079422dc59"
   },
@@ -18223,6 +18223,58 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "app_client_redirect_add",
+      "tool": {
+        "name": "app_client_redirect_add_on_gateway",
+        "description": "Adds sign-in return addresses to an app client, which keeps the ones it has: the home may then send a signed-in person there, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The client's id, as the list of clients gives it."
+            },
+            "redirect_uris": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The https addresses to add; the ones the client has stay."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
           ]
         }
       }

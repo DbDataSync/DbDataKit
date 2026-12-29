@@ -67,7 +67,7 @@ Operation:
 - `instance list|remove` [person, tests]: the console's `server` operations, built (the Servers screen).
 - `user list|set-email` [person, tests]: the console's `user` and `invite` operations, built (the Users screen).
 - `release list|show` [person]: the console's `release` operations, built (the Releases screen).
-- `identity client-list|user-list|assign|map-group|service-account-add|service-account-list|service-account-remove|token-create|token-list|token-revoke`
+- `identity client-list|client-redirect-add|user-list|assign|map-group|service-account-add|service-account-list|service-account-remove|token-create|token-list|token-revoke`
   (10) [person, tests]: the identity home's operations, built (`IdentityOperations`), on the identity home through the relay (its screens in the console).
 - `knowledge check|orphans|context` [person, tests; the Knowledge page prints `knowledge check`]: the console's Knowledge page; the operations
   are built (`KnowledgeOperations` in the console), and the verbs, which have code of their own beside them, are deleted with CLI-5.
@@ -132,7 +132,7 @@ Keep:
 
 Operation:
 
-- `identity client-list|user-list|assign|map-group|service-account-add|service-account-list|service-account-remove|token-create|token-list|token-revoke`
+- `identity client-list|client-redirect-add|user-list|assign|map-group|service-account-add|service-account-list|service-account-remove|token-create|token-list|token-revoke`
   (10) [person, tests]: the identity home's operations, built (`IdentityOperations`), as on the console's home.
 - `access explain|coverage|mask-key-status|mask-key-rotate` [person, tests]: AGENTTOOLS-9, Gateway settings.
 - `apps init|new|store-verify|build|validate` [person, tests]: AGENTTOOLS-8, the Workspace's app project.
