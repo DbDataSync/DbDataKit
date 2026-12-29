@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 
-namespace DbDataKit.Config.Git.Tests;
+namespace DbDataKit.Testing.Git;
 
 /// <summary>
 /// A stand-in git server that requires a login (plan 13, W12): the real <c>git http-backend</c> behind a small HTTP listener that answers 401 until the request carries basic authentication with the right user and token. A bare repository over

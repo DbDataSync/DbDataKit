@@ -50,7 +50,7 @@ public sealed class WorkspaceStoreTests : IDisposable
         Assert.Equal(("occurred_at", 365d), (rules["workspace_event"].TimeColumn, rules["workspace_event"].DefaultDays));
         Assert.Equal(("requested_at", 90d), (rules["build"].TimeColumn, rules["build"].DefaultDays));
         Assert.Equal("workspace", WorkspaceModule.Module.Name);
-        Assert.Equal(2, WorkspaceModule.Module.Version);
+        Assert.Equal(3, WorkspaceModule.Module.Version);
         Assert.Equal(StateScopeKind.Service, WorkspaceModule.Module.Scope);
         Assert.Equal(["build", "project", "workspace", "workspace_event"], StateTableDefinitions.Read(WorkspaceModule.Module).Select(t => t.Name).Order());
         Assert.All(StateTableDefinitions.Read(WorkspaceModule.Module), t => Assert.NotEmpty(t.PrimaryKey));
@@ -61,7 +61,7 @@ public sealed class WorkspaceStoreTests : IDisposable
     {
         var (_, database, _) = Open(engine);
         Assert.Equal("workspace", database.Layout.Namespace(WorkspaceModule.Name).Module.Name);
-        Assert.Equal(2, Assert.Single(database.RegisteredModules(), m => m.Module == "workspace").Version);
+        Assert.Equal(3, Assert.Single(database.RegisteredModules(), m => m.Module == "workspace").Version);
         foreach (var table in new[] { "project", "workspace", "workspace_event", "build" }) Assert.Equal(0, Count(database, table));
     }
 
@@ -180,6 +180,25 @@ public sealed class WorkspaceStoreTests : IDisposable
         Assert.Throws<ArgumentException>(() => store.SetBuildStatus(queued.Id, "lost"));
     }
 
+    // ---- a project's git remote ----
+
+    [Theory, MemberData(nameof(Engines))]
+    public void A_project_is_given_a_git_remote_with_the_reference_to_its_login_and_loses_it(string engine)
+    {
+        var (store, _, _) = Open(engine);
+        store.AddProject("orders", "app", null, null, "ada");
+        Assert.Null(store.FindProject("orders")!.Remote);
+
+        Assert.True(store.SetRemote("orders", new WorkspaceProjectRemote("https://git.example.com/org/orders.git", "main", "vault:corp/git/orders#token")));
+        Assert.Equal(new WorkspaceProjectRemote("https://git.example.com/org/orders.git", "main", "vault:corp/git/orders#token"), store.FindProject("orders")!.Remote);
+        Assert.False(store.SetRemote("nothing", new WorkspaceProjectRemote("https://git.example.com/x.git", null, null)));
+
+        Assert.True(store.SetRemote("orders", null));
+        Assert.Null(store.FindProject("orders")!.Remote);
+        store.RecordCreated(Draft());
+        store.RecordEvent("orders", "ada-new-orders", "updated", "ada", "Ada", "fast-forward to 0123abc");
+    }
+
     // ---- the publisher's key references, dropped ----
 
     [Theory, MemberData(nameof(Engines))]
@@ -198,8 +217,8 @@ public sealed class WorkspaceStoreTests : IDisposable
 
         var upgraded = location.Open([WorkspaceModule.Module], StateScope.Standalone, time: new StateTestClock(Start));
 
-        Assert.Equal(2, Assert.Single(upgraded.RegisteredModules(), m => m.Module == "workspace").Version);
-        Assert.Single(new WorkspaceStore(upgraded).Projects());
+        Assert.Equal(3, Assert.Single(upgraded.RegisteredModules(), m => m.Module == "workspace").Version);
+        Assert.Null(Assert.Single(new WorkspaceStore(upgraded).Projects()).Remote);
         Assert.ThrowsAny<Exception>(() => Count(upgraded, "publisher_key"));   // the table is gone
     }
 

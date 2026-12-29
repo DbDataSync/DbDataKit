@@ -13,7 +13,22 @@ namespace DbDataKit.Authoring;
 /// <param name="Name">The name the owner gave it.</param>
 /// <param name="Base">The commit the draft started at.</param>
 /// <param name="Created">When it was made.</param>
-public sealed record Workspace(string Id, string Project, string Owner, string OwnerName, string Name, string Branch, string Base, DateTimeOffset Created);
+/// <remarks>
+/// <see cref="Base"/> moves when the draft is updated from its project (<see cref="GitWorkspaceOperations.Pull"/>), so the draft's changes are its own and not what the update brought.
+/// While an update has files to resolve, <see cref="Updating"/> is the project's commit being taken in and <see cref="Conflicts"/> the files that conflicted; the commit that ends the update
+/// makes <see cref="Updating"/> the base.
+/// </remarks>
+public sealed record Workspace(string Id, string Project, string Owner, string OwnerName, string Name, string Branch, string Base, DateTimeOffset Created)
+{
+    /// <summary>The project's commit an update in progress takes in; null when no update waits on the person.</summary>
+    public string? Updating { get; init; }
+
+    /// <summary>The files the update in progress left to resolve; empty when none.</summary>
+    public IReadOnlyList<string> Conflicts { get; init; } = [];
+
+    /// <summary>What the draft's changes are counted from: the commit an update in progress takes in, else where the draft started or was last updated to.</summary>
+    public string ChangesFrom => Updating ?? Base;
+}
 
 /// <summary>
 /// Workspaces of a server (plan 13, W02; plan 22a, GP30): authoring happens in a git worktree per person and name, never in the checkout the scheduler and the deploys read, so a draft cannot change what runs. A workspace
@@ -74,6 +89,14 @@ public sealed partial class Workspaces(string serverDirectory, TimeProvider cloc
     }
 
     public Workspace? Find(string project, string id) => List(project).FirstOrDefault(w => w.Id == id);
+
+    /// <summary>Writes the record of a draft that changed (its base after an update, an update that waits on the person); its folder and branch are as they are.</summary>
+    public Workspace Save(Workspace workspace)
+    {
+        if (Find(workspace.Project, workspace.Id) is null) throw new ArgumentException($"There is no workspace '{workspace.Id}' in '{workspace.Project}'.");
+        File.WriteAllText(RecordOf(workspace.Project, workspace.Id), JsonSerializer.Serialize(workspace));
+        return workspace;
+    }
 
     /// <summary>Removes the scratch folder, the worktree, its branch and its record. Whatever was committed there and not merged is gone with the branch.</summary>
     /// <remarks>The scratch folder goes first, so a file in it that cannot be deleted stops the removal with the draft still whole.</remarks>

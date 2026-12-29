@@ -68,10 +68,20 @@ public sealed record WorkspaceCommitInput(
 /// <summary>What a commit did: nothing when there was nothing to commit.</summary>
 public sealed record WorkspaceCommitted(bool Committed, string? Sha);
 
-/// <summary>What a merge did.</summary>
-/// <param name="Sha">The project's commit after the merge.</param>
+/// <summary>What a merge did. A project that follows a git remote is merged where the remote lives: its merge pushes the draft's branch, and the draft stays until it is abandoned.</summary>
+/// <param name="Sha">The project's commit after the merge; null when the merge pushed.</param>
 /// <param name="FastForward">Whether the project's branch only moved forward to the draft's.</param>
-public sealed record WorkspaceMerged(string? Sha, bool FastForward);
+public sealed record WorkspaceMerged(string? Sha, bool FastForward)
+{
+    /// <summary>Whether the merge pushed the draft's branch to the project's remote instead.</summary>
+    public bool Pushed { get; init; }
+
+    /// <summary>The branch pushed.</summary>
+    public string? Branch { get; init; }
+
+    /// <summary>Where a person opens the pull request for the pushed branch; null when the remote's host is none of GitHub, Azure DevOps and GitLab.</summary>
+    public string? PullRequestUrl { get; init; }
+}
 
 /// <summary>One file a draft changed against the commit it started from.</summary>
 /// <param name="Path">The file's path in the draft.</param>
@@ -230,8 +240,10 @@ public sealed record BuildSummary(string Project, string Workspace, string Id, s
 /// <param name="mailDomain">The domain of the address a commit carries for the person.</param>
 /// <param name="tests">Runs an integration draft's tests in the server's sandbox; null: this server runs none.</param>
 /// <param name="scriptTests">Runs a Sync draft's script against generated input in the server's sandbox; null: this server runs none.</param>
+/// <param name="outbound">The server's outbound list, which the push of a merge of a project that follows a remote goes through (operation <c>git.push</c>); null: no check.</param>
 public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects projects, Workspaces workspaces, WorkspaceBuilds builds, Func<OperationCaller, string>? nameOf = null,
-    Action<WorkspaceChange>? changed = null, Action<string>? ending = null, string mailDomain = "dbdatakit-workspace.local", IntegrationTests? tests = null, SyncScriptTests? scriptTests = null)
+    Action<WorkspaceChange>? changed = null, Action<string>? ending = null, string mailDomain = "dbdatakit-workspace.local", IntegrationTests? tests = null, SyncScriptTests? scriptTests = null,
+    DbDataKit.Outbound.OutboundGate? outbound = null)
 {
     /// <summary>The input property every operation in a project names it in.</summary>
     public const string ProjectInput = "project";
@@ -316,7 +328,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             var root = workspaces.RootOf(workspace);
             try
             {
-                return Task.FromResult(new WorkspaceChanges([.. GitWorkspaceOperations.Changes(root, workspace.Base).Select(c => new WorkspaceChangeLine(c.Path, c.Status))],
+                return Task.FromResult(new WorkspaceChanges([.. GitWorkspaceOperations.Changes(root, workspace.ChangesFrom).Select(c => new WorkspaceChangeLine(c.Path, c.Status))],
                     GitWorkspaceOperations.HasUncommitted(root)));
             }
             catch (GitOperationException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
@@ -333,7 +345,9 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             if (string.IsNullOrWhiteSpace(input.Message)) throw new OperationFailedException("A commit needs a message.");
             try
             {
-                var sha = GitWorkspaceOperations.Commit(workspaces.RootOf(workspace), input.Message, AuthorOf(caller));
+                var sha = GitWorkspaceOperations.Commit(workspaces.RootOf(workspace), input.Message, AuthorOf(caller), workspace.Conflicts);
+                // a commit that ends an update moves where the draft's changes are counted from
+                WorkspaceApi.AfterCommit(workspaces, workspace);
                 if (sha is not null) Told("committed", workspace, caller, input.Message);
                 return Task.FromResult(new WorkspaceCommitted(sha is not null, sha));
             }
@@ -345,12 +359,26 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         Text = done => done.Committed ? $"Committed {done.Sha}." : "There was nothing to commit.",
     };
 
-    public Operation<WorkspaceInput, WorkspaceMerged> WorkspaceMerge => new("workspace", "merge", "Merges a draft's commits into its project, in the caller's name, and ends the draft; a conflict changes nothing",
+    public Operation<WorkspaceInput, WorkspaceMerged> WorkspaceMerge => new("workspace", "merge", "Merges a draft's commits into its project, in the caller's name, and ends the draft; a conflict changes nothing. A project that follows a git remote is merged there: its draft's branch is pushed, with the link where the pull request is opened",
         EffectClass.RepoFilesOnly, (caller, input, _) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
             if (hosted.IsRemote)
-                throw new OperationFailedException("This project follows a git remote, so its changes go there: push the workspace and merge it where the remote lives.") { Reason = OperationFailures.Conflict };
+            {
+                // merged where the remote lives: the draft's branch is pushed there, and the answer says where the pull request is opened
+                if (GitWorkspaceOperations.HasUncommitted(workspaces.RootOf(workspace)))
+                    throw new OperationFailedException("The workspace has changes that are not committed; commit them first, so the pull request holds them.") { Reason = OperationFailures.Conflict };
+                try
+                {
+                    var (branch, link) = WorkspaceApi.PushDraft(projects, hosted, workspaces.RootOf(workspace), workspace.Branch, outbound);
+                    Told("pushed", workspace, caller, branch);
+                    return Task.FromResult(new WorkspaceMerged(null, false) { Pushed = true, Branch = branch, PullRequestUrl = link });
+                }
+                catch (Exception ex) when (ex is GitOperationException or GitRemoteException or DbDataKit.Outbound.OutboundRefusedException)
+                {
+                    throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict };
+                }
+            }
             try
             {
                 var merged = GitWorkspaceOperations.Merge(hosted.Root, workspace.Branch, AuthorOf(caller));
@@ -368,7 +396,9 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         // merging changes what the scheduler and the deploys read, so it is an approver's, as on the screens
         Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Approver)],
         TargetInput = ["workspace"],
-        Text = done => $"Merged: the project is at {done.Sha}.",
+        Text = done => done.Pushed
+            ? $"Pushed {done.Branch} to the project's remote: open the pull request {(done.PullRequestUrl is { } link ? "at " + link : "where the remote lives")}."
+            : $"Merged: the project is at {done.Sha}.",
     };
 
     public Operation<WorkspaceInput, WorkspaceCheck> WorkspaceCheck => new("workspace", "check", "Checks a draft with its kind's own validators: each finding with its file and line", EffectClass.OfflineOnly,
