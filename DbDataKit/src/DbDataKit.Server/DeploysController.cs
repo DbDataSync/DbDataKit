@@ -26,9 +26,10 @@ public sealed record DeployActivateBody(bool Confirm = false);
 /// <summary>
 /// The body of <c>POST api/deploys/{id}/runs</c>: the task, its inputs (names and text values), whether the version the channel serves runs it (<c>served</c>) rather than the version the deploy staged, and whether the call waits for
 /// the run's answer (<c>answer</c>: the rows of a preview, a strategy's candidates, passed on and kept nowhere). <c>dryRun</c> asks for a dry run of the staged version (a task that declares one); <c>statements</c> are the exact
-/// statements the person read and approved for a task that creates, alters or drops tables, which the console signs with the run.
+/// statements the person read and approved for a task that creates, alters or drops tables, which the console signs with the run. <c>checkedRun</c> is the dry run of Build's <c>apply_plan</c> that read the same plan: the console
+/// reads from it the columns the plan takes away and asks the linked Gateways who reads them before it starts the run.
 /// </summary>
-public sealed record DeployRunBody(string? Task, Dictionary<string, string>? Inputs = null, bool Served = false, bool Answer = false, bool DryRun = false, string? Statements = null);
+public sealed record DeployRunBody(string? Task, Dictionary<string, string>? Inputs = null, bool Served = false, bool Answer = false, bool DryRun = false, string? Statements = null, string? CheckedRun = null);
 
 /// <summary>The body of <c>POST api/deploys/{id}/binding-test</c>: the slot of the package and the role of its login (default, read or write).</summary>
 public sealed record DeployBindingTestBody(string? Slot, string? Role = null);
@@ -129,7 +130,7 @@ public sealed class DeploysController(DeployOperations operations, ConsoleDeploy
         if (string.IsNullOrWhiteSpace(body.Task))
             return Task.FromResult<IActionResult>(BadRequest(new { error = "The body is a JSON object with the \"task\" to run (a manual-only task of the version the deploy staged, or any task with \"served\": true) and optionally its \"inputs\", an object of names and text values." }));
         var input = OperationActions.Input(("deploy", id), ("task", body.Task.Trim()), ("inputs", body.Inputs is null ? null : JsonSerializer.SerializeToNode(body.Inputs)), ("served", body.Served), ("answer", body.Answer),
-            ("dry_run", body.DryRun), ("statements", body.Statements));
+            ("dry_run", body.DryRun), ("statements", body.Statements), ("checked_run", body.CheckedRun));
         return RunAsync<DeployRunStarted>(operations.RunStart, input, started =>
         {
             if (started.Answered is { } answered)

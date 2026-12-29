@@ -16,7 +16,7 @@ namespace DbDataKit.Build.Commands.Runner;
 public static class BuildOperations
 {
     public const string DeployPlan = "deploy_plan";
-    public const string ApplyPlan = "apply_plan";
+    public const string ApplyPlan = DbDataKit.Lineage.ApplyPlanContract.Task;
     public const string Ack = "ack";
     public const string SampleData = "sample_data";
     public const string Seeds = "seeds";
@@ -27,7 +27,7 @@ public static class BuildOperations
     public static IReadOnlyList<string> All { get; } = [DeployPlan, ApplyPlan, Ack, SampleData, Seeds, Init, Publish, KeyMapRepair];
 
     /// <summary>The step a command's document is recorded under, so the run's result holds what the command printed (for <see cref="Seeds"/>, which runs no command, the document of its load).</summary>
-    public const string StepName = "operation-result";
+    public const string StepName = DbDataKit.Lineage.ApplyPlanContract.ResultStep;
 
     /// <summary>Whether the task records its document as <see cref="StepName"/>: every operation does, the seeds the document of their load.</summary>
     public static bool RecordsDocument(string task) => All.Contains(task);
@@ -49,6 +49,16 @@ public static class BuildOperations
             .Select(s => s.ValueKind == System.Text.Json.JsonValueKind.Object && s.TryGetProperty("text", out var text) ? text.GetString() ?? "" : s.GetString() ?? ""));
     }
 
+    /// <summary>What an apply's document says of the columns its plan takes away (<see cref="DbDataKit.Lineage.ApplyPlanContract"/>); null when it says nothing.</summary>
+    private static System.Text.Json.Nodes.JsonObject? ContractOf(System.Text.Json.JsonDocument document)
+    {
+        var at = document.RootElement;
+        if (at.ValueKind == System.Text.Json.JsonValueKind.Object && at.TryGetProperty("data", out var data) && data.ValueKind == System.Text.Json.JsonValueKind.Object) at = data;
+        return at.ValueKind == System.Text.Json.JsonValueKind.Object && at.TryGetProperty(DbDataKit.Lineage.ApplyPlanContract.Property, out var contract) && contract.ValueKind == System.Text.Json.JsonValueKind.Object
+            ? System.Text.Json.Nodes.JsonNode.Parse(contract.GetRawText()) as System.Text.Json.Nodes.JsonObject
+            : null;
+    }
+
     /// <summary>The step a command's document is recorded under, keyed by the task.</summary>
     public static readonly DbDataKit.Jobs.Api.ValueStep<System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject> Result =
         DbDataKit.Jobs.Step.Value<System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject>(StepName, r => (string?)r["operation"] ?? "operation");
@@ -62,6 +72,8 @@ public static class BuildOperations
         foreach (var (key, value) in record.ToList()) { record.Remove(key); named[key] = value; }
         // the statements a person approves to run the task for real, read from its dry run
         if (ChangesStructure(task) && StatementTextOf(document) is { } statements) named["statementText"] = statements;
+        // the columns a plan takes away, kept whole beside a document recorded only in part: the control service reads them before it starts the approved run
+        if (task == ApplyPlan && ContractOf(document) is { } contract) named[DbDataKit.Lineage.ApplyPlanContract.Property] = contract;
         return named;
     }
 

@@ -50,26 +50,38 @@ public static class ContractGuard
     {
         ArgumentNullException.ThrowIfNull(changes);
         var refusals = new List<string>();
+        var refused = new List<RefusedConsumer>();
         var used = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var change in changes)
         {
-            var consumers = graphs.SelectMany(g => Consumers(g.Graph, [change.ColumnId], change.DatasetId)).DistinctBy(c => (c.Name, c.Channel)).OrderBy(c => c.Name, StringComparer.Ordinal).ThenBy(c => c.Channel, StringComparer.Ordinal).ToList();
-            var open = new List<ContractConsumer>();
-            foreach (var consumer in consumers)
+            // each consumer once, with the servers whose graph shows it, so the refusal names the Gateway it is published on
+            var consumers = graphs.SelectMany(g => Consumers(g.Graph, [change.ColumnId], change.DatasetId).Select(c => (Consumer: c, g.Server)))
+                .GroupBy(x => (x.Consumer.Name, x.Consumer.Channel))
+                .Select(g => (g.First().Consumer, Servers: (IReadOnlyList<string>)[.. g.Select(x => x.Server).Distinct(StringComparer.Ordinal)]))
+                .OrderBy(x => x.Consumer.Name, StringComparer.Ordinal).ThenBy(x => x.Consumer.Channel, StringComparer.Ordinal).ToList();
+            var open = new List<(ContractConsumer Consumer, IReadOnlyList<string> Servers)>();
+            foreach (var (consumer, servers) in consumers)
             {
                 var token = allowed.FirstOrDefault(a => a == consumer.Name || a == consumer.Name + "@" + consumer.Channel);
-                if (token is null) open.Add(consumer); else used.Add(token);
+                if (token is null) open.Add((consumer, servers)); else used.Add(token);
             }
-            if (Refusal(change.Description, open) is { } refusal) refusals.Add($"{refusal} To go on without that, allow {(open.Count == 1 ? "it" : "each")} by name and channel, which is recorded: {string.Join(" ", open.Select(c => $"{allowWith} {c.Name}@{c.Channel}"))}.");
+            if (open.Count == 0) continue;
+            refusals.Add($"Cannot {change.Description}: the lineage graph shows {string.Join("; ", open.Select(o => $"the {o.Consumer.Kind} '{o.Consumer.Name}' published in channel '{o.Consumer.Channel}' on {string.Join(" and ", o.Servers.Select(s => $"'{s}'"))} ({o.Consumer.Via})"))}. "
+                + $"Publish {(open.Count == 1 ? "it" : "them")} without it first, then contract (expand, then contract). To go on without that, allow {(open.Count == 1 ? "it" : "each")} by name and channel, which is recorded: {string.Join(" ", open.Select(o => $"{allowWith} {o.Consumer.Name}@{o.Consumer.Channel}"))}.");
+            refused.AddRange(open.Select(o => new RefusedConsumer($"{o.Consumer.Name}@{o.Consumer.Channel}", change.Description, o.Servers, o.Consumer)));
         }
         if (changes.Count > 0)
             foreach (var (server, why) in unreachable)
             {
                 var token = "gateway:" + server;
                 if (allowed.Contains(token)) used.Add(token);
-                else refusals.Add($"Cannot check who reads what this change removes: the paired server '{server}' did not give its lineage ({why}), so its published consumers are not known. Try again when it answers, or allow the change without the check with {allowWith} {token}.");
+                else
+                {
+                    refusals.Add($"Cannot check who reads what this change removes: the paired server '{server}' did not give its lineage ({why}), so its published consumers are not known. Try again when it answers, or allow the change without the check with {allowWith} {token}.");
+                    refused.Add(new RefusedConsumer(token, $"check who reads what this change removes: {why}", [server], null));
+                }
             }
-        return new ContractVerdict(refusals, [.. used]);
+        return new ContractVerdict(refusals, [.. used]) { Refused = refused };
     }
 }
 
@@ -80,4 +92,13 @@ public sealed record ContractedColumn(string Description, string ColumnId, strin
 public sealed record ContractVerdict(IReadOnlyList<string> Refusals, IReadOnlyList<string> AllowancesUsed)
 {
     public bool Allowed => Refusals.Count == 0;
+
+    /// <summary>What refused the step, one entry for each allowance that would let it go on: a consumer that reads a column the step removes, or a server whose lineage could not be read.</summary>
+    public IReadOnlyList<RefusedConsumer> Refused { get; init; } = [];
 }
+
+/// <summary>
+/// One thing that refused a contract step: the allowance a person gives to go on without it (<c>&lt;name&gt;@&lt;channel&gt;</c>, or <c>gateway:&lt;name&gt;</c> for a server that did not answer), the change it stands in the way of,
+/// the servers whose lineage shows it, and the consumer (null for a server that did not answer).
+/// </summary>
+public sealed record RefusedConsumer(string Allow, string Change, IReadOnlyList<string> Servers, ContractConsumer? Consumer);
