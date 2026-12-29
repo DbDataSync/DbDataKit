@@ -12,22 +12,22 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.102.4",
+    "@tanstack/react-query": "^5.108.10",
     "ajv": "^8.20.0",
-    "monaco-editor": "^0.56.0",
+    "monaco-editor": "^0.58.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-markdown": "^10.1.0",
-    "react-router-dom": "^7.18.2",
+    "react-router-dom": "^7.18.8",
     "rehype-slug": "^6.0.0",
     "remark-gfm": "^4.0.1",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@types/react": "^19.2.18",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.4",
-    "oxlint": "^1.79.0",
+    "oxlint": "^1.99.0",
     "typescript": "~6.0.2",
-    "vitest": "^5.0.1"
+    "vitest": "^5.1.2"
   }
 }
