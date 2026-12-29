@@ -3,7 +3,7 @@ import { ViewsClientError, clientStore, draftFromOpened, saveDraft, edit, type V
 import { FileRefusal, FOLDERS, buildFilesApi, semanticModelName, viewFileOf, viewFiles, workspaceViewsClient, type FilesApi } from './workspaceStore'
 import type { CommandAnswer } from './types'
 
-const DASHBOARD = `schemaVersion: 1
+const DASHBOARD = `schema: page/1
 kind: dashboard
 title: Sales today
 widgets:

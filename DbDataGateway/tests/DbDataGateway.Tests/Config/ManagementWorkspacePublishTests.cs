@@ -77,7 +77,7 @@ public sealed partial class ManagementTests
     }
 
     private const string SalesDashboard = """
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Sales by region
         widgets:

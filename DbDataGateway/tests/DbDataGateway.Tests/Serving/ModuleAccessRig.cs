@@ -196,7 +196,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
 
     /// <summary>A dashboard over the model: a table of revenue by region, a table of orders by customer and a control that lists the regions (a members request).</summary>
     public const string Dashboard = """
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Orders
         parameters:

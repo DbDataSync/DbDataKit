@@ -18,10 +18,10 @@ public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instan
     public const string GatewayProduct = "gateway";
 
     /// <summary>
-    /// The kinds of a Gateway's definitions a release promotes: the serving kinds, the views (<c>dashboard</c>, <c>report</c>, <c>report-catalog</c>) and the app kinds that are a definition to move between groups (<c>app</c> and <c>app-nav</c>).
+    /// The kinds of a Gateway's definitions a release promotes: the serving kinds, the views (<c>page</c>, <c>report-catalog</c>) and the app kinds that are a definition to move between groups (<c>app</c> and <c>app-nav</c>).
     /// An app <i>instance</i> (its host names and clients belong to one group) and an app approval are not: a group keeps its own.
     /// </summary>
-    public static readonly IReadOnlyList<string> GatewayKinds = ["semantic-model", "data-source", "entity-model", "dashboard", "report", "report-catalog", "app", "app-nav"];
+    public static readonly IReadOnlyList<string> GatewayKinds = ["semantic-model", "data-source", "entity-model", "page", "report-catalog", "app", "app-nav"];
 
     public ReleaseStore Store { get; } = new(state);
 

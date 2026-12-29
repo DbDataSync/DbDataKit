@@ -25,7 +25,7 @@ namespace DbDataGateway.Tests.Config;
 public sealed class AppsViewsRouteTests : IAsyncLifetime
 {
     private const string Board = """
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Sales
         widgets:

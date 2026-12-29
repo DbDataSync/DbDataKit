@@ -37,11 +37,11 @@ public sealed class GatewayViewsPublishing(DefinitionStore store, StateDatabase 
 
     public static bool ValidName(string name) => System.Text.RegularExpressions.Regex.IsMatch(name, "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$");
 
-    /// <summary>Publishes <paramref name="text"/> as the dashboard or report <paramref name="name"/> and serves it on the production channel.</summary>
+    /// <summary>Publishes <paramref name="text"/> as the page <paramref name="name"/> and serves it on the production channel.</summary>
     /// <param name="expectedVersion">The registry's highest version number the caller saw (0 for a first publish); null does not check.</param>
     public ViewsPublishOutcome Publish(string kind, string name, string text, string by, int? expectedVersion = null, string? note = null)
     {
-        if (!ViewDefinitions.Kinds.Contains(kind)) return Refused(404, $"There is no kind '{kind}'; the kinds are dashboard and report.");
+        if (!ViewDefinitions.Kinds.Contains(kind)) return Refused(404, $"There is no kind '{kind}'; the kind of a published page is `{ViewDefinitions.Page}`.");
         if (!ValidName(name)) return Refused(400, "A document's name is letters, digits, dots, dashes and underscores (up to 64), starting with a letter or digit.");
         if (string.IsNullOrWhiteSpace(text)) return Refused(400, "There is no document: the body is {\"text\": \"<the file's yaml or json>\", \"expected_version\": <number, or absent>}.");
         try

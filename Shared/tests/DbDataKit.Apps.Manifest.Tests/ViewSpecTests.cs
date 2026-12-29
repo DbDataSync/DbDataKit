@@ -73,7 +73,7 @@ public sealed class ViewSpecTests : IDisposable
         """;
 
     private const string Dashboard = """
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Overview
         model: territories

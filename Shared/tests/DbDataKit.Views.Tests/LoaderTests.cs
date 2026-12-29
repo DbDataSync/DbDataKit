@@ -106,7 +106,7 @@ public class LoaderTests
     public void A_yaml_file_reads_the_same_as_its_json()
     {
         const string yaml = """
-            schemaVersion: 1
+            schema: page/1
             kind: dashboard
             title: Sales today
             parameters:

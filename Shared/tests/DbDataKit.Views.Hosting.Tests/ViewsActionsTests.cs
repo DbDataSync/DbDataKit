@@ -47,7 +47,7 @@ public sealed class ViewsActionsTests : IDisposable
     public void Dispose() => engines.Dispose();
 
     private static string OrdersDashboard() => $$$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Orders
         parameters:

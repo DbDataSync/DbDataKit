@@ -119,7 +119,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
     }
 
     public static string Dashboard(string title = "Sales") => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: {{title}}
         parameters:
@@ -162,7 +162,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
 
     /// <summary>A dashboard of rows to export (DBR17): a metric, a table whose first column's label is a formula, a table that cannot be answered (the test host refuses a request about the category alone), a matrix and a chart; the <c>kpi</c> layout places the metric only and the <c>notes</c> layout a text, which has no rows at all.</summary>
     public static string DataBoard() => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Rows
         widgets:
@@ -229,7 +229,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
     }
 
     public static string Report() => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: report
         title: Summary
         widgets:

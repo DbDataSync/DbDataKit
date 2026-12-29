@@ -386,7 +386,7 @@ is the same text. A new report starts with one flow layout (A4 portrait, 15 mm m
 ## A document: the shared core and the two kinds
 
 ```yaml
-schemaVersion: 1
+schema: page/1
 kind: dashboard
 title: Sales today
 parameters:
@@ -437,7 +437,7 @@ layouts:
           - {widget: by_region, height: 80}
 ```
 
-* `schemaVersion: 1`, `kind: dashboard | report`, `title`, `parameters` (J25's definitions: `name type for many required default label`; types `string integer number boolean`), `theme: {font: sans | serif | mono}`,
+* `schema: page/1`, `kind: dashboard | report`, `title`, `parameters` (J25's definitions: `name type for many required default label`; types `string integer number boolean`), `theme: {font: sans | serif | mono}`,
   `widgets` (a map of id to widget) and `layouts` (a list).
 * **Layouts** place widgets by id and never change one. A layout has a unique `name`, a `type` (`reflow`, `canvas`, `flow`) and the placement data of its type, an optional `when` selector and `default: true`.
   Exactly one layout is the default and **the default places every widget**; any other layout may omit widgets (an omitted widget is not queried when that layout is shown) except the control of a `required`
@@ -463,7 +463,7 @@ layouts:
 A report:
 
 ```yaml
-schemaVersion: 1
+schema: page/1
 kind: report
 title: Regional sales
 parameters:

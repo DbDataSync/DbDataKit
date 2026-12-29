@@ -75,7 +75,7 @@ const manifest = [
   'egress:', `  frame: ["${homeUrl}", "${silentUrl}", "${unapprovedUrl}"]`, '',
 ].join('\n')
 const dashboard = [
-  'schemaVersion: 1', 'kind: dashboard', 'title: Reports', 'model: territories', 'widgets:',
+  'schema: page/1', 'kind: dashboard', 'title: Reports', 'model: territories', 'widgets:',
   `  - {kind: embed, title: Health, url: '${homeUrl}/health/live', link_text: Open the health report}`,
   `  - {kind: embed, title: Other, url: '${unapprovedUrl}/r', link_text: Open the other report}`,
   `  - {kind: embed, title: Silent, url: '${silentUrl}/r', link_text: Open the silent report}`, '',

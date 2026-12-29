@@ -633,7 +633,7 @@ export function WidgetEditor({ id, widget, doc, components = [], catalog, catalo
           <p className="hint" data-testid={`ed-custom-note-${id}`}>Code of an app ({(widget as { component?: string }).component}): its component, queries and parameters are the app&apos;s, edited in the Workspace&apos;s code editor; here the document gives it parameter values and the links it may open (YAML view).</p>
           </>
         )}
-        {widget.type === 'embed' && (
+        {widget.type === 'external' && (
           <>
             <label className="hint">address <input data-testid={`ed-embed-url-${id}`} style={{ width: 360 }} value={widget.url} onChange={(e) => set(['url'], e.target.value, 'url')} /></label>
             <label className="hint">link text <input data-testid={`ed-embed-link-${id}`} style={{ width: 200 }} value={widget.link_text ?? ''} onChange={(e) => setOrClear(['link_text'], e.target.value, 'link_text')} /></label>
@@ -700,7 +700,7 @@ export function WidgetEditor({ id, widget, doc, components = [], catalog, catalo
         </ul>
       )}
 
-      {(hasQuery || widget.type === 'embed') && <Preview id={id} widget={widget} doc={doc} preview={preview} />}
+      {(hasQuery || widget.type === 'external') && <Preview id={id} widget={widget} doc={doc} preview={preview} />}
 
       <div data-testid={`ed-options-${id}`} style={{ marginTop: 8 }}>
         <strong>How each layout shows it</strong> <span className="hint">widget_options</span>

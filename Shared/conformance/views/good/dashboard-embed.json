@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schema": "page/1",
   "kind": "dashboard",
   "title": "Embedded report",
   "parameters": [
@@ -10,7 +10,7 @@
   ],
   "widgets": {
     "w": {
-      "type": "embed",
+      "type": "external",
       "title": "Sales report",
       "url": "https://reports.example.com/Reports/report/Sales?rs:Embed=true",
       "with": {

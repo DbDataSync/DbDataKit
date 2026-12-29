@@ -19,7 +19,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
 
     private static JsonObject Doc(string title = "My sales") => JsonNode.Parse($$$"""
         {
-          "schemaVersion": 1, "kind": "dashboard", "title": "{{{title}}}",
+          "schema": "page/1", "kind": "dashboard", "title": "{{{title}}}",
           "widgets": {
             "revenue": {"type": "metric", "label": "Revenue", "encodings": {"value": "orders.net_revenue"}, "query": {"model": "sales_catalog"}},
             "by_region": {"type": "table", "encodings": {"columns": [{"field": "customers.region"}, {"field": "orders.net_revenue"}]}, "query": {"model": "sales_catalog", "limit": 100}}

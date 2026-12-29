@@ -93,6 +93,13 @@ public static class ViewSpecLoader
         return kind == "report" || (kind == "dashboard" && map.Get("layouts") is not null);
     }
 
+    /// <summary>The <c>kind</c> a page's text says at its top (<c>dashboard</c>, <c>report</c>), read without the rest of the checks; null when the text does not read or has none.</summary>
+    public static string? DocumentKind(string yaml)
+    {
+        var scratch = new List<ConfigDiagnostic>();
+        return StrictYamlReader.Read(yaml, "x", scratch) is YamlMapping map && map.Get("kind") is YamlScalar { Value: var kind } ? kind : null;
+    }
+
     private static readonly Regex Identifier = new("^[A-Za-z][A-Za-z0-9_]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>Whether a text is a value of a parameter type: a whole number, <c>true</c> or <c>false</c>, a date as yyyy-MM-dd.</summary>

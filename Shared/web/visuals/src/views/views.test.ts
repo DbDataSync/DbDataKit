@@ -63,7 +63,7 @@ describe('the schemas', () => {
     for (const schema of [dashboardSchema, reportSchema]) {
       expect(refs(schema).length).toBeGreaterThan(0)
       for (const r of refs(schema)) expect(r.startsWith(`${coreSchema.$id}#/$defs/`)).toBe(true)
-      expect(schema.properties.schemaVersion.const).toBe(VIEWS_FORMAT.current)
+      expect(schema.properties.schema.const).toBe(formatHeader())
     }
     for (const shared of ['title', 'parameters', 'theme', 'widgets', 'layouts'] as const)
       expect((dashboardSchema.properties as any)[shared].$ref).toBe((reportSchema.properties as any)[shared].$ref)

@@ -103,7 +103,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
     }
 
     private static string Dashboard(string title = "Sales") => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: {{title}}
         parameters:

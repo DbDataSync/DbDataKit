@@ -308,19 +308,19 @@ public class ResolveTests
     {
         var doc = Doc("""
               rs:
-                type: embed
+                type: external
                 title: Sales report
                 url: https://Reports.Example.com/Reports/report/Sales?rs:Embed=true
                 with: {Region: $params.region, Fiscal: "2026", Gone: $params.later}
                 link_text: Open it
               other:
-                type: embed
+                type: external
                 url: https://elsewhere.example.org/r
             """, "[{name: region, type: string}, {name: later, type: string}]");
         var options = new ResolverOptions { Time = new ManualTimeProvider(Fixed), FrameOrigins = ["https://reports.example.com"] };
         var r = await Resolver(new RetailServing(), options).ResolveAsync(Viewer(), doc, "desk", Values(Params(("region", JsonValue.Create("West & East")))));
         var rs = Ok(r, "rs");
-        Assert.Equal("embed", rs["type"]!.GetValue<string>());
+        Assert.Equal("external", rs["type"]!.GetValue<string>());
         Assert.True(rs["framed"]!.GetValue<bool>());
         Assert.Equal("https://reports.example.com", rs["origin"]!.GetValue<string>());
         // the existing query stays, the parameter is escaped, the literal is added, a pair whose parameter has no value is left out

@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using DbDataKit.Cli;
 using DbDataKit.State;
 using DbDataKit.Views;
@@ -16,34 +15,30 @@ public static partial class ViewsCommand
 {
     private const string Where = "[--repo <data directory>]";
 
-    public static Noun Noun() => new("views", "The dashboards and reports this gateway's group serves: publish a document, list what is served",
+    public static Noun Noun() => new("views", "The pages this gateway's group serves: publish a page, list what is served",
     [
-        new Verb("publish", "Publish a dashboard or a report from its file (YAML or JSON): checked against the models the group serves, then served on the production channel", EffectClass.RepoFilesOnly,
-            $"--file <document> [--kind dashboard|report, default the document's own] [--name <name, default the file's name>] [--expected <version>] [--note <text>] {Where}", PublishAsync,
+        new Verb("publish", "Publish a page (a dashboard or a report) from its file (YAML or JSON): checked against the models the group serves, then served on the production channel", EffectClass.RepoFilesOnly,
+            $"--file <page> [--name <name, default the file's name>] [--expected <version>] [--note <text>] {Where}", PublishAsync,
             DataSchemas.Object([("kind", DataSchemas.String), ("name", DataSchemas.String), ("version", DataSchemas.String), ("created", DataSchemas.Boolean), ("unchanged", DataSchemas.Boolean), ("depends_on", DataSchemas.ListOf(DataSchemas.String))], "kind", "name", "version", "created", "unchanged", "depends_on")),
-        new Verb("list", "The dashboards and reports served on the production channel, with their versions", EffectClass.OfflineOnly, $"[--kind dashboard|report] {Where}", ListAsync,
+        new Verb("list", "The pages served on the production channel, with their versions", EffectClass.OfflineOnly, Where, ListAsync,
             DataSchemas.Object([("documents", DataSchemas.ListOf(DataSchemas.Object([("kind", DataSchemas.String), ("name", DataSchemas.String), ("version", DataSchemas.Integer)], "kind", "name", "version")))], "documents")),
     ]);
-
-    [GeneratedRegex(@"^\s*""?kind""?\s*:\s*""?(dashboard|report)""?\s*,?\s*$", RegexOptions.Multiline)]
-    private static partial Regex KindLine();
 
     private static ViewsPublishOutcome PublishTo(GatewayViewsPublishing publishing, string kind, string name, string text, int? expected, string? note) =>
         publishing.Publish(kind, name, text, Environment.UserName, expected, note);
 
     private static async Task<int> PublishAsync(string[] args, CliContext context)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "file", "kind", "name", "expected", "note", "repo" });
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "file", "name", "expected", "note", "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("file") is not { Length: > 0 } file)
         {
-            await context.Error.WriteLineAsync($"Usage: views publish --file <document> [--kind dashboard|report] [--name <name>] [--expected <version>] [--note <text>] {Where}");
+            await context.Error.WriteLineAsync($"Usage: views publish --file <page> [--name <name>] [--expected <version>] [--note <text>] {Where}");
             return CliExit.Usage;
         }
         var path = Path.GetFullPath(file);
         if (!File.Exists(path)) { await context.Error.WriteLineAsync($"{path} does not exist."); return CliExit.Failure; }
         var text = await File.ReadAllTextAsync(path);
-        var kind = parsed.Get("kind") ?? (KindLine().Match(text) is { Success: true } m ? m.Groups[1].Value : null);
-        if (kind is null) { await context.Error.WriteLineAsync("The document does not say `kind: dashboard` or `kind: report`; name it with --kind."); return CliExit.Usage; }
+        const string kind = ViewDefinitions.Page;
         int? expected = null;
         if (parsed.Get("expected") is { Length: > 0 } e)
         {
@@ -71,16 +66,16 @@ public static partial class ViewsCommand
 
     private static async Task<int> ListAsync(string[] args, CliContext context)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "kind", "repo" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || (parsed.Get("kind") is { } k && !ViewDefinitions.Kinds.Contains(k)))
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Usage: views list [--kind dashboard|report] {Where}");
+            await context.Error.WriteLineAsync($"Usage: views list {Where}");
             return CliExit.Usage;
         }
         var state = IdentityCommand.Open(parsed);
-        var rows = new GatewayViewsPublishing(new DefinitionStore(state), state).List(parsed.Get("kind")).Where(h => h.Active is > 0).ToList();
+        var rows = new GatewayViewsPublishing(new DefinitionStore(state), state).List().Where(h => h.Active is > 0).ToList();
         foreach (var h in rows) await context.Out.WriteLineAsync($"{h.Kind,-10} {h.Name,-32} version {h.Active}");
-        if (rows.Count == 0) await context.Out.WriteLineAsync("No dashboard or report is served.");
+        if (rows.Count == 0) await context.Out.WriteLineAsync("No page is served.");
         context.Data["documents"] = rows.Select(h => new Dictionary<string, object?> { ["kind"] = h.Kind, ["name"] = h.Name, ["version"] = h.Active }).ToList();
         return CliExit.Ok;
     }

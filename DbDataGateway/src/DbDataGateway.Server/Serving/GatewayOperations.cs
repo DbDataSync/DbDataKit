@@ -111,7 +111,7 @@ public sealed record SemanticMembersInput(
 
 /// <summary>The input of <c>view validate</c>.</summary>
 public sealed record ViewValidateInput(
-    [property: Description("The document as JSON (dashboard/1 or report/1).")] JsonObject Document,
+    [property: Description("The document as JSON (page/1).")] JsonObject Document,
     [property: Description("The kind you mean it to be, dashboard or report; leave out to accept either.")] string? Kind = null);
 
 /// <summary>The input of <c>dashboard draft</c> and <c>report draft</c>.</summary>
@@ -275,10 +275,10 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         DataSchema = QuerySchema,
     };
 
-    public Operation<GatewayNoInput, ViewList> ViewListing => new("view", "list", "Lists the dashboards and reports published to this group, with the version served", EffectClass.OfflineOnly,
+    public Operation<GatewayNoInput, ViewList> ViewListing => new("view", "list", "Lists the pages published to this group, with the version served", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new ViewList([.. (views()?.List() ?? []).OrderBy(h => h.Name, StringComparer.Ordinal).Select(h => new ViewLine(h.Kind, h.Name, h.Active))])))
     {
-        Text = list => list.Views.Count == 0 ? "No dashboard or report is published to this group." : string.Join('\n', list.Views.Select(v => $"{v.Kind} {v.Name} v{v.Version}")),
+        Text = list => list.Views.Count == 0 ? "No page is published to this group." : string.Join('\n', list.Views.Select(v => $"{v.Kind} {v.Name} v{v.Version}")),
     };
 
     public Operation<GatewayNoInput, EntityModelList> EntityModelListing => new("entity-model", "list", "Lists the master data models published to this group, with their entities",

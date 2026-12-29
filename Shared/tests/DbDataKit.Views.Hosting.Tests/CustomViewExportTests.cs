@@ -87,7 +87,7 @@ public sealed class CustomViewExportTests : IDisposable
     }
 
     private static string Board(string widgets, string tiles) => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Custom board
         widgets:

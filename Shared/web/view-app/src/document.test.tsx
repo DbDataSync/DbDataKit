@@ -10,7 +10,7 @@ import type { ViewsDoc } from './spec'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const FILE = 'views/overview.yaml'
-const TEXT = `schemaVersion: 1
+const TEXT = `schema: page/1
 kind: dashboard
 title: Overview
 parameters:

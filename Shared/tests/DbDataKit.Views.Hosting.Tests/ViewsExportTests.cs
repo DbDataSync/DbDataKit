@@ -114,7 +114,7 @@ public sealed class ViewsExportTests : IDisposable
     }
 
     private static string RichReport(string title = "Quarterly summary") => """
-        schemaVersion: 1
+        schema: page/1
         kind: report
         title: "__TITLE__"
         widgets:
