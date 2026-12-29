@@ -87,4 +87,20 @@ public sealed class RunnerAgentsTests
         Assert.Contains("its last evaluation scored 0.50 (1 of 2 cases passed), below the minimum of 0.80 set for prod", refusedPromotion.Message);
         await AgentPromotionGate.CheckAsync(h.Link(ServerRole.Viewer), promote, 0.5m, CancellationToken.None);
     }
+
+    [Fact]
+    public async Task With_require_signatures_an_unsigned_agent_is_refused_like_a_package()
+    {
+        await using var h = new RunnerHarness(channels: ["dev", "prod"]);
+        await h.StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/require_signatures", ServerRole.Admin, new { value = true })).Status);
+        var publisher = h.Link(ServerRole.Publisher);
+        await Send(publisher, HttpMethod.Put, "bindings/dev/agent/triage", new { slots = new Dictionary<string, string> { ["model:default"] = "claude/claude-test" } });
+
+        using var refused = await publisher.SendAsync(HttpMethod.Put, "definitions/agent/triage", JsonContent.Create(new { manifest = Agent, channel = "dev" }), CancellationToken.None);
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Contains("This runner requires signed versions (require_signatures is on) and the agent 'triage' has no valid signature", await refused.Content.ReadAsStringAsync());
+        Assert.Empty(new DefinitionStore(h.State).Versions(AgentDefinitions.Agent, "triage"));
+    }
 }

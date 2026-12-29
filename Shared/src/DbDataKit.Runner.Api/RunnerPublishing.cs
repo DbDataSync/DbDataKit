@@ -125,7 +125,7 @@ public sealed partial class RunnerPublishing
     /// Its audit is the runner's (<c>runner.package.*</c>), its owner rules are <see cref="OwnerScope"/>'s, its upload cap and payload owner are this runner's.
     /// </summary>
     public DbDataKit.State.Api.DefinitionsApi Api => _api ??= new DbDataKit.State.Api.DefinitionsApi(Publisher, _store, RunnerPackages.Kinds(), _payloads, _settings, "runner", AuditShared, null, MaxArtifactBytes, _verifier, null, Publishers,
-        [new IntegrationKindHook(this)], PayloadOwner);
+        [new IntegrationKindHook(this), new AgentKindHook(this, DbDataKit.Agents.AgentDefinitions.Agent), new AgentKindHook(this, DbDataKit.Agents.AgentDefinitions.Skill)], PayloadOwner);
 
     /// <summary>
     /// A host's rule about the channels it serves (the console's embedded runner serves no production channel until an administrator chose it): says why a channel is refused, or null. Asked by every publish, activate, switch and
@@ -384,9 +384,9 @@ public sealed partial class RunnerPublishing
     }
 
     /// <summary>The refusal of an unsigned version where <c>require_signatures</c> is on, without its closing full stop.</summary>
-    internal static string UnsignedMessage(string name, SignatureVerdict verdict) =>
-        $"This runner requires signed versions (require_signatures is on) and the {Kind} '{name}' has no valid signature: the signature of its manifest, which lists every file's path and SHA-256, is missing"
-        + (verdict.Message is null ? "" : $" ({verdict.Message})") + ". Publish it signed with a key an administrator trusts for integration, or have an administrator turn require_signatures off";
+    internal static string UnsignedMessage(string name, SignatureVerdict verdict, string kind = Kind) =>
+        $"This runner requires signed versions (require_signatures is on) and the {kind} '{name}' has no valid signature: the signature of its manifest, which lists every file's path and SHA-256, is missing"
+        + (verdict.Message is null ? "" : $" ({verdict.Message})") + $". Publish it signed with a key an administrator trusts for {kind}, or have an administrator turn require_signatures off";
 
     // ---- life cycle
 

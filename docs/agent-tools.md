@@ -1014,7 +1014,8 @@ about each one. The agent runtime (`DbDataKit.Agents.Runner`) is a library in th
 connection stay on the Runner, and the Runner opens the model for the task.
 
 **The agent is a dependency of the package.** An agent version is published to the Runner as a definition of kind `agent`, and each skill it names
-as a definition of kind `skill`, through the same publish API as a package (`PUT /api/v1/definitions/agent/triage`). An agent version holds its
+as a definition of kind `skill`, through the same publish API as a package (`PUT /api/v1/definitions/agent/triage`). The Runner's
+`require_signatures` covers them as it covers packages: with it on, an unsigned agent or skill is refused. An agent version holds its
 `agent.yml` as the manifest and the files of its folder (`instructions.md`, `knowledge/...`, `tests/evaluation/...`) as its files. Knowledge the
 whole project shares goes under `project/` (`project/knowledge/naming.md`). The package names the agent in `depends_on`:
 
