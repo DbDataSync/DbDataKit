@@ -1,3 +1,4 @@
+using DbDataKit.Testing.Git;
 using DbDataKit.Config.Git;
 using LibGit2Sharp;
 using Xunit;

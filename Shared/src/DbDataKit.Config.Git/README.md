@@ -64,3 +64,23 @@ of a group, such as a Gateway instance's listen address; the manifest keeps the 
 repository. A remote can be an address (`https://...`, `ssh://...`, `git@host:path`) or a folder on this machine. When the remote is a folder that
 does not exist, the push fails with `the remote folder '<path>' does not exist` and nothing connects. Example: a remote `D:\backup\config.git` on
 a drive that is not attached fails at once, and the pusher tries again later.
+
+`GitRemotePusher.Status` is the `git-remote` line of a service's `health` (`GitRemoteProbe`): degraded with the remote's words while a push fails,
+since the commit stands and the push is tried again; healthy once a push works, and healthy with "no git remote is set" for a service without one.
+
+## Following a remote
+
+A checkout that follows a remote (a Workspace project made from one, or given one) uses these:
+
+- `GitRemote.CloneOrUpdate` clones the remote's branch, or fetches it and resets the checkout to it.
+- `GitRemote.Attach` gives an existing repository a remote without losing a commit: it pushes to an empty remote or one that is behind, moves forward
+  to one that is ahead, and refuses, changing nothing, when both have commits the other lacks.
+- `GitRemote.RefuseLogin` refuses an address with a login in it, which would end up in `.git/config`.
+- `GitCredential.ResolveAsync` reads the login from a secret reference with the service's resolver, limited to the kinds the service takes (the
+  Workspace takes `vault:` only), and names the reference, never the value, when it cannot be read.
+- `GitWorkspaceOperations.Pull` merges a commit into a draft: `UpToDate`, `FastForward`, `Merged`, or `Conflicts`, which leaves the files with
+  conflict markers and the merge in progress. `Commit` with the conflicting files refuses while one still holds markers (`Unresolved`), and ends the
+  merge; `AbortPull` puts the draft back. `Behind` counts the commits of a commit that a draft does not have.
+
+Each call is given the address before it connects (`beforeConnect`), which the service checks against its outbound list.
+`DbDataKit.Testing.Git`'s `AuthenticatedGitServer` is a git remote over HTTP that asks for a login, for tests.

@@ -1,3 +1,4 @@
+using DbDataKit.Testing.Git;
 using DbDataKit.Config.Git;
 using LibGit2Sharp;
 using Xunit;
@@ -112,6 +113,6 @@ public sealed class GitRemotePusherTests : IDisposable
         var (_, config) = NewConfig();
         var refused = Assert.Throws<GitRemoteException>(() => new GitRemotePusher(config, "https://oauth2:" + Token + "@git.example.com/org/repo.git"));
         Assert.DoesNotContain(Token, refused.Message);
-        Assert.Contains("git.remote_credential", refused.Message);
+        Assert.Contains("secret reference", refused.Message);
     }
 }

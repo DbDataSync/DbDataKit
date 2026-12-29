@@ -14,6 +14,7 @@
     <DbDataKitReference Include="Runner.Packaging" />   <!-- the build and test code of dbdatakit-runner package build|test, which the integration templates are proven with (IX21) -->
     <DbDataKitReference Include="Jobs.Testing" />
     <DbDataKitReference Include="Testing.Ports" />
+    <DbDataKitReference Include="Testing.Git" />   <!-- a git remote over HTTP that asks for a login, for a project that follows a remote -->
     <DbDataKitReference Include="Testing.State" />
     <DbDataKitReference Include="Testing.Suite" />   <!-- a console in the test's process: the server's suite certificate, the console's calls and tokens -->
     <Using Include="DbDataKit.Testing" />
