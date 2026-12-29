@@ -435,12 +435,14 @@ public static partial class HostProgram
                 {
                     Endpoints = endpoints,
                     VaultSecrets = vaultSecrets,
-                    VaultCertificate = trustKeeper is null ? null : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>()),
+                    VaultCertificate = trustKeeper is null ? null
+                        : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>(), keys: settings.SuiteTrust(master).Keys),
                     ReconcilerCertificate = trustKeeper is null ? null
-                        : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>(), kind: DbDataKit.Trust.SuiteKinds.Reconciler),
+                        : new HostVaultCertificate(vaultSecrets, trustKeeper, log: loggers.CreateLogger<HostVaultCertificate>(), kind: DbDataKit.Trust.SuiteKinds.Reconciler,
+                            keys: settings.SuiteTrust(master).Keys),
                     VaultReconciler = trustKeeper is null ? null : new HostVaultReconciler(vaultSecrets, trustKeeper.ZonePartAsync,
                         (node, certificate, intermediates) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, intermediates), log: loggers.CreateLogger<HostVaultReconciler>(),
-                        links: hostLinks, refusal: vaultSetUp!.RefusalAsync),
+                        links: hostLinks, refusal: vaultSetUp!.RefusalAsync, repin: vaultSetUp!.RepinClusterRolesAsync),
                     VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
                     VaultSetUp = vaultSetUp,
                     VaultWatch = trustKeeper is null ? null : new HostVaultWatch(vaultSecrets,

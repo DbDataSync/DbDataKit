@@ -55,7 +55,7 @@ describe('what the page frames and follows', () => {
   })
 
   it('addresses one of our own documents in the Views area with the source, the layout and the values', () => {
-    const opening = { key: 'views:dashboard/sales', mode: 'document' as const, title: 'Sales', kind: 'dashboard' as const, name: 'sales', layout: 'kpi' }
+    const opening = { key: 'views:page/sales', mode: 'document' as const, title: 'Sales', kind: 'dashboard' as const, name: 'sales', layout: 'kpi' }
     expect(documentAddress(opening, 'gw1', { region: ['West', 'East'], empty: [''] })).toBe('/views/dashboards/sales?source=gw1&layout=kpi&p.region=West&p.region=East')
     expect(documentAddress({ ...opening, kind: 'report' }, null, {})).toBe('/views/reports/sales?layout=kpi')
     expect(documentAddress({ ...opening, mode: 'frame' }, null, {})).toBeNull()
@@ -115,7 +115,7 @@ describe('the sample catalogs', () => {
     const c = fixtureCatalog()
     expect(await c.open('ssrs:r-quarterly', { parameters: { Country: 'US' } })).toMatchObject({ mode: 'frame' })
     expect(await c.open('ssrs:r-board')).toMatchObject({ mode: 'link', url: 'https://portal.example.org/powerbi/Sales/Board%20pack' })
-    expect(await c.open('views:dashboard/sales')).toMatchObject({ mode: 'document', kind: 'dashboard', name: 'sales' })
+    expect(await c.open('views:page/sales')).toMatchObject({ mode: 'document', kind: 'dashboard', name: 'sales' })
     const file = await c.open('ssrs:r-quarterly', { format: 'pdf' })
     expect(file).toMatchObject({ mode: 'link' })
     expect(file.url).toContain('rs:Format=pdf')

@@ -102,13 +102,40 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         }
         """;
 
+    /// <summary>The name of <see cref="RepinPolicy"/> in the cluster.</summary>
+    public const string RepinPolicyName = "dbdatakit-repin";
+
+    /// <summary>How long the token that rewrites the cluster's own roles lasts, at most (<see cref="RepinClusterRolesAsync"/>).</summary>
+    public const string RepinTtl = "60s";
+
     /// <summary>
-    /// The settings of the role <c>dbdatakit-reconciler</c>: a certificate under the suite's root naming a reconciler of the zone, with
-    /// <see cref="ReconcilerPolicy"/> alone, for <see cref="SignInTtl"/> at most.
+    /// The policy of the token that rewrites the cluster's own roles (<see cref="RepinClusterRolesAsync"/>): reading and writing the roles
+    /// <c>dbdatakit-nodes</c> and <c>dbdatakit-reconciler</c>, and ending itself, so the token reads no secret and changes no other rule.
+    /// Design: docs/vaults.md#when-the-suites-keys-are-replaced
     /// </summary>
-    public static JsonObject ReconcilerRoleSettings(string authority, string zone) => new()
+    public const string RepinPolicy = $$"""
+        # The policy of the short token the host of the zone's first node makes from the recovery key when the cluster's own roles name a replaced
+        # issuing key, written by that host. The token reads and rewrites those two roles and nothing else.
+        path "auth/{{DbDataKit.Trust.TrustZoneVault.CertificateMount}}/certs/{{DbDataKit.Trust.TrustZoneVault.NodesRole}}" {
+          capabilities = ["create", "read", "update"]
+        }
+        path "auth/{{DbDataKit.Trust.TrustZoneVault.CertificateMount}}/certs/{{DbDataKit.Trust.TrustZoneVault.ReconcilerRole}}" {
+          capabilities = ["create", "read", "update"]
+        }
+
+        # The token ends as soon as the roles are written, rather than at the end of its minute.
+        path "auth/token/revoke-self" {
+          capabilities = ["update"]
+        }
+        """;
+
+    /// <summary>
+    /// The settings of the role <c>dbdatakit-reconciler</c>: a certificate made with the suite's issuing key (<paramref name="issuing"/>, PEM) naming a
+    /// reconciler of the zone, with <see cref="ReconcilerPolicy"/> alone, for <see cref="SignInTtl"/> at most.
+    /// </summary>
+    public static JsonObject ReconcilerRoleSettings(string issuing, string zone) => new()
     {
-        ["certificate"] = authority,
+        ["certificate"] = issuing,
         ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.ReconcilersOf(zone),
         ["token_policies"] = DbDataKit.Trust.TrustZoneVault.ReconcilerRole,
         ["token_no_default_policy"] = true,
@@ -117,12 +144,12 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     };
 
     /// <summary>
-    /// The settings of the role <c>dbdatakit-nodes</c> beyond its certificate and names: the sign-in gets <see cref="NodesPolicy"/> alone, without
-    /// OpenBao's <c>default</c> policy, for <see cref="SignInTtl"/> at most.
+    /// The settings of the role <c>dbdatakit-nodes</c>: a certificate made with the suite's issuing key (<paramref name="issuing"/>, PEM) naming a node
+    /// of the zone; the sign-in gets <see cref="NodesPolicy"/> alone, without OpenBao's <c>default</c> policy, for <see cref="SignInTtl"/> at most.
     /// </summary>
-    public static JsonObject NodesRoleSettings(string authority, string zone) => new()
+    public static JsonObject NodesRoleSettings(string issuing, string zone) => new()
     {
-        ["certificate"] = authority,
+        ["certificate"] = issuing,
         ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.NodesOf(zone),
         ["token_policies"] = DbDataKit.Trust.TrustZoneVault.NodesRole,
         ["token_no_default_policy"] = true,
@@ -249,16 +276,25 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
             foreign = (node.Zone, ForeignWhy(node.Zone), clock.GetUtcNow());
             return false;
         }
-        else token = await RootFromRecoveryAsync(http, node.Zone, cancel);
-        await WaitActiveAsync(http, cancel);
-        await ConfigureAsync(http, token, node.Zone, cancel);
-        await SendAsync(http, HttpMethod.Post, "v1/auth/token/revoke-self", null, token, cancel);
+        else token = await RootFromRecoveryAsync(http, node.Zone, "to finish setting the cluster up", cancel);
+        var revoked = false;
+        try
+        {
+            await WaitActiveAsync(http, cancel);
+            await ConfigureAsync(http, token, node.Zone, cancel);
+        }
+        finally
+        {
+            // a set-up that fails here goes on at a later look with a new root token, so this one is revoked whatever happened
+            revoked = await RevokeAsync(http, token, node.Zone, "the root token it made to set the cluster up, which stays valid with no time limit until it is revoked");
+        }
         // the cluster's id, which this host checks at each look from now on: a node made again with an empty volume, or initialised by someone else, is another
         var cluster = (string?)(await SendAsync(http, HttpMethod.Get, "v1/sys/seal-status", null, null, cancel))["cluster_id"]
             ?? throw new OpenBaoCallException("sys/seal-status answered no cluster id for the active node");
         secrets.MarkCluster(node.Zone, cluster);
         secrets.MarkRecovery(node.Zone, configured: true, reported: false);
-        log.LogInformation("The host turned on the certificate sign-in of the zone {Zone}'s nodes and revoked the cluster's root token.", node.Zone);
+        log.LogInformation(revoked ? "The host turned on the certificate sign-in of the zone {Zone}'s nodes and revoked the cluster's root token."
+            : "The host turned on the certificate sign-in of the zone {Zone}'s nodes.", node.Zone);
         await setUp(node.Zone, cluster, cancel);
         secrets.MarkRecovery(node.Zone, configured: true, reported: true);
         log.LogInformation("The signer knows the OpenBao cluster of the zone {Zone} is set up.", node.Zone);
@@ -409,8 +445,9 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         $"the OpenBao node of the zone '{zone}' on this machine holds the cluster {found}, and the signer recorded the cluster {recorded} as set up by the host of the zone's first node: someone else initialised it. Remove the node's volume on each machine of the zone; then restore a snapshot of the cluster on the first node's machine, or run `dbdatakit vault reset` there to set it up again with no secrets";
 
     // the key-value engine the zone's secrets are kept in; the certificate sign-in at its mount; the nodes' policy and role, which take a certificate
-    // under the suite's root naming a node of the zone; the reconciler's policy and role, which take one naming a reconciler of the zone;
-    // each call can be made again, so a set-up stopped half way finishes
+    // made with the issuing key the node's own certificate was made with, naming a node of the zone; the reconciler's policy and role, which take one
+    // naming a reconciler of the zone; the zone's reconciler rewrites both roles with the issuing key of each key list after it. Each call can be made
+    // again, so a set-up stopped half way finishes
     private async Task ConfigureAsync(HttpClient http, string token, string zone, CancellationToken cancel)
     {
         var engines = await SendAsync(http, HttpMethod.Get, "v1/sys/mounts", null, token, cancel);
@@ -423,15 +460,133 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
             await SendAsync(http, HttpMethod.Post, $"v1/sys/auth/{mount}", new JsonObject { ["type"] = "cert" }, token, cancel);
         var role = DbDataKit.Trust.TrustZoneVault.NodesRole;
         await SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{role}", new JsonObject { ["policy"] = NodesPolicy }, token, cancel);
-        var authority = secrets.AuthorityPem() ?? throw new OpenBaoCallException("the host keeps no authority of the zone's nodes");
-        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{role}", NodesRoleSettings(authority, zone), token, cancel);
+        var issued = secrets.ClientIntermediates();
+        var issuing = issued.Count > 0 ? string.Concat(issued.Select(c => c.ExportCertificatePem() + "\n"))
+            : throw new OpenBaoCallException("the host keeps no issuing certificate beside its vault node's certificate");
+        foreach (var each in issued) each.Dispose();
+        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{role}", NodesRoleSettings(issuing, zone), token, cancel);
         var reconciler = DbDataKit.Trust.TrustZoneVault.ReconcilerRole;
         await SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{reconciler}", new JsonObject { ["policy"] = ReconcilerPolicy }, token, cancel);
-        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{reconciler}", ReconcilerRoleSettings(authority, zone), token, cancel);
+        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{reconciler}", ReconcilerRoleSettings(issuing, zone), token, cancel);
     }
 
-    // a root token made from the recovery key with OpenBao's one-time-password flow: the token comes back encoded with the password, and is decoded here
-    private async Task<string> RootFromRecoveryAsync(HttpClient http, string zone, CancellationToken cancel)
+    /// <summary>
+    /// Rewrites the cluster's own roles, <c>dbdatakit-nodes</c> and <c>dbdatakit-reconciler</c>, to take only certificates made with
+    /// <paramref name="issuingPem"/>. The zone's reconciler asks for it when its certificate, made with the issuing key the key list names and not
+    /// revoked, is refused at its own role: the roles may name a key that was replaced, as in a snapshot taken before the keys were replaced and
+    /// restored after. A root token made from the zone's recovery key makes one token of <see cref="RepinPolicy"/> for <see cref="RepinTtl"/> and is
+    /// revoked at once; that token reads the two roles and rewrites them only when a role names other certificates than
+    /// <paramref name="issuingPem"/>, and is revoked when done. Returns false, writing nothing, on a host that keeps no recovery key of the zone
+    /// (only the host of the zone's first node keeps one), and when both roles already take the listed issuing key: the refusal then has another
+    /// cause, which the log names as an error. The node may be a standby: OpenBao passes each of these calls on to the active node.
+    /// Design: docs/vaults.md#when-the-suites-keys-are-replaced
+    /// </summary>
+    public async Task<bool> RepinClusterRolesAsync(HostVaultNodeSettings node, string issuingPem, CancellationToken cancel)
+    {
+        if (secrets.RecoveryKey(node.Zone) is not { } held) return false;
+        CryptographicOperations.ZeroMemory(held);
+        using var http = client(node);
+        var token = await RepinTokenAsync(http, node.Zone, cancel);
+        var mount = DbDataKit.Trust.TrustZoneVault.CertificateMount;
+        string[] roles = [DbDataKit.Trust.TrustZoneVault.NodesRole, DbDataKit.Trust.TrustZoneVault.ReconcilerRole];
+        try
+        {
+            var stale = new List<string>();
+            foreach (var role in roles)
+                if (!SameCertificates(await RoleCertificateAsync(http, $"v1/auth/{mount}/certs/{role}", token, cancel), issuingPem)) stale.Add(role);
+            if (stale.Count == 0)
+            {
+                log.LogError("The certificate of the zone {Zone}'s reconciler, made with the issuing key the key list names and not revoked, was refused at its role, but the roles dbdatakit-nodes and dbdatakit-reconciler already take that issuing key: the refusal has another cause, and the host rewrote nothing. The node's audit log and its own log say why it refused the sign-in.", node.Zone);
+                return false;
+            }
+            await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{roles[0]}", NodesRoleSettings(issuingPem, node.Zone), token, cancel);
+            await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{roles[1]}", ReconcilerRoleSettings(issuingPem, node.Zone), token, cancel);
+            log.LogWarning("The certificate of the zone {Zone}'s reconciler, made with the issuing key the key list names, was refused at its role: {Stale} named another issuing key (a snapshot from before the keys were replaced?). The host rewrote the roles dbdatakit-nodes and dbdatakit-reconciler with the listed issuing key, using a token made from the recovery key.",
+                node.Zone, string.Join(" and ", stale));
+            return true;
+        }
+        finally
+        {
+            await RevokeAsync(http, token, node.Zone, $"the token it rewrote the cluster's own roles with, which ends within {RepinTtl} all the same");
+        }
+    }
+
+    // the token RepinClusterRolesAsync writes with: made by a root token from the recovery key, which is revoked as soon as the token is made, an
+    // orphan so it outlives the root token's revocation, with RepinPolicy alone, for RepinTtl at most and not renewable
+    private async Task<string> RepinTokenAsync(HttpClient http, string zone, CancellationToken cancel)
+    {
+        var root = await RootFromRecoveryAsync(http, zone, "to rewrite the cluster's own roles, which refused the zone's reconciler", cancel);
+        try
+        {
+            await SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{RepinPolicyName}", new JsonObject { ["policy"] = RepinPolicy }, root, cancel);
+            var made = await SendAsync(http, HttpMethod.Post, "v1/auth/token/create-orphan", new JsonObject
+            {
+                ["policies"] = new JsonArray(RepinPolicyName),
+                ["no_default_policy"] = true,
+                ["ttl"] = RepinTtl,
+                ["explicit_max_ttl"] = RepinTtl,
+                ["renewable"] = false,
+                ["display_name"] = "repin",
+            }, root, cancel);
+            return (string?)made["auth"]?["client_token"] ?? throw new OpenBaoCallException("auth/token/create-orphan answered no token");
+        }
+        finally
+        {
+            await RevokeAsync(http, root, zone, "the root token it made from the recovery key, which stays valid with no time limit until it is revoked");
+        }
+    }
+
+    // the certificates a role takes, PEM, or null when the cluster holds no such role
+    private static async Task<string?> RoleCertificateAsync(HttpClient http, string path, string token, CancellationToken cancel)
+    {
+        try { return (string?)(await SendAsync(http, HttpMethod.Get, path, null, token, cancel))["data"]?["certificate"]; }
+        catch (OpenBaoCallException e) when (e.Status == 404)
+        {
+            // recovery: a role the cluster does not hold takes no certificate, so it is written
+            return null;
+        }
+    }
+
+    // whether two PEM texts hold the same certificates, whatever their order and line endings
+    private static bool SameCertificates(string? held, string wanted)
+    {
+        if (held is null) return false;
+        static HashSet<string> Prints(string pem)
+        {
+            var certificates = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
+            certificates.ImportFromPem(pem);
+            var prints = certificates.Select(c => c.GetCertHashString(HashAlgorithmName.SHA256)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var each in certificates) each.Dispose();
+            return prints;
+        }
+        try { return Prints(held).SetEquals(Prints(wanted)); }
+        catch (CryptographicException)
+        {
+            // recovery: a role holding text that is no certificate takes none of the listed key's, so it is written
+            return false;
+        }
+    }
+
+    // revokes token with its own sign-in; a failure never replaces the error already on its way out: it is logged as an error, naming what stays valid
+    private async Task<bool> RevokeAsync(HttpClient http, string token, string zone, string what)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await SendAsync(http, HttpMethod.Post, "v1/auth/token/revoke-self", null, token, timeout.Token);
+            return true;
+        }
+        catch (Exception e) when (e is HttpRequestException or OpenBaoCallException or OperationCanceledException)
+        {
+            // recovery: the work goes on, or its own error does; the token is named in the log as still valid
+            log.LogError(e, "The host could not revoke {What}, at the OpenBao cluster of the zone {Zone}: {Problem}", what, zone, e.Message);
+            return false;
+        }
+    }
+
+    // a root token made from the recovery key with OpenBao's one-time-password flow: the token comes back encoded with the password, and is decoded
+    // here; why says in the log what the token is made for
+    private async Task<string> RootFromRecoveryAsync(HttpClient http, string zone, string why, CancellationToken cancel)
     {
         var recovery = secrets.RecoveryKey(zone) ?? throw new OpenBaoCallException($"the host keeps no recovery key of the zone '{zone}'");
         try
@@ -442,7 +597,7 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
             var update = await SendAsync(http, HttpMethod.Put, "v1/sys/generate-root/update",
                 new JsonObject { ["key"] = Convert.ToBase64String(recovery), ["nonce"] = nonce }, null, cancel);
             var encoded = (string?)update["encoded_token"] ?? throw new OpenBaoCallException("sys/generate-root did not finish with the recovery key");
-            log.LogInformation("The host made a root token of the zone {Zone}'s cluster from its recovery key, to finish setting the cluster up.", zone);
+            log.LogInformation("The host made a root token of the zone {Zone}'s cluster from its recovery key, {Why}.", zone, why);
             return DecodeRoot(encoded, otp);
         }
         finally

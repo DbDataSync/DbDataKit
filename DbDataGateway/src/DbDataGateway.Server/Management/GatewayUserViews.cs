@@ -8,7 +8,7 @@ using DbDataGateway.Server.Serving;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// A person's own dashboards and reports on the management API (plan 32 DBR12): <c>/api/v1/my/views</c> and <c>/api/v1/my/dashboards|reports/{name}[/render|history|restore|shares|promote]</c>, the module's own calls
+/// A person's own dashboards and reports on the management API (plan 32 DBR12): <c>/api/v1/my/views</c> and <c>/api/v1/my/pages/{name}[/render|history|restore|shares|promote]</c>, the module's own calls
 /// (<see cref="ViewsApi"/>) in process, **as the person the console's token names**: that person owns what they save, opens what was shared with them, and every widget runs with their own access. The viewer role is enough (it is
 /// the person's own space, not the group's published documents); a call with no person behind it (a server client) is refused.
 /// </summary>
@@ -35,8 +35,8 @@ internal static class GatewayUserViews
 
         var parts = route[(GatewayViewsManagement.Prefix.Length + "/my/".Length)..].Split('/');
         if (parts is ["views"]) return method == "GET" ? Of(api.MyList(who, q["scope"], q["kind"], trace)) : Problem(405, "invalid", "The list is read with GET.");
-        if (parts.Length < 2 || parts[0] is not ("dashboards" or "reports") || parts.Length > 3) return Problem(404, "not_found", "There is no such call.");
-        var kind = parts[0] == "reports" ? ViewDefinitions.Report : ViewDefinitions.Dashboard;
+        if (parts.Length < 2 || parts[0] != ViewsApi.PagesCollection || parts.Length > 3) return Problem(404, "not_found", "There is no such call.");
+        const string kind = ViewDefinitions.Page;
         var name = Uri.UnescapeDataString(parts[1]);
         var action = parts.Length > 2 ? parts[2] : null;
         return (method, action) switch

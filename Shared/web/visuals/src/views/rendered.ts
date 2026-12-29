@@ -37,8 +37,8 @@ export interface RenderedImage { type: 'image'; src: string }
 /** What a control's list holds (a select's values under the viewer's access); a date, number or text control has none. */
 export interface RenderedControl { type: 'control'; values?: Array<{ value: string | number | boolean; label?: string }> }
 
-/** An embed widget as the server resolved it: the address with its pairs filled, its origin, and whether the host approves that origin to be framed (a frame) or not (a link). */
-export interface RenderedEmbed { type: 'embed'; url: string; origin?: string | null; framed: boolean; link_text?: string }
+/** An external widget as the server resolved it: the address with its pairs filled, its origin, and whether the host approves that origin to be framed (a frame) or not (a link). */
+export interface RenderedEmbed { type: 'external'; url: string; origin?: string | null; framed: boolean; link_text?: string }
 
 /**
  * A custom widget's input as the host resolved it (DBR31): the rows of the queries its manifest entry declares, by the query's name, run as the viewer, and the parameter values the widget has. The code of the app draws them in

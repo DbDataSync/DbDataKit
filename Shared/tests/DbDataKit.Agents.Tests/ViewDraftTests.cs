@@ -102,7 +102,7 @@ public sealed class ViewDraftTests : IDisposable
         Assert.Contains("widgets.by_region", diagnostic);
         Assert.Contains("(line ", diagnostic);
         Assert.Contains("is valid: 2 widgets, 2 layouts", Transcript.ResultTexts(client.Requests[2]).Last());
-        var saved = Assert.IsType<UserView>(store.Get("alice", "dashboard", "revenue"));
+        var saved = Assert.IsType<UserView>(store.Get("alice", ViewDefinitions.Page, "revenue"));
         Assert.Equal(1, saved.Version);
         Assert.True(JsonNode.DeepEquals(Golden(), JsonNode.Parse(saved.Text)), saved.Text);
         var asked = Assert.Single(approver.Asked);
@@ -120,7 +120,7 @@ public sealed class ViewDraftTests : IDisposable
 
         var run = await Run(client, tools, new ScriptedApprover(false));
 
-        Assert.Null(store.Get("alice", "dashboard", "revenue"));
+        Assert.Null(store.Get("alice", ViewDefinitions.Page, "revenue"));
         Assert.Empty(store.List(new UserViewViewer("alice", "Alice", []), null));
         Assert.Contains("error=\"true\"", Transcript.ResultTexts(client.Requests[1]).Single());
         Assert.Equal(AgentStop.Completed, run.Stop);
@@ -140,7 +140,7 @@ public sealed class ViewDraftTests : IDisposable
         await Run(client, tools, approver);
 
         Assert.Empty(approver.Asked);
-        Assert.Null(store.Get("alice", "dashboard", "revenue"));
+        Assert.Null(store.Get("alice", ViewDefinitions.Page, "revenue"));
         var text = Transcript.ResultTexts(client.Requests[1]).Single();
         Assert.Contains("nothing was stored", text);
         Assert.Contains("customers.country", text);
@@ -172,7 +172,7 @@ public sealed class ViewDraftTests : IDisposable
         var result = Transcript.ResultTexts(client.Requests[1]).Single();
         Assert.Contains("error=\"true\"", result);
         Assert.True(result.Contains(code), result);
-        Assert.Null(store.Get("alice", "dashboard", "revenue"));
+        Assert.Null(store.Get("alice", ViewDefinitions.Page, "revenue"));
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public sealed class ViewDraftTests : IDisposable
 
         await Run(client, tools, new ScriptedApprover(true));
 
-        Assert.NotNull(store.Get("alice", "dashboard", "revenue"));
+        Assert.NotNull(store.Get("alice", ViewDefinitions.Page, "revenue"));
     }
 
     [Fact]
@@ -208,10 +208,10 @@ public sealed class ViewDraftTests : IDisposable
 
         Assert.Equal(AgentStop.Completed, run.Stop);
         Assert.Equal(["report_draft", "layout_add", "dashboard_draft", "view_pin"], approver.Asked.Select(a => a.Tool));
-        var minimal = store.Get("alice", "report", "minimal")!;
+        var minimal = store.Get("alice", ViewDefinitions.Page, "minimal")!;
         Assert.Equal(2, minimal.Version);
         Assert.Equal(["print", "phone"], JsonNode.Parse(minimal.Text)!["layouts"]!.AsArray().Select(l => l!["name"]!.GetValue<string>()));
-        var revenue = store.Get("alice", "dashboard", "revenue")!;
+        var revenue = store.Get("alice", ViewDefinitions.Page, "revenue")!;
         Assert.Equal(2, revenue.Version);
         var doc = JsonNode.Parse(revenue.Text)!;
         Assert.NotNull(doc["widgets"]!["total"]);
@@ -229,9 +229,9 @@ public sealed class ViewDraftTests : IDisposable
         Assert.True(host.Draft("dashboard", "revenue", Golden(), true).Ok);
         Assert.Contains("not the default", host.AddLayout("dashboard", "revenue", (JsonObject)JsonNode.Parse("""{"name":"x","type":"flow","default":true,"sections":[]}""")!, false).Message);
         Assert.Contains("already has a widget `revenue`", host.Pin("revenue", "revenue", new JsonObject(), false).Message);
-        Assert.Contains("already have a dashboard", host.Draft("dashboard", "revenue", Golden(), true).Message);
+        Assert.Contains("already have a page", host.Draft("dashboard", "revenue", Golden(), true).Message);
         Assert.Contains("is not a name", host.Draft("dashboard", "Bad Name", Golden(), false).Message);
         Assert.Contains("DBD-VIEW-001", host.Draft("report", "r", Golden(), false).Message);
-        Assert.Equal(1, store.Get("alice", "dashboard", "revenue")!.Version);
+        Assert.Equal(1, store.Get("alice", ViewDefinitions.Page, "revenue")!.Version);
     }
 }

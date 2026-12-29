@@ -11,13 +11,28 @@ import { checkGroups } from './groups'
 import type { LinkInfo } from './links'
 
 /**
- * The validators of `dashboard/1` and `report/1` (plan 32 section 3, DBR02): the same checks, codes and paths as the .NET loaders of `DbDataKit.Views`, from the same JSON Schemas (`core`, `dashboard`,
+ * The validator of `page/1`, both kinds (plan 32 section 3, DBR02): the same checks, codes and paths as the .NET loaders of `DbDataKit.Views`, from the same JSON Schemas (`core`, `dashboard`,
  * `report`) plus the rules a schema cannot say (the default layout places every widget, tiles do not overlap, a parameter is declared). `conformance/views` holds the documents and the expected code and path
  * of each refusal; the .NET and the TypeScript tests run the same files. What needs the catalog (an encoded field the model lacks) is not here: it is the engine's to say at publish.
  */
 
-/** The one number of both kinds (`ViewsFormat.Current` in .NET); a test compares it with the schemas and the lock. */
-export const VIEWS_FORMAT = { current: 1, previous: 1 } as const
+/** The format of a page (`ViewsFormat` in .NET): its name, the key of its header (`schema: page/1`), its numbers, and the key of the formats it replaced; a test compares it with the schemas and the lock. */
+export const VIEWS_FORMAT = { name: 'page', headerKey: 'schema', retiredKey: 'schemaVersion', current: 1, previous: 1 } as const
+
+/** The header of a number: `page/1`. */
+export const formatHeader = (number: number = VIEWS_FORMAT.current): string => `${VIEWS_FORMAT.name}/${number}`
+
+/** The number a header names (`page/3` is 3); undefined when the text is not a header of this format. */
+export function formatNumber(header: string): number | undefined {
+  const match = new RegExp(`^${VIEWS_FORMAT.name}/([0-9]+)$`).exec(header)
+  const number = match ? Number(match[1]) : NaN
+  return Number.isSafeInteger(number) && number >= 1 ? number : undefined
+}
+
+/** The refusal of a file in a format a page replaced (`dashboard/1`, `report/1`: it says `schemaVersion`), naming the file and what to write (`ViewsFormat.RetiredRefusal` and `RetiredFix` in .NET). */
+export const retiredRefusal = (file: string, kind: unknown): string =>
+  `'${file}' is a ${kind === 'report' ? 'report/1' : kind === 'dashboard' ? 'dashboard/1' : 'dashboard/1 or report/1'} file, which this program no longer reads: dashboards and reports are ${formatHeader()} documents now. ` +
+  'Write `schema: page/1` in place of `schemaVersion: 1`, keep `kind`, and write `type: external` for each `embed` widget.'
 
 export type ViewKind = 'dashboard' | 'report'
 
@@ -93,19 +108,22 @@ interface LayoutInfo { name: string; type: string; isDefault: boolean; placed: s
 
 export function validateViewsDocument(document: unknown, options: ViewsOptions = {}): ViewsIssue[] {
   const issues = new Issues()
-  if (!isObject(document)) { issues.add('DBD-106', '', 'A dashboard or a report is a mapping with `schemaVersion`, `kind`, `title`, `widgets` and `layouts`.'); return issues.list }
+  if (!isObject(document)) { issues.add('DBD-106', '', 'A page is a mapping with `schema`, `kind`, `title`, `widgets` and `layouts`.'); return issues.list }
   const fileKind: ViewKind | undefined = document.kind === 'dashboard' || document.kind === 'report' ? document.kind : undefined
-  const forKind = fileKind ?? options.kind ?? 'dashboard'
   const file = options.file ?? 'the file'
 
-  // the format first, so a newer one is refused with its own words
-  const version = document.schemaVersion
-  if (version === undefined) { issues.add('DBD-105', 'schemaVersion', 'Required key `schemaVersion` is missing.'); return issues.list }
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) { issues.add('DBD-111', 'schemaVersion', '`schemaVersion` must be a positive whole number.'); return issues.list }
+  // the format first, so a newer one is refused with its own words, and a file of a format a page replaced is refused naming the file
+  const header = document[VIEWS_FORMAT.headerKey]
+  const retired = document[VIEWS_FORMAT.retiredKey]
+  if (header === undefined && retired !== undefined) { issues.add(VIEW('067'), VIEWS_FORMAT.retiredKey, retiredRefusal(file, document.kind)); return issues.list }
+  if (header === undefined) { issues.add('DBD-105', VIEWS_FORMAT.headerKey, `Required key \`${VIEWS_FORMAT.headerKey}\` is missing.`); return issues.list }
+  if (retired !== undefined) { issues.add('DBD-104', VIEWS_FORMAT.retiredKey, `\`${VIEWS_FORMAT.retiredKey}\` belongs to the formats a page replaced; a page says its format in \`${VIEWS_FORMAT.headerKey}\` alone.`); return issues.list }
+  const version = typeof header === 'string' ? formatNumber(header) : undefined
+  if (version === undefined) { issues.add('DBD-111', VIEWS_FORMAT.headerKey, `\`${VIEWS_FORMAT.headerKey}\` is \`${VIEWS_FORMAT.name}/\` and a positive whole number.`); return issues.list }
   if (version > VIEWS_FORMAT.current || version < VIEWS_FORMAT.previous) {
-    issues.add('DBD-110', 'schemaVersion', version > VIEWS_FORMAT.current
-      ? `the ${forKind} '${file}' is in format ${version}, and this program reads format ${VIEWS_FORMAT.current} of ${forKind}. Upgrade this program; the file was written by a newer version.`
-      : `the ${forKind} '${file}' is in format ${version}, which this program does not read (it reads format ${VIEWS_FORMAT.previous} to ${VIEWS_FORMAT.current} of ${forKind}).`)
+    issues.add('DBD-110', VIEWS_FORMAT.headerKey, version > VIEWS_FORMAT.current
+      ? `the page '${file}' is in format ${formatHeader(version)}, and this program reads ${formatHeader()}. Upgrade this program; the file was written by a newer version.`
+      : `the page '${file}' is in format ${formatHeader(version)}, which this program does not read (it reads ${formatHeader(VIEWS_FORMAT.previous)} to ${formatHeader()}).`)
     return issues.list
   }
   if (document.kind === undefined) { issues.add('DBD-105', 'kind', 'Required key `kind` is missing.'); return issues.list }

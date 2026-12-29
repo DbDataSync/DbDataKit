@@ -92,7 +92,8 @@ public sealed class HostAppArmorTests : IDisposable
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
         var answering = Task.Run(async () =>
         {
-            while (!stop.IsCancellationRequested)
+            // the loop ends only at the accept the stop cancels, so it always ends with the cancellation the test waits for
+            while (true)
             {
                 using var connection = await listener.AcceptAsync(stop.Token);
                 var (request, body) = await ReadAsync(connection);

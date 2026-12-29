@@ -189,7 +189,8 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         var master = new HostMasterKey(keys);
         master.Ensure();
         var secrets = new HostVaultSecrets(keys, master);
-        secrets.StoreCertificate(nodePem, keyPem, authority.ExportCertificatePem());
+        // the authority issued it, so it is the issuer kept beside it, as the issuing certificate is kept beside a suite certificate
+        secrets.StoreCertificate(nodePem + "\n" + authority.ExportCertificatePem() + "\n", keyPem, authority.ExportCertificatePem());
         secrets.StoreSealKey(zone, seal);
         var node = new HostVaultNode(settings, new Networked(new DockerServiceContainers(engine.Docker!), engine.Docker!, Network), secrets, () => (placed, null));
         var said = new Said();

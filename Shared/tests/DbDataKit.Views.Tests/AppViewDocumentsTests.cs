@@ -29,7 +29,7 @@ public class AppViewDocumentsTests
         """;
 
     private const string Regional = """
-        schemaVersion: 1
+        schema: page/1
         kind: report
         title: Regional
         parameters:
@@ -50,7 +50,7 @@ public class AppViewDocumentsTests
         """;
 
     private static string Overview(string widgets = "", string links = "") => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Overview
         parameters:

@@ -2427,6 +2427,23 @@ Each item below used to get a message of its own naming what replaced it. It now
   `DBDATAKIT_HOST_MACHINE`, so the host service replaces each service's container once at the upgrade. What to do: nothing; a script that matched a
   path in a message matches the new wording.
 
+## Replaced keys are refused
+
+- **New: the suite's root signs a key list** naming the issuing key, the policy key and the publisher key in force (`key-list/1`), when the
+  signer makes its keys and at each `dbdatakit signer replace-keys`. Every policy carries it, the console's listener for peers gives it to anyone
+  (`GET /api/v1/trust/keys`), and each peer keeps the highest in `trust/key-list.json`. A peer refuses a policy, a management key, a new version and a
+  certificate made with a key the list does not name, the console's certificate included, and refuses a list numbered below the one it holds, or
+  of the same number naming other keys. `dbdatakit signer status` shows the list's number.
+- **Changed, a clean break: a policy with no key list is refused**, naming where it came from, and a signer whose keys were made before this
+  release signs no policy and no management key. What to do: after upgrading, run `dbdatakit signer replace-keys <sealed root>` on the signer's
+  machine (or `dbdatakit-console trust replace-keys` with the signer in the console's process). Calls between peers stop until each has renewed
+  its certificate, up to ten minutes; a group that lives on imported policies needs the console to renew.
+- **Changed: each zone's OpenBao certificate roles take only the listed issuing key**, the read roles, `dbdatakit-nodes` and
+  `dbdatakit-reconciler` alike, and the reconciler rewrites them when the list changes. A certificate of a replaced issuing key no longer signs
+  in after the reconciler's next pass. When a restored snapshot brings back roles that name a replaced key, the host of the zone's first node
+  rewrites the two cluster roles with a 60-second token made from its recovery key, once per key list and only when they name another key. What to do: nothing; a cluster set up before this release has its
+  roles rewritten at the first pass after the upgrade.
+
 ## Sign-in return addresses at an identity home on another server
 
 - **New: with `apps.home.authority` set, the Gateway's Apps screen lists the return address of each bound host name, warns while the home's client lacks one, and adds it there.** An identity home gets `POST /api/v1/identity/clients/{id}/redirect-uris`, the operation `app-client redirect-add` and `dbdatakit-gateway identity client-redirect-add`: they add https return addresses to a client and keep the ones it has. `GET /api/v1/host-bindings` answers `sign_in` for such a Gateway. What to do: nothing; open the Apps screen of a Gateway whose home is elsewhere to see whether an address is missing.
@@ -2458,3 +2475,10 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: `OutsideHttp` refuses more addresses before anything is sent, and says which.** A scheme-relative address (`//other.example/x`) used to be sent as a path under the connection's address; it is now read as the address of that host and refused unless the connection lists it. A `Host` header that names another host than the request's address is refused, for `OutsideHttp` and for a hosted `IHttpConnection`. A client made from an `HttpClient` of your own (`new OutsideHttp(client)`) sends only to the scheme, host and port of its base address. The message names the connection and the refused host, for example "Nothing was sent: the connection 'vendor' does not reach that address on the host 'other.example' ...". What to do: remove a doubled leading slash from a path, and list a host the job needs in `hosts.extra`.
 
 - **Fixed: a missing SQL library is named.** A Workspace that cannot load `polyglot_sql_ffi` used to answer a compile, lowered text or sample with "The service could not complete the request.". It now answers 409 with "The SQL library libpolyglot_sql_ffi.so is missing" and what puts it there (`scripts/fetch-polyglot.sh` in a checkout), and a build fails with the same words. What to do: nothing.
+## Dashboards and reports are pages (`page/1`)
+
+- **Changed: a dashboard or report file starts with `schema: page/1` in place of `schemaVersion: 1`; its `kind` stays `dashboard` or `report`.** A file that still says `schemaVersion: 1` is refused with `DBD-VIEW-067`, naming the file and what to write. Change the first line of each file under `dashboards/`, `reports/` and an app's `views/` that has `layouts` (a view spec, the grid, form and detail files and an app's mini dashboards, keeps `schemaVersion: 1`), and publish again.
+- **Changed: the widget type `embed` is `external`.** Write `type: external` in place of `type: embed`; the keys (`url`, `with`, `link_text`) and the rule that only a dashboard may have one are the same. An app's view spec keeps its own `kind: embed`.
+- **Changed: dashboards and reports are published, listed and served as one kind, `page`.** The Gateway's routes are `/api/v1/pages` (each item has its `kind`; `?kind=dashboard` or `report` narrows the list) and `/api/v1/pages/{name}/...` in place of `/api/v1/dashboards/...` and `/api/v1/reports/...`; a person's own documents are under `/api/v1/my/pages/{name}`, and an app's data route is `api/v1/data/pages/<file>`. The registry kind is `page`, so a release item, a trust kind and a lineage node of a dashboard or report say `page`. A name is one page whichever its kind: a Build project with the same name under `dashboards/` and `reports/` is refused at deploy naming both, and `dashboard new` or `report new` refuses a name the other folder has. What was published as a `dashboard` or `report` definition before is not served: publish it again from its file.
+- **Changed: the audit verbs `view.*` are `page.*`** (`page.list`, `page.open`, `page.render`, `page.export`, `page.preview`, `page.action`, `page.batch`, `page.my.*`). A search of the audit for the old verbs finds only entries from before.
+- **Changed: a subscription's kind is `page` for a dashboard or report and `app-page` for a custom page of an app.** A subscription of kind `dashboard` or `report` is refused when it is made, and one made before fails when it runs, saying to write `kind: page`: make it again from the Delivery page. The report catalog lists our pages with the id `page/<name>` (key `views:page/<name>`), and the custom pages of apps under the folder `/App pages` with the id `app-page/<instance>.<name>`.

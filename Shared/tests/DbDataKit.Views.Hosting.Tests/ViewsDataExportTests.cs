@@ -62,20 +62,20 @@ public sealed class ViewsDataExportTests : IDisposable
 
     private async Task<List<List<string>>> CsvAsync(ViewsHarness h, string query, string token)
     {
-        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/dashboards/rows/export?" + query, token);
+        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/pages/rows/export?" + query, token);
         Assert.True(status == 200, Encoding.UTF8.GetString(bytes));
         Assert.Equal("text/csv", response.Content.Headers.ContentType!.MediaType);
         return ParseCsv(Decode(bytes));
     }
 
-    private static IReadOnlyList<AuditRecord> Audited(ViewsHarness h) => [.. h.Audit.Read(new AuditQuery(Verb: "view.export", Limit: 100)).Reverse()];
+    private static IReadOnlyList<AuditRecord> Audited(ViewsHarness h) => [.. h.Audit.Read(new AuditQuery(Verb: "page.export", Limit: 100)).Reverse()];
 
     [Fact]
     public async Task A_table_is_exported_to_csv_as_the_caller_sees_it_with_a_neutralised_label_and_audited()
     {
         await using var h = await StartAsync();
 
-        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/dashboards/rows/export?format=csv&widget=by_region", "all");
+        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/pages/rows/export?format=csv&widget=by_region", "all");
         Assert.Equal(200, status);
         Assert.Equal("rows-by_region.csv", response.Content.Headers.ContentDisposition!.FileName);
         Assert.Equal("text/csv", response.Content.Headers.ContentType!.MediaType);
@@ -133,7 +133,7 @@ public sealed class ViewsDataExportTests : IDisposable
     public async Task A_dashboard_is_exported_to_xlsx_as_a_sheet_for_each_table_matrix_and_chart_and_a_failed_widget_is_its_error_block()
     {
         await using var h = await StartAsync();
-        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/dashboards/rows/export?format=xlsx", "west");
+        var (status, bytes, response) = await h.GetBytesAsync("/api/v1/pages/rows/export?format=xlsx", "west");
         Assert.Equal(200, status);
         Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.Content.Headers.ContentType!.MediaType);
         Assert.Equal("rows-desk.xlsx", response.Content.Headers.ContentDisposition!.FileName);
@@ -165,7 +165,7 @@ public sealed class ViewsDataExportTests : IDisposable
 
         Assert.Equal("West", workbook.Worksheet("trend").Cell(2, 1).GetString());
 
-        var one = await h.GetBytesAsync("/api/v1/dashboards/rows/export?format=xlsx&widget=grid", "all");
+        var one = await h.GetBytesAsync("/api/v1/pages/rows/export?format=xlsx&widget=grid", "all");
         using var single = new XLWorkbook(new MemoryStream(one.Bytes));
         Assert.Equal(["grid"], single.Worksheets.Select(w => w.Name));
         Assert.Equal("rows-grid.xlsx", one.Response.Content.Headers.ContentDisposition!.FileName);
@@ -178,14 +178,14 @@ public sealed class ViewsDataExportTests : IDisposable
     public async Task A_failed_widget_is_refused_for_csv_with_its_code_and_words_and_a_parameter_narrows_the_rows()
     {
         await using var h = await StartAsync();
-        var failed = await h.GetAsync("/api/v1/dashboards/rows/export?format=csv&widget=by_category", "all");
+        var failed = await h.GetAsync("/api/v1/pages/rows/export?format=csv&widget=by_category", "all");
         Assert.Equal((422, "widget_failed"), (failed.Status, failed.Object["code"]!.GetValue<string>()));
         Assert.Equal("denied", failed.Object["widget"]!["code"]!.GetValue<string>());
         Assert.Contains("not available", failed.Object["message"]!.GetValue<string>());
         Assert.Equal("refused", Audited(h)[0].Entry.Outcome);
 
         // an unknown parameter is refused in the resolver's words, as for a PDF
-        var bad = await h.GetAsync("/api/v1/dashboards/rows/export?format=csv&widget=by_region&p.nope=1", "all");
+        var bad = await h.GetAsync("/api/v1/pages/rows/export?format=csv&widget=by_region&p.nope=1", "all");
         Assert.Equal(400, bad.Status);
         Assert.Contains("nope", bad.Object["message"]!.GetValue<string>());
     }
@@ -196,31 +196,31 @@ public sealed class ViewsDataExportTests : IDisposable
         await using var h = await StartAsync();
         string Code(Reply r) => r.Object["code"]!.GetValue<string>();
 
-        var noWidget = await h.GetAsync("/api/v1/dashboards/rows/export?format=csv", "all");
+        var noWidget = await h.GetAsync("/api/v1/pages/rows/export?format=csv", "all");
         Assert.Equal((400, "invalid"), (noWidget.Status, Code(noWidget)));
         Assert.Contains("widget=<id>", noWidget.Object["message"]!.GetValue<string>());
-        var unknown = await h.GetAsync("/api/v1/dashboards/rows/export?format=csv&widget=missing", "all");
+        var unknown = await h.GetAsync("/api/v1/pages/rows/export?format=csv&widget=missing", "all");
         Assert.Equal((404, "widget_not_found"), (unknown.Status, Code(unknown)));
-        var elsewhere = await h.GetAsync("/api/v1/dashboards/rows/export?format=csv&widget=by_region&layout=kpi", "all");
+        var elsewhere = await h.GetAsync("/api/v1/pages/rows/export?format=csv&widget=by_region&layout=kpi", "all");
         Assert.Equal((400, "widget_not_placed"), (elsewhere.Status, Code(elsewhere)));
         Assert.Contains("'kpi'", elsewhere.Object["message"]!.GetValue<string>());
-        var metric = await h.GetAsync("/api/v1/dashboards/rows/export?format=xlsx&widget=revenue", "all");
+        var metric = await h.GetAsync("/api/v1/pages/rows/export?format=xlsx&widget=revenue", "all");
         Assert.Equal((400, "widget_not_tabular"), (metric.Status, Code(metric)));
-        var none = await h.GetAsync("/api/v1/dashboards/rows/export?format=xlsx&layout=notes", "all");
+        var none = await h.GetAsync("/api/v1/pages/rows/export?format=xlsx&layout=notes", "all");
         Assert.Equal((400, "nothing_tabular"), (none.Status, Code(none)));
-        var format = await h.GetAsync("/api/v1/dashboards/rows/export?format=docx", "all");
+        var format = await h.GetAsync("/api/v1/pages/rows/export?format=docx", "all");
         Assert.Equal((400, "invalid"), (format.Status, Code(format)));
         Assert.Contains("`csv`", format.Object["message"]!.GetValue<string>());
-        var pdfWidget = await h.GetAsync("/api/v1/dashboards/rows/export?format=pdf&widget=grid", "all");
+        var pdfWidget = await h.GetAsync("/api/v1/pages/rows/export?format=pdf&widget=grid", "all");
         Assert.Equal((400, "invalid"), (pdfWidget.Status, Code(pdfWidget)));
         // a picture needs the browser, and a host without one says so (the CSV above worked without it)
-        var svg = await h.GetAsync("/api/v1/dashboards/rows/export?format=svg&widget=trend", "all");
+        var svg = await h.GetAsync("/api/v1/pages/rows/export?format=svg&widget=trend", "all");
         Assert.Equal((501, "export_unavailable"), (svg.Status, Code(svg)));
-        Assert.Equal(404, (await h.GetAsync("/api/v1/dashboards/missing/export?format=csv&widget=x", "all")).Status);
-        Assert.Equal(401, (await h.GetAsync("/api/v1/dashboards/rows/export?format=csv&widget=grid", null)).Status);
+        Assert.Equal(404, (await h.GetAsync("/api/v1/pages/missing/export?format=csv&widget=x", "all")).Status);
+        Assert.Equal(401, (await h.GetAsync("/api/v1/pages/rows/export?format=csv&widget=grid", null)).Status);
         // an app whose manifest lacks the model gets nothing: no request reaches the core
         var before = h.Host.Received.Count;
-        Assert.Equal(403, (await h.GetAsync("/api/v1/dashboards/rows/export?format=csv&widget=grid", "app-other")).Status);
+        Assert.Equal(403, (await h.GetAsync("/api/v1/pages/rows/export?format=csv&widget=grid", "app-other")).Status);
         Assert.Equal(before, h.Host.Received.Count);
 
         Assert.All(Audited(h), r => Assert.Equal("refused", r.Entry.Outcome));
@@ -231,12 +231,12 @@ public sealed class ViewsDataExportTests : IDisposable
     public async Task An_export_over_the_row_limit_is_refused_with_its_numbers()
     {
         await using var h = await StartAsync(maxExportRows: 1);
-        var big = await h.GetAsync("/api/v1/dashboards/rows/export?format=csv&widget=by_region", "all");
+        var big = await h.GetAsync("/api/v1/pages/rows/export?format=csv&widget=by_region", "all");
         Assert.Equal((413, "export_too_large"), (big.Status, big.Object["code"]!.GetValue<string>()));
         Assert.Contains("2 rows", big.Object["message"]!.GetValue<string>());
         Assert.Contains("limited to 1", big.Object["message"]!.GetValue<string>());
-        Assert.Equal(200, (await h.GetBytesAsync("/api/v1/dashboards/rows/export?format=csv&widget=by_region", "west")).Status);   // one row fits
-        Assert.Equal(413, (await h.GetAsync("/api/v1/dashboards/rows/export?format=xlsx", "all")).Status);
+        Assert.Equal(200, (await h.GetBytesAsync("/api/v1/pages/rows/export?format=csv&widget=by_region", "west")).Status);   // one row fits
+        Assert.Equal(413, (await h.GetAsync("/api/v1/pages/rows/export?format=xlsx", "all")).Status);
         Assert.Equal("export_too_large", JsonNode.Parse(Audited(h)[0].Entry.Detail!)!["code"]!.GetValue<string>());
     }
 }

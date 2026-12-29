@@ -8,23 +8,23 @@ using DbDataGateway.Server.Serving;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// The views module on the management API (plan 32, DBR11b): what a console relays (<c>/relay/&lt;gateway&gt;/api/v1/dashboards...</c>) and what the command line publishes through. The routes and their bodies are the module's own
+/// The views module on the management API (plan 32, DBR11b): what a console relays (<c>/relay/&lt;gateway&gt;/api/v1/pages...</c>) and what the command line publishes through. The routes and their bodies are the module's own
 /// (<c>DbDataKit.Views.Hosting</c>), so the console's <c>moduleClient</c> is written once for the module's listener and for this:
 /// <code>
-/// GET  /api/v1/views/status                       {enabled, state, detail, address, dashboards, reports}  (viewer; says "enabled": false when the module is off)
-/// GET  /api/v1/dashboards | /reports              the list the caller may open
-/// GET  /api/v1/dashboards/{name} | /reports/{name} the document as published
-/// POST /api/v1/dashboards/{name}/render           the rendered widgets, as the person the console vouches for
-/// GET  /api/v1/dashboards/{name}/export?format=&amp;layout=&amp;widget=&amp;p.name=   a download as the person, as JSON <c>{file_name, content_type, size, content_base64, headers}</c> (the relay carries JSON only; DBR27's print preview); the module's own refusals, 501 <c>export_unavailable</c> when the host has no browser for a PDF
-/// POST /api/v1/dashboards/{name}/actions/{link}[/forecast]   runs (or forecasts) an action link's change or task as that person (DBR53; viewer to call, the Store's own roles decide the write)
-/// GET  /api/v1/dashboards/{name}/actions/{link}/runs/{run}  where a run that person's task action started is now
-/// POST /api/v1/dashboards/{name}/batches[/forecast]   submits (or forecasts) a staged set of changes as one batch, as that person (DBR53b)
+/// GET  /api/v1/views/status                       {enabled, state, detail, address, pages}  (viewer; says "enabled": false when the module is off)
+/// GET  /api/v1/pages?kind=                        the list the caller may open (kind: dashboard, report; none: every page)
+/// GET  /api/v1/pages/{name}                       the page as published
+/// POST /api/v1/pages/{name}/render           the rendered widgets, as the person the console vouches for
+/// GET  /api/v1/pages/{name}/export?format=&amp;layout=&amp;widget=&amp;p.name=   a download as the person, as JSON <c>{file_name, content_type, size, content_base64, headers}</c> (the relay carries JSON only; DBR27's print preview); the module's own refusals, 501 <c>export_unavailable</c> when the host has no browser for a PDF
+/// POST /api/v1/pages/{name}/actions/{link}[/forecast]   runs (or forecasts) an action link's change or task as that person (DBR53; viewer to call, the Store's own roles decide the write)
+/// GET  /api/v1/pages/{name}/actions/{link}/runs/{run}  where a run that person's task action started is now
+/// POST /api/v1/pages/{name}/batches[/forecast]   submits (or forecasts) a staged set of changes as one batch, as that person (DBR53b)
 /// POST /api/v1/views/preview                      the live preview of an unsaved draft (DBR28), as that person, stored nowhere (viewer; the module's own checks refuse what a publish would refuse)
-/// PUT  /api/v1/dashboards/{name} | /reports/{name} {text, expected_version?, note?} publishes it to the group (author, publisher or administrator)
-/// GET  /api/v1/dashboards/{name}/versions | /reports/{name}/versions   {name, kind, active, previous, versions: [{version, published_by, published_at, note, active, depends_on}]} (the same roles as publishing; no document text)
-/// POST /api/v1/dashboards/{name}/switch | /reports/{name}/switch       {version, expected_version?} serves an earlier (or any stored) version, with the model versions it was published against (the same roles)
-/// POST /api/v1/dashboards/{name}/rollback | /reports/{name}/rollback   {expected_version?} returns to the version before the current one (the same roles)
-/// DELETE /api/v1/dashboards/{name} | /reports/{name}?expected_version=n  retires it: it is no longer served, its versions stay and a publish brings it back (the same roles)
+/// PUT  /api/v1/pages/{name} {text, expected_version?, note?} publishes it to the group (author, publisher or administrator)
+/// GET  /api/v1/pages/{name}/versions   {name, kind, active, previous, versions: [{version, published_by, published_at, note, active, depends_on}]} (the same roles as publishing; no document text)
+/// POST /api/v1/pages/{name}/switch       {version, expected_version?} serves an earlier (or any stored) version, with the model versions it was published against (the same roles)
+/// POST /api/v1/pages/{name}/rollback   {expected_version?} returns to the version before the current one (the same roles)
+/// DELETE /api/v1/pages/{name}?expected_version=n  retires it: it is no longer served, its versions stay and a publish brings it back (the same roles)
 /// </code>
 /// Reading is <b>as the person</b>: a console's token names them, and a person who signs in through the identity home is that home user, so their groups decide which data sources every widget may read. Publishing needs no module: the document is checked and
 /// stored for every instance that runs the module.
@@ -35,9 +35,11 @@ public sealed class GatewayViewsManagement(GatewayViewsPublishing publishing, Ga
 
     public const string Prefix = GatewayManagement.Prefix;
 
+    private const string Pages = Prefix + "/" + ViewsApi.PagesCollection;
+
     public static bool Handles(string route) =>
-        route.StartsWith(Prefix + "/my/", StringComparison.Ordinal) || route is Prefix + "/dashboards" or Prefix + "/reports" or Prefix + "/views/status" or Prefix + "/views/preview"
-        || route.StartsWith(Prefix + "/dashboards/", StringComparison.Ordinal) || route.StartsWith(Prefix + "/reports/", StringComparison.Ordinal);
+        route.StartsWith(Prefix + "/my/", StringComparison.Ordinal) || route is Pages or Prefix + "/views/status" or Prefix + "/views/preview"
+        || route.StartsWith(Pages + "/", StringComparison.Ordinal);
 
     private static ManagementResult Problem(int status, string code, string message) =>
         new(status, new JsonObject { ["error"] = message, ["code"] = code, ["message"] = message });
@@ -53,7 +55,7 @@ public sealed class GatewayViewsManagement(GatewayViewsPublishing publishing, Ga
         if (route.StartsWith(Prefix + "/my/", StringComparison.Ordinal)) return await GatewayUserViews.HandleAsync(views, method, route, query, body, caller, cancellationToken);
 
         var parts = route[(Prefix.Length + 1)..].Split('/');
-        var kind = parts[0] == "reports" ? ViewDefinitions.Report : ViewDefinitions.Dashboard;
+        const string kind = ViewDefinitions.Page;
         var name = parts.Length > 1 ? Uri.UnescapeDataString(parts[1]) : null;
         var action = parts.Length > 2 ? parts[2] : null;
         // an action link of a document (plan 32 DBR53): .../{name}/actions/{link}[/forecast]
@@ -114,7 +116,7 @@ public sealed class GatewayViewsManagement(GatewayViewsPublishing publishing, Ga
         }
         switch (method, name, action)
         {
-            case ("GET", null, null): answer = api.List(who, kind, trace); break;
+            case ("GET", null, null): answer = api.List(who, kind, trace, System.Web.HttpUtility.ParseQueryString(query ?? "")["kind"]); break;
             case ("GET", not null, null): answer = api.Open(who, kind, name, trace); break;
             case ("GET", not null, "export"):
                 return await ExportAsync(api, who, kind, name, query, trace, cancellationToken);
@@ -298,8 +300,7 @@ public sealed class GatewayViewsManagement(GatewayViewsPublishing publishing, Ga
     private ManagementResult Status()
     {
         var found = new JsonObject { ["enabled"] = views is not null };
-        found["dashboards"] = publishing.List(ViewDefinitions.Dashboard).Count(h => h.Active is > 0);
-        found["reports"] = publishing.List(ViewDefinitions.Report).Count(h => h.Active is > 0);
+        found["pages"] = publishing.List(ViewDefinitions.Page).Count(h => h.Active is > 0);
         if (views is not null)
         {
             var health = views.Module.Health();
