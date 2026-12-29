@@ -1,3 +1,5 @@
+using DbDataKit.Authoring;
+using DbDataKit.State;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using DbDataKit.Catalog;
@@ -429,7 +431,7 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     {
         var (found, refused) = await ProjectAsync(workspace, project, ct);
         if (refused is not null) return refused;
-        if ((string?)found!["kind"] == "app") return CatalogReadAnswer.Error(409, $"The project '{project}' is an app, which has no connections, so it has no catalog to read.");
+        if ((string?)found!["kind"] == ProjectKindNames.App) return CatalogReadAnswer.Error(409, $"The project '{project}' is an app, which has no connections, so it has no catalog to read.");
         if (SlotProblem(body.Connection) is { } bad) return CatalogReadAnswer.Error(400, bad);
         if (string.IsNullOrWhiteSpace(body.Gateway)) return CatalogReadAnswer.Error(400, "Name the Gateway to read from: `gateway`.");
         if (instances.Registry.Find(body.Gateway) is not { } gateway) return CatalogReadAnswer.Error(404, $"No server '{body.Gateway}' is registered.");

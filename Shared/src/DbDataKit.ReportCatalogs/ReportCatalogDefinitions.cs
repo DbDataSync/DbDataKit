@@ -9,7 +9,7 @@ namespace DbDataKit.ReportCatalogs;
 /// </summary>
 public static class ReportCatalogDefinitions
 {
-    public const string Kind = "report-catalog";
+    public const string Kind = DefinitionKindNames.ReportCatalog;
 
     /// <summary>Registers the kind with the validator that reads the document back (a document of another number, or one that is not a snapshot, is refused; so is one whose provider is not the definition's name).</summary>
     public static DefinitionKinds Register(DefinitionKinds kinds) =>

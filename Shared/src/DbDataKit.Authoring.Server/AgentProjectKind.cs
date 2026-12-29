@@ -13,7 +13,7 @@ namespace DbDataKit.Authoring.Server;
 /// </summary>
 public sealed class AgentProjectKind : IProjectKind
 {
-    public const string KindName = "agent";
+    public const string KindName = ProjectKindNames.Agent;
 
     public const string AgentSchema = "agent.schema.json";
     public const string EvaluationSchema = "evaluation.schema.json";
@@ -27,6 +27,7 @@ public sealed class AgentProjectKind : IProjectKind
     public bool Buildable => false;
     public string? GitIgnore => null;
     public IReadOnlyList<ProjectPublishRoute> Publishes { get; } = [];
+    public string? KnowledgeFilePattern => AgentProject.KnowledgeFilePattern;
 
     public IReadOnlyList<ProjectFileSchema> FileSchemas { get; } =
     [

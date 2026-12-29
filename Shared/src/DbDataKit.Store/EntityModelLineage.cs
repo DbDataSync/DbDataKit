@@ -1,6 +1,7 @@
 using DbDataKit.Connections;
 using DbDataKit.DataModel;
 using DbDataKit.Lineage;
+using DbDataKit.State;
 
 namespace DbDataKit.Store;
 
@@ -22,9 +23,9 @@ public static class EntityModelLineage
         ArgumentNullException.ThrowIfNull(connection);
         var nodes = new List<LineageNode>();
         var edges = new List<LineageEdge>();
-        var served = LineageIdentity.SuiteObject(instanceId, "entity-model", model.Name);
+        var served = LineageIdentity.SuiteObject(instanceId, DefinitionKindNames.EntityModel, model.Name);
         nodes.Add(new LineageNode(served, NodeKind.Serving, model.Title ?? model.Name, UnknownUpstream: false,
-            new Dictionary<string, string> { ["serving"] = "entity-model", ["entity_model"] = model.Name, ["approval"] = model.Approval.ToString().ToLowerInvariant() }));
+            new Dictionary<string, string> { ["serving"] = DefinitionKindNames.EntityModel, ["entity_model"] = model.Name, ["approval"] = model.Approval.ToString().ToLowerInvariant() }));
         foreach (var entity in model.Entities)
         {
             var dataset = LineageIdentity.Dataset(connection, model.Name, entity.Name);

@@ -37,6 +37,7 @@ import { ConversationsPanel } from './ConversationsPanel'
 import { KnowledgePreviewPanel, isKnowledgeFile } from './KnowledgePreviewPanel'
 import { SeedsPanel } from './SeedsPanel'
 import { useLiveCheck } from '../useLiveCheck'
+import { PROJECT_KIND } from '../projectKinds'
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '')
 
@@ -148,7 +149,7 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
         <CodeEditor value={text} language={languageOf(path)} readOnly={!editable || !canWrite} minLines={14} maxLines={30} testId="wsp-code"
           onChange={onText} />
       )}
-      {!loaded.error && !loaded.isLoading && kind === 'agent' && isKnowledgeFile(path) && <KnowledgePreviewPanel project={project} id={id} path={path} text={text} />}
+      {!loaded.error && !loaded.isLoading && isKnowledgeFile(kindInfo, path) && <KnowledgePreviewPanel project={project} id={id} path={path} text={text} />}
     </div>
   )
 }
@@ -267,10 +268,10 @@ function FilesNav({ project, id, kind, editable, canWrite, selected, openFile }:
             {problem && <span className="hint" data-testid="wsp-new-why">{problem}</span>}
           </form>
         )}
-        {kind === 'store' && editable && canWrite && (
+        {kind === PROJECT_KIND.store && editable && canWrite && (
           <NewStoreModel taken={draft.paths} busy={make.isPending} onCreate={(path, text) => make.mutate([{ path, text }])} />
         )}
-        {kind === 'build' && editable && canWrite && (
+        {kind === PROJECT_KIND.build && editable && canWrite && (
           <>
             <NewBuildModel paths={draft.paths} busy={make.isPending} onCreate={(made) => make.mutate(made)} />
             <NewBuildConnection paths={draft.paths} busy={make.isPending} onCreate={(path, text) => make.mutate([{ path, text }])} />
@@ -288,8 +289,8 @@ function FilesOverview({ project, id, kind, editable, canWrite, openFile, openTa
   const make = useMakeFiles(project, id, openFile)
   return (
     <>
-      {kind === 'sync' && <SyncSetOverview project={project} id={id} paths={draft.paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} />}
-      {kind === 'integration' && <IntegrationOverview project={project} id={id} paths={draft.paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} onBuildStarted={() => openTab('builds')} />}
+      {kind === PROJECT_KIND.sync && <SyncSetOverview project={project} id={id} paths={draft.paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} />}
+      {kind === PROJECT_KIND.integration && <IntegrationOverview project={project} id={id} paths={draft.paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} onBuildStarted={() => openTab('builds')} />}
       <ErrorBanner error={make.error} />
     </>
   )
@@ -310,65 +311,65 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
     <div data-testid="wsp-area-files">
       {selected === null
         ? <div className="empty" data-testid="wsp-pick">Pick a file to read{editable ? ' or edit' : ''} it.</div>
-        : <FileEditor key={selected} project={project} id={id} kind={kind} path={selected} paths={paths} editable={editable && !(kind === 'build' && selected.startsWith('rendered/'))} canWrite={canWrite} onGone={() => openFile(null)} onRenamed={openFile} onOpen={openFile} />}
+        : <FileEditor key={selected} project={project} id={id} kind={kind} path={selected} paths={paths} editable={editable && !(kind === PROJECT_KIND.build && selected.startsWith('rendered/'))} canWrite={canWrite} onGone={() => openFile(null)} onRenamed={openFile} onOpen={openFile} />}
       <div className="subtabbar" style={{ margin: '18px 0 8px' }} role="tablist">
         {t('changes', 'Changes')}
         {t('check', 'Check')}
-        {kind === 'build' && t('models', 'Models and plan')}
-        {kind === 'build' && t('compile', 'Compile')}
-        {kind === 'build' && t('tests', 'Tests')}
-        {kind === 'build' && t('compare', 'Compare')}
-        {kind === 'build' && t('support', 'Support')}
-        {kind === 'build' && t('views', 'Views')}
-        {kind === 'agent' && t('conversations', 'Conversations')}
-        {kind === 'sync' && t('scripts', 'Scripts')}
-        {kind === 'sync' && t('libraries', 'Libraries')}
-        {kind === 'sync' && t('provisioning', 'Provisioning')}
-        {kind === 'store' && t('rows', 'Rows')}
-        {kind === 'store' && t('deploy', 'Deploy')}
-        {(kind === 'store' || kind === 'sync') && t('sample', 'Sample')}
-        {(kind === 'build' || kind === 'store') && t('seeds', 'Seeds')}
-        {(kind === 'build' || kind === 'sync') && t('catalog', 'Catalog')}
-        {(kind === 'build' || kind === 'sync') && t('runs', 'Runs')}
+        {kind === PROJECT_KIND.build && t('models', 'Models and plan')}
+        {kind === PROJECT_KIND.build && t('compile', 'Compile')}
+        {kind === PROJECT_KIND.build && t('tests', 'Tests')}
+        {kind === PROJECT_KIND.build && t('compare', 'Compare')}
+        {kind === PROJECT_KIND.build && t('support', 'Support')}
+        {kind === PROJECT_KIND.build && t('views', 'Views')}
+        {kind === PROJECT_KIND.agent && t('conversations', 'Conversations')}
+        {kind === PROJECT_KIND.sync && t('scripts', 'Scripts')}
+        {kind === PROJECT_KIND.sync && t('libraries', 'Libraries')}
+        {kind === PROJECT_KIND.sync && t('provisioning', 'Provisioning')}
+        {kind === PROJECT_KIND.store && t('rows', 'Rows')}
+        {kind === PROJECT_KIND.store && t('deploy', 'Deploy')}
+        {(kind === PROJECT_KIND.store || kind === PROJECT_KIND.sync) && t('sample', 'Sample')}
+        {(kind === PROJECT_KIND.build || kind === PROJECT_KIND.store) && t('seeds', 'Seeds')}
+        {(kind === PROJECT_KIND.build || kind === PROJECT_KIND.sync) && t('catalog', 'Catalog')}
+        {(kind === PROJECT_KIND.build || kind === PROJECT_KIND.sync) && t('runs', 'Runs')}
         {t('secrets', 'Secrets')}
         {t('builds', 'Builds')}
         {t('history', 'History')}
       </div>
       {tab === 'changes'
         ? <ChangesPanel project={project} id={id} editable={editable} canWrite={canWrite} onMerged={onMerged} />
-        : tab === 'models' && kind === 'build'
+        : tab === 'models' && kind === PROJECT_KIND.build
           ? <BuildPlanPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} onOpen={openFile} />
-        : tab === 'compile' && kind === 'build'
+        : tab === 'compile' && kind === PROJECT_KIND.build
           ? <BuildCompilePanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
-        : tab === 'tests' && kind === 'build'
+        : tab === 'tests' && kind === PROJECT_KIND.build
           ? <BuildTestsPanel project={project} id={id} onOpen={openFile} />
-        : tab === 'support' && kind === 'build'
+        : tab === 'support' && kind === PROJECT_KIND.build
           ? <BuildSupportPanel project={project} id={id} />
-        : tab === 'compare' && kind === 'build'
+        : tab === 'compare' && kind === PROJECT_KIND.build
           ? <BuildComparePanel project={project} id={id} paths={paths} />
-        : tab === 'views' && kind === 'build'
+        : tab === 'views' && kind === PROJECT_KIND.build
           ? <BuildViewsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
-        : tab === 'conversations' && kind === 'agent'
+        : tab === 'conversations' && kind === PROJECT_KIND.agent
           ? <ConversationsPanel project={project} id={id} onOpen={openFile} />
-        : tab === 'scripts' && kind === 'sync'
+        : tab === 'scripts' && kind === PROJECT_KIND.sync
           ? <SyncScriptsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} />
-        : tab === 'libraries' && kind === 'sync'
+        : tab === 'libraries' && kind === PROJECT_KIND.sync
           ? <SyncLibrariesPanel project={project} id={id} paths={paths} canWrite={canWrite} />
-        : tab === 'provisioning' && kind === 'sync'
+        : tab === 'provisioning' && kind === PROJECT_KIND.sync
           ? <SyncProvisioningPanel project={project} id={id} paths={paths} />
-        : tab === 'runs' && (kind === 'build' || kind === 'sync')
+        : tab === 'runs' && (kind === PROJECT_KIND.build || kind === PROJECT_KIND.sync)
           ? <ProjectRunsPanel project={project} id={id} kind={kind} paths={paths} />
-        : tab === 'rows' && kind === 'store'
+        : tab === 'rows' && kind === PROJECT_KIND.store
           ? <StoreRowsPanel paths={paths} canWrite />
-        : tab === 'sample' && kind === 'store'
+        : tab === 'sample' && kind === PROJECT_KIND.store
           ? <StoreSamplePanel project={project} id={id} />
-        : tab === 'sample' && kind === 'sync'
+        : tab === 'sample' && kind === PROJECT_KIND.sync
           ? <SyncSamplePanel project={project} id={id} paths={paths} />
-        : tab === 'seeds' && (kind === 'build' || kind === 'store')
+        : tab === 'seeds' && (kind === PROJECT_KIND.build || kind === PROJECT_KIND.store)
           ? <SeedsPanel project={project} id={id} kind={kind} canWrite={editable && canWrite} onOpen={openFile} />
-        : tab === 'deploy' && kind === 'store'
+        : tab === 'deploy' && kind === PROJECT_KIND.store
           ? <StoreDeployPanel project={project} id={id} paths={paths} />
-        : tab === 'catalog' && (kind === 'build' || kind === 'sync')
+        : tab === 'catalog' && (kind === PROJECT_KIND.build || kind === PROJECT_KIND.sync)
           ? <CatalogPanel project={project} id={id} onOpen={openFile} canWrite={editable && canWrite} kind={kind} />
         : tab === 'secrets'
           ? <SecretsPanel onOpen={openFile} />

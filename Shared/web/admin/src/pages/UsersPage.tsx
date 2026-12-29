@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, ErrorBanner, request, shellApi, useIsAdmin } from '@dbdatakit/shell'
 import type { CreatedInvite, UserSummary } from '@dbdatakit/shell'
 import { useAdminHost } from '../host'
+import { HOME_ROLE, type HomeRole } from '@dbdatakit/shell'
 
 const COLUMNS = '1.6fr 1.6fr 0.8fr 2fr'
 const HOME_COLUMNS = '1.6fr 1.8fr 1fr 0.8fr'
@@ -21,7 +22,7 @@ const homeApi = (home: Home) => {
     people: () => request<{ people: HomePerson[] }>(`${base}/people`).then((r) => r.people),
     assignments: () => request<{ assignments: HomeAssignment[] }>(`${base}/assignments`).then((r) => r.assignments),
     // the invitation gives the role in the console's app and on the home's Gateway when it is redeemed, so an administrator invited here can edit people here too
-    invite: (email: string, role: 'viewer' | 'admin') =>
+    invite: (email: string, role: HomeRole) =>
       request<{ url: string; expires: string }>(`${base}/people`, { method: 'POST', body: JSON.stringify({ email, role, app: home.app, server: home.server }) }),
     disable: (id: string) => request<void>(`${base}/people/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     enable: (id: string) => request<void>(`${base}/people/${encodeURIComponent(id)}/enable`, { method: 'POST', body: '{}' }),
@@ -86,7 +87,7 @@ function HomePeople({ home }: { home: Home }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: peopleKey }),
   })
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<'viewer' | 'admin'>('viewer')
+  const [role, setRole] = useState<HomeRole>(HOME_ROLE.viewer)
   const [made, setMade] = useState<{ url: string; expires: string } | null>(null)
   const invite = useMutation({ mutationFn: () => api.invite(email.trim(), role), onSuccess: (m) => setMade(m) })
 
@@ -94,7 +95,7 @@ function HomePeople({ home }: { home: Home }) {
   const roleHere = (person: HomePerson) => {
     const held = (assignments.data ?? []).find((a) => a.subject_kind === 'user' && a.subject === person.id && a.scope === 'app' && a.target === home.app)
     if (!held || held.roles.length === 0) return '—'
-    return held.roles.includes('admin') ? 'Administrator' : 'Viewer'
+    return held.roles.includes(HOME_ROLE.admin) ? 'Administrator' : 'Viewer'
   }
 
   return (
@@ -120,9 +121,9 @@ function HomePeople({ home }: { home: Home }) {
         <div className="card-head"><span className="card-title">Invite someone</span></div>
         <div className="card-body">
           <div className="row" style={{ gap: 10 }}>
-            <select className="input" value={role} onChange={(e) => setRole(e.target.value as 'viewer' | 'admin')} data-testid="home-invite-role-select">
-              <option value="viewer">Viewer</option>
-              <option value="admin">Administrator</option>
+            <select className="input" value={role} onChange={(e) => setRole(e.target.value as HomeRole)} data-testid="home-invite-role-select">
+              <option value={HOME_ROLE.viewer}>Viewer</option>
+              <option value={HOME_ROLE.admin}>Administrator</option>
             </select>
             <input className="input" type="email" placeholder="Their email address" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="home-invite-email-field" />
             <button type="button" className="btn btn-primary" disabled={invite.isPending || !email.trim()} onClick={() => invite.mutate()} data-testid="home-invite-create-button">

@@ -10,6 +10,7 @@ import { awaitedAnswer } from '../authoringReads'
 import { NewestChecks } from './AuthoringReads'
 import { ReadsProduction, RunnerWarning } from './ProductionReadWarning'
 import { findingsSummary, PREFLIGHT_STEP, PREFLIGHT_TASK, PreflightFindings, preflightFindingsOf } from './PreflightCard'
+import { PROJECT_KIND } from '../projectKinds'
 
 /** The task a replication is on a Runner (`RunnerTaskNames.Of`): lower case, what a task name does not take made a dash, no leading dash or underscore, at most 64. */
 export const syncTaskOf = (replication: string): string =>
@@ -400,11 +401,11 @@ function ReplicationRow({ replication, mappings, deploy, busy, onRun, trial, pro
  * the Runner's screens link back to this workspace from the version's note). The version is the console's newest deploy of a build of this draft to a Runner, and every run, read and test goes through the console as the signed-in
  * person (Design: docs/publishing.md#runs-of-a-deployed-build): the Workspace server holds no login and calls no Runner.
  */
-export function ProjectRunsPanel({ project, id, kind, paths }: { project: string; id: string; kind: 'build' | 'sync'; paths: readonly string[] }) {
+export function ProjectRunsPanel({ project, id, kind, paths }: { project: string; id: string; kind: typeof PROJECT_KIND.build | typeof PROJECT_KIND.sync; paths: readonly string[] }) {
   const published = useRunnerVersion(project, id)
   const at = published.data ?? null
   const operationsPublished = useRunnerVersion(project, id, undefined, OPERATIONS_ROUTE)
-  const ops = kind === 'build' ? (operationsPublished.data ?? null) : null
+  const ops = kind === PROJECT_KIND.build ? (operationsPublished.data ?? null) : null
   const instance = at?.target ?? null
   const queries = useQueryClient()
   const [read, setRead] = useState<DryRunStatements | null>(null)
@@ -423,7 +424,7 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
       // an operation, its dry run included, runs the version the deploy put on the Runner, so the statements a dry run reports are those its Apply runs; every other run here is of the version the channel serves
       const started = (await deployApi.run(on.deploy, task, inputs, !operation, options ?? {})).run
       setWarning(started.warning ?? null)
-      const step = operation ? OPERATION_STEP : task === PREFLIGHT_TASK ? PREFLIGHT_STEP : kind === 'sync' ? 'pass-record' : isBuildView(task) ? 'view-result' : task === CHECK_TASK ? CHECK_STEP : undefined
+      const step = operation ? OPERATION_STEP : task === PREFLIGHT_TASK ? PREFLIGHT_STEP : kind === PROJECT_KIND.sync ? 'pass-record' : isBuildView(task) ? 'view-result' : task === CHECK_TASK ? CHECK_STEP : undefined
       return { started, run: await followStagedRun(() => deployApi.runOf(on.deploy, started.run_id, step)), deploy: on.deploy }
     },
     // a Re-check is the newest check of its channel now; a dry run of an operation that changes tables keeps the statements it reported, which the person approves to run it
@@ -443,19 +444,19 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
     },
     onSuccess: ({ connection, ...result }) => setTests((t) => ({ ...t, [connection]: result })),
   })
-  const connections = kind === 'sync' ? connectionsOf(paths) : []
+  const connections = kind === PROJECT_KIND.sync ? connectionsOf(paths) : []
   const replications = replicationsOf(paths).filter((r) => !at || at.tasks.length === 0 || at.tasks.includes(syncTaskOf(r)))
-  const tasks = kind === 'sync' ? [] : (at?.tasks ?? []).filter((t) => !isBuildView(t) && t !== CHECK_TASK && t !== PREFLIGHT_TASK)
+  const tasks = kind === PROJECT_KIND.sync ? [] : (at?.tasks ?? []).filter((t) => !isBuildView(t) && t !== CHECK_TASK && t !== PREFLIGHT_TASK)
   const preflight = (at?.tasks ?? []).includes(PREFLIGHT_TASK)
   const trial = (at?.tasks ?? []).includes(TRIAL_TASK)
   const channels = useReleaseChannels()
   const production = at && isProduction(channels, at.channel) ? at.channel : null
-  const recheck = kind !== 'sync' && (at?.tasks ?? []).includes(CHECK_TASK)
-  const views = kind === 'sync' ? [] : (at?.tasks ?? []).filter(isBuildView)
+  const recheck = kind !== PROJECT_KIND.sync && (at?.tasks ?? []).includes(CHECK_TASK)
+  const views = kind === PROJECT_KIND.sync ? [] : (at?.tasks ?? []).filter(isBuildView)
   return (
     <div data-testid="wsp-runs">
       <div className="hint" style={{ marginBottom: 6 }}>
-        {kind === 'sync'
+        {kind === PROJECT_KIND.sync
           ? 'The replications of the set this draft published, run on the Runner as its channel serves them. A replication whose target table does not exist yet refuses its first pass, naming the table: apply the setup on the Provisioning tab, then Run now. Try runs a replication once into the connections the channel binds, at most the rows you give into each table, and keeps no position: the replication\'s drain carries on where it was.'
           : 'The tasks of the package this draft published, run on the Runner as its channel serves them. The project\'s tests, the status of a connection and compare run there too, read only, with the logins bound on the Runner, and their documents come back here. Re-check evaluates the checks of the project\'s models again (all, or one) and clears a block when they pass, without a refresh. Build\'s operations (apply a plan, acknowledge, sample data, seeds) are tasks of the operations package, deployed with it to the same channel.'}
       </div>
@@ -468,14 +469,14 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
         )
         : <div className="hint" data-testid="wsp-runs-none">No build of this draft is published to a Runner yet: build it and publish it on the Builds tab, then its runs are here.</div>}
       <ErrorBanner error={published.error ?? start.error} />
-      {kind === 'sync' && connections.length > 0 && (
+      {kind === PROJECT_KIND.sync && connections.length > 0 && (
         <div style={{ margin: '6px 0' }} data-testid="wsp-runs-connections">
           <div className="hint">Connections: Test tries, on the Runner, the login the published channel binds to each one's slot, the way a run would ({at ? 'it needs the administrator role on the Runner' : 'after publish: nothing is bound before the set is published'}).</div>
           {at && connections.map((c) => <ConnectionTestRow key={c} connection={c} busy={test.isPending} onTest={() => test.mutate(c)} answer={tests[c]?.answer} error={tests[c]?.error} />)}
         </div>
       )}
-      {at && kind === 'sync' && replications.length === 0 && <div className="hint" data-testid="wsp-runs-no-replication">No replication of this draft is in the published version.</div>}
-      {at && kind === 'sync' && replications.map((r) => <ReplicationRow key={r} replication={r} mappings={mappingsOfReplication(paths, r)} deploy={at.deploy} busy={start.isPending} onRun={(task, inputs) => start.mutate({ task, inputs })} trial={trial} production={production} />)}
+      {at && kind === PROJECT_KIND.sync && replications.length === 0 && <div className="hint" data-testid="wsp-runs-no-replication">No replication of this draft is in the published version.</div>}
+      {at && kind === PROJECT_KIND.sync && replications.map((r) => <ReplicationRow key={r} replication={r} mappings={mappingsOfReplication(paths, r)} deploy={at.deploy} busy={start.isPending} onRun={(task, inputs) => start.mutate({ task, inputs })} trial={trial} production={production} />)}
       {at && tasks.map((t) => (
         <div key={t} className="grid-row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="wsp-runs-task" data-task={t}>
           <span className="mono" style={{ minWidth: 160 }}>{t}</span>

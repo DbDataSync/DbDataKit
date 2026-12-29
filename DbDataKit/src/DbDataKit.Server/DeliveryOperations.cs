@@ -282,8 +282,8 @@ public sealed class DeliveryOperations(ConsoleDelivery delivery)
         (caller, input, _) =>
         {
             var row = Mine(input.Id, any ? null : caller.Person);
-            if (pause) delivery.Subscriptions.SetStatus(input.Id, "paused", null, null);
-            else delivery.Subscriptions.SetStatus(input.Id, "active", null, SubscriptionSpec.Next(row.Fields.Cron, row.Fields.TimeZone, delivery.Time.GetUtcNow()) ?? delivery.Time.GetUtcNow());
+            if (pause) delivery.Subscriptions.SetStatus(input.Id, SubscriptionStatus.Paused, null, null);
+            else delivery.Subscriptions.SetStatus(input.Id, SubscriptionStatus.Active, null, SubscriptionSpec.Next(row.Fields.Cron, row.Fields.TimeZone, delivery.Time.GetUtcNow()) ?? delivery.Time.GetUtcNow());
             return Task.FromResult(new DeliverySubscriptionOne(View(delivery.Subscriptions.Find(input.Id)!)));
         })
     { Needs = any ? Admin : Viewer, TargetInput = ["id"], Traits = Changes };

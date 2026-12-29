@@ -72,7 +72,7 @@ public static class AgentDefinitionLoader
     /// <summary>The format this program reads (plan 24a: a newer one is refused naming the file and both numbers).</summary>
     public const int Version = 1;
 
-    public const string Kind = "agent";
+    public const string Kind = DbDataKit.State.DefinitionKindNames.Agent;
 
     public static readonly string[] Keys = ["agent", "name", "title", "description", "owner", "audience", "model", "instructions", "skills", "tools", "scopes", "knowledge", "memory", "subagents", "limits", "output"];
 

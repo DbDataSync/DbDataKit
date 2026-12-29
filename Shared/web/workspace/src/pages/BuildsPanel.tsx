@@ -8,6 +8,7 @@ import { adoptionRequest, BUILD_STATUS, buildBusy, buildButton, buildWord, diagn
 import { PreflightCard, type DeployPreflight } from './PreflightCard'
 import { PreviewDataForm, type PreviewRequest } from './PreviewDataForm'
 import { PublishForm } from './PublishForm'
+import { PROJECT_KIND } from '../projectKinds'
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '')
 
@@ -61,7 +62,7 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
   const module = useModule()
   const server = module.host?.serverId ?? hostedServer(module.apiBase)
   const [previewing, setPreviewing] = useState(false)
-  const app = kind === 'app'
+  const app = kind === PROJECT_KIND.app
   const detail = useQuery<BuildDetail>({
     queryKey: ['workspace', 'build', project, id, buildId],
     queryFn: () => workspaceApi.build(project, id, buildId),
@@ -167,7 +168,7 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
               ? <div className="hint" data-testid="wsp-publish-no-console">A build is published by the console that manages this server, from these screens in the console.</div>
               : (
                 <>
-                  <PublishForm canWrite={canWrite} status={build.status} targets={deployTo} models={kind === 'store'} busy={publish.isPending} onPublish={(target, note, options) => publish.mutate({ target, note, options })}
+                  <PublishForm canWrite={canWrite} status={build.status} targets={deployTo} models={kind === PROJECT_KIND.store} busy={publish.isPending} onPublish={(target, note, options) => publish.mutate({ target, note, options })}
                     adoption={publish.isError && publish.error instanceof ApiError ? adoptionRequest(publish.error.body) : null} onCancelAdoption={publish.reset} />
                   <ErrorBanner error={servers.error ?? kinds.error} />
                 </>
@@ -220,8 +221,8 @@ export function BuildsPanel({ project, id, canWrite, closed = false }: { project
   const selected = search.get('build')
   const setSelected = (build: string) => setSearch((now) => { const next = new URLSearchParams(now); next.set('build', build); return next }, { replace: true })
   const projects = useQuery({ queryKey: ['workspace', 'projects'], queryFn: workspaceApi.projects, staleTime: 30_000 })
-  const kind = projects.data?.find((p) => p.id === project)?.kind ?? 'app'
-  const app = kind === 'app'
+  const kind = projects.data?.find((p) => p.id === project)?.kind ?? PROJECT_KIND.app
+  const app = kind === PROJECT_KIND.app
   const readiness = useQuery({ queryKey: ['workspace', 'readiness'], queryFn: workspaceApi.readiness, staleTime: 10_000, enabled: app })
   const builds = useQuery<BuildSummary[]>({
     queryKey: ['workspace', 'builds', project, id],

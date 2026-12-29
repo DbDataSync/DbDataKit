@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Text;
 using DbDataKit.Authoring;
 using DbDataKit.Runner;
@@ -38,7 +39,7 @@ public sealed class IntegrationProjectKind(IntegrationBuildSettings settings) : 
     /// <summary>What the panel and a build say about the tests: they are not run on this server.</summary>
     public const string TestsRunApart = "A build runs none of the tests: Run tests runs them in the Workspace's sandbox.";
 
-    public string Name => "integration";
+    public string Name => ProjectKindNames.Integration;
     public string Title => "Integration";
     public string Description => "Code that moves data between the suite and an outside system, run by a Runner on a schedule or a trigger: a manifest of tasks and the job classes (C# files with NuGet references, or a .NET project's .cs files), with tests. Built here with no SDK; published to a Runner as a package.";
     public bool Buildable => false;
