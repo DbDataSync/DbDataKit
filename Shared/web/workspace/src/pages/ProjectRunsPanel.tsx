@@ -212,7 +212,8 @@ export function OperationRow({ task, connections, deploy, busy, read, refused = 
   const statements = task === APPLY_PLAN ? inputs.plan_text ?? '' : readNow ?? ''
   const dryProblem = operationProblem(task, inputs)
   return (
-    <div className="grid-row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="wsp-runs-operation" data-task={task}>
+    // a wrapping row, not a fixed-height grid row: the plan's text, the approval and the consumers refused take lines of their own
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '6px 0' }} data-testid="wsp-runs-operation" data-task={task}>
       <span className="mono" style={{ minWidth: 100 }}>{task}</span>
       {OPERATION_INPUTS[task].map((i) => i.check
         ? <label key={i.name} className="hint"><input type="checkbox" checked={inputs[i.name] === 'true'} onChange={(e) => setInputs({ ...inputs, [i.name]: e.target.checked ? 'true' : 'false' })} data-testid={`wsp-runs-operation-${i.name}`} /> {i.label}</label>
