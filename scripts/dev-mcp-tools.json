@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "fcfbf1198df2c613673eca69ced8a7f95390036206ec925a8b7908501804da55",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "f9826b46eefe734eebd10b10f38f4fd2a9e0b453ad187fcbbfe579a53f8e0e5b",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c1a689c4fd5a5c6da7c0c1982e8190ca20cdbcc23ac46430a8b939cf236f0e1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
@@ -1095,6 +1095,12 @@
                   },
                   "tries": {
                     "type": "integer"
+                  },
+                  "machine": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -1182,6 +1188,14 @@
               },
               "default": null,
               "description": "For host: the services the machine may join, each gateway, runner or workspace, a Gateway's or a Runner's group after a colon (runner:eu)."
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For host, and needed there: the machine the token joins, the name or address the console calls its services at (runner-1.example.com). The machine's certificate names it, and the command joins under it."
             }
           },
           "required": [
@@ -1234,6 +1248,12 @@
               "items": {
                 "type": "string"
               }
+            },
+            "machine": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -1818,7 +1838,7 @@
       "remote": "channel_orphan_remove",
       "tool": {
         "name": "channel_orphan_remove",
-        "description": "Moves one item channel-orphan list gives to a channel of the list: a version is promoted there with its signature and retired from the old channel, a binding is written there and taken out of the old one, an app instance is saved with the new channel. A move into a production channel warns, and a Runner package goes there staged, checked by its preflight and then activated [Target writes (data only)]",
+        "description": "Removes one item channel-orphan list gives: a version is retired from the channel, a binding taken out, an app instance removed, a channel taken off the Runner group's channels [Target writes (data only)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -8659,6 +8679,261 @@
           "traits": [
             "reads-definitions",
             "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "vault_audit_show",
+      "tool": {
+        "name": "vault_audit_show",
+        "description": "Shows how many days each OpenBao node keeps its audit log and the syslog server its host sends a copy to [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "days": {
+              "type": "integer",
+              "default": 30
+            },
+            "syslog": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "syslog_ca": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "vault_audit_set",
+      "tool": {
+        "name": "vault_audit_set",
+        "description": "Sets how many days each OpenBao node keeps its audit log and the syslog server its host sends a copy to; each node's host applies it within a minute [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "days": {
+              "type": "integer",
+              "default": 30,
+              "description": "How many days each node keeps its audit log, from 7 to 3650."
+            },
+            "syslog": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The syslog server each node's host sends a copy to, tcp://host:port or tls://host:port; null or empty for none."
+            },
+            "syslog_ca": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The certificate (PEM) a tls:// server's certificate chains to; null or empty for the machine's own authorities."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "days": {
+              "type": "integer",
+              "default": 30
+            },
+            "syslog": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "syslog_ca": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "vault_audit_search",
+      "tool": {
+        "name": "vault_audit_search",
+        "description": "Searches the audit log of the OpenBao node on the console's machine by certificate name and time: which certificate read or changed which secret path, when, and whether it was allowed (never a value) [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "certificate": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Part of the certificate's suite name (dbdatakit:runner:eu:rn1) or common name (runner rn1), in any letter case; empty for every request."
+            },
+            "from": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The earliest time, such as 2026-12-29T08:00:00Z; empty for a day before 'to'."
+            },
+            "to": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest time; empty for now."
+            },
+            "limit": {
+              "type": "integer",
+              "default": 200,
+              "description": "The most entries, the newest first; at most 500."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "zone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "node": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "time": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "common_name": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "serial": {
+                    "type": "string"
+                  },
+                  "operation": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "allowed": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "remote_address": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "time",
+                  "name",
+                  "common_name",
+                  "role",
+                  "serial",
+                  "operation",
+                  "path",
+                  "allowed",
+                  "error",
+                  "remote_address"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "not_searched": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "zone",
+            "node",
+            "entries",
+            "truncated",
+            "problem",
+            "not_searched"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
           ]
         }
       }
