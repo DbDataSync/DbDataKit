@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { StagedRun } from '../api'
 import { runnerVersionOf, OPERATIONS_ROUTE, type DeployRecord } from '../deploys'
-import { ProjectRunsPanel, OperationRow, inputsKey, BUILD_OPERATIONS, operationProblem, operationResultOf, checkResultOf, checkSummary, buildConnectionsOf, isBuildView, viewProblem, viewResultOf, syncSlotOf, bulkLoadRequests, mappingsOfReplication, passesOf, runnerScreens, segmentingProblem, syncTaskOf } from './ProjectRunsPanel'
+import { ProjectRunsPanel, OperationRow, dryRunKey, inputsKey, refusedConsumerLine, withAllowed, BUILD_OPERATIONS, operationProblem, operationResultOf, checkResultOf, checkSummary, buildConnectionsOf, isBuildView, viewProblem, viewResultOf, syncSlotOf, bulkLoadRequests, mappingsOfReplication, passesOf, runnerScreens, segmentingProblem, syncTaskOf } from './ProjectRunsPanel'
 
 
 describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
@@ -76,7 +76,7 @@ describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
     expect(checkSummary({ ...result, failed: 0, passed: 4, blocking: 0 })).toContain('Nothing blocks')
     expect(checkResultOf({ ...run, steps: [{ key: 'status', started: '', completed: '', result: { view: 'status' } }] })).toBeNull()
   })
-  it('offers the four operations of the operations package deployed with the refresh package, apply_plan only once its statements are approved', () => {
+  it('offers the four operations of the operations package deployed with the refresh package, each that changes tables only after its dry run', () => {
     const version = (pkg: string, tasks: string[]) => ({ deploy: pkg, build: 'b', target: 'run-1', targetName: 'Runner one', package: pkg, channel: 'dev', version: '1', mode: 'stage', tasks })
     const client = new QueryClient()
     client.setQueryData(['console', 'deploys', null, 'p', 'd', 'runner-version', null, null], version('shop', ['sqlserver-hourly']))
@@ -86,9 +86,23 @@ describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
     )
     expect(html).toContain('data-testid="wsp-runs-operations"')
     expect([...html.matchAll(/data-testid="wsp-runs-operation" data-task="([a-z_]+)"/g)].map((m) => m[1])).toEqual([...BUILD_OPERATIONS])
-    expect(html).toContain('data-testid="wsp-runs-operation-approve"')
+    // nothing is approved before a dry run: apply_plan's reads which columns the plan takes away
+    expect(html).not.toContain('data-testid="wsp-runs-operation-approve"')
     expect(operationProblem('apply_plan', { connection: 'sqlserver', plan: 'p1' })).toContain('the plan\'s text')
     expect(operationProblem('seeds', { connection: 'sqlserver' })).toBeNull()
+  })
+  it('applies a plan after a dry run of the same plan, whatever consumers are allowed since, and shows the consumers that refused it with Allow', () => {
+    const inputs = { connection: 'sqlserver', plan: 'p1', plan_text: 'ALTER TABLE t DROP COLUMN c' }
+    expect(dryRunKey('apply_plan', { ...inputs, allow_consumers: 'sales@test' })).toBe(dryRunKey('apply_plan', inputs))
+    expect(dryRunKey('seeds', { connection: 'a', x: 'y' })).not.toBe(dryRunKey('seeds', { connection: 'a' }))
+    expect(withAllowed({ allow_consumers: 'a@prod, b@test' }, 'b@test').allow_consumers).toBe('a@prod,b@test')
+    expect(withAllowed({}, 'gateway:Edge').allow_consumers).toBe('gateway:Edge')
+    const refused = [{ allow: 'sales@test', change: 'drop the column c of t', gateways: ['Edge gateway'], name: 'sales', kind: 'dashboard', channel: 'test' }, { allow: 'gateway:Gone', change: 'drop the column c of t', gateways: ['Gone'] }]
+    expect(refusedConsumerLine(refused[0]!)).toContain('the dashboard \'sales\' in channel test, published on Edge gateway')
+    expect(refusedConsumerLine(refused[1]!)).toContain('Gone did not say who reads')
+    const html = renderToStaticMarkup(<OperationRow task="apply_plan" connections={['sqlserver']} busy={false} refused={refused} onRun={() => {}} />)
+    expect([...html.matchAll(/data-testid="wsp-runs-consumer" data-allow="([^"]+)"/g)].map((m) => m[1])).toEqual(['sales@test', 'gateway:Gone'])
+    expect(html).toContain('Allow sales@test')
   })
   it('applies sample data and seeds only with the statements their dry run with the same inputs reported', () => {
     const row = (read: { task: string; inputs: string; statements: string } | null, task: 'seeds' | 'sample_data' = 'seeds') =>

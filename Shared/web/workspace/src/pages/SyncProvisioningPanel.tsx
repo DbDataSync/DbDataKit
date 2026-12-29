@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { ErrorBanner, SUCCEEDED } from '@dbdatakit/shell'
 import { workspaceApi, type CheckDiagnostic, type ProvisioningPlan, type ProvisioningSide, type StagedRun, type ToolAnswer } from '../api'
-import { PROVISION_TASK, useProvisioningApply } from '../designerData'
+import { PROVISION_TASK, useProvisioningApply, type ProvisioningStatements } from '../designerData'
 import { useDraftOrNull } from '../draft'
 import { unsavedOf } from '../unsaved'
 import { replicationsOf } from '../syncSchemas'
@@ -24,6 +24,28 @@ export function RunResult({ run }: { run: StagedRun }) {
       <div>Run <span className="mono">{run.id}</span> of version {run.version ?? '?'}: <span className={run.outcome === SUCCEEDED ? '' : 'error'}>{run.finished ? run.outcome : `${run.outcome}, not ended yet; follow it on the Runner`}</span></div>
       {run.failure && <div className="error" data-testid="wsp-prov-run-failure">{run.failure.message}</div>}
       {reportedSteps(run).map((s, i) => <div key={i} className={s.succeeded ? 'hint' : 'error'} data-testid="wsp-prov-run-step">{s.succeeded ? 'Done' : 'Failed'}: {s.title}{s.error ? ` (${s.error})` : ''}</div>)}
+    </div>
+  )
+}
+
+/**
+ * The statements a dry run of `provision` reported on the Runner for one mapping's side, for the person to read before they run: **Apply** waits until the person ticks that they read and approve them, and the run that follows runs
+ * exactly those (the console signs them with the run). With no statements, the Runner found nothing to change and nothing is offered. `prefix` names the test ids of the screen that shows it.
+ */
+export function ProvisioningApproval({ read, busy, onApply, onCancel, prefix = 'wsp-prov' }: { read: ProvisioningStatements; busy: boolean; onApply: () => void; onCancel: () => void; prefix?: string }) {
+  const [approved, setApproved] = useState(false)
+  const nothing = read.statementText.trim() === ''
+  return (
+    <div className="card flush" style={{ marginTop: 8, padding: '6px 10px' }} data-testid={`${prefix}-approval`} data-mapping={read.target.mapping} data-action={read.target.action}>
+      <div className="hint">The dry run on the Runner, with the read login, planned these for <span className="mono">{read.target.mapping}</span> (<span className="mono">{read.target.action}</span>). Apply runs exactly these and nothing else.</div>
+      {nothing
+        ? <div className="hint" data-testid={`${prefix}-nothing`}>Nothing to apply: the Runner found the database as the plan wants it.</div>
+        : <pre className="mono" style={{ margin: 0, overflow: 'auto', maxHeight: 260, whiteSpace: 'pre-wrap' }} data-testid={`${prefix}-statements`}>{read.statementText}</pre>}
+      <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
+        {!nothing && <label className="hint"><input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} data-testid={`${prefix}-approve`} /> I read the statements above and approve them</label>}
+        {!nothing && <button type="button" className="btn btn-primary btn-sm" disabled={busy || !approved} data-testid={`${prefix}-apply-approved`} onClick={onApply}>Apply</button>}
+        <button type="button" className="btn btn-sm" disabled={busy} data-testid={`${prefix}-approval-cancel`} onClick={onCancel}>{nothing ? 'Close' : 'Cancel'}</button>
+      </div>
     </div>
   )
 }
@@ -82,8 +104,8 @@ export function ProvisioningPlanView({ answer, onApply }: { answer: ToolAnswer<P
 /**
  * The Provisioning tab of a Sync project's workspace (plan 33 SC22j): what a replication needs of its two databases, planned offline from the draft's catalog cache (the target's tables and columns) and the mappings' own column caches. The statements are the product's planners'
  * (the create or alter of the target table). The cache holds no index, foreign key or default, and the source's change-capture state is the live server's, so those say so. **Apply** (plan 28c E21, step e) runs the set's manual task `provision`
- * of the version the console's newest deploy of a build of this draft put on a Runner, for the signed-in person, through the console (Design: docs/publishing.md#runs-of-a-deployed-build): the DDL runs there under the logins bound on the
- * Runner's channel, and the Workspace server holds none and calls no Runner.
+ * of the version the console's newest deploy of a build of this draft put on a Runner, for the signed-in person, through the console (Design: docs/publishing.md#runs-of-a-deployed-build): first its dry run, which reports the statements,
+ * then, once the person approved them, the run of exactly those. The DDL runs there under the logins bound on the Runner's channel, and the Workspace server holds none and calls no Runner.
  */
 export function SyncProvisioningPanel({ project, id, paths }: { project: string; id: string; paths: readonly string[] }) {
   const replications = replicationsOf(paths)
@@ -105,8 +127,10 @@ export function SyncProvisioningPanel({ project, id, paths }: { project: string;
     setRead(facts)
     plan.mutate({ name: replication, facts })
   }
-  // the version the console's newest deploy of a build of this draft put on a Runner, and the task provision of it
-  const { staged, apply, warning } = useProvisioningApply(project, id)
+  // the version the console's newest deploy of a build of this draft put on a Runner, and the task provision of it: its dry run reads the statements, the person approves them, the run applies them
+  const { staged, read: dryRun, apply, warning } = useProvisioningApply(project, id)
+  const busy = dryRun.isPending || apply.isPending
+  const asked = dryRun.data && !(apply.isSuccess && apply.variables === dryRun.data) ? dryRun.data : null
   return (
     <div data-testid="wsp-prov">
       <div className="hint" style={{ marginBottom: 6 }}>The plan of a replication's tables, made offline from the catalog cache of this draft and its unsaved edits. Applying it runs DDL on a Runner, as the task provision of the version a build of this draft staged there.</div>
@@ -124,11 +148,13 @@ export function SyncProvisioningPanel({ project, id, paths }: { project: string;
         )}
       <ErrorBanner error={plan.error} />
       {plan.data && <div className="hint" data-testid="wsp-prov-basis" data-unsaved={plan.data.included}>{plan.data.included === 0 ? 'Planned from the saved files.' : `Planned with ${plan.data.included === 1 ? 'its one unsaved edit' : `its ${plan.data.included} unsaved edits`} included. Apply runs the version on the Runner, so a statement that comes from an unsaved edit is applied only after the edit is saved, built and published.`}</div>}
-      {plan.data && <ProvisioningPlanView answer={plan.data.answer} onApply={staged.data && !apply.isPending ? (mapping, action) => apply.mutate({ replication, mapping, action }) : undefined} />}
+      {plan.data && <ProvisioningPlanView answer={plan.data.answer} onApply={staged.data && !busy ? (mapping, action) => { apply.reset(); dryRun.mutate({ replication, mapping, action }) } : undefined} />}
       {[...new Set([...unread, ...Object.keys(read)])].map((connection) => <SourceSettingsRead key={connection} project={project} connection={connection} onRead={settingsRead} />)}
+      {dryRun.isPending && <div className="hint" data-testid="wsp-prov-reading">Reading the statements on the Runner (a dry run)...</div>}
+      {asked && <ProvisioningApproval key={`${asked.target.mapping}/${asked.target.action}/${asked.statementText}`} read={asked} busy={busy} onApply={() => apply.mutate(asked)} onCancel={() => dryRun.reset()} />}
       {apply.isPending && <div className="hint" data-testid="wsp-prov-applying">Applying on the Runner...</div>}
       {warning && <RunnerWarning text={warning} testid="wsp-prov-warning-run" />}
-      <ErrorBanner error={apply.error} />
+      <ErrorBanner error={dryRun.error ?? apply.error} />
       {apply.data && <RunResult run={apply.data} />}
     </div>
   )

@@ -82,6 +82,7 @@ public sealed record VaultNodeContainerSpec(string Name, string Image, string Vo
     /// waits again, with nothing on disk to start from, until the host gives it its files.
     /// </summary>
     public static readonly IReadOnlyList<string> Command =
+        // a shell command the container runs, with the absolute path of its files inside it
         ["sh", "-c", $"while [ ! -f {ReadyFile} ]; do sleep 1; done; mkdir -p -m 700 {AuditFolder}; exec bao server -config={RunPath}/node.hcl"];
 
     /// <summary>The ports published on the machine's addresses: the API and the cluster port.</summary>
@@ -336,6 +337,7 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
             wait.CancelAfter(WriteWait);
             try
             {
+                // a shell command the container runs, with the absolute path of the file inside it
                 var written = await platform.ExecAsync(id,
                     ["sh", "-c", $"umask 077; head -c {content.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} > {VaultNodeContainerSpec.RunPath}/{file}"], content, wait.Token);
                 if (written.ExitCode != 0)

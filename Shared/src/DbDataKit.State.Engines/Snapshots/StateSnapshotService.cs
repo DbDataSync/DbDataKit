@@ -282,7 +282,7 @@ public sealed class StateSnapshotService(ISecretResolver? secrets = null, TimePr
         ArgumentException.ThrowIfNullOrWhiteSpace(snapshotDirectory);
         var started = TimeProvider.System.GetTimestamp();
         var check = await SnapshotSelfCheck.CheckAsync(snapshotDirectory, progress, ct).ConfigureAwait(false);
-        var notes = new List<string> { $"{check.Tables} table files and {check.PayloadFiles} payload files ({check.PayloadBytes} bytes) re-hashed against the manifest of '{Path.GetFullPath(snapshotDirectory)}'." };
+        var notes = new List<string> { $"{check.Tables} table files and {check.PayloadFiles} payload files ({check.PayloadBytes} bytes) re-hashed against the manifest of '{snapshotDirectory}'." };
         return new StateVerifyResult("snapshot", check.Intact, check.Problems, notes, check.Tables, check.Rows, TimeProvider.System.GetElapsedTime(started));
     }
 

@@ -214,6 +214,7 @@ internal static class ToolCommand
 
         if (OperatingSystem.IsMacOS())
         {
+            // macOS reads PATH entries from this absolute path of the machine the person runs the command on
             const string pathsDFile = "/etc/paths.d/dbdatasync";
             if (env.ReadPathsD(pathsDFile) == toolDir)
             {
@@ -227,6 +228,7 @@ internal static class ToolCommand
             return 0;
         }
 
+        // the link is at this absolute path of the machine the person runs the command on, a folder of PATH
         const string linkPath = "/usr/local/bin/dbdatasync";
         if (env.ReadSymlinkTarget(linkPath) == executable)
         {
@@ -285,6 +287,7 @@ internal static class ToolCommand
 
         if (OperatingSystem.IsMacOS())
         {
+            // macOS reads PATH entries from this absolute path of the machine the person runs the command on
             const string pathsDFile = "/etc/paths.d/dbdatasync";
             if (env.ReadPathsD(pathsDFile) is null)
             {
@@ -298,7 +301,8 @@ internal static class ToolCommand
         }
         else
         {
-            const string linkPath = "/usr/local/bin/dbdatasync";
+            // the link is at this absolute path of the machine the person runs the command on, a folder of PATH
+        const string linkPath = "/usr/local/bin/dbdatasync";
             if (env.ReadSymlinkTarget(linkPath) is null)
             {
                 Console.WriteLine($"'{linkPath}' does not exist — nothing to remove.");

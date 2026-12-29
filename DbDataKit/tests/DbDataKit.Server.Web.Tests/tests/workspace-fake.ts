@@ -33,7 +33,9 @@ export interface FakeWorkspace {
   /** Set to a data source name and a Store publish is refused, as a Gateway does for a data source made by hand, until the body says `adopt` (plan 33 SC21f). */
   adoptRefusal: string | null
   /** What each run asked the console for: the deploy, the task, its inputs, whether the served version runs it, whether it is a dry run and the statements the person approved. */
-  runs: { deploy: string; task: string; inputs: Record<string, string>; served: boolean; dryRun?: boolean; statements?: string }[]
+  runs: { deploy: string; task: string; inputs: Record<string, string>; served: boolean; dryRun?: boolean; statements?: string; checkedRun?: string }[]
+  /** Each apply of a plan the console refused before it was queued, for a consumer a linked Gateway serves, with the dry run it named. */
+  refusedApplies: { checkedRun?: string }[]
   /** The slots tested through the console, by deploy. */
   bindingTests: { deploy: string; slot: string }[]
   /** The activations asked of a version staged for its preflight, and whether the person confirmed what it found. */
@@ -42,14 +44,19 @@ export interface FakeWorkspace {
   workspaceRuns: string[]
 }
 
-/** What a task records while it runs, as the real ones do: a replication's pass, or the statements provision ran. */
-function stepsOf(task: string, inputs: Record<string, string>, step: string | null, kind?: string) {
+/** The statement a dry run of provision reports for a mapping, which the person approves. */
+export const provisionStatement = (mapping: string) => `CREATE TABLE ${mapping} (id bigint)`
+
+/** What a task records while it runs, as the real ones do: a replication's pass, the statements provision would run (its dry run) or ran, or what an operation did. */
+function stepsOf(task: string, inputs: Record<string, string>, step: string | null, kind?: string, dryRun = false) {
   const at = '2026-11-11T11:00:00Z'
   // the preflight of a Sync set: a part per mapping and one for where a replication keeps its state
   if (step === 'preflight-findings' && task === 'preflight' && kind === 'sync') return SYNC_PREFLIGHT_PARTS.map((p) => ({ key: p.part, started: at, completed: at, result: p }))
   if (step === 'pass-record') return [{ key: 'orders', started: at, completed: at, result: { mapping: 'orders', kind: 'Primary', status: 'Succeeded', rowsRead: 3, rowsWritten: 3 } }]
   // the preflight of a Build package: the status of its connection, with an error (the structure is behind the project) and a warning
   if (step === 'preflight-findings' && task === 'preflight') return [{ key: 'status warehouse', started: at, completed: at, result: { part: 'status warehouse', findings: PREFLIGHT_FINDINGS } }]
+  if (step === 'provision-statements' && task === 'provision' && dryRun) return [{ key: inputs.mapping ?? '', started: at, completed: at, result: { mapping: inputs.mapping, statementText: provisionStatement(inputs.mapping ?? '') } }]
+  if (step === 'operation-result') return [{ key: 'operation-result', started: at, completed: at, result: { operation: task, exit_code: 0, document: { data: { dry_run: dryRun } } } }]
   if (step === 'provision-applied' && task === 'provision') return [{ key: inputs.mapping ?? '', started: at, completed: at, result: { steps: [{ title: `Create the table of ${inputs.mapping}`, succeeded: true }] } }]
   return []
 }
@@ -288,6 +295,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
   const workspacePublishes: FakeWorkspace['workspacePublishes'] = []
   const deploys: Record<string, unknown>[] = []
   const runs: FakeWorkspace['runs'] = []
+  const refusedApplies: FakeWorkspace['refusedApplies'] = []
   const bindingTests: FakeWorkspace['bindingTests'] = []
   const activations: FakeWorkspace['activations'] = []
   const workspaceRuns: string[] = []
@@ -364,7 +372,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
   const runSteps = (deploy: Record<string, unknown>, task: string, inputs: Record<string, string>, step: string | null, dryRun = false) => {
     const w = workspaces.find((x) => x.id === deploy.workspace)
     if (step === 'deploy-report' && task === 'deploy' && w) return storeDeploySteps(w.files, String(deploy.model ?? ''), inputs, dryRun)
-    return stepsOf(task, inputs, step, String(deploy.kind))
+    return stepsOf(task, inputs, step, String(deploy.kind), dryRun)
   }
 
   // the runs of what a deploy put on the Runner, through the console as the person
@@ -375,8 +383,14 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     const deploy = deploys.find((d) => d.id === deployId)
     if (!deploy) return json(route, { error: `The console has no deploy '${deployId}'.` }, 404)
     if (what === 'runs' && request.method() === 'POST') {
-      const body = JSON.parse(request.postData() ?? '{}') as { task: string; inputs?: Record<string, string>; served?: boolean }
-      runs.push({ deploy: deployId!, task: body.task, inputs: body.inputs ?? {}, served: body.served === true, dryRun: body.dryRun === true, ...(body.statements ? { statements: body.statements } : {}) })
+      const body = JSON.parse(request.postData() ?? '{}') as { task: string; inputs?: Record<string, string>; served?: boolean; dryRun?: boolean; statements?: string; checkedRun?: string }
+      // the console's check before an approved apply_plan is queued: the plan drops a column the dashboard 'sales' in channel test reads on the linked Gateway, until it is allowed by name
+      if (body.task === 'apply_plan' && body.statements !== undefined && /DROP COLUMN/i.test(body.statements) && !(body.inputs?.allow_consumers ?? '').split(',').includes('sales@test')) {
+        refusedApplies.push({ checkedRun: body.checkedRun })
+        return json(route, { error: 'Cannot drop the column \'region\' of \'sales.orders\' (step 1, connection sqlserver): the lineage graph shows the dashboard \'sales\' published in channel \'test\' on \'Edge gateway\'.',
+          consumers: [{ allow: 'sales@test', change: 'drop the column \'region\' of \'sales.orders\' (step 1, connection sqlserver)', gateways: ['Edge gateway'], name: 'sales', kind: 'dashboard', channel: 'test' }] }, 409)
+      }
+      runs.push({ deploy: deployId!, task: body.task, inputs: body.inputs ?? {}, served: body.served === true, dryRun: body.dryRun === true, ...(body.statements ? { statements: body.statements } : {}), ...(body.checkedRun ? { checkedRun: body.checkedRun } : {}) })
       const id = `6f1c0f1e-0000-4000-8000-${String(runs.length).padStart(12, '0')}`
       if (body.task === 'deploy_plan') {
         return json(route, { state: 'done', run_id: id, runner: deploy.target, runner_name: deploy.target_name, channel: deploy.channel, production: deploy.channel === 'prod', link: `/servers/${String(deploy.target)}/runs?run=${id}`, answer: deployPlanAnswer(body.inputs ?? {}) })
@@ -547,7 +561,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     return json(route, { error: 'There is no such call.' }, 404)
   })
 
-  return { published, workspacePublishes, runs, bindingTests, activations, workspaceRuns, files: (project, name) => workspaces.find((w) => w.project === project && w.name === name)?.files, get adoptRefusal() { return fake.adoptRefusal }, set adoptRefusal(v) { fake.adoptRefusal = v } }
+  return { published, workspacePublishes, runs, refusedApplies, bindingTests, activations, workspaceRuns, files: (project, name) => workspaces.find((w) => w.project === project && w.name === name)?.files, get adoptRefusal() { return fake.adoptRefusal }, set adoptRefusal(v) { fake.adoptRefusal = v } }
 }
 
 /**

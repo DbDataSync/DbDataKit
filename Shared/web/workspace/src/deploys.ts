@@ -2,7 +2,7 @@
 // never the Workspace server, to send a build to a Runner or a Gateway, and to run what a deploy put on a Runner (Design: docs/publishing.md#runs-of-a-deployed-build).
 // These calls go to the host whatever the module's API base (`apiUrl` keeps `/api/deploys` and `/api/instances` on the host).
 import { useQuery } from '@tanstack/react-query'
-import { PRODUCT, request, useModule } from '@dbdatakit/shell'
+import { ApiError, PRODUCT, request, useModule } from '@dbdatakit/shell'
 import type { BindingTestAnswer, ProjectKindInfo, PublishOptions, PublishedAnswer, StagedRun, StagedRunStarted } from './api'
 import type { DeployPreflight } from './pages/PreflightCard'
 
@@ -51,8 +51,21 @@ export interface DeployRunAnswer { steps: string[]; run: StagedRunStarted }
 /** What a person approves of a Store model's contract: the run that read the plan, its hash, its statements as that run reported them, and the consumers allowed by name. */
 export interface ContractBody { planRun: string; approve: string; statements: string; allowConsumer: string[] }
 
-/** How a run of a deploy's staged version starts: as a dry run (a task that declares one), or with the exact statements the person read and approved (a task that creates, alters or drops tables). */
-export interface StagedRunOptions { dryRun?: boolean; statements?: string }
+/**
+ * How a run of a deploy's staged version starts: as a dry run (a task that declares one), or with the exact statements the person read and approved (a task that creates, alters or drops tables). Build's `apply_plan` with
+ * statements also names `checkedRun`, its dry run of the same plan, from which the console reads the columns the plan takes away and asks the linked Gateways who reads them.
+ */
+export interface StagedRunOptions { dryRun?: boolean; statements?: string; checkedRun?: string }
+
+/** A published consumer, or a Gateway that did not answer, that refused an apply: `allow` is what the person gives to go on (`<name>@<channel>`, `gateway:<name>`), `gateways` where it is published. */
+export interface RefusedConsumer { allow: string; change: string; gateways: string[]; name?: string | null; kind?: string | null; channel?: string | null }
+
+/** The consumers the console's refusal of an apply named (`consumers` of a 409); none for any other error. */
+export function refusedConsumersOf(error: unknown): RefusedConsumer[] {
+  if (!(error instanceof ApiError) || error.status !== 409 || typeof error.body !== 'object' || error.body === null) return []
+  const consumers = (error.body as { consumers?: unknown }).consumers
+  return Array.isArray(consumers) ? consumers.filter((c): c is RefusedConsumer => typeof c === 'object' && c !== null && typeof (c as RefusedConsumer).allow === 'string') : []
+}
 
 /** What a deploy answered: the steps, the target's own answer and the record the console kept. */
 export interface DeployAnswer { steps: string[]; deployed: PublishedAnswer & { preflight?: DeployPreflight }; deploy: DeployRecord }
@@ -80,7 +93,7 @@ export const deployApi = {
   run: (deploy: string, task: string, inputs: Record<string, string>, served = false, options: StagedRunOptions = {}) =>
     request<DeployRunAnswer>(`/api/deploys/${encodeURIComponent(deploy)}/runs`, {
       method: 'POST',
-      body: JSON.stringify({ task, inputs, ...(served ? { served } : {}), ...(options.dryRun ? { dryRun: true } : {}), ...(options.statements !== undefined ? { statements: options.statements } : {}) }),
+      body: JSON.stringify({ task, inputs, ...(served ? { served } : {}), ...(options.dryRun ? { dryRun: true } : {}), ...(options.statements !== undefined ? { statements: options.statements } : {}), ...(options.checkedRun ? { checkedRun: options.checkedRun } : {}) }),
     }),
   /** A run on the deploy's Runner, with the steps named `step` it recorded; 404 while it is still queued. */
   runOf: (deploy: string, run: string, step?: string) =>

@@ -177,12 +177,12 @@ These tasks of the built-in packages declare `dry-run`:
 | --- | --- | --- |
 | A Build project's refresh package | `tests`, `status`, `compare`, `inspect`, `monitor`, `semantic_check`, `key_map_show`, `check`, `preflight` | says what it would read and reads nothing |
 | A Build project's operations package | `deploy_plan` (reads only), `apply_plan`, `ack`, `sample_data`, `seeds`, `init`, `publish`, `key_map_repair` | a deploy plan says what it would read; the command's own dry run: `--dry-run` for an apply; sample data, `init` and a key map repair without `--apply`; an acknowledgement and a publish say what they would record; `seeds` counts its changes in a transaction it rolls back |
-| A Sync replication set | `preflight` | says what it would read and reads nothing |
+| A Sync replication set | `preflight`, `provision` | `preflight` says what it would read and reads nothing; `provision` plans with the read login and records the statements it would run |
 
 These tasks do not declare it and are refused a dry run:
 
 - A Build refresh plan's task and `catch-up` load the target and copy the tracking tables.
-- A Sync drain loads the target and `provision` creates and alters tables.
+- A Sync drain loads the target.
 - A Store model's `deploy` and `contract` change tables. Their own inputs give a preview: `deploy` with `dry_run=true` (the default) and `contract` without `approve`.
 - The manifest `DbDataKit.Jobs` generates for a .NET integration does not declare it: `DbDataKit.Jobs` guards only the writes that go through its own parts.
 - An executable that does not speak the runner protocol never sees the word.

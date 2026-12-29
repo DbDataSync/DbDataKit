@@ -54,7 +54,7 @@ export function IdentityAdminPage({ Frame }: { Frame: Frame }) {
   return (
     <Frame crumbs={crumbs}>
       <div className="pane" data-testid="identity-admin">
-        <div className="page-head"><h1 className="page-title">Identity home</h1><span className="page-note">Who people are and what they may do, for every console and app of the install.</span></div>
+        <div className="page-head"><h1 className="page-title">Identity home</h1><span className="page-note">Who people are and what they may do, for this Gateway group, and for the console if it signs people in here.</span></div>
         <ErrorBanner error={error} />
 
         <h2 className="card-title">People</h2>

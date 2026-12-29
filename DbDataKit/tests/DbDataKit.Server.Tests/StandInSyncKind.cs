@@ -6,7 +6,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// A stand-in for the Sync kind, for tests of what the console does with a package: a draft with a file named <c>broken</c> fails its check naming that file; otherwise the package is a <c>package/1</c> manifest whose manual tasks
-/// <c>load</c>, <c>provision</c> and <c>preview</c> read the connection slot <c>source</c>, with the project's files under <c>files/repo/</c>. A draft with a file named <c>preflight</c> also has the manual task <c>preflight</c>.
+/// <c>load</c>, <c>provision</c> and <c>preview</c> read the connection slot <c>source</c>, with the project's files under <c>files/repo/</c>; <c>provision</c> declares a dry run and <c>ddl</c>, as Sync's does. A draft with a file named <c>preflight</c> also has the manual task <c>preflight</c>.
 /// Sync's own packaging is tested by the Workspace's sync-kind tests; this one restores no library and needs no network.
 /// </summary>
 internal sealed class StandInSyncKind : IProjectKind
@@ -47,7 +47,11 @@ internal sealed class StandInSyncKind : IProjectKind
         var tasks = new List<string> { "load", "provision", "preview" };
         if (File.Exists(Path.Combine(root, "preflight"))) tasks.Add("preflight");
         foreach (var task in tasks)
+        {
             manifest.Append($"  - name: {task}\n    entry: {{ type: Orders.{char.ToUpperInvariant(task[0])}{task[1..]} }}\n    triggers:\n      - manual: true\n    connections:\n      - {{ name: source, kind: sqlserver }}\n");
+            // as the Sync set's provision: it creates and alters tables, so it runs only the statements a person approved after its dry run
+            if (task == "provision") manifest.Append("    capabilities: [dry-run, ddl]\n");
+        }
         File.WriteAllText(Path.Combine(outputFolder, "package.yaml"), manifest.ToString(), new UTF8Encoding(false));
         return Task.FromResult(new ProjectArtifact(true, $"The package {package}: 1 task(s), 1 file(s).", [], new Dictionary<string, string> { ["package"] = package, ["tasks"] = "load", ["files"] = "1" }));
     }

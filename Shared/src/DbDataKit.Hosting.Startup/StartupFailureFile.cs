@@ -39,6 +39,13 @@ public sealed class StartupFailureFile
     /// <summary>The service's own logs subfolder: <c>C:\ProgramData\DbDataKit\logs\dbdatakit-gateway</c>.</summary>
     public string LogFolder { get; }
 
+    /// <summary>The failure file as a message names it: "`dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt` in the logs folder of the Gateway (`dbdatakit-gateway`) on `db-01`".</summary>
+    public string Named => Name(FilePath, LogsRoot, Service);
+
+    /// <summary>A file or folder under the logs folder <paramref name="logsRoot"/> of <paramref name="service"/>, as a message names it.</summary>
+    public static string Name(string path, string logsRoot, SuiteService service) =>
+        ServicePaths.Describe(path, logsRoot, ServiceFolder.Logs, ServicePaths.Of(service), ServicePaths.ThisMachine);
+
     /// <summary>Whether this process's account owns a path; replaced in tests, which cannot make a file another account owns.</summary>
     internal Func<string, bool> IsOwned { get; init; } = FileOwnership.IsOwnedByCurrentAccount;
 
@@ -62,7 +69,7 @@ public sealed class StartupFailureFile
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _unreportable($"{Service.Program}: the logs folder '{LogsRoot}' does not exist and {StartupAccount.Current()} cannot make it ({e.Message}), so no startup-failure file is written.");
+            _unreportable($"{Service.Program}: {Name(LogsRoot, LogsRoot, Service)} does not exist and {StartupAccount.Current()} cannot make it ({e.Message}), so no startup-failure file is written.");
             return false;
         }
         if (Directory.Exists(LogFolder) && !IsOwned(LogFolder))
@@ -81,7 +88,7 @@ public sealed class StartupFailureFile
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _unreportable($"{Service.Program}: the logs folder '{LogFolder}' cannot be made by {StartupAccount.Current()} ({e.Message}), so no startup-failure file is written.");
+            _unreportable($"{Service.Program}: {Name(LogFolder, LogsRoot, Service)} cannot be made by {StartupAccount.Current()} ({e.Message}), so no startup-failure file is written.");
             return false;
         }
         _usable = true;
@@ -96,7 +103,8 @@ public sealed class StartupFailureFile
     public static string DescribeLastStart(string logsRoot, SuiteService service)
     {
         var path = service.FailureFileIn(logsRoot);
-        if (!File.Exists(path)) return $"Startup-failure file: none ({path}): the last start finished, or the service has not started on this data folder.";
+        var named = Name(path, logsRoot, service);
+        if (!File.Exists(path)) return $"Startup-failure file: none ({named}): the last start finished, or the service has not started on this data folder.";
         string text;
         try
         {
@@ -106,11 +114,11 @@ public sealed class StartupFailureFile
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return $"Startup-failure file: {path} is there, and {StartupAccount.Current()} cannot read it ({e.Message}). Only the service's account, SYSTEM and Administrators can: read it as an administrator.";
+            return $"Startup-failure file: {named} is there, and {StartupAccount.Current()} cannot read it ({e.Message}). Only the service's account, SYSTEM and Administrators can: read it as an administrator.";
         }
         var heading = text.StartsWith("starting since ", StringComparison.Ordinal)
-            ? $"Startup-failure file: {path} (a start is going on, or the last one stopped without saying why):"
-            : $"Startup-failure file: {path} (the last start failed):";
+            ? $"Startup-failure file: {named} (a start is going on, or the last one stopped without saying why):"
+            : $"Startup-failure file: {named} (the last start failed):";
         var lines = text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').Select(line => line.Length == 0 ? "" : "  " + line);
         return heading + Environment.NewLine + string.Join(Environment.NewLine, lines);
     }
@@ -128,7 +136,7 @@ public sealed class StartupFailureFile
         try { File.Delete(FilePath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _unreportable($"{Service.Program} started, but '{FilePath}' could not be deleted ({e.Message}); it does not describe this start.");
+            _unreportable($"{Service.Program} started, but {Name(FilePath, LogsRoot, Service)} could not be deleted ({e.Message}); it does not describe this start.");
         }
     }
 
@@ -141,11 +149,11 @@ public sealed class StartupFailureFile
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _unreportable($"{Service.Program}: '{FilePath}' could not be written ({e.Message}). What it would have said:{Environment.NewLine}{text}");
+            _unreportable($"{Service.Program}: {Name(FilePath, LogsRoot, Service)} could not be written ({e.Message}). What it would have said:{Environment.NewLine}{text}");
         }
     }
 
     private string NotOwned(string path) =>
-        $"{Service.Program}: '{path}' is owned by {FileOwnership.DescribeOwner(path) ?? "another account"}, and the service runs as {StartupAccount.Current()}, so nothing is written there. " +
+        $"{Service.Program}: {Name(path, LogsRoot, Service)} is owned by {FileOwnership.DescribeOwner(path) ?? "another account"}, and the service runs as {StartupAccount.Current()}, so nothing is written there. " +
         "Remove it as an administrator; the service makes it again at its next start.";
 }

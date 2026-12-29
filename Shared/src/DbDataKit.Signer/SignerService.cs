@@ -54,7 +54,7 @@ public static class SignerService
         await signer.EnsureAsync(stop);
         using var protocol = Listen(socket);
         using var machine = Listen(machineSocket);
-        log?.Invoke($"The signer answers on {socket}, and the commands of its machine on {machineSocket}.");
+        log?.Invoke($"The signer answers on its socket `{Path.GetFileName(socket)}`, and the commands of its machine on `{Path.GetFileName(machineSocket)}`.");
         await Task.WhenAll(
             AcceptAsync(protocol, stream => SignerLines.ServeAsync(signer, stream, stop), log, stop),
             AcceptAsync(machine, stream => ServeMachineAsync(signer, stream, stop), log, stop));

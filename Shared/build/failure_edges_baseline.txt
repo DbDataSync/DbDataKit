@@ -31,13 +31,12 @@ DbDataGateway/src/DbDataGateway.Server/Hosting/QueryCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/SecretCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/ServingModuleHealth.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/DataSourceAdoptions.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayAccessManagement.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayApps.cs: 11
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayCacheManagement.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.cs: 10
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.Hook.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.cs: 2
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayExportManagement.cs: 3
+DbDataGateway/src/DbDataGateway.Server/Management/GatewayExportManagement.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayHostNamesManagement.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayIdentities.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayLineage.cs: 3
