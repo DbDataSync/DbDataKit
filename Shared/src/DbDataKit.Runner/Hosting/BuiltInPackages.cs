@@ -40,4 +40,21 @@ public static class BuiltInPackages
             ]);
         return PackageManifestWriter.Write(manifest);
     }
+
+    /// <summary>
+    /// The manifest of <see cref="AgentsPackage.Name"/>: the task <c>evaluate</c>, started by hand only, never retried, one run at a time per channel, with a timeout of thirty minutes. It declares no slot: a run is given the agent its input
+    /// names and the model that agent is bound to in the run's channel, which the runner opens.
+    /// Design: docs/agent-tools.md#evaluation-on-a-runner
+    /// </summary>
+    public static string Agents()
+    {
+        var manifest = new PackageManifest(AgentsPackage.Name, "Runs an agent's evaluation set on the model the channel binds for it, and keeps the scores.",
+            new PackageLaunch(LaunchKind.Assembly, Assembly: AgentsPackage.Assembly), new BuiltAgainst(RunnerContracts.Dotnet, null, RunnerContracts.Protocol),
+            [
+                new PackageTask(AgentsPackage.Evaluate, new TaskEntry("DbDataKit.Runner.Agents.EvaluateJob"), new Schedule(), [TaskTrigger.ByHand()],
+                    [new TaskInput(AgentsPackage.AgentInput, ProgressType.Text, true, null, "The agent whose evaluation set runs.")], [], ProgressDeclaration.Empty,
+                    new TaskLimits(Timeout: TimeSpan.FromMinutes(30), Attempts: 1), [], []),
+            ]);
+        return PackageManifestWriter.Write(manifest);
+    }
 }

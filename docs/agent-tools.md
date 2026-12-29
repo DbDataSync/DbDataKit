@@ -1007,14 +1007,111 @@ saved only after a confirmation. The card **Agent data rules** on the policy tab
 of its `match` (left empty, it matches every value) and what a call that reads data gets. An administrator adds, changes and removes rules there,
 then reviews and saves the policy as any other change of it.
 
+## Unattended agents on a Runner
+
+A package's task can run an agent with no person in the conversation: a nightly integration that sorts support tickets asks the `triage` agent
+about each one. The agent runtime (`DbDataKit.Agents.Runner`) is a library in the task's own process. The agent's definition and its model
+connection stay on the Runner, and the Runner opens the model for the task.
+
+**The agent is a dependency of the package.** An agent version is published to the Runner as a definition of kind `agent`, and each skill it names
+as a definition of kind `skill`, through the same publish API as a package (`PUT /api/v1/definitions/agent/triage`). An agent version holds its
+`agent.yml` as the manifest and the files of its folder (`instructions.md`, `knowledge/...`, `tests/evaluation/...`) as its files. Knowledge the
+whole project shares goes under `project/` (`project/knowledge/naming.md`). The package names the agent in `depends_on`:
+
+```
+depends_on: [agent:triage]
+```
+
+**The model is a slot of the agent, bound per channel on the Runner.** The agent's `model: {slot: default}` is the slot `model:default` of the
+agent. A channel binds it to a model-provider connection the Runner holds, with a model, and to a fallback list of up to 8:
+
+```
+PUT /api/v1/bindings/prod/agent/triage
+{"slots": {"model:default": "claude/claude-sonnet, local-llm/qwen"}}
+```
+
+The connection's key is a secret reference (`vault:...`) that the Runner reads when it opens the model. The task never sees the key, the address or
+the connection's definition. Each call goes from the task to the Runner, the Runner checks the provider's address against its outbound list and
+calls the provider, and the answer goes back to the task. A provider that fails over to the next entry in the list does so on the Runner.
+
+**When a run starts**, the scheduler gives it the version of each agent and skill the package depends on that is active in the run's channel, with
+the skills and subagents each agent names, and the binding of each agent's model slot. A run whose channel lacks one fails before it starts, and its
+record says what is missing:
+
+```
+The run needs the agent 'triage', which is not active in channel 'prod'. Publish it to this runner and activate it in 'prod'.
+The agent 'triage' needs its slot 'model:default' bound to a model in channel 'prod': bind it to a model-provider connection and a model (connection/model).
+```
+
+A task reads only the definitions its run was given. Asking for another one is refused, naming it.
+
+**In the task**, the job loads the agent and puts a task to it with the tools the job gives:
+
+```csharp
+[RunnerTask("sort-tickets")]
+public sealed class SortTickets : RunnerJob<SortInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var agent = await RunnerAgent.LoadAsync(Agents, "triage", ct);
+        var answer = await agent.RunAsync("Ticket 4711: the parcel arrived broken.", [ticketShow], ct);
+        Console.WriteLine(answer.Text);
+    }
+}
+```
+
+The agent is offered the tools its definition names (`tools:` in `agent.yml`) from those the job gives, by name. A tool the definition names that the
+job does not give answers the model that the task has no tool of that name. Nothing asks a person for an approval, and nothing is remembered between
+runs. The answer says how the conversation stopped (`Completed`, or the limit it reached), the tokens and cost it used, each tool call and the model
+that answered last.
+
+**Each model call is recorded on the Runner** as a turn of a conversation in the group's `agents` module, with the origin `runner`, the agent and
+its version, the channel, the model that answered, the tokens, the cost at the connection's price, and what the turn was given (the instruction and
+knowledge files). The person of the conversation is the task (`task:<package>/<task>`).
+
+**Where the agent code runs.** The agent runtime runs inside the task's process, as the job's own code does. A task that runs in the sandbox has no
+network and holds no key, and its model calls go through the Runner. A task that runs outside the sandbox also reaches its model only through the
+Runner.
+
+### Evaluation on a Runner
+
+An agent's evaluation set (`tests/evaluation/*.yml` in its folder, in the format `evaluation/2`, as in [Evaluation sets](#evaluation-sets)) runs on a
+Runner, on the model the agent's slot is bound to in a channel. The Runner's built-in package `dbdatakit-agents` does it with its task `evaluate`.
+The Runner ships the package beside its program and installs it in a channel the first time an evaluation is asked there.
+
+An operator starts a run:
+
+```
+POST /api/v1/agents/triage/evaluate
+{"channel": "test", "on_behalf_of": "Ana"}
+→ 202 {"run_id": "6f1c0f1e-...", "task": "dbdatakit-agents/test/evaluate", "agent": "triage", "channel": "test"}
+```
+
+The run is given the version of the agent active in `test` and its model binding there; with either missing it is refused at once (409) with the
+same words a run's record would have. Each case is one conversation: the agent's tool calls are answered from the case's fixtures, so a run changes
+nothing. A judge model is not bound on a Runner, so a rubric check is reported as not judged. The Runner keeps the result under the run's id: the
+agent version, the channel, the model, the score per case and the cost. Only a run of the built-in package keeps an evaluation.
+
+The scores are read with `GET /api/v1/agents/triage/evaluations?channel=test&version=3` (newest first; `?run=<id>` gives one run with its cases).
+
+**A promotion reads the score.** The console's agent policy sets a minimum score per agent and channel (`evaluation.minimums` in
+`agent-policy.yml`). When the console promotes an agent from one Runner group to another, it reads the source group's latest evaluation of the
+version it promotes, in the channel it reads it from, and refuses the promotion when there is none or its score is below the minimum set for the
+target channel:
+
+```
+triage version 3 of test on runner-test cannot be promoted to prod: its last evaluation scored 0.50 (1 of 2 cases passed), below the minimum of 0.80 set for prod.
+```
+
+With no minimum set for the target channel, nothing is read and the promotion goes on.
+
 ## Where agents run
 
 - **Back-end agents** run in the console, acting for the signed-in person on the Workspace's projects.
 - **Front-end agents** run in the Gateway's `mcp` module, acting as the signed-in person, so they reach only what that person may read.
-- **Unattended agents** run inside a Runner task: the agent runtime is a library in the task's own process, the agent definition is published with the
-  package as a dependency, and its model connection is a slot of the package bound per channel. Example: a nightly integration that classifies support
-  tickets calls the `triage` agent in its task; the model it uses is whatever the `prod` channel binds to the package's `model` slot. Evaluation sets run
-  the same way, as Runner tasks.
+- **Unattended agents** run inside a Runner task: the agent runtime is a library in the task's own process, the agent definition is a dependency of
+  the package, and the Runner opens the model its channel binds to the agent's model slot ([Unattended agents on a Runner](#unattended-agents-on-a-runner)).
+  Evaluation sets run the same way, as a task of the Runner's built-in package.
 
 ## What is not built
 

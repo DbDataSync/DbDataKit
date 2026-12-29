@@ -15,17 +15,11 @@ public sealed class RunDefinitionsException(string message) : InvalidOperationEx
 
 /// <summary>
 /// What a run of a package is given besides its slots: the agents the package version depends on (<c>depends_on: [agent:triage]</c>), with the skills and subagents each of those depends on, at the version active in the run's channel
-/// when the run starts, and for each agent the model its slot (<c>model:&lt;slot&gt;</c>) is bound to in that channel. A run of the built-in package <c>dbdatakit-agents</c> is given the agent its input <c>agent</c> names.
+/// when the run starts, and for each agent the model its slot (<c>model:&lt;slot&gt;</c>) is bound to in that channel. A run of the built-in package <see cref="AgentsPackage.Name"/> is given the agent its input <see cref="AgentsPackage.AgentInput"/> names.
 /// Design: docs/agent-tools.md#unattended-agents-on-a-runner
 /// </summary>
 public static class RunDefinitions
 {
-    /// <summary>The runner's built-in package that runs an agent's evaluation set.</summary>
-    public const string EvaluationPackage = "dbdatakit-agents";
-
-    /// <summary>The input of a run of <see cref="EvaluationPackage"/> that names the agent.</summary>
-    public const string AgentInput = "agent";
-
     /// <summary>The kinds a run is given: the rest of a package's <c>depends_on</c> is not the run's to read.</summary>
     private static readonly string[] Given = [AgentDefinitions.Agent, AgentDefinitions.Skill];
 
@@ -61,9 +55,9 @@ public static class RunDefinitions
         return definitions.Count == 0 ? RunDefinitionSet.None : new RunDefinitionSet(definitions, models);
     }
 
-    /// <summary>The <c>depends_on</c> a run of a package version starts from: the version's own, and for <see cref="EvaluationPackage"/> the agent its input names.</summary>
+    /// <summary>The <c>depends_on</c> a run of a package version starts from: the version's own, and for <see cref="AgentsPackage.Name"/> the agent its input names.</summary>
     public static IReadOnlyList<string> Roots(string package, IReadOnlyList<string> dependsOn, IReadOnlyDictionary<string, string>? inputs) =>
-        package == EvaluationPackage && inputs?.GetValueOrDefault(AgentInput) is { Length: > 0 } agent ? [.. dependsOn, $"{AgentDefinitions.Agent}:{agent}"] : dependsOn;
+        package == AgentsPackage.Name && inputs?.GetValueOrDefault(AgentsPackage.AgentInput) is { Length: > 0 } agent ? [.. dependsOn, $"{AgentDefinitions.Agent}:{agent}"] : dependsOn;
 
     internal static int? Number(string version) =>
         int.TryParse(version, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;

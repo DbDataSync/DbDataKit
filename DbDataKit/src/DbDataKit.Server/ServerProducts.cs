@@ -83,6 +83,15 @@ public static class ServerProducts
         new("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer),                                           // PB06: a file by hash, which the console reads from one group to send to another
         new("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer),             // PB06: one version whole (manifest, files, dependencies, signature), what a promotion publishes in another group
         new("GET", "api/v1/trust/integration", ServerRole.Viewer),                                       // the publisher keys the runner's policy names, for the Publishing card
+        // the agents and skills a package depends on, and an agent's evaluations: Design: docs/agent-tools.md#unattended-agents-on-a-runner
+        new("GET", "api/v1/definitions/agent", ServerRole.Viewer),
+        new("GET", "api/v1/definitions/agent/{name}", ServerRole.Viewer),
+        new("GET", "api/v1/definitions/agent/{name}/versions/{name}", ServerRole.Viewer),                   // what a promotion publishes in another group
+        new("GET", "api/v1/definitions/skill", ServerRole.Viewer),
+        new("GET", "api/v1/definitions/skill/{name}", ServerRole.Viewer),
+        new("GET", "api/v1/definitions/skill/{name}/versions/{name}", ServerRole.Viewer),
+        new("GET", "api/v1/agents/{name}/evaluations", ServerRole.Viewer),                                  // the scores a promotion of the agent reads
+        new("POST", "api/v1/agents/{name}/evaluate", ServerRole.Operator),                                  // run the agent's evaluation set (the built-in package dbdatakit-agents)
         new("GET", "api/v1/runs/{id}/units", ServerRole.Viewer),                                            // R25: the table of units of a run
         new("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer),                                            // R25: the steps of its attempt chain
         new("GET", "api/v1/runs/{id}/http-recordings", ServerRole.Viewer),                                  // the slots a recorded run kept, with their counts; Design: docs/integrations.md#recordings-of-a-run
@@ -108,11 +117,25 @@ public static class ServerProducts
         new("POST", "api/v1/definitions/integration/{name}/switch", ServerRole.Admin),
         new("POST", "api/v1/definitions/integration/{name}/rollback", ServerRole.Admin),
         new("POST", "api/v1/definitions/integration/{name}/retire", ServerRole.Admin),
+        new("POST", "api/v1/definitions/agent/{name}/activate", ServerRole.Admin),
+        new("POST", "api/v1/definitions/agent/{name}/switch", ServerRole.Admin),
+        new("POST", "api/v1/definitions/agent/{name}/rollback", ServerRole.Admin),
+        new("POST", "api/v1/definitions/agent/{name}/retire", ServerRole.Admin),
+        new("POST", "api/v1/definitions/skill/{name}/activate", ServerRole.Admin),
+        new("POST", "api/v1/definitions/skill/{name}/switch", ServerRole.Admin),
+        new("POST", "api/v1/definitions/skill/{name}/rollback", ServerRole.Admin),
+        new("POST", "api/v1/definitions/skill/{name}/retire", ServerRole.Admin),
         // publishing, binding, settings and labels (admin; a publisher may also upload and publish)
         new("PUT", "api/v1/artifacts/{sha}", ServerRole.Admin, ServerRole.Publisher),                      // UE10
         new("PUT", "api/v1/definitions/integration/{name}", ServerRole.Admin, ServerRole.Publisher),       // UE10
         new("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher),   // UE08
         new("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),   // IX23: empty a slot's channel
+        new("PUT", "api/v1/definitions/agent/{name}", ServerRole.Admin, ServerRole.Publisher),
+        new("PUT", "api/v1/definitions/skill/{name}", ServerRole.Admin, ServerRole.Publisher),
+        new("PUT", "api/v1/bindings/{name}/agent/{name}", ServerRole.Admin, ServerRole.Publisher),         // an agent's model slot in a channel
+        new("DELETE", "api/v1/bindings/{name}/agent/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),
+        new("PUT", "api/v1/bindings/{name}/skill/{name}", ServerRole.Admin, ServerRole.Publisher),
+        new("DELETE", "api/v1/bindings/{name}/skill/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),
         new("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin),                    // UI08: try a slot's binding (never a value in the answer)
         new("PUT", "api/v1/settings/require_signatures", ServerRole.Admin),                                // UE08
         new("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin),                                 // IX16

@@ -146,6 +146,7 @@
     <Project Path="Shared/src/DbDataKit.Runner.FileConnections/DbDataKit.Runner.FileConnections.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Limits/DbDataKit.Runner.Limits.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Metadata/DbDataKit.Runner.Metadata.csproj" />
+    <Project Path="Shared/src/DbDataKit.Runner.Agents/DbDataKit.Runner.Agents.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs/DbDataKit.Jobs.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs.Api/DbDataKit.Jobs.Api.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Protocol/DbDataKit.Runner.Protocol.csproj" />

@@ -17,9 +17,6 @@ internal sealed partial class RunnerProtocolService
     /// <summary>The most bytes one definition's files may hold together, so a definition crosses in one message.</summary>
     internal const long MaxDefinitionBytes = 3 * 1024 * 1024;
 
-    /// <summary>The built-in package whose runs may keep an evaluation's result.</summary>
-    internal const string EvaluationPackage = "dbdatakit-agents";
-
     public override Task<ReadDefinitionReply> ReadDefinition(ReadDefinitionRequest request, ServerCallContext context) => Guard(async () =>
     {
         var session = Started(context);
@@ -95,8 +92,8 @@ internal sealed partial class RunnerProtocolService
     {
         var session = Started(context);
         var start = session.Grant.Start;
-        if (start.Task.Package != EvaluationPackage)
-            throw Refuse(StatusCode.PermissionDenied, $"Only a run of the runner's built-in package {EvaluationPackage} keeps an evaluation; {start.Task} is not one.");
+        if (start.Task.Package != AgentsPackage.Name)
+            throw Refuse(StatusCode.PermissionDenied, $"Only a run of the runner's built-in package {AgentsPackage.Name} keeps an evaluation; {start.Task} is not one.");
         EvaluationRunRow? sent;
         try { sent = JsonSerializer.Deserialize<EvaluationRunRow>(request.ResultJson, RunContextJson); }
         catch (JsonException e) { throw new RpcException(new Status(StatusCode.InvalidArgument, $"The evaluation's result does not read: {e.Message}")); }

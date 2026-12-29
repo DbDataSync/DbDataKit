@@ -215,7 +215,7 @@ public sealed class AgentTaskTests
         using var s = Start(engine, new RecordedProvider(LateOrder));
         PublishAgent(s.Publisher, s.Harness.Database);
 
-        var (result, log) = await RunAsync(s.Harness, s.Publisher, "evaluate", RunDefinitions.EvaluationPackage, new Dictionary<string, string> { [RunDefinitions.AgentInput] = "triage" }, []);
+        var (result, log) = await RunAsync(s.Harness, s.Publisher, "evaluate", AgentsPackage.Name, new Dictionary<string, string> { [AgentsPackage.AgentInput] = "triage" }, []);
 
         Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{log}");
         Assert.Contains("score 1, 1 of 1 passed, model claude/claude-test", log);
@@ -235,7 +235,7 @@ public sealed class AgentTaskTests
         var (result, log) = await RunAsync(s.Harness, s.Publisher, "evaluate", ExecutorHarness.Package, new Dictionary<string, string> { ["agent"] = "triage" }, ["agent:triage"]);
 
         Assert.NotEqual(TaskEndState.Succeeded, result.End.State);
-        Assert.Contains($"Only a run of the runner's built-in package {RunDefinitions.EvaluationPackage} keeps an evaluation", log + result.End.Failure);
+        Assert.Contains($"Only a run of the runner's built-in package {AgentsPackage.Name} keeps an evaluation", log + result.End.Failure);
         Assert.Null(new EvaluationStore(s.Harness.Database).Latest("triage", "1", Channel));
     }
 }
