@@ -116,6 +116,59 @@ failure gets the classified words of `DbDataKit.Connections`; any other failure 
 the caller abandoned and one the server could not read (`BadHttpRequestException`) are not failures. When the answer had started before the
 exception, the detail is still kept and logged, and the caller sees a broken answer.
 
+## A message names a file by its service
+
+A message that points at a file or a folder names the program that uses it, the server it runs on, and the path in that program's own folder.
+It never shows an absolute path. Inside a container or a mount, an absolute path is a path the reader does not find the file at: the sandbox
+launcher reads `/etc/dbdatakit-sandbox/sandbox.yaml` on one machine, and the same file can sit elsewhere on the next. A message names the file
+this way instead:
+
+```
+`sandbox.yaml` in the settings folder of the sandbox launcher (`dbdatakit-sandbox`) on `runner-01`: `root` must be an absolute folder of this
+machine; leave it out for the launcher's own data folder.
+```
+
+This covers every text a person reads: an error or a refusal, a warning, a command's output and a screen.
+
+`ServicePaths` (`DbDataKit.Hosting.Startup`) writes the name, so every program words it the same way:
+
+- `ServicePaths.FileIn("sandbox.yaml", ServiceFolder.Settings, ServicePaths.SandboxLauncher, "runner-01")` gives the sentence above.
+- `ServicePaths.Describe(path, folder, ...)` turns a path the program holds into that sentence when the path is in the program's folder.
+- The folders are the settings folder (`host.yaml`, `sandbox.yaml`), the data folder (a service's state, the launcher's runs) and the logs folder
+  (the startup-failure file).
+- A program names itself with `ServicePaths.Of(SuiteServices.Runner)`, `ServicePaths.HostService` or `ServicePaths.SandboxLauncher`.
+
+The server is named where the program knows it: the host service and the sandbox launcher run on the machine and give its name. A service in a
+container knows only its container's name, so its messages leave the server out. A person reads them on that server's screens.
+
+These paths stay as they are:
+
+- **A path the person gave.** A file named on the command line (`--settings ./test.yaml`, `--out package/`) or in a setting (`platform:`, a
+  data source's allowed folders) is shown as the person wrote it. It is their name for the file.
+- **A file of the operating system on the machine where the person runs the command.** `dbdatasync tool install` names `/usr/local/bin/dbdatasync`,
+  and the command to load the AppArmor profile names `/etc/apparmor.d/dbdatakit-container`. The person types these paths on that machine, and the
+  file is there.
+- **A field of a log entry or of the startup-failure file.** The text of a log entry follows the rule, and a field may hold the whole path for an
+  administrator who reads the container's own files. `logger.LogWarning("The file {Path} is not readable.", path)` keeps the path as the field
+  `Path`. The startup-failure file says "`dbdatakit-runner/startup-failure-dbdatakit-runner.txt` in the logs folder of the Runner (`dbdatakit-runner`)"
+  in its sentences, and lists `Folder: /var/lib/dbdatakit/runner` among its facts.
+
+The repository check `scripts/check_message_paths.py` reads the C# code of every product and fails, naming the file and the line, on a message
+with an absolute path in it. It finds these:
+
+- A string literal that holds a space, so it is text, and an absolute path in it: `/etc/`, `/var/`, `/opt/`, `/srv/`, `/home/`, `/root/`,
+  `/run/`, `/usr/`, `/tmp/`, `/mnt/`, `/lib/`, a drive (`C:\`), `%ProgramData%`, `%ProgramFiles%`, `%LocalAppData%` or `%AppData%`.
+- A hole of such a text that makes a path absolute: `Path.GetFullPath(...)`, `AppContext.BaseDirectory`, `Environment.CurrentDirectory`.
+- A hole that names a string constant holding an absolute path: `$"No launcher answers on {DefaultSocket}."`.
+
+A string with no space (`"/etc/dbdatakit"` as a constant) is a value, and the check does not read it. A raw string literal (`"""..."""`) holds a
+file or a script the code writes, and the check skips it too. Text that names an absolute path on purpose says why in a comment with the words
+`absolute path`, on its line or one of the three lines above it. A shell command that a container runs, or a file of the operating system as in
+the list above, is marked this way. The check does not follow a path through a variable, so a message built from a `path` variable is held to
+the rule by review.
+
+The check's baseline, `scripts/message_paths_baseline.txt`, is empty. A message with an absolute path fails the check at once.
+
 ## Exceptions are handled at the edges
 
 An exception is caught where it would otherwise end something or reach a person: a request, a task's run or step, a background loop's pass, a

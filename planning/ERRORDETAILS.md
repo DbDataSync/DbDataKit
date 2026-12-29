@@ -41,6 +41,9 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
   (`docs/error-handling.md`, "The level set while a service runs" and "The Logs screen"). The analyzer `DbDataKit.Failures.Analyzers` refuses a `catch` away from
   an edge that neither hands the exception on nor names its recovery; the 1,844 catches it found when it was added, in 715 files, are listed in
   `Shared/build/failure_edges_baseline.txt` (`docs/error-handling.md`, "Exceptions are handled at the edges").
+- A message that points at a file names the program, its folder and the server, never an absolute path (`ServicePaths` in
+  `DbDataKit.Hosting.Startup`), and `scripts/check_message_paths.py` refuses a message of product code that names one (`docs/error-handling.md`,
+  "A message names a file by its service").
 - The Runner keeps the detail of each failed run, step and task host with the run, a preflight finding names the id, the Gateway keeps the detail
   of each failed request and Flight SQL query, and the console and the Workspace keep theirs; an administrator of each service reads a detail with
   the operation `failure show` and on the console's screens. Who reads what, and where each service keeps it: `docs/error-handling.md`, "Who
@@ -50,7 +53,6 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| ERRORDETAILS-11 | A message a person sees (a refusal, an error, a warning, a command's output, a screen) that points at a file or folder names the service that uses it, the server it runs on and the path relative to that service's own folders, for example "`sandbox.yaml` in the settings folder of the sandbox launcher (`dbdatakit-sandbox`) on `runner-01`", never an absolute path: inside a container or a mount an absolute path is not where the reader finds the file (owner, 2026-12-04, applies everywhere). `docs/error-handling.md` states the rule with that example; every existing message across the suite is changed to it; a repository check `scripts/check_message_paths.py` finds absolute paths (`/etc/`, `/var/`, `/opt/`, `%ProgramData%`, `C:\\` and the like) in message strings of product code, with a baseline that only shrinks | none | M | the check passes with an empty baseline; `scripts/tests` has a test with a fixture message holding an absolute path that the check refuses, naming the file and the line, and one with a relative path that it accepts |
 
 ## Proposed decisions
 

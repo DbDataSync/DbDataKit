@@ -95,7 +95,6 @@ public static class SandboxSettingsFile
     /// </summary>
     public static string Describe(string path) =>
         ServicePaths.Describe(path, Path.GetDirectoryName(DefaultPathHere)!, ServiceFolder.Settings, ServicePaths.SandboxLauncher, ServicePaths.ThisMachine);
-    }
 
     /// <summary>
     /// Reads settings from a parsed file; <paramref name="source"/> names the file in every refusal. With <paramref name="sids"/>, the file is a
