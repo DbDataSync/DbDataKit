@@ -193,7 +193,7 @@ public sealed class AgentTaskTests
     }
 
     [Theory, MemberData(nameof(Engines))]
-    public async Task A_run_reads_only_the_agents_it_was_given_and_an_unbound_model_slot_fails_it_before_it_starts(string engine)
+    public async Task A_run_reads_only_the_agents_it_was_given_and_a_channel_that_cannot_give_one_is_named(string engine)
     {
         using var s = Start(engine, new RecordedProvider());
         PublishAgent(s.Publisher, s.Harness.Database);
@@ -204,9 +204,13 @@ public sealed class AgentTaskTests
         Assert.Contains("refused: The agent 'triage' is not one this run was given", log);
         Assert.Empty(s.Provider.Requests);
 
-        // with the slot unbound in another channel, the run cannot be given the agent there
-        var unbound = Assert.Throws<RunDefinitionsException>(() => RunDefinitions.Resolve(new DefinitionStore(s.Harness.Database), s.Publisher, "test", ["agent:triage"]));
-        Assert.Contains("not active in channel 'test'", unbound.Message);
+        // a channel that does not serve the agent, or whose model slot binding was removed, cannot give it to a run: the run fails before it starts, naming what is missing
+        var store = new DefinitionStore(s.Harness.Database);
+        var inactive = Assert.Throws<RunDefinitionsException>(() => RunDefinitions.Resolve(store, s.Publisher, "test", ["agent:triage"]));
+        Assert.Equal("The run needs the agent 'triage', which is not active in channel 'test'. Publish it to this runner and activate it in 'test'.", inactive.Message);
+        Assert.True(s.Publisher.Unbind(Channel, AgentDefinitions.Agent, "triage", AgentDefinitions.SlotName("default"), "test"));
+        var unbound = Assert.Throws<RunDefinitionsException>(() => RunDefinitions.Resolve(store, s.Publisher, Channel, ["agent:triage"]));
+        Assert.Equal($"The agent 'triage' needs its slot 'model:default' bound to a model in channel '{Channel}': bind it to a model-provider connection and a model (connection/model).", unbound.Message);
     }
 
     [Theory, MemberData(nameof(Engines))]

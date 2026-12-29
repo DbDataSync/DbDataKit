@@ -36,11 +36,11 @@ public sealed class RunnerAgentTests
         Assert.Equal((0.2f, 400), (again.Temperature, again.MaxOutputTokens));
         var tool = Assert.IsAssignableFrom<AIFunctionDeclaration>(Assert.Single(again.Tools!));
         Assert.Equal("order_show", tool.Name);
-        Assert.Equal(schema.GetRawText(), tool.JsonSchema.GetRawText());
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(schema.GetRawText()), JsonNode.Parse(tool.JsonSchema.GetRawText())), tool.JsonSchema.GetRawText());
 
-        var answer = new ChatResponse(new ChatMessage(ChatRole.Assistant, "Order 17 shipped late.")) { ModelId = "claude-test", Usage = new UsageDetails { InputTokens = 180, OutputTokens = 12 } };
+        var answer = new ChatResponse(new ChatMessage(ChatRole.Assistant, "Order 17 shipped late.")) { ModelId = "claude-test", Usage = new Microsoft.Extensions.AI.UsageDetails { InputTokenCount = 180, OutputTokenCount = 12 } };
         var back = ModelExchange.ReadResponse(ModelExchange.Response(answer));
-        Assert.Equal(("Order 17 shipped late.", "claude-test", 180L, 12L), (back.Text, back.ModelId, back.Usage?.InputTokens, back.Usage?.OutputTokens));
+        Assert.Equal(("Order 17 shipped late.", "claude-test", 180L, 12L), (back.Text, back.ModelId, back.Usage!.InputTokenCount ?? 0, back.Usage.OutputTokenCount ?? 0));
     }
 
     /// <summary>A source group that serves version 3 of the agent in <c>test</c> and keeps the evaluations given.</summary>
@@ -55,7 +55,7 @@ public sealed class RunnerAgentTests
             Asked.Add(path);
             JsonNode answer = path.StartsWith("definitions/agent/triage", StringComparison.Ordinal)
                 ? new JsonObject { ["channels"] = new JsonArray(new JsonObject { ["channel"] = "test", ["active"] = 3 }) }
-                : new JsonObject { ["runs"] = new JsonArray([.. runs.Where(r => path.Contains($"version={(int)r["version"]!}", StringComparison.Ordinal)).Select(r => (JsonNode)r.DeepClone())]) };
+                : new JsonObject { ["runs"] = new JsonArray([.. runs.Where(r => path.Contains($"version={(string)r["version"]!}", StringComparison.Ordinal)).Select(r => (JsonNode)r.DeepClone())]) };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString(), Encoding.UTF8, "application/json") });
         }
     }
