@@ -126,8 +126,9 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// <see cref="SignerProtocol.ManagementKey"/>: the console's own.</summary>
     public string? Certificate { get; init; }
 
-    /// <summary><see cref="SignerProtocol.Renew"/>, <see cref="SignerProtocol.Vault"/>: the proof signed with that certificate's key.</summary>
-    public RenewalProof? Proof { get; init; }
+    /// <summary><see cref="SignerProtocol.Renew"/>, <see cref="SignerProtocol.Vault"/>, <see cref="SignerProtocol.ManagementKey"/> and the seal calls: the
+    /// proof signed with that certificate's key for the call and the name asked for (<see cref="DbDataKit.Trust.ProofCalls"/>).</summary>
+    public PeerProof? Proof { get; init; }
 
     /// <summary>
     /// <see cref="SignerProtocol.Vault"/>: true when the console says the host is the host of the console's own machine, which holds the node of a zone

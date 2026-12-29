@@ -58,12 +58,19 @@ public sealed class SignerBook
     public SignerPolicyRow? Policy { get; set; }
 
     public List<SignerSealRow> Seals { get; set; } = [];
+
+    /// <summary>The nonces of the peers' proofs the signer took, kept for <see cref="DbDataKit.Trust.PeerProof.NonceLife"/>, so a proof is not taken
+    /// twice, also across a restart of the signer.</summary>
+    public List<SignerNonceRow> Nonces { get; set; } = [];
 }
+
+/// <summary>A nonce of a peer's proof the signer took, and when.</summary>
+public sealed record SignerNonceRow(string Nonce, DateTimeOffset At);
 
 /// <summary>
 /// The signer's records, one JSON file in the signer's folder, written whole under a lock file so two processes on one folder (the running service and
 /// a command on its machine) never write over each other. A record that ended long ago is dropped when the file is next written: a token a day after it
-/// ended, a certificate a day after its end.
+/// ended, a certificate a day after its end, a proof's nonce once a proof with it would be refused for its time.
 /// Design: docs/suite-trust.md#the-signer
 /// </summary>
 public sealed class SignerRecords(string folder, TimeProvider? clock = null) : IDisposable
@@ -154,6 +161,7 @@ public sealed class SignerRecords(string folder, TimeProvider? clock = null) : I
         var now = _clock.GetUtcNow();
         book.Tokens.RemoveAll(t => (t.SpentAt ?? t.CancelledAt ?? t.ExpiresAt) + KeptAfterEnd < now);
         book.Certificates.RemoveAll(c => c.NotAfter + KeptAfterEnd < now);
+        book.Nonces.RemoveAll(n => n.At + DbDataKit.Trust.PeerProof.NonceLife < now);
         var temporary = FilePath + ".new";
         File.WriteAllText(temporary, JsonSerializer.Serialize(book, Json));
         File.Move(temporary, FilePath, overwrite: true);

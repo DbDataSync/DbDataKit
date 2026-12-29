@@ -474,17 +474,20 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_renewal_is_proven_with_the_current_key_once_and_within_the_clock_tolerance()
+    public void A_proof_is_made_with_the_current_key_for_one_call_and_name_and_within_the_clock_tolerance()
     {
         using var runner = Issue(SuiteName.Of("runner", "eu", "r1"), Now);
         using var other = Issue(SuiteName.Of("runner", "eu", "r2"), Now);
-        var nonces = new RenewalNonces();
-        var proof = runner.Prove("request", Now);
-        Assert.Null(proof.Problem(runner.Certificate, "request", Now.AddMinutes(1), nonces));
-        Assert.Contains("used before", proof.Problem(runner.Certificate, "request", Now.AddMinutes(1), nonces));
-        Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(other.Certificate, "request", Now, nonces));
-        Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(runner.Certificate, "another request", Now, nonces));
-        Assert.Contains("check the peer's clock", runner.Prove("request", Now).Problem(runner.Certificate, "request", Now.AddMinutes(10), nonces));
+        var own = runner.Name.ToString();
+        var proof = runner.Prove(ProofCalls.Renew, "request", Now);
+        Assert.Null(proof.Problem(runner.Certificate, ProofCalls.Renew, own, "request", Now.AddMinutes(1)));
+        Assert.Contains("not signed with the key", proof.Problem(other.Certificate, ProofCalls.Renew, own, "request", Now));
+        Assert.Contains("not signed with the key", proof.Problem(runner.Certificate, ProofCalls.Renew, own, "another request", Now));
+        // the call and the name are signed: a proof for one is refused for another
+        Assert.Contains("for another call or name", proof.Problem(runner.Certificate, ProofCalls.ManagementKey, own, "request", Now));
+        Assert.Contains("for another call or name", proof.Problem(runner.Certificate, ProofCalls.Renew, other.Name.ToString(), "request", Now));
+        Assert.Contains("for another call or name", runner.Prove(ProofCalls.Vault, "request", Now, "dbdatakit:vault:work:m1").Problem(runner.Certificate, ProofCalls.Vault, "dbdatakit:reconciler:work:m1", "request", Now));
+        Assert.Contains("check the peer's clock", proof.Problem(runner.Certificate, ProofCalls.Renew, own, "request", Now.AddMinutes(10)));
     }
 
     [Fact]

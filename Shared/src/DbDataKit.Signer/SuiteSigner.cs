@@ -31,7 +31,8 @@ public sealed record SignerStatus(string Root, bool RootHeld, long Sequence, Dat
 /// with the token's key; the certificate's kind, group and ceiling are the token's;</item>
 /// <item>a host's certificate names the machine its token names: a join that states another machine is refused, and so is a join for a machine
 /// that holds a host's certificate that has not ended and is not revoked;</item>
-/// <item>it renews a certificate only against a request signed with that certificate's key, and only one it issued and did not revoke;</item>
+/// <item>it renews a certificate only against a request signed with that certificate's key, and only one it issued and did not revoke; every request
+/// a peer signs names its call and the name asked for, and each of its nonces is taken once, also across a restart;</item>
 /// <item>it signs a policy only when its text reads as a policy, numbers it above every policy it signed before, and lists the certificates it issued
 /// and revoked from its own records and the publisher keys it holds;</item>
 /// <item>it signs the console's management key for an hour only against a request signed with the key of the console's current certificate, and names
@@ -56,7 +57,6 @@ public sealed class SuiteSigner : IDisposable
     private readonly ISecretStore _secrets;
     private readonly ISecretProvider _provider;
     private readonly TimeProvider _clock;
-    private readonly RenewalNonces _nonces = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SuiteAuthority? _authority;
     private SignerPublisher? _publisher;
@@ -291,7 +291,7 @@ public sealed class SuiteSigner : IDisposable
         if (SuiteName.Parse(row.Name) is not { Kind: SuiteKinds.Console } console)
             throw new SignerRefusedException($"a management key is the console's, and {row.Name} is not a console");
         var now = _clock.GetUtcNow();
-        if (request.Proof.Problem(caller, request.Request ?? "", now, _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        await ProvenAsync(request.Proof, caller, ProofCalls.ManagementKey, row.Name, request.Request, ct);
         if (Base64Url.Decode(request.Request ?? "") is not { Length: ConsoleSigningKey.PublicKeyLength } key)
             throw new SignerRefusedException("the management key is not a 32-byte Ed25519 public key in base64url");
         return SignerAnswer.Ok() with { ManagementKey = DbDataKit.Trust.ManagementKey.Sign(Authority, console.Instance, key, now), NotAfter = now + DbDataKit.Trust.ManagementKey.Lifetime };
@@ -316,7 +316,7 @@ public sealed class SuiteSigner : IDisposable
         if (request.Certificate is null || request.Proof is null) throw new SignerRefusedException("the renewal carries no certificate or no proof signed with the peer's current key");
         using var caller = Load(request.Certificate);
         var row = await KnownAsync(caller, ct);
-        if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        await ProvenAsync(request.Proof, caller, ProofCalls.Renew, row.Name, request.Request, ct);
         if (await Records.ReadAsync(book => book.Policy?.RestoredAt, ct) is { } restored)
             throw new SignerRefusedException($"the signer's records were restored from a backup (found at {restored:u}), and it renews no certificate until a person confirms it on the signer's machine");
         var name = SuiteName.Parse(row.Name)!;
@@ -339,7 +339,8 @@ public sealed class SuiteSigner : IDisposable
         var row = await KnownAsync(caller, ct);
         if (SuiteName.Parse(row.Name)?.Kind != SuiteKinds.Host)
             throw new SignerRefusedException($"a vault node's or a zone's reconciler's certificate is asked for by the host of the node's machine, and {row.Name} is not a host");
-        if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        // the proof names the certificate asked for, so a proof made for one node or for the reconciler is refused for another
+        await ProvenAsync(request.Proof, caller, ProofCalls.Vault, request.Name ?? "", request.Request, ct);
         if (Expected(request.Name) is not { Kind: SuiteKinds.Vault or SuiteKinds.Reconciler, Group: { } zone } name)
             throw new SignerRefusedException("the console names no vault node or reconciler of a zone");
         var machine = SuiteCertificates.AddressesOf(caller).FirstOrDefault() ?? throw new SignerRefusedException($"the certificate of {row.Name} names no machine");
@@ -366,7 +367,7 @@ public sealed class SuiteSigner : IDisposable
         var row = await KnownAsync(caller, ct);
         if (SuiteName.Parse(row.Name)?.Kind != SuiteKinds.Host)
             throw new SignerRefusedException($"a zone's seal key is asked for by the host of a node's machine, and {row.Name} is not a host");
-        if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        await ProvenAsync(request.Proof, caller, ProofCalls.Seal, row.Name, request.Request, ct);
         VaultSealRequest asked;
         try { asked = VaultSealRequest.Read(request.Request); }
         catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
@@ -414,7 +415,7 @@ public sealed class SuiteSigner : IDisposable
         var row = await KnownAsync(caller, ct);
         if (SuiteName.Parse(row.Name)?.Kind != SuiteKinds.Host)
             throw new SignerRefusedException($"a cluster's set-up is recorded for the host of its first node, and {row.Name} is not a host");
-        if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        await ProvenAsync(request.Proof, caller, ProofCalls.SealSetUp, row.Name, request.Request, ct);
         var report = Refuse(() => VaultSetUpReport.Read(request.Request));
         var zone = report.Zone;
         var machine = SuiteCertificates.AddressesOf(caller).FirstOrDefault() ?? throw new SignerRefusedException($"the certificate of {row.Name} names no machine");
@@ -444,7 +445,7 @@ public sealed class SuiteSigner : IDisposable
         var row = await KnownAsync(caller, ct);
         if (SuiteName.Parse(row.Name)?.Kind != SuiteKinds.Host)
             throw new SignerRefusedException($"whether a cluster is set up is asked by the host of one of its nodes, and {row.Name} is not a host");
-        if (request.Proof.Problem(caller, request.Request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SignerRefusedException(unproven);
+        await ProvenAsync(request.Proof, caller, ProofCalls.SealState, row.Name, request.Request, ct);
         var zone = request.Request ?? "";
         var machine = SuiteCertificates.AddressesOf(caller).FirstOrDefault() ?? throw new SignerRefusedException($"the certificate of {row.Name} names no machine");
         return await Records.ReadAsync(book =>
@@ -480,6 +481,21 @@ public sealed class SuiteSigner : IDisposable
         if (row.RevokedAt is { } revoked) throw new SignerRefusedException($"its certificate ({row.Name}) was revoked at {revoked:u}: the peer was forgotten on the console");
         if (row.NotAfter + SuiteClock.Tolerance < _clock.GetUtcNow()) throw new SignerRefusedException($"its certificate ({row.Name}) ended at {row.NotAfter:u}; join the peer to the console again");
         return row;
+    }
+
+    // the proof of a call signed with the caller's certificate key, for this call and this name, within the clock tolerance, with a nonce the signer
+    // has not taken before: the nonce is kept in the records for its life, so a proof replayed after the signer restarts is refused too
+    private async Task ProvenAsync(PeerProof? proof, X509Certificate2 caller, string call, string name, string? request, CancellationToken ct)
+    {
+        if (proof is null) throw new SignerRefusedException($"the {call} request carries no proof signed with the key of the certificate it was made with");
+        var now = _clock.GetUtcNow();
+        if (proof.Problem(caller, call, name, request ?? "", now) is { } unproven) throw new SignerRefusedException(unproven);
+        await Records.ChangeAsync(book =>
+        {
+            if (book.Nonces.Any(n => n.Nonce == proof.Nonce)) throw new SignerRefusedException($"the {call} request's nonce was used before; a signed request is never replayed");
+            book.Nonces.Add(new SignerNonceRow(proof.Nonce, now));
+            return 0;
+        }, ct);
     }
 
     // issues and records the certificate; spend: the verifier of the token the join spends; machine: a host's machine, which a join may take only while

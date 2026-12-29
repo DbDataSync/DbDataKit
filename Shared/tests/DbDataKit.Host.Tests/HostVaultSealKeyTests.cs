@@ -90,13 +90,33 @@ public sealed class HostVaultSealKeyTests : IDisposable
         Assert.Null(named.Secrets.SealZone());
     }
 
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task A_host_answers_no_seal_key_request_signed_longer_ago_than_a_request_waits()
+    {
+        var hosts = new[] { ("h-1", "m1.example.com"), ("h-2", "m2.example.com") }.Select(h => Certificate(h.Item1, h.Item2)).ToArray();
+        var issued = hosts.Select(h => new IssuedCertificate(h.Certificate.SerialNumber, SuiteKinds.Host, null, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(h.Certificate))).ToList();
+        // the host that keeps the key looks at the waiting request later than a request waits: the console kept it, or carried it again
+        var later = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Now + VaultSealRequest.Waits + SuiteClock.Tolerance + TimeSpan.FromMinutes(1));
+        var first = await HostAsync(hosts[0], issued, later);
+        var second = await HostAsync(hosts[1], issued);
+        var node = new HostVaultNodeSettings("image", "work", "m1.example.com", "m1.example.com", ["m2.example.com"]);
+        Assert.True(await first.Seal.EnsureAsync(node, CancellationToken.None));
+        var secondNode = node with { Node = "m2.example.com", Address = "m2.example.com", Peers = ["m1.example.com"] };
+        Assert.False(await second.Seal.EnsureAsync(secondNode, CancellationToken.None));
+
+        Assert.Equal(0, await first.Seal.GiveAsync(node, CancellationToken.None));
+        Assert.False(await second.Seal.EnsureAsync(secondNode, CancellationToken.None));
+        Assert.Null(second.Secrets.SealZone());
+    }
+
     private (X509Certificate2 Certificate, ECDsa Key, string Id) Certificate(string id, params string[] machines)
     {
         var key = SuiteCredential.NewKey();
         return (authority.Issue(SuiteCredential.Request(key), SuiteName.Of(SuiteKinds.Host, null, id), machines, [], Now), key, id);
     }
 
-    private async Task<(HostVaultSealKey Seal, HostVaultSecrets Secrets)> HostAsync((X509Certificate2 Certificate, ECDsa Key, string Id) host, List<IssuedCertificate> issued)
+    private async Task<(HostVaultSealKey Seal, HostVaultSecrets Secrets)> HostAsync((X509Certificate2 Certificate, ECDsa Key, string Id) host, List<IssuedCertificate> issued,
+        TimeProvider? clock = null)
     {
         var folder = new SuiteTrustFolder(Path.Combine(root, host.Id, "trust"), new FileSuiteKeys(Path.Combine(root, host.Id, "key.pem")));
         await folder.KeepAsync(host.Key, host.Certificate, authority.Issuing, authority.Root);
@@ -105,14 +125,14 @@ public sealed class HostVaultSealKeyTests : IDisposable
         var master = new HostMasterKey(Path.Combine(root, host.Id, "keys"));
         master.Ensure();
         var secrets = new HostVaultSecrets(Path.Combine(root, host.Id, "keys"), master);
-        return (new HostVaultSealKey(secrets, keeper, folder), secrets);
+        return (new HostVaultSealKey(secrets, keeper, folder, clock), secrets);
     }
 
     // the console's three seal calls, with the signer making the key for m1's host; each caller is the host whose certificate its handler presents
     private sealed class SealConsole
     {
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-        private readonly Dictionary<string, (string Id, string Certificate, string Request, RenewalProof Proof, WrappedSealKey? Wrapped)> waiting = [];
+        private readonly Dictionary<string, (string Id, string Certificate, string Request, PeerProof Proof, WrappedSealKey? Wrapped)> waiting = [];
 
         public byte[] Made { get; } = RandomNumberGenerator.GetBytes(VaultSealKey.Length);
 

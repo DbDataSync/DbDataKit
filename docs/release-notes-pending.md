@@ -2364,3 +2364,10 @@ Each item below used to get a message of its own naming what replaced it. It now
   it came from, and fetches a new one. What to do: upgrade the console's machine and every server and machine together; a peer of an earlier
   release reads the new list, and a peer of this release refuses a policy an earlier signer signed until the console signs a new one, within the
   hour.
+- **Changed: every request a peer signs with its suite certificate's key names its call and the name asked for, and the signer takes each proof
+  once, also after it restarts.** The proof of a renewal, of a vault node's or reconciler's certificate, of the console's management key and of
+  the seal key's calls now signs `dbdatakit-peer-proof/1`, the call, the name, the request, a nonce and the time; the signer refuses a proof made
+  for another call or name, and keeps the nonces it took in its records (`nonces` of `signer-records/1`) for ten minutes. A host of a zone's
+  cluster answers a waiting request for the seal key only when it was signed within the last hour. What to do: upgrade the console's machine and
+  every server and machine together; a peer of an earlier release cannot renew its certificate with a signer of this release, and joins again if
+  its certificate ended meanwhile.

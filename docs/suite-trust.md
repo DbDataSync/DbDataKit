@@ -101,7 +101,8 @@ not allow, and the console passes the refusal on:
 
 A join token lives at most a day, and the signer refuses to record one for a product that does not join the suite.
 
-The signer keeps what it did in its records: the tokens recorded with it, the certificates it issued and revoked, and the last policy it signed.
+The signer keeps what it did in its records: the tokens recorded with it, the certificates it issued and revoked, the last policy it signed, and
+the random values of the peers' proofs it took in the last ten minutes.
 Where the signer runs:
 
 - **The host service runs the console from its image**: the host runs the signer in a container of its own, `dbdatakit-signer`, with no network
@@ -446,13 +447,24 @@ What a trusted suite peer does when it has gone without a fresh policy:
 ## Renewal
 
 A trusted suite peer renews its certificate on the console's listener for peers, with its current certificate in the TLS handshake. The renewal also carries
-a proof: the new key's certificate request, a random value and the time, signed with the peer's current key. The console takes each random value
-once, and only within the clock tolerance, so a recorded renewal cannot be replayed.
+a proof signed with the peer's current key over:
+
+- the call it is for: `renew` (and, for the other calls a peer signs, `vault`, `management-key`, `seal`, `seal-waiting`, `seal-given`,
+  `seal-set-up`, `seal-state` and `held`);
+- the name asked for: the peer's own name for a renewal, the vault node's or reconciler's name a host asks a certificate for, and the caller's own
+  name for the other calls;
+- the request: the new key's certificate request for a renewal;
+- a random value and the time.
+
+So a proof made for one call or one name is refused by every other: a host's proof for the certificate of `dbdatakit:vault:work:m2.example.com`
+does not get it the reconciler's certificate, and a proof for the seal key does not renew a certificate. The signer takes each random value once,
+and only within the clock tolerance of its own time, and keeps the values it took in its records for twice the tolerance, so a recorded proof
+cannot be replayed, also after the signer restarts.
 
 The signer refuses a renewal:
 
 - from a certificate it revoked, one it did not issue, or one that ended;
-- without the proof, or with a proof signed by another key;
+- without the proof, with a proof signed by another key or for another call or name, or with a random value it took before;
 - while it is waiting for a person to confirm a restore (below).
 
 ## Link health

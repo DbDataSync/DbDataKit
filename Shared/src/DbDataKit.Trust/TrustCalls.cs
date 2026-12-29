@@ -47,8 +47,8 @@ public static class TrustPaths
 /// <param name="Request">For a renewal: a PKCS#10 request (base64 DER) for the peer's new key.</param>
 /// <param name="Held">The number of the published policy the peer holds; null when it holds none. A console that sees a number above its own was
 /// restored from a backup.</param>
-/// <param name="Proof">For a renewal: the request signed with the peer's current key (<see cref="RenewalProof"/>).</param>
-public sealed record TrustCall(string? Request, long? Held, RenewalProof? Proof = null);
+/// <param name="Proof">For every call but the policy's fetch: the request signed with the peer's current key for the call (<see cref="PeerProof"/>).</param>
+public sealed record TrustCall(string? Request, long? Held, PeerProof? Proof = null);
 
 /// <summary>The console's answer: a renewed certificate with the issuing key's certificate and the root (for a renewal), and the published policy.</summary>
 /// <param name="Certificate">The new certificate, base64 DER; null for a policy call.</param>
@@ -203,7 +203,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     {
         using var key = SuiteCredential.NewKey();
         var request = Convert.ToBase64String(SuiteCredential.Request(key));
-        var answer = await PostAsync(console, through, TrustPaths.Renew, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+        var answer = await PostAsync(console, through, TrustPaths.Renew, new TrustCall(request, Held(), credential.Prove(ProofCalls.Renew, request, _clock.GetUtcNow())), ct);
         X509Certificate2 issued, issuing, root;
         try
         {
@@ -249,7 +249,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         var target = console() ?? throw new SuiteTrustException($"The host has joined no console, so it cannot ask for the certificate of {node}.", refused: false);
         using var through = (handler ?? Handler)(credential);
         var request = Convert.ToBase64String(SuiteCredential.Request(key));
-        var answer = await PostAsync(target, through, path, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+        var answer = await PostAsync(target, through, path, new TrustCall(request, Held(), credential.Prove(ProofCalls.Vault, request, _clock.GetUtcNow(), node.ToString())), ct);
         X509Certificate2 issued, issuing, root;
         try
         {
@@ -278,21 +278,21 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     /// for a host of the cluster. Throws <see cref="SuiteTrustException"/> when the host holds no certificate or no console, or the console refused.
     /// Design: docs/vaults.md#the-seal-key
     /// </summary>
-    public Task<SealAnswer> SealKeyAsync(VaultSealRequest request, CancellationToken ct) => SealCallAsync<SealAnswer>(TrustPaths.Seal, request.Text(), "the zone's seal key", ct);
+    public Task<SealAnswer> SealKeyAsync(VaultSealRequest request, CancellationToken ct) => SealCallAsync<SealAnswer>(TrustPaths.Seal, ProofCalls.Seal, request.Text(), "the zone's seal key", ct);
 
     /// <summary>The requests for <paramref name="zone"/>'s seal key that wait for a host of its cluster (<see cref="TrustPaths.SealWaiting"/>).</summary>
-    public Task<SealWaiting> SealWaitingAsync(string zone, CancellationToken ct) => SealCallAsync<SealWaiting>(TrustPaths.SealWaiting, zone, "the requests for the seal key", ct);
+    public Task<SealWaiting> SealWaitingAsync(string zone, CancellationToken ct) => SealCallAsync<SealWaiting>(TrustPaths.SealWaiting, ProofCalls.SealWaiting, zone, "the requests for the seal key", ct);
 
     /// <summary>Gives the console the seal key sealed for one waiting request (<see cref="TrustPaths.SealGiven"/>).</summary>
     public Task GiveSealKeyAsync(SealGiven given, CancellationToken ct) =>
-        SealCallAsync<SealWaiting>(TrustPaths.SealGiven, JsonSerializer.Serialize(given, Json), "the seal key for a waiting request", ct);
+        SealCallAsync<SealWaiting>(TrustPaths.SealGiven, ProofCalls.SealGiven, JsonSerializer.Serialize(given, Json), "the seal key for a waiting request", ct);
 
     /// <summary>
     /// Tells the console that the cluster of <paramref name="zone"/>, whose id is <paramref name="cluster"/>, is set up (<see cref="TrustPaths.SealSetUp"/>),
     /// for the signer to record.
     /// </summary>
     public Task SealSetUpAsync(string zone, string cluster, CancellationToken ct) =>
-        SealCallAsync<SealWaiting>(TrustPaths.SealSetUp, new VaultSetUpReport(zone, cluster).Text(), "the record of the cluster's set-up", ct);
+        SealCallAsync<SealWaiting>(TrustPaths.SealSetUp, ProofCalls.SealSetUp, new VaultSetUpReport(zone, cluster).Text(), "the record of the cluster's set-up", ct);
 
     /// <summary>
     /// Whether the cluster of <paramref name="zone"/> was set up by the host of its first node, and the id of that cluster, as the signer recorded it
@@ -301,14 +301,14 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     /// Design: docs/vaults.md#a-cluster-someone-else-initialised
     /// </summary>
     public Task<SealState> SealStateAsync(string zone, CancellationToken ct) =>
-        SealCallAsync<SealState>(TrustPaths.SealState, zone, "whether the zone's cluster is set up", ct);
+        SealCallAsync<SealState>(TrustPaths.SealState, ProofCalls.SealState, zone, "whether the zone's cluster is set up", ct);
 
-    private async Task<T> SealCallAsync<T>(string path, string request, string what, CancellationToken ct) where T : class
+    private async Task<T> SealCallAsync<T>(string path, string call, string request, string what, CancellationToken ct) where T : class
     {
         using var credential = await folder.CredentialAsync(ct) ?? throw new SuiteTrustException($"The host holds no suite certificate, so it cannot ask for {what}.", refused: false);
         var target = console() ?? throw new SuiteTrustException($"The host has joined no console, so it cannot ask for {what}.", refused: false);
         using var through = (handler ?? Handler)(credential);
-        return await PostAsync<T>(target, through, path, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+        return await PostAsync<T>(target, through, path, new TrustCall(request, Held(), credential.Prove(call, request, _clock.GetUtcNow())), ct);
     }
 
     /// <summary>

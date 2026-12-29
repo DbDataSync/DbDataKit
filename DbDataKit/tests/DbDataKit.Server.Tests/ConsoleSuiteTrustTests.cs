@@ -93,8 +93,8 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
         Assert.Contains("carries no proof", (await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.RenewAsync(gateway.Certificate, request, null, null, Ct))).Message);
         Assert.Contains("not signed with the key",
-            (await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.RenewAsync(gateway.Certificate, request, null, runner.Prove(request, clock.GetUtcNow()), Ct))).Message);
-        var renewed = await Trust.RenewAsync(gateway.Certificate, request, null, gateway.Prove(request, clock.GetUtcNow()), Ct);
+            (await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.RenewAsync(gateway.Certificate, request, null, runner.Prove(ProofCalls.Renew, request, clock.GetUtcNow()), Ct))).Message);
+        var renewed = await Trust.RenewAsync(gateway.Certificate, request, null, gateway.Prove(ProofCalls.Renew, request, clock.GetUtcNow()), Ct);
         Assert.NotNull(renewed.Certificate);
 
         // the Gateway is forgotten: its certificates are revoked, the next policy says so, the Runner refuses it, and it cannot renew
@@ -105,7 +105,7 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         Assert.Contains("revoked", runnerFolder.Peers()!.CheckCaller(gateway.Certificate).Problem);
         using var again = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(renewed.Certificate!));
         Assert.False(runnerFolder.Peers()!.CheckCaller(again).Ok);
-        var refused = await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.RenewAsync(gateway.Certificate, request, null, gateway.Prove(request, clock.GetUtcNow()), Ct));
+        var refused = await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.RenewAsync(gateway.Certificate, request, null, gateway.Prove(ProofCalls.Renew, request, clock.GetUtcNow()), Ct));
         Assert.Contains("was revoked", refused.Message);
         // the Runner, still current, is accepted by the policy the Gateway holds
         Assert.True(gatewayFolder.Peers()!.Check(runner.Certificate).Ok);
