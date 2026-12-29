@@ -33,7 +33,7 @@ public sealed class ViewsCatalogRoutesTests : IDisposable
         await using var h = await ViewsHarness.StartAsync(engines, externalCatalogs: [Report()]);
         var search = await h.GetAsync("/api/v1/catalog?search=sales", "all");
         Assert.Equal(200, search.Status);
-        Assert.Equal(["views:dashboard/sales", "ssrs:r1"], search.Object["items"]!.AsArray().Select(i => i!["key"]!.GetValue<string>()));
+        Assert.Equal(["views:page/sales", "ssrs:r1"], search.Object["items"]!.AsArray().Select(i => i!["key"]!.GetValue<string>()));
         Assert.Empty(search.Object["unavailable"]!.AsArray());
 
         var item = await h.GetAsync("/api/v1/catalog/item?key=" + Uri.EscapeDataString("ssrs:r1"), "all");
@@ -59,7 +59,7 @@ public sealed class ViewsCatalogRoutesTests : IDisposable
         var frame = await framed.SendAsync(HttpMethod.Post, "/api/v1/catalog/open", "all", new JsonObject { ["key"] = "ssrs:r1" });
         Assert.Equal("frame", frame.Object["mode"]!.GetValue<string>());
 
-        var ours = await h.SendAsync(HttpMethod.Post, "/api/v1/catalog/open", "all", new JsonObject { ["key"] = "views:dashboard/sales", ["layout"] = "desk" });
+        var ours = await h.SendAsync(HttpMethod.Post, "/api/v1/catalog/open", "all", new JsonObject { ["key"] = "views:page/sales", ["layout"] = "desk" });
         Assert.Equal(("document", "dashboard", "sales"), (ours.Object["mode"]!.GetValue<string>(), ours.Object["kind"]!.GetValue<string>(), ours.Object["name"]!.GetValue<string>()));
         Assert.Equal(400, (await h.SendAsync(HttpMethod.Post, "/api/v1/catalog/open", "all", new JsonObject())).Status);
         Assert.Equal(404, (await h.SendAsync(HttpMethod.Post, "/api/v1/catalog/open", "all", new JsonObject { ["key"] = "nope:x" })).Status);
@@ -73,7 +73,7 @@ public sealed class ViewsCatalogRoutesTests : IDisposable
         await using var h = await ViewsHarness.StartAsync(engines, externalCatalogs: [down]);
         var reply = await h.GetAsync("/api/v1/catalog?folder=" + Uri.EscapeDataString("/Dashboards"), "all");
         Assert.Equal(200, reply.Status);
-        Assert.Equal(["views:dashboard/sales"], reply.Object["items"]!.AsArray().Select(i => i!["key"]!.GetValue<string>()));
+        Assert.Equal(["views:page/sales"], reply.Object["items"]!.AsArray().Select(i => i!["key"]!.GetValue<string>()));
         Assert.Equal("ssrs", reply.Object["unavailable"]![0]!["provider"]!.GetValue<string>());
     }
 

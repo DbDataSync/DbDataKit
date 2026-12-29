@@ -19,7 +19,7 @@ public sealed class AppViewDocuments : IViewDocumentChecker
     {
         var load = Load(text, file);
         if (load.Document is not { } d) return null;
-        return new ViewDocumentInfo(d.Kind == ViewKind.Dashboard ? "dashboard" : "report",
+        return new ViewDocumentInfo(PageKinds.Name(d.Kind),
             [.. d.Parameters.Select(p => new ViewDocumentTarget(p.Name, p.Type, p.Many, p.Required, p.HasDefault))], d.Title);
     }
 
@@ -39,7 +39,7 @@ public sealed class AppViewDocuments : IViewDocumentChecker
         {
             if (widget.Query is { } query) CheckQuery(manifest, widget, query, Problem);
             if (widget.Raw["drill"] is System.Text.Json.Nodes.JsonObject { } drill && drill["to"] is System.Text.Json.Nodes.JsonObject to)
-                foreach (var kind in new[] { "dashboard", "report", "view" })
+                foreach (var kind in new[] { PageKinds.Dashboard, PageKinds.Report, "view" })
                     if (to[kind]?.GetValue<string>() is { } name && !context.Targets.ContainsKey($"{kind}:{name}"))
                         Problem(ViewsCodes.LinkTargetUnknown, widget.Line, widget.Column, $"The drill of `{widget.Id}` leads to the {kind} `{name}`, which this app does not have: a drill stays in the app instance.", "Name a view of the app, or add it first.");
             if (widget.Type == "custom") CheckCustom(manifest, document, widget, Problem);

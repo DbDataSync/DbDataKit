@@ -11,7 +11,7 @@ export interface CatalogItem {
   id: string
   path: string
   name: string
-  type: 'folder' | 'dashboard' | 'report' | 'page' | 'external-report' | string
+  type: 'folder' | 'dashboard' | 'report' | 'app-page' | 'external-report' | string
   description?: string | null
   owner?: string | null
   modified?: string | null
@@ -50,7 +50,7 @@ export interface CatalogOpening {
   mode: 'document' | 'frame' | 'link'
   title: string
   url?: string | null
-  kind?: 'dashboard' | 'report' | 'page' | null
+  kind?: 'dashboard' | 'report' | 'app-page' | null
   name?: string | null
   version?: string | null
   layouts?: string[] | null
@@ -248,7 +248,7 @@ export function documentAddress(opening: CatalogOpening, source: string | null, 
   return `/views/${opening.kind === 'report' ? 'reports' : 'dashboards'}/${encodeURIComponent(opening.name)}${q.size ? `?${q}` : ''}`
 }
 
-export const TYPE_LABEL: Record<string, string> = { folder: 'folder', dashboard: 'dashboard', report: 'report', 'external-report': 'report server' }
+export const TYPE_LABEL: Record<string, string> = { folder: 'folder', dashboard: 'dashboard', report: 'report', 'app-page': 'app page', 'external-report': 'report server' }
 
 // ---- the sample catalogs (no server) ----
 
@@ -256,7 +256,7 @@ interface FixtureItem extends CatalogItem { parameters?: CatalogParameter[]; exp
 
 const SAMPLE: FixtureItem[] = [
   { key: 'views:folder/dashboards', provider: 'views', id: 'folder/dashboards', path: '/Dashboards', name: 'Dashboards', type: 'folder' },
-  { key: 'views:dashboard/sales', provider: 'views', id: 'dashboard/sales', path: '/Dashboards/sales', name: 'Sales', type: 'dashboard', description: 'Revenue by region',
+  { key: 'views:page/sales', provider: 'views', id: 'page/sales', path: '/Dashboards/sales', name: 'Sales', type: 'dashboard', description: 'Revenue by region',
     parameters: [{ name: 'region', type: 'string', label: 'Region', many: true, required: false, default: null }], exports: [{ format: 'pdf', available: true }, { format: 'xlsx', available: true }],
     open: { mode: 'document', kind: 'dashboard', name: 'sales', layouts: ['desk', 'kpi'], layout: null } },
   { key: 'ssrs:f-sales', provider: 'ssrs', id: 'f-sales', path: '/Sales', name: 'Sales', type: 'folder' },

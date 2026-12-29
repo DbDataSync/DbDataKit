@@ -5,6 +5,6 @@ export type {
 export { FIXTURE_AS_OF, NO_RECORDED_IMAGE, NO_RECORDED_RESULT, fixtureClient, placedWidgets } from './fixtureClient'
 export type { DocumentMap, FixtureBundle, FixtureClientOptions } from './fixtureClient'
 export { diagnosticsFromRefusal } from './refusal'
-export { moduleClient } from './moduleClient'
+export { PAGES_COLLECTION, moduleClient } from './moduleClient'
 export type { ModuleClientOptions } from './moduleClient'
 export { pathSteps, textVersion, validateText } from './text'

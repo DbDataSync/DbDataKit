@@ -59,8 +59,8 @@ describe('reading through the app', () => {
     await client.resolve({ kind: 'dashboard', name: 'views/sales.yaml' }, 'wall', { region: 'West' })
     expect(opened.version).toBe('abc')
     expect(seen.map((s) => [s.method, s.url])).toEqual([
-      ['GET', '/-/apps/tv/api/v1/data/dashboards/views%2Fsales.yaml'],
-      ['POST', '/-/apps/tv/api/v1/data/dashboards/views%2Fsales.yaml/render'],
+      ['GET', '/-/apps/tv/api/v1/data/pages/views%2Fsales.yaml'],
+      ['POST', '/-/apps/tv/api/v1/data/pages/views%2Fsales.yaml/render'],
     ])
     expect(seen[1].body).toEqual({ parameters: { region: 'West' }, layout: 'wall' })
     expect(seen.every((s) => s.auth === 'Bearer tok')).toBe(true)

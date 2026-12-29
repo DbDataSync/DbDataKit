@@ -14,7 +14,7 @@ internal static class ViewValidateCommand
     public static int Run(CommandSpec spec, ViewKind kind, string root, string[] paths, TextWriter output, TextWriter error)
     {
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: none");
-        var word = kind == ViewKind.Report ? "report" : "dashboard";
+        var word = PageKinds.Name(kind);
         var ctx = ProjectContext.Load(root);
 
         var chosen = new List<(string Path, string Name)>();

@@ -33,7 +33,7 @@ export function validateText(text: string, options: { kind?: ViewKind; file?: st
     return { ok: false, document: null, diagnostics }
   }
   const value = doc.toJS() as unknown
-  if (value === null || value === undefined) return { ok: false, document: null, diagnostics: [place('DBD-106', 'error', '', 'The file is empty: a dashboard or a report is a mapping with `schemaVersion`, `kind`, `title`, `widgets` and `layouts`.', 0)] }
+  if (value === null || value === undefined) return { ok: false, document: null, diagnostics: [place('DBD-106', 'error', '', 'The file is empty: a page is a mapping with `schema`, `kind`, `title`, `widgets` and `layouts`.', 0)] }
 
   // a document the host has already loaded and checked (an app's, which the publish check and the host's own loader read): only parsed here, so a page that may not compile a schema can still draw it
   if (options.trusted) return typeof value === 'object' && !Array.isArray(value) ? { ok: true, document: value as ViewsDoc, diagnostics: [] } : { ok: false, document: null, diagnostics: [place('DBD-106', 'error', '', 'The file is not a mapping.', 0)] }

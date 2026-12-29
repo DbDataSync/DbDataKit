@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ViewsDoc } from '@dbdatakit/visuals'
 import { CUSTOM_FORMAT, formatChoice, modelOf, newWidget } from './editing'
 
-const empty = { schemaVersion: 1, kind: 'dashboard', title: 'T', widgets: {}, layouts: [] } as unknown as ViewsDoc
+const empty = { schema: 'page/1', kind: 'dashboard', title: 'T', widgets: {}, layouts: [] } as unknown as ViewsDoc
 
 describe('the model a new widget asks of', () => {
   it('is the host\'s default when the document has no query yet, and the retail sample\'s when there is no host default', () => {

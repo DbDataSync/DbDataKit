@@ -37,7 +37,7 @@ public sealed partial class ViewsModuleTests
     }
 
     private static string MatrixDashboard() => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Grid
         widgets:

@@ -12,15 +12,15 @@ import { diagnosticsFromRefusal } from './refusal'
  *
  * | Call | Route | Source |
  * | --- | --- | --- |
- * | `open` | `GET /api/v1/dashboards/{name}`, `GET /api/v1/reports/{name}` giving `{kind, name, title, version, as_of, text, document, layouts: [{name, type, default}]}` (`version` is the registry's number as text, `text` the file as published) | DBR11 |
- * | `resolve` | `POST /api/v1/dashboards/{name}/render`, `POST /api/v1/reports/{name}/render` with `{parameters, layout, only?, order?}` giving `rendered-widgets` (`only` narrows the request to the dependent widgets; `order` is a viewer's sort of tables by widget id, `{sales: {by, dir}}`, DBR45; a body key the module does not know is refused) | DBR11 |
- * | `exportPdf` | `GET /api/v1/dashboards/{name}/export?format=pdf&layout=&p.name=value`, the PDF as bytes (the module's own listener) or, through the console's relay, `{file_name, content_type, size, content_base64, headers}` (DBR27); the page count is the header `X-DbData-Export-Pages` | DBR15, DBR27 |
+ * | `open` | `GET /api/v1/pages/{name}` giving `{kind, name, title, version, as_of, text, document, layouts: [{name, type, default}]}` (`version` is the registry's number as text, `text` the file as published) | DBR11 |
+ * | `resolve` | `POST /api/v1/pages/{name}/render` with `{parameters, layout, only?, order?}` giving `rendered-widgets` (`only` narrows the request to the dependent widgets; `order` is a viewer's sort of tables by widget id, `{sales: {by, dir}}`, DBR45; a body key the module does not know is refused) | DBR11 |
+ * | `exportPdf` | `GET /api/v1/pages/{name}/export?format=pdf&layout=&p.name=value`, the PDF as bytes (the module's own listener) or, through the console's relay, `{file_name, content_type, size, content_base64, headers}` (DBR27); the page count is the header `X-DbData-Export-Pages` | DBR15, DBR27 |
  * | `exportFile` | the same route with `format=pdf|xlsx|csv|svg` and `widget=<id>` (DBR17): a widget's rows or a chart's picture, or every sheet of the layout | DBR17 |
  * | `preview` | `POST /api/v1/views/preview` with `{kind, widget, widget_id, document?: {kind, parameters}, parameters}` giving `rendered-widgets` with the one entry; `previewDocument` posts `{kind, text, layout?, only?, parameters}` and gives the layout's rendered widgets; both resolve as the caller and store nothing | DBR28 |
- * | `list` | `GET /api/v1/dashboards`, `GET /api/v1/reports` giving `{items: [{name, title, version}]}` | DBR11 |
- * | `save` | `PUT /api/v1/dashboards/{name}`, `PUT /api/v1/reports/{name}` with `{text, expected_version?}` giving `{name, version}` | PROVISIONAL (DBR10 and DBR12 own what is behind it; the module does not take it yet) |
+ * | `list` | `GET /api/v1/pages?kind=` giving `{items: [{name, kind, title, version}]}` (`kind` narrows the list to dashboards or reports; the page's own kind is each item's) | DBR11 |
+ * | `save` | `PUT /api/v1/pages/{name}` with `{text, expected_version?}` giving `{name, version}` | PROVISIONAL (DBR10 and DBR12 own what is behind it; the module does not take it yet) |
  * | `validate` | local: the TypeScript validator (the loaders' checks); with `serverCheck` a text that passes it is also posted to the preview route with `only: []` (nothing is resolved), so the module's own publish checks (the catalog binding) answer as diagnostics; the server's loader runs again on save | decided here, DBR28 |
- * | `versions` | `GET /api/v1/dashboards/{name}/versions` (and reports) giving `{kind, name, active, previous, versions: [{version, published_by, published_at, note, active, depends_on}]}`, newest first (UE04) | plan 33 UE04 |
+ * | `versions` | `GET /api/v1/pages/{name}/versions` giving `{kind, name, active, previous, versions: [{version, published_by, published_at, note, active, depends_on}]}`, newest first (UE04) | plan 33 UE04 |
  * | `switchTo`, `rollback` | `POST .../switch` with `{version, expected_version?}`, `POST .../rollback` with `{expected_version?}` giving `{version, moved}` | plan 33 UE04 |
  * | `retire`, `delete` | `DELETE .../{name}?expected_version=n` giving `{retired: true}`: the document is no longer served, its versions stay | plan 33 UE04 |
  *
@@ -41,7 +41,8 @@ export interface ModuleClientOptions {
 }
 
 const CONTENT_TYPES: Record<ExportFormat, string> = { pdf: 'application/pdf', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', svg: 'image/svg+xml' }
-const collection = (kind: ViewKind) => (kind === 'dashboard' ? 'dashboards' : 'reports')
+/** The module's collection of pages: every page, of either kind, is under `/api/v1/pages` (the views module's `ViewsApi.PagesCollection`). */
+export const PAGES_COLLECTION = 'pages'
 const fromStatus = (status: number): ViewsClientErrorCode =>
   status === 404 ? 'not_found' : status === 409 ? 'version_conflict' : status === 400 || status === 422 ? 'invalid' : status === 401 || status === 403 ? 'denied' : 'unavailable'
 
@@ -127,7 +128,7 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
     const extra = options.headers ? await options.headers() : {}
     let response: Response
     try {
-      response = await doFetch(`${base}/api/v1/${collection(ref.kind)}/${segment(ref.name)}/export?${query.toString()}`, { method: 'GET', headers: { accept: `${CONTENT_TYPES[format]}, application/json`, ...extra }, signal: exportOptions.signal })
+      response = await doFetch(`${base}/api/v1/${PAGES_COLLECTION}/${segment(ref.name)}/export?${query.toString()}`, { method: 'GET', headers: { accept: `${CONTENT_TYPES[format]}, application/json`, ...extra }, signal: exportOptions.signal })
     } catch (e) {
       if (exportOptions.signal?.aborted) throw e
       throw new ViewsClientError('unavailable', `The views module could not be reached: ${e instanceof Error ? e.message : String(e)}`)
@@ -174,14 +175,14 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
 
   return {
     async runAction(ref, request) {
-      const { status, json } = await actionCall(`/api/v1/${collection(ref.kind)}/${segment(ref.name)}/actions/${segment(request.link)}`, {
+      const { status, json } = await actionCall(`/api/v1/${PAGES_COLLECTION}/${segment(ref.name)}/actions/${segment(request.link)}`, {
         widget: request.widget, row: request.row, parameters: request.parameters, answers: Object.fromEntries(Object.entries(request.answers).filter(([, v]) => v !== undefined)), idempotency_key: request.idempotencyKey,
       })
       return actionOutcome(status, json)
     },
 
     async runBatch(ref, request) {
-      const { status, json } = await actionCall(`/api/v1/${collection(ref.kind)}/${segment(ref.name)}/batches`, {
+      const { status, json } = await actionCall(`/api/v1/${PAGES_COLLECTION}/${segment(ref.name)}/batches`, {
         lines: request.lines.map((l) => ({ link: l.link, widget: l.widget, row: l.row, parameters: l.parameters, answers: Object.fromEntries(Object.entries(l.answers).filter(([, v]) => v !== undefined)) })),
         idempotency_key: request.idempotencyKey,
       })
@@ -189,7 +190,7 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
     },
 
     async forecastBatch(ref, request, signal) {
-      const { status, json } = await actionCall(`/api/v1/${collection(ref.kind)}/${segment(ref.name)}/batches/forecast`, {
+      const { status, json } = await actionCall(`/api/v1/${PAGES_COLLECTION}/${segment(ref.name)}/batches/forecast`, {
         lines: request.lines.map((l) => ({ link: l.link, widget: l.widget, row: l.row, parameters: l.parameters, answers: Object.fromEntries(Object.entries(l.answers).filter(([, v]) => v !== undefined)) })),
         idempotency_key: request.idempotencyKey,
       }, signal)
@@ -199,26 +200,25 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
     },
 
     async taskRun(ref, link, runId, signal) {
-      const { status, json } = await actionCall(`/api/v1/${collection(ref.kind)}/${segment(ref.name)}/actions/${segment(link)}/runs/${segment(runId)}`, undefined, signal)
+      const { status, json } = await actionCall(`/api/v1/${PAGES_COLLECTION}/${segment(ref.name)}/actions/${segment(link)}/runs/${segment(runId)}`, undefined, signal)
       if (status === 404) return { status: 'failed', message: typeof json?.message === 'string' ? json.message : 'This run is not one you started here.' }
       return actionOutcome(status, json)
     },
 
     async forecastAction(ref, link, signal) {
-      const { status, json } = await actionCall(`/api/v1/${collection(ref.kind)}/${segment(ref.name)}/actions/${segment(link)}/forecast`, {}, signal)
+      const { status, json } = await actionCall(`/api/v1/${PAGES_COLLECTION}/${segment(ref.name)}/actions/${segment(link)}/forecast`, {}, signal)
       const will = json?.will
       if (status !== 200 || (will !== 'apply' && will !== 'wait' && will !== 'run' && will !== 'refuse')) return null
       return { will, ...(typeof json?.note === 'string' ? { note: json.note } : {}) }
     },
 
     async list(kind) {
-      const kinds: ViewKind[] = kind ? [kind] : ['dashboard', 'report']
-      const all = await Promise.all(kinds.map(async (k) => (await call<{ items: Array<{ name: string; title: string }> }>('GET', `/api/v1/${collection(k)}`)).items.map((i): DocumentSummary => ({ name: i.name, title: i.title, kind: k }))))
-      return all.flat().sort((a, b) => a.name.localeCompare(b.name))
+      const body = await call<{ items: Array<{ name: string; title: string; kind: ViewKind }> }>('GET', `/api/v1/${PAGES_COLLECTION}${kind ? `?kind=${kind}` : ''}`)
+      return body.items.map((i): DocumentSummary => ({ name: i.name, title: i.title, kind: i.kind })).sort((a, b) => a.name.localeCompare(b.name))
     },
 
     async open(kind, name): Promise<OpenedDocument> {
-      const body = await call<{ name: string; version: string; text: string }>('GET', `/api/v1/${collection(kind)}/${segment(name)}`)
+      const body = await call<{ name: string; version: string; text: string }>('GET', `/api/v1/${PAGES_COLLECTION}/${segment(name)}`)
       if (typeof body.text !== 'string' || typeof body.version !== 'string') throw new ViewsClientError('bad_response', 'The views module gave a document with no `text` or `version`.')
       const result = validateText(body.text, { kind, file: /\.(ya?ml|json)$/i.test(name) ? name : `${name}.yaml`, ...(options.trusted ? { trusted: true } : {}) })
       return { name, kind, text: body.text, version: body.version, document: result.document, diagnostics: result.diagnostics }
@@ -230,7 +230,7 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
     resolve(ref, layout, parameters, resolveOptions = {}) {
       const order = resolveOptions.order && Object.keys(resolveOptions.order).length > 0 ? { order: resolveOptions.order } : {}
       const expand = resolveOptions.expand && Object.keys(resolveOptions.expand).length > 0 ? { expand: resolveOptions.expand } : {}
-      return call<RenderedWidgets>('POST', `/api/v1/${collection(ref.kind)}/${segment(ref.name)}/render`, { parameters, layout, ...(resolveOptions.only ? { only: resolveOptions.only } : {}), ...order, ...expand }, resolveOptions.signal)
+      return call<RenderedWidgets>('POST', `/api/v1/${PAGES_COLLECTION}/${segment(ref.name)}/render`, { parameters, layout, ...(resolveOptions.only ? { only: resolveOptions.only } : {}), ...order, ...expand }, resolveOptions.signal)
     },
 
     exportPdf: (ref, exportOptions = {}) => exportFile(ref, 'pdf', exportOptions),
@@ -250,25 +250,25 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
       }
     },
 
-    async save(kind, name, text, expectedVersion) {
-      return call<{ name: string; version: string }>('PUT', `/api/v1/${collection(kind)}/${segment(name)}`, { text, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) })
+    async save(_kind, name, text, expectedVersion) {
+      return call<{ name: string; version: string }>('PUT', `/api/v1/${PAGES_COLLECTION}/${segment(name)}`, { text, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) })
     },
 
     async versions(kind, name): Promise<DocumentVersions> {
-      const body = await call<{ kind: ViewKind; name: string; active: number | null; previous: number | null; versions: Array<{ version: number; published_by: string; published_at: string; note: string | null; active: boolean; depends_on?: string[] }> }>('GET', `/api/v1/${collection(kind)}/${segment(name)}/versions`)
+      const body = await call<{ kind: ViewKind; name: string; active: number | null; previous: number | null; versions: Array<{ version: number; published_by: string; published_at: string; note: string | null; active: boolean; depends_on?: string[] }> }>('GET', `/api/v1/${PAGES_COLLECTION}/${segment(name)}/versions`)
       return {
         kind, name, active: body.active ?? null, previous: body.previous ?? null,
         versions: body.versions.map((v) => ({ version: v.version, publishedBy: v.published_by, publishedAt: v.published_at, note: v.note ?? null, active: v.active, dependsOn: v.depends_on ?? [] })),
       }
     },
 
-    async switchTo(kind, name, version, expectedVersion): Promise<LifecycleResult> {
-      const body = await call<{ version: number; moved?: string[] }>('POST', `/api/v1/${collection(kind)}/${segment(name)}/switch`, { version, ...(expectedVersion ? { expected_version: expectedVersion } : {}) })
+    async switchTo(_kind, name, version, expectedVersion): Promise<LifecycleResult> {
+      const body = await call<{ version: number; moved?: string[] }>('POST', `/api/v1/${PAGES_COLLECTION}/${segment(name)}/switch`, { version, ...(expectedVersion ? { expected_version: expectedVersion } : {}) })
       return { version: body.version, moved: body.moved ?? [] }
     },
 
-    async rollback(kind, name, expectedVersion): Promise<LifecycleResult> {
-      const body = await call<{ version: number; moved?: string[] }>('POST', `/api/v1/${collection(kind)}/${segment(name)}/rollback`, expectedVersion ? { expected_version: expectedVersion } : {})
+    async rollback(_kind, name, expectedVersion): Promise<LifecycleResult> {
+      const body = await call<{ version: number; moved?: string[] }>('POST', `/api/v1/${PAGES_COLLECTION}/${segment(name)}/rollback`, expectedVersion ? { expected_version: expectedVersion } : {})
       return { version: body.version, moved: body.moved ?? [] }
     },
 
@@ -277,12 +277,12 @@ export function moduleClient(options: ModuleClientOptions): ViewsClient {
       return { dryRun: body.dry_run, remove: body.remove, retained: body.retained, files: body.files }
     },
 
-    async retire(kind, name, expectedVersion) {
-      await call<{ retired: boolean }>('DELETE', `/api/v1/${collection(kind)}/${segment(name)}${expectedVersion ? `?expected_version=${expectedVersion}` : ''}`)
+    async retire(_kind, name, expectedVersion) {
+      await call<{ retired: boolean }>('DELETE', `/api/v1/${PAGES_COLLECTION}/${segment(name)}${expectedVersion ? `?expected_version=${expectedVersion}` : ''}`)
     },
 
-    async delete(kind, name) {
-      await call<{ retired: boolean }>('DELETE', `/api/v1/${collection(kind)}/${segment(name)}`)
+    async delete(_kind, name) {
+      await call<{ retired: boolean }>('DELETE', `/api/v1/${PAGES_COLLECTION}/${segment(name)}`)
     },
 
     async preview(request) {
