@@ -10,7 +10,7 @@ using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Descriptor;
 using DbDataKit.Sync.Drivers.Generic;
 using DbDataKit.Sync.Provisioning;
-using Sql = DbDataKit.Sync.Core.Sql;
+using SyncSql = DbDataKit.Sync.Core.Sql;
 
 namespace DbDataKit.Authoring.Server;
 
@@ -63,13 +63,13 @@ public static class SyncOfflineCheck
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
     /// <summary>The Sync dialect of each built-in engine, under the name a connection file gives it.</summary>
-    private static readonly Dictionary<string, Sql.SqlDialect> BuiltInEngines = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, SyncSql.SqlDialect> BuiltInEngines = new(StringComparer.Ordinal)
     {
-        [EngineNames.SqlServer] = Sql.MsSqlDialect.Instance,
-        [EngineNames.Postgres] = Sql.PostgresDialect.Instance,
-        [EngineNames.MySql] = Sql.MySqlDialect.Instance,
-        [EngineNames.Oracle] = Sql.OracleDialect.Instance,
-        [EngineNames.DuckDb] = Sql.DuckDbDialect.Instance,
+        [EngineNames.SqlServer] = SyncSql.MsSqlDialect.Instance,
+        [EngineNames.Postgres] = SyncSql.PostgresDialect.Instance,
+        [EngineNames.MySql] = SyncSql.MySqlDialect.Instance,
+        [EngineNames.Oracle] = SyncSql.OracleDialect.Instance,
+        [EngineNames.DuckDb] = SyncSql.DuckDbDialect.Instance,
     };
 
     /// <summary>The readers and writers of Sync's generic drivers, which every engine's driver and every <c>driver.yaml</c> offers. Any other kind is an
@@ -121,7 +121,7 @@ public static class SyncOfflineCheck
     /// a built-in engine, Flight SQL (an ANSI type name first, then the dialect of the engine behind it), or a <c>driver.yaml</c> of the draft. The
     /// reason instead when the draft does not say (a compiled driver, a connection file that does not read).
     /// </summary>
-    internal static (Sql.SqlDialect? Dialect, Func<string, TypeMapping<CanonicalType>>? ReadType, string? Unknown) TypesOf(string root, string connection)
+    internal static (SyncSql.SqlDialect? Dialect, Func<string, TypeMapping<CanonicalType>>? ReadType, string? Unknown) TypesOf(string root, string connection)
     {
         var info = new Run(root, new CatalogCacheFile("", new Dictionary<string, CacheConnection>())).Connection(connection);
         if (info is null) return (null, null, $"config/connections/{connection}.yaml does not name an engine");
@@ -145,7 +145,7 @@ public static class SyncOfflineCheck
     /// <param name="Filter">How the driver's filters are read; null when they are not checked offline.</param>
     /// <param name="TypeMap">How a finding names the type map: "the sqlserver driver's type map".</param>
     /// <param name="Unchecked">Why the types and filters are not checked offline, when they are not.</param>
-    private sealed record ConnectionInfo(string Engine, Sql.SqlDialect? Dialect, Func<string, TypeMapping<CanonicalType>>? ToCanonical, FilterReader? Filter, string TypeMap, string? Unchecked);
+    private sealed record ConnectionInfo(string Engine, SyncSql.SqlDialect? Dialect, Func<string, TypeMapping<CanonicalType>>? ToCanonical, FilterReader? Filter, string TypeMap, string? Unchecked);
 
     private sealed class Run(string root, CatalogCacheFile cache)
     {
@@ -222,10 +222,10 @@ public static class SyncOfflineCheck
             if (engine == EngineNames.FlightSql)
             {
                 if (dialectName is null)
-                    return new(engine, Sql.AnsiDialect.Instance, native => Sql.FlightSqlTypes.Read(Sql.AnsiDialect.Instance, native), FilterReader.Of(ansi),
+                    return new(engine, SyncSql.AnsiDialect.Instance, native => SyncSql.FlightSqlTypes.Read(SyncSql.AnsiDialect.Instance, native), FilterReader.Of(ansi),
                         "the flightsql driver's type map", null);
                 if (BuiltInEngines.TryGetValue(dialectName, out var inner))
-                    return new(engine, inner, native => Sql.FlightSqlTypes.Read(inner, native),
+                    return new(engine, inner, native => SyncSql.FlightSqlTypes.Read(inner, native),
                         FilterReader.Of(DialectCatalog.Builtin.Get(dialectName)), $"the flightsql driver's type map (with the {dialectName} dialect)", null);
                 return new(engine, null, null, null, "", $"the dialect '{dialectName}' is not one a flightsql connection takes");
             }
@@ -234,7 +234,7 @@ public static class SyncOfflineCheck
                     $"the driver '{engine}' has no driver.yaml under drivers/ in the draft (a compiled driver, or one installed where the set runs), so its type map is not known here");
             if (found.Descriptor is not { } descriptor)
                 return new(engine, null, null, null, "", $"{found.File} does not read ({found.Error})");
-            Sql.SqlDialect dialect;
+            SyncSql.SqlDialect dialect;
             try { dialect = new DescriptorDialect(descriptor.Dialect, descriptor.TypeMap); }
             catch (NotSupportedException ex) { return new(engine, null, null, null, "", $"{found.File} does not read ({ex.Message})"); }
             return new(engine, dialect, dialect.ReadColumnType, DescriptorFilter(descriptor, dialect, ansi), $"the {engine} driver's type map ({found.File})", null);
@@ -244,7 +244,7 @@ public static class SyncOfflineCheck
         /// A <c>driver.yaml</c> names how its engine quotes a name but not the rest of its grammar, so its filters are read by the ANSI lexer with that quoting:
         /// brackets as well as double quotes (SQL Server's way), or backticks with double quotes as strings (MySQL's way).
         /// </summary>
-        private static FilterReader DescriptorFilter(DriverDescriptorYaml descriptor, Sql.SqlDialect dialect, ISqlDialect ansi)
+        private static FilterReader DescriptorFilter(DriverDescriptorYaml descriptor, SyncSql.SqlDialect dialect, ISqlDialect ansi)
         {
             var syntax = descriptor.Dialect.QuoteIdentifier switch
             {
@@ -576,7 +576,7 @@ public static class SyncOfflineCheck
             // The target as the writer sees it. A mapped column whose source is not in the cache is not in a table provisioning would create; the
             // column checks name it.
             TargetShape Shape(List<CachedColumn> columns) =>
-                TargetShape.FromCachedColumns(targetInfo?.Dialect ?? Sql.AnsiDialect.Instance, mapping.Name, columns, target.Ref,
+                TargetShape.FromCachedColumns(targetInfo?.Dialect ?? SyncSql.AnsiDialect.Instance, mapping.Name, columns, target.Ref,
                     [.. mapping.ColumnMappings.Where(m => columns.Any(c => string.Equals(c.Name, m.TargetColumn, StringComparison.OrdinalIgnoreCase)))]);
         }
 
@@ -607,7 +607,7 @@ public static class SyncOfflineCheck
                 .Where(m => m.Relationship is null && sourceColumns.Any(c => string.Equals(c.Name, m.SourceColumn, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
             if (mapped.Count == 0) return null;
-            var (built, _) = ProvisioningColumnBuilder.Build(sourceInfo?.Dialect ?? Sql.AnsiDialect.Instance, sourceColumns, mapped);
+            var (built, _) = ProvisioningColumnBuilder.Build(sourceInfo?.Dialect ?? SyncSql.AnsiDialect.Instance, sourceColumns, mapped);
             return [.. built.Select(c => new CachedColumn(c.Name, c.TypeOverride ?? "", c.IsNullable, c.IsPrimaryKey, isIdentity: false, c.KeyOrdinal))];
         }
     }

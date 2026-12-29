@@ -22,7 +22,7 @@ var decision = ReadOnlyPolicy.Check("select nextval('order_ids')", DialectCatalo
 The release is pinned in `polyglot.pin` at the root of the repository (version, upstream commit and the archive hashes). `scripts/fetch-polyglot.sh`
 downloads it into `.polyglot/<rid>/` at the root, and this project copies what is there beside every program that references it, as
 `runtimes/<rid>/native/libpolyglot_sql_ffi.so` (or `polyglot_sql_ffi.dll` on Windows). The library looks for it, in order, at the path in
-`DBDATAKIT_BUILD_POLYGLOT_PATH`, beside the program, and under `runtimes/<rid>/native/`. `PolyglotSql.IsAvailable()` says whether it loads.
+`DBDATAKIT_BUILD_POLYGLOT_PATH`, beside the program, and under `runtimes/<rid>/native/`, then where the operating system looks. `PolyglotSql.IsAvailable()` says whether it loads, and a call with no library throws `PolyglotLibraryMissingException`, which names the library and the fix.
 
 ```
 scripts/fetch-polyglot.sh          # this machine's platform
