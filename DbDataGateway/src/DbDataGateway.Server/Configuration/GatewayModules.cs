@@ -2,7 +2,7 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataGateway.Server.Configuration;
 
-/// <summary>The modules of the serving layer a Gateway instance can serve, and which of them one instance does (plan 20, O01).</summary>
+/// <summary>The modules of the serving layer a Gateway instance can serve, and which of them one instance does.</summary>
 public static class GatewayModules
 {
     public const string FlightSql = EngineNames.FlightSql;
@@ -26,7 +26,7 @@ public static class GatewayModules
     public static readonly IReadOnlyList<string> Reserved = [Pgwire];
 
     /// <summary>
-    /// True when the instance serves the module: it is listed in <c>Modules</c>. The identity home is the install's one directory of people and is on in every Gateway that serves https; a Gateway with
+    /// True when the instance serves the module: it is listed in <c>Modules</c>. The identity home is the Gateway group's own directory of people and is on in every Gateway that serves https; a Gateway with
     /// <c>tls.mode: none</c> serves neither it nor the management API.
     /// Design: docs/serving-layer.md#modules
     /// </summary>

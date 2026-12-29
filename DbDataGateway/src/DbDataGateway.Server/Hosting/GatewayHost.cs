@@ -79,7 +79,9 @@ public static class GatewayHost
         catch
         {
             // a refused start has no host to dispose the configuration, whose provider watches the folder
-            ((IDisposable)builder.Configuration).Dispose();
+            try { ((IDisposable)builder.Configuration).Dispose(); }
+            // recovery: the refusal is the error to report; a watcher that would not close is only logged
+            catch (Exception ex) { (log ?? Console.Error.WriteLine)($"The configuration's file watcher could not be closed: {ex}"); }
             throw;
         }
     }

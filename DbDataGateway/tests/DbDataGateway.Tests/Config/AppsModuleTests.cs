@@ -10,6 +10,7 @@ using DbDataGateway.Server.State;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.Hosting;
 using DbDataGateway.Server.Configuration;
+using DbDataGateway.Server.Tls;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -784,5 +785,19 @@ public sealed class AppsModuleTests : IAsyncLifetime
         Assert.DoesNotContain(Load("modules: [apps]\napps: { home: { clientId: abc } }\n"), d => d.KeyPath?.StartsWith("Apps", StringComparison.Ordinal) == true);
         Assert.Contains(Load("modules: [apps]\napps: { home: { clientId: abc, authority: 'http://home.example' } }\n"), d => d.KeyPath == "Apps.Home.Authority");
         Assert.Contains(Load("modules: [apps]\napps: { publicUrl: 'https://apps.example/x', home: { clientId: abc } }\n"), d => d.Message.Contains("Unknown key `publicUrl`", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_home_that_is_not_the_groups_own_is_told_apart_by_its_address()
+    {
+        var names = new HostNameList([new HostNameEntry("data.example.com")], SignInHost: "data.example.com", PublicPort: 443);
+        static GatewayOptions Naming(string? authority) => new() { Apps = { Home = { Authority = authority } } };
+        var own = GatewayIdentityModule.PublicUrlOf(Naming(null), names).AbsoluteUri;
+
+        Assert.Null(GatewayAppsModule.HomeOutsideGroup(Naming(null), names));
+        Assert.Null(GatewayAppsModule.HomeOutsideGroup(Naming(own.ToUpperInvariant().Replace("/-/IDENTITY", "/-/identity")), names));
+        Assert.Null(GatewayAppsModule.NoAppAccess(Naming(own), names));
+        Assert.Equal("https://edge.example.com:7820/-/identity", GatewayAppsModule.HomeOutsideGroup(Naming("https://edge.example.com:7820/-/identity/"), names));
+        Assert.Contains("own group", GatewayAppsModule.NoAppAccess(Naming("https://edge.example.com:7820/-/identity"), names));
     }
 }

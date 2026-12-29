@@ -57,7 +57,9 @@ public static class ConfigCommand
         finally
         {
             // the folder is read once: stop watching it
-            read?.Dispose();
+            try { read?.Dispose(); }
+            // recovery: the check's own result, or its error, is what to report; a watcher that would not close is only said
+            catch (Exception ex) { error.WriteLine($"The configuration's file watcher could not be closed: {ex}"); }
         }
 
         if (!load.Ok)

@@ -1,13 +1,13 @@
 namespace DbDataKit.State;
 
 /// <summary>
-/// The <c>identity</c> module (plan 29 section 3.4): who may use the suite and how they prove it. One copy per install, so one identity home serves every service that shares the
-/// database. <b>People</b> are in the first migration: accounts, their credentials, server-side sessions, invitations and the one-time values a sign-in holds between two requests. The
+/// The <c>identity</c> module: who may use an identity home and how they prove it. Its tables name no group, so a database holds one home: the instances of a Gateway group share a database and are one home, and groups on
+/// databases of their own are homes of their own, each with its own people. The console keeps a copy too, for its break-glass administrators. <b>People</b> are in the first migration: accounts, their credentials, server-side sessions, invitations and the one-time values a sign-in holds between two requests. The
 /// identity home follows as appended migrations: its directory (groups, role assignments, external group mappings), its OpenID provider (clients, codes, signing keys, refresh
 /// tokens) and access tokens with service accounts.
 /// <para>
 /// Names differ from the older tables in two ways the engines force or the conventions ask for: a table called <c>user</c> or <c>group</c> is reserved on SQL Server and PostgreSQL, so
-/// they are <c>account</c> and <c>user_group</c>; and times, booleans and the lower-case column names follow plan 29 section 3.3. Ids stay opaque text (the home's subject ids are shared by
+/// they are <c>account</c> and <c>user_group</c>; and times, booleans and lower-case column names are written the same way in every state module. Ids stay opaque text (the home's subject ids are shared by
 /// every console and carried in tokens), generated as 32 hex digits of a UUID v7.
 /// </para>
 /// </summary>

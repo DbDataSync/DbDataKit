@@ -169,31 +169,6 @@ with a keytab is untested.
 | APPHOSTING-8 | Sign-in on real hosts: Entra on a real tenant, by hand (the CI part is built: `Shared/tests/DbDataKit.Identity.Tests/UpstreamSignInTests.cs` and the Gateway's `GroupStateTests`, against a stand-in tenant); Entra group overage handled as `Shared/src/DbDataKit.Identity/README.md` says. The home is the Gateway group's identity module (IDENTITY), which already protects its signing keys with the group's key. Windows sign-in moves to the plan CONTAINERS: on Windows through the host's front (built: `docs/host-service.md`, "The Windows front"; run in the test-domain lab on 2026-12-21 with an ordinary domain user from `dc1`: Kerberos, the UPN and the group SIDs at the home, the client's address in the signed header; the steps and results are in the Identity README, with what was not run: a browser's sign-in and a person linked by an existing address), on Linux with a Kerberos account (built: `docs/kerberos.md`, "Windows sign-in on Linux"; checked against the Samba domain in CI, not yet in the lab's Windows domain) | none | M | checked by hand (no tenant in CI): the Entra steps and results in the Identity README |
 | APPHOSTING-9 | Low priority (owner, 2026-12-10). The trusted proxies in the form view, with their note: the Gateway's **Server settings** form gets a list field for `public.trustedProxies` (the form has no list field today, so this adds one to the form and its edit route; the YAML view keeps working), and shows beside it that only the public listener and the apps module's own `listen` believe the list, and that a module on a `listen` of its own ignores forwarded headers even from a listed proxy | none | S | a test of the Server settings screen adds and removes an address in the list field, saves, and finds the note beside it; `docs/ui-editors.md` row updated |
 
-## Proposed decisions
-
-### APPHOSTING-P10: app data when the identity home is on another server (awaiting the owner)
-
-The Gateway `dmz` has `apps.home.authority` set to the home of the Gateway `edge`, which is in another group. An administrator saves the instance
-`sales` on `dmz`, and Ana opens it. She signs in, and the page loads. The frame then asks for a token, `dmz` trades Ana's refresh token at `edge`, and
-`edge` refuses, so the app reads and writes no data.
-
-`edge` refuses because it holds nothing about `sales`. Saving the instance makes its client in `dmz`'s own state, which `edge` does not read. To
-make a token, the home needs the instance's client, the scope of its approved manifest, and the instance whose roles count (for a preview). No
-operation of the home's API takes any of these, so a client registered by hand or through the console would not be enough.
-
-- **A. The console copies the instance to the home, as the signed-in person.** As with the sign-in return addresses, the Apps screen of `dmz` shows
-  "`sales` is missing at the identity home" with **Add at the identity home**, through the relay. It needs one new operation at the home that stores an
-  instance's name, approved scope and roles instance with its client, a stored record for them, and a state for "the copy is older than what runs
-  here". A save from the command line or the API waits until someone presses the button. No new call between services.
-- **B. `dmz` sends the instance to `edge` itself** when it is saved, approved or removed, with the suite's certificates and a new rule in the signed
-  trust policy. It is automatic. It is a new call between services, it goes against "the Gateway never writes to another server's identity home"
-  above, and `edge` must also decide which instance names `dmz` may claim.
-- **C. App data needs a home in the Gateway's own group.** The Gateway warns when `apps.home.authority` names another group's home, and the docs say
-  that such a home signs people in and gives no app token. Nothing new is stored or called.
-
-Recommendation: C now. No suite setup or test uses a home in another group for apps, and A and B both make the home trust a copy of another server's
-approval. If app data through another group's home is wanted, build A.
-
 ## Needs from other subjects
 
 - CERTIFICATES (an open design): renewing the certificate of a name on the list is its part 8; importing one uses its part 3, the importer.
