@@ -2110,7 +2110,7 @@ Shared/web/console/src/pages/UpgradesPage.tsx: 2
 Shared/web/console/src/pages/VersionsPanel.tsx: 1
 Shared/web/console/src/pages/ViewsPage.tsx: 4
 Shared/web/console/src/policyForm.ts: 1
-Shared/web/console/src/quality.test.ts: 3
+Shared/web/console/src/quality.test.ts: 1
 Shared/web/console/src/quality.ts: 3
 Shared/web/console/src/releases.ts: 1
 Shared/web/console/src/setup.test.ts: 2
@@ -2416,7 +2416,7 @@ docs/serving-layer.md: 47
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 130
-docs/ui-editors.md: 273
+docs/ui-editors.md: 271
 docs/views-testing.md: 11
 docs/views.md: 71
 duckdb.pin: 1
