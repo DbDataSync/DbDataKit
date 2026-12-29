@@ -40,7 +40,8 @@ public sealed class ServerStartupTests : IDisposable
         Assert.Contains("Account: ", text);
         Assert.Contains($"Data folder: {_directory}", text);
         Assert.Contains("Exception chain:", text);
-        Assert.Contains(FailureFile, error.ToString());
+        // the message names the failure file by its path in the service's logs folder
+        Assert.Contains(StartupFailureFile.Name(FailureFile, SuiteServices.LogsRootFor(SuiteServices.Console, _directory), SuiteServices.Console), error.ToString());
         Assert.DoesNotContain("The console is on", output.ToString());
         Assert.False(File.Exists(Path.Combine(_directory, "start-failure.txt")));
     }
@@ -66,7 +67,7 @@ public sealed class ServerStartupTests : IDisposable
         // the setting in the settings file does the same, and the warning names the file
         var settingsFile = Path.Combine(_directory, "settings.yaml");
         File.WriteAllText(settingsFile, "startup:\n  skip_folder_permissions_check: true\n");
-        Assert.Contains($"(startup.skip_folder_permissions_check: true in {settingsFile})", await StartWarnedAndStop([]));
+        Assert.Contains("(startup.skip_folder_permissions_check: true in `settings.yaml` in the data folder of the console (`dbdatakit-console`))", await StartWarnedAndStop([]));
     }
 
     /// <summary>Starts <c>server run</c> on the folder with <paramref name="extra"/>, waits until it serves, stops it and returns what it wrote on standard error.</summary>
