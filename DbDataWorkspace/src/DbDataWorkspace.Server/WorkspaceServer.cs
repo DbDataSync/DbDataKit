@@ -237,7 +237,13 @@ public static class WorkspaceServer
             FailureLog = app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("DbDataWorkspace.Builds"),
         };
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
-        var projects = new WorkspaceProjects(settings.Volume, store, kinds);
+        // a project's git remote: its login is a vault: reference, read from the vault connections in vaults/ of the volume when the server connects, signed in to with the server's suite
+        // certificate, with the last value read kept in its own store through an outage of the vault, as the Runner and the Gateway read theirs; every clone, fetch and push goes through the outbound list
+        var trustService = app.Services.GetRequiredService<SuiteTrustService>();
+        var gitSecrets = settings.GitSecrets ?? new DbDataKit.Secrets.SecretResolverChain(DbDataKit.Secrets.Vault.VaultChains.With([], settings.Volume,
+            DbDataKit.Secrets.Vault.VaultChains.LastReadIn(WorkspaceSecrets.Open(settings.Directory),
+                DbDataKit.Secrets.Vault.VaultChains.Of(trustService.Folder, trustService.Links, loggers.CreateLogger("DbDataWorkspace.Vaults")))));
+        var projects = new WorkspaceProjects(settings.Volume, store, kinds, gitSecrets, outbound);
         // the Workspace's own operations, which its screens' calls run and the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on
         // this server and in each project, and recorded in the management audit
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
@@ -249,7 +255,7 @@ public static class WorkspaceServer
                 run.Command, run.Target, "ran without the sandbox (sandbox.missing: allow)", "", run.Why)),
         };
         var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, loggers.Lines("DbDataWorkspace.Management", LogLevel.Warning)),
-            tests: new IntegrationTests(integration, testHost), scriptTests: new SyncScriptTests(testHost, nuGetHandler: NuGetHandler));
+            tests: new IntegrationTests(integration, testHost), scriptTests: new SyncScriptTests(testHost, nuGetHandler: NuGetHandler), outbound: outbound);
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
         WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, loggers.Lines("DbDataWorkspace.Management", LogLevel.Warning), workspaces, builds, operations, pipeline, outbound, WorkspaceStoreSamples.Runner, WorkspaceSeeds.Runner, WorkspaceSyncSamples.Runner);
         // the detail of one of the server's failures by its id (its requests', its builds'), for an administrator: an operation, and the route the console's screens read

@@ -44,8 +44,7 @@ public sealed class GitRemotePusher : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(remoteUrl);
-        if (Uri.TryCreate(remoteUrl, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo))
-            throw new GitRemoteException($"The git remote '{GitRemote.Redact(remoteUrl)}' has a login in its address; remove it and give the credential as a secret (git.remote_credential).");
+        GitRemote.RefuseLogin(remoteUrl);
         _root = repositoryRoot;
         _url = remoteUrl;
         _credential = credential ?? (() => null);
