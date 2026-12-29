@@ -41,7 +41,7 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
   from, recorded in the cluster's policy `dbdatakit-rules-until` ("The zone's rules"); a service drops its kept copy of a secret its policy no
   longer grants ("When the vault does not answer"); a host refuses the console's upgrade to an older release (`docs/host-service.md`, "Upgrade from
   the console").
-- SECURITYREVIEW-1's finding 8 is built: every OpenBao node records its requests in an audit device declared in its configuration, which the
+- SECURITYREVIEW-1's finding 8 is built (PR #870): every OpenBao node records its requests in an audit device declared in its configuration, which the
   API cannot turn off, with rotation, retention, a warning before the volume fills, a search from the console's machine and an optional syslog
   copy (`docs/vaults.md`, "The audit log").
 - The console's Roll back still returns a machine to the release before its last upgrade, which may have a known flaw.
