@@ -24,6 +24,10 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+      # a major version in several directories is one pull request, not one in each
+      npm-major:
+        group-by: dependency-name
+        update-types: [major]
 
   - package-ecosystem: github-actions
     # "/" is the workflows; the second is this repository's own composite actions
@@ -36,3 +40,7 @@ updates:
     groups:
       actions-minor-and-patch:
         update-types: [minor, patch]
+      # a major version in several directories is one pull request, not one in each
+      actions-major:
+        group-by: dependency-name
+        update-types: [major]
