@@ -19,22 +19,22 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Views.Hosting;
 
 /// <summary>
-/// The serving module <b>views</b> (plan 32 DBR11; name <c>views</c> in <c>server.yaml</c>'s <c>modules:</c>): published dashboards and reports over REST, on a listener of its own (J28's design: off unless enabled, authenticated with the tokens of the
+/// The serving module <b>views</b> (plan 32 DBR11; name <c>views</c> in <c>server.yaml</c>'s <c>modules:</c>): published pages over REST, on a listener of its own (J28's design: off unless enabled, authenticated with the tokens of the
 /// serving layer's identity and apps modules) or as routes a host mounts with <see cref="Map"/>.
 /// <code>
-/// GET  /api/v1/dashboards                 {items: [{name, title, version}]}          (and /api/v1/reports)
-/// GET  /api/v1/dashboards/{name}          {kind, name, title, version, as_of, text, document, layouts: [{name, type, default}]}
-/// POST /api/v1/dashboards/{name}/render   {parameters?, layout?, only?, viewport?: {width, height}, medium?} gives the rendered-widgets document
-/// POST /api/v1/dashboards/{name}/actions/{link}   {widget, row, parameters?, answers?, idempotency_key} runs an action link's change or task as the caller (plan 32 DBR53); .../forecast says what will happen
-/// GET  /api/v1/dashboards/{name}/actions/{link}/runs/{run}   where a run the caller's task action started is now
-/// POST /api/v1/dashboards/{name}/batches   {lines: [{link, widget, row, parameters?, answers?}], idempotency_key} submits a staged set as one batch, one transaction (DBR53b); .../batches/forecast says what will happen
+/// GET  /api/v1/pages?kind=                {items: [{name, kind, title, version}]}    (kind: dashboard, report; none: every page)
+/// GET  /api/v1/pages/{name}          {kind, name, title, version, as_of, text, document, layouts: [{name, type, default}]}
+/// POST /api/v1/pages/{name}/render   {parameters?, layout?, only?, viewport?: {width, height}, medium?} gives the rendered-widgets document
+/// POST /api/v1/pages/{name}/actions/{link}   {widget, row, parameters?, answers?, idempotency_key} runs an action link's change or task as the caller (plan 32 DBR53); .../forecast says what will happen
+/// GET  /api/v1/pages/{name}/actions/{link}/runs/{run}   where a run the caller's task action started is now
+/// POST /api/v1/pages/{name}/batches   {lines: [{link, widget, row, parameters?, answers?}], idempotency_key} submits a staged set as one batch, one transaction (DBR53b); .../batches/forecast says what will happen
 /// POST /api/v1/views/preview              {document|text|widget, widget_id?, layout?, only?, parameters?} the rendered widgets of an unsaved draft, as the caller, stored nowhere (plan 32 DBR28)
-/// GET  /api/v1/dashboards/{name}/export?format=pdf&amp;layout=&amp;p.name=   the PDF (501 export_unavailable naming the setting when the host has no browser)
+/// GET  /api/v1/pages/{name}/export?format=pdf&amp;layout=&amp;p.name=   the PDF (501 export_unavailable naming the setting when the host has no browser)
 /// GET  /api/v1/apps/{instance}/pages/{name}/export?format=pdf|png&amp;p.name=   a custom page of an app (plan 32 DBR33), exported as the person: the parameters are read against the page's manifest entry
-/// GET  /api/v1/dashboards/{name}/export?format=csv|xlsx|svg&amp;widget=&amp;layout=&amp;p.name=   a widget's rows (csv, xlsx: no browser), a dashboard's sheets (xlsx without widget), a chart's SVG
-/// GET  /api/v1/dashboards/{name}/print?layout=   the print page as HTML (the browser's own print)
+/// GET  /api/v1/pages/{name}/export?format=csv|xlsx|svg&amp;widget=&amp;layout=&amp;p.name=   a widget's rows (csv, xlsx: no browser), a dashboard's sheets (xlsx without widget), a chart's SVG
+/// GET  /api/v1/pages/{name}/print?layout=   the print page as HTML (the browser's own print)
 /// GET  /api/v1/views/print/{file}         print.js, print.css and the bundled fonts (no token: code, no data)
-/// GET  /api/v1/my/views?scope=mine|shared|all   a person's own dashboards and reports, and the ones shared with them (plan 32 DBR12); under /api/v1/my/dashboards/{name} and /reports/{name}:
+/// GET  /api/v1/my/views?scope=mine|shared|all&amp;kind=   a person's own pages, and the ones shared with them (plan 32 DBR12); under /api/v1/my/pages/{name}:
 ///      GET ?owner= (open), PUT {text, expected_version?} (save), DELETE, POST /render?owner=, GET /history[?version=], POST /restore {version, expected_version}, GET|PUT /shares, GET /promote ({path, text}, a file the views loader reads)
 /// GET  /api/v1/catalog[?folder=&amp;search=&amp;types=], GET /api/v1/catalog/item?key=, POST /api/v1/catalog/open {key, parameters?, layout?, format?}   the merged report catalog (plan 32 RC03, see <see cref="ViewsApi"/>)
 /// GET  /health, /health/ready, /health/live
@@ -216,7 +216,7 @@ public sealed class ViewsModule(ViewsOptions options, ViewsPublications publishe
         foreach (var kind in ViewDefinitions.Kinds)
         {
             var prefix = "/api/v1/" + ViewsApi.Collection(kind);
-            routes.MapGet(prefix, (Func<HttpContext, Task<IResult>>)(c => As(c, (who, trace) => Task.FromResult(api!.List(who, kind, trace)))));
+            routes.MapGet(prefix, (Func<HttpContext, Task<IResult>>)(c => As(c, (who, trace) => Task.FromResult(api!.List(who, kind, trace, Query(c, "kind"))))));
             routes.MapGet(prefix + "/{name}", (Func<string, HttpContext, Task<IResult>>)((name, c) => As(c, (who, trace) => Task.FromResult(api!.Open(who, kind, name, trace)))));
             routes.MapGet(prefix + "/{name}/export", (Func<string, HttpContext, Task<IResult>>)((name, c) =>
                 As(c, (who, trace) => api!.ExportAsync(who, kind, name, Query(c, "format"), Query(c, "layout"), Query(c, "widget"), Parameters(c), c.Connection.RemoteIpAddress?.ToString(), trace, c.RequestAborted))));

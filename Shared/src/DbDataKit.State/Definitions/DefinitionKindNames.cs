@@ -16,8 +16,8 @@ public static class DefinitionKindNames
     public const string SemanticModel = "semantic-model";
     public const string DataSource = "data-source";
     public const string EntityModel = "entity-model";
-    public const string Dashboard = "dashboard";
-    public const string Report = "report";
+    /// <summary>A dashboard or a report: a page, whose own <c>kind</c> says which.</summary>
+    public const string Page = "page";
     public const string ReportCatalog = "report-catalog";
     public const string App = "app";
     public const string AppInstance = "app-instance";

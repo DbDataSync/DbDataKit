@@ -21,7 +21,7 @@ export async function catalogStory(page: Page) {
   await by(page, 'catalog-search').fill('revenue')
   await by(page, 'catalog-search-go').click()
   await expect(by(page, 'catalog-row-ssrs:r-quarterly')).toBeVisible()
-  await expect(by(page, 'catalog-row-views:dashboard/sales')).toBeVisible()
+  await expect(by(page, 'catalog-row-views:page/sales')).toBeVisible()
   await by(page, 'catalog-search-clear').click()
 
   // 3. a folder opens, and the way back is the crumb
@@ -60,7 +60,7 @@ export async function catalogStory(page: Page) {
   // 8. our own dashboard opens in its board with the layout
   await by(page, 'catalog-crumb-/').click()
   await by(page, 'catalog-open-views:folder/dashboards').click()
-  await by(page, 'catalog-open-views:dashboard/sales').click()
+  await by(page, 'catalog-open-views:page/sales').click()
   await by(page, 'catalog-open').click()
   await by(page, 'catalog-document-link').click()
   await expect(page).toHaveURL(/\/views\/dashboards\/sales/)

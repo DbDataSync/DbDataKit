@@ -18,7 +18,7 @@ function memory(initial: Record<string, string> = {}): DraftFiles & { files: Map
   }
 }
 
-const dashboard = 'schema: dashboard/1\ntitle: Sales\nlayouts: {}\nwidgets: {}\n'
+const dashboard = 'schema: page/1\nkind: dashboard\ntitle: Sales\nlayouts: {}\nwidgets: {}\n'
 
 describe('the dashboards and reports of a draft', () => {
   it('are the files of dashboards/ and reports/, dashboards first', () => {

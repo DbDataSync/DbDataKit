@@ -1,15 +1,11 @@
 {
   "schemaVersion": 1,
   "kind": "report",
-  "title": "Report with a frame",
+  "title": "Minimal",
   "widgets": {
     "note": {
       "type": "text",
       "text": "Nothing but words."
-    },
-    "frame": {
-      "type": "embed",
-      "url": "https://reports.example.com/x"
     }
   },
   "layouts": [
@@ -22,9 +18,6 @@
           "blocks": [
             {
               "widget": "note"
-            },
-            {
-              "widget": "frame"
             }
           ]
         }

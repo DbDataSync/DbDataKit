@@ -27,7 +27,7 @@ export async function mockGateway(page: Page): Promise<TrustMock> {
     const parts = tail.split('/')
     if (parts[0] === 'trust' && parts.length === 2 && method === 'GET') {
       const kind = parts[1]
-      return json(route, { kind, required: mock.required.get(kind) ?? mock.group.mode === 'production', test_group: mock.group.mode === 'test', keys: kind === 'dashboard' ? [] : [REPLACED, CURRENT] })
+      return json(route, { kind, required: mock.required.get(kind) ?? mock.group.mode === 'production', test_group: mock.group.mode === 'test', keys: kind === 'page' ? [] : [REPLACED, CURRENT] })
     }
     if (parts[0] === 'settings' && parts[1] === 'signatures' && method === 'PUT') { mock.required.set(parts[2], body!.required); return json(route, { kind: parts[2], required: body!.required }) }
     if (parts[0] === 'settings' && parts[1] === 'group' && method === 'PUT') { mock.group.mode = body!.mode; mock.required.clear(); return json(route, { mode: body!.mode }) }
@@ -49,7 +49,7 @@ export async function trustStory(page: Page) {
 
   await page.goto(`/servers/${SERVER}/trust`)
   await expect(page.getByTestId('gateway-trust')).toBeVisible()
-  await expect(page.getByTestId('trust-store')).toHaveCount(9)
+  await expect(page.getByTestId('trust-store')).toHaveCount(8)
   await expect(page.getByTestId('trust-group')).toContainText('production group')
   await expect(page.getByTestId('trust-app-required')).toHaveAttribute('data-value', 'true')
 
@@ -59,15 +59,15 @@ export async function trustStory(page: Page) {
   await expect(page.locator(`[data-testid="trust-app-key"][data-key-id="${REPLACED.key_id}"]`)).toHaveAttribute('data-retired', 'true')
   await expect(page.locator(`[data-testid="trust-app-key"][data-key-id="${REPLACED.key_id}"]`)).toContainText('versions it signed stay')
   await expect(page.getByTestId('trust-app-source')).toContainText('dbdatakit signer replace-keys')
-  await expect(page.getByTestId('trust-dashboard-none')).toContainText('names no publisher key here yet')
+  await expect(page.getByTestId('trust-page-none')).toContainText('names no publisher key here yet')
   // the screen has nothing that adds or revokes a key
   await expect(page.getByTestId('trust-app-add')).toHaveCount(0)
   await expect(page.getByTestId('trust-app-revoke')).toHaveCount(0)
 
   // the requirement of one kind
-  await page.getByTestId('trust-dashboard-toggle').click()
-  await expect(page.getByTestId('trust-dashboard-required')).toHaveAttribute('data-value', 'false')
-  expect(mock.sent['PUT settings/signatures/dashboard']?.at(-1)).toEqual({ required: false })
+  await page.getByTestId('trust-page-toggle').click()
+  await expect(page.getByTestId('trust-page-required')).toHaveAttribute('data-value', 'false')
+  expect(mock.sent['PUT settings/signatures/page']?.at(-1)).toEqual({ required: false })
   await expect(page.getByTestId('trust-app-required')).toHaveAttribute('data-value', 'true')
 
   // a test group makes signatures optional where an administrator has not said otherwise

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import coreSchema from '../../schemas/core.schema.json'
 import dashboardSchema from '../../schemas/dashboard.schema.json'
 import reportSchema from '../../schemas/report.schema.json'
-import { VIEWS_FORMAT, validateDashboard, validateReport, validateViewsDocument } from './document'
+import { VIEWS_FORMAT, formatHeader, validateDashboard, validateReport, validateViewsDocument } from './document'
 import type { ViewKind } from './document'
 import type { DrillTarget } from './widgets'
 
@@ -50,10 +50,17 @@ describe('the kinds', () => {
     expect(validateDashboard(read('good/report-minimal.json'))[0]).toMatchObject({ code: 'DBD-VIEW-001', path: 'kind' })
     expect(validateViewsDocument(read('good/report-minimal.json'))).toEqual([])
   })
-  it('a newer format is refused naming the kind, the file and both numbers', () => {
+  it('a newer format is refused naming the file and both numbers', () => {
     const [issue] = validateViewsDocument(read('bad/newer-format.json'), { file: 'views/old.json' })
     expect(issue!.code).toBe('DBD-110')
-    for (const part of ['dashboard', 'views/old.json', 'format 2', 'format 1']) expect(issue!.message).toContain(part)
+    for (const part of ['views/old.json', 'page/2', 'page/1']) expect(issue!.message).toContain(part)
+  })
+  it('a dashboard/1 or report/1 file is refused naming the file and what to write instead', () => {
+    const [dashboard] = validateViewsDocument(read('bad/retired-dashboard-1.json'), { file: 'dashboards/sales.json' })
+    expect(dashboard).toMatchObject({ code: 'DBD-VIEW-067', path: 'schemaVersion' })
+    for (const part of ["'dashboards/sales.json' is a dashboard/1 file", 'page/1', '`schema: page/1`', '`type: external`']) expect(dashboard!.message).toContain(part)
+    const [report] = validateViewsDocument(read('bad/retired-report-1.json'), { file: 'reports/monthly.json' })
+    expect(report!.message).toContain("'reports/monthly.json' is a report/1 file")
   })
 })
 
@@ -63,7 +70,7 @@ describe('the schemas', () => {
     for (const schema of [dashboardSchema, reportSchema]) {
       expect(refs(schema).length).toBeGreaterThan(0)
       for (const r of refs(schema)) expect(r.startsWith(`${coreSchema.$id}#/$defs/`)).toBe(true)
-      expect(schema.properties.schemaVersion.const).toBe(VIEWS_FORMAT.current)
+      expect(schema.properties.schema.const).toBe(formatHeader())
     }
     for (const shared of ['title', 'parameters', 'theme', 'widgets', 'layouts'] as const)
       expect((dashboardSchema.properties as any)[shared].$ref).toBe((reportSchema.properties as any)[shared].$ref)

@@ -206,7 +206,7 @@ public sealed class McpModuleTests : IAsyncLifetime
     }
 
     private static JsonObject SalesDashboard(string field = "customers.region") => (JsonObject)JsonNode.Parse($$$"""
-        {"schemaVersion": 1, "kind": "dashboard", "title": "Revenue by region",
+        {"schema": "page/1", "kind": "dashboard", "title": "Revenue by region",
          "widgets": {"by_region": {"type": "chart", "mark": "bar", "encodings": {"x": "{{{field}}}", "y": "orders.net_revenue"}, "query": {"model": "sales_catalog"} } },
          "layouts": [{"name": "desk", "type": "reflow", "default": true, "grid": {"columns": 12}, "tiles": [{"widget": "by_region", "x": 0, "y": 0, "w": 12, "h": 4}]}]}
         """)!;

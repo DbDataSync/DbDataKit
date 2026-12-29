@@ -116,7 +116,7 @@ public sealed class PublishedViews(string kind, DefinitionStore store, Definitio
     public PublishedView Build(DefinitionVersion version)
     {
         var file = ViewDefinitions.FileName(Kind, version.Name, version.Content);
-        var loaded = ViewsLoader.Load(version.Content, file, ViewDefinitions.KindOf(Kind));
+        var loaded = ViewsLoader.Load(version.Content, file);
         if (loaded.Document is not { } document)
             throw new InvalidOperationException($"The {Kind} '{version.Name}' version {version.Version} does not load: {string.Join(" | ", loaded.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error))}");
 

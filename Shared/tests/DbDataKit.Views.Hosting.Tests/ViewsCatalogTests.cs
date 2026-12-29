@@ -51,13 +51,13 @@ public sealed class ViewsCatalogTests : IDisposable
 
         var dashboards = await catalog.BrowseAsync(all, new ReportCatalogQuery("/Dashboards"));
         var sales = Assert.Single(dashboards);
-        Assert.Equal(("dashboard/sales", "/Dashboards/sales", "Sales", ReportItemTypes.Dashboard, "views", "1", "views:dashboard/sales"), (sales.Id, sales.Path, sales.Name, sales.Type, sales.Provider, sales.Version, sales.Key));
+        Assert.Equal(("page/sales", "/Dashboards/sales", "Sales", ReportItemTypes.Dashboard, "views", "1", "views:page/sales"), (sales.Id, sales.Path, sales.Name, sales.Type, sales.Provider, sales.Version, sales.Key));
         Assert.NotNull(sales.Modified);
         Assert.Null(sales.Owner);
 
         // a folder's path is read with its case and a trailing slash ignored
         var reports = await catalog.BrowseAsync(all, new ReportCatalogQuery("/reports/"));
-        Assert.Equal(["report/summary"], reports.Select(i => i.Id));
+        Assert.Equal(["page/summary"], reports.Select(i => i.Id));
         Assert.Equal(("report", "/Reports/summary"), (reports[0].Type, reports[0].Path));
 
         var missing = await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.BrowseAsync(all, new ReportCatalogQuery("/Elsewhere")));
@@ -67,9 +67,9 @@ public sealed class ViewsCatalogTests : IDisposable
         // the folder items are found, and a folder only holds what its kind is
         Assert.Equal("Dashboards", (await catalog.FindAsync(all, "folder/dashboards"))!.Name);
         Assert.Null(await catalog.FindAsync(all, "folder/other"));
-        Assert.Null(await catalog.FindAsync(all, "dashboard/summary"));       // that is a report's name, not a dashboard's
+        Assert.Equal("/Reports/summary", (await catalog.FindAsync(all, "page/summary"))!.Path);   // one id for a page of either kind; its folder is its kind's
         Assert.Null(await catalog.FindAsync(all, "nonsense"));
-        Assert.Equal("Sales", (await catalog.FindAsync(all, "dashboard/sales"))!.Name);
+        Assert.Equal("Sales", (await catalog.FindAsync(all, "page/sales"))!.Name);
     }
 
     [Fact]
@@ -79,13 +79,13 @@ public sealed class ViewsCatalogTests : IDisposable
         var catalog = Catalog(h);
         var all = Viewer(h, "all");
 
-        Assert.Equal(["dashboard/sales"], (await catalog.BrowseAsync(all, new ReportCatalogQuery(Search: "SAL"))).Select(i => i.Id));
-        Assert.Equal(["report/summary"], (await catalog.BrowseAsync(all, new ReportCatalogQuery(Search: "summ"))).Select(i => i.Id));
-        Assert.Equal(["dashboard/sales", "report/summary"], (await catalog.BrowseAsync(all, new ReportCatalogQuery(Search: "/s"))).Select(i => i.Id));     // the path counts
+        Assert.Equal(["page/sales"], (await catalog.BrowseAsync(all, new ReportCatalogQuery(Search: "SAL"))).Select(i => i.Id));
+        Assert.Equal(["page/summary"], (await catalog.BrowseAsync(all, new ReportCatalogQuery(Search: "summ"))).Select(i => i.Id));
+        Assert.Equal(["page/sales", "page/summary"], (await catalog.BrowseAsync(all, new ReportCatalogQuery(Search: "/s"))).Select(i => i.Id));     // the path counts
         Assert.Empty(await catalog.BrowseAsync(all, new ReportCatalogQuery(Search: "nothing like it")));
-        Assert.Equal(["report/summary"], (await catalog.BrowseAsync(all, new ReportCatalogQuery(Search: "/s", Types: [ReportItemTypes.Report]))).Select(i => i.Id));
+        Assert.Equal(["page/summary"], (await catalog.BrowseAsync(all, new ReportCatalogQuery(Search: "/s", Types: [ReportItemTypes.Report]))).Select(i => i.Id));
         // a search inside a folder stays inside it
-        Assert.Equal(["dashboard/sales"], (await catalog.BrowseAsync(all, new ReportCatalogQuery("/Dashboards", Search: "/s"))).Select(i => i.Id));
+        Assert.Equal(["page/sales"], (await catalog.BrowseAsync(all, new ReportCatalogQuery("/Dashboards", Search: "/s"))).Select(i => i.Id));
         // the root without a search has only folders, so asking for reports there gives none
         Assert.Empty(await catalog.BrowseAsync(all, new ReportCatalogQuery(Types: [ReportItemTypes.Report])));
     }
@@ -96,19 +96,19 @@ public sealed class ViewsCatalogTests : IDisposable
         await using var h = await ViewsHarness.StartAsync(engines);
         var catalog = Catalog(h);
 
-        Assert.Equal(["dashboard/sales", "report/summary"], (await catalog.BrowseAsync(Viewer(h, "app-sales"), new ReportCatalogQuery(Search: "/"))).Select(i => i.Id));
+        Assert.Equal(["page/sales", "page/summary"], (await catalog.BrowseAsync(Viewer(h, "app-sales"), new ReportCatalogQuery(Search: "/"))).Select(i => i.Id));
         foreach (var token in new[] { "app-other", "app-none" })
         {
             var app = Viewer(h, token);
             Assert.Empty(await catalog.BrowseAsync(app, new ReportCatalogQuery("/Dashboards")));
             Assert.Empty(await catalog.BrowseAsync(app, new ReportCatalogQuery(Search: "/")));
-            Assert.Null(await catalog.FindAsync(app, "dashboard/sales"));
+            Assert.Null(await catalog.FindAsync(app, "page/sales"));
             // the folders are not documents, and an app that may read nothing still sees the root's two folders
             Assert.Equal(2, (await catalog.BrowseAsync(app, new ReportCatalogQuery())).Count);
-            Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(app, "dashboard/sales"))).Code);
-            Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.ParametersAsync(app, "dashboard/sales"))).Code);
-            Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.ExportsAsync(app, "report/summary"))).Code);
-            Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.PermissionsAsync(app, "report/summary"))).Code);
+            Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(app, "page/sales"))).Code);
+            Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.ParametersAsync(app, "page/sales"))).Code);
+            Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.ExportsAsync(app, "page/summary"))).Code);
+            Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.PermissionsAsync(app, "page/summary"))).Code);
         }
         // a person who is no app is never narrowed
         Assert.Equal(2, (await catalog.BrowseAsync(Viewer(h, "west"), new ReportCatalogQuery(Search: "/"))).Count);
@@ -121,12 +121,12 @@ public sealed class ViewsCatalogTests : IDisposable
         var catalog = Catalog(h);
         var all = Viewer(h, "all");
 
-        var region = Assert.Single(await catalog.ParametersAsync(all, "dashboard/sales"));
+        var region = Assert.Single(await catalog.ParametersAsync(all, "page/sales"));
         Assert.Equal(("region", "string", true, false, "[]", "customers.region"), (region.Name, region.Type, region.Many, region.Required, region.Default, region.ValuesFrom));
         Assert.Null(region.ValidValues);
-        Assert.Empty(await catalog.ParametersAsync(all, "report/summary"));
+        Assert.Empty(await catalog.ParametersAsync(all, "page/summary"));
 
-        Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.ParametersAsync(all, "dashboard/missing"))).Code);
+        Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.ParametersAsync(all, "page/missing"))).Code);
         var folder = await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.ParametersAsync(all, "folder/reports"));
         Assert.Equal("invalid", folder.Code);
         Assert.Contains("folder", folder.Message);
@@ -139,32 +139,32 @@ public sealed class ViewsCatalogTests : IDisposable
         var catalog = Catalog(h);
         var west = Viewer(h, "west");
 
-        var opened = await catalog.OpenAsync(west, "dashboard/sales", new Dictionary<string, string?> { ["region"] = "West" }, "kpi");
-        Assert.Equal((ReportOpenModes.Document, "views:dashboard/sales", "Sales", "dashboard", "sales", "1", "kpi"), (opened.Mode, opened.Key, opened.Title, opened.Kind, opened.Name, opened.Version, opened.Layout));
+        var opened = await catalog.OpenAsync(west, "page/sales", new Dictionary<string, string?> { ["region"] = "West" }, "kpi");
+        Assert.Equal((ReportOpenModes.Document, "views:page/sales", "Sales", "dashboard", "sales", "1", "kpi"), (opened.Mode, opened.Key, opened.Title, opened.Kind, opened.Name, opened.Version, opened.Layout));
         Assert.Equal(["desk", "kpi"], opened.Layouts);
         Assert.Equal("West", opened.Parameters!["region"]);
         Assert.Null(opened.Url);
 
-        var report = await catalog.OpenAsync(west, "report/summary");
+        var report = await catalog.OpenAsync(west, "page/summary");
         Assert.Equal(("report", "summary"), (report.Kind, report.Name));
         Assert.Equal(["print"], report.Layouts);
         Assert.Null(report.Layout);                                           // the viewer's own choice
 
-        var badLayout = await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(west, "dashboard/sales", layout: "wall"));
+        var badLayout = await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(west, "page/sales", layout: "wall"));
         Assert.Equal("invalid", badLayout.Code);
         Assert.Contains("'desk', 'kpi'", badLayout.Message);
-        var badParameter = await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(west, "dashboard/sales", new Dictionary<string, string?> { ["nope"] = "1", ["also"] = "2" }));
+        var badParameter = await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(west, "page/sales", new Dictionary<string, string?> { ["nope"] = "1", ["also"] = "2" }));
         Assert.Equal("invalid", badParameter.Code);
         Assert.Contains("'also', 'nope'", badParameter.Message);
         Assert.Contains("'region'", badParameter.Message);
         Assert.Equal("invalid", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(west, "folder/dashboards"))).Code);
-        Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(west, "dashboard/missing"))).Code);
+        Assert.Equal("not_found", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(west, "page/missing"))).Code);
 
         // the audit holds the opening and the parameter's name, never its value
-        var open = Audited(h, "view.open");
+        var open = Audited(h, "page.open");
         Assert.Equal(2, open.Count);                                           // the two that opened; the refusals were never recorded as opens
         var entry = open[0].Entry;                                             // oldest first: the dashboard's
-        Assert.Equal(("ok", "u-west", "dashboard", "sales@1", "api"), (entry.Outcome, entry.ActorId, entry.TargetKind, entry.TargetId, entry.ViaKind));
+        Assert.Equal(("ok", "u-west", "page", "sales@1", "api"), (entry.Outcome, entry.ActorId, entry.TargetKind, entry.TargetId, entry.ViaKind));
         var detail = JsonNode.Parse(entry.Detail!)!;
         Assert.True(detail["catalog"]!.GetValue<bool>());
         Assert.Equal("kpi", detail["layout"]!.GetValue<string>());
@@ -172,8 +172,8 @@ public sealed class ViewsCatalogTests : IDisposable
         Assert.DoesNotContain("West", entry.Detail!);
 
         // an app's calls are audited as the app's
-        await catalog.OpenAsync(Viewer(h, "app-sales"), "report/summary");
-        Assert.Equal(("app", "portal"), (Audited(h, "view.open")[^1].Entry.ViaKind, Audited(h, "view.open")[^1].Entry.ViaId));
+        await catalog.OpenAsync(Viewer(h, "app-sales"), "page/summary");
+        Assert.Equal(("app", "portal"), (Audited(h, "page.open")[^1].Entry.ViaKind, Audited(h, "page.open")[^1].Entry.ViaId));
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public sealed class ViewsCatalogTests : IDisposable
         await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery(Search: "confidential words"));
         await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery("/Dashboards"));
 
-        var listed = Audited(h, "view.list");
+        var listed = Audited(h, "page.list");
         Assert.Equal(2, listed.Count);
         var search = JsonNode.Parse(listed[0].Entry.Detail!)!;           // oldest first
         Assert.Equal((true, 0, true), (search["catalog"]!.GetValue<bool>(), search["count"]!.GetValue<int>(), search["search"]!.GetValue<bool>()));
@@ -204,21 +204,21 @@ public sealed class ViewsCatalogTests : IDisposable
         var all = Viewer(h, "all");
 
         // no exporter: the data formats are there and the two that need the browser say why not
-        var off = await Catalog(h).ExportsAsync(all, "dashboard/sales");
+        var off = await Catalog(h).ExportsAsync(all, "page/sales");
         Assert.Equal(["pdf", "csv", "xlsx", "svg"], off.Select(e => e.Format));
         Assert.Equal([false, true, true, false], off.Select(e => e.Available));
         Assert.Contains("views.export", off[0].Reason);
         Assert.Null(off[1].Reason);
 
         var broken = Catalog(h, new ViewsOptions { Exporter = new AvailabilityOnlyExporter(ExportAvailability.Off("no browser at /opt/chromium (views.export.path)")) });
-        var down = await broken.ExportsAsync(all, "report/summary");
+        var down = await broken.ExportsAsync(all, "page/summary");
         Assert.Equal([false, true, true, false], down.Select(e => e.Available));
         Assert.Contains("/opt/chromium", down[3].Reason);
 
         var ready = Catalog(h, new ViewsOptions { Exporter = new AvailabilityOnlyExporter(new ExportAvailability(true, "", "153.0.8010.12", "system")) });
-        Assert.All(await ready.ExportsAsync(all, "dashboard/sales"), e => Assert.True(e.Available));
+        Assert.All(await ready.ExportsAsync(all, "page/sales"), e => Assert.True(e.Available));
 
-        var permissions = await Catalog(h).PermissionsAsync(all, "dashboard/sales");
+        var permissions = await Catalog(h).PermissionsAsync(all, "page/sales");
         Assert.False(permissions.Known);
         Assert.Empty(permissions.Principals);
         Assert.Contains("decided when it is rendered", permissions.Note);
@@ -237,14 +237,14 @@ public sealed class ViewsCatalogTests : IDisposable
 
         var listing = await merged.BrowseAsync(all, new ReportCatalogQuery("/Dashboards"));
         Assert.Empty(listing.Unavailable);
-        Assert.Equal(["views:dashboard/sales", "ssrs:{guid-7}"], listing.Items.Select(i => i.Key));          // ours first, as given, each marked with its catalog
+        Assert.Equal(["views:page/sales", "ssrs:{guid-7}"], listing.Items.Select(i => i.Key));          // ours first, as given, each marked with its catalog
         Assert.Equal(["views", "ssrs"], listing.Items.Select(i => i.Provider));
 
-        var ours = await merged.OpenAsync(all, "views:dashboard/sales");
+        var ours = await merged.OpenAsync(all, "views:page/sales");
         Assert.Equal((ReportOpenModes.Document, "sales"), (ours.Mode, ours.Name));
         var theirs = await merged.OpenAsync(all, "ssrs:{guid-7}");
         Assert.Equal(ReportOpenModes.Link, theirs.Mode);                                                       // not an approved origin: followed, not framed
-        Assert.Equal(["pdf", "csv", "xlsx", "svg"], (await merged.ExportsAsync(all, "views:report/summary")).Select(e => e.Format));
+        Assert.Equal(["pdf", "csv", "xlsx", "svg"], (await merged.ExportsAsync(all, "views:page/summary")).Select(e => e.Format));
         Assert.Equal(["PDF", "EXCELOPENXML"], (await merged.ExportsAsync(all, "ssrs:{guid-7}")).Select(e => e.Format));
 
         // an app that may not read the model sees our folders' contents never, and the external catalog's items still (its own permissions are its provider's)

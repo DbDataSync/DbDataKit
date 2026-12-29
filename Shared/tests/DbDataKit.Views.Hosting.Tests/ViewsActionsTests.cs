@@ -47,7 +47,7 @@ public sealed class ViewsActionsTests : IDisposable
     public void Dispose() => engines.Dispose();
 
     private static string OrdersDashboard() => $$$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Orders
         parameters:
@@ -88,7 +88,7 @@ public sealed class ViewsActionsTests : IDisposable
     {
         var fake = new FakeActions();
         var h = await ViewsHarness.StartAsync(engines, actions: withActions ? fake : null);
-        h.Publisher.Publish(new PublishRequest("dashboard", "orders", OrdersDashboard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
+        h.Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "orders", OrdersDashboard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
         h.Module.Refresh();
         return (h, fake);
     }
@@ -101,7 +101,7 @@ public sealed class ViewsActionsTests : IDisposable
         return body;
     }
 
-    private static Task<Reply> Act(ViewsHarness h, string token, string link, JsonObject? body, string suffix = "") => h.SendAsync(HttpMethod.Post, $"/api/v1/dashboards/orders/actions/{link}{suffix}", token, body);
+    private static Task<Reply> Act(ViewsHarness h, string token, string link, JsonObject? body, string suffix = "") => h.SendAsync(HttpMethod.Post, $"/api/v1/pages/orders/actions/{link}{suffix}", token, body);
 
     [Fact]
     public async Task An_action_is_derived_from_the_document_and_run_as_the_viewer_with_the_rows_version()
@@ -221,7 +221,7 @@ public sealed class ViewsActionsTests : IDisposable
         Assert.Equal(400, (await Act(h, "west", "close-order", Request(key: new string('k', 101)))).Status);
         Assert.Equal(400, (await Act(h, "west", "close-order", new JsonObject { ["widget"] = "orders", ["row"] = new JsonObject() })).Status);   // no key
         Assert.Equal(401, (await Act(h, "nobody", "close-order", Request())).Status);
-        Assert.Equal(404, (await h.SendAsync(HttpMethod.Post, "/api/v1/dashboards/none/actions/close-order", "west", Request())).Status);
+        Assert.Equal(404, (await h.SendAsync(HttpMethod.Post, "/api/v1/pages/none/actions/close-order", "west", Request())).Status);
     }
 
     [Fact]
@@ -274,11 +274,11 @@ public sealed class ViewsActionsTests : IDisposable
         await using var _ = h;
         const string run = "6f1c2a7e-0d4b-8c3e-9a51-2b7d4e6f8a10";
         fake.Runs[run] = ("u-west", new ActionResult(ActionStatus.Applied, "The task nightly/prod/load finished: succeeded.", RunId: run));
-        var mine = await h.SendAsync(HttpMethod.Get, $"/api/v1/dashboards/orders/actions/rerun/runs/{run}", "west", null);
+        var mine = await h.SendAsync(HttpMethod.Get, $"/api/v1/pages/orders/actions/rerun/runs/{run}", "west", null);
         Assert.Equal((200, "applied"), (mine.Status, mine.Object["status"]!.GetValue<string>()));
-        Assert.Equal(404, (await h.SendAsync(HttpMethod.Get, $"/api/v1/dashboards/orders/actions/rerun/runs/{run}", "east", null)).Status);
-        Assert.Equal(404, (await h.SendAsync(HttpMethod.Get, $"/api/v1/dashboards/orders/actions/close-order/runs/{run}", "west", null)).Status);   // a change starts no run
-        Assert.Equal(404, (await h.SendAsync(HttpMethod.Get, "/api/v1/dashboards/orders/actions/rerun/runs/not-a-run", "west", null)).Status);
+        Assert.Equal(404, (await h.SendAsync(HttpMethod.Get, $"/api/v1/pages/orders/actions/rerun/runs/{run}", "east", null)).Status);
+        Assert.Equal(404, (await h.SendAsync(HttpMethod.Get, $"/api/v1/pages/orders/actions/close-order/runs/{run}", "west", null)).Status);   // a change starts no run
+        Assert.Equal(404, (await h.SendAsync(HttpMethod.Get, "/api/v1/pages/orders/actions/rerun/runs/not-a-run", "west", null)).Status);
     }
 
     [Fact]
@@ -352,7 +352,7 @@ public sealed class ViewsActionsTests : IDisposable
 
     private static JsonObject Batch(string key, params JsonObject[] lines) => new() { ["idempotency_key"] = key, ["lines"] = new JsonArray(lines.Select(l => (JsonNode)l).ToArray()) };
 
-    private static Task<Reply> Submit(ViewsHarness h, string token, JsonObject body, string suffix = "") => h.SendAsync(HttpMethod.Post, $"/api/v1/dashboards/orders/batches{suffix}", token, body);
+    private static Task<Reply> Submit(ViewsHarness h, string token, JsonObject body, string suffix = "") => h.SendAsync(HttpMethod.Post, $"/api/v1/pages/orders/batches{suffix}", token, body);
 
     [Fact]
     public async Task Thirty_staged_edits_are_one_call_to_the_store_of_thirty_changes_as_the_viewer()

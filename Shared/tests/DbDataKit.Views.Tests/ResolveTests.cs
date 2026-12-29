@@ -42,7 +42,7 @@ public class ResolveTests
     {
         var ids = Regex.Matches(widgets, @"^  ([a-z][a-z0-9_-]*):", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
         var tiles = string.Join("\n", ids.Select((id, i) => $"      - {{widget: {id}, x: 0, y: {i * 2}, w: 12, h: 2}}"));
-        var yaml = $"schemaVersion: 1\nkind: {kind}\ntitle: Test\nparameters: {parameters}\n{(links.Length > 0 ? "links:\n" + links + "\n" : "")}widgets:\n{widgets}\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {ids.Count * 2}}}\n    tiles:\n{tiles}\n";
+        var yaml = $"schema: page/1\nkind: {kind}\ntitle: Test\nparameters: {parameters}\n{(links.Length > 0 ? "links:\n" + links + "\n" : "")}widgets:\n{widgets}\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {ids.Count * 2}}}\n    tiles:\n{tiles}\n";
         var loaded = ViewsLoader.Load(yaml, "test.yaml");
         Assert.True(loaded.Ok, Conformance.Describe(loaded.Diagnostics) + "\n" + yaml);
         return loaded.Document!;
@@ -308,19 +308,19 @@ public class ResolveTests
     {
         var doc = Doc("""
               rs:
-                type: embed
+                type: external
                 title: Sales report
                 url: https://Reports.Example.com/Reports/report/Sales?rs:Embed=true
                 with: {Region: $params.region, Fiscal: "2026", Gone: $params.later}
                 link_text: Open it
               other:
-                type: embed
+                type: external
                 url: https://elsewhere.example.org/r
             """, "[{name: region, type: string}, {name: later, type: string}]");
         var options = new ResolverOptions { Time = new ManualTimeProvider(Fixed), FrameOrigins = ["https://reports.example.com"] };
         var r = await Resolver(new RetailServing(), options).ResolveAsync(Viewer(), doc, "desk", Values(Params(("region", JsonValue.Create("West & East")))));
         var rs = Ok(r, "rs");
-        Assert.Equal("embed", rs["type"]!.GetValue<string>());
+        Assert.Equal("external", rs["type"]!.GetValue<string>());
         Assert.True(rs["framed"]!.GetValue<bool>());
         Assert.Equal("https://reports.example.com", rs["origin"]!.GetValue<string>());
         // the existing query stays, the parameter is escaped, the literal is added, a pair whose parameter has no value is left out
@@ -392,7 +392,7 @@ public class ResolveTests
             """);
         var r = await Resolver(new RetailServing()).ResolveAsync(Viewer(), doc, "desk");
         Assert.Null(Ok(r, "ch")["formats"]);
-        var bad = ViewsLoader.Load("schemaVersion: 1\nkind: dashboard\ntitle: T\nwidgets:\n  ch:\n    type: chart\n    mark: bar\n    encodings: {x: {field: customers.region, format: {date: yyy}}, y: sales.net_amount}\n    query: {model: retail_sales}\nlayouts:\n  - {name: desk, type: reflow, default: true, grid: {columns: 12}, tiles: [{widget: ch, x: 0, y: 0, w: 12, h: 6}]}\n", "t.yaml");
+        var bad = ViewsLoader.Load("schema: page/1\nkind: dashboard\ntitle: T\nwidgets:\n  ch:\n    type: chart\n    mark: bar\n    encodings: {x: {field: customers.region, format: {date: yyy}}, y: sales.net_amount}\n    query: {model: retail_sales}\nlayouts:\n  - {name: desk, type: reflow, default: true, grid: {columns: 12}, tiles: [{widget: ch, x: 0, y: 0, w: 12, h: 6}]}\n", "t.yaml");
         Assert.False(bad.Ok);
         Assert.Contains(bad.Diagnostics, d => d.KeyPath == "widgets.ch.encodings.x.format.date");
     }
@@ -477,7 +477,7 @@ public class ResolveTests
     {
         var ids = Regex.Matches(widgets, @"^  ([a-z][a-z0-9_-]*):", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
         var tiles = string.Join("\n", ids.Select((id, i) => $"      - {{widget: {id}, x: 0, y: {i * 2}, w: 12, h: 2}}"));
-        return $"schemaVersion: 1\nkind: dashboard\ntitle: Test\n{extra}widgets:\n{widgets}\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {ids.Count * 2}}}\n    tiles:\n{tiles}\n";
+        return $"schema: page/1\nkind: dashboard\ntitle: Test\n{extra}widgets:\n{widgets}\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {ids.Count * 2}}}\n    tiles:\n{tiles}\n";
     }
 
     [Fact]
@@ -991,7 +991,7 @@ public class ResolveTests
     {
         var ids = Regex.Matches(widgets, @"^  ([a-z][a-z0-9_-]*):", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
         var tiles = string.Join("\n", ids.Select((id, i) => $"      - {{widget: {id}, x: 0, y: {i * 2}, w: 12, h: 2}}"));
-        var yaml = $"schemaVersion: 1\nkind: dashboard\ntitle: Test\ngroups:\n{groups}\nwidgets:\n{widgets}\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {ids.Count * 2}}}\n    tiles:\n{tiles}\n";
+        var yaml = $"schema: page/1\nkind: dashboard\ntitle: Test\ngroups:\n{groups}\nwidgets:\n{widgets}\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {ids.Count * 2}}}\n    tiles:\n{tiles}\n";
         var loaded = ViewsLoader.Load(yaml, "groups.yaml");
         Assert.True(loaded.Ok, Conformance.Describe(loaded.Diagnostics) + "\n" + yaml);
         return loaded.Document!;

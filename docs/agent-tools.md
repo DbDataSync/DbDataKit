@@ -239,7 +239,7 @@ the identity home gives that person. The same token signs the person in at the G
 - The console asks the home for a client's token as itself, with `admin` on the Gateway that holds the home, and only for the signed-in
   person's own client or for a service account an administrator named. A person cannot make a token through a console as herself: the home has
   no such call, so the console records which client a token is for before the token exists.
-- The same token signs its person in at the Gateway's modules, which check it against the home's store. The Runner and the Workspace accept only
+- The same token signs its person in at the modules of the Gateway group whose home made it, which check it against the home's store. The Runner and the Workspace accept only
   the console's own tokens: an agent reaches them through the console's `/mcp`, which calls them as the person with the rules and approvals of the
   client. One place decides an agent's data rules, and no server other than the Gateway calls the home. Example: Tess's `claude-desktop` token
   reads a model at the Gateway's `mcp` module directly, and runs a Runner task through `task_run_on_<runner>` at the console, where her client's

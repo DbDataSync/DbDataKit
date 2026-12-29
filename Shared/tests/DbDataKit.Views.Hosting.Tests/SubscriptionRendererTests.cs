@@ -77,7 +77,7 @@ public sealed class SubscriptionRendererTests : IDisposable
         return (h, new SubscriptionRenderer(h.Module.Api!, h.Published, new TestPrincipals(h.Callers), new SubscriptionRendererOptions("https://console.example/views/{kind}/{name}")));
     }
 
-    private static SubscriptionRender Ask(string subscriber, string kind = "dashboard", string view = "rows", string format = "pdf", string? layout = null, string? widget = null, bool preview = false) =>
+    private static SubscriptionRender Ask(string subscriber, string kind = "page", string view = "rows", string format = "pdf", string? layout = null, string? widget = null, bool preview = false) =>
         new(Guid.NewGuid(), subscriber, kind, view, new Dictionary<string, JsonNode?>(), layout, format, widget, preview);
 
     private static List<string> Rows(RenderResult.Rendered r) => [.. Encoding.UTF8.GetString(r.Content).Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(l => l.Split(',')[0])];
@@ -97,7 +97,7 @@ public sealed class SubscriptionRendererTests : IDisposable
         Assert.DoesNotContain("East", Encoding.UTF8.GetString(west.Preview!));
         Assert.DoesNotContain(west.Notes, n => n.Contains("preview", StringComparison.OrdinalIgnoreCase));      // the denied widget is noted, the picture is not
         // the picture is audited as the PDF is: as the subscriber, with its format
-        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: "view.export", Limit: 100)), r => r.Entry.Detail?.Contains("\"png\"", StringComparison.Ordinal) == true);
+        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: "page.export", Limit: 100)), r => r.Entry.Detail?.Contains("\"png\"", StringComparison.Ordinal) == true);
         // a picture is never made for rows: csv and xlsx have none
         var csv = Assert.IsType<RenderResult.Rendered>(await renderer.RenderAsync(Ask("wendy", format: "csv", widget: "by_region", preview: true), default));
         Assert.Null(csv.Preview);
@@ -131,7 +131,7 @@ public sealed class SubscriptionRendererTests : IDisposable
         Assert.Equal("https://console.example/views/dashboard/rows", west.Link);
         Assert.Contains("The rows of Rows are attached as CSV", west.Summary);
 
-        var audited = h.Audit.Read(new AuditQuery(Verb: "view.export", Limit: 10)).Select(r => r.Entry.ActorId).Order().ToList();
+        var audited = h.Audit.Read(new AuditQuery(Verb: "page.export", Limit: 10)).Select(r => r.Entry.ActorId).Order().ToList();
         Assert.Equal(["u-all", "u-east", "u-west"], audited);                             // the rows were read as each subscriber, never as the runner
     }
 
@@ -166,7 +166,7 @@ public sealed class SubscriptionRendererTests : IDisposable
         Assert.Contains("The widget 'by_category' could not be resolved (denied)", note);
         Assert.Empty(named.Notes);                                                      // the kpi layout does not place it
 
-        var report = Assert.IsType<RenderResult.Rendered>(await renderer.RenderAsync(Ask("alice", kind: "report", view: "summary", layout: "print"), default));
+        var report = Assert.IsType<RenderResult.Rendered>(await renderer.RenderAsync(Ask("alice", view: "summary", layout: "print"), default));
         Assert.Equal("summary-print.pdf", report.FileName);
         Assert.Equal("Summary", report.Title);
         var unknown = await renderer.RenderAsync(Ask("alice", layout: "poster"), default);
@@ -191,7 +191,7 @@ public sealed class SubscriptionRendererTests : IDisposable
         Assert.Contains("identity home does not know this person", Assert.IsType<RenderResult.AccessLost>(gone).Reason);
         var unpublished = await renderer.RenderAsync(Ask("alice", view: "removed-dashboard"), default);
         Assert.Contains("removed-dashboard", Assert.IsType<RenderResult.AccessLost>(unpublished).Reason);
-        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: "view.export", Limit: 10)), r => r.Entry.Outcome == "refused");
+        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: "page.export", Limit: 10)), r => r.Entry.Outcome == "refused");
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public sealed class SubscriptionRendererTests : IDisposable
         var delivery = new DeliveryService(new DeliveryStore(database), payloads, new Channels(channel), DeliveryPolicy.Default, new SecretScrubber(), h.Clock, null, "sender");
         var store = new SubscriptionStore(database);
         var service = new SubscriptionService(store, delivery, renderer, new People(), h.Clock);
-        SubscriptionFields Fields(string name) => new(name, "dashboard", "rows", null, null, "csv", "by_region", "mail", null, "0 7 * * *", "UTC");
+        SubscriptionFields Fields(string name) => new(name, "page", "rows", null, null, "csv", "by_region", "mail", null, "0 7 * * *", "UTC");
         var wendy = store.Create(Fields("Regions (Wendy)"), "wendy", "Wendy West", "wendy", ViewsHarness.Start);
         var erin = store.Create(Fields("Regions (Erin)"), "erin", "Erin East", "erin", ViewsHarness.Start);
         var lost = store.Create(Fields("Regions (Scoped)"), "scoped", "Sam Scoped", "alice", ViewsHarness.Start);
