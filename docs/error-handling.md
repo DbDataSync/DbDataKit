@@ -119,7 +119,8 @@ exception, the detail is still kept and logged, and the caller sees a broken ans
 ## A message names a file by its service
 
 A message that points at a file or a folder names the program that uses it, the server it runs on, and the path in that program's own folder.
-It shows no absolute path. Inside a container or a mount, an absolute path is a path the reader does not find the file at: the sandbox
+An absolute path is shown only with where it is: the machine, the VM and the container, such as `/etc/dbdatakit/host.yaml (Host db-01, VM
+dbdatakit, container dbdatakit-gateway)`, or as fields kept with the error (the server, the VM, the container). Without them, inside a container or a mount, an absolute path is a path the reader does not find the file at: the sandbox
 launcher reads `/etc/dbdatakit-sandbox/sandbox.yaml` on one machine, and the same file can sit elsewhere on the next. A message names the file
 this way instead:
 
