@@ -10,7 +10,9 @@ snapshot's age; one documented drill restores all four services, and CI runs it.
 - `StateHousekeeping` in every server snapshots its own state when `state.housekeeping.backup_directory` is set; each server's folder is set by hand.
 - `state backup` and `state restore` (every product), `secret key-backup` and `key-restore` (`secret-key/1`).
 - `docs/backup-and-recovery.md` lists the commands; no console page, no `health` line for a stale backup, no end-to-end drill.
-- `GitRemotePusher` (`DbDataKit.Config.Git`) is built; no product has the `git.remote` setting or its health line.
+- `GitRemotePusher` and its `health` line `GitRemoteProbe` (`DbDataKit.Config.Git`) are built; no product has the `git.remote` setting or shows the line
+  yet. `GitCredential.ResolveAsync` reads a remote's login from a secret reference limited to the kinds a service takes, and `DbDataKit.Testing.Git`'s
+  `AuthenticatedGitServer` is a test remote that asks for a login.
 - No group key change exists: a stolen machine keeps a group key that still opens the group's state, and the group's secrets until they move to
   OpenBao (OPENBAO-3).
 
