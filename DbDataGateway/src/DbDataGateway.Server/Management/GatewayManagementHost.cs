@@ -366,7 +366,13 @@ public static class GatewayManagementHost
                 hostBindings: () => app.Services.GetRequiredService<Serving.GatewayHostBindings>().Current()),
             hostBindings: new GatewayHostBindingsManagement(app.Services.GetRequiredService<Serving.GatewayHostBindings>(), () => app.Services.GetRequiredService<GatewayHostNames>().Current(),
                 name => new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), ReleaseChannels(app)).BindingProblem(name), audit,
-                changed: instances => { foreach (var instance in instances) AppClient(app, state, instance, remove: false); }),
+                changed: instances => { foreach (var instance in instances) AppClient(app, state, instance, remove: false); },
+                elsewhere: () =>
+                {
+                    var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
+                    return !GatewayModules.Has(current, GatewayModules.Apps) || string.IsNullOrWhiteSpace(current.Apps.Home.Authority) ? null
+                        : new SignInElsewhere(current.Apps.Home.Authority.TrimEnd('/'), current.Apps.Home.ClientId!, GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()));
+                }),
             kerberos: kerberosAccounts,
             copy: copy, reload: provider.ReloadNow, group: groupCopy);
         checks = management;

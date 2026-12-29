@@ -45,6 +45,25 @@ public sealed class HostBindingsManagementTests : IDisposable
 
     private GatewayHostBindingsManagement Management() => new(bindings, () => names, name => instances.Contains(name) ? null : "it is not a published app instance; save the instance first, or bind the name to another.", audit, changed: touched => changed.AddRange(touched));
 
+    [Fact]
+    public void With_the_identity_home_elsewhere_GET_lists_the_callback_of_each_served_name_and_the_client_to_add_it_to()
+    {
+        var elsewhere = new SignInElsewhere("https://identity.example.com/-/identity", "apps-host", new Uri("https://localhost:7820/-/apps/"));
+        GatewayHostBindingsManagement Served(SignInElsewhere? sign) => new(bindings, () => names, _ => null, audit, elsewhere: () => sign);
+        Served(elsewhere).Handle("PUT", Body(("sales.example.com", "acme"), ("north.apps.example.com", "globex")), ManagementCaller.Local("ada"));
+
+        var sign = Served(elsewhere).Handle("GET", null, ManagementCaller.Local("ada")).Body["sign_in"]!;
+        Assert.Equal("https://identity.example.com/-/identity", (string)sign["home"]!);
+        Assert.Equal("apps-host", (string)sign["client_id"]!);
+        Assert.Equal(["sales.example.com https://sales.example.com:7820/-/apps/-/callback", "north.apps.example.com https://north.apps.example.com:7820/-/apps/-/callback"],
+            sign["callbacks"]!.AsArray().Select(c => $"{c!["name"]} {c["url"]}"));
+
+        // a name that left the host-name list is not served, so it needs no callback; at this Gateway's own home there is nothing to add
+        names = new([new HostNameEntry("sales.example.com")]);
+        Assert.Equal(["sales.example.com"], Served(elsewhere).Handle("GET", null, ManagementCaller.Local("ada")).Body["sign_in"]!["callbacks"]!.AsArray().Select(c => (string)c!["name"]!));
+        Assert.Null(Served(null).Handle("GET", null, ManagementCaller.Local("ada")).Body["sign_in"]);
+    }
+
     private static string Body(params (string Name, string Instance)[] list) =>
         new JsonObject { ["bindings"] = new JsonArray([.. list.Select(b => (JsonNode)new JsonObject { ["name"] = b.Name, ["instance"] = b.Instance })]) }.ToJsonString();
 
