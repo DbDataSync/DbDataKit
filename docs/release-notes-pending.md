@@ -2428,6 +2428,10 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: the identity home logs a warning when a person signs in through Entra with a token that left their groups out** (more groups than a token carries), naming `groupMembershipClaims`. The person is signed in and no Entra group gives them a role, as before. What to do: nothing, unless the warning appears; then limit the groups the app registration sends.
 
+## A new kind of Workspace project is one class
+
+- **New: a kind of project declares the forms of its files and publishes Gateway definitions with no other code.** `GET /api/v1/project-kinds` answers, per kind, `files` (which files the Files area shows as forms) and `schemas` (the JSON schemas of those forms), and a publish route may name a `definition` kind: a build writes the definitions under `artifact/definitions/`, and the console publishes each to a Gateway as a version of that kind, signed over the build record. The Workspace's state keeps any kind's name, so `WorkspaceModule.ProjectKinds` is gone; the server's list of kinds is `StandardProjectKinds`, and `project create --kind` offers what it lists. What to do: nothing. A kind is added by the steps in `DbDataWorkspace/README.md`, "Adding a kind of project".
+
 ## Access rules and PDF export are operations
 
 - **New: an agent can ask about a Gateway's access rules and install its PDF export component.** The console's MCP endpoint and built-in agent offer `access rules`, `access explain` (about yourself), `access rules-all`, `access explain-any`, `access coverage`, `views-export show` and `views-export install`, with the Gateway's role checks; `explain`, `explain-any` and `coverage` read data, so an agent data rule may refuse them. The Access rules screen and the export card run the same operations. What to do: nothing; to keep agents from reading who sees what, set `reads-data: refuse` for them in the agent data rules.

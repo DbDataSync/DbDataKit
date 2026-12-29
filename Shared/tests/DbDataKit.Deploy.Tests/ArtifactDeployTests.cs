@@ -98,4 +98,52 @@ public sealed class ArtifactDeployTests : IDisposable
 
         Assert.Equal((502, "https://edge:8443 could not be reached (Connection refused)."), (refused.Status, refused.Message));
     }
+
+    [Fact]
+    public async Task A_kinds_definitions_are_each_published_over_the_version_the_gateway_holds_and_a_refusal_is_in_the_gateways_words()
+    {
+        ProjectDefinitionFolder.Write(folder, "beta", "name: beta\n", [new ProjectKindFile("notes/one.md", "# One\n"u8.ToArray())]);
+        ProjectDefinitionFolder.Write(folder, "alpha", "name: alpha\n");
+        using var link = new FakeLink(Gateway.Url)
+        {
+            Answer = (method, path, _) => (method, FakeLink.PathOf(path)) switch
+            {
+                ("GET", "definitions/checklist/alpha") => (200, new JsonObject { ["latest_version"] = 3, ["channels"] = new JsonArray() }),
+                ("PUT", "definitions/checklist/alpha") => (200, new JsonObject { ["version"] = 4 }),
+                ("PUT", "definitions/checklist/beta") => (201, new JsonObject { ["version"] = 1, ["created"] = true }),
+                ("PUT", var p) when p.StartsWith("artifacts/", StringComparison.Ordinal) => (201, new JsonObject()),
+                _ => null,
+            },
+        };
+        var route = ProjectPublishRoute.GatewayDefinition("checklist", "checklists");
+
+        var answer = await ArtifactDeploy.DeployAsync("checklist", route, link, Publisher, Gateway, folder, new DeployOptions(), "Ada", _ => { });
+
+        var puts = link.Calls.Where(c => c.Method == "PUT" && c.Path.StartsWith("definitions/", StringComparison.Ordinal)).ToList();
+        Assert.Equal(["definitions/checklist/alpha", "definitions/checklist/beta"], puts.Select(c => c.Path));
+        var alpha = JsonNode.Parse(puts[0].Body!)!;
+        Assert.Equal(("name: alpha\n", 3), ((string?)alpha["manifest"], (int)alpha["expected_version"]!));
+        var beta = JsonNode.Parse(puts[1].Body!)!;
+        Assert.Equal(("notes/one.md", 0), ((string?)beta["artifacts"]![0]!["path"], (int)beta["expected_version"]!));
+        Assert.False(string.IsNullOrEmpty((string?)beta["signature"]));
+        Assert.Equal([4, 1], answer["definitions"]!.AsArray().Select(d => (int)d!["version"]!));
+
+        link.Answer = (method, path, _) => method == "PUT" && FakeLink.PathOf(path) == "definitions/checklist/alpha" ? (400, new JsonObject { ["error"] = "The manifest names no steps." }) : null;
+        var refused = await Assert.ThrowsAsync<DeployException>(() => ArtifactDeploy.DeployAsync("checklist", route, link, Publisher, Gateway, folder, new DeployOptions(), "Ada", _ => { }));
+        Assert.Contains("The manifest names no steps.", refused.Message);
+
+        var unnamed = await Assert.ThrowsAsync<DeployException>(() => ArtifactDeploy.DeployAsync("checklist", new ProjectPublishRoute(DeployProducts.Gateway, ProjectPublishRoute.DefinitionWhat, "checklists"), link, Publisher, Gateway, folder, new DeployOptions(), "Ada", _ => { }));
+        Assert.Equal((409, "The checklist kind sends definitions to a gateway without saying their kind."), (unnamed.Status, unnamed.Message));
+    }
+
+    [Fact]
+    public void A_definition_is_written_in_a_folder_of_its_name_and_a_path_that_leaves_it_is_refused()
+    {
+        ProjectDefinitionFolder.Write(folder, "orders", "kind: x\n", [new ProjectKindFile("a/b.txt", "b"u8.ToArray())]);
+
+        Assert.Equal("kind: x\n", File.ReadAllText(Path.Combine(folder, "definitions", "orders", "manifest")));
+        Assert.Equal("b", File.ReadAllText(Path.Combine(folder, "definitions", "orders", "files", "a", "b.txt")));
+        Assert.Throws<ArgumentException>(() => ProjectDefinitionFolder.Write(folder, "../out", "x"));
+        Assert.Throws<ArgumentException>(() => ProjectDefinitionFolder.Write(folder, "orders", "x", [new ProjectKindFile("../escape.txt", [])]));
+    }
 }
