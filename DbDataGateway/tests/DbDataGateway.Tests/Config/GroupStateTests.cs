@@ -331,7 +331,6 @@ public sealed class GroupStateTests : IAsyncLifetime
                 var answered = await validator.SendAsync(userinfo);
                 Assert.Equal(HttpStatusCode.OK, answered.StatusCode);
                 Assert.Equal(ada.Id, JsonDocument.Parse(await answered.Content.ReadAsStringAsync()).RootElement.GetProperty("sub").GetString());
-                userinfo.Dispose();
                 using var altered = new HttpRequestMessage(HttpMethod.Get, "/identity/userinfo");
                 altered.Headers.Authorization = new("Bearer", access[..^8] + (access[^8..] == "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA"));
                 Assert.Equal(HttpStatusCode.Unauthorized, (await validator.SendAsync(altered)).StatusCode);
