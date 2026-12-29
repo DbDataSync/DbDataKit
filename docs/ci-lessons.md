@@ -1308,7 +1308,7 @@ time.
 The section "CI of the integrated code", with a line in the totals, shows the number of rows of `docs/ci-failures.md` and how long `main` has
 gone without moving: the end of the newest green tier 5 run (`Tier 3 on test`) whose commit `main` is at. When the API is not read or finds no such run,
 it shows the time of `main`'s commit, as the longest `main` can have gone without moving. The checkout holds `docs/` for the list. While a
-failure on `dev` is more than a day old, or `main` has not moved for two days, workers merge only fixes (`docs/agent-workflow.md`, "What CI runs
+failure on `dev` is more than a day old (a failed run of Pin updates excepted), or `main` has not moved for two days, workers merge only fixes (`docs/agent-workflow.md`, "What CI runs
 for a branch").
 
 The script prints how long each part of the run took, such as `status page: how the work goes > flaky tests from git: 1.1 s`. The workflow
@@ -1830,3 +1830,9 @@ push run a group of its own; `scripts/tests/test_promotion.py` checks the shared
 The suites that **Pull request** calls (Repository checks, Planning work in progress, Shared CI, the product CIs, Distribution files) keep a group of
 their own name and run (`shared-ci-${{ github.run_id }}` outside a pull request). A called workflow whose group equals its caller's waits on its own
 caller; the test checks that no called suite's group starts with `pull-request-` or `promotion-`.
+
+## A web package whose tests no workflow runs
+
+Each web package under `Shared/web` is tested by name, so a package whose `test` or `typecheck` script no workflow line runs passes every pull request
+untested. `scripts/check_web_tests.py` (in the repository checks) fails for such a package: add its `npm test -w <name>` or
+`npm run typecheck -w <name>` step to the job `console / web-tests` in `.github/workflows/dbdatakit-ci.yml`.
