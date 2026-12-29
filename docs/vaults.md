@@ -149,8 +149,8 @@ When the policy no longer places a node on a machine, that machine's host remove
 zone's reconciler on another machine of the zone then removes the node from the Raft cluster (`sys/storage/raft/remove-peer`) at its next pass
 ([The zone's rules](#the-zones-rules)), so the machine that left is no longer a voter and takes no part in the cluster's majority. It removes only
 from a part of the policy inside its staleness ceiling that places its own machine, and it removes the nodes that do not answer first. For example,
-a zone of `runner-1`, `runner-2` and `runner-3` loses `runner-3` from the policy while `runner-2` becomes a node with `voter: false`; the next
-pass on `runner-1` removes `runner-3`, and the log says so:
+a zone of `runner-1.example.com`, `runner-2.example.com` and `runner-3.example.com` loses `runner-3.example.com` from the policy; the next
+pass on `runner-1.example.com` removes `runner-3.example.com`, and the log says so:
 
 ```
 warn: DbDataKit.Host.HostVaultReconciler[0] The host removed the node runner-3.example.com from the OpenBao cluster of the zone work: policy number 43 no longer places it there.
@@ -669,7 +669,7 @@ reached, or it answers 5xx or 429. Every secret has an age limit of 24 hours fro
 secret. Past its limit, the read fails:
 
 ```
-The vault connection 'corp' did not answer, and the last value of 'db/orders' this service read (2026-12-22 10:00:00Z) is older than its limit of 2h.
+The vault connection 'corp' did not answer, and the last value of 'db/orders' this service read (2026-12-21 10:00:00Z) is older than its limit of 24h.
 ```
 
 The copy is one entry of the service's store per secret (`dbdatakit:server:vault-cache:<hash>`), encrypted like every other entry. The vault provider

@@ -2385,7 +2385,7 @@ Each item below used to get a message of its own naming what replaced it. It now
   records in the cluster, in the policy `dbdatakit-rules-until`, until when the rules stand. What to do: nothing; keep the console reachable from
   each zone's hosts.
 - **New: a node the trust policy no longer places is removed from the zone's Raft cluster** by the reconciler of another machine of the zone, at its
-  next pass. The reconciler's OpenBao policy gains the reading of the cluster's servers and their health and `remove-peer`; a cluster set up before
+  next pass. The reconciler's OpenBao policy gains reading the Raft configuration and autopilot state, and `remove-peer`; a cluster set up before
   this release lacks them, and its hosts' `vault-rules` link fails as refused after writing the rules. What to do: for a cluster set up before this
   release, start it again (docs/vaults.md, "A cluster someone else initialised"), or write the new policy with a root token. A removed node rejoins
   only with an empty volume: run `docker volume rm dbdatakit-vault` on its machine before the policy places it in the zone again

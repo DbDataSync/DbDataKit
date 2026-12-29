@@ -76,8 +76,9 @@ suite's policy lets it read. No code path of the console and no person reads a v
   secret (its state login, its sign-in to the identity home) it stays in its own store. Trusted suite peers sign in to vaults only with their certificates or
   managed identities: no static token, AppRole secret or client secret is stored for a vault sign-in.
 - **Upgrades keep a zone's majority.** The host upgrades one voter of a DbDataKit security zone at a time and waits for Raft health before the next; the signer and
-  a node stay running through a handover, like the state container. The host refuses a release older than the one running when the console asks
-  for it, so a taken-over console cannot downgrade the signer or a node.
+  a node stay running through a handover, like the state container. The host refuses an upgrade from the console to a release older than the one
+  it runs. The console's Roll back still returns the host, and with it the signer and the node, to the release before the last upgrade while the host
+  keeps the way back, so a taken-over console can do that until an administrator keeps the upgrade.
 - **Small installs.** On one machine with one administrator, root on that machine holds everything, and the docs say so. Setup needs a snapshot
   place before it finishes. A signer or node on `master_key: file` warns on Monitoring.
 - **Copies between zones.** A secret has one authoritative DbDataKit security zone, which owns its writes and its backups. The policy may name

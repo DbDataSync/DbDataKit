@@ -19,8 +19,8 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 - OpenBao's listener is set with `disable_unauthed_generate_root_endpoints=false`, so a half-done set-up can be resumed from the recovery key.
   A program holding a suite certificate that reaches port 8200 can start or block a generate-root attempt; the listener refuses any other caller at the TLS handshake.
 - The OpenBao policies given at certificate sign-in (`docs/vaults.md`, "What a node may do when it signs in"): `dbdatakit-nodes` grants a node's
-  certificate only the cluster's health, its snapshot and the end of its sign-in; `dbdatakit-reconciler` grants the cluster's ACL policies and
-  certificate roles, which is as strong as the root token, to a certificate of the kind `reconciler`, which the signer issues to the host of each
+  certificate only the cluster's health, its snapshot and the end of its sign-in; `dbdatakit-reconciler` grants the cluster's ACL policies,
+  certificate roles and the removal of Raft peers, which is as strong as the root token, to a certificate of the kind `reconciler`, which the signer issues to the host of each
   machine that holds a node of the zone.
 - The reconciler's certificate kind (the owner's answer A to OPENBAO's proposal on which certificate writes a cluster's rules,
   `docs/vaults.md`, "What a node may do when it signs in"): its key stays in the host's key folder; the owner's answer holds only if this review
@@ -36,7 +36,16 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
   hand back an older part and restore a read or remove a revocation.
 - What a holder of a reconciler's certificate and key can plant before it is revoked (roles and policies outside the `dbdatakit-read-` prefix,
   changes to `dbdatakit-nodes` or `dbdatakit-reconciler`) stays after the revocation: the reconciler removes only stale `dbdatakit-read-*` entries.
-- A node of a machine that leaves the zone has its certificate revoked, but nothing removes it from the Raft cluster.
+- SECURITYREVIEW-1's findings 12, 13 and 16 are built (PR #867): the zone's reconciler removes a node the policy no longer places from the Raft
+  cluster (`docs/vaults.md`, "A node that leaves the zone"); the read rules stand only until the staleness ceiling of the part they were written
+  from, recorded in the cluster's policy `dbdatakit-rules-until` ("The zone's rules"); a service drops its kept copy of a secret its policy no
+  longer grants ("When the vault does not answer"); a host refuses the console's upgrade to an older release (`docs/host-service.md`, "Upgrade from
+  the console").
+- The console's Roll back still returns a machine to the release before its last upgrade, which may have a known flaw.
+- `dbdatakit-reconciler` also grants `sys/storage/raft/remove-peer`: a holder of a reconciler's certificate can remove voters.
+- `dbdatakit-rules-until` is written by any reconciler, and a host never overwrites a record with a higher policy number
+  (`HostVaultReconciler.KeepUntilAsync`), so a holder of a reconciler's certificate can record a far end time under a high number, and the
+  staleness check stays off after that certificate is revoked.
 - The reconciler's own OpenBao grants (`sys/policies/acl/*`, `auth/cert/certs/*`) carry no `dbdatakit-read-` prefix: that it never changes
   `dbdatakit-nodes` or `dbdatakit-reconciler` holds only in the host's code.
 - The host service signs in to OpenBao as a node every 10 minutes to read the cluster's health, then revokes the token (`HostVaultWatch`). The

@@ -2122,7 +2122,9 @@ The host refuses the console's request in these cases, and the section says why:
   `dbdatakit upgrade --admin <login>` on the machine.
 - `host.yaml` has no `state` section. The host cannot keep the services' state, so change the images in `host.yaml` by hand.
 - The release is older than the one the machine runs, or older than any release one of its services runs an image of. A release with a known flaw keeps its attestation, so a console that someone took over
-  could otherwise ask a host to go back to it. For example, a machine on `2026.12.21.0900` asked for `2026.12.20.0900` answers:
+  could otherwise ask a host to go back to it. The host knows the release it runs only from the releases it holds in `/etc/dbdatakit/releases/`
+  ([The release a machine runs](#the-release-a-machine-runs)); when it holds none that names the machine's images, it takes the console's request.
+  For example, a machine on `2026.12.21.0900` asked for `2026.12.20.0900` answers:
 
   ```
   release 2026.12.20.0900 is older than release 2026.12.21.0900, which the services run, and the host takes no older release from the console. ...
