@@ -26,7 +26,8 @@ suite's policy lets it read. No code path of the console and no person reads a v
   last value kept through an outage, each read recorded as the link `vault`. The console keeps vault connections on its Connections page and reads
   no value. `DbDataKit.Testing.Vault` is the fake.
 - Each node records the requests it answers in a file audit device declared in its configuration; the host rotates, prunes, searches and copies
-  the log, and the console searches it and sets how long it is kept (`docs/vaults.md`, "The audit log").
+  the log; the console searches the log of the node on its own machine and sets how long every node keeps it and the syslog server each node's host
+  copies it to (`docs/vaults.md`, "The audit log").
 - Each zone names its vault in the trust policy, and an OpenBao zone runs one cluster on the machines the policy names (`docs/vaults.md`, "A zone's
   vault"): the host of each machine runs its node from the release's image (`HostVaultNode`, `HostVaultPlace`), gets the node's certificate and the
   zone's seal key through the console (`HostVaultCertificate`, `HostVaultSealKey`), and the host of the first node sets the cluster up with no person
@@ -117,7 +118,7 @@ suite's policy lets it read. No code path of the console and no person reads a v
     revoked after setup.
   - Every cluster takes scheduled Raft snapshots to a place the administrator names, and CI restores one; a one-node cluster's lost disk is
     otherwise every secret of its DbDataKit security zone. A node's host should keep its master key in the TPM; a node on `master_key: file` warns on Monitoring.
-  - Every cluster's audit log, which records reads by instance, is kept on the node's volume and can be sent off the machine to a syslog server
+  - Every node's audit log, which records reads by instance, is kept on its volume and can be sent off the machine to a syslog server
     (built: `docs/vaults.md`, "The audit log").
   - OpenBao sign-ins last an hour or less, and the revocation list reaches every cluster.
   - A DbDataKit service keeps a cached value 24 hours, the same for every secret, and never past its policy staleness.
