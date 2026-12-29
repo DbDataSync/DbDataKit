@@ -23,7 +23,7 @@ decision, not settled.
 
 ## Proposed decisions
 
-### ALERTING-P1: where a Runner's and a Gateway's alert settings come from (awaiting the owner)
+### ALERTING-P1: where a Runner's and a Gateway's alert settings come from
 
 An administrator turns `failed-run` on with the channel `ops-mail`. The console is then stopped and a task of the Runner group `night` fails. For the
 Runner to send the message it must already hold the rule, the channel and the connection.
@@ -37,6 +37,23 @@ Runner to send the message it must already hold the rule, the channel and the co
   new editor screens are needed.
 
 Recommendation: (a). Alerts are set once, and nothing is sent or copied until an administrator turns a rule on.
+
+**Answered by the owner (2026-12-29): (a), with the review's fixes, built before this merges.** Alerts are raised as close to their source as
+possible. The fixes, from the review of this branch:
+- reuse the console's existing connection hand-over (`connection-copies`, `docs/channel-bindings.md`) instead of a second copy, and change
+  `docs/channel-bindings.md` (the hand-over is "the only way"; Gateway and console "share no connection") and `DbDataKit/README.md` ("copies no
+  connection") to say what is true;
+- a channel a server's rule names holds `vault:` references only; a `secret:` or `env:` reference is refused or flagged when copied (a Runner
+  resolving `secret:` against its own store could send an unrelated credential);
+- copy only the channels each group serves, not every release channel's connection;
+- the Alerts tab shows per server whether its copy is usable (a reference that does not resolve, a refused outbound address, an unbound channel)
+  and when a server runs on an old copy; a rule whose channel is not bound is not copied;
+- `old-backup` defaults to twice the server's `backup_every_hours`; `certificate-expiry` derives from `SuiteRenewBeforeDays`, and says what it
+  means for enterprise certificates; the "restart takes less than 2 minutes" claim is softened; a kept alert keeps its severity while its server
+  is silent;
+- `docs/alerts.md` and the release note: "A channel that a Runner's or a Gateway's alert rule names holds `vault:` references only, in a zone
+  those servers can read."; `DbDataKit/README.md` lists `alerting/` in each server's configuration folder; ALERTING-6 reads "The remaining alert
+  sources: expiring previews, late datasets".
 
 ## Needs from other subjects
 
