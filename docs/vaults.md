@@ -347,11 +347,11 @@ container and its volume (`docker rm -f dbdatakit-vault`, `docker volume rm dbda
 (`docker start dbdatakit`). The first node's host then initialises the cluster at its next look, the other nodes join it, and the error goes at
 the reconciler's next pass.
 
-The other program held a suite certificate, since the node's listener takes no other caller. Nothing records which one: before it is
-initialised a node keeps no audit log, and its own log (`dbdatakit logs vault`) says only when it was initialised, with the line
-`core: security barrier initialized`, not who called, and the host's log has no line `The host initialised the OpenBao cluster` at that time. Look
-in the network's own records, such as a firewall's log of port 8200, for the machine that called the node then, and forget on the console each
-peer of that machine you cannot account for.
+The other program held a suite certificate, since the node's listener takes no other caller. The initialisation itself is in no log but the
+node's own (`dbdatakit logs vault`), with the line `core: security barrier initialized` and no caller, and the host's log has no line
+`The host initialised the OpenBao cluster` at that time. The calls made after it are in the node's [audit log](#the-audit-log), each with the
+address it came from, and a sign-in with a certificate names the certificate. Look there, and in the network's own records, such as a firewall's
+log of port 8200, for the machine that called the node, and forget on the console each peer of that machine you cannot account for.
 
 The host of the first node asks the signer again every minute while it refuses the cluster, so a set-up the signer records later is used without
 a restart.
@@ -632,6 +632,56 @@ sign_in:
 
 A service that does not run in Azure reaches an Azure Key Vault zone only through a copy of its secrets that the source zone's secret copier writes;
 it never signs in to Azure itself.
+
+## The audit log
+
+Every node records every request it answers once it is unsealed: which certificate read or changed which path, when, and whether it was allowed.
+The file is `/openbao/file/audit/audit.log` on the node's volume (`dbdatakit-vault`; on Windows, inside the keeper's VM). Secret values and tokens
+appear in it only as keyed hashes. A request signed in with a certificate carries the certificate's common name and the role that took it, so a
+Runner's read names `dbdatakit:runner:eu:rn1`.
+
+The node's configuration file declares the audit device, so no one can turn it off or add another through OpenBao's API, not even with a root
+token: `DELETE /v1/sys/audit/file` answers `cannot disable configuration-managed audit device`.
+
+A node that cannot write its audit log refuses every request, and a full disk stops it writing. The services then run on the values they keep, for
+up to 24 hours, and the zone's reconciler cannot write the revocation list. The host checks the volume each minute and raises the link
+`vault-audit` as an error when the volume is 95% full or has less than 2 GiB free.
+
+The host of each node looks after its log:
+
+- Once a day it renames the file to `audit-<date>.log` and tells the node to start a new one. It compresses the renamed file.
+- It removes files older than the days the settings keep, 30 unless an administrator chose otherwise.
+- With a syslog server named, it sends that server a copy of each line, as RFC 5424 messages with RFC 6587 framing over TCP or TLS. The copy goes
+  from the host's own network, which the node's outbound list does not limit, because a node has none. A server that does not answer holds up the
+  copy and no request: the host goes on from the last line it sent once the server answers, and the link `vault-audit-copy` shows the failure.
+
+### The settings
+
+An administrator sets the days kept (7 to 3650) and the syslog server on the console's Monitoring page, under **Vault audit log**, or with the
+operation `vault-audit set`. They are stored in `vault-audit.yaml` of the console's configuration repository:
+
+```yaml
+schema: vault-audit/1
+log:
+  days: 30
+  syslog: "tls://logs.example.com:6514"
+  syslog_ca: "-----BEGIN CERTIFICATE-----\n..."
+```
+
+`syslog_ca` is for a `tls://` server whose certificate the machine's own authorities did not sign. The host of each node asks the console for the
+settings each minute, over mutual TLS with its own certificate, and the console answers only a host on a machine the policy places a node on. The
+host keeps the last answer, so the settings stay in force while the console is down. At least 7 days are kept, so a person who takes over the
+console cannot remove last week's log by changing this setting.
+
+### Searching it
+
+The same screen searches the log by certificate and time (the operation `vault-audit search`, for an administrator). The certificate is part of
+its suite name or common name, such as `runner eu` or `dbdatakit:runner:eu:rn1`; without a time, the last 24 hours are searched, and 200 entries
+are answered, at most 500. Example: after a login leaked, an administrator searches `rn1` for the week and sees each path the Runner read.
+
+A search reads the log of the node on the console's own machine, which that machine's host searches. The console has no way to call another
+machine's host, so it names the other nodes it did not search; their logs are on their own machines, and a syslog server holds a copy of every
+node's. On a machine whose node you search by hand, the files are on the volume `dbdatakit-vault` under `audit/`.
 
 ## Where a service finds its vault connections
 

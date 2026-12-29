@@ -2407,3 +2407,12 @@ Each item below used to get a message of its own naming what replaced it. It now
   `/etc/dbdatakit/releases/<version>`, so the host knows which release it runs. What to do: nothing.
 - **Fixed: a release version whose time has a leading zero, such as `2026.12.20.0900`, is read as a version.** The update checks rejected it, so a
   release cut before 10:00 UTC was not offered. What to do: nothing.
+
+## The vault nodes keep an audit log
+
+- **New: every OpenBao node records the requests it answers, and the console searches the log.** The node's configuration declares a file audit
+  device on its volume, which OpenBao's API cannot turn off, so the host makes the node's container again once, on the same volume. The host
+  renames the file daily, keeps 30 days unless an administrator chooses otherwise, and warns before the volume fills: a full volume makes the node
+  refuse every request. An administrator searches the log on the Monitoring page, under **Vault audit log**, and may name a syslog server there for
+  a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
+  (`vault-audit/1`); the operations are `vault-audit show`, `set` and `search`. What to do: watch the free space of the machines that hold a node.

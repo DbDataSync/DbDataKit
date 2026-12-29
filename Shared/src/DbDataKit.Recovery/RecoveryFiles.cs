@@ -307,6 +307,7 @@ public static class RecoveryFiles
         Add(Host, RecoveryPlace.HostFolder, RootExportFile, NotBackedUp, "The suite's root, sealed under a passphrase, as `dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed` writes it.",
             "It is the root's own backup: move it off the machine, and keep it apart from its passphrase.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.EgressListsFile, NotBackedUp, "Each service's outbound list as the console last gave it.", "The console gives every list again after it starts.");
+        Add(Host, RecoveryPlace.HostFolder, HostFolderNames.VaultAuditFile, NotBackedUp, "The audit log's settings as the console last gave them, and how far the host's rotation and copy have come.", "The host asks the console for the settings again; the copy starts at the log's current file.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.RollbackFolder + "/", NotBackedUp, "An upgrade's way back: the old images, `host.yaml` and the services' host folders.", "It lasts until the upgrade is finished.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.HostContainerFolder + "/", NotBackedUp, "The host's record of its own container: its name, image and options.", "The install writes it again.");
         Add(Host, RecoveryPlace.HostFolder, HostFolderNames.RelayFolder + "/", NotBackedUp, "The program that serves each container's endpoint.", "The host writes it again from its image.");

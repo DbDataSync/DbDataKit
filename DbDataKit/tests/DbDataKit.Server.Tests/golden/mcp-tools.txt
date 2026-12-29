@@ -65,6 +65,9 @@ subscription_runs_any  reads-definitions
 outbound_show  reads-definitions
 outbound_check  reads-definitions
 outbound_set  reads-definitions,writes-definitions
+vault_audit_show  reads-definitions
+vault_audit_set  reads-definitions,writes-definitions
+vault_audit_search  reads-definitions
 failure_show  reads-definitions,reads-data
 log_search  reads-definitions,reads-data
 log_level_show  reads-definitions

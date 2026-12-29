@@ -60,6 +60,10 @@ public sealed class HostApiCallsTests : IDisposable
             var outbound = api.Answer(service, """{"api":2,"call":"outbound","service":"runner","entries":[]}""");
             if (service == "console") Assert.NotNull(outbound["unavailable"]);
             else Assert.Equal($"the {service}'s container may not give the host an outbound list; only the console's may, so no service widens what it reaches", Error(outbound));
+            // only the console's container reads the vault's audit log; this host runs no vault node
+            var audit = api.Answer(service, """{"api":2,"call":"vault-audit"}""");
+            if (service == "console") Assert.NotNull(audit["unavailable"]);
+            else Assert.Equal($"the {service}'s container may not read the vault's audit log; only the console's may", Error(audit));
             // only the console's container reaches the signer; this host runs none
             var signer = api.Answer(service, """{"api":2,"call":"signer"}""");
             if (service == "console") Assert.NotNull(signer["unavailable"]);
@@ -76,7 +80,7 @@ public sealed class HostApiCallsTests : IDisposable
             foreach (var call in new[] { "start", "stop", "restart", "exec", "remove" })
                 Assert.Equal($"the host API has no call '{call}'", Error(api.Answer(service, $$"""{"api":2,"call":"{{call}}","service":"{{service}}"}""")));
         }
-        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade", "outbound", "signer", "unshare", "policy"], HostApiCalls.All.Select(c => c.Name));
+        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade", "outbound", "signer", "vault-audit", "unshare", "policy"], HostApiCalls.All.Select(c => c.Name));
     }
 
     [Fact]

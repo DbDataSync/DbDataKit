@@ -211,6 +211,9 @@ public static class ConsoleHost
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
         builder.Services.AddSingleton<ServerAreaOperations>();
         builder.Services.AddSingleton<ZoneOperations>();
+        builder.Services.AddSingleton(sp => new ConsoleVaultAudit(settings.Volume, (path, message, author) => sp.GetRequiredService<ConsoleConfigRepository>().CommitAs([path], message, author)));
+        builder.Services.AddSingleton(sp => new ConsoleVaultAuditOperations(sp.GetRequiredService<ConsoleVaultAudit>(), ConsoleVaultAuditOperations.AskFromEnvironment(),
+            () => [.. (sp.GetRequiredService<ZoneOperations>().VaultNodes())]));
         builder.Services.AddSingleton<ConsoleChannels>();   // the install's channels list, channels.yaml of the configuration repository, copied into every Gateway's and Runner's folder
         builder.Services.AddSingleton<ConsoleChannelOrphans>();
         builder.Services.AddSingleton(sp => new ConsoleChannelOperations(sp.GetRequiredService<ConsoleChannels>(), sp.GetRequiredService<ConsoleChannelOrphans>()));

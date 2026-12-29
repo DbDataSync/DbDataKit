@@ -52,6 +52,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>Looks at the zone's cluster through the node and takes its snapshots, recording both as the host's links; null on a host that runs no node.</summary>
     public HostVaultWatch? VaultWatch { get; init; }
 
+    /// <summary>Keeps, searches and copies the audit log of the node's container; null on a host that runs no node.</summary>
+    public HostVaultAudit? VaultAudit { get; init; }
+
     /// <summary>Where the trust policy places this machine's vault node; null: the policy the host holds (<see cref="HostVaultPlace"/>).</summary>
     public Func<(HostVaultNodeSettings? Node, string? Why)>? VaultPlace { get; init; }
 
@@ -287,6 +290,47 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         return null;
     }
 
+    /// <summary>
+    /// The host API's call <c>vault-audit</c>, the console's search of the audit log of this machine's vault node:
+    /// <c>{"certificate", "from", "to", "limit"}</c>, each optional. Answers <c>{"audit": {"zone", "node", "entries": [...], "truncated"}}</c>, or
+    /// <c>{"unavailable": why}</c> when the machine runs no node or its log cannot be read now.
+    /// </summary>
+    public async Task<System.Text.Json.Nodes.JsonObject> VaultAuditAsync(System.Text.Json.Nodes.JsonObject request, CancellationToken cancel)
+    {
+        System.Text.Json.Nodes.JsonObject Unavailable(string why) => new() { ["unavailable"] = why };
+        if (VaultAudit is null || VaultNode is not { } node || node.Placed().Node is not { } placed)
+            return Unavailable("The host of this machine runs no vault node, so it keeps no audit log.");
+        if (vaultContainer is null || await platform.FindAsync(vaultContainer, cancel) is not { State: ServiceContainerState.Running })
+            return Unavailable($"The vault node of the zone {placed.Zone} is not running, so its audit log cannot be read now.");
+        DateTimeOffset? Time(string name) => request[name] is null ? null
+            : DateTimeOffset.TryParse((string?)request[name], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at
+            : throw new FormatException($"'{name}' is not a time: '{request[name]}'");
+        try
+        {
+            var limit = request["limit"] is System.Text.Json.Nodes.JsonValue l && l.TryGetValue<int>(out var n) ? n : DbDataKit.Trust.VaultAuditQuery.DefaultEntries;
+            var certificate = (string?)request["certificate"];
+            if (certificate?.Length > 200) return new System.Text.Json.Nodes.JsonObject { ["error"] = "the certificate name is longer than 200 characters" };
+            var found = await VaultAudit.SearchAsync(placed, vaultContainer, new DbDataKit.Trust.VaultAuditQuery(certificate, Time("from"), Time("to"), limit), cancel);
+            // an answer is one line of at most MaxLine bytes: keep fewer of the oldest entries until it fits
+            var keep = found.Entries.Count;
+            while (true)
+            {
+                var answer = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["audit"] = System.Text.Json.JsonSerializer.SerializeToNode(
+                        found with { Entries = [.. found.Entries.Take(keep)], Truncated = found.Truncated || keep < found.Entries.Count }, System.Text.Json.JsonSerializerOptions.Web),
+                };
+                if (System.Text.Encoding.UTF8.GetByteCount(answer.ToJsonString()) < DbDataKit.Secrets.Store.HostApiProtocol.MaxLine) return answer;
+                keep /= 2;
+            }
+        }
+        catch (Exception e) when (e is FormatException or InvalidOperationException or IOException or HttpRequestException)
+        {
+            // recovery: the caller is told why; the log stays as it is
+            return new System.Text.Json.Nodes.JsonObject { ["error"] = e.Message };
+        }
+    }
+
     /// <summary>Watches the containers until <paramref name="cancel"/> ends, looking at them every <see cref="HostSettings.WatchSeconds"/>.</summary>
     [DbDataKit.Failures.FailureEdge("each look at the services")]
     public async Task WatchAsync(CancellationToken cancel)
@@ -397,6 +441,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             // a cluster set up now is looked at at once, so its health and its first snapshot do not wait for the watch's next look
             var setUpNow = await SetUpVaultAsync(node, cancel);
             if (VaultWatch is not null && vaultContainer is not null && node.Placed().Node is { } placed) await VaultWatch.LookAsync(placed, cancel, now: setUpNow);
+            if (VaultAudit is not null && vaultContainer is not null && node.Placed().Node is { } audited) await VaultAudit.LookAsync(audited, vaultContainer, cancel);
             // the zone's rules, written from the policy by the reconciler's certificate, which the host keeps beside the node's
             if (vaultContainer is not null && node.Placed().Node is { } ruled)
             {

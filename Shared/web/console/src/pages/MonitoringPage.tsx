@@ -3,6 +3,7 @@ import { ErrorBanner } from '@dbdatakit/shell'
 import { consoleApi } from '../api'
 import { ConsoleShell } from '../ConsoleShell'
 import { actions, loadRows, type MonitorRow } from '../monitoring'
+import { VaultAudit } from './VaultAudit'
 
 const label: Record<MonitorRow['state'], string> = { failed: 'Failed', gone: 'Gone', warning: 'Warning', expiring: 'Expiring', event: 'Notice', paused: 'Paused', running: 'Running', ok: 'OK' }
 
@@ -10,7 +11,7 @@ const label: Record<MonitorRow['state'], string> = { failed: 'Failed', gone: 'Go
  * One view of the runner tasks of every server the console manages (plan 13, M11): what failed is at the top, whichever runner it is on, and a task can be held, released or run now. A Gateway's notices (a login locked out, a statement
  * refused, a limit reached; the last day's, newest first), certificates near their end, the links each peer depends on (its policy and renewal from
  * the console, the console's push of the policy to it) and servers that are down are listed with them. The figures are asked of each server through the relay every thirty seconds; a server that does not
- * answer is named above the list, and the others still show.
+ * answer is named above the list, and the others still show. An administrator also has the OpenBao nodes' audit log here.
  */
 export function MonitoringPage() {
   const client = useQueryClient()
@@ -59,6 +60,7 @@ export function MonitoringPage() {
             ))}
           </div>
         )}
+        <VaultAudit />
       </div>
     </ConsoleShell>
   )

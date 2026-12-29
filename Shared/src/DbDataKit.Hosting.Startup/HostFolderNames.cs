@@ -49,6 +49,9 @@ public static class HostFolderNames
     /// <summary>Each service's outbound list as the console last gave it.</summary>
     public const string EgressListsFile = "egress-lists.json";
 
+    /// <summary>What the host keeps of the vault node's audit log: the console's settings it was last given and how far its rotation and copy have come.</summary>
+    public const string VaultAuditFile = "vault-audit.json";
+
     /// <summary>The host's record of its own container.</summary>
     public const string HostContainerFolder = "host-container";
 

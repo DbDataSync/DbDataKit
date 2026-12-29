@@ -66,3 +66,20 @@ test('a Gateway notice is listed on the Monitoring page with its server', async 
   await expect(notice).toContainText(gatewayName)
   await expect(notice.getByTestId('monitoring-toggle')).toHaveCount(0)
 })
+
+test('an administrator saves the vault audit log settings on the Monitoring page, and a search says why there is nothing to search', async ({ page, context, baseURL }) => {
+  test.setTimeout(120_000)
+  await signInAsAdmin(page, context, baseURL!)
+  await page.goto('/monitoring')
+  await page.getByTestId('vault-audit-days').fill('90')
+  await page.getByTestId('vault-audit-syslog').fill('tls://logs.example.com:6514')
+  await page.getByTestId('vault-audit-save').click()
+  await expect(page.getByTestId('vault-audit-saved')).toBeVisible()
+  await page.reload()
+  await expect(page.getByTestId('vault-audit-days')).toHaveValue('90')
+  await expect(page.getByTestId('vault-audit-syslog')).toHaveValue('tls://logs.example.com:6514')
+
+  // this console runs under no host service, so it has no vault node's log to search
+  await page.getByTestId('vault-audit-search').click()
+  await expect(page.getByTestId('vault-audit-problem')).toContainText('No host service runs the console')
+})
