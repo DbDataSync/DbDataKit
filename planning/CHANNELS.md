@@ -52,6 +52,13 @@ refresh builds `fact_returns` and its dependents into the test target and reads 
 with a separate file on DuckDB and a schema made by hand on Oracle. Fully virtual environments (SQLMesh's views over tables named by a hash of their
 definition) are not adopted: a DBA could not tell from a table's name which environments it serves.
 
+**How the target became a separate database.** The CHANNELS review of 2026-12-26 made the target a Runner task whose statements a person
+approves, and gave the test channel's write slot a connection of its own (a copy the console puts on the Runner). A Build connection points at a
+database, and the models name their own schemas (`sales.customers`), so a second connection keeps a test refresh's writes out of production only when
+it points at another database. The analysis below took that as a separate database made with `CREATE DATABASE`, which is where the problem of reading
+production's tables on PostgreSQL comes from. Nobody chose a database over plan 21's schemas; plan 21's design is option 5 below, whose open risk is
+that the engine's own SQL of a native model cannot be renamed automatically.
+
 **Starting points** (the former task on Build's channel targets, folded in here by the owner on 2026-12-28; the tasks are written once the design is settled):
 - Build's channel targets: a Runner task makes the target (`dw_test`); it declares `ddl` and starts only after the one approval of its exact statements on `task run` (`docs/publishing.md`, "Runs of a deployed build"). The console puts a copy of the target's connection on the Runner, its login a `vault:` reference (`RunnerChannelConnections.PutCopyAsync`), and binds the write slot in `test` to it (`BindAsync`); no login value is sent (`SendLoginAsync` is not used); the task opens the connection the channel's binding gives. A test-channel version then runs with that binding, and only the changed models and their dependents are built (the rest are read from production's target)..
 - Done when, under every design: Build conformance on SQL Server and PostgreSQL shows a test-channel refresh writes nothing into production's
