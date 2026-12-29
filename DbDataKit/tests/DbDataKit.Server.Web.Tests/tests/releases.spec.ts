@@ -72,7 +72,7 @@ test('a release is drafted with the kind picker, approved, started, stopped at a
 
   await page.getByTestId('release-item-add').click()
   const second = page.getByTestId('release-item-form').nth(1)
-  await second.getByTestId('release-item-kind').selectOption('dashboard')
+  await second.getByTestId('release-item-kind').selectOption('page')
   await expect(second.getByTestId('release-item-target').locator('option')).toHaveText(['Goes to...', 'Test gateway', 'Prod gateway'])
   await expect(second.getByTestId('release-item-source').locator('option')).toHaveText(['Same server', 'Test gateway', 'Prod gateway'])
   await expect(second.getByTestId('release-item-name')).toHaveAttribute('placeholder', 'definition')
@@ -89,7 +89,7 @@ test('a release is drafted with the kind picker, approved, started, stopped at a
   await expect(page.getByTestId('release-item-form')).toHaveCount(1)
   await page.getByTestId('release-item-add').click()
   const again = page.getByTestId('release-item-form').nth(1)
-  await again.getByTestId('release-item-kind').selectOption('dashboard')
+  await again.getByTestId('release-item-kind').selectOption('page')
   await again.getByTestId('release-item-source').selectOption('gw-test')
   await again.getByTestId('release-item-target').selectOption('gw-prod')
   await again.getByTestId('release-item-name').fill('sales')
@@ -100,13 +100,13 @@ test('a release is drafted with the kind picker, approved, started, stopped at a
 
   expect(created).toEqual([{ name: 'Spring', items: [
     { product: 'runner', kind: 'integration', target: 'rn-prod', name: 'orders', version: 3, fromChannel: 'test', toChannel: 'prod' },
-    { product: 'gateway', kind: 'dashboard', target: 'gw-prod', source: 'gw-test', name: 'sales', version: 4, fromChannel: 'test', toChannel: 'prod' },
+    { product: 'gateway', kind: 'page', target: 'gw-prod', source: 'gw-test', name: 'sales', version: 4, fromChannel: 'test', toChannel: 'prod' },
   ] }])
   const release = page.locator('[data-testid="release"][data-release="Spring"]')
   await expect(release).toHaveAttribute('data-state', 'draft')
   await expect(release.getByTestId('release-item')).toHaveText([
     '1orders v3 to Prod runner: test to prodpending',
-    '2dashboard sales v4 from Test gateway to Prod gateway: test to prodpending',
+    '2page sales v4 from Test gateway to Prod gateway: test to prodpending',
   ])
   await expect(release).toContainText('Made by Releases Tester, not approved yet')
   // the form is empty again, with one item
