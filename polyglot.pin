@@ -1,6 +1,7 @@
 # The polyglot-sql FFI library of DbDataKit.Sql.Polyglot (Build, the Runner, the Workspace): a published release of https://github.com/tobilg/polyglot
 # (see DbDataBuild/docs/native-library.md). Read by scripts/fetch-polyglot.sh and DbDataBuild/scripts/gen-ast-types.sh; a unit test ties COMMIT to PolyglotNative.PinnedCommit.
-# To move to a new release: set VERSION, COMMIT (`git rev-parse vVERSION^{commit}` in a polyglot checkout) and both hashes (the release's
+# The workflow Pin updates (scripts/update_pins.py) does this and opens a pull request when polyglot has a newer release.
+# To move to a new release by hand: set VERSION, COMMIT (`git rev-parse vVERSION^{commit}` in a polyglot checkout) and both hashes (the release's
 # checksums.sha256), run DbDataBuild/scripts/gen-ast-types.sh, update PolyglotNative.PinnedCommit, then the tests and conformance.
 VERSION=0.13.3
 COMMIT=bdccb4219bac2fda552352c7faafc2612dc473f9

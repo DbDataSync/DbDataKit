@@ -66,7 +66,7 @@ public static class DuckDbEngine
         if (rid is null)
             throw new InvalidOperationException(
                 $"No DuckDB engine is pinned for this platform ({RuntimeInformation.OSDescription}, {RuntimeInformation.ProcessArchitecture}). " +
-                "DuckDB 2.0 is pinned for Linux (glibc) x64 and arm64, Windows x64 and macOS x64 and arm64.");
+                $"DuckDB {PinnedVersion} is pinned for Linux (glibc) x64 and arm64, Windows x64 and macOS x64 and arm64.");
 
         var key = rid.Replace('-', '_');
         var archive = Get(pin, "ARCHIVE_" + key);
