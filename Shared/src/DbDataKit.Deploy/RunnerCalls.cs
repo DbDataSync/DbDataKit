@@ -91,6 +91,13 @@ public sealed class RunnerCalls
         catch (RunnerClientException ex) { throw Refused(ex); }
     }
 
+    /// <summary>The lines a run on the Runner has written to its log, at most 200 after the line <paramref name="after"/>; null when the Runner has no such run.</summary>
+    public async Task<IReadOnlyList<ClientLogLine>?> LogOfAsync(Guid runId, long? after = null, CancellationToken ct = default)
+    {
+        try { return await client.RunLogsAsync(runId, after, 200, null, ct); }
+        catch (RunnerClientException ex) { throw Refused(ex); }
+    }
+
     /// <summary>
     /// The answer of a run started for <paramref name="actor"/> (the rows of a preview, a strategy's candidates), taken once from the Runner's memory: the Runner's status and body (<c>state</c> <c>done</c> with <c>answer</c>,
     /// <c>running</c>, <c>failed</c> with <c>error</c>, or <c>gone</c>). The Runner hands it only to the person the run was started for, through the same console. Nothing of it is kept on the way.
