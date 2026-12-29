@@ -229,8 +229,8 @@ The host service checks it before it uses a release:
 - `dbdatakit upgrade` and an upgrade from the console check the attestation beside `images.json`, and that it names every image of the release,
   before they pull an image.
 - `dbdatakit serve` pulls an image the machine does not hold only when an attestation the host keeps names its digest. Those attestations are in
-  `/etc/dbdatakit/releases/<version>`: the installed release's, which `install.sh` or the VM's seed put there, and each release an upgrade from
-  the console fetched.
+  `/etc/dbdatakit/releases/<version>`: the installed release's, which `install.sh` or the VM's seed put there, each release an upgrade from
+  the console fetched, and each release `dbdatakit upgrade` was given, which the host copies there from wherever its files are.
 
 The check has five parts:
 
@@ -334,8 +334,9 @@ Without the option the install stops before the VM is made, naming the commit an
 
 ### The release a machine runs
 
-`dbdatakit status` names the release the services run and the commit it was built from, with a link to the commit on GitHub. It is the release
-the host holds in `/etc/dbdatakit/releases/` whose `images.json` names every service's image in `host.yaml`. The line `host` names the host's
+`dbdatakit status` names the release the services run and the commit it was built from, with a link to the commit on GitHub. It is the newest
+release the host holds in `/etc/dbdatakit/releases/` whose `images.json` names a service's image in `host.yaml`. For a machine with no service,
+such as one that holds only a zone's OpenBao node, it is the newest one that names the machine's runtime and vault images. The line `host` names the host's
 container and the host image it runs from. The
 console's posture page shows the same, and the commit of each upgrade, its way back and the last upgrade's outcome.
 
@@ -2089,7 +2090,8 @@ The console sends the host only the version. The host does the rest:
    releases: `https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/v2026.12.20.0900/images.json`. It keeps them in
    `/etc/dbdatakit/releases/2026.12.20.0900/`, which only root can read.
 2. It checks the attestation and `images.json` against `SHA256SUMS`, as `dbdatakit upgrade` does. A release without an attestation, a file the
-   attestation or the list does not name, a file that names another version, or a release the services run already is refused at once, and the console shows the host's reason:
+   attestation or the list does not name, a file that names another version, a release older than [the one the machine
+   runs](#the-release-a-machine-runs), or a release the services run already is refused at once, and the console shows the host's reason:
 
    ```
    The host service refused this container the upgrade to release 2026.12.20.0900: /etc/dbdatakit/releases/2026.12.20.0900.new/images.json has the
@@ -2119,6 +2121,15 @@ The host refuses the console's request in these cases, and the section says why:
 - The state database is on an external server. Its way back is made through an administrator's login, which the host keeps nowhere, so run
   `dbdatakit upgrade --admin <login>` on the machine.
 - `host.yaml` has no `state` section. The host cannot keep the services' state, so change the images in `host.yaml` by hand.
+- The release is older than the one the machine runs. A release with a known flaw keeps its attestation, so a console that someone took over
+  could otherwise ask a host to go back to it. For example, a machine on `2026.12.21.0900` asked for `2026.12.20.0900` answers:
+
+  ```
+  release 2026.12.20.0900 is older than release 2026.12.21.0900, which the services run, and the host takes no older release from the console. ...
+  ```
+
+  **Roll back** still undoes an upgrade while its way back is kept, and an administrator on the machine can give `dbdatakit upgrade` an older
+  release.
 
 ## Watching the containers
 

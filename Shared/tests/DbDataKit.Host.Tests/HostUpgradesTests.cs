@@ -196,6 +196,29 @@ public sealed class HostUpgradesTests : IDisposable
             Error(await upgrades.AnswerAsync(new JsonObject { ["action"] = "release", ["version"] = Version }, Cancel)));
     }
 
+    [Fact(Timeout = HostTestTimeouts.Ordinary)]
+    public async Task A_release_older_than_the_one_the_services_run_is_refused_naming_both()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        const string newer = "2026.12.21.0900";
+        var (settings, path) = Settings();
+        Publish(Version, Old);
+        Publish(newer, New);
+        // the host was upgraded to the newer release on the machine, from files outside its own releases folder, which it keeps
+        var files = Path.Combine(Mirror, "dbdatakit", "v" + newer, "images.json");
+        HostAttestedImages.Keep(files, HostRelease.Read(files, sigstore.Trust.For(settings)), settings);
+        File.WriteAllText(path, File.ReadAllText(path).Replace(Old, New));
+        settings = HostSettingsFile.Load(path);
+        var upgrades = new HostUpgrades(settings, path, new Images()) { Stopping = Cancel, Trust = sigstore.Trust, Releases = HostAttestedImages.For(settings, sigstore.Trust) };
+
+        var refused = Error(await upgrades.AnswerAsync(new JsonObject { ["action"] = "release", ["version"] = Version }, Cancel));
+
+        Assert.StartsWith($"release {Version} is older than release {newer}, which the services run", refused);
+        Assert.Equal(newer, upgrades.Status()["release"]!["version"]!.GetValue<string>());
+        Assert.Null(upgrades.Status()["last"]);
+        Assert.Contains(New, File.ReadAllText(path));
+    }
+
     [Fact]
     public void The_releases_address_is_an_https_address_or_a_file_folder()
     {

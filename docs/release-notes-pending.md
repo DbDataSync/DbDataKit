@@ -2378,3 +2378,11 @@ Each item below used to get a message of its own naming what replaced it. It now
   vault to let the service read it.
 - **Changed: a signed policy's staleness ceiling above 30 days is read as the default of 7.** The policy file already refuses one. What to do:
   nothing.
+
+## A host takes no older release from the console
+
+- **Changed: an upgrade the console asks for to a release older than the one the machine runs is refused**, naming both versions. Rollback of the
+  last upgrade, and `dbdatakit upgrade` on the machine, still go back. `dbdatakit upgrade` now keeps the release's files in
+  `/etc/dbdatakit/releases/<version>`, so the host knows which release it runs. What to do: nothing.
+- **Fixed: a release version whose time has a leading zero, such as `2026.12.20.0900`, is read as a version.** The update checks rejected it, so a
+  release cut before 10:00 UTC was not offered. What to do: nothing.

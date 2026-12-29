@@ -9,7 +9,7 @@ public enum Channel { Stable = 0, Beta = 1, Snapshot = 2 }
 public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<ReleaseVersion>
 {
     private static readonly Regex Pattern = new(
-        @"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$",
+        @"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(\d+))?(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public int Major { get; }
@@ -19,11 +19,14 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
     /// <summary>The fourth number of a suite release (CalVer <c>YYYY.M.D.HHmm</c>, plan 24a UC08); null for a three-part semantic version.</summary>
     public int? Revision { get; }
 
+    // the fourth number as it was written: a release built in the morning has a leading zero (0900), which its tag and files keep
+    private readonly string? revisionText;
+
     public string? PreRelease { get; }
     public string? Build { get; }
 
-    private ReleaseVersion(int major, int minor, int patch, int? revision, string? pre, string? build)
-        => (Major, Minor, Patch, Revision, PreRelease, Build) = (major, minor, patch, revision, pre, build);
+    private ReleaseVersion(int major, int minor, int patch, string? revision, int? number, string? pre, string? build)
+        => (Major, Minor, Patch, revisionText, Revision, PreRelease, Build) = (major, minor, patch, revision, number, pre, build);
 
     /// <summary>Stable when there is no pre-release tag; Beta for tags starting "beta"/"rc"/"preview"; otherwise Snapshot.</summary>
     public Channel Channel
@@ -58,7 +61,7 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
             if (!int.TryParse(m.Groups[4].Value, out var re)) return false;
             revision = re;
         }
-        version = new ReleaseVersion(ma, mi, pa, revision,
+        version = new ReleaseVersion(ma, mi, pa, m.Groups[4].Success ? m.Groups[4].Value : null, revision,
             m.Groups[5].Success ? m.Groups[5].Value : null,
             m.Groups[6].Success ? m.Groups[6].Value : null);
         return true;
@@ -99,7 +102,7 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
     public bool Equals(ReleaseVersion? other) => other is not null && CompareTo(other) == 0;
     public override bool Equals(object? obj) => obj is ReleaseVersion v && Equals(v);
     public override int GetHashCode() => HashCode.Combine(Major, Minor, Patch, Revision ?? 0, PreRelease);
-    public override string ToString() => $"{Major}.{Minor}.{Patch}" + (Revision is null ? "" : "." + Revision) + (PreRelease is null ? "" : "-" + PreRelease) + (Build is null ? "" : "+" + Build);
+    public override string ToString() => $"{Major}.{Minor}.{Patch}" + (revisionText is null ? "" : "." + revisionText) + (PreRelease is null ? "" : "-" + PreRelease) + (Build is null ? "" : "+" + Build);
 
     public static bool operator <(ReleaseVersion a, ReleaseVersion b) => a.CompareTo(b) < 0;
     public static bool operator >(ReleaseVersion a, ReleaseVersion b) => a.CompareTo(b) > 0;

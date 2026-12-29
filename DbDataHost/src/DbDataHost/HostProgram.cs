@@ -1073,9 +1073,13 @@ public static partial class HostProgram
         {
             settings = HostSettingsFile.Load(path);
             // the release is checked before anything else: a file whose hash the release does not list changes nothing
-            if (images is not null) release = HostRelease.Read(images, trust.For(settings));
+            if (images is not null)
+            {
+                release = HostRelease.Read(images, trust.For(settings));
+                HostAttestedImages.Keep(images, release, settings);
+            }
         }
-        catch (HostSettingsException e)
+        catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
         {
             await error.WriteLineAsync(e.Message);
             return 1;
