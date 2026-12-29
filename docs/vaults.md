@@ -299,11 +299,15 @@ The other nodes join the first one with their own certificates and unseal themse
 
 The recovery key stays in the first node's host's key folder until the suite's key backup exists; nothing yet copies it off the machine. A person
 who needs a root token makes one from it with OpenBao's own `generate-root` calls. The console never sees the root token or the recovery key.
+The host itself uses it, with no person present, only to finish a set-up that stopped half way (below) and to rewrite the cluster's own roles
+when they name a replaced issuing key ([When the suite's keys are replaced](#when-the-suites-keys-are-replaced)).
 
 When the host stops between the initialisation and the revocation, its next look finds the cluster initialised with its recovery key kept and not
-yet set up: it makes a new root token from the recovery key (`sys/generate-root`), finishes the steps, and revokes that token. For this each
-node's listener allows `sys/generate-root` without a token (`disable_unauthed_generate_root_endpoints = false`); a caller still needs a suite
-certificate to reach the listener and the recovery key to finish one. A host stopped half way whose node's volume is new finds a cluster that is
+yet set up: it makes a new root token from the recovery key (`sys/generate-root`), finishes the steps, and revokes that token, whether the
+steps worked or not; a revocation that fails is logged as an error, since a root token has no time limit. For this, and so the first node's
+host can rewrite the cluster's own roles after a restore, each node's listener allows `sys/generate-root` without a token
+(`disable_unauthed_generate_root_endpoints = false`); a caller still needs a suite certificate to reach the listener and the recovery key to
+finish one. A host stopped half way whose node's volume is new finds a cluster that is
 not initialised and initialises it again, replacing the recovery key it kept. Once the set-up has finished, the host never initialises its node
 again by itself ([A node that lost its cluster](#a-node-that-lost-its-cluster)).
 
@@ -561,14 +565,39 @@ needs a sign-in at a role, and every role names the listed issuing key. A listen
 reconciler's old certificate, which moves the roles in step 1, and OpenBao reads its listener's authorities only when it starts, so each
 change of keys would restart every node.
 
-A snapshot restored after `replace-keys` brings back roles that name the old issuing key, and the reconciler's new certificate is refused at its
-role. When the reconciler's certificate is made with the listed key and not revoked, and its sign-in is still refused, the host of the zone's
-first node, which keeps the recovery key, makes a root token from it, rewrites only `dbdatakit-nodes` and `dbdatakit-reconciler` with the listed
-issuing key, revokes the token at once and signs in again. Its log says so:
+A snapshot restored after `replace-keys` brings back roles that name the old issuing key. For example, the administrator runs `replace-keys` on
+3 January and the zone `work` moves its roles within ten minutes; on 10 January a disk fails and the administrator restores
+`vault-work-2027-01-02.snap` on `runner-1`. Every Runner and Gateway of the zone, the nodes' own sign-in (daily snapshots) and the reconcilers of
+every machine of the zone are refused, and no certificate can sign in to write the roles again. The host of the zone's first node, which keeps
+the recovery key, rewrites them at its reconciler's next pass, with no person:
+
+1. Its reconciler asks for it only when its certificate is made with the issuing key the key list names, the policy does not revoke it, and its
+   sign-in at its own role is still refused. A certificate made with a replaced key, or revoked, is refused for that reason, and nothing is asked.
+2. The host makes a root token from the recovery key (`sys/generate-root`), and with it a token of its own that lasts 60 seconds, cannot be
+   renewed, and holds only the policy `dbdatakit-repin`: reading and writing the roles `dbdatakit-nodes` and `dbdatakit-reconciler`, and ending
+   itself. It revokes the root token at once, before any role is read.
+3. With that token it reads both roles. It rewrites them with the listed issuing key only when a role names other certificates; when both
+   already take the listed key, the refusal has another cause, and the host writes nothing and logs an error that says so.
+4. It revokes the token, whether the write worked or not, and the reconciler signs in again.
+
+The reconciler asks once for each key list. A refusal that comes back under the same list, before any sign-in at its role succeeds, asks no more,
+so a refusal with another cause does not use the recovery key at every pass; a sign-in that succeeds lets the next refusal ask again. The first
+node may be a standby: OpenBao passes each of these calls on to the active node.
+
+The recovery key is then used with no person present whenever this sign-in is refused, once per key list, and the roles are written only when
+they name a replaced key. The only other time the host uses it is to finish a set-up that stopped half way.
+
+The log says what was done:
 
 ```
-warn: DbDataKit.Host.HostVaultSetUp[0] The certificate of the zone work's reconciler, made with the issuing key the key list names, was refused at its role: the cluster's roles named a key that was replaced (a snapshot from before the keys were replaced?). The host rewrote the roles dbdatakit-nodes and dbdatakit-reconciler with the listed issuing key, using a root token from the recovery key, and revoked that token.
+info: DbDataKit.Host.HostVaultSetUp[0] The host made a root token of the zone work's cluster from its recovery key, to rewrite the cluster's own roles, which refused the zone's reconciler.
+warn: DbDataKit.Host.HostVaultSetUp[0] The certificate of the zone work's reconciler, made with the issuing key the key list names, was refused at its role: dbdatakit-nodes and dbdatakit-reconciler named another issuing key (a snapshot from before the keys were replaced?). The host rewrote the roles dbdatakit-nodes and dbdatakit-reconciler with the listed issuing key, using a token made from the recovery key.
 ```
+
+A revocation that fails never hides the error that was on its way out; it is logged as an error that names the token left valid. The token the
+roles were written with ends within its 60 seconds. A root token has no time limit: a person with a root token of their own lists the cluster's
+tokens with `bao list auth/token/accessors`, finds the one whose policies are `root` with `bao token lookup -accessor <accessor>`, and revokes it
+with `bao token revoke -accessor <accessor>`, from a shell in the node's container ([Setting up the cluster](#setting-up-the-cluster)).
 
 The other hosts keep no recovery key; their reconcilers are refused until the first node's host has rewritten the roles, and then pass.
 

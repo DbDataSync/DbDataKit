@@ -501,7 +501,7 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
             }
             await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{roles[0]}", NodesRoleSettings(issuingPem, node.Zone), token, cancel);
             await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{roles[1]}", ReconcilerRoleSettings(issuingPem, node.Zone), token, cancel);
-            log.LogWarning("The certificate of the zone {Zone}'s reconciler, made with the issuing key the key list names, was refused at its role: the role {Stale} named another issuing key (a snapshot from before the keys were replaced?). The host rewrote the roles dbdatakit-nodes and dbdatakit-reconciler with the listed issuing key, using a token made from the recovery key.",
+            log.LogWarning("The certificate of the zone {Zone}'s reconciler, made with the issuing key the key list names, was refused at its role: {Stale} named another issuing key (a snapshot from before the keys were replaced?). The host rewrote the roles dbdatakit-nodes and dbdatakit-reconciler with the listed issuing key, using a token made from the recovery key.",
                 node.Zone, string.Join(" and ", stale));
             return true;
         }

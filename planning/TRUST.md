@@ -140,29 +140,6 @@ are a person's identity, not a peer's, and are IDENTITY's.
 
 ## Proposed decisions
 
-### TRUST-P10: who rewrites a zone's cluster roles that name a replaced issuing key (awaiting the owner)
-
-Every certificate role of a zone's OpenBao cluster names the issuing key the key list names, and the zone's reconciler moves them after
-`replace-keys`, signed in with its old certificate. A snapshot taken before `replace-keys` and restored after brings back roles that name the old
-key. The reconciler's new certificate is then refused at its own role, and no certificate can sign in to write the roles again. A person cannot
-do it either today: the restore replaces the root token they used, and no command hands a person the recovery key.
-
-Scenario: on 3 January the administrator runs `replace-keys`; the zone `work` moves its roles within ten minutes. On 10 January a disk fails and
-the administrator restores `vault-work-2027-01-02.snap` on `runner-1`. Every Runner and the reconciler are refused at sign-in.
-
-- **A. The host does it on its own (built).** When the reconciler's certificate is made with the listed key and not revoked, and its sign-in is
-  still refused, the host of the zone's first node makes a root token from the recovery key it keeps, rewrites only `dbdatakit-nodes` and
-  `dbdatakit-reconciler`, revokes the token and signs in again; its log says so at the warning level. In the scenario the zone reads again at the
-  reconciler's next pass, with no person. The recovery key is used without a person, as the set-up already does when it was stopped half way.
-- **B. A person decides, with a host command** such as `dbdatakit vault repin-roles <zone>` on the first node's machine, which does the same once.
-  In the scenario the zone stays refused until the administrator runs it; the restore steps in `docs/vaults.md` add it.
-- **C. The roles trust the whole root again**, and only the read roles name the listed key. A stolen old issuing key could then sign in as a
-  reconciler and change every rule, which is what the key list is there to stop.
-
-Recommendation: A. The trigger needs a certificate the current key list names and the policy does not revoke, so only the zone's own reconciler
-can set it off, and the root token writes the two roles and nothing else. B adds a command for a case a person cannot see coming and must first
-diagnose from a refused sign-in.
-
 ## Needs from other subjects
 
 - OPENBAO: its sign-in by certificate uses TRUST-1's certificates, and its rules come from the policy.

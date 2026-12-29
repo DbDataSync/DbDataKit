@@ -2434,7 +2434,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: each zone's OpenBao certificate roles take only the listed issuing key**, the read roles, `dbdatakit-nodes` and
   `dbdatakit-reconciler` alike, and the reconciler rewrites them when the list changes. A certificate of a replaced issuing key no longer signs
   in after the reconciler's next pass. When a restored snapshot brings back roles that name a replaced key, the host of the zone's first node
-  rewrites the two cluster roles with a root token from its recovery key. What to do: nothing; a cluster set up before this release has its
+  rewrites the two cluster roles with a 60-second token made from its recovery key, once per key list and only when they name another key. What to do: nothing; a cluster set up before this release has its
   roles rewritten at the first pass after the upgrade.
 
 ## Sign-in return addresses at an identity home on another server
