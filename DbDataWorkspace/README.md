@@ -438,6 +438,7 @@ is taken, a file that is not text) answers 422 with its sentence, and a file ove
 | `GET /api/v1/info` | any |
 | `GET /api/v1/project-kinds` | viewer (the kinds of project, what each publishes as and to which product; plan 33 SC20a) |
 | `GET .../{id}/check` (under `/api/v1/projects/{project}/workspaces`) | viewer (the draft checked by its kind's validators: diagnostics with file and line) |
+| `POST .../{id}/conversations/test` `{path?}`, `POST .../{id}/knowledge/preview` `{path, content?}` | viewer (an agent project's scripted conversations, and which agents a knowledge file reaches; nothing is changed) |
 | `GET /api/v1/projects` | viewer (a token scoped to some projects lists those) |
 | `POST /api/v1/projects` `{id, title?, kind?}` | admin |
 | `GET\|POST /api/v1/projects/{project}/workspaces`, `DELETE .../{id}` | viewer; author to make one; the owner abandons theirs |
@@ -467,7 +468,7 @@ the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspa
 `{"project":"territories","workspace":"<draft id>","path":"models/regions.yaml","content":"..."}` writes the file as the person the token
 names, and is refused with "A workspace is its owner's." when the draft is someone else's.
 
-The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 58 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. A route the table leaves out is refused at the console (403) for everyone, so a screen that calls it fails; the test `WorkspaceRelayTableTests` in `DbDataKit.Server.Tests` builds a Workspace server and fails when a route it maps is neither in the table nor listed there as one the console does not relay (`/api/v1/info`, one project's record, a move of the state, and the operations, which the console runs itself for its agents). The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
+The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 67 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. A route the table leaves out is refused at the console (403) for everyone, so a screen that calls it fails; the test `WorkspaceRelayTableTests` in `DbDataKit.Server.Tests` builds a Workspace server and fails when a route it maps is neither in the table nor listed there as one the console does not relay (`/api/v1/info`, one project's record, a move of the state, and the operations, which the console runs itself for its agents). The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
 
 ## Build and test
 
