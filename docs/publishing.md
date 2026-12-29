@@ -118,7 +118,7 @@ the build from the Builds tab, or with the console's POST /api/deploys." The con
    Runner, the channel and the version. The calls on one deploy are checked against the project ([Runs of a deployed build](#runs-of-a-deployed-build)).
 
 A deploy to a Runner and the calls on it are operations of the console, which an agent calls as the person through `/mcp`
-([agent-tools.md](agent-tools.md#the-consoles-deploys)). A deploy to a Gateway and a preview with data are the route's alone.
+([agent-tools.md](agent-tools.md#the-consoles-deploys)). A deploy to a Gateway and a preview with data are not tools yet: the Builds tab sends them to `POST /api/deploys`.
 
 What a build holds to send, by the routes of its kind:
 

@@ -360,13 +360,13 @@ A build of a Workspace project goes to a Runner through the console, and its run
 ([publishing.md](publishing.md#deploying-a-build-from-the-control-service), [Runs of a deployed build](publishing.md#runs-of-a-deployed-build)).
 These calls are operations of the console. The Builds, Runs, Deploy and Provisioning tabs of a Workspace project call them as the signed-in person,
 and an agent calls the same tools through `/mcp`. Each tool needs only `viewer` on the console. The console asks the Workspace server whether you may
-read the project the build comes from, and the Runner decides what you may do there: publish a version, run a task, test a login or activate a
+read the project the build comes from, and the Runner, or for `deploy_handover` the Gateway, decides what you may do there: publish a version, run a task, test a login or activate a
 version. A refusal of either is the tool's error, in that server's words.
 
 | Tool | What it does |
 | --- | --- |
 | `deploy_list` | the deploys of a Workspace server's builds, newest first: what went where, by whom, its build record, and what the target answered or why it refused |
-| `deploy_create` | deploy a build to a Runner's channel, staged or served; in a production channel, a package that declares a preflight is staged, checked by its preflight, then served |
+| `deploy_create` | deploy a build to a Runner's channel, staged or served; in a production channel, a package that declares a preflight is staged, checked by its preflight, then served; `confirm_preflight` activates although the preflight found errors |
 | `deploy_handover` | make the console the owner, on a Gateway, of what the Workspace servers' publisher keys published there |
 | `deploy_binding_test` | try the login a deploy's channel binds to a slot, on the Runner; no value comes back |
 | `deploy_activate` | activate the version a deploy staged in production for its preflight, once the run has ended; `confirm` when the preflight found errors |
@@ -397,7 +397,7 @@ prod: ...", then the details with the steps, the preflight's findings and the de
 `confirm`, which waits in her inbox again.
 
 An agent's `deploy_run_start`, `deploy_contract`, `deploy_activate` and `deploy_handover` ask you every time, and `deploy_create` asks as the
-policy says for a change of definitions. A run that carries the statements of a task that creates, alters or drops tables shows those statements in
+policy says for a write of definitions (the trait `writes definitions`). A run that carries the statements of a task that creates, alters or drops tables shows those statements in
 your inbox, and the console signs them once you approve ([The Runner's tools](#the-runners-tools)). The install's audit has one entry for each call,
 written by the operation, with what the call acts on as its target: the deploy's id, the Runner for `deploy_create`, the Gateway for
 `deploy_handover`. The deploy's own
