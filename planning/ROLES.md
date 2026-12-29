@@ -133,6 +133,11 @@ request, first. A merged pull request is reverted only when no fix is ready and 
 owner's word. While a failure on `dev` is more than a day old, or `main` has not moved for two days (the status page shows both), workers merge
 only fixes.
 
+**A pull request of Dependabot or Pin updates** (branches `dependabot/` and `pins/`). No worker opened it. When its CI is green, the session
+starts a worker that checks it as "Before a pull request merges" says and merges it, or the owner merges it. When its CI fails, the failure gets a
+row in `docs/ci-failures.md`, and the session starts a worker on a task branch made from the bot's branch. A failure of such a pull request, or of a
+run of Pin updates, holds back no other merge.
+
 **Text that names what changed.** The same scheduled task runs `python3 -I scripts/stale_text.py --since-checked`. The session starts one
 `plan-reviewer` on the lines it prints, fixes the planning and docs lines it confirms, brings lines of files only the owner changes to the owner,
 gives code comments to a worker, and records the commit it checked with `--record` (`docs/agent-workflow.md`, "Text that names what changed").
