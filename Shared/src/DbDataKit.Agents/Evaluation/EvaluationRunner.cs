@@ -194,17 +194,21 @@ public static class RowSets
     }
 }
 
-/// <summary>The minimum score before a promotion, as a recorded choice (plan 27a AG23): a promotion of an agent version whose last run on the channel scored below it, or that has no run, is refused in words that name the score.</summary>
+/// <summary>
+/// The minimum score before a promotion, as a recorded choice (plan 27a AG23): a promotion of an agent version whose last run on the channel scored below it, or that has no run, is warned of in words that name the score, and goes on only
+/// when the person confirms it. Nothing is refused for the score alone, so a group whose evaluations cannot run (one that requires signatures refuses the unsigned built-in package) is warned, never locked out.
+/// Design: docs/agent-tools.md#evaluation-on-a-runner
+/// </summary>
 public static class EvaluationGate
 {
-    /// <summary>The refusal, or null when the promotion may go on (no minimum is set, or the version's latest run on the channel reached it).</summary>
-    public static string? Refusal(string agent, string agentVersion, string channel, decimal? minimum, decimal? latestScore, int? latestPassed = null, int? latestTotal = null)
+    /// <summary>The warning, or null when the promotion goes on without one (no minimum is set, or the version's latest run on the channel reached it).</summary>
+    public static string? Warning(string agent, string agentVersion, string channel, decimal? minimum, decimal? latestScore, int? latestPassed = null, int? latestTotal = null)
     {
         if (minimum is not { } min) return null;
         if (latestScore is not { } score)
-            return $"{agent} {agentVersion} cannot be promoted to {channel}: a minimum evaluation score of {min:0.00} is set for it and this version has not been evaluated there. Run its evaluation set first.";
+            return $"{agent} {agentVersion} has never been evaluated, and a minimum evaluation score of {min:0.00} is set for {channel}.";
         return score + 0.00005m >= min ? null
-            : $"{agent} {agentVersion} cannot be promoted to {channel}: its last evaluation scored {score:0.00}{(latestTotal is { } t && latestPassed is { } p ? $" ({p} of {t} cases passed)" : "")}, below the minimum of {min:0.00} set for {channel}.";
+            : $"{agent} {agentVersion} scored {score:0.00} in its last evaluation{(latestTotal is { } t && latestPassed is { } p ? $" ({p} of {t} cases passed)" : "")}, below the minimum of {min:0.00} set for {channel}.";
     }
 }
 

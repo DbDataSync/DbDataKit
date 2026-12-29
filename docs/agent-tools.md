@@ -1078,7 +1078,9 @@ Runner.
 
 An agent's evaluation set (`tests/evaluation/*.yml` in its folder, in the format `evaluation/2`, as in [Evaluation sets](#evaluation-sets)) runs on a
 Runner, on the model the agent's slot is bound to in a channel. The Runner's built-in package `dbdatakit-agents` does it with its task `evaluate`.
-The Runner ships the package beside its program and installs it in a channel the first time an evaluation is asked there.
+The Runner ships the package beside its program and installs it in a channel the first time an evaluation is asked there. The name
+`dbdatakit-agents` is the Runner's own, as `dbdatakit-metadata` is: a publish of any package under either name is refused (403), so no publisher
+can stand in for the built-in package.
 
 An operator starts a run:
 
@@ -1091,20 +1093,39 @@ POST /api/v1/agents/triage/evaluate
 The run is given the version of the agent active in `test` and its model binding there; with either missing it is refused at once (409) with the
 same words a run's record would have. Each case is one conversation: the agent's tool calls are answered from the case's fixtures, so a run changes
 nothing. A judge model is not bound on a Runner, so a rubric check is reported as not judged. The Runner keeps the result under the run's id: the
-agent version, the channel, the model, the score per case and the cost. Only a run of the built-in package keeps an evaluation.
+agent version, the channel, the model, the score per case and the cost. Only a run of the built-in package, in a version the Runner installed
+itself, keeps an evaluation: a promotion trusts the score, so it comes only from the Runner's own code.
+
+**A group that requires signatures runs no evaluation.** The Runner installs the built-in package through its usual publish, and a group with
+`require_signatures` on refuses that publish because the package carries no signature. An evaluation there answers 409 with the signature's
+refusal, as a catalog read through `dbdatakit-metadata` does, so the group keeps no score, and a promotion of an agent from that group with a
+minimum set for the target channel always warns "never evaluated". The person confirms the warning to promote it, or evaluates the version on a
+group that does not require signatures. The built-in packages are part of the Runner's release, which the release signature covers, so a group's
+`require_signatures` is meant for published versions only; until the Runner installs its built-in packages past that setting, this is how such a
+group behaves.
 
 The scores are read with `GET /api/v1/agents/triage/evaluations?channel=test&version=3` (newest first; `?run=<id>` gives one run with its cases).
 
-**A promotion reads the score.** The console's agent policy sets a minimum score per agent and channel (`evaluation.minimums` in
+**A promotion reads the score and warns.** The console's agent policy sets a minimum score per agent and channel (`evaluation.minimums` in
 `agent-policy.yml`). When the console promotes an agent from one Runner group to another, it reads the source group's latest evaluation of the
-version it promotes, in the channel it reads it from, and refuses the promotion when there is none or its score is below the minimum set for the
-target channel:
+version it promotes, in the channel it reads it from. When there is none, or its score is below the minimum set for the target channel, the
+promotion stops before any file is sent and answers 409 with the code `evaluation` and a warning that names the score:
 
 ```
-triage version 3 of test on runner-test cannot be promoted to prod: its last evaluation scored 0.50 (1 of 2 cases passed), below the minimum of 0.80 set for prod.
+triage version 3 of test on runner-test scored 0.50 in its last evaluation (1 of 2 cases passed), below the minimum of 0.80 set for prod.
+To promote it anyway, send the promotion again confirming the evaluation; the console keeps your confirmation in its audit and in the version's note.
 ```
 
-With no minimum set for the target channel, nothing is read and the promotion goes on.
+A version never evaluated there is warned of as `triage version 3 of test on runner-test has never been evaluated, and a minimum evaluation score
+of 0.80 is set for prod.` The person reads the warning and sends the promotion again with `"confirmEvaluation": true` in the body of
+`POST /api/promotions` (`confirm_evaluation` on `channel-orphan move`, which moves an agent between channels the same way). The promotion goes
+on; the console records `evaluation.confirm` in its audit with the person, both groups and channels, both versions, the minimum
+and the warning, and the version the target publishes carries `evaluation warning confirmed by Ana: <the warning>` in its note. The answer gives
+the confirmed warning as `evaluationWarning`. The score warns and never refuses, because a group may be unable to evaluate at all (one that
+requires signatures, above), and a promotion is the person's choice once they have read what the score says.
+
+With no minimum set for the target channel, nothing is read and the promotion goes on with no warning. The console's own back-end agents get the
+same warning on their evaluation panel ([Evaluation sets](#evaluation-sets)): it shows what a promotion of the agent's version would warn of.
 
 ## Where agents run
 

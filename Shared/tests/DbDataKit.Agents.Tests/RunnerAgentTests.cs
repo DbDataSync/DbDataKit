@@ -65,25 +65,24 @@ public sealed class RunnerAgentTests
     private static readonly PromoteRequest Promote = new(AgentDefinitions.Agent, "triage", "test", "prod");
 
     [Fact]
-    public async Task A_promotion_below_the_minimum_is_refused_naming_the_score()
+    public async Task A_promotion_below_the_minimum_warns_naming_the_score()
     {
         var source = new Source(Run(3, 0.5m, 1, 2));
 
-        var refused = await Assert.ThrowsAsync<DefinitionPromotionException>(() => AgentPromotionGate.CheckAsync(source, Promote, 0.8m, CancellationToken.None));
+        var warning = await AgentPromotionGate.WarningAsync(source, Promote, 0.8m, CancellationToken.None);
 
-        Assert.Equal((409, AgentPromotionGate.Code), (refused.Status, refused.Code));
-        Assert.Equal("triage version 3 of test on runner-test cannot be promoted to prod: its last evaluation scored 0.50 (1 of 2 cases passed), below the minimum of 0.80 set for prod.", refused.Message);
+        Assert.Equal("triage version 3 of test on runner-test scored 0.50 in its last evaluation (1 of 2 cases passed), below the minimum of 0.80 set for prod.", warning);
         Assert.Contains("agents/triage/evaluations?channel=test&version=3", source.Asked);
     }
 
     [Fact]
-    public async Task A_version_never_evaluated_is_refused_and_one_at_the_minimum_goes_on()
+    public async Task A_version_never_evaluated_warns_and_one_at_the_minimum_does_not()
     {
-        var unevaluated = await Assert.ThrowsAsync<DefinitionPromotionException>(() => AgentPromotionGate.CheckAsync(new Source(Run(2, 1m, 2, 2)), Promote, 0.8m, CancellationToken.None));
-        Assert.Contains("this version has not been evaluated there", unevaluated.Message);
+        var unevaluated = await AgentPromotionGate.WarningAsync(new Source(Run(2, 1m, 2, 2)), Promote, 0.8m, CancellationToken.None);
+        Assert.Equal("triage version 3 of test on runner-test has never been evaluated, and a minimum evaluation score of 0.80 is set for prod.", unevaluated);
 
-        await AgentPromotionGate.CheckAsync(new Source(Run(3, 0.8m, 4, 5)), Promote, 0.8m, CancellationToken.None);
-        await AgentPromotionGate.CheckAsync(new Source(Run(3, 0.8m, 4, 5)), Promote with { Version = 3 }, 0.8m, CancellationToken.None);
+        Assert.Null(await AgentPromotionGate.WarningAsync(new Source(Run(3, 0.8m, 4, 5)), Promote, 0.8m, CancellationToken.None));
+        Assert.Null(await AgentPromotionGate.WarningAsync(new Source(Run(3, 0.8m, 4, 5)), Promote with { Version = 3 }, 0.8m, CancellationToken.None));
     }
 
     [Fact]
@@ -91,8 +90,8 @@ public sealed class RunnerAgentTests
     {
         var source = new Source();
 
-        await AgentPromotionGate.CheckAsync(source, Promote, null, CancellationToken.None);
-        await AgentPromotionGate.CheckAsync(source, Promote with { Kind = AgentDefinitions.Skill }, 0.8m, CancellationToken.None);
+        Assert.Null(await AgentPromotionGate.WarningAsync(source, Promote, null, CancellationToken.None));
+        Assert.Null(await AgentPromotionGate.WarningAsync(source, Promote with { Kind = AgentDefinitions.Skill }, 0.8m, CancellationToken.None));
 
         Assert.Empty(source.Asked);
     }

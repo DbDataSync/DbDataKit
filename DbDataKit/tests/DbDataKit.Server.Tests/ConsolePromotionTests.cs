@@ -151,22 +151,36 @@ public sealed class ConsolePromotionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_agent_below_the_minimum_its_policy_sets_for_the_target_channel_is_refused_naming_the_score()
+    public async Task An_agent_below_the_minimum_its_policy_sets_for_the_target_channel_warns_naming_the_score_and_goes_on_when_confirmed()
     {
         test.Versions[4] = ("agent: 1\nname: triage\naudience: back-end\nmodel: {slot: default}\n", [], null);
         var agent = new { from = "runner-test", to = "runner-prod", kind = "agent", name = "triage", fromChannel = "test", toChannel = "prod" };
         app.Services.GetRequiredService<ConsoleAgents>().SetEvaluationMinimum("triage", "prod", 0.8m, "Admin person");
 
         test.Evaluations.Add(new JsonObject { ["version"] = "4", ["channel"] = "test", ["score"] = 0.5m, ["passed"] = 1, ["total"] = 2 });
-        var refused = await Promote(admin, agent);
-        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
-        Assert.Equal("evaluation", (string)refused.Body!["code"]!);
-        Assert.Equal("triage version 4 of test on Test runner cannot be promoted to prod: its last evaluation scored 0.50 (1 of 2 cases passed), below the minimum of 0.80 set for prod.", (string)refused.Body["error"]!);
+        var warned = await Promote(admin, agent);
+        Assert.Equal(HttpStatusCode.Conflict, warned.Status);
+        Assert.Equal("evaluation", (string)warned.Body!["code"]!);
+        const string Warning = "triage version 4 of test on Test runner scored 0.50 in its last evaluation (1 of 2 cases passed), below the minimum of 0.80 set for prod.";
+        Assert.Equal(Warning + " To promote it anyway, send the promotion again confirming the evaluation; the console keeps your confirmation in its audit and in the version's note.", (string)warned.Body["error"]!);
         Assert.DoesNotContain(prod.Calls, c => c.StartsWith("PUT ", StringComparison.Ordinal));
 
+        // the person read the warning and confirms: the promotion goes on, the version's note and the console's audit keep the confirmation
+        var confirmed = await Promote(admin, new { agent.from, agent.to, agent.kind, agent.name, agent.fromChannel, agent.toChannel, confirmEvaluation = true });
+        Assert.True(confirmed.Status == HttpStatusCode.OK, $"{confirmed.Status}: {confirmed.Body}");
+        Assert.Equal(Warning, (string)confirmed.Body!["evaluationWarning"]!);
+        Assert.Contains(prod.Calls, c => c.StartsWith("PUT definitions/agent/triage ", StringComparison.Ordinal));
+        Assert.Contains($"evaluation warning confirmed by", prod.Notes["prod"]);
+        Assert.EndsWith(Warning, prod.Notes["prod"]);
+        var audited = Assert.Single(app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: ConsolePromotions.EvaluationConfirmedVerb, Limit: 10)));
+        Assert.Equal(("triage", AuditEvent.Ok), (audited.Entry.TargetId, audited.Entry.Outcome));
+        var detail = JsonNode.Parse(audited.Entry.Detail!)!;
+        Assert.Equal((0.8m, Warning, 4), ((decimal)detail["minimum"]!, (string)detail["warning"]!, (int)detail["source_version"]!));
+
+        // a version that reaches the minimum goes on with no warning
         test.Evaluations.Insert(0, new JsonObject { ["version"] = "4", ["channel"] = "test", ["score"] = 0.9m, ["passed"] = 9, ["total"] = 10 });
         var promoted = await Promote(admin, agent);
         Assert.Equal(HttpStatusCode.OK, promoted.Status);
-        Assert.Contains(prod.Calls, c => c.StartsWith("PUT definitions/agent/triage ", StringComparison.Ordinal));
+        Assert.Null(promoted.Body!["evaluationWarning"]);
     }
 }

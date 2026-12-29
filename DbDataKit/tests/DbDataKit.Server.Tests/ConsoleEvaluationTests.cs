@@ -251,36 +251,36 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_minimum_is_written_into_the_install_policy_and_a_promotion_below_it_is_refused_naming_the_score()
+    public async Task The_minimum_is_written_into_the_install_policy_and_a_promotion_below_it_warns_naming_the_score()
     {
-        // no minimum: nothing is refused
+        // no minimum: nothing is warned of
         var before = (await Call(HttpMethod.Get, "/api/agents/helper/evaluation", viewer)).Body!;
-        Assert.Null(before["promotion"]!["refusal"]);
+        Assert.Null(before["promotion"]!["warning"]);
         Assert.Null(before["minimum"]);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", viewer, new MinimumBody(0.8m))).Status);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", admin, new MinimumBody(1.5m))).Status);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\n# kept by the console\nmemory:\n  person: off\n");
         var (_, set) = await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", admin, new MinimumBody(0.8m));
-        Assert.Contains("has not been evaluated there", (string)set!["promotion"]!["refusal"]!, StringComparison.Ordinal);
+        Assert.Contains("has never been evaluated", (string)set!["promotion"]!["warning"]!, StringComparison.Ordinal);
         // the minimum is a setting of the install policy: written into its file, the rest of the file and its comments kept
         var policy = File.ReadAllText(Path.Combine(directory, "agent-policy.yml"));
         Assert.Contains("# kept by the console", policy, StringComparison.Ordinal);
         Assert.Equal(0.8m, DbDataKit.Agents.AgentPolicyLoader.Load(policy, "agent-policy.yml").Policy!.EvaluationMinimum("helper", "main"));
 
-        // evaluated, and below the minimum: refused, naming the score and how many cases passed
+        // evaluated, and below the minimum: a warning naming the score and how many cases passed
         models.Judge = new ScriptedChatClient(ScriptStep.Say("""{"score": 0.5, "reasoning": "partly"}"""));
         models.Agent = new ScriptedChatClient([.. Wrong(), .. Right()]);
         var state = await Evaluate();
-        var refusal = (string)state["promotion"]!["refusal"]!;
-        Assert.Contains("helper", refusal, StringComparison.Ordinal);
-        Assert.Contains("below the minimum of 0.80 set for main", refusal, StringComparison.Ordinal);
-        Assert.Contains("(1 of 2 cases passed)", refusal, StringComparison.Ordinal);
+        var warning = (string)state["promotion"]!["warning"]!;
+        Assert.Contains("helper", warning, StringComparison.Ordinal);
+        Assert.Contains("below the minimum of 0.80 set for main", warning, StringComparison.Ordinal);
+        Assert.Contains("(1 of 2 cases passed)", warning, StringComparison.Ordinal);
         Assert.Equal(0.8m, (decimal)state["minimum"]!);
 
-        // the choice is changed to one the score reaches, and the promotion goes on; removing it asks nothing
+        // the choice is changed to one the score reaches, and the promotion goes on with no warning; removing it asks nothing
         await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", admin, new MinimumBody(0.4m));
-        Assert.Null((await Call(HttpMethod.Get, "/api/agents/helper/evaluation", viewer)).Body!["promotion"]!["refusal"]);
+        Assert.Null((await Call(HttpMethod.Get, "/api/agents/helper/evaluation", viewer)).Body!["promotion"]!["warning"]);
         await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", admin, new MinimumBody(null));
         Assert.Null((await Call(HttpMethod.Get, "/api/agents/helper/evaluation", viewer)).Body!["minimum"]);
         Assert.Null(DbDataKit.Agents.AgentPolicyLoader.Load(File.ReadAllText(Path.Combine(directory, "agent-policy.yml")), "agent-policy.yml").Policy!.EvaluationMinimum("helper", "main"));

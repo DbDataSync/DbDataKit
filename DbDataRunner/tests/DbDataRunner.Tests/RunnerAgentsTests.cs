@@ -61,7 +61,7 @@ public sealed class RunnerAgentsTests
     }
 
     [Fact]
-    public async Task The_kept_scores_are_read_by_version_and_a_promotion_below_the_minimum_is_refused_naming_the_score()
+    public async Task The_kept_scores_are_read_by_version_and_a_promotion_below_the_minimum_warns_naming_the_score()
     {
         await using var h = new RunnerHarness(channels: ["dev", "prod"]);
         await h.StartAsync();
@@ -83,9 +83,9 @@ public sealed class RunnerAgentsTests
 
         // the console's promotion reads the score through the same link it promotes through, as the signed-in person
         var promote = new PromoteRequest(AgentDefinitions.Agent, "triage", "dev", "prod");
-        var refusedPromotion = await Assert.ThrowsAsync<DefinitionPromotionException>(() => AgentPromotionGate.CheckAsync(h.Link(ServerRole.Viewer), promote, 0.8m, CancellationToken.None));
-        Assert.Contains("its last evaluation scored 0.50 (1 of 2 cases passed), below the minimum of 0.80 set for prod", refusedPromotion.Message);
-        await AgentPromotionGate.CheckAsync(h.Link(ServerRole.Viewer), promote, 0.5m, CancellationToken.None);
+        var warning = await AgentPromotionGate.WarningAsync(h.Link(ServerRole.Viewer), promote, 0.8m, CancellationToken.None);
+        Assert.Contains("scored 0.50 in its last evaluation (1 of 2 cases passed), below the minimum of 0.80 set for prod", warning);
+        Assert.Null(await AgentPromotionGate.WarningAsync(h.Link(ServerRole.Viewer), promote, 0.5m, CancellationToken.None));
     }
 
     [Fact]
@@ -102,5 +102,21 @@ public sealed class RunnerAgentsTests
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Contains("This runner requires signed versions (require_signatures is on) and the agent 'triage' has no valid signature", await refused.Content.ReadAsStringAsync());
         Assert.Empty(new DefinitionStore(h.State).Versions(AgentDefinitions.Agent, "triage"));
+    }
+
+    [Theory]
+    [InlineData(AgentsPackage.Name)]
+    [InlineData(MetadataPackage.Name)]
+    public async Task A_publisher_cannot_publish_under_a_built_in_package_name_so_no_package_of_its_own_keeps_a_score(string name)
+    {
+        await using var h = new RunnerHarness(channels: ["dev", "prod"]);
+        await h.StartAsync();
+        var manifest = name == AgentsPackage.Name ? BuiltInPackages.Agents() : BuiltInPackages.Metadata();
+
+        using var refused = await h.Link(ServerRole.Publisher).SendAsync(HttpMethod.Put, $"definitions/{RunnerPublishing.Kind}/{name}", JsonContent.Create(new { manifest, channel = "dev" }), CancellationToken.None);
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Contains($"'{name}' is the name of a package this runner ships with its program and installs itself", await refused.Content.ReadAsStringAsync());
+        Assert.Empty(new DefinitionStore(h.State).Versions(RunnerPublishing.Kind, name));
     }
 }

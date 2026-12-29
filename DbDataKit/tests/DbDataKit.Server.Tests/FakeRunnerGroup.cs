@@ -24,6 +24,9 @@ internal sealed class FakeRunnerGroup
 
     public ConcurrentDictionary<string, JsonObject> Bindings { get; } = new();
 
+    /// <summary>The note of what was last published to each channel.</summary>
+    public ConcurrentDictionary<string, string?> Notes { get; } = new();
+
     /// <summary>The versions it holds for reading: number to (manifest, files).</summary>
     public Dictionary<int, (string Manifest, (string Path, byte[] Bytes)[] Files, string? Signature)> Versions { get; } = [];
 
@@ -98,6 +101,7 @@ internal sealed class FakeRunnerGroup
                 var same = Published.TryGetValue(channel, out var before) && before.Manifest == manifest;
                 var version = same ? before.Version : Published.Count + 1;
                 Published[channel] = (version, manifest, (string?)body["signature"], [.. body["artifacts"]!.AsArray().Select(a => (string)a!["path"]!)]);
+                Notes[channel] = (string?)body["note"];
                 return Results.Json(new { kind, name, channel, version, changed = !same, mode = (string?)body["mode"] ?? "stage", signature = (string?)body["signature"] ?? "none", tasks = Array.Empty<string>() });
             });
         });

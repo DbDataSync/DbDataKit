@@ -17,7 +17,8 @@ inside an integration. What an agent can do once it runs (the operations it call
   an agent's model slot is bound per channel on the Runner, the Runner opens the model and records each turn, and the runtime
   (`DbDataKit.Agents.Runner`) runs in the task's process through the run service `IRunAgents` of `DbDataKit.Jobs.Api`. That service is versioned with
   the rest of the job contract at SANDBOX-18. Evaluation sets run as the task `evaluate` of the Runner's built-in package `dbdatakit-agents`, and the
-  console's promotion of an agent between Runner groups reads the score ("Evaluation on a Runner").
+  console's promotion of an agent between Runner groups reads the score and warns below the minimum until the person confirms ("Evaluation on a
+  Runner").
 
 ## Tasks
 
@@ -46,26 +47,6 @@ Options:
 
 Recommendation: B, in the subject that owns the agent project's publish. The API, the relay rows, the built-in package and the gate are built, so
 the screens only call them.
-
-### AGENTS-P2: What a promotion of an agent checks
-
-Awaiting the owner.
-
-Scenario: `triage` version 3 is active in `test` on the Runner group `runner-test`, and the console's agent policy sets the minimum `0.80` for
-`triage` in `prod`. Ana promotes it to `prod` on `runner-prod`. The console reads `runner-test`'s latest evaluation of version 3 in `test`
-(`GET /api/v1/agents/triage/evaluations?channel=test&version=3`). It scored `0.50`, so the promotion is refused before any file is sent:
-`triage version 3 of test on runner-test cannot be promoted to prod: its last evaluation scored 0.50 (1 of 2 cases passed), below the minimum of
-0.80 set for prod.` A version never evaluated in `test` is refused the same way. With no minimum for `prod`, nothing is read.
-
-Built as recommended: the score of the version as the source channel evaluated it (on the model `test` binds), against the minimum of the target
-channel; the minimum lives in the console's `agent-policy.yml`.
-
-Options:
-- A. As built: the source channel's evaluation, before the move.
-- B. Evaluate on the target group after the version is staged there and activate only when it reaches the minimum, so the score is of the model
-  `prod` binds. It costs a run on the production model for each promotion and needs a staged agent that a run can be given.
-
-Recommendation: A. A promotion moves the version that was tested, and B can be added as a second check later without changing A.
 
 ## Shared areas touched
 

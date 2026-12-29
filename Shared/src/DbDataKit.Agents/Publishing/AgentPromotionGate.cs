@@ -6,29 +6,25 @@ using DbDataKit.State;
 namespace DbDataKit.Agents.Publishing;
 
 /// <summary>
-/// The evaluation check of a promotion of an agent from one runner group to another: the version promoted must have been evaluated in the channel it is read from, on the source group, with a score at least the minimum set for the agent in
+/// The evaluation check of a promotion of an agent from one runner group to another: the version promoted should have been evaluated in the channel it is read from, on the source group, with a score at least the minimum set for the agent in
 /// the channel it goes to (<see cref="EvaluationGate"/>). The score is read from the source group's kept evaluations (<c>GET agents/{name}/evaluations?channel=&amp;version=</c>), so the check is of the version that moves, evaluated on the
-/// model its channel binds there. With no minimum set, nothing is read and nothing is refused.
+/// model its channel binds there. A version below the minimum, or never evaluated, gives a warning the person confirms before the promotion goes on. With no minimum set, nothing is read.
 /// Design: docs/agent-tools.md#evaluation-on-a-runner
 /// </summary>
 public static class AgentPromotionGate
 {
-    /// <summary>The code of a promotion refused by this check.</summary>
+    /// <summary>The code of a promotion held for the person to confirm the evaluation's warning.</summary>
     public const string Code = "evaluation";
 
-    /// <summary>
-    /// Throws a <see cref="DefinitionPromotionException"/> (409, <see cref="Code"/>) naming the score when <paramref name="request"/> promotes an agent whose evaluation does not reach <paramref name="minimum"/>; does nothing for another kind
-    /// or with no minimum.
-    /// </summary>
-    public static async Task CheckAsync(IDefinitionsLink source, PromoteRequest request, decimal? minimum, CancellationToken ct)
+    /// <summary>The warning that names the score (or says the version was never evaluated) when <paramref name="request"/> promotes an agent whose evaluation does not reach <paramref name="minimum"/>; null for another kind, with no minimum, or at the minimum.</summary>
+    public static async Task<string?> WarningAsync(IDefinitionsLink source, PromoteRequest request, decimal? minimum, CancellationToken ct)
     {
-        if (request.Kind != AgentDefinitions.Agent || minimum is null) return;
+        if (request.Kind != AgentDefinitions.Agent || minimum is null) return null;
         var name = Uri.EscapeDataString(request.Name);
         var version = request.Version ?? await ServedAsync(source, request, name, ct);
         var latest = await LatestAsync(source, name, request.FromChannel, version, ct);
-        var refusal = EvaluationGate.Refusal(request.Name, $"version {version} of {request.FromChannel} on {source.Name}", request.ToChannel, minimum,
+        return EvaluationGate.Warning(request.Name, $"version {version} of {request.FromChannel} on {source.Name}", request.ToChannel, minimum,
             (decimal?)latest?["score"], (int?)latest?["passed"], (int?)latest?["total"]);
-        if (refusal is not null) throw new DefinitionPromotionException(refusal, 409, Code);
     }
 
     private static async Task<int> ServedAsync(IDefinitionsLink source, PromoteRequest request, string name, CancellationToken ct)

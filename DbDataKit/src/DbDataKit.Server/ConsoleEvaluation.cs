@@ -87,11 +87,11 @@ public sealed class ConsoleEvaluation(ConsoleAgents agents, TimeProvider? time =
 
     public static EvaluationRunRow Row(EvaluationRunResult run) => EvaluationRecords.Row(run);
 
-    /// <summary>The refusal of a promotion of this version of the agent to the channel, or null when it may go on (the minimum is the install policy's; with none, nothing is refused).</summary>
-    public string? PromotionRefusal(string agent, string version, string channel = Channel)
+    /// <summary>The warning a promotion of this version of the agent to the channel gives before it goes on, or null when there is none (the minimum is the install policy's; with none, nothing is warned of).</summary>
+    public string? PromotionWarning(string agent, string version, string channel = Channel)
     {
         var latest = agents.Evaluations.Latest(agent, version, channel);
-        return EvaluationGate.Refusal(agent, version, channel, agents.EvaluationMinimum(agent, channel), latest?.Score, latest?.Passed, latest?.Total);
+        return EvaluationGate.Warning(agent, version, channel, agents.EvaluationMinimum(agent, channel), latest?.Score, latest?.Passed, latest?.Total);
     }
 
     /// <summary>Runs a case as a conversation of the agent and gives what happened.</summary>

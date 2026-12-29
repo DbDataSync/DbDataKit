@@ -36,17 +36,17 @@ describe('runs', () => {
 })
 
 describe('the minimum before a promotion', () => {
-  const state = (over: Partial<EvalState> = {}): Pick<EvalState, 'minimum' | 'promotion' | 'channel'> => ({ minimum: null, promotion: { version: 'abc123', refusal: null }, channel: 'main', ...over })
+  const state = (over: Partial<EvalState> = {}): Pick<EvalState, 'minimum' | 'promotion' | 'channel'> => ({ minimum: null, promotion: { version: 'abc123', warning: null }, channel: 'main', ...over })
 
   it('says nothing holds a promotion up when no minimum is set', () => {
     expect(promotionLine(state())).toBe('No minimum score is set for main, so a promotion is not held up by the evaluation.')
   })
-  it('gives the refusal the server would give, naming the score', () => {
-    const refusal = 'helper abc123 cannot be promoted to main: its last evaluation scored 0.42 (1 of 2 cases passed), below the minimum of 0.80 set for main.'
-    expect(promotionLine(state({ minimum: 0.8, promotion: { version: 'abc123', refusal } }))).toBe(refusal)
+  it('gives the server\'s warning, naming the score, and says a promotion goes on once confirmed', () => {
+    const warning = 'helper abc123 scored 0.42 in its last evaluation (1 of 2 cases passed), below the minimum of 0.80 set for main.'
+    expect(promotionLine(state({ minimum: 0.8, promotion: { version: 'abc123', warning } }))).toBe(`${warning} A promotion warns of this and goes on only when you confirm it.`)
   })
-  it('says a promotion may go on when the version reached the minimum', () => {
-    expect(promotionLine(state({ minimum: 0.4 }))).toBe('Version abc123 reached the minimum of 40%: a promotion to main may go on.')
+  it('says a promotion goes on without a warning when the version reached the minimum', () => {
+    expect(promotionLine(state({ minimum: 0.4 }))).toBe('Version abc123 reached the minimum of 40%: a promotion to main goes on without a warning.')
   })
   it('reads a minimum typed as a percentage, blank for none, and refuses what is not one', () => {
     expect(parseMinimum('80')).toEqual({ value: 0.8 })

@@ -1,8 +1,8 @@
 import { expect, type Page, type Route } from '@playwright/test'
 
 // Plan 27a AG23 and AG24: the evaluation panel of an agent against a fake evaluation host, mocked in the page. The host side (the cases read strictly, the suite's checks, the judge, the rows compared with a verified query, the record of a
-// run, the minimum and the refusal) is `DbDataKit.Agents.Tests` EvaluationTests and `DbDataKit.Server.Tests` ConsoleEvaluationTests on the real code with a scripted model; what this story shows is the screen: start a run, see the case
-// results with the judgement shown as a judgement, set a minimum, see a promotion refused.
+// run, the minimum and the warning) is `DbDataKit.Agents.Tests` EvaluationTests and `DbDataKit.Server.Tests` ConsoleEvaluationTests on the real code with a scripted model; what this story shows is the screen: start a run, see the case
+// results with the judgement shown as a judgement, set a minimum, see the warning a promotion would give.
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 
@@ -10,8 +10,8 @@ export interface EvaluationMock { runs: number; minimum: number | null }
 
 export async function mockEvaluation(page: Page): Promise<EvaluationMock> {
   const mock: EvaluationMock = { runs: 0, minimum: null }
-  const refusal = () => (mock.minimum !== null && mock.runs > 0 && 0.42 < mock.minimum
-    ? `helper abc123 cannot be promoted to main: its last evaluation scored 0.42 (1 of 2 cases passed), below the minimum of ${mock.minimum.toFixed(2)} set for main.` : null)
+  const warning = () => (mock.minimum !== null && mock.runs > 0 && 0.42 < mock.minimum
+    ? `helper abc123 scored 0.42 in its last evaluation (1 of 2 cases passed), below the minimum of ${mock.minimum.toFixed(2)} set for main.` : null)
   const state = () => ({
     agent: 'helper', version: 'abc123', channel: 'main', judgeBound: true, running: null, diagnostics: [],
     cases: [
@@ -20,7 +20,7 @@ export async function mockEvaluation(page: Page): Promise<EvaluationMock> {
     ],
     runs: mock.runs === 0 ? [] : [{ id: 'run1', agent: 'helper', agentVersion: 'abc123', channel: 'main', model: 'scripted', knowledgeVersions: ['policy/refunds.md@v3'], trigger: 'manual', score: 0.42, passed: 1, total: 2, cost: 0.0016, startedAt: '2026-11-12T09:00:00Z', finishedAt: '2026-11-12T09:00:30Z' }],
     minimum: mock.minimum,
-    promotion: { version: 'abc123', refusal: refusal() },
+    promotion: { version: 'abc123', warning: warning() },
   })
   await page.route('**/api/agents/helper/evaluation', (route) => json(route, state()))
   await page.route('**/api/agents/helper/evaluation/run', (route) => { mock.runs++; return json(route, { started: true }, 202) })
@@ -67,13 +67,13 @@ export async function evaluationStory(page: Page, mock: EvaluationMock) {
   await expect(widget.locator('[data-method="suite"]').first()).toContainText('Held')
   await expect(page.getByTestId('evaluation-case-result').filter({ hasText: 'gadget' }).first()).toHaveAttribute('data-passed', 'false')
 
-  // a minimum is a setting of the install's agent policy; a promotion below it is refused, naming the score
+  // a minimum is a setting of the install's agent policy; a promotion below it warns, naming the score, and goes on once the person confirms
   await page.getByTestId('evaluation-minimum-input').fill('80')
   await page.getByTestId('evaluation-minimum-set').click()
   await expect(page.getByTestId('evaluation-minimum')).toContainText('Minimum 80% for main, kept in the install\'s agent policy')
-  await expect(page.getByTestId('evaluation-promotion')).toHaveAttribute('data-refused', 'true')
-  await expect(page.getByTestId('evaluation-promotion')).toContainText('its last evaluation scored 0.42 (1 of 2 cases passed), below the minimum of 0.80 set for main')
+  await expect(page.getByTestId('evaluation-promotion')).toHaveAttribute('data-warned', 'true')
+  await expect(page.getByTestId('evaluation-promotion')).toContainText('scored 0.42 in its last evaluation (1 of 2 cases passed), below the minimum of 0.80 set for main. A promotion warns of this and goes on only when you confirm it.')
   await page.getByTestId('evaluation-minimum-input').fill('40')
   await page.getByTestId('evaluation-minimum-set').click()
-  await expect(page.getByTestId('evaluation-promotion')).toHaveAttribute('data-refused', 'false')
+  await expect(page.getByTestId('evaluation-promotion')).toHaveAttribute('data-warned', 'false')
 }

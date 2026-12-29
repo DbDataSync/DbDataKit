@@ -1793,6 +1793,11 @@
               "type": "boolean",
               "default": false,
               "description": "For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation."
+            },
+            "confirm_evaluation": {
+              "type": "boolean",
+              "default": false,
+              "description": "For a move of an agent: move it although its evaluation is below the minimum set for the new channel, or it was never evaluated. The console keeps the confirmation in its audit and in the version's note."
             }
           },
           "required": [
@@ -1886,6 +1891,11 @@
               "type": "boolean",
               "default": false,
               "description": "For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation."
+            },
+            "confirm_evaluation": {
+              "type": "boolean",
+              "default": false,
+              "description": "For a move of an agent: move it although its evaluation is below the minimum set for the new channel, or it was never evaluated. The console keeps the confirmation in its audit and in the version's note."
             }
           },
           "required": [
