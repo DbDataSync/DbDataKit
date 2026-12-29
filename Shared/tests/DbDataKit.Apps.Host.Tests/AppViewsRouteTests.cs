@@ -23,8 +23,8 @@ public sealed class AppViewsRouteTests : IDisposable
     private readonly AppDataGateway gateway;
 
     private const string Manifest = "schemaVersion: 1\nname: sales-views\nversion: 1.0.0\nviews: [views/overview.yaml, views/monthly.yaml, views/list.yaml]\nroles: [viewer]\nsemantic: [sales]\nmodels:\n  - model: territories\n    entities: {territory: [read]}\n";
-    private const string Overview = "schemaVersion: 1\nkind: dashboard\ntitle: Overview\nwidgets:\n  t: {type: text, text: hello}\nlayouts:\n  - {name: wall, type: reflow, default: true, grid: {columns: 12}, tiles: [{widget: t, x: 0, y: 0, w: 4, h: 2}]}\n";
-    private const string Monthly = "schemaVersion: 1\nkind: report\ntitle: Monthly\nwidgets:\n  t: {type: text, text: hello}\nlayouts:\n  - {name: print, type: flow, default: true, sections: [{blocks: [{widget: t}]}]}\n";
+    private const string Overview = "schema: page/1\nkind: dashboard\ntitle: Overview\nwidgets:\n  t: {type: text, text: hello}\nlayouts:\n  - {name: wall, type: reflow, default: true, grid: {columns: 12}, tiles: [{widget: t, x: 0, y: 0, w: 4, h: 2}]}\n";
+    private const string Monthly = "schema: page/1\nkind: report\ntitle: Monthly\nwidgets:\n  t: {type: text, text: hello}\nlayouts:\n  - {name: print, type: flow, default: true, sections: [{blocks: [{widget: t}]}]}\n";
     private const string List = "schemaVersion: 1\nkind: grid\ntitle: Territories\nmodel: territories\nentity: territory\ncolumns: [code]\n";
 
     public AppViewsRouteTests()
@@ -171,7 +171,7 @@ public sealed class AppViewsRouteTests : IDisposable
 
         Assert.Null(JsonNode.Parse(ViewsApp.Json(instance))!["views"]!["views/overview.yaml"]);   // a host with no loader draws none of them (and says nothing)
 
-        var damaged = instance with { Package = new AppPackage(instance.Package.ManifestYaml, new Dictionary<string, byte[]>(instance.Package.Files) { ["views/monthly.yaml"] = Encoding.UTF8.GetBytes("schemaVersion: 1\nkind: report\nwidgets: [") }) };
+        var damaged = instance with { Package = new AppPackage(instance.Package.ManifestYaml, new Dictionary<string, byte[]>(instance.Package.Files) { ["views/monthly.yaml"] = Encoding.UTF8.GetBytes("schema: page/1\nkind: report\nwidgets: [") }) };
         var broken = JsonNode.Parse(ViewsApp.Json(damaged, null, AppViewDocuments.Instance))!;
         Assert.Contains(broken["problems"]!.AsArray(), p => ((string)p!).StartsWith("views/monthly.yaml", StringComparison.Ordinal));
         Assert.Null(broken["views"]!["views/monthly.yaml"]);

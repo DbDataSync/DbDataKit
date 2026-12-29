@@ -141,7 +141,7 @@ public sealed partial class ViewsApi
     }
 
     /// <summary>
-    /// <b>Submits a staged set as one batch as the viewer</b> (<c>POST /api/v1/dashboards/{name}/batches</c>, plan 32 DBR53b). The body is <c>{lines: [{link, widget, row, parameters?, answers?}], idempotency_key}</c>: each line is
+    /// <b>Submits a staged set as one batch as the viewer</b> (<c>POST /api/v1/pages/{name}/batches</c>, plan 32 DBR53b). The body is <c>{lines: [{link, widget, row, parameters?, answers?}], idempotency_key}</c>: each line is
     /// what the shell staged, and each change is derived from the published document as for a single action, so a page cannot say what to write. The set is one model (a set over two is <c>400 two_models</c> naming both), at most
     /// <see cref="ViewsOptions.MaxBatchChanges"/> lines, and an app's token must carry every entity's write scope. The host applies **all of it in one transaction** or keeps **one change request of all of it** (<c>202</c>),
     /// or none: <c>409</c> a row's version moved, <c>422</c> every broken rule, each <c>problems</c> entry naming the <c>line</c> it is about. One key makes the whole submit one call. Audited as <c>view.batch</c> with a batch id,

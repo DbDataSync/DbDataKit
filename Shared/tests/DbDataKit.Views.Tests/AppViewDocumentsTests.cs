@@ -181,6 +181,6 @@ public class AppViewDocumentsTests
         Assert.True(ViewSpecLoader.IsDocument(Regional));
         Assert.True(ViewSpecLoader.IsDocument(Overview()));
         Assert.False(ViewSpecLoader.IsDocument(Form));
-        Assert.False(ViewSpecLoader.IsDocument("schemaVersion: 1\nkind: dashboard\ntitle: t\nmodel: m\nwidgets: []\n"));
+        Assert.False(ViewSpecLoader.IsDocument("schema: page/1\nkind: dashboard\ntitle: t\nmodel: m\nwidgets: []\n"));
     }
 }

@@ -26,7 +26,7 @@ public sealed class UserViewStoreTests : IDisposable
     private static readonly UserViewViewer Wendy = new("wendy", "Wendy", ["analyst"]);
     private static readonly UserViewViewer Bob = new("bob", "Bob", ["clerk"]);
 
-    private static string Text(string title) => $"schemaVersion: 1\nkind: dashboard\ntitle: {title}\nwidgets: {{}}\nlayouts: []\n";
+    private static string Text(string title) => $"schema: page/1\nkind: dashboard\ntitle: {title}\nwidgets: {{}}\nlayouts: []\n";
 
     private static long Count(StateDatabase database, string table)
     {
@@ -218,7 +218,7 @@ public sealed class UserViewStoreTests : IDisposable
         var (store, _, _) = Open();
         store.Save("alice", "dashboard", "sales", "Sales", ViewsHarness.Dashboard("Promoted"), "alice");
         store.Save("alice", "report", "summary", "Summary", ViewsHarness.Report(), "alice");
-        store.Save("alice", "dashboard", "broken", "Broken", "schemaVersion: 1\nkind: report\ntitle: wrong kind\n", "alice");
+        store.Save("alice", "dashboard", "broken", "Broken", "schema: page/1\nkind: report\ntitle: wrong kind\n", "alice");
 
         var file = store.Promote("alice", "dashboard", "sales");
         Assert.Equal("dashboards/sales.yaml", file.Path);

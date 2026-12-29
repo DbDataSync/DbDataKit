@@ -20,7 +20,7 @@ function fakeModule(answers: Record<string, () => Promise<Response>>) {
   return { calls, client: personalClient({ baseUrl: '/relay/gw', fetch: fetcher }) }
 }
 
-const doc = 'schemaVersion: 1\nkind: dashboard\ntitle: Mine\nwidgets: {}\nlayouts: [{name: desk, type: reflow, default: true, grid: {columns: 12}, tiles: []}]\n'
+const doc = 'schema: page/1\nkind: dashboard\ntitle: Mine\nwidgets: {}\nlayouts: [{name: desk, type: reflow, default: true, grid: {columns: 12}, tiles: []}]\n'
 
 describe('names of a person\'s documents', () => {
   it('writes a document of another person as name@owner, and a name of your own as the module takes it', () => {
@@ -51,20 +51,20 @@ describe('the client of a person\'s own documents', () => {
 
   it('opens your own document and another person\'s through ?owner=, resolves as the viewer, and saves with the version it read', async () => {
     const { client, calls } = fakeModule({
-      'GET /api/v1/my/dashboards/west': () => json({ name: 'west', version: '2', text: doc }),
-      'GET /api/v1/my/dashboards/sales?owner=u-alice': () => json({ name: 'sales', version: '1', text: doc }),
-      'POST /api/v1/my/dashboards/sales/render?owner=u-alice': () => json({ kind: 'rendered_widgets', layout: 'desk', as_of: 'x', widgets: {} }),
-      'PUT /api/v1/my/dashboards/west': () => json({ owner: 'wendy', name: 'west', version: '3' }),
+      'GET /api/v1/my/pages/west': () => json({ name: 'west', version: '2', text: doc }),
+      'GET /api/v1/my/pages/sales?owner=u-alice': () => json({ name: 'sales', version: '1', text: doc }),
+      'POST /api/v1/my/pages/sales/render?owner=u-alice': () => json({ kind: 'rendered_widgets', layout: 'desk', as_of: 'x', widgets: {} }),
+      'PUT /api/v1/my/pages/west': () => json({ owner: 'wendy', name: 'west', version: '3' }),
     })
     expect(await client.open('dashboard', 'west')).toMatchObject({ name: 'west', version: '2' })
     expect(await client.open('dashboard', 'sales@u-alice')).toMatchObject({ name: 'sales@u-alice', version: '1' })
     await client.resolve({ kind: 'dashboard', name: 'sales@u-alice' }, 'desk', { region: ['West'] }, { only: ['net'] })
     expect(await client.save('dashboard', 'west', doc, '2')).toEqual({ name: 'west', version: '3' })
     expect(calls.map((c) => `${c.method} ${c.url.replace('/relay/gw', '')}`)).toEqual([
-      'GET /api/v1/my/dashboards/west',
-      'GET /api/v1/my/dashboards/sales?owner=u-alice',
-      'POST /api/v1/my/dashboards/sales/render?owner=u-alice',
-      'PUT /api/v1/my/dashboards/west',
+      'GET /api/v1/my/pages/west',
+      'GET /api/v1/my/pages/sales?owner=u-alice',
+      'POST /api/v1/my/pages/sales/render?owner=u-alice',
+      'PUT /api/v1/my/pages/west',
     ])
     expect(calls[2]!.body).toEqual({ parameters: { region: ['West'] }, layout: 'desk', only: ['net'] })
     expect(calls[3]!.body).toEqual({ text: doc, expected_version: '2' })
@@ -91,11 +91,11 @@ describe('the client of a person\'s own documents', () => {
 
   it('sends the share list, the history, the restore and the promote to the module\'s routes and reads their answers', async () => {
     const { client, calls } = fakeModule({
-      'PUT /api/v1/my/dashboards/west/shares': () => json({ grantees: ['group:analyst', 'user:bob'] }),
-      'GET /api/v1/my/dashboards/west/history': () => json({ items: [{ version: '3', saved_by: 'wendy', saved_at: 'b', current: true }, { version: '2', saved_by: 'wendy', saved_at: 'a', current: false }] }),
-      'GET /api/v1/my/dashboards/west/history?version=2': () => json({ version: '2', text: 'old' }),
-      'POST /api/v1/my/dashboards/west/restore': () => json({ owner: 'wendy', name: 'west', version: '4', restored: '2' }),
-      'GET /api/v1/my/reports/west/promote': () => json({ path: 'reports/west.yaml', text: 'kind: report\n' }),
+      'PUT /api/v1/my/pages/west/shares': () => json({ grantees: ['group:analyst', 'user:bob'] }),
+      'GET /api/v1/my/pages/west/history': () => json({ items: [{ version: '3', saved_by: 'wendy', saved_at: 'b', current: true }, { version: '2', saved_by: 'wendy', saved_at: 'a', current: false }] }),
+      'GET /api/v1/my/pages/west/history?version=2': () => json({ version: '2', text: 'old' }),
+      'POST /api/v1/my/pages/west/restore': () => json({ owner: 'wendy', name: 'west', version: '4', restored: '2' }),
+      'GET /api/v1/my/pages/west/promote': () => json({ path: 'reports/west.yaml', text: 'kind: report\n' }),
     })
     expect(await client.setShares('dashboard', 'west', ['group:analyst', 'user:bob'])).toEqual(['group:analyst', 'user:bob'])
     expect((await client.history('dashboard', 'west')).map((v) => [v.version, v.current])).toEqual([['3', true], ['2', false]])
@@ -108,9 +108,9 @@ describe('the client of a person\'s own documents', () => {
 
   it('maps the module\'s refusals to codes a page can act on, with the module\'s own words and diagnostics', async () => {
     const { client } = fakeModule({
-      'PUT /api/v1/my/dashboards/a': () => json({ code: 'version_conflict', message: 'is at version 2', current_version: '2' }, 409),
-      'PUT /api/v1/my/dashboards/b': () => json({ code: 'invalid', message: 'does not load', diagnostics: [{ code: 'DBD-VIEW-001', severity: 'error', path: 'widgets', message: 'x' }] }, 400),
-      'GET /api/v1/my/dashboards/c': () => json({ code: 'not_found', message: 'There is no dashboard' }, 404),
+      'PUT /api/v1/my/pages/a': () => json({ code: 'version_conflict', message: 'is at version 2', current_version: '2' }, 409),
+      'PUT /api/v1/my/pages/b': () => json({ code: 'invalid', message: 'does not load', diagnostics: [{ code: 'DBD-VIEW-001', severity: 'error', path: 'widgets', message: 'x' }] }, 400),
+      'GET /api/v1/my/pages/c': () => json({ code: 'not_found', message: 'There is no dashboard' }, 404),
       'GET /api/v1/my/views?kind=report': () => json({ code: 'denied', message: 'no' }, 403),
     })
     await expect(client.save('dashboard', 'a', doc, '1')).rejects.toMatchObject({ code: 'version_conflict', message: 'is at version 2', status: 409 })
@@ -185,7 +185,7 @@ describe('pinning a widget into a dashboard of your own', () => {
   })
 
   it('refuses a picture, a dashboard with no layout that places tiles, a stale save and a document that is not a document, in words and saving nothing', async () => {
-    const { client, saves } = memoryClient({ flowonly: 'schemaVersion: 1\nkind: dashboard\ntitle: F\nwidgets: {}\nlayouts: [{name: paged, type: flow, default: true, sections: []}]\n', broken: 'not: [yaml' })
+    const { client, saves } = memoryClient({ flowonly: 'schema: page/1\nkind: dashboard\ntitle: F\nwidgets: {}\nlayouts: [{name: paged, type: flow, default: true, sections: []}]\n', broken: 'not: [yaml' })
     await expect(pinWidget(client, { target: 'x', widget: { type: 'image', hash: 'sha256:' + '0'.repeat(64), media_type: 'image/png', alt: 'a' } as WidgetDoc, id: 'logo' })).rejects.toThrow(/picture cannot be pinned/)
     await expect(pinWidget(client, { target: 'flowonly', widget: metric(), id: 'm' })).rejects.toThrow(/no layout that places tiles/)
     await expect(pinWidget(client, { target: 'broken', widget: metric(), id: 'm' })).rejects.toThrow(/not a document yet/)

@@ -114,7 +114,7 @@ public sealed class HomeViewHtmlTests : IDisposable
     {
         // plan 32 DBR13: the frame's box is the board's (`_as=block`: no menu, no title); the other views of the app keep their own page
         var manifest = "schemaVersion: 1\nname: board\nversion: 1.0.0\nroles: [viewer]\nviews: [views/wall.yaml, views/list.yaml]\nmodels:\n  - model: territories\n    entities: {territory: [read]}\n";
-        var wall = "schemaVersion: 1\nkind: report\ntitle: Wall\nwidgets:\n  t: {type: text, text: hello}\nlayouts:\n  - {name: print, type: flow, default: true, sections: [{blocks: [{widget: t}]}]}\n";
+        var wall = "schema: page/1\nkind: report\ntitle: Wall\nwidgets:\n  t: {type: text, text: hello}\nlayouts:\n  - {name: print, type: flow, default: true, sections: [{blocks: [{widget: t}]}]}\n";
         var list = "schemaVersion: 1\nkind: grid\ntitle: Territories\nmodel: territories\nentity: territory\ncolumns: [code]\n";
         store.PublishApp(new AppPackage(manifest, new Dictionary<string, byte[]> { ["views/wall.yaml"] = Encoding.UTF8.GetBytes(wall), ["views/list.yaml"] = Encoding.UTF8.GetBytes(list) }), "ada");
         store.Save(new AppInstance("sales", "board"), "ada");

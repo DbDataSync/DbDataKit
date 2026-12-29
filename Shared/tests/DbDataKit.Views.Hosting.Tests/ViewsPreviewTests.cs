@@ -178,7 +178,7 @@ public sealed class ViewsPreviewTests : IDisposable
         Assert.Contains("not_published", noModel.Object["message"]!.GetValue<string>());
 
         // the loader's own findings come with their place in the text
-        var bad = await Preview(h, "all", new JsonObject { ["text"] = "schemaVersion: 1\nkind: dashboard\ntitle: T\nwidgets: {}\nlayouts:\n  - {name: desk, type: reflow, default: true, grid: {columns: 12}, tiles: []}\n" });
+        var bad = await Preview(h, "all", new JsonObject { ["text"] = "schema: page/1\nkind: dashboard\ntitle: T\nwidgets: {}\nlayouts:\n  - {name: desk, type: reflow, default: true, grid: {columns: 12}, tiles: []}\n" });
         Assert.Equal(400, bad.Status);
         var diagnostics = bad.Object["diagnostics"]!.AsArray();
         Assert.NotEmpty(diagnostics);

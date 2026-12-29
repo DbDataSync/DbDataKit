@@ -138,7 +138,7 @@ public class LoaderTests
     [Fact]
     public void A_diagnostic_in_a_yaml_file_names_the_file_the_line_and_the_column()
     {
-        const string yaml = "schemaVersion: 1\nkind: report\ntitle: R\nwidgets:\n  n: {type: text, text: 'Hi <b>there</b>'}\nlayouts:\n  - {name: p, type: flow, default: true, sections: [{blocks: [{widget: n}]}]}\n";
+        const string yaml = "schema: page/1\nkind: report\ntitle: R\nwidgets:\n  n: {type: text, text: 'Hi <b>there</b>'}\nlayouts:\n  - {name: p, type: flow, default: true, sections: [{blocks: [{widget: n}]}]}\n";
         var result = ReportLoader.Load(yaml, "reports/r.yaml");
         var d = Assert.Single(result.Diagnostics);
         Assert.Equal(("reports/r.yaml", ViewsCodes.UnsafeText, 5), (d.Path, d.Code, d.Line));

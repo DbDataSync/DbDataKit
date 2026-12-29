@@ -48,7 +48,7 @@ public sealed class ViewDefinitionTests : IDisposable
     }
 
     private static string Report(string measure = "orders.net_revenue", string model = Model) =>
-        $"schemaVersion: 1\nkind: report\ntitle: Summary\nwidgets:\n  revenue:\n    type: metric\n    label: Revenue\n    encodings: {{value: {measure}}}\n    query: {{model: {model}}}\nlayouts:\n  - name: print\n    type: flow\n    default: true\n    sections:\n      - title: Summary\n        blocks:\n          - {{widget: revenue}}\n";
+        $"schema: page/1\nkind: report\ntitle: Summary\nwidgets:\n  revenue:\n    type: metric\n    label: Revenue\n    encodings: {{value: {measure}}}\n    query: {{model: {model}}}\nlayouts:\n  - name: print\n    type: flow\n    default: true\n    sections:\n      - title: Summary\n        blocks:\n          - {{widget: revenue}}\n";
 
     private static string[] Pin(int version = 1) => [$"semantic-model:{Model}@{version}"];
 

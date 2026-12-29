@@ -47,7 +47,7 @@ describe('an opened item', () => {
   })
 
   it('says a custom page opens at the apps host, not in a report server', () => {
-    const out = html(<Opened opening={{ key: 'views:page/acme.regional', mode: 'link', title: 'Regional', kind: 'page', name: 'acme.regional', url: 'https://apps.example/apps/acme/_views/regional?region=West' } as CatalogOpening} source={null} values={{}} />)
+    const out = html(<Opened opening={{ key: 'views:app-page/acme.regional', mode: 'link', title: 'Regional', kind: 'app-page', name: 'acme.regional', url: 'https://apps.example/apps/acme/_views/regional?region=West' } as CatalogOpening} source={null} values={{}} />)
     expect(out).toContain('>Open the page<')
     expect(out).toContain('apps host')
     expect(out).not.toContain('report server')

@@ -63,7 +63,7 @@ describe('the project paths of documents', () => {
 
 describe('the workspace store', () => {
   it('lists and opens the documents of the folders with the loader\'s diagnostics and the file\'s hash as the version', async () => {
-    const m = memory({ 'dashboards/sales.yaml': DASHBOARD, 'reports/bad.yaml': 'schemaVersion: 1\nkind: report\n', 'models/x.sql': 'select 1' })
+    const m = memory({ 'dashboards/sales.yaml': DASHBOARD, 'reports/bad.yaml': 'schema: page/1\nkind: report\n', 'models/x.sql': 'select 1' })
     const client = workspaceViewsClient(m.api)
     expect(await client.list('dashboard')).toEqual([{ name: 'sales', kind: 'dashboard', title: 'Sales today' }])
     expect((await client.list()).map((d) => `${d.kind}/${d.name}`)).toEqual(['dashboard/sales', 'report/bad'])

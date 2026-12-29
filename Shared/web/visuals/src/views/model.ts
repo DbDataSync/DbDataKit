@@ -77,7 +77,8 @@ export type FlowBlockDoc =
 export interface FlowSectionDoc { title?: string; break?: 'before' | 'after'; blocks: FlowBlockDoc[] }
 
 export interface ViewsDoc {
-  schemaVersion: number
+  /** The format, `page/1`. */
+  schema: string
   kind: 'dashboard' | 'report'
   title: string
   parameters?: ParameterDefinition[]
