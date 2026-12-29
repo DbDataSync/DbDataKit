@@ -82,8 +82,8 @@ public sealed partial class ManagementTests
             Assert.Equal("Ada", commit.AuthorName);
             Assert.Contains($"PDF export component {FakeExportRelease.Version} installed", commit.Message);
             var audit = ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()).ToList();
-            Assert.Contains(audit, e => e.Contains("export.install", StringComparison.Ordinal) && e.Contains("started", StringComparison.Ordinal));
-            Assert.Contains(audit, e => e.Contains("export.install", StringComparison.Ordinal) && e.Contains("installed " + FakeExportRelease.Version, StringComparison.Ordinal) && e.Contains("this program was tested with", StringComparison.Ordinal));
+            Assert.Contains(audit, e => e.Contains("views-export.install", StringComparison.Ordinal) && e.Contains("started", StringComparison.Ordinal));
+            Assert.Contains(audit, e => e.Contains("views-export.install", StringComparison.Ordinal) && e.Contains("installed " + FakeExportRelease.Version, StringComparison.Ordinal) && e.Contains("this program was tested with", StringComparison.Ordinal));
         }
         finally { Environment.SetEnvironmentVariable(ExportInstaller.SourceVariable, was); }
     }
@@ -105,7 +105,7 @@ public sealed partial class ManagementTests
             Assert.Contains($"dbdatakit-gateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", (string)done["install"]!["message"]!);
             Assert.False((bool)done["installed"]!);
             Assert.Equal(before, File.ReadAllText(ServerFile));
-            Assert.Contains(ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()), e => e.Contains("export.install", StringComparison.Ordinal) && e.Contains("failed", StringComparison.Ordinal));
+            Assert.Contains(ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()), e => e.Contains("views-export.install", StringComparison.Ordinal) && e.Contains("failed", StringComparison.Ordinal));
         }
         finally { Environment.SetEnvironmentVariable(ExportInstaller.SourceVariable, was); }
     }
