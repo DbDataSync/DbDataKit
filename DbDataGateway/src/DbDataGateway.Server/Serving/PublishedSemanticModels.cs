@@ -17,7 +17,7 @@ public sealed record PublishedVersion(int Number, string? ManagedBy, string? Pub
 /// </summary>
 public sealed partial class PublishedSemanticModels(DefinitionStore store, SemanticModels models, Action<string>? problem = null) : IDefinitionSubscriber
 {
-    public const string DefinitionKind = "semantic-model";
+    public const string DefinitionKind = DbDataKit.State.DefinitionKindNames.SemanticModel;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

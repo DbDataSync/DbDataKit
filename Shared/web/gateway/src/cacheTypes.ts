@@ -1,9 +1,10 @@
 /** The result cache of one Gateway instance (plan 24a UC16): counts, the cache setting of each definition and what it heard of data changes. */
+import type { DEFINITION_KIND } from '@dbdatakit/shell'
 export interface CacheStats { hits: number; misses: number; entries: number; bytes: number; evictions: number; cleared: number; hit_rate: number | null }
 export interface CacheDatasetRow { name: string; entries: number; bytes: number; hits: number; misses: number; hit_rate: number | null }
 export interface CacheSettingRow {
   name: string
-  kind: 'data-source' | 'semantic-model'
+  kind: typeof DEFINITION_KIND.dataSource | typeof DEFINITION_KIND.semanticModel
   enabled: boolean
   /** Enabled and not held back (a pass-through data source, a writable one or an Analysis Services model is never cached); `note` says why. */
   active: boolean

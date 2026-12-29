@@ -105,7 +105,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
     /// </summary>
     public WorkspaceBuildRow Request(AuthoringProject project, string kind, Workspace workspace, string requestedBy)
     {
-        if (kind != "app") return RequestArtifact(project, kind, workspace, requestedBy);
+        if (kind != ProjectKindNames.App) return RequestArtifact(project, kind, workspace, requestedBy);
         var readiness = Readiness();
         if (!readiness.Ready) throw new WorkspaceBuildException(string.Join(" ", readiness.Problems), 409);
         var root = workspaces.RootOf(workspace);

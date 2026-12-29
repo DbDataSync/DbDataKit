@@ -24,7 +24,7 @@ public static class DeliveryModule
     public const double SubscriptionHistoryDays = 90;
 
     /// <summary>The statuses a subscription has, as stored.</summary>
-    public static IReadOnlyList<string> SubscriptionStatuses { get; } = ["active", "paused", "stopped"];
+    public static IReadOnlyList<string> SubscriptionStatuses { get; } = [SubscriptionStatus.Active, SubscriptionStatus.Paused, SubscriptionStatus.Stopped];
 
     /// <summary>The statuses a message has, as stored: <c>pending</c> (waiting for a sender, now or at <c>next_attempt_at</c>), <c>sending</c> (a sender holds the lease), <c>sent</c>, <c>dead</c> (parked: a permanent failure or the attempts ran out; a person can send it again).</summary>
     public static IReadOnlyList<string> MessageStatuses { get; } = ["pending", "sending", "sent", "dead"];

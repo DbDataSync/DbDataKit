@@ -4,6 +4,7 @@ import { CodeEditor } from '@dbdatakit/shell'
 import { useDraftFile } from '../draft'
 import { tableFileOf } from '../editors'
 import { buildModelColumns, buildModelPathOf, storeEntityColumns, storeModelPathOf } from '../tableModel'
+import { PROJECT_KIND } from '../projectKinds'
 
 export type TableFileMode = 'grid' | 'yaml'
 
@@ -31,7 +32,7 @@ export interface TableFileViewProps {
  * own typed `columns`. The columns and the hints are edited in the YAML. Design: Shared/src/DbDataKit.SampleData/README.md#table-files
  */
 export function TableFileView(p: TableFileViewProps) {
-  const model = useMemo(() => (p.modelText ? (p.kind === 'store' ? storeEntityColumns(p.modelText, p.table.slice(p.table.indexOf('.') + 1)) : buildModelColumns(p.modelText)) : null), [p.modelText, p.kind, p.table])
+  const model = useMemo(() => (p.modelText ? (p.kind === PROJECT_KIND.store ? storeEntityColumns(p.modelText, p.table.slice(p.table.indexOf('.') + 1)) : buildModelColumns(p.modelText)) : null), [p.modelText, p.kind, p.table])
   const what = p.folder === 'seeds' ? 'The seed rows of' : 'The sample rows of'
   return (
     <div data-testid="wsp-table-file" data-mode={p.mode} data-table={p.table}>
@@ -56,7 +57,7 @@ export function TableFileView(p: TableFileViewProps) {
 export function TableFileFileEditor({ kind, path, paths, text, onText, readOnly, onOpen }: { kind: string | undefined; path: string; paths: readonly string[]; text: string; onText: (text: string) => void; readOnly: boolean; onOpen?: (path: string) => void }) {
   const [mode, setMode] = useState<TableFileMode>('grid')
   const found = tableFileOf(kind, path)
-  const modelPath = found && kind === 'build' ? buildModelPathOf(found.table, paths) : found && kind === 'store' ? storeModelPathOf(found.table, paths) : null
+  const modelPath = found && kind === PROJECT_KIND.build ? buildModelPathOf(found.table, paths) : found && kind === PROJECT_KIND.store ? storeModelPathOf(found.table, paths) : null
   const model = useDraftFile(modelPath)
   if (!found) return null
   return (

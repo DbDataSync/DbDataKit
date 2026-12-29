@@ -11,9 +11,9 @@ public sealed class DefinitionPruneTests : IDisposable
     private (DefinitionPublisher Publisher, PayloadStore Payloads, DefinitionStore Store) Open(string engine)
     {
         var kinds = new DefinitionKinds()
-            .Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve))
-            .Register(new DefinitionKind("dashboard", ["serving"], PublishMode.Serve))
-            .Register(new DefinitionKind("integration", ["runner"], PublishMode.Serve));
+            .Register(new DefinitionKind(DefinitionKindNames.SemanticModel, ["serving"], PublishMode.Serve))
+            .Register(new DefinitionKind(DefinitionKindNames.Dashboard, ["serving"], PublishMode.Serve))
+            .Register(new DefinitionKind(DefinitionKindNames.Integration, ["runner"], PublishMode.Serve));
         var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"));
         var payloads = new PayloadStore(database);
         return (new DefinitionPublisher(database, kinds, payloads), payloads, new DefinitionStore(database));

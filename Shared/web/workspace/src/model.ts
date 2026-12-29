@@ -1,4 +1,5 @@
 import type { AdoptionRequest, ProjectKindInfo, ProjectTemplateInfo, WorkspaceEvent } from './api'
+import { PROJECT_KIND } from './projectKinds'
 
 const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
@@ -261,7 +262,7 @@ export function publishedLine(p: { app?: string; instance?: string; previews?: s
 }
 
 /** The words on the button that makes what a kind publishes: a Build or Sync project is made into a package, a Store project's models are made ready. */
-export const makeLabel = (kind: string) => (kind === 'store' ? 'Check and make the models' : kind === 'app' ? 'Build' : kind === 'build' ? 'Check and make the package and the models' : 'Check and make the package')
+export const makeLabel = (kind: string) => (kind === PROJECT_KIND.store ? 'Check and make the models' : kind === PROJECT_KIND.app ? 'Build' : kind === PROJECT_KIND.build ? 'Check and make the package and the models' : 'Check and make the package')
 
 /** Why a reference to a secret would be refused, or null. The server says the same; a pasted key must not reach it. */
 export function referenceProblem(reference: string): string | null {

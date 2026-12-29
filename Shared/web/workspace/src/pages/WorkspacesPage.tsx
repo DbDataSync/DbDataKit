@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Link, OutboundList, useIsAdmin } from '@dbdatakit/shell'
 import { workspaceApi, type ProjectSummary, type RemoteInput, type WorkspaceSummary } from '../api'
+import { PROJECT_KIND } from '../projectKinds'
 import { abandonState, createState, describeEvent, publishesTo, remoteLine, remoteProblem, templatesOf, templateToSend } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
 
@@ -150,7 +151,7 @@ function NewProject({ canWrite }: { canWrite: boolean }) {
   const [open, setOpen] = useState(false)
   const [id, setId] = useState('')
   const [title, setTitle] = useState('')
-  const [kind, setKind] = useState('app')
+  const [kind, setKind] = useState<string>(PROJECT_KIND.app)
   const [template, setTemplate] = useState('')
   const [fromRemote, setFromRemote] = useState(false)
   const [remote, setRemote] = useState({ url: '', branch: '', credential: '' })
