@@ -162,11 +162,15 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
                 // a task with a connection slot, which the agent binds in a channel; it is not run
                 new PackageTask("bound", new TaskEntry("T"), new Schedule(), [TaskTrigger.ByHand()], [], [new ConnectionSlot("warehouse", "sqlserver")], ProgressDeclaration.Empty, TaskLimits.None, [], [])]));
 
+        // the slot of the package's third task is bound in dev before it is served there (a slot that writes must be bound); the bind waits for Ana
+        await ApprovedAsync("binding_set_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["slots"] = new JsonObject { ["warehouse"] = "sales-db" } });
+
         // the publish waits for Ana; approved, the Runner serves version 1 in dev
         await ApprovedAsync("package_publish_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["manifest"] = manifest, ["files"] = files, ["mode"] = "serve" });
         var shown = await Call("package_show_on_plant", new JsonObject { ["package"] = "sample" });
         Assert.False((bool)shown["isError"]!, Text(shown));
         Assert.Contains(shown["structuredContent"]!["channels"]!.AsArray(), c => (string)c!["channel"]! == "dev" && (int?)c["active"] == 1);
+        Assert.Contains("sales-db", shown["structuredContent"]!.ToJsonString());
 
         // the version runs outside the sandbox only once an administrator allows it: Ana does, on the Runner, as the Packages screen does
         var (allowed, why) = await relay.CallAsAsync(plant, ana.Id, ana.DisplayName, HttpMethod.Put, "/api/v1/run-without-sandbox",
@@ -212,8 +216,17 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         Assert.False((bool)listed["isError"]!, Text(listed));
         Assert.Contains(listed["structuredContent"]!["data_sources"]!.AsArray(), d => (string)d!["name"]! == "scratch");
 
-        // a semantic model over that data source, then an app: each publish waits for Ana and is served once she approves it
-        await ApprovedAsync("semantic_model_publish_on_edge_gateway", new JsonObject { ["name"] = "sales_catalog", ["catalog"] = Catalog(), ["sources"] = new JsonObject { ["sqlserver_sales"] = "scratch" } });
+        // a semantic model over a data source that holds its table, then an app: each publish waits for Ana and is served once she approves it
+        var sales = Path.Combine(gatewayDirectory, "sales.duckdb");
+        using (var database = new DuckDB.NET.Data.DuckDBConnection("Data Source=" + sales))
+        {
+            database.Open();
+            using var create = database.CreateCommand();
+            create.CommandText = "CREATE TABLE fact_sales (order_id INTEGER)";
+            create.ExecuteNonQuery();
+        }
+        await ApprovedAsync("data_source_write_on_edge_gateway", new JsonObject { ["name"] = "sales", ["text"] = $"schema: connection/1\nname: sales\nengine: duckdb\nconnection_string: 'Data Source={sales}'\n" });
+        await ApprovedAsync("semantic_model_publish_on_edge_gateway", new JsonObject { ["name"] = "sales_catalog", ["catalog"] = SalesCatalog, ["sources"] = new JsonObject { ["sqlserver_sales"] = "sales" } });
         var models = await Call("semantic_model_definitions_on_edge_gateway", []);
         Assert.Contains(models["structuredContent"]!["models"]!.AsArray(), m => (string)m!["name"]! == "sales_catalog");
         await ApprovedAsync("app_publish_on_edge_gateway", new JsonObject
@@ -225,17 +238,22 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         var apps = await Call("app_list_on_edge_gateway", []);
         Assert.Contains(apps["structuredContent"]!["apps"]!.AsArray(), a => (string)a!["name"]! == "notes");
 
-        // the package's slot bound in dev, on the Runner, once Ana approves it
-        await ApprovedAsync("binding_set_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["slots"] = new JsonObject { ["warehouse"] = "sales-db" } });
-        var bound = await Call("package_show_on_plant", new JsonObject { ["package"] = "sample" });
-        Assert.Contains("sales-db", bound["structuredContent"]!.ToJsonString());
     }
 
-    // the sample semantic model the semantic engine's conformance suite runs on
-    private static string Catalog()
-    {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "DbDataKit.slnx"))) folder = folder.Parent;
-        return File.ReadAllText(Path.Combine(folder!.FullName, "Shared", "tests", "DbDataKit.Semantic.Tests", "conformance", "catalog", "catalog.yaml"));
-    }
+    // a semantic model of one table, as small as one gets
+    private const string SalesCatalog = """
+        version: "0.3"
+        name: sales_catalog
+        sources:
+          sqlserver_sales: {kind: sqlserver, dialects: [TSQL, DUCKDB]}
+        tables:
+          - name: fact_sales
+            x_source: sqlserver_sales
+            source: fact_sales
+            primary_key: [order_id]
+            columns:
+              - {name: order_id, datatype: Integer, expression: {dialects: [{dialect: ANSI_SQL, expression: order_id}]}}
+        dimensions: {}
+        measures: {}
+        """;
 }
