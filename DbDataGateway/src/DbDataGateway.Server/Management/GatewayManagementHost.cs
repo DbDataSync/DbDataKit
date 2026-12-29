@@ -306,6 +306,8 @@ public static class GatewayManagementHost
         var outboundOperations = GatewayOutbound.Operations(app.Services.GetRequiredService<GatewayOutboundParts>(), () => app.Services.GetRequiredService<IHttpContextAccessor>().HttpContext?.ManagementTokenOrNull(),
             list => GatewayOutbound.Problems(app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, app.Services.GetRequiredService<Secrets.SecretsRuntime>(), list, compare: false),
             app.Services.GetService<DbDataKit.Web.Trust.OutboundConnectionChecks>());
+        GatewayAccessManagement accessKeys;
+        GatewayExportManagement export;
         management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate,
             new GatewaySecrets(app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } group ? group : SecretsRuntime.OpenStore(options), audit, references: dataSources.References),
             semanticModels,
@@ -345,13 +347,13 @@ public static class GatewayManagementHost
             audit: audit,
             outbound: new GatewayOutboundManagement(outboundOperations, audit),
             cache: cacheApi,
-            accessKeys: new GatewayAccessManagement(app.Services.GetRequiredService<DbDataGateway.Server.State.GroupMaskKey>(), servingCache, audit, inspector: new Serving.GatewayAccessInspector(
+            accessKeys: accessKeys = new GatewayAccessManagement(app.Services.GetRequiredService<DbDataGateway.Server.State.GroupMaskKey>(), servingCache, audit, inspector: new Serving.GatewayAccessInspector(
                 app.Services.GetRequiredService<Serving.GatewayAccess>(), () => app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(), app.Services.GetRequiredService<Serving.PublishedEntityModels>(), state,
                 app.Services.GetRequiredService<Secrets.SecretsRuntime>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue)),
             groupKey: new GatewayGroupKeyManagement(() => app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>().Key, audit),
             definitions: new GatewayDefinitionsManagement(state, copy, audit, handovers: handovers, isClient: id => clients.Find(id) is not null, publishers: new DbDataKit.State.Api.PolicyPublisherKeys(trust), hooks: GatewayDefinitionsManagement.HooksOf(copy, semanticModels, app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), dataSources, entityModels)),
             serverSettings: serverSettings,
-            export: new GatewayExportManagement(new Export.ExportInstaller(Export.ExportInstaller.DefaultFetcher(), dataDirectory, GatewayHost.Version),
+            export: export = new GatewayExportManagement(new Export.ExportInstaller(Export.ExportInstaller.DefaultFetcher(), dataDirectory, GatewayHost.Version),
                 () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, dataDirectory, serverSettings, audit),
             entityModels: entityModels,
             apps: DisposedWhenStopped(app, new GatewayApps(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), () => HomeApprovers.Open(state, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue), audit,
@@ -449,7 +451,10 @@ public static class GatewayManagementHost
         // the detail of a failure by its id (the driver's message, the stack): the operation failure show, and its route for the screens
         var failureOperations = new DbDataKit.Web.FailureOperations(app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
         var operationPipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http), Results = [Serving.ChangeRequestDecisionStage.Instance] });
-        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. outboundOperations.All, .. publishOperations.All, .. identityAdmin?.Operations.All ?? [], .. failureOperations.All]),
+        Func<ManagementCaller> callerOfRequest = () => http.HttpContext?.ManagementTokenOrNull() is { } held ? new ManagementCaller(held) : throw new DbDataKit.Operations.OperationFailedException("The call carries no token of this Gateway.");
+        var accessOperations = new GatewayAccessOperations(accessKeys, callerOfRequest);
+        var exportOperations = new GatewayExportOperations(export, callerOfRequest);
+        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. outboundOperations.All, .. publishOperations.All, .. accessOperations.All, .. exportOperations.All, .. identityAdmin?.Operations.All ?? [], .. failureOperations.All]),
             operationPipeline);
         failureOperations.MapFailureRoute(app, operationPipeline, ServerOperations.CallerOf);
         app.MapMethods($"{GatewayManagement.Prefix}/{{**rest}}", ["GET", "POST", "PUT", "DELETE"], async (HttpContext context) =>

@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Cli;
 using DbDataKit.Hosting.Local;
 using DbDataGateway.Server.Configuration;
+using DbDataGateway.Server.Management;
 
 namespace DbDataGateway.Server.Hosting;
 
@@ -23,44 +24,14 @@ public static class AccessCommand
     [
         new Verb("explain", "Why a person or group can or cannot read a model or entity: the names the rules see, the rules that apply and the rows of the rules table that matched, whether a given row is included and which rule decided, the column rules and the treatment that wins, the state of each rules table, and the warnings; the running gateway must have its local channel on",
             EffectClass.OfflineOnly, $"<person or group> {Which} [--kind person|group] [--row <column>=<value> [<column>=<value> ...]] {Where}",
-            ExplainAsync, ExplainSchema),
+            ExplainAsync, AccessSchemas.Explain),
         new Verb("coverage", "The values of a filtered dataset that no row of a rule's rules table covers, NULL counted, per rule (nobody a rule would include reads those rows); the running gateway must have its local channel on",
-            EffectClass.OfflineOnly, $"{Which} {Where}", CoverageAsync, CoverageSchema),
+            EffectClass.OfflineOnly, $"{Which} {Where}", CoverageAsync, AccessSchemas.Coverage),
         new Verb("mask-key-status", "Has the group made its key for hash masks yet (the value is never shown); the running gateway must have its local channel on", EffectClass.OfflineOnly, Where,
             (args, context) => CallAsync("GET", "/api/v1/access/mask-key", args, context), DataSchemas.Object([("exists", DataSchemas.Boolean)], "exists")),
         new Verb("mask-key-rotate", "Replace the group's key for hash masks with a new one: every hash mask changes, and the result cache is cleared; audited", EffectClass.TargetWrites, Where,
             (args, context) => CallAsync("POST", "/api/v1/access/mask-key/rotate", args, context), DataSchemas.Object([("rotated", DataSchemas.Boolean), ("cleared", DataSchemas.Integer)], "rotated", "cleared")),
     ]);
-
-    private static readonly string Row = DataSchemas.Object([("dataset_column", DataSchemas.String), ("rules_column", DataSchemas.String)], "dataset_column", "rules_column");
-    private const string Values = """{ "type": "object", "additionalProperties": { "type": ["string", "null"] } }""";
-    private const string Nullable = """{ "type": ["string", "null"] }""";
-    private const string NullableBoolean = """{ "type": ["boolean", "null"] }""";
-    private const string NullableInteger = """{ "type": ["integer", "null"] }""";
-
-    private static readonly string TableSchema = DataSchemas.Object([("table", DataSchemas.String), ("key", DataSchemas.String), ("state", DataSchemas.String), ("age_seconds", DataSchemas.Integer), ("max_age_seconds", DataSchemas.Integer),
-        ("counted_from", DataSchemas.String), ("last_changed", Nullable)], "table", "key", "state", "age_seconds", "max_age_seconds", "counted_from");
-
-    private static readonly string RuleSchema = DataSchemas.Object([("id", DataSchemas.String), ("effect", DataSchemas.String), ("table", DataSchemas.String), ("subject", DataSchemas.String), ("subject_kind", DataSchemas.String),
-        ("columns", DataSchemas.ListOf(Row)), ("names", DataSchemas.StringList),
-        ("rows", DataSchemas.ListOf(DataSchemas.Object([("subject", DataSchemas.String), ("values", Values)], "subject", "values"))), ("rows_truncated", DataSchemas.Boolean), ("holds", NullableBoolean), ("read_problem", Nullable)],
-        "id", "effect", "table", "subject", "subject_kind", "columns", "names", "rows", "rows_truncated");
-
-    private static readonly string DatasetSchema = DataSchemas.Object([("dataset", DataSchemas.String), ("match", DataSchemas.String), ("refusal", Nullable), ("summary", DataSchemas.String),
-        ("groups", DataSchemas.ListOf(DataSchemas.Object([("id", DataSchemas.String), ("match", DataSchemas.String), ("included", NullableBoolean), ("rules", DataSchemas.ListOf(RuleSchema))], "id", "match", "rules"))),
-        ("verdict", """{ "type": ["object", "null"], "additionalProperties": false, "properties": { "included": { "type": "boolean" }, "decided_by": { "type": "array", "items": { "type": "string" } }, "text": { "type": "string" }, "row": { "type": "object", "additionalProperties": { "type": ["string", "null"] } } } }"""),
-        ("missing_columns", DataSchemas.StringList)], "dataset", "match", "summary", "groups", "missing_columns");
-
-    private static readonly string ExplainSchema = DataSchemas.Object([("definition", DataSchemas.String), ("subject", DataSchemas.String), ("subject_kind", DataSchemas.String), ("names", DataSchemas.StringList), ("fingerprint", DataSchemas.String),
-        ("datasets", DataSchemas.ListOf(DatasetSchema)),
-        ("columns", DataSchemas.ListOf(DataSchemas.Object([("dataset", DataSchemas.String), ("column", DataSchemas.String), ("treatment", DataSchemas.String),
-            ("rules", DataSchemas.ListOf(DataSchemas.Object([("subject", DataSchemas.String), ("subject_kind", DataSchemas.String), ("treatment", DataSchemas.String), ("mask", Nullable)], "subject", "subject_kind", "treatment")))], "dataset", "column", "treatment", "rules"))),
-        ("tables", DataSchemas.ListOf(TableSchema)), ("warnings", DataSchemas.StringList)], "definition", "subject", "subject_kind", "names", "fingerprint", "datasets", "columns", "tables", "warnings");
-
-    private static readonly string CoverageSchema = DataSchemas.Object([("definition", DataSchemas.String),
-        ("rules", DataSchemas.ListOf(DataSchemas.Object([("dataset", DataSchemas.String), ("group", DataSchemas.String), ("rule", DataSchemas.String), ("effect", DataSchemas.String), ("table", DataSchemas.String), ("columns", DataSchemas.ListOf(Row)),
-            ("uncovered", DataSchemas.Integer), ("values", DataSchemas.ListOf(DataSchemas.Object([("values", Values), ("rows", DataSchemas.Integer)], "values", "rows"))), ("truncated", DataSchemas.Boolean), ("problem", Nullable)],
-            "dataset", "group", "rule", "effect", "table", "columns", "uncovered", "values", "truncated")))], "definition", "rules");
 
     private static async Task<int> ExplainAsync(string[] args, CliContext context)
     {

@@ -158,15 +158,20 @@ public sealed class GroupMaskKeyTests : IDisposable
             return new ManagementCaller(new ValidatedToken(client, "ada", "Ada", false, roles, new Dictionary<string, ServerRole>(), "token-1", clock.Now, clock.Now.AddMinutes(5)));
         }
 
-        Assert.Equal(403, api.Handle("POST", GatewayAccessManagement.Route + "/rotate", Holding(ServerRole.Publisher)).Status);
-        Assert.Equal(403, api.Handle("GET", GatewayAccessManagement.Route, Holding(ServerRole.Viewer)).Status);
-        Assert.Equal(405, api.Handle("DELETE", GatewayAccessManagement.Route, Holding(ServerRole.Admin)).Status);
-        Assert.Empty(audit.Entries);
+        ManagementResult Call(string method, string route, ServerRole roles) => api.HandleAsync(method, route, Holding(roles)).GetAwaiter().GetResult();
 
-        var status = api.Handle("GET", GatewayAccessManagement.Route, Holding(ServerRole.Admin));
+        Assert.Equal(403, Call("POST", GatewayAccessManagement.Route + "/rotate", ServerRole.Publisher).Status);
+        Assert.Equal(403, Call("GET", GatewayAccessManagement.Route, ServerRole.Viewer).Status);
+        Assert.Equal(405, Call("DELETE", GatewayAccessManagement.Route, ServerRole.Admin).Status);
+        // a refused change is recorded under the operation's name; a refused read of definitions is not
+        Assert.Equal(["mask-key.rotate"], audit.Entries.Select(e => e.Command));
+        Assert.All(audit.Entries, e => Assert.StartsWith("role", e.Outcome, StringComparison.Ordinal));
+        audit.Entries.Clear();
+
+        var status = Call("GET", GatewayAccessManagement.Route, ServerRole.Admin);
         Assert.False((bool)status.Body["exists"]!);
         var before = key.Current();
-        var rotated = api.Handle("POST", GatewayAccessManagement.Route + "/rotate", Holding(ServerRole.Admin));
+        var rotated = Call("POST", GatewayAccessManagement.Route + "/rotate", ServerRole.Admin);
         Assert.Equal(200, rotated.Status);
         Assert.True((bool)rotated.Body["rotated"]!);
         Assert.NotEqual(before, key.Current());
@@ -174,6 +179,6 @@ public sealed class GroupMaskKeyTests : IDisposable
         Assert.Equal("access mask-key rotate", entry.Command);
         Assert.Equal("ada", entry.UserId);
         Assert.DoesNotContain(Convert.ToBase64String(key.Current()), rotated.Body.ToJsonString(), StringComparison.Ordinal);
-        Assert.True((bool)api.Handle("GET", GatewayAccessManagement.Route, Holding(ServerRole.Admin)).Body["exists"]!);
+        Assert.True((bool)Call("GET", GatewayAccessManagement.Route, ServerRole.Admin).Body["exists"]!);
     }
 }

@@ -52,7 +52,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             return await definitions.HandleAsync(method, route, body, caller, cancellationToken);
         if (lineage is not null && GatewayLineage.Handles(route)) return lineage.Handle(method, caller);
         if (cache is not null && GatewayCacheManagement.Handles(route)) return cache.Handle(method, route, body, caller);
-        if (accessKeys is not null && GatewayAccessManagement.Handles(route)) return accessKeys.Handle(method, route, caller, query);
+        if (accessKeys is not null && GatewayAccessManagement.Handles(route)) return await accessKeys.HandleAsync(method, route, caller, query, cancellationToken);
         if (groupKey is not null && GatewayGroupKeyManagement.Handles(route)) return groupKey.Handle(method, route, caller);
         if (outbound is not null && GatewayOutboundManagement.Handles(route)) return await outbound.HandleAsync(method, route, body, caller, cancellationToken);
         if (semanticRuns is not null && GatewaySemanticRuns.Handles(route))

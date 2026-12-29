@@ -661,6 +661,26 @@ them; the Gateway's `mcp` module does not.
 | `data_source_adopt_on_edge_gateway` | hands a data source made by hand over to another client the console's tokens name | admin |
 | `lineage_show_on_edge_gateway` | shows the Gateway's lineage: its data sources, what is served from them and who reads it | viewer |
 
+An agent also asks about the Gateway's access rules and its PDF export component:
+
+| Tool | What it does | Role on the Gateway |
+| --- | --- | --- |
+| `access_rules_on_edge_gateway` | lists the semantic and entity models that have access rules, by name and kind | viewer |
+| `access_explain_on_edge_gateway` | says why you can or cannot read a model's rows and columns; it reads data | viewer |
+| `access_rules_all_on_edge_gateway` | shows the row and column rules of each model, the state of each rules table, the warnings and whether the key for hash masks exists | admin |
+| `access_explain_any_on_edge_gateway` | says the same about any person or group; it reads data | admin |
+| `access_coverage_on_edge_gateway` | lists the values of the filtered tables that no rule row covers; it reads data | admin |
+| `views_export_show_on_edge_gateway` | says whether PDF export is installed, which release it is and how the last install went | admin |
+| `views_export_install_on_edge_gateway` | installs PDF export from the Gateway's release address in the background | admin |
+
+A question about your own access and a question about someone else's are two tools. `access_explain` answers about you only: given another
+person's name, or a group, it is refused. Example: Ann, a viewer, asks her agent why she sees no West sales. The agent calls
+`access_explain_on_edge_gateway` with `{"model": "orders_model", "dataset": "dim_customer", "row": ["region=West"]}` and reads that no row of the
+rules table names her group `east` for West. Asked about Bob, the call is refused with `Only an administrator can explain the access of someone
+else; ask about yourself.` `views_export_install` asks you every time, since it puts a browser on the Gateway's machine; its answer says the
+install is running, and `views_export_show` says how it ended. The Access rules screen and the export card of the server settings run these
+operations.
+
 These tools run the same code as the Gateway's screens, so a publish is checked and recorded as the screen's is. A trusted app is served only once
 an approver approves its exact files on the Gateway's Apps screen. `mask_key_rotate` asks you every time, since every value masked before stops
 matching the same value masked after. Example: Ana's agent publishes `sales_catalog` with `{"name": "sales_catalog", "catalog": "<catalog.yaml>",

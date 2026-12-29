@@ -2417,3 +2417,9 @@ Each item below used to get a message of its own naming what replaced it. It now
   under **Vault audit log**; the other nodes' logs stay on their own machines and in the syslog copy. The administrator may name a syslog server
   there for a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
   (`vault-audit/1`); the operations are `vault-audit show`, `set` and `search`. What to do: watch the free space of the machines that hold a node.
+
+## Access rules and PDF export are operations
+
+- **New: an agent can ask about a Gateway's access rules and install its PDF export component.** The console's MCP endpoint and built-in agent offer `access rules`, `access explain` (about yourself), `access rules-all`, `access explain-any`, `access coverage`, `views-export show` and `views-export install`, with the Gateway's role checks; `explain`, `explain-any` and `coverage` read data, so an agent data rule may refuse them. The Access rules screen and the export card run the same operations. What to do: nothing; to keep agents from reading who sees what, set `reads-data: refuse` for them in the agent data rules.
+- **Changed: the refusals of these calls and of the mask key are worded as the operations' are and are recorded in the audit.** A viewer who rotates the mask key reads `'mask-key rotate' needs the role 'admin', ... Nothing ran.` and the Gateway's audit has `mask-key.rotate` with the outcome `role: ...`. What to do: update a script that matched the old sentence.
+
