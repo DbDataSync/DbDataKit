@@ -114,20 +114,11 @@ export const releasePath = '/api/v1/quality/release'
 /** The server's own route that evaluates a dataset's checks on request. */
 export const runPath = '/api/v1/quality/run'
 
-/** Where the alerts of failed checks go (`GET /api/quality/alerts`, the section `quality: alerts:` of settings.yaml). */
-export interface QualityAlertsState { configured: boolean; channel: string | null; channelKnown: boolean; problem: string | null; recipients: string[] }
-
-/** The words for the alerts card: what is set, and what is wrong with it. */
-export function alertsLine(a: QualityAlertsState): string {
-  if (a.problem) return `The alert settings cannot be used: ${a.problem}`
-  if (!a.configured) return 'Alerts of failed checks are off. Name a delivery channel in settings.yaml (quality: alerts: channel:) and a message is sent when a check fails and when it passes again.'
-  const who = a.recipients.length > 0 ? ` to ${a.recipients.join(', ')}` : ''
-  return a.channelKnown ? `A failed check is sent through the channel ${a.channel}${who}, once when it fails and once when it passes again.` : `Alerts name the channel ${a.channel}, which this install does not have: nothing is sent. Add it on the Delivery page.`
-}
+/** What the Quality page says where the alerts of failed checks were: no message is sent for a failed check. */
+export const alertsPausedLine = 'Alerts of failed checks are paused: a failing check is shown on this page and no message is sent for it.'
 
 export const qualityApi = {
   overview: () => request<QualityAnswer>('/api/quality'),
-  alerts: () => request<QualityAlertsState>('/api/quality/alerts'),
   history: (check: Pick<QualityCheck, 'server_id' | 'check_id'>, dataset: string) =>
     request<{ results: QualityResult[] }>(relay(check.server_id, `${historyPath}?dataset=${encodeURIComponent(dataset)}&check=${encodeURIComponent(check.check_id)}`)),
   /** Releases the block a check set, on the server that owns the check (an administrator; the server audits it). */
