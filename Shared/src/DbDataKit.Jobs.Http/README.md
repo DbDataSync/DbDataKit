@@ -15,7 +15,9 @@ await foreach (var page in http.PagesAsync("orders", new CursorPaging { ItemsPat
 
 In a task, an `http` slot: `OutsideHttp.Open(grant, run)` from what `Slot<object>.OpenAsync` gave (the runner resolved the connection's secrets on its side and handed them over for the run), or `Slot<OutsideHttp>("api", kind: "http")`, which the task host fills. The sign-in is the connection's (API key, basic, OAuth 2 client credentials or authorization code, client certificate); a dry run refuses writes. A rotated OAuth refresh token is not written back from a task.
 
-A test, or any code that has its own client, uses `new OutsideHttp(httpClient, options)`.
+A client of a connection sends only to the connection's hosts: its endpoint and what `hosts.extra` covers, with the sign-in on the endpoint's host and the hosts `hosts.sign_in` covers ([docs/integrations.md](../../../docs/integrations.md#which-hosts-an-http-connection-may-reach)). Any other address is refused before anything is sent, with a `ConnectionFailureException` of kind `Permission` that names the connection and the refused host. This covers a full address, a scheme-relative one (`//other.example/x`), a redirect, a paging link and a `Host` header that names another host.
+
+A test, or any code that has its own client, uses `new OutsideHttp(httpClient, options)`. Such a client has no host list, so it sends only to the origin (scheme, host and port) of the `HttpClient`'s base address.
 
 ## What a call does
 

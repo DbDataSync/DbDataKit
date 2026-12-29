@@ -362,3 +362,165 @@ internal static class AsyncExtensions
         return list;
     }
 }
+
+/// <summary>A client of a connection sends only to the connection's hosts, whatever way an address is written.</summary>
+public class OutsideHttpHostTests
+{
+    private const string Key = "api-key-canary-5f0a";
+
+    private static (OutsideHttp Http, FakeApi Api) Connection(Func<HttpRequestMessage, int, HttpResponseMessage>? script = null, bool dryRun = false, string hosts = "extra: [\"https://files.example-cdn.test/exports/*\", \"https://signed.example-cdn.test\"], sign_in: [\"https://signed.example-cdn.test\"], deny: [\"https://denied.example.test\"]")
+    {
+        var yaml = $"schema: connection/2\nkind: http\nname: crm\nendpoint: https://crm.example.test/api\nsign_in: {{ method: api_key, key_secret: env:CRM_KEY }}\nhosts: {{ {hosts} }}\n";
+        var api = new FakeApi(script ?? ((_, _) => FakeApi.Json("[]")));
+        var secrets = new SecretResolverChain([new EnvSecretProvider(name => name == "CRM_KEY" ? Key : null)]);
+        return (OutsideHttp.OpenYaml(yaml, "connections/crm.yml", secrets, new OutsideHttpOptions { DryRun = dryRun, Delay = (_, _) => Task.CompletedTask }, new HttpConnectionOptions(api)), api);
+    }
+
+    private static List<Func<OutsideHttp, string, Task>> Calls() =>
+    [
+        (h, a) => h.GetAsync(a),
+        (h, a) => h.GetAsync(a, [new("q", "1")]),
+        (h, a) => h.SendJsonAsync(HttpMethod.Post, a, new { x = 1 }),
+        (h, a) => h.SendJsonAsync(HttpMethod.Delete, a, null, "key-1"),
+        (h, a) => h.SendAsync(() => new HttpRequestMessage(HttpMethod.Put, new Uri(a, UriKind.RelativeOrAbsolute))),
+        (h, a) => h.SendForAnyStatusAsync(() => new HttpRequestMessage(HttpMethod.Get, new Uri(a, UriKind.RelativeOrAbsolute))),
+        (h, a) => h.OpenReadAsync(a),
+        async (h, a) => await h.PagesAsync(a, new OffsetPaging()).ToListAsync(),
+        async (h, a) => await h.ItemsAsync(a, new LinkHeaderPaging(), resumeFrom: a).ToListAsync(),
+    ];
+
+    [Theory]
+    [InlineData("https://other.example.test/x")]
+    [InlineData("http://other.example.test/x")]
+    [InlineData("HTTPS://OTHER.example.test/x")]
+    [InlineData("//other.example.test/x")]
+    [InlineData("\\\\other.example.test/x")]
+    [InlineData("/\\other.example.test/x")]
+    [InlineData("  https://other.example.test/x")]
+    [InlineData("https://crm.example.test@other.example.test/api/x")]
+    [InlineData("https://crm.example.test.other.example.test/api/x")]
+    [InlineData("https://crm.example.test。other.example.test/api/x")]
+    [InlineData("https://denied.example.test/x")]
+    [InlineData("ftp://other.example.test/x")]
+    [InlineData("https://files.example-cdn.test/private/x")]
+    [InlineData("https://crm.example.test/admin")]
+    [InlineData("../admin")]
+    [InlineData("%2e%2e/admin")]
+    [InlineData("http://crm.example.test/api/x")]
+    public async Task An_address_off_the_connections_hosts_is_refused_by_every_way_of_sending_and_nothing_is_sent(string address)
+    {
+        foreach (var dryRun in new[] { false, true })
+        {
+            var (http, api) = Connection(dryRun: dryRun);
+            using (http)
+                foreach (var call in Calls())
+                {
+                    var refused = await Assert.ThrowsAsync<ConnectionFailureException>(() => call(http, address));
+                    Assert.Equal(ConnectionFailureKind.Permission, refused.Failure.Kind);
+                    Assert.Contains("'crm'", refused.Message);
+                    Assert.DoesNotContain(Key, refused.Message);
+                    Assert.DoesNotContain("admin", refused.Message);
+                }
+            Assert.Empty(api.Requests);
+        }
+    }
+
+    [Theory]
+    [InlineData("https:\\\\other.example.test\\x")]
+    [InlineData("https://%6Fther.example.test/x")]
+    public async Task An_address_the_platform_cannot_parse_sends_nothing(string address)
+    {
+        var (http, api) = Connection();
+        using var client = http;
+        foreach (var call in Calls()) await Assert.ThrowsAnyAsync<Exception>(() => call(client, address));
+        Assert.Empty(api.Requests);
+    }
+
+    [Fact]
+    public async Task The_refusal_names_the_connection_and_the_host_and_never_the_path_or_query()
+    {
+        var (http, _) = Connection();
+        using var client = http;
+        var refused = await Assert.ThrowsAsync<ConnectionFailureException>(() => client.GetAsync("//other.example.test/secret-path?token=abc"));
+        Assert.Contains("the connection 'crm'", refused.Message);
+        Assert.Contains("'other.example.test'", refused.Message);
+        Assert.Contains("[http address-outside-connection]", refused.Message);
+        Assert.DoesNotContain("secret-path", refused.Message);
+        Assert.DoesNotContain("abc", refused.Message);
+    }
+
+    [Theory]
+    [InlineData("https://other.example.test")]
+    [InlineData("crm.example.test.other.example.test")]
+    public async Task A_host_header_that_names_another_host_is_refused(string host)
+    {
+        var (http, api) = Connection();
+        using var client = http;
+        await Assert.ThrowsAnyAsync<Exception>(() => client.SendAsync(() =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, "x");
+            request.Headers.Host = new Uri(host.Contains("://") ? host : "https://" + host).Authority;
+            return request;
+        }));
+        Assert.Empty(api.Requests);
+    }
+
+    [Theory]
+    [InlineData("contacts", "/api/contacts", true)]
+    [InlineData("/contacts", "/api/contacts", true)]
+    [InlineData("https://crm.example.test/api/contacts", "/api/contacts", true)]
+    [InlineData("//signed.example-cdn.test/a", "/a", true)]
+    [InlineData("https://files.example-cdn.test/exports/1.csv", "/exports/1.csv", false)]
+    [InlineData("//files.example-cdn.test/exports/1.csv", "/exports/1.csv", false)]
+    public async Task A_listed_address_is_sent_and_signed_in_only_where_the_list_says(string address, string sent, bool signed)
+    {
+        var (http, api) = Connection();
+        using var client = http;
+        await client.GetAsync(address);
+        Assert.Equal(sent, api.Requests.Single().Url);
+        Assert.Equal(signed, api.Requests.Single().Headers.ContainsKey("X-Api-Key"));
+    }
+
+    [Theory]
+    [InlineData(301)]
+    [InlineData(302)]
+    [InlineData(303)]
+    [InlineData(307)]
+    [InlineData(308)]
+    public async Task A_redirect_off_the_hosts_is_refused_and_one_to_an_extra_host_carries_no_sign_in(int status)
+    {
+        static HttpResponseMessage Redirect(int status, string to) => new((HttpStatusCode)status) { Headers = { Location = new Uri(to, UriKind.RelativeOrAbsolute) } };
+        var (off, offApi) = Connection((_, _) => Redirect(status, "//other.example.test/x"));
+        using (off)
+        {
+            var refused = await Assert.ThrowsAsync<ConnectionFailureException>(() => off.GetAsync("contacts"));
+            Assert.Contains("'other.example.test'", refused.Message);
+            Assert.Single(offApi.Requests);
+        }
+
+        var (extra, extraApi) = Connection((_, n) => n == 1 ? Redirect(status, "https://files.example-cdn.test/exports/1.csv") : FakeApi.Json("[]"));
+        using (extra)
+        {
+            await extra.GetAsync("contacts");
+            Assert.True(extraApi.Requests[0].Headers.ContainsKey("X-Api-Key"));
+            Assert.False(extraApi.Requests[1].Headers.ContainsKey("X-Api-Key"));
+        }
+    }
+
+    [Theory]
+    [InlineData("https://other.example.test/x")]
+    [InlineData("//other.example.test/x")]
+    [InlineData("http://api.example.test/v1/x")]
+    [InlineData("https://api.example.test:8443/v1/x")]
+    public async Task A_client_with_no_host_list_sends_only_to_its_own_origin(string address)
+    {
+        var api = new FakeApi((_, _) => FakeApi.Json("[]"));
+        var client = new HttpClient(api) { BaseAddress = new Uri("https://api.example.test/v1/") };
+        client.DefaultRequestHeaders.Add("X-Api-Key", Key);
+        using var http = new OutsideHttp(client);
+        foreach (var call in Calls()) await Assert.ThrowsAsync<ConnectionFailureException>(() => call(http, address));
+        Assert.Empty(api.Requests);
+        await http.GetAsync("https://api.example.test/v1/x");
+        Assert.Single(api.Requests);
+    }
+}
