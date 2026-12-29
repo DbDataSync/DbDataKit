@@ -149,9 +149,10 @@ same on every machine.
 These paths stay as they are:
 
 - **A path the person gave.** A file named on the command line (`--settings ./test.yaml`, `--out package/`) or in a setting (`platform:`, a
-  data source's allowed folders) is shown as the person wrote it. It is their name for the file.
-- **A file of the operating system on the machine where the person runs the command.** `dbdatasync tool install` names `/usr/local/bin/dbdatasync`,
-  and the command to load the AppArmor profile names `/etc/apparmor.d/dbdatakit-container`. The person types these paths on that machine, and the
+  data source's allowed folders) is shown as the person wrote it. It is their name for the file. The data folder given with `--repo` counts as a
+  path the person gave.
+- **A file of the operating system on the machine where the person runs the command.** The host's install writes the machine's command
+  `/usr/local/bin/dbdatakit`, and the command to load the AppArmor profile names `/etc/apparmor.d/dbdatakit-container`. The person types these paths on that machine, and the
   file is there.
 - **A field of a log entry or of the startup-failure file.** The text of a log entry follows the rule, and a field may hold the whole path for an
   administrator who reads the container's own files. `logger.LogWarning("The file {Path} is not readable.", path)` keeps the path as the field
