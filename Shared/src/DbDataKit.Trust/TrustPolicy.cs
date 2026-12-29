@@ -272,6 +272,14 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     public bool MayReadSecret(SuiteName caller, string path) =>
         Rules.Any(r => r.ReadSecrets is { } paths && r.Caller.Matches(caller) && paths.Any(p => p.EndsWith('*') ? path.StartsWith(p[..^1], StringComparison.Ordinal) : p == path));
 
+    /// <summary>
+    /// Whether <paramref name="caller"/> may read the secret at <paramref name="path"/> from the vault of <paramref name="zone"/>: a rule grants it
+    /// (<see cref="MayReadSecret"/>) and, when the policy names zones, the zone has the caller's group and holds the path.
+    /// </summary>
+    public bool MayReadSecretFrom(SuiteName caller, string zone, string path) =>
+        MayReadSecret(caller, path)
+        && (Zones.Count == 0 || Zones.Any(z => z.Name == zone && caller.Group is { } group && z.Has(new PeerSelector(caller.Kind, group)) && z.Holds(path)));
+
     /// <summary>Reads the policy in <paramref name="text"/>, from the file <paramref name="file"/> (for messages); throws <see cref="TrustPolicyException"/> naming the file and line.</summary>
     public static TrustPolicy Read(string text, string file)
     {

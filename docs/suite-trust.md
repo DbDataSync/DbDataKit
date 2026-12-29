@@ -285,7 +285,7 @@ rules:
   - caller: runner/eu
     read_source: erp         # may read the source erp
     proxy: proxy/windows     # through the proxies of the group windows
-  - caller: gateway          # every Gateway
+  - caller: gateway/main     # the Gateways of the group main
     read_secrets: [connections/erp/*]
 ```
 

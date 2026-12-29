@@ -221,6 +221,9 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
             File.Exists(Path.Combine(folder, AuthorityFile)) ? File.GetLastWriteTimeUtc(Path.Combine(folder, AuthorityFile)) : DateTime.MinValue);
     }
 
+    /// <summary>Raised when <see cref="KeepPolicy"/> has kept a policy: what a service holds under the policy before it is looked at again.</summary>
+    public event Action? PolicyKept;
+
     /// <summary>
     /// Keeps <paramref name="text"/> as the peer's policy when it is signed by the suite's policy key and its number is not lower than the one the peer holds
     /// (the same number only when made later); returns the policy kept, or the one held when <paramref name="text"/> is that one again. Throws
@@ -247,6 +250,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
             _policy = policy;
             _policyStamp = stamp;
         }
+        PolicyKept?.Invoke();
         return policy;
     }
 

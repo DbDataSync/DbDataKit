@@ -663,8 +663,8 @@ and the values kept for the old file are not used.
 ## When the vault does not answer
 
 A service can keep the last value it read of each secret in its own encrypted store and run on it while its vault does not answer: the vault is not
-reached, or it answers 5xx or 429. Each secret has an age limit, 24 hours unless its rule names another, and no rule may name more than 72 hours. A
-rule can also turn the copy off for a secret, and the service then deletes what it kept at the next read. Past its limit, the read fails:
+reached, or it answers 5xx or 429. Every secret has an age limit of 24 hours from the last read; the policy has no setting to change it for one
+secret. Past its limit, the read fails:
 
 ```
 The vault connection 'corp' did not answer, and the last value of 'db/orders' this service read (2026-12-22 10:00:00Z) is older than its limit of 2h.
@@ -672,6 +672,13 @@ The vault connection 'corp' did not answer, and the last value of 'db/orders' th
 
 The copy is one entry of the service's store per secret (`dbdatakit:server:vault-cache:<hash>`), encrypted like every other entry. The vault provider
 writes nothing to disk itself; the service decides whether it keeps a copy. The Gateway and the Runner keep one; the console keeps none.
+
+A service drops the copy of a secret its policy no longer lets it read from that vault: when it keeps a newer policy, and when it starts. For
+example, a Gateway keeps `connections/erp/login`, and a policy arrives that no longer grants its group that path: the copy is deleted at once. If
+the vault stops answering afterwards, the read fails with the vault's error. While the vault answers, it decides each read, and the service keeps no
+copy of what the policy does not grant. A policy grants a copy when a rule lets the service's group read the path and, in a policy that names zones,
+the zone of the vault connection holds the path and the group. A copy from a vault your organisation runs (`hashicorp-vault`,
+`azure-key-vault`) is not covered by the policy's rules and stays until its age limit.
 
 A kept value is used only while the service's trust policy is fresh. A service whose policy was issued more than the staleness ceiling ago (7 days by
 default) reads no secret at all, kept or not, until it reaches the console again:

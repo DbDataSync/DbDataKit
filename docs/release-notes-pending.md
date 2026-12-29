@@ -2369,3 +2369,12 @@ Each item below used to get a message of its own naming what replaced it. It now
   release, start it again (docs/vaults.md, "A cluster someone else initialised"), or write the new policy with a root token. A removed node rejoins
   only with an empty volume: run `docker volume rm dbdatakit-vault` on its machine before the policy places it in the zone again
   (docs/vaults.md, "A node that leaves the zone").
+
+## A kept copy of a secret goes when the policy stops granting it
+
+- **Changed: a Gateway or a Runner deletes the copy it keeps of a secret its policy no longer lets it read** from that zone's vault, when it
+  receives the newer policy and when it starts. An outage of the vault no longer lets it run on such a copy. The vault still answers each read while
+  it is reachable. What to do: nothing. A policy rule must grant every secret a service is to run on through an outage, as it must for the zone's
+  vault to let the service read it.
+- **Changed: a signed policy's staleness ceiling above 30 days is read as the default of 7.** The policy file already refuses one. What to do:
+  nothing.

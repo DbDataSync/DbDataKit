@@ -3,7 +3,15 @@ using System.Collections.Concurrent;
 namespace DbDataKit.Secrets.Vault;
 
 /// <summary>What a value read from a vault is kept under: the connection, a stamp of its definition (a changed connection reads again) and the path.</summary>
-public sealed record VaultCacheKey(string Connection, string Stamp, string Path);
+/// <param name="Connection">The vault connection's name.</param>
+/// <param name="Stamp">A stamp of the connection's definition.</param>
+/// <param name="Path">The secret's path, followed by <c>@version</c> when the reference pinned one.</param>
+/// <param name="Zone">The DbDataKit zone whose OpenBao vault the value came from, which the policy grants reads of; null for another vault.</param>
+public sealed record VaultCacheKey(string Connection, string Stamp, string Path, string? Zone = null)
+{
+    /// <summary>The path of the secret without the version a reference pinned.</summary>
+    public string SecretPath => Path.IndexOf('@') is var at and >= 0 ? Path[..at] : Path;
+}
 
 /// <summary>A value kept from before the vault stopped answering: its fields, and the time after which it is too old to use.</summary>
 public sealed record VaultKept(IReadOnlyDictionary<string, string> Fields, DateTimeOffset Until);
@@ -24,6 +32,9 @@ public interface IVaultCache
 
     /// <summary>What to answer when the vault could not be asked, and until when it may be used; null: the read fails with the vault's error.</summary>
     ValueTask<VaultKept?> FallbackAsync(VaultCacheKey key, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Forgets every value <paramref name="denied"/> picks: a secret a newer policy no longer grants.</summary>
+    ValueTask DropAsync(Func<VaultCacheKey, bool> denied, CancellationToken ct);
 
     /// <summary>Forgets everything kept.</summary>
     ValueTask ForgetAsync(CancellationToken ct);
@@ -46,10 +57,10 @@ public sealed class MemoryVaultCache : IVaultCache
 
     public ValueTask<VaultKept?> FallbackAsync(VaultCacheKey key, DateTimeOffset now, CancellationToken ct) => ValueTask.FromResult<VaultKept?>(null);
 
-    /// <summary>Forgets what is kept for one connection and path, such as a secret a newer policy no longer grants.</summary>
-    public void Forget(string connection, string path)
+    public ValueTask DropAsync(Func<VaultCacheKey, bool> denied, CancellationToken ct)
     {
-        foreach (var key in _entries.Keys.Where(k => k.Connection == connection && k.Path == path)) _entries.TryRemove(key, out _);
+        foreach (var key in _entries.Keys.Where(denied)) _entries.TryRemove(key, out _);
+        return ValueTask.CompletedTask;
     }
 
     public ValueTask ForgetAsync(CancellationToken ct)
