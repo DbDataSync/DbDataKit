@@ -2,6 +2,8 @@ using DbDataKit.Delivery;
 using DbDataKit.Monitoring;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DbDataKit.Server.Tests;
@@ -58,5 +60,42 @@ public sealed class ConsoleHealthAlertTests : IAsyncLifetime
         await alerts.RunOnceAsync();
         var told = Assert.Single(Failing(delivery));
         Assert.Equal((AlertKinds.UnlinkedGroup, "unlinked:" + ConsoleRunnerRelay.Id), (told.Kind, told.Source));
+    }
+
+    [Fact]
+    public async Task A_servers_certificate_backup_and_other_links_are_told_and_kept_while_it_cannot_be_asked()
+    {
+        var ends = DateTimeOffset.UtcNow.AddDays(3);
+        await using var server = await PairableServer.StartAsync(instanceId: "workspace-1", map: app =>
+        {
+            app.MapGet("/api/v1/certificate", () => Results.Json(new { not_after = ends }));
+            app.MapGet("/api/v1/recovery", () => Results.Json(new { state = new { backup = new { directory = "/data/backups", last = DateTimeOffset.UtcNow.AddDays(-5), last_outcome = "succeeded" } } }));
+            app.MapGet("/api/v1/links", () => Results.Json(new { links = new[] { new { link = LinkNames.Policy, peer = "console", severity = "error", finding = "The policy is old." } } }));
+        });
+        await server.JoinAsync(rig.App, name: "Workshop");
+        var (delivery, alerts, _) = Build(AlertKinds.CertificateExpiry, AlertKinds.OldBackup, AlertKinds.StaleLink);
+        await alerts.RunOnceAsync();
+
+        var told = Failing(delivery).Where(s => s.Source.Contains("workspace-1", StringComparison.Ordinal)).Select(s => s.Kind).Order(StringComparer.Ordinal);
+        Assert.Equal([AlertKinds.CertificateExpiry, AlertKinds.OldBackup, AlertKinds.StaleLink], told);
+
+        await server.StopAsync();
+        Assert.Equal(0, (await alerts.RunOnceAsync()).Recovered);
+    }
+
+    [Fact]
+    public void The_rules_that_are_on_are_copied_into_a_runner_s_configuration_folder_and_taken_out_when_they_are_off()
+    {
+        var delivery = Service<ConsoleDelivery>();
+        var file = Path.Combine(rig.Directory, ConsoleConfigRepository.ServersFolder.TrimEnd('/'), ConsoleRunnerRelay.Id, "alerting", "alerts.yml");
+        Assert.True(delivery.AlertRules.Set(new AlertRule(AlertKinds.StaleLink, true, null, [], 60, null), 0));
+        Service<ConsoleServerAlerts>().KeepCopies();
+        Assert.Contains("stale-link", File.ReadAllText(file));
+        Assert.Null(DbDataKit.Runner.Api.RunnerConfigCopyApi.Check(new Dictionary<string, string> { [ServerAlertFolder.AlertsFile] = File.ReadAllText(file) }));
+
+        var on = delivery.AlertRules.Rules().Single(r => r.Kind == AlertKinds.StaleLink);
+        Assert.True(delivery.AlertRules.Set(on with { Enabled = false }, on.Version));
+        Service<ConsoleServerAlerts>().KeepCopies();
+        Assert.False(File.Exists(file));
     }
 }

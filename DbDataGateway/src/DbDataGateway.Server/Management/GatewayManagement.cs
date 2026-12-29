@@ -218,7 +218,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         if (files.TryGetValue(DbDataKit.Web.Trust.GatewayLinkConfig.FileName, out var link) && DbDataKit.Web.Trust.GatewayLinkConfig.Check(link, DbDataKit.Web.Trust.GatewayLinkConfig.FileName) is { } linked) errors.Add(linked);
         if (files.TryGetValue(GatewayDefinitionsManagement.BindingsFile, out var bindings) && DbDataKit.Web.Trust.DefinitionBindingsFile.Check(bindings, GatewayDefinitionsManagement.BindingsFile) is { } bound) errors.Add(bound);
         DbDataKit.Dialect.ReleaseChannelList? channels = null;
-        try { if (files.TryGetValue(DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName, out var listed)) channels = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Parse(listed, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName); }
+        try { if (files.TryGetValue(DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName, out var channelsText)) channels = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Parse(channelsText, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName); }
         catch (DbDataKit.Dialect.ReleaseChannelListException ex)
         {
             // recovery: the refusal names the file and the line, and the folder is not taken
