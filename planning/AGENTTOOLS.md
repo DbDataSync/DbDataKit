@@ -293,7 +293,7 @@ hide, null, mask, by person and group); the prompting settings of `agent-policy/
 
 **Open questions.**
 
-- Where user-defined roles live: the identity home (one place for every server and app) or each server.
+- Where user-defined roles live: an identity home (each Gateway group's; IDENTITY, "Several identity homes in one install") or each server.
 - Role-based access to a connection: which roles may use an external model connection to register MCP clients (until then every signed-in person
   may use every one; `docs/agent-tools.md`, "MCP clients").
 - Whether a model's `access:` rules and these permissions are one format, or the model's rules stay and are referred to.
