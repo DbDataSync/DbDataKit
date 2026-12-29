@@ -85,7 +85,7 @@ internal sealed class RemoteModelConnection(Hosted.HostedChannel channel, string
         var request = new ModelChatRequest { Handle = handle, RequestJson = requestJson };
         if (contextRecord is not null) request.ContextRecord = contextRecord;
         var reply = await channel.Unary(() => channel.Client.ModelChatAsync(request, channel.Headers, cancellationToken: ct)).ConfigureAwait(false);
-        return new ModelAnswer(reply.ResponseJson, reply.Model, reply.Turn);
+        return new ModelAnswer(reply.ResponseJson, reply.Model, reply.Turn, decimal.TryParse(reply.Cost, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var cost) ? cost : 0m);
     }
 
     public async ValueTask DisposeAsync()

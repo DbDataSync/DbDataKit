@@ -31,7 +31,7 @@ public sealed class RunDefinitionException(string message, Exception? inner = nu
 
 /// <summary>
 /// The model of an agent, held by the Runner (the connection API <c>model/1</c>): one conversation, each request a turn. The request and the answer are JSON in the form the agent runtime writes
-/// (<c>ModelWire</c> of <c>DbDataKit.Agents</c>): the messages, the tools offered and the options; the answer, its usage and the model that answered.
+/// (<c>ModelExchange</c> of <c>DbDataKit.Agents</c>): the messages, the tools offered and the options; the answer, its usage and the model that answered.
 /// </summary>
 public interface IModelConnection : IAsyncDisposable
 {
@@ -42,5 +42,5 @@ public interface IModelConnection : IAsyncDisposable
     Task<ModelAnswer> ChatAsync(string requestJson, string? contextRecord, CancellationToken ct = default);
 }
 
-/// <summary>The model's answer to one turn: the response as JSON, the model that answered (<c>connection/model</c>) and the turn's number in the conversation, from 1.</summary>
-public sealed record ModelAnswer(string ResponseJson, string Model, int Turn);
+/// <summary>The model's answer to one turn: the response as JSON, the model that answered (<c>connection/model</c>), the turn's number in the conversation, from 1, and its price as the model's connection lists it (0 when it lists none).</summary>
+public sealed record ModelAnswer(string ResponseJson, string Model, int Turn, decimal Cost = 0m);

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using DbDataKit.State;
 
 namespace DbDataKit.Agents.Evaluation;
 
@@ -205,4 +206,14 @@ public static class EvaluationGate
         return score + 0.00005m >= min ? null
             : $"{agent} {agentVersion} cannot be promoted to {channel}: its last evaluation scored {score:0.00}{(latestTotal is { } t && latestPassed is { } p ? $" ({p} of {t} cases passed)" : "")}, below the minimum of {min:0.00} set for {channel}.";
     }
+}
+
+/// <summary>An evaluation run as the <c>agents</c> module keeps it (<see cref="EvaluationStore"/>), whichever host ran it: the console, or a Runner task.</summary>
+public static class EvaluationRecords
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Web = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    public static EvaluationRunRow Row(EvaluationRunResult run) =>
+        new(run.Id, run.Agent, run.AgentVersion, run.Channel, run.Model, System.Text.Json.JsonSerializer.Serialize(run.KnowledgeVersions, Web), run.Trigger, (decimal)run.Score, run.Passed, run.Total, run.Cost, run.StartedAt, run.FinishedAt,
+            [.. run.Cases.Select(c => new EvaluationCaseRow(run.Id, c.Case, c.Task, (decimal)c.Score, c.Passed, c.Answer, System.Text.Json.JsonSerializer.Serialize(c.Checks.Select(k => new { k.Kind, k.Detail, k.Method, k.Score, k.Message, k.Judgement }), Web), c.InputTokens, c.OutputTokens, c.Cost, c.Problem))]);
 }

@@ -1048,7 +1048,7 @@ message ReadDefinitionReply {
   repeated string depends_on = 6;
 }
 
-// One request to the model of a handle opened with api "model/1": the conversation, the tools and the options as JSON (ModelWire of DbDataKit.Agents),
+// One request to the model of a handle opened with api "model/1": the conversation, the tools and the options as JSON (ModelExchange of DbDataKit.Agents),
 // and what the turn was given (layer/id@version per line), which the runner keeps with the turn's record.
 message ModelChatRequest {
   string handle = 1;
@@ -1057,9 +1057,10 @@ message ModelChatRequest {
 }
 
 message ModelChatReply {
-  string response_json = 1;   // the model's answer as JSON (ModelWire)
+  string response_json = 1;   // the model's answer as JSON (ModelExchange)
   string model = 2;           // connection/model of the model that answered
   int32 turn = 3;             // the turn's number in the handle's conversation, from 1
+  string cost = 4;            // the turn's price as the model's connection lists it, a decimal number ("0" when it lists none)
 }
 
 message RecordEvaluationRequest {

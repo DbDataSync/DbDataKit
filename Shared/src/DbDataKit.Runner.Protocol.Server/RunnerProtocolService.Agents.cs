@@ -88,7 +88,7 @@ internal sealed partial class RunnerProtocolService
         var start = session.Grant.Start;
         new AgentStore(session.Grant.Environment.Database).RecordTurn(conversation.Id, turn, Person(start), conversation.Agent, conversation.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), answer.Model,
             answer.InputTokens, answer.OutputTokens, answer.Cost, null, request.HasContextRecord ? request.ContextRecord : null);
-        return new ModelChatReply { ResponseJson = answer.ResponseJson, Model = answer.Model, Turn = turn };
+        return new ModelChatReply { ResponseJson = answer.ResponseJson, Model = answer.Model, Turn = turn, Cost = answer.Cost.ToString(System.Globalization.CultureInfo.InvariantCulture) };
     });
 
     public override Task<RecordEvaluationReply> RecordEvaluation(RecordEvaluationRequest request, ServerCallContext context) => Guard(() =>

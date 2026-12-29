@@ -81,6 +81,7 @@
     <Project Path="src/DbDataKit.Knowledge.Onnx/DbDataKit.Knowledge.Onnx.csproj" />
     <Project Path="src/DbDataKit.Agents/DbDataKit.Agents.csproj" />
     <Project Path="src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
+    <Project Path="src/DbDataKit.Agents.Runner/DbDataKit.Agents.Runner.csproj" />
     <Project Path="src/DbDataKit.Lineage/DbDataKit.Lineage.csproj" />
     <Project Path="src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
     <Project Path="src/DbDataKit.Testing.FileServers/DbDataKit.Testing.FileServers.csproj" />

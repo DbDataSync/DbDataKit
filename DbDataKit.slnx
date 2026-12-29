@@ -102,6 +102,7 @@
     <Project Path="Shared/src/DbDataKit.Access/DbDataKit.Access.csproj" />
     <Project Path="Shared/src/DbDataKit.Agents/DbDataKit.Agents.csproj" />
     <Project Path="Shared/src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
+    <Project Path="Shared/src/DbDataKit.Agents.Runner/DbDataKit.Agents.Runner.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Apply/DbDataKit.Build.Apply.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Commands/DbDataKit.Build.Commands.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Runner/DbDataKit.Build.Runner.csproj" />
