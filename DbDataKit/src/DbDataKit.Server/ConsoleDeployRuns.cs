@@ -112,7 +112,8 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
     {
         if (caller is null) throw new Refusal(401, "Sign in first.");
         var version = served ? null : deployed.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var result = await DdlApproval.StartAsync(operations, pipeline, deployed.Runner, caller, new DdlApproval.Run(new DbDataKit.Runner.TaskRef(deployed.Package, deployed.Channel, task), version, inputs, statements), ct)
+        var result = await DdlApproval.StartAsync(operations, pipeline, deployed.Runner, caller, new DdlApproval.Run(new DbDataKit.Runner.TaskRef(deployed.Package, deployed.Channel, task), version, inputs, statements), ct,
+                new DdlApproval.Approved(task == ContractPlans.Task ? "deploy contract" : "deploy-run start"))
             ?? throw new Refusal(502, $"{deployed.Runner.Name} did not list its operation task run, so the run was not started.");
         if (result.Error is { } error) throw new Refusal(OperationEndpoints.HttpStatusOf(error), error.Message);
         var runId = (string?)result.Output?["run"] ?? throw new Refusal(502, $"{deployed.Runner.Name} started {task} and did not say which run.");
@@ -131,12 +132,12 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
     /// The answer of the run <paramref name="runId"/> the person started on the deploy's Runner (the rows of a preview, a strategy's candidates), taken once from the Runner's memory and passed on, never kept by the console: not in its
     /// audit, its log or the deploy's record (Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept).
     /// </summary>
-    public async Task<DeployRunOutcome> AnswerAsync(string deployId, Guid runId, RelayPerson person, CancellationToken ct)
+    public async Task<DeployRunOutcome> AnswerAsync(string deployId, Guid runId, RelayPerson person, CancellationToken ct, TimeSpan? wait = null)
     {
         try
         {
             var deployed = await FindAsync(deployId, person, ct);
-            return await WaitForAnswerAsync(deployed, CallsOf(deployed, person), runId, person, TimeSpan.Zero, ct);
+            return await WaitForAnswerAsync(deployed, CallsOf(deployed, person), runId, person, wait ?? TimeSpan.Zero, ct);
         }
         catch (Exception ex) when (ex is Refusal or DeployException) { return DeployRunOutcome.Error(StatusOf(ex), ex.Message); }
     }
@@ -171,15 +172,21 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
         }
     }
 
-    /// <summary>The run <paramref name="runId"/> on the deploy's Runner, with the steps named <paramref name="step"/> its task recorded while it ran; 404 when the Runner has no such run.</summary>
-    public async Task<DeployRunOutcome> RunAsync(string deployId, Guid runId, string? step, RelayPerson person, CancellationToken ct)
+    /// <summary>
+    /// The run <paramref name="runId"/> on the deploy's Runner, with the steps named <paramref name="step"/> its task recorded while it ran, and with <paramref name="log"/> the lines it wrote to its log (<c>log</c>, at most 200);
+    /// 404 when the Runner has no such run.
+    /// </summary>
+    public async Task<DeployRunOutcome> RunAsync(string deployId, Guid runId, string? step, RelayPerson person, CancellationToken ct, bool log = false)
     {
         try
         {
             var deployed = await FindAsync(deployId, person, ct);
-            return await CallsOf(deployed, person).RunOfAsync(deployed.Package, deployed.Channel, runId, string.IsNullOrWhiteSpace(step) ? null : step, ct) is { } found
-                ? new(200, new JsonObject { ["run"] = found })
-                : DeployRunOutcome.Error(404, $"{deployed.Runner.Name} has no run {runId}.");
+            var calls = CallsOf(deployed, person);
+            if (await calls.RunOfAsync(deployed.Package, deployed.Channel, runId, string.IsNullOrWhiteSpace(step) ? null : step, ct) is not { } found)
+                return DeployRunOutcome.Error(404, $"{deployed.Runner.Name} has no run {runId}.");
+            var body = new JsonObject { ["run"] = found, ["package"] = deployed.Package, ["channel"] = deployed.Channel };
+            if (log) body["log"] = LogLines(await calls.LogOfAsync(runId, ct: ct));
+            return new(200, body);
         }
         catch (Exception ex) when (ex is Refusal or DeployException) { return DeployRunOutcome.Error(StatusOf(ex), ex.Message); }
     }
@@ -188,18 +195,21 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
     /// The newest run of <paramref name="task"/> in the deploy's channel (of any version: a preflight before activation, or a Re-check of the version served later), with the steps named <paramref name="step"/> it recorded; <c>run</c> is
     /// null when the task never ran there. What a screen shows as the newest check of a channel.
     /// </summary>
-    public async Task<DeployRunOutcome> NewestAsync(string deployId, string task, string? step, RelayPerson person, CancellationToken ct)
+    public async Task<DeployRunOutcome> NewestAsync(string deployId, string task, string? step, RelayPerson person, CancellationToken ct, bool log = false)
     {
         try
         {
             var deployed = await FindAsync(deployId, person, ct);
-            var found = await CallsOf(deployed, person).NewestRunAsync(deployed.Package, deployed.Channel, task, string.IsNullOrWhiteSpace(step) ? null : step, ct);
-            return new(200, new JsonObject
+            var calls = CallsOf(deployed, person);
+            var found = await calls.NewestRunAsync(deployed.Package, deployed.Channel, task, string.IsNullOrWhiteSpace(step) ? null : step, ct);
+            var body = new JsonObject
             {
                 ["package"] = deployed.Package, ["channel"] = deployed.Channel, ["task"] = task, ["runner"] = deployed.Runner.InstanceId, ["runner_name"] = deployed.Runner.Name,
                 ["link"] = found is null ? null : $"/servers/{Uri.EscapeDataString(deployed.Runner.InstanceId)}/runs?run={found["id"]?.ToJsonString().Trim('"')}",
                 ["run"] = found,
-            });
+            };
+            if (log && found is not null && Guid.TryParse(found["id"]?.ToJsonString().Trim('"'), out var newest)) body["log"] = LogLines(await calls.LogOfAsync(newest, ct: ct));
+            return new(200, body);
         }
         catch (Exception ex) when (ex is Refusal or DeployException) { return DeployRunOutcome.Error(StatusOf(ex), ex.Message); }
     }
@@ -355,6 +365,9 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
     private static int StatusOf(Exception ex) => (ex is Refusal r ? r.Status : ((DeployException)ex).Status) is var code and >= 400 and < 600 ? code : 502;
 
     private static JsonArray Steps(List<string> steps) => new([.. steps.Select(s => (JsonNode?)s)]);
+
+    private static JsonArray LogLines(IReadOnlyList<DbDataKit.Runner.Client.ClientLogLine>? lines) =>
+        new([.. (lines ?? []).Select(l => (JsonNode?)new JsonObject { ["id"] = l.Id, ["at"] = l.At, ["level"] = l.Level, ["message"] = l.Message })]);
 
     private void Audit(RelayPerson person, string verb, Deployed deployed, string what, bool served, string outcome, object detail) =>
         audit.Record(new AuditEvent("user", person.Id, verb, outcome, TargetKind: "server", TargetId: deployed.Runner.InstanceId,
