@@ -797,7 +797,11 @@ its `server.yaml`. Any other Runner refuses to open it with the code `any-host-n
 Runner's server.yaml`, or the connection lists the hosts it reaches instead." List the addresses where you can: an open connection lets a job send
 data to any address.
 
-A task that runs Unsandboxed (allowed) and opens the connection with `OutsideHttp.Open` follows the same list and the same sign-in rule.
+A task that runs Unsandboxed (allowed) and opens the connection with `OutsideHttp.Open` follows the same list and the same sign-in rule. So does
+every address it gives the client, a scheme-relative one (`//other.example/x`) included, and a `Host` header that names another host than the
+address is refused. The refusal is a `ConnectionFailureException` of kind `Permission` that names the connection and the refused host, never a
+path or a query: "Nothing was sent: the connection 'vendor' does not reach that address on the host 'other.example': name a path under the
+connection's address, or list the address in `hosts.extra`. [http address-outside-connection]".
 The Runner's `allow_any_host` applies only to the connections the Runner opens itself: such a task opens an open connection in its own process
 whatever the setting, since it has the network anyway. So the Runner records each open connection it hands such a task: the first time a run
 asks for the grant of a slot whose connection is open, the run's log gets a line and the Runner's audit a row `runner.run.open_connection`,
