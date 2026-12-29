@@ -533,13 +533,13 @@
         }
       }
     },
-    "widget_embed": {
+    "widget_external": {
       "description": "An external report server's report (plan 32 DBR19, dashboards only: a report is paged and exported and refuses it, which the loaders say). Framed when the host approves the address's origin (an app instance's `frame` exception, plan 26 AP17), a link when it does not.",
       "type": "object",
       "required": ["type", "url"],
       "additionalProperties": false,
       "properties": {
-        "type": { "const": "embed" },
+        "type": { "const": "external" },
         "title": { "$ref": "#/$defs/title" },
         "url": { "description": "An absolute https address, no credentials, no spaces, at most 2000 characters.", "type": "string", "pattern": "^https://[^\\s@/]+([/?#]\\S*)?$", "maxLength": 2000 },
         "with": {
@@ -574,7 +574,7 @@
         { "$ref": "#/$defs/widget_text" },
         { "$ref": "#/$defs/widget_image" },
         { "$ref": "#/$defs/widget_control" },
-        { "$ref": "#/$defs/widget_embed" },
+        { "$ref": "#/$defs/widget_external" },
         { "$ref": "#/$defs/widget_custom" }
       ]
     },

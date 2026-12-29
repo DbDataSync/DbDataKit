@@ -47,7 +47,7 @@ describe('an opened item', () => {
   })
 
   it('says a custom page opens at the apps host, not in a report server', () => {
-    const out = html(<Opened opening={{ key: 'views:page/acme.regional', mode: 'link', title: 'Regional', kind: 'page', name: 'acme.regional', url: 'https://apps.example/apps/acme/_views/regional?region=West' } as CatalogOpening} source={null} values={{}} />)
+    const out = html(<Opened opening={{ key: 'views:app-page/acme.regional', mode: 'link', title: 'Regional', kind: 'app-page', name: 'acme.regional', url: 'https://apps.example/apps/acme/_views/regional?region=West' } as CatalogOpening} source={null} values={{}} />)
     expect(out).toContain('>Open the page<')
     expect(out).toContain('apps host')
     expect(out).not.toContain('report server')
@@ -55,7 +55,7 @@ describe('an opened item', () => {
   })
 
   it('sends one of our documents to its board with the source and the values', () => {
-    const out = html(<Opened opening={{ key: 'views:dashboard/sales', mode: 'document', title: 'Sales', kind: 'dashboard', name: 'sales' }} source="gw1" values={{ region: ['West'] }} />)
+    const out = html(<Opened opening={{ key: 'views:page/sales', mode: 'document', title: 'Sales', kind: 'dashboard', name: 'sales' }} source="gw1" values={{ region: ['West'] }} />)
     expect(out).toContain('href="/views/dashboards/sales?source=gw1&amp;p.region=West"')
   })
 })

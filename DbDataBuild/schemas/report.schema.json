@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Report document (report/1)",
+  "title": "Page document of kind report (page/1)",
   "description": "A report: the shared core (widgets, parameters, layouts, theme) plus strict, limits and cover defaults. Its default layout is a flow layout; it may carry fit layouts for the screen. A report is a run: refresh is refused. The loader (DbDataKit.Views) is the authority; a test keeps the two equal. Bundled from Shared/web/visuals/schemas by scripts/bundle_views_schemas.py: edit the sources, not this file.",
   "type": "object",
   "required": [
-    "schemaVersion",
+    "schema",
     "kind",
     "title",
     "widgets",
@@ -12,8 +12,8 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": {
-      "const": 1
+    "schema": {
+      "const": "page/1"
     },
     "kind": {
       "const": "report"
@@ -1769,7 +1769,7 @@
           "$ref": "#/$defs/core__widget_control"
         },
         {
-          "$ref": "#/$defs/core__widget_embed"
+          "$ref": "#/$defs/core__widget_external"
         },
         {
           "$ref": "#/$defs/core__widget_custom"
@@ -1896,7 +1896,7 @@
         }
       }
     },
-    "core__widget_embed": {
+    "core__widget_external": {
       "description": "An external report server's report (plan 32 DBR19, dashboards only: a report is paged and exported and refuses it, which the loaders say). Framed when the host approves the address's origin (an app instance's `frame` exception, plan 26 AP17), a link when it does not.",
       "type": "object",
       "required": [
@@ -1906,7 +1906,7 @@
       "additionalProperties": false,
       "properties": {
         "type": {
-          "const": "embed"
+          "const": "external"
         },
         "title": {
           "$ref": "#/$defs/core__title"

@@ -53,7 +53,7 @@ internal static class StateVerifyVerb
             if (snapshot is not null && !parsed.Has("db") && against is null)
             {
                 // the snapshot alone: no database is opened, so no settings are read
-                await output.Out.WriteLineAsync($"Checking the snapshot '{Path.GetFullPath(snapshot)}' against its own manifest (no database).");
+                await output.Out.WriteLineAsync($"Checking the snapshot '{snapshot}' against its own manifest (no database).");
                 result = await new StateSnapshotService().VerifyAsync(snapshot, StateSnapshotSupport.Lines(output.Out), output.Cancellation);
             }
             else
@@ -63,7 +63,7 @@ internal static class StateVerifyVerb
                 var progress = StateSnapshotSupport.VerifyLines(output.Out);
                 if (snapshot is not null)
                 {
-                    await output.Out.WriteLineAsync($"Comparing {opened.Endpoint.Describe()} with the snapshot '{Path.GetFullPath(snapshot)}'.");
+                    await output.Out.WriteLineAsync($"Comparing {opened.Endpoint.Describe()} with the snapshot '{snapshot}'.");
                     result = await opened.Service.VerifyAsync(opened.Endpoint, snapshot, opened.Modules, context.Scope, options, progress, output.Cancellation);
                 }
                 else

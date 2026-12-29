@@ -190,11 +190,13 @@ public sealed class AccessExplainTests : IDisposable
             return new ManagementCaller(new ValidatedToken(client, id ?? "root", name ?? "Root", false, roles, new Dictionary<string, ServerRole>(), "token-1", Time.Now, Time.Now.AddMinutes(5)));
         }
 
+        public ManagementResult Post(ManagementCaller caller, string route) => Api.HandleAsync("POST", route, caller).GetAwaiter().GetResult();
+
         public ManagementResult Get(ManagementCaller caller, string route, params (string Name, string Value)[] query)
         {
             var collection = new System.Collections.Specialized.NameValueCollection();
             foreach (var (name, value) in query) collection.Add(name, value);
-            return Api.Handle("GET", route, caller, collection);
+            return Api.HandleAsync("GET", route, caller, collection).GetAwaiter().GetResult();
         }
     }
 
@@ -373,11 +375,11 @@ public sealed class AccessExplainTests : IDisposable
         Assert.Equal(400, f.Get(admin, GatewayAccessManagement.ExplainRoute, ("subject", "Ann")).Status);
         Assert.Equal(400, f.Get(admin, GatewayAccessManagement.ExplainRoute, ("subject", "Ann"), ("model", "orders_model"), ("row", "status=Completed")).Status);   // a row needs its dataset
         Assert.Equal(400, f.Get(admin, GatewayAccessManagement.ExplainRoute, ("subject", "Ann"), ("model", "orders_model"), ("dataset", "fact_sales"), ("row", "status")).Status);
-        Assert.Equal(405, f.Api.Handle("POST", GatewayAccessManagement.ExplainRoute, admin).Status);
+        Assert.Equal(405, f.Post(admin, GatewayAccessManagement.ExplainRoute).Status);
         // an administrator's explain and coverage are audited, a person's own is not an administrator's act
         f.Get(admin, GatewayAccessManagement.ExplainRoute, ("subject", "Ann"), ("model", "orders_model"));
         f.Get(admin, GatewayAccessManagement.CoverageRoute, ("model", "orders_model"));
-        Assert.Equal(["access explain", "access coverage"], f.Audit.Entries.Select(e => e.Command));
+        Assert.Equal(["access.explain-any", "access.coverage"], f.Audit.Entries.Select(e => e.Command));
     }
 
     /// <summary>The command line over the local channel: a channel server that answers as the host's does (the operating-system user holds every role), the real command, its JSON checked against the output schema.</summary>
@@ -389,13 +391,13 @@ public sealed class AccessExplainTests : IDisposable
         var socket = Path.Combine(_dir, "run");
         Directory.CreateDirectory(DbDataGateway.Server.Configuration.GatewayConfigFile.DirectoryIn(_dir));
         File.WriteAllText(Path.Combine(DbDataGateway.Server.Configuration.GatewayConfigFile.DirectoryIn(_dir), "server.yaml"), $"management: {{ localChannel: true, localChannelDirectory: '{socket}' }}\n");
-        await using var server = new DbDataKit.Hosting.Local.LocalChannelServer(new DbDataKit.Hosting.Local.LocalChannelOptions("dbdatakit-gateway") { Directory = socket }, (request, _) =>
+        await using var server = new DbDataKit.Hosting.Local.LocalChannelServer(new DbDataKit.Hosting.Local.LocalChannelOptions("dbdatakit-gateway") { Directory = socket }, async (request, cancellation) =>
         {
             var message = JsonNode.Parse(request)!.AsObject();
             var path = (string)message["path"]!;
             var query = System.Web.HttpUtility.ParseQueryString(path.Contains('?') ? path[(path.IndexOf('?') + 1)..] : "");
-            var result = f.Api.Handle((string)message["method"]!, path.Split('?')[0], ManagementCaller.Local("root"), query);
-            return Task.FromResult(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["status"] = result.Status, ["body"] = result.Body }));
+            var result = await f.Api.HandleAsync((string)message["method"]!, path.Split('?')[0], ManagementCaller.Local("root"), query, cancellation);
+            return System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["status"] = result.Status, ["body"] = result.Body });
         });
         server.Start();
 

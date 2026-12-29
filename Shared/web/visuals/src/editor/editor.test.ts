@@ -30,8 +30,8 @@ describe('the canonical text', () => {
   })
 
   it('puts keys in the order a person reads them, tiles on one line, and keeps a multi-line text as a block', () => {
-    const canonical = canonicalText({ layouts: [{ tiles: [{ h: 2, w: 3, y: 1, x: 0, widget: 'net' }], type: 'reflow', grid: { columns: 12 }, name: 'desk', default: true }], widgets: { n: { query: { model: 'm' }, encodings: { value: 'a.b' }, type: 'metric' }, t: { type: 'text', text: 'one\ntwo\n' } }, title: 'T', kind: 'dashboard', schemaVersion: 1 })
-    expect(canonical.indexOf('schemaVersion')).toBeLessThan(canonical.indexOf('kind'))
+    const canonical = canonicalText({ layouts: [{ tiles: [{ h: 2, w: 3, y: 1, x: 0, widget: 'net' }], type: 'reflow', grid: { columns: 12 }, name: 'desk', default: true }], widgets: { n: { query: { model: 'm' }, encodings: { value: 'a.b' }, type: 'metric' }, t: { type: 'text', text: 'one\ntwo\n' } }, title: 'T', kind: 'dashboard', schema: 'page/1' })
+    expect(canonical.indexOf('schema:')).toBeLessThan(canonical.indexOf('kind'))
     expect(canonical.indexOf('title')).toBeLessThan(canonical.indexOf('widgets'))
     expect(canonical).toContain('- {widget: net, x: 0, y: 1, w: 3, h: 2}')
     expect(canonical).toMatch(/name: desk\n {4}type: reflow\n {4}default: true\n {4}grid: \{columns: 12\}/)
@@ -54,7 +54,7 @@ describe('the draft', () => {
     const agent = `# written by an agent
 title: "Agent board"
 kind: dashboard
-schemaVersion: 1
+schema: page/1
 layouts:
   - {tiles: [{widget: a, x: 0, y: 0, w: 6, h: 2}], grid: {columns: 12}, type: reflow, default: true, name: desk}
 widgets:
@@ -70,7 +70,7 @@ widgets:
     const formatted = must(format(draft))
     expect(value(formatted.text)).toEqual(value(agent))
     expect(formatted.text).not.toContain('#')
-    expect(formatted.text.indexOf('schemaVersion')).toBeLessThan(formatted.text.indexOf('title'))
+    expect(formatted.text.indexOf('schema:')).toBeLessThan(formatted.text.indexOf('title'))
   })
 
   it('an edit through a command keeps the comments, the order and the style of everything else', async () => {
@@ -427,7 +427,7 @@ describe('selectors', () => {
 
 describe('where a new key goes', () => {
   it('a key a command adds to a document, layout, widget, tile or parameter lands in canonical order, and unknown keys stay where they were', async () => {
-    const text = 'title: T\nkind: dashboard\nschemaVersion: 1\nx-note: kept\nwidgets:\n  a: {text: hi, type: text}\nlayouts:\n  - {tiles: [{y: 0, widget: a, x: 0, w: 6, h: 1}], grid: {columns: 12}, name: desk, type: reflow, default: true}\n'
+    const text = 'title: T\nkind: dashboard\nschema: page/1\nx-note: kept\nwidgets:\n  a: {text: hi, type: text}\nlayouts:\n  - {tiles: [{y: 0, widget: a, x: 0, w: 6, h: 1}], grid: {columns: 12}, name: desk, type: reflow, default: true}\n'
     let d = newDraft('dashboard', 'x', text)
     d = must(editAll(d, [
       { type: 'setPath', path: ['refresh', 'every'], value: '5m' },
@@ -440,7 +440,7 @@ describe('where a new key goes', () => {
     // refresh and parameters come before widgets; unknown `x-note` keeps its place
     expect(d.text.indexOf('parameters:')).toBeLessThan(d.text.indexOf('widgets:'))
     expect(d.text.indexOf('refresh:')).toBeLessThan(d.text.indexOf('widgets:'))
-    expect(Object.keys(d.value!).indexOf('x-note')).toBeGreaterThan(Object.keys(d.value!).indexOf('schemaVersion'))
+    expect(Object.keys(d.value!).indexOf('x-note')).toBeGreaterThan(Object.keys(d.value!).indexOf('schema'))
     const layout = Object.keys((d.value!.layouts[0] as unknown) as object)
     expect(layout).toEqual(['tiles', 'grid', 'name', 'type', 'default', 'when', 'overflow'])
     expect(Object.keys(d.value!.widgets.a!)).toEqual(['text', 'type', 'title'])

@@ -2,7 +2,7 @@
 import { DEFINITION_KIND } from '@dbdatakit/shell'
 export const TRUST_KINDS = [
   DEFINITION_KIND.semanticModel, DEFINITION_KIND.dataSource, DEFINITION_KIND.entityModel, DEFINITION_KIND.app, DEFINITION_KIND.appInstance,
-  DEFINITION_KIND.appNavigation, DEFINITION_KIND.appApproval, DEFINITION_KIND.dashboard, DEFINITION_KIND.report,
+  DEFINITION_KIND.appNavigation, DEFINITION_KIND.appApproval, DEFINITION_KIND.page,
 ] as const
 
 /** What the mode of the group means for signatures. */

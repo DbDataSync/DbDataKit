@@ -29,11 +29,13 @@ export function mockMine(page: Page) {
   const stamp = () => `2026-11-08T12:${String(state.clock++).padStart(2, '0')}:00Z`
   const id = () => `u-${state.who}`
   const grantees = () => ['*', `user:${id()}`, `user:${state.who}`, ...PEOPLE[state.who]!.roles.map((r) => `group:${r}`)]
-  const find = (owner: string, kind: string, name: string) => docs.find((d) => d.owner === owner && d.kind === kind && d.name === name)
+  // a person's pages are one collection, `/my/pages/<name>`: a name is unique among them, and the page's own kind is what its text says
+  const find = (owner: string, name: string) => docs.find((d) => d.owner === owner && d.name === name)
+  const kindOf = (text: string): 'dashboard' | 'report' => (/^kind: report$/m.test(text) ? 'report' : 'dashboard')
   const visible = (d: Stored) => d.owner === id() || d.shares.some((g) => grantees().includes(g))
-  const save = (owner: string, kind: 'dashboard' | 'report', name: string, text: string, by: string, expected?: string | number) => {
-    const d = find(owner, kind, name)
-    if (!d) { docs.push({ owner, ownerName: PEOPLE[state.who]!.name, kind, name, version: 1, versions: [{ version: 1, text, by, at: stamp() }], shares: [] }); return 1 }
+  const save = (owner: string, name: string, text: string, by: string, expected?: string | number) => {
+    const d = find(owner, name)
+    if (!d) { docs.push({ owner, ownerName: PEOPLE[state.who]!.name, kind: kindOf(text), name, version: 1, versions: [{ version: 1, text, by, at: stamp() }], shares: [] }); return 1 }
     d.version += 1
     d.versions.push({ version: d.version, text, by, at: stamp() })
     void expected
@@ -52,19 +54,20 @@ export function mockMine(page: Page) {
       const mine = items.filter((d) => d.owner === id()), others = items.filter((d) => d.owner !== id())
       return json(route, { items: [...mine, ...others].map((d) => ({ kind: d.kind, owner: d.owner, owner_name: d.ownerName, name: d.name, title: titleOf(current(d).text), version: String(d.version), updated_at: current(d).at, own: d.owner === id(), shared_with: d.owner === id() ? d.shares : [] })) })
     }
-    const kind = parts[0] === 'reports' ? 'report' : 'dashboard'
+    if (parts[0] !== 'pages') return json(route, { code: 'not_found', message: 'There is no such call.' }, 404)
     const name = decodeURIComponent(parts[1] ?? '')
     const action = parts[2]
     const owner = url.searchParams.get('owner') ?? id()
-    const target = find(owner, kind, name)
+    const target = find(owner, name)
+    const kind = target?.kind ?? 'page'
     const notFound = () => json(route, { code: 'not_found', message: `There is no ${kind} '${name}' of ${owner} that you may open.` }, 404)
     if (method === 'PUT' && !action) {
       const body = request.postDataJSON() as { text: string; expected_version?: string | number }
       puts.push({ name, text: body.text, expected: body.expected_version })
-      const mine = find(id(), kind, name)
+      const mine = find(id(), name)
       if (!mine && body.expected_version !== undefined) return json(route, { code: 'not_found', message: 'There is no document of yours to change.' }, 404)
       if (mine && String(mine.version) !== String(body.expected_version)) return json(route, { code: 'version_conflict', message: `The ${kind} '${name}' is at version ${mine.version}, not ${body.expected_version ?? 'none'}; open it again and save on that version.`, current_version: String(mine.version) }, 409)
-      return json(route, { owner: id(), name, version: String(save(id(), kind, name, body.text, state.who)) })
+      return json(route, { owner: id(), name, version: String(save(id(), name, body.text, state.who)) })
     }
     if (!target || !visible(target)) return notFound()
     const own = target.owner === id()
@@ -93,7 +96,7 @@ export function mockMine(page: Page) {
       const body = request.postDataJSON() as { version: number; expected_version: number }
       if (body.expected_version !== target.version) return json(route, { code: 'version_conflict', message: `The ${kind} '${name}' is at version ${target.version}, not ${body.expected_version}.`, current_version: String(target.version) }, 409)
       const earlier = target.versions.find((v) => v.version === body.version)!
-      return json(route, { owner: id(), name, version: String(save(id(), kind, name, earlier.text, state.who)), restored: String(body.version) })
+      return json(route, { owner: id(), name, version: String(save(id(), name, earlier.text, state.who)), restored: String(body.version) })
     }
     if (action === 'promote' && method === 'GET') return json(route, { path: `${kind === 'report' ? 'reports' : 'dashboards'}/${name}.yaml`, text: current(target).text })
     return json(route, { code: 'not_found', message: 'There is no such call.' }, 404)
@@ -104,7 +107,7 @@ export function mockMine(page: Page) {
     install: () => page.route(`**/relay/${SERVER}/api/v1/my/**`, handler),
     as: (person: string) => { state.who = person },
     /** A save made behind the page's back (another tab, a second device): the page's version is stale. */
-    bump: (name: string, text?: string) => { const d = find(id(), 'dashboard', name)!; save(d.owner, 'dashboard', name, text ?? current(d).text.replace(/^title: .*$/m, 'title: Changed elsewhere'), state.who) },
+    bump: (name: string, text?: string) => { const d = find(id(), name)!; save(d.owner, name, text ?? current(d).text.replace(/^title: .*$/m, 'title: Changed elsewhere'), state.who) },
   }
 }
 

@@ -22,7 +22,7 @@ namespace DbDataSandbox;
 /// </summary>
 public static class SandboxProgram
 {
-    private static readonly string Usage = "Usage: dbdatakit-sandbox serve|check [--settings <file>]   (default " + SandboxSettingsFile.DefaultPathHere + ")\n" +
+    private static readonly string Usage = "Usage: dbdatakit-sandbox serve|check [--settings <file>]   (default " + SandboxSettingsFile.Describe(SandboxSettingsFile.DefaultPathHere) + ")\n" +
         (OperatingSystem.IsWindows()
             ? "       dbdatakit-sandbox install --serve <account> [--settings <file>] [--to <folder>]"
             : "       dbdatakit-sandbox install --serve <account> [--runtime runc|runsc] [--settings <file>] [--to <folder>] [--unit-dir <folder>]");

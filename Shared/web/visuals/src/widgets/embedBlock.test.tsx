@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EmbedDoc } from '../views/model'
 import { EMBED_FRAME_TIMEOUT_MS, EmbedBlock, embedOf, isSafeEmbedUrl } from './EmbedBlock'
 
-const widget: EmbedDoc = { type: 'embed', title: 'Sales report', url: 'https://reports.example.com/r?x=1', link_text: 'Open it' }
+const widget: EmbedDoc = { type: 'external', title: 'Sales report', url: 'https://reports.example.com/r?x=1', link_text: 'Open it' }
 
 describe('the embed widget (DBR19)', () => {
   it('is a link from the document alone, and a link when the server did not approve the origin', () => {
@@ -19,7 +19,7 @@ describe('the embed widget (DBR19)', () => {
   })
 
   it('frames only what the server says is framed, sandboxed and with no referrer', () => {
-    const html = renderToStaticMarkup(<EmbedBlock widget={widget} result={{ type: 'embed', url: widget.url, framed: true }} />)
+    const html = renderToStaticMarkup(<EmbedBlock widget={widget} result={{ type: 'external', url: widget.url, framed: true }} />)
     expect(html).toContain('<iframe')
     expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-forms allow-popups"')
     expect(html).toContain('referrerPolicy="no-referrer"')
@@ -29,7 +29,7 @@ describe('the embed widget (DBR19)', () => {
   it('draws nothing of an address that is not plain https', () => {
     for (const url of ['http://reports.example.com/r', 'javascript:alert(1)', 'https://user:pw@reports.example.com/r', 'https://a.example.com/ r', '//reports.example.com/r', 'data:text/html,x']) {
       expect(isSafeEmbedUrl(url), url).toBe(false)
-      const html = renderToStaticMarkup(<EmbedBlock widget={widget} result={{ type: 'embed', url, framed: true }} />)
+      const html = renderToStaticMarkup(<EmbedBlock widget={widget} result={{ type: 'external', url, framed: true }} />)
       expect(html).not.toContain('<iframe')
       expect(html).not.toContain('<a ')
     }
@@ -43,12 +43,12 @@ describe('the embed widget (DBR19)', () => {
       const host = document.createElement('div')
       document.body.appendChild(host)
       const root = createRoot(host)
-      act(() => root.render(<EmbedBlock widget={widget} result={{ type: 'embed', url: widget.url, framed }} />))
+      act(() => root.render(<EmbedBlock widget={widget} result={{ type: 'external', url: widget.url, framed }} />))
       return host
     }
 
     it('always carries the link beside a frame, because a sign-in failure page cannot be told from a report', () => {
-      const html = renderToStaticMarkup(<EmbedBlock widget={widget} result={{ type: 'embed', url: widget.url, framed: true }} />)
+      const html = renderToStaticMarkup(<EmbedBlock widget={widget} result={{ type: 'external', url: widget.url, framed: true }} />)
       expect(html).toContain('data-testid="vz-embed-open"')
       expect(html).toContain('>Open it<')
     })

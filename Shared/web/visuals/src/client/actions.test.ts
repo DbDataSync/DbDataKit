@@ -26,9 +26,9 @@ describe('the module answers an action as the popup\'s outcome', () => {
     const fetcher = (async (url: string, init: RequestInit) => { sent.push({ url, body: JSON.parse(init.body as string) }); const a = answers.shift()!; return new Response(JSON.stringify(a.body), { status: a.status }) }) as unknown as typeof fetch
     const client = moduleClient({ baseUrl: 'https://views.example/', fetch: fetcher })
     expect(await client.runAction!({ kind: 'dashboard', name: 'sales' }, request)).toEqual({ status: 'conflict', message: 'moved' })
-    expect(sent[0]).toEqual({ url: 'https://views.example/api/v1/dashboards/sales/actions/close-order', body: { widget: 'orders', row: { 'orders.id': 1 }, parameters: { region: 'EMEA' }, answers: { status: 'Held' }, idempotency_key: 'k-1' } })
+    expect(sent[0]).toEqual({ url: 'https://views.example/api/v1/pages/sales/actions/close-order', body: { widget: 'orders', row: { 'orders.id': 1 }, parameters: { region: 'EMEA' }, answers: { status: 'Held' }, idempotency_key: 'k-1' } })
     expect(await client.forecastAction!({ kind: 'dashboard', name: 'sales' }, 'close-order')).toEqual({ will: 'wait', note: 'by the owner' })
-    expect(sent[1]!.url).toBe('https://views.example/api/v1/dashboards/sales/actions/close-order/forecast')
+    expect(sent[1]!.url).toBe('https://views.example/api/v1/pages/sales/actions/close-order/forecast')
   })
 
   it('reads where a started task\'s run is with GET, and a run that is not the person\'s is a failure to show', async () => {
@@ -37,7 +37,7 @@ describe('the module answers an action as the popup\'s outcome', () => {
     const fetcher = (async (url: string, init: RequestInit) => { sent.push({ url, method: init.method! }); const a = answers.shift()!; return new Response(JSON.stringify(a.body), { status: a.status }) }) as unknown as typeof fetch
     const client = moduleClient({ baseUrl: 'https://views.example/', fetch: fetcher })
     expect(await client.taskRun!({ kind: 'dashboard', name: 'sales' }, 'rerun', 'r-1')).toEqual({ status: 'applied', message: 'finished' })
-    expect(sent[0]).toEqual({ url: 'https://views.example/api/v1/dashboards/sales/actions/rerun/runs/r-1', method: 'GET' })
+    expect(sent[0]).toEqual({ url: 'https://views.example/api/v1/pages/sales/actions/rerun/runs/r-1', method: 'GET' })
     expect(await client.taskRun!({ kind: 'dashboard', name: 'sales' }, 'rerun', 'r-2')).toEqual({ status: 'failed', message: 'not yours' })
   })
 
@@ -82,12 +82,12 @@ describe('the module answers a batch as the review\'s outcome', () => {
     const batch = { lines: [request, { ...request, row: { 'orders.id': 2 } }].map(({ link, widget, row, parameters, answers }) => ({ link, widget, row, parameters, answers })), idempotencyKey: 'b-1' }
     const outcome = await client.runBatch!({ kind: 'dashboard', name: 'sales' }, batch)
     expect(outcome).toEqual({ status: 'refused', message: 'rules', problems: [{ line: 1, message: 'no' }] })
-    expect(sent[0]!.url).toBe('https://views.example/api/v1/dashboards/sales/batches')
+    expect(sent[0]!.url).toBe('https://views.example/api/v1/pages/sales/batches')
     expect(sent[0]!.body.idempotency_key).toBe('b-1')
     expect(sent[0]!.body.lines).toHaveLength(2)
     expect(sent[0]!.body.lines[0]).toEqual({ link: 'close-order', widget: 'orders', row: { 'orders.id': 1 }, parameters: { region: 'EMEA' }, answers: { status: 'Held' } })
     expect(await client.forecastBatch!({ kind: 'dashboard', name: 'sales' }, batch)).toEqual({ will: 'wait', note: 'one request' })
-    expect(sent[1]!.url).toBe('https://views.example/api/v1/dashboards/sales/batches/forecast')
+    expect(sent[1]!.url).toBe('https://views.example/api/v1/pages/sales/batches/forecast')
   })
 
   it('the fixture source answers a recorded batch and keeps a finished one by its key', async () => {

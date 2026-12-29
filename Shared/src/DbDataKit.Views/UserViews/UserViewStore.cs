@@ -5,11 +5,11 @@ using DbDataKit.State;
 
 namespace DbDataKit.Views;
 
-/// <summary>A person's document as stored: the current version (the owner's name is lower case; the kind is <c>dashboard</c> or <c>report</c>).</summary>
+/// <summary>A person's page as stored: the current version (the owner's name is lower case; the kind is the registry's, <c>page</c>).</summary>
 public sealed record UserView(Guid Id, string Owner, string OwnerName, string Kind, string Name, int Version, string Title, string Text, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, string UpdatedBy);
 
-/// <summary>A document in a list: who it belongs to, whether it is the caller's own, and (for the owner) who it is shared with.</summary>
-public sealed record UserViewSummary(string Owner, string OwnerName, string Kind, string Name, string Title, int Version, DateTimeOffset UpdatedAt, bool Own, IReadOnlyList<string> SharedWith);
+/// <summary>A document in a list: who it belongs to, whether it is the caller's own, (for the owner) who it is shared with, and its <c>PageKind</c>, the page's own kind as its text says it (<c>dashboard</c>, <c>report</c>; null when the text does not say one).</summary>
+public sealed record UserViewSummary(string Owner, string OwnerName, string Kind, string Name, string Title, int Version, DateTimeOffset UpdatedAt, bool Own, IReadOnlyList<string> SharedWith, string? PageKind = null);
 
 /// <summary>One version of a document's history; <paramref name="Current"/> is the version that is the document now.</summary>
 public sealed record UserViewVersion(int Version, string Text, string SavedBy, DateTimeOffset SavedAt, bool Current);
@@ -63,7 +63,7 @@ public sealed partial class UserViewStore(StateDatabase database)
 
     private static void CheckKind(string kind)
     {
-        if (kind is not (ViewDefinitions.Dashboard or ViewDefinitions.Report)) throw new ArgumentException($"A document is a dashboard or a report, not '{kind}'.", nameof(kind));
+        if (kind != ViewDefinitions.Page) throw new ArgumentException($"A document is a `{ViewDefinitions.Page}`, not '{kind}'.", nameof(kind));
     }
 
     private static void CheckName(string name)
@@ -176,7 +176,11 @@ public sealed partial class UserViewStore(StateDatabase database)
     }
 
     /// <summary>The viewer's own documents (<paramref name="own"/>) or the ones shared with them by others (<paramref name="shared"/>), of a kind or both, by owner, kind and name.</summary>
-    public IReadOnlyList<UserViewSummary> List(UserViewViewer viewer, string? kind = null, bool own = true, bool shared = true)
+    /// <param name="viewer">Who is asking.</param>
+    /// <param name="pageKind">The page kind to list (<c>dashboard</c>, <c>report</c>: what the page's text says); null lists every page.</param>
+    /// <param name="own">Whether to list the viewer's own pages.</param>
+    /// <param name="shared">Whether to list the pages others shared with the viewer.</param>
+    public IReadOnlyList<UserViewSummary> List(UserViewViewer viewer, string? pageKind = null, bool own = true, bool shared = true)
     {
         var me = Owner(viewer.Id);
         return database.Retry(() =>
@@ -185,22 +189,21 @@ public sealed partial class UserViewStore(StateDatabase database)
             var found = new List<UserViewSummary>();
             if (own)
             {
-                using var mine = database.Command(Module, connection, $"{Select} WHERE owner = $owner{(kind is null ? "" : " AND kind = $kind")} ORDER BY kind, name;");
+                using var mine = database.Command(Module, connection, $"{Select} WHERE owner = $owner ORDER BY kind, name;");
                 mine.Bind(database, "owner", me);
-                if (kind is not null) mine.Bind(database, "kind", kind);
-                var views = ReadAll(mine);
+                var views = ReadAll(mine).Where(v => pageKind is null || PageKinds.OfText(v.Text) == pageKind).ToList();
                 var shares = SharesOf(connection, views.Select(v => v.Id).ToList());
-                found.AddRange(views.Select(v => new UserViewSummary(v.Owner, v.OwnerName, v.Kind, v.Name, v.Title, v.Version, v.UpdatedAt, true, shares.GetValueOrDefault(v.Id) ?? [])));
+                found.AddRange(views.Select(v => new UserViewSummary(v.Owner, v.OwnerName, v.Kind, v.Name, v.Title, v.Version, v.UpdatedAt, true, shares.GetValueOrDefault(v.Id) ?? [], PageKinds.OfText(v.Text))));
             }
             if (shared)
             {
                 var grantees = viewer.Grantees;
                 var names = string.Join(", ", grantees.Select((_, i) => "$g" + i));
-                using var others = database.Command(Module, connection, $"{Select} WHERE owner <> $owner{(kind is null ? "" : " AND kind = $kind")} AND id IN (SELECT view_id FROM {{table:user_view_share}} WHERE grantee IN ({names})) ORDER BY owner, kind, name;");
+                using var others = database.Command(Module, connection, $"{Select} WHERE owner <> $owner AND id IN (SELECT view_id FROM {{table:user_view_share}} WHERE grantee IN ({names})) ORDER BY owner, kind, name;");
                 others.Bind(database, "owner", me);
-                if (kind is not null) others.Bind(database, "kind", kind);
                 for (var i = 0; i < grantees.Count; i++) others.Bind(database, "g" + i, grantees[i]);
-                found.AddRange(ReadAll(others).Select(v => new UserViewSummary(v.Owner, v.OwnerName, v.Kind, v.Name, v.Title, v.Version, v.UpdatedAt, false, [])));
+                found.AddRange(ReadAll(others).Where(v => pageKind is null || PageKinds.OfText(v.Text) == pageKind)
+                    .Select(v => new UserViewSummary(v.Owner, v.OwnerName, v.Kind, v.Name, v.Title, v.Version, v.UpdatedAt, false, [], PageKinds.OfText(v.Text))));
             }
             return (IReadOnlyList<UserViewSummary>)found;
         });
@@ -271,15 +274,15 @@ public sealed partial class UserViewStore(StateDatabase database)
     // ---------- promote ----------
 
     /// <summary>
-    /// The document as a file for an app's source or a Build project (plan 32 section 9, DBR29): <c>dashboards/&lt;name&gt;.yaml</c> or <c>reports/&lt;name&gt;.yaml</c> (the extension the text has: JSON stays <c>.json</c>), with the stored text.
+    /// The document as a file for an app's source or a Build project (plan 32 section 9, DBR29): <c>dashboards/&lt;name&gt;.yaml</c> or <c>reports/&lt;name&gt;.yaml</c> by the page's own kind (the extension the text has: JSON stays <c>.json</c>), with the stored text.
     /// The text is read with the same loader the files are (<see cref="ViewsLoader"/>) first, and a document that does not load is refused with its findings: a promoted file always loads. The owner's document is not changed or removed.
     /// </summary>
     public UserViewFile Promote(string owner, string kind, string name)
     {
         var view = Get(owner, kind, name) ?? throw new UserViewConflictException($"There is no {kind} '{name}' of yours to promote.", null);
         var extension = view.Text.AsSpan().TrimStart().StartsWith("{") ? "json" : "yaml";
-        var path = $"{(kind == ViewDefinitions.Report ? "reports" : "dashboards")}/{name}.{extension}";
-        var loaded = ViewsLoader.Load(view.Text, path, ViewDefinitions.KindOf(kind));
+        var loaded = ViewsLoader.Load(view.Text, $"{kind}/{name}.{extension}");
+        var path = $"{PageKinds.ProjectFolder(loaded.Document?.Kind ?? ViewKind.Dashboard)}/{name}.{extension}";
         var errors = loaded.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).ToList();
         if (loaded.Document is null || errors.Count > 0)
             throw new InvalidOperationException($"The {kind} '{name}' does not load as a file ({string.Join(" | ", errors.Take(3).Select(d => d.ToString()))}); it is not promoted.");

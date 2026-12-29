@@ -15,11 +15,11 @@ public sealed class ViewsUserDocumentsTests : IDisposable
 
     public void Dispose() => engines.Dispose();
 
-    private const string Mine = "/api/v1/my/dashboards/";
+    private const string Mine = "/api/v1/my/pages/";
 
     private static JsonObject Doc(string title = "My sales") => JsonNode.Parse($$$"""
         {
-          "schemaVersion": 1, "kind": "dashboard", "title": "{{{title}}}",
+          "schema": "page/1", "kind": "dashboard", "title": "{{{title}}}",
           "widgets": {
             "revenue": {"type": "metric", "label": "Revenue", "encodings": {"value": "orders.net_revenue"}, "query": {"model": "sales_catalog"}},
             "by_region": {"type": "table", "encodings": {"columns": [{"field": "customers.region"}, {"field": "orders.net_revenue"}]}, "query": {"model": "sales_catalog", "limit": 100}}
@@ -67,8 +67,8 @@ public sealed class ViewsUserDocumentsTests : IDisposable
         var missing = await h.GetAsync(Mine + "nothing?owner=u-all", "west");
         Assert.Equal((404, 404), (other.Status, missing.Status));
         Assert.Equal(Code(other), Code(missing));
-        Assert.Equal(["sales"], (await h.GetAsync("/api/v1/dashboards", "west")).Object["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()));
-        Assert.Equal(404, (await h.RenderAsync("west", name: "sales", kind: "my/dashboards")).Status);   // the name is not the published one's
+        Assert.Equal(["sales", "summary"], (await h.GetAsync("/api/v1/pages", "west")).Object["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()));
+        Assert.Equal(404, (await h.RenderAsync("west", name: "sales", kind: "my/pages")).Status);   // the name is not the published one's
         Assert.Equal(404, (await h.SendAsync(HttpMethod.Post, Mine + "sales/render?owner=u-all", "west", new JsonObject())).Status);
     }
 
@@ -196,8 +196,11 @@ public sealed class ViewsUserDocumentsTests : IDisposable
         var notYaml = await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", new JsonObject { ["text"] = "schemaVersion: 2\nkind: dashboard\n" });
         Assert.Equal(400, notYaml.Status);
         Assert.NotEmpty(notYaml.Object["diagnostics"]!.AsArray());
-        var wrongKind = await h.SendAsync(HttpMethod.Put, "/api/v1/my/reports/sales", "all", Save(Doc()));
-        Assert.Equal(400, wrongKind.Status);   // a dashboard's text is not a report
+        var retired = await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", new JsonObject { ["text"] = ViewsHarness.Report().Replace("schema: page/1", "schemaVersion: 1", StringComparison.Ordinal) });
+        Assert.Equal(400, retired.Status);   // a report/1 file is refused naming what to write
+        Assert.Contains(ViewsCodes.FormatRetired, retired.Object["diagnostics"]!.ToJsonString());
+        var notAPage = await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", new JsonObject { ["text"] = "schema: page/1\nkind: grid\ntitle: T\n" });
+        Assert.Equal(400, notAPage.Status);   // a page is a dashboard or a report
 
         Assert.Equal(400, (await h.SendAsync(HttpMethod.Put, Mine + "Bad Name", "all", Save(Doc()))).Status);
         Assert.Equal(400, (await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", new JsonObject { ["text"] = Doc().ToJsonString(), ["owner"] = "wendy" })).Status);   // an owner is never named
@@ -212,24 +215,28 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_report_is_a_document_of_its_own_and_promote_gives_a_file_the_loader_reads()
+    public async Task A_report_is_a_page_beside_the_dashboards_and_promote_gives_a_file_in_the_folder_of_its_kind()
     {
         await using var h = await ViewsHarness.StartAsync(engines);
-        var report = await h.SendAsync(HttpMethod.Put, "/api/v1/my/reports/summary", "all", new JsonObject { ["text"] = ViewsHarness.Report() });
+        var report = await h.SendAsync(HttpMethod.Put, Mine + "summary", "all", new JsonObject { ["text"] = ViewsHarness.Report() });
         Assert.Equal(200, report.Status);
-        await h.SendAsync(HttpMethod.Put, Mine + "summary", "all", new JsonObject { ["text"] = ViewsHarness.Dashboard("Board") });
-        Assert.Equal(["u-all/summary", "u-all/summary"], Names(await h.GetAsync("/api/v1/my/views?kind=report", "all")).Concat(Names(await h.GetAsync("/api/v1/my/views?kind=dashboard", "all"))));
-        var rendered = await h.SendAsync(HttpMethod.Post, "/api/v1/my/reports/summary/render", "all", new JsonObject());
+        Assert.Equal(200, (await h.SendAsync(HttpMethod.Put, Mine + "board", "all", new JsonObject { ["text"] = ViewsHarness.Dashboard("Board") })).Status);
+        // one name is one page, whatever its kind: a second create of the name is a conflict
+        Assert.Equal(409, (await h.SendAsync(HttpMethod.Put, Mine + "summary", "all", new JsonObject { ["text"] = ViewsHarness.Dashboard("Board") })).Status);
+        Assert.Equal(["u-all/summary"], Names(await h.GetAsync("/api/v1/my/views?kind=report", "all")));
+        Assert.Equal(["u-all/board"], Names(await h.GetAsync("/api/v1/my/views?kind=dashboard", "all")));
+        Assert.Equal(("report", "dashboard"), ((await h.GetAsync(Mine + "summary", "all")).Object["kind"]!.GetValue<string>(), (await h.GetAsync(Mine + "board", "all")).Object["kind"]!.GetValue<string>()));
+        var rendered = await h.SendAsync(HttpMethod.Post, Mine + "summary/render", "all", new JsonObject());
         Assert.Equal(200, rendered.Status);
         Assert.Contains("1,600", Text(rendered.Object["widgets"]!["revenue"]));
 
-        var promoted = await h.GetAsync(Mine + "summary/promote", "all");
-        Assert.Equal((200, "dashboards/summary.yaml"), (promoted.Status, promoted.Object["path"]!.GetValue<string>()));
-        var loaded = ViewsLoader.Load(promoted.Object["text"]!.GetValue<string>(), "dashboards/summary.yaml", ViewKind.Dashboard);
+        var promoted = await h.GetAsync(Mine + "board/promote", "all");
+        Assert.Equal((200, "dashboards/board.yaml"), (promoted.Status, promoted.Object["path"]!.GetValue<string>()));
+        var loaded = ViewsLoader.Load(promoted.Object["text"]!.GetValue<string>(), "dashboards/board.yaml", ViewKind.Dashboard);
         Assert.Equal("Board", loaded.Document!.Title);
-        Assert.Equal("reports/summary.yaml", (await h.GetAsync("/api/v1/my/reports/summary/promote", "all")).Object["path"]!.GetValue<string>());
+        Assert.Equal("reports/summary.yaml", (await h.GetAsync(Mine + "summary/promote", "all")).Object["path"]!.GetValue<string>());
         Assert.Equal(404, (await h.GetAsync(Mine + "summary/promote", "west")).Status);
-        Assert.Equal("Board", (await h.GetAsync(Mine + "summary", "all")).Object["title"]!.GetValue<string>());   // the document stays
+        Assert.Equal("Board", (await h.GetAsync(Mine + "board", "all")).Object["title"]!.GetValue<string>());   // the document stays
     }
 
     [Fact]
@@ -255,7 +262,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     {
         await using var h = await ViewsHarness.StartAsync(engines);
         // stored behind the module's back: a text that passed when it was saved and does not now (the model it names is no longer served)
-        h.UserViews.Save("u-all", "dashboard", "old", "Old", Doc("Old").ToJsonString().Replace("sales_catalog", "gone_model", StringComparison.Ordinal), "alice");
+        h.UserViews.Save("u-all", ViewDefinitions.Page, "old", "Old", Doc("Old").ToJsonString().Replace("sales_catalog", "gone_model", StringComparison.Ordinal), "alice");
         var opened = await h.GetAsync(Mine + "old", "all");
         Assert.Equal(200, opened.Status);
         Assert.Null(opened.Object["document"]);
@@ -278,17 +285,17 @@ public sealed class ViewsUserDocumentsTests : IDisposable
         await h.GetAsync(Mine + "sales/promote", "all");
         await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", Save(Doc("stale"), expected: 7));   // conflict, refused
 
-        var save = Audited(h, "view.my.save");
+        var save = Audited(h, "page.my.save");
         Assert.Equal(["ok", "refused"], save.Select(r => r.Entry.Outcome));
-        Assert.Equal(("u-all", "u-all/sales@1", "dashboard"), (save[0].Entry.ActorId, save[0].Entry.TargetId, save[0].Entry.TargetKind));
-        Assert.Contains("u-all/sales", Audited(h, "view.my.share").Single().Entry.TargetId);
-        Assert.Contains("group:analyst", Audited(h, "view.my.share").Single().Entry.Detail);
-        var render = Audited(h, "view.my.render").Single();
+        Assert.Equal(("u-all", "u-all/sales@1", "page"), (save[0].Entry.ActorId, save[0].Entry.TargetId, save[0].Entry.TargetKind));
+        Assert.Contains("u-all/sales", Audited(h, "page.my.share").Single().Entry.TargetId);
+        Assert.Contains("group:analyst", Audited(h, "page.my.share").Single().Entry.Detail);
+        var render = Audited(h, "page.my.render").Single();
         Assert.Equal(("u-west", "u-all/sales@1", "ok"), (render.Entry.ActorId, render.Entry.TargetId, render.Entry.Outcome));
-        var refused = Audited(h, "view.my.open").Single();
+        var refused = Audited(h, "page.my.open").Single();
         Assert.Equal(("u-bob", "refused"), (refused.Entry.ActorId, refused.Entry.Outcome));
-        Assert.Single(Audited(h, "view.my.history"));
-        Assert.Single(Audited(h, "view.my.promote"));
+        Assert.Single(Audited(h, "page.my.history"));
+        Assert.Single(Audited(h, "page.my.promote"));
         foreach (var record in Audited(h)) Assert.DoesNotContain("A very particular title", record.Entry.Detail ?? "");
     }
 

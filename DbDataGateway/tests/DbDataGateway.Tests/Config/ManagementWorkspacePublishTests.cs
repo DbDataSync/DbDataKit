@@ -77,7 +77,7 @@ public sealed partial class ManagementTests
     }
 
     private const string SalesDashboard = """
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Sales by region
         widgets:
@@ -111,13 +111,20 @@ public sealed partial class ManagementTests
         var views = await publish.PublishViewsAsync(folder);
 
         var view = Assert.Single(views)!;
-        Assert.Equal(("dashboard", "sales", 1), ((string)view["kind"]!, (string)view["name"]!, (int)view["version"]!));
+        Assert.Equal((DbDataKit.Views.ViewDefinitions.Page, "sales", 1), ((string)view["kind"]!, (string)view["name"]!, (int)view["version"]!));
         Assert.Equal("semantic-model:sales_catalog@1", (string)Assert.Single(view["depends_on"]!.AsArray())!);
 
         File.WriteAllText(Path.Combine(folder, "views", "dashboards", "Sales.yaml"), SalesDashboard.Replace("orders.net_revenue", "orders.no_such_measure"));
         var refused = await Assert.ThrowsAsync<DeployException>(() => publish.PublishViewsAsync(folder));
-        Assert.Contains("The Gateway refused the dashboard sales", refused.Message);
+        Assert.Contains("The Gateway refused the page sales", refused.Message);
         Assert.Contains("no_such_measure", refused.Message);
+
+        // a dashboard and a report are both a page: one name in both folders is refused before anything is sent
+        File.WriteAllText(Path.Combine(folder, "views", "dashboards", "Sales.yaml"), SalesDashboard);
+        Directory.CreateDirectory(Path.Combine(folder, "views", "reports"));
+        File.WriteAllText(Path.Combine(folder, "views", "reports", "sales.yaml"), SalesDashboard);
+        var twice = await Assert.ThrowsAsync<DeployException>(() => publish.PublishViewsAsync(folder));
+        Assert.Contains("The page name 'sales' is used in dashboards/ and reports/", twice.Message);
     }
 
     [Fact]

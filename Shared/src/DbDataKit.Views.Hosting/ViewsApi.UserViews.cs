@@ -7,7 +7,7 @@ using DbDataKit.State;
 namespace DbDataKit.Views.Hosting;
 
 /// <summary>
-/// The calls of the person's own dashboards and reports (plan 32 DBR12; routes <c>/api/v1/my/dashboards</c> and <c>/api/v1/my/reports</c>, and the list <c>/api/v1/my/views</c>). The caller's identity is the owner of whatever they save: no call names another
+/// The calls of the person's own dashboards and reports (plan 32 DBR12; the route <c>/api/v1/my/pages</c>, and the list <c>/api/v1/my/views</c>). The caller's identity is the owner of whatever they save: no call names another
 /// owner except to **open or render** a document that owner shared with the caller (<c>?owner=</c>); changing, sharing, restoring, promoting and deleting are the owner's, on their own documents only. What a person may open is the store's decision
 /// (<see cref="UserViewStore.Find"/>: their own, or shared with them by user, role or everyone, and the same 404 for a document that is not there and one that is not for them); **the rows a document shows are the serving core's**, as for every
 /// render: the document runs as whoever opens it, with that person's roles and attributes. A document is checked as a publish would check it (<see cref="ViewsPublications.Draft"/>: the loader, the catalog check over the model versions the channel serves) when it is
@@ -72,17 +72,17 @@ public sealed partial class ViewsApi
         if (Enter() is not { } work) return Draining();
         using (work)
         {
-            if (Gate(who, ViewsAuditVerbs.MyList, kind ?? ViewDefinitions.Dashboard, null, traceId) is { } gated) return gated;
-            if (scope is not (null or "mine" or "shared" or "all")) return MyRefuse(who, ViewsAuditVerbs.MyList, kind ?? ViewDefinitions.Dashboard, null, null, 400, "invalid", "`scope` is `mine`, `shared` or `all`.", traceId);
-            if (kind is not (null or ViewDefinitions.Dashboard or ViewDefinitions.Report)) return MyRefuse(who, ViewsAuditVerbs.MyList, ViewDefinitions.Dashboard, null, null, 400, "invalid", "`kind` is `dashboard` or `report`.", traceId);
+            if (Gate(who, ViewsAuditVerbs.MyList, ViewDefinitions.Page, null, traceId) is { } gated) return gated;
+            if (scope is not (null or "mine" or "shared" or "all")) return MyRefuse(who, ViewsAuditVerbs.MyList, ViewDefinitions.Page, null, null, 400, "invalid", "`scope` is `mine`, `shared` or `all`.", traceId);
+            if (kind is not null && PageKinds.Parse(kind) is null) return MyRefuse(who, ViewsAuditVerbs.MyList, ViewDefinitions.Page, null, null, 400, "invalid", $"`kind` is one of: {string.Join(", ", PageKinds.All)}.", traceId);
             var items = new JsonArray();
             foreach (var v in options.UserViews!.List(Viewer(who), kind, own: scope is null or "mine" or "all", shared: scope is null or "shared" or "all"))
                 items.Add(new JsonObject
                 {
-                    ["kind"] = v.Kind, ["owner"] = v.Owner, ["owner_name"] = v.OwnerName, ["name"] = v.Name, ["title"] = v.Title, ["version"] = V(v.Version), ["updated_at"] = Stamp(v.UpdatedAt), ["own"] = v.Own,
+                    ["kind"] = v.PageKind, ["owner"] = v.Owner, ["owner_name"] = v.OwnerName, ["name"] = v.Name, ["title"] = v.Title, ["version"] = V(v.Version), ["updated_at"] = Stamp(v.UpdatedAt), ["own"] = v.Own,
                     ["shared_with"] = new JsonArray([.. v.SharedWith.Select(g => (JsonNode?)JsonValue.Create(g))]),
                 });
-            return Finish(who, ViewsAuditVerbs.MyList, kind ?? "any", null, null, AuditEvent.Ok, Detail(traceId, ("count", items.Count), ("scope", scope ?? "all")), new ViewsAnswer(200, new JsonObject { ["items"] = items }));
+            return Finish(who, ViewsAuditVerbs.MyList, ViewDefinitions.Page, null, null, AuditEvent.Ok, Detail(traceId, ("count", items.Count), ("scope", scope ?? "all")), new ViewsAnswer(200, new JsonObject { ["items"] = items }));
         }
     }
 
@@ -111,7 +111,7 @@ public sealed partial class ViewsApi
             }
             var body = new JsonObject
             {
-                ["kind"] = kind, ["owner"] = view.Owner, ["owner_name"] = view.OwnerName, ["name"] = view.Name, ["title"] = view.Title, ["version"] = V(view.Version), ["as_of"] = Stamp(view.UpdatedAt), ["updated_by"] = view.UpdatedBy,
+                ["kind"] = PageKinds.OfText(view.Text), ["owner"] = view.Owner, ["owner_name"] = view.OwnerName, ["name"] = view.Name, ["title"] = view.Title, ["version"] = V(view.Version), ["as_of"] = Stamp(view.UpdatedAt), ["updated_by"] = view.UpdatedBy,
                 ["own"] = own, ["text"] = view.Text, ["document"] = document, ["layouts"] = layouts,
             };
             // a document the checks refuse now (a model it names was changed) is still opened, with the words, so its owner can mend it

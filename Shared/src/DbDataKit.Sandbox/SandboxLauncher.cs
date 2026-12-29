@@ -182,7 +182,7 @@ public sealed class SandboxLauncher
             if (!Directory.Exists(folder)) return (new SandboxUnshareAnswer(SandboxUnshare.NotShared, $"The folder '{path}' is not shared."), null);
             var owner = SandboxShare.Owner(settings, path);
             if (owner is null)
-                return (null, $"The launcher has no record of the account that shared the folder '{path}', so no account removes it; the launcher's administrator deletes {folder}.");
+                return (null, $"The launcher has no record of the account that shared the folder '{path}', so no account removes it; the launcher's administrator deletes {DbDataKit.Hosting.Startup.ServicePaths.Describe(folder, settings.Root, DbDataKit.Hosting.Startup.ServiceFolder.Data, DbDataKit.Hosting.Startup.ServicePaths.SandboxLauncher, DbDataKit.Hosting.Startup.ServicePaths.ThisMachine)}.");
             if (owner != caller.ToString()) return (null, $"The folder '{path}' was shared by another account; only that account removes it.");
             if (open.Values.FirstOrDefault(r => (r.Request.ReadOnly ?? []).Any(p => p == path || p.StartsWith(path + "/", StringComparison.Ordinal))) is { } reading)
                 return (new SandboxUnshareAnswer(SandboxUnshare.InUse, $"The run {reading.Request.Run} reads the folder '{path}'; it is removed once no run reads it, so ask again after the run ends."), null);

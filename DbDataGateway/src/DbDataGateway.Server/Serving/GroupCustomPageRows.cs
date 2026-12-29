@@ -23,7 +23,7 @@ public sealed class GroupCustomPageRows(IServingServices serving, HomeCallers ho
                 return Fail(403, "denied", $"The query `{query.Name}` of the page '{view.Name}' uses the semantic model '{query.Model}', which the app's manifest does not list under `semantic`.");
         var callers = await homeCallers.GetAsync(cancellationToken).ConfigureAwait(false);
         if (callers.UserOf(session.Identity.UserId) is not { } user)
-            return Fail(403, "denied", "A page's data is for the people of the identity home; this sign-in is not one of them.");
+            return Fail(403, "denied", "A page's data is for the people of this Gateway group's identity home; this sign-in is not one of them.");
         var context = new ServingContext(new GatewayCaller(HomePrincipals.Create(callers, user, "app", options.CurrentValue)), ClientAddress: null);
         var resolver = new WidgetResolver(serving.Queries, _ => null, new ResolverOptions(), serving.Entities);
         try

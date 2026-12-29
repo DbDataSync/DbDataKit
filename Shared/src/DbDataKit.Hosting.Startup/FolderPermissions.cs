@@ -172,10 +172,15 @@ public sealed record SkipFolderPermissions(bool ByFlag, string? BySettingIn)
 
     public bool IsOn => ByFlag || BySettingIn is not null;
 
-    /// <summary>What asked to skip the check, as a warning and <c>service check</c> name it.</summary>
-    public string Source => ByFlag
+    /// <summary>
+    /// What asked to skip the check, as a warning and <c>service check</c> name it: the flag, or the setting and its file, named by
+    /// <paramref name="program"/>, whose data folder is <paramref name="dataFolder"/>.
+    /// </summary>
+    public string Source(string dataFolder, NamedProgram program) => ByFlag
         ? FolderPermissions.Flag
-        : BySettingIn is null ? "(not skipped)" : $"{FolderPermissions.Setting}: true in {BySettingIn}";
+        : BySettingIn is null
+            ? "(not skipped)"
+            : $"{FolderPermissions.Setting}: true in {ServicePaths.Describe(BySettingIn, dataFolder, ServiceFolder.Data, program, ServicePaths.ThisMachine)}";
 
     /// <summary>The flag and the setting of <paramref name="settingsFile"/>; reading the file can throw as <see cref="FolderPermissions.SettingIn"/> does.</summary>
     public static SkipFolderPermissions Read(bool flag, string settingsFile) =>

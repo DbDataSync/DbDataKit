@@ -176,7 +176,9 @@ class ShippedGlobalEnvTests(unittest.TestCase):
         self.assertIn('DataRootVariable = "DBDATAKIT_DATA"', engines)
         # the machine folder is <ProgramData>\DbDataKit\<service>: the same text the manifests' programData names
         self.assertIn('Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolderOption.Create), "DbDataKit", name)', engines)
-        self.assertIn('/var/lib/dbdatakit/{name}', engines)
+        self.assertIn('{SuiteServices.LinuxDataRoot}/{name}', engines)
+        shared = (REPO_ROOT / "Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs").read_text(encoding="utf-8")
+        self.assertIn('LinuxDataRoot = "/var/lib/dbdatakit"', shared)
         listed = engines.split("Services { get; }")[1].split("]")[0]
         for service in list(self.SERVICES.values()) + ["gateway", "build", "store", "sync"]:   # store, sync: the folders the dbdatastore and dbdatasync command lines default to
             self.assertIn(f'"{service}"', listed)

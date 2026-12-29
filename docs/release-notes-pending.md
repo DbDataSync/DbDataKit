@@ -2420,6 +2420,30 @@ Each item below used to get a message of its own naming what replaced it. It now
   there for a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
   (`vault-audit/1`); the operations are `vault-audit show`, `set` and `search`. What to do: watch the free space of the machines that hold a node.
 
+## A message names a file by its service and its server
+
+- **A message that points at a file of a program names the program, its folder and the machine, not an absolute path**, for example "`server.yaml`
+  in the data folder of the Runner (`dbdatakit-runner`) on `db-01`". A service's container is told the machine's name in the new variable
+  `DBDATAKIT_HOST_MACHINE`, so the host service replaces each service's container once at the upgrade. What to do: nothing; a script that matched a
+  path in a message matches the new wording.
+
+## Replaced keys are refused
+
+- **New: the suite's root signs a key list** naming the issuing key, the policy key and the publisher key in force (`key-list/1`), when the
+  signer makes its keys and at each `dbdatakit signer replace-keys`. Every policy carries it, the console's listener for peers gives it to anyone
+  (`GET /api/v1/trust/keys`), and each peer keeps the highest in `trust/key-list.json`. A peer refuses a policy, a management key, a new version and a
+  certificate made with a key the list does not name, the console's certificate included, and refuses a list numbered below the one it holds, or
+  of the same number naming other keys. `dbdatakit signer status` shows the list's number.
+- **Changed, a clean break: a policy with no key list is refused**, naming where it came from, and a signer whose keys were made before this
+  release signs no policy and no management key. What to do: after upgrading, run `dbdatakit signer replace-keys <sealed root>` on the signer's
+  machine (or `dbdatakit-console trust replace-keys` with the signer in the console's process). Calls between peers stop until each has renewed
+  its certificate, up to ten minutes; a group that lives on imported policies needs the console to renew.
+- **Changed: each zone's OpenBao certificate roles take only the listed issuing key**, the read roles, `dbdatakit-nodes` and
+  `dbdatakit-reconciler` alike, and the reconciler rewrites them when the list changes. A certificate of a replaced issuing key no longer signs
+  in after the reconciler's next pass. When a restored snapshot brings back roles that name a replaced key, the host of the zone's first node
+  rewrites the two cluster roles with a 60-second token made from its recovery key, once per key list and only when they name another key. What to do: nothing; a cluster set up before this release has its
+  roles rewritten at the first pass after the upgrade.
+
 ## Sign-in return addresses at an identity home on another server
 
 - **New: with `apps.home.authority` set, the Gateway's Apps screen lists the return address of each bound host name, warns while the home's client lacks one, and adds it there.** An identity home gets `POST /api/v1/identity/clients/{id}/redirect-uris`, the operation `app-client redirect-add` and `dbdatakit-gateway identity client-redirect-add`: they add https return addresses to a client and keep the ones it has. `GET /api/v1/host-bindings` answers `sign_in` for such a Gateway. What to do: nothing; open the Apps screen of a Gateway whose home is elsewhere to see whether an address is missing.
@@ -2427,6 +2451,12 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## Entra group overage is logged
 
 - **New: the identity home logs a warning when a person signs in through Entra with a token that left their groups out** (more groups than a token carries), naming `groupMembershipClaims`. The person is signed in and no Entra group gives them a role, as before. What to do: nothing, unless the warning appears; then limit the groups the app registration sends.
+
+## Gateway: file watchers are let go
+
+- **Fixed: the Gateway no longer keeps a watcher on a configuration folder it only checked.** Each check of configuration files (a data source write
+  or publish, a server setting, a folder the console sends), each `config check` and `config show`, and each refused start left one open. On Linux
+  that is one of the 128 inotify instances a user has by default, so a long-running Gateway could stop seeing changes to its files.
 
 ## A Workspace project follows a git remote
 
@@ -2459,3 +2489,20 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: `OutsideHttp` refuses more addresses before anything is sent, and says which.** A scheme-relative address (`//other.example/x`) used to be sent as a path under the connection's address; it is now read as the address of that host and refused unless the connection lists it. A `Host` header that names another host than the request's address is refused, for `OutsideHttp` and for a hosted `IHttpConnection`. A client made from an `HttpClient` of your own (`new OutsideHttp(client)`) sends only to the scheme, host and port of its base address. The message names the connection and the refused host, for example "Nothing was sent: the connection 'vendor' does not reach that address on the host 'other.example' ...". What to do: remove a doubled leading slash from a path, and list a host the job needs in `hosts.extra`.
 
 - **Fixed: a missing SQL library is named.** A Workspace that cannot load `polyglot_sql_ffi` used to answer a compile, lowered text or sample with "The service could not complete the request.". It now answers 409 with "The SQL library libpolyglot_sql_ffi.so is missing" and what puts it there (`scripts/fetch-polyglot.sh` in a checkout), and a build fails with the same words. What to do: nothing.
+## Dashboards and reports are pages (`page/1`)
+
+- **Changed: a dashboard or report file starts with `schema: page/1` in place of `schemaVersion: 1`; its `kind` stays `dashboard` or `report`.** A file that still says `schemaVersion: 1` is refused with `DBD-VIEW-067`, naming the file and what to write. Change the first line of each file under `dashboards/`, `reports/` and an app's `views/` that has `layouts` (a view spec, the grid, form and detail files and an app's mini dashboards, keeps `schemaVersion: 1`), and publish again.
+- **Changed: the widget type `embed` is `external`.** Write `type: external` in place of `type: embed`; the keys (`url`, `with`, `link_text`) and the rule that only a dashboard may have one are the same. An app's view spec keeps its own `kind: embed`.
+- **Changed: dashboards and reports are published, listed and served as one kind, `page`.** The Gateway's routes are `/api/v1/pages` (each item has its `kind`; `?kind=dashboard` or `report` narrows the list) and `/api/v1/pages/{name}/...` in place of `/api/v1/dashboards/...` and `/api/v1/reports/...`; a person's own documents are under `/api/v1/my/pages/{name}`, and an app's data route is `api/v1/data/pages/<file>`. The registry kind is `page`, so a release item, a trust kind and a lineage node of a dashboard or report say `page`. A name is one page whichever its kind: a Build project with the same name under `dashboards/` and `reports/` is refused at deploy naming both, and `dashboard new` or `report new` refuses a name the other folder has. What was published as a `dashboard` or `report` definition before is not served: publish it again from its file.
+- **Changed: the audit verbs `view.*` are `page.*`** (`page.list`, `page.open`, `page.render`, `page.export`, `page.preview`, `page.action`, `page.batch`, `page.my.*`). A search of the audit for the old verbs finds only entries from before.
+- **Changed: a subscription's kind is `page` for a dashboard or report and `app-page` for a custom page of an app.** A subscription of kind `dashboard` or `report` is refused when it is made, and one made before fails when it runs, saying to write `kind: page`: make it again from the Delivery page. The report catalog lists our pages with the id `page/<name>` (key `views:page/<name>`), and the custom pages of apps under the folder `/App pages` with the id `app-page/<instance>.<name>`.
+
+## Access rules and PDF export are operations
+
+- **New: an agent can ask about a Gateway's access rules and install its PDF export component.** The console's MCP endpoint and built-in agent offer `access rules`, `access explain` (about yourself), `access rules-all`, `access explain-any`, `access coverage`, `views-export show` and `views-export install`, with the Gateway's role checks; `explain`, `explain-any` and `coverage` read data, so an agent data rule may refuse them. The Access rules screen and the export card run the same operations. What to do: nothing; to keep agents from reading who sees what, add a rule under `data-rules:` in `agent-policy.yml` with `actions: { reads-data: refuse }`.
+- **Changed: the refusals of these calls and of the mask key are worded as the operations' are and are recorded in the audit.** A viewer who rotates the mask key reads `'mask-key rotate' needs the role 'admin', ... Nothing ran.` and the Gateway's audit has `mask-key.rotate` with the outcome `role: ...`. What to do: update a script that matched the old sentence.
+- **Changed: the audit entries of these calls name the operation, as their refusals do.** `access mask-key rotate` is `mask-key.rotate`, `access explain` is `access.explain-any`, `access coverage` is `access.coverage` and `export.install` is `views-export.install`. A search of the audit for the old names finds only entries from before. What to do: update a search or a report that names them.
+
+## App tokens come only from the identity home of the Gateway's own group
+
+- **Changed: when `apps.home.authority` names a home that is not the Gateway group's own, apps get no token and no data.** People still sign in there. The token and data calls answer 503 with the reason, the Gateway warns when it starts, and the console's **Apps** screen says so (`GET /api/v1/host-bindings` answers `sign_in.other_group`). What to do: remove `apps.home.authority` to use the group's own home.

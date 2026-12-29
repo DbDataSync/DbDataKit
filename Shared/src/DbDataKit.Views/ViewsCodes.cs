@@ -13,6 +13,9 @@ public static class ViewsCodes
     public const string FormatNewer = "DBD-110";
     public const string FormatInvalid = "DBD-111";
 
+    /// <summary>A file in a format a page replaced (<c>dashboard/1</c>, <c>report/1</c>: it says <c>schemaVersion</c>); refused naming the file.</summary>
+    public const string FormatRetired = "DBD-VIEW-067";
+
     /// <summary>The file is a dashboard where a report is read, or the other way (or neither).</summary>
     public const string WrongKind = "DBD-VIEW-001";
     /// <summary>Text with raw HTML, an image, or a link that leaves the host.</summary>
@@ -73,8 +76,8 @@ public static class ViewsCodes
     public const string LinkTypeMismatch = "DBD-VIEW-045";
     /// <summary><c>print: link</c> on a target that has no address of its own (a dialog or a panel): a PDF has nothing to point at.</summary>
     public const string LinkNoAddress = "DBD-VIEW-046";
-    /// <summary>An <c>embed</c> widget in a report: a report is paged and exported, and a frame is neither (plan 32 DBR19: dashboards only).</summary>
-    public const string EmbedInReport = "DBD-VIEW-038";
+    /// <summary>An <c>external</c> widget in a report: a report is paged and exported, and a frame is neither.</summary>
+    public const string ExternalInReport = "DBD-VIEW-038";
     /// <summary>A widget with no request to derive: a type without a query (text, image, control) or a query that is explicit (its encodings do not drive it).</summary>
     public const string NothingToDerive = "DBD-VIEW-040";
     /// <summary>A derived query that asks for no measure: a request needs at least one.</summary>

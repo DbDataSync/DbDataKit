@@ -239,7 +239,7 @@ the identity home gives that person. The same token signs the person in at the G
 - The console asks the home for a client's token as itself, with `admin` on the Gateway that holds the home, and only for the signed-in
   person's own client or for a service account an administrator named. A person cannot make a token through a console as herself: the home has
   no such call, so the console records which client a token is for before the token exists.
-- The same token signs its person in at the Gateway's modules, which check it against the home's store. The Runner and the Workspace accept only
+- The same token signs its person in at the modules of the Gateway group whose home made it, which check it against the home's store. The Runner and the Workspace accept only
   the console's own tokens: an agent reaches them through the console's `/mcp`, which calls them as the person with the rules and approvals of the
   client. One place decides an agent's data rules, and no server other than the Gateway calls the home. Example: Tess's `claude-desktop` token
   reads a model at the Gateway's `mcp` module directly, and runs a Runner task through `task_run_on_<runner>` at the console, where her client's
@@ -768,6 +768,34 @@ them; the Gateway's `mcp` module does not.
 | `data_source_adopt_on_edge_gateway` | hands a data source made by hand over to another client the console's tokens name | admin |
 | `lineage_show_on_edge_gateway` | shows the Gateway's lineage: its data sources, what is served from them and who reads it | viewer |
 
+An agent also asks about the Gateway's access rules and its PDF export component:
+
+| Tool | What it does | Role on the Gateway |
+| --- | --- | --- |
+| `access_rules_on_edge_gateway` | lists the semantic and entity models that have access rules, by name and kind | viewer |
+| `access_explain_on_edge_gateway` | says why you can or cannot read a model's rows and columns; it reads data | viewer |
+| `access_rules_all_on_edge_gateway` | shows the row and column rules of each model, the state of each rules table, the warnings and whether the key for hash masks exists | admin |
+| `access_explain_any_on_edge_gateway` | says the same about any person or group; it reads data | admin |
+| `access_coverage_on_edge_gateway` | lists the values of the filtered tables that no rule row covers; it reads data | admin |
+| `views_export_show_on_edge_gateway` | says whether PDF export is installed, which release it is and how the last install went | admin |
+| `views_export_install_on_edge_gateway` | installs PDF export from the Gateway's release address in the background | admin |
+
+A question about your own access and a question about someone else's are two tools. `access_explain` answers about you only: given another
+person's name, or a group, it is refused. Example: Ann, a viewer, asks her agent why she sees no West sales. The agent calls
+`access_explain_on_edge_gateway` with `{"model": "orders_model", "dataset": "dim_customer", "row": ["region=West"]}` and reads that no row of the
+rules table names her group `east` for West. Asked about Bob, the call is refused with `Only an administrator can explain the access of someone
+else; ask about yourself.` `views_export_install` asks you every time, since it puts a browser on the Gateway's machine; its answer says the
+install is running, and `views_export_show` says how it ended. The Access rules screen and the export card of the server settings run these
+operations.
+
+An agent is given what its person has on the Access rules screen, so that it can help with the questions the screen answers. Example: Dana, an
+administrator, asks her agent why Bob sees no West sales, and the agent calls `access_explain_any_on_edge_gateway` and reads the rows of the
+rules tables that name Bob and his groups. An administrator's agent can also ask about every person, one by one. `access_explain`,
+`access_explain_any` and `access_coverage` read data, so an agent data rule can refuse them. `access_coverage` shows the values of the columns the
+rules filter on, including values that no rule lets anyone query, the administrator included. An administrator who does not want those values sent
+to a model provider adds a rule under `data-rules:` in `agent-policy.yml` with `actions: { reads-data: refuse }`
+([Agent data rules](#agent-data-rules)).
+
 These tools run the same code as the Gateway's screens, so a publish is checked and recorded as the screen's is. A trusted app is served only once
 an approver approves its exact files on the Gateway's Apps screen. `mask_key_rotate` asks you every time, since every value masked before stops
 matching the same value masked after. Example: Ana's agent publishes `sales_catalog` with `{"name": "sales_catalog", "catalog": "<catalog.yaml>",
@@ -873,7 +901,8 @@ and of the console makes it (`DbDataKit.Operations`), and no route or screen che
   `file_write_on_workspace` needs `author` on the project its `project` input names. `project_list_on_workspace` needs `viewer` on the Workspace.
 - **Every need must hold.** Your roles for a need are your roles on the server plus your roles on the object. Nothing else adds roles.
 - **`admin` holds every other role where it is assigned.** An administrator of the Workspace may write files in every project. An administrator
-  of the project `sales` may write files in `sales` only.
+  of the project `sales` may write files in `sales` only. An operation that needs `publisher`, the role of a server that publishes into this one,
+  runs for an administrator too. An administrator is not limited to the objects one client created, as a publisher is.
 - **A call without the role reaches the operation.** The operation refuses it with a sentence that names each need you do not hold and the roles
   you hold there, and the server's audit records the refusal.
 - **The audit names the object.** The first object a call names is its target. The other objects, and the input that says what the call acts

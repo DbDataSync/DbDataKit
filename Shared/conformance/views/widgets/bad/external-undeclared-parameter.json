@@ -154,7 +154,7 @@
     }
   },
   "frame": {
-    "type": "embed",
+    "type": "external",
     "url": "https://reports.example.com/x",
     "with": {
       "Region": "$params.nowhere"

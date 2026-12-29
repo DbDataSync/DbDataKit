@@ -27,7 +27,6 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     private readonly string root = Directory.CreateTempSubdirectory("host-vault-cluster-").FullName;
     private readonly string run = Guid.NewGuid().ToString("N")[..8];
     private readonly List<string> prefixes = [];
-    private readonly List<IDisposable> issuers = [];
     private string Network => $"dbdatakit-test-{run}";
 
     public async ValueTask InitializeAsync()
@@ -47,7 +46,6 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             }
             await docker.RemoveNetworkAsync(Network, timeout.Token);
         }
-        foreach (var issuer in issuers) issuer.Dispose();
         Directory.Delete(root, recursive: true);
     }
 
@@ -161,12 +159,15 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     {
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         engine.Need();
-        var authority = Authority();
+        // the suite's certificates, as the console issues them: the reconciler writes the cluster's own roles with the issuing key the zone's part of
+        // the policy names, so the nodes' and the reconciler's certificates are made with it
+        using var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        var authority = X509CertificateLoader.LoadCertificate(suite.Authority.Root.RawData);
         using var authorityCertificate = authority;
         string[] machines = ["n1.test", "n2.test", "n3.test"];
-        var (hosts, ids, token) = await ClusterAsync(machines, authority);
+        var (hosts, ids, token) = await ClusterAsync(machines, suite, authority);
         var listed = machines;
-        var reconciler = Reconciler(hosts, authority, () => listed);
+        var reconciler = Reconciler(hosts, suite, authority, () => listed);
 
         // every node is in the policy: none leaves
         Assert.Empty((await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true))!.Left!);
@@ -206,15 +207,16 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     {
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         engine.Need();
-        var authority = Authority();
+        using var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        var authority = X509CertificateLoader.LoadCertificate(suite.Authority.Root.RawData);
         using var authorityCertificate = authority;
         string[] machines = ["n1.test", "n2.test", "n3.test"];
-        var (hosts, ids, token) = await ClusterAsync(machines, authority);
+        var (hosts, ids, token) = await ClusterAsync(machines, suite, authority);
         // the policy no longer places the third node, which still runs, and keeps the second as a node that does not vote (a zone has one, three or
         // five voters); the second node stopped a moment ago. Its host has not made it a non-voter yet, so removing the third would leave the first and
         // the second as the voters, one of them answering: nothing is removed, and the cluster keeps all three
         string[] listed = ["n1.test", "n2.test"];
-        var reconciler = Reconciler(hosts, authority, () => listed, nonVoters: ["n2.test"]);
+        var reconciler = Reconciler(hosts, suite, authority, () => listed, nonVoters: ["n2.test"]);
         await engine.Docker!.StopAsync(ids[1], 10, Cancel);
         var applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
         Assert.NotNull(applied);
@@ -247,11 +249,87 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         }
     }
 
+    [Fact(Timeout = TestTimeout)]
+    public async Task The_first_node_s_host_rewrites_roles_that_name_a_replaced_key_while_its_node_is_a_standby_and_leaves_no_token_behind()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        engine.Need();
+        using var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        var authority = X509CertificateLoader.LoadCertificate(suite.Authority.Root.RawData);
+        using var authorityCertificate = authority;
+        string[] machines = ["n1.test", "n2.test", "n3.test"];
+        var (hosts, _, token) = await ClusterAsync(machines, suite, authority);
+        var mount = DbDataKit.Trust.TrustZoneVault.CertificateMount;
+        string[] roles = [DbDataKit.Trust.TrustZoneVault.NodesRole, DbDataKit.Trust.TrustZoneVault.ReconcilerRole];
+
+        // the cluster's own roles name another issuing key, as a snapshot from before `replace-keys` brings back
+        using var replaced = new DbDataKit.Trust.LocalSuiteIssuer();
+        var old = replaced.Authority.Issuing.ExportCertificatePem() + "\n";
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            (await http.PostAsJsonAsync($"v1/auth/{mount}/certs/{roles[0]}", HostVaultSetUp.NodesRoleSettings(old, "work"), Cancel)).EnsureSuccessStatusCode();
+            (await http.PostAsJsonAsync($"v1/auth/{mount}/certs/{roles[1]}", HostVaultSetUp.ReconcilerRoleSettings(old, "work"), Cancel)).EnsureSuccessStatusCode();
+        }
+
+        // the first node gives up leading: another node leads, and the first answers as a standby
+        await WaitAsync(async () =>
+        {
+            var health = await HealthAsync(hosts[0], authority);
+            if (health == HttpStatusCode.OK)
+                using (var http = await ClientAsync(hosts[0], authority, token))
+                    await http.PutAsync("v1/sys/step-down", null, Cancel);
+            return health == HttpStatusCode.TooManyRequests && await LeaderAsync(hosts, authority, token) > 0;
+        }, "the first node to be a standby");
+
+        // the host of the first node rewrites both roles through its standby node, which passes the calls on to the leader
+        var listed = suite.Authority.Issuing.ExportCertificatePem() + "\n";
+        Assert.True(await hosts[0].SetUp.RepinClusterRolesAsync(hosts[0].Placed, listed, Cancel), hosts[0].Said.Text);
+        using (var http = await ClientAsync(hosts[0], authority, token))
+            foreach (var role in roles)
+            {
+                var held = (await http.GetFromJsonAsync<JsonObject>($"v1/auth/{mount}/certs/{role}", Cancel))!["data"]!["certificate"]!.GetValue<string>();
+                Assert.Equal(suite.Authority.Issuing.Thumbprint, X509Certificate2.CreateFromPem(held).Thumbprint);
+            }
+
+        // the roles take the listed key now: a second call writes nothing and says the refusal has another cause
+        Assert.False(await hosts[0].SetUp.RepinClusterRolesAsync(hosts[0].Placed, listed, Cancel));
+        Assert.Contains("the refusal has another cause", hosts[0].Said.Text);
+
+        // neither the root tokens the host made from the recovery key nor the short tokens it wrote with are left: the test's own is the one root token
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            var own = (string)(await http.GetFromJsonAsync<JsonObject>("v1/auth/token/lookup-self", Cancel))!["data"]!["accessor"]!;
+            var left = await TokensAsync(http);
+            Assert.DoesNotContain(left, t => t.Policies.Contains(HostVaultSetUp.RepinPolicyName));
+            Assert.Equal([own], left.Where(t => t.Policies.Contains("root")).Select(t => t.Accessor));
+        }
+
+        // the reconciler signs in with its certificate of the listed key and writes the zone's rules
+        Assert.NotNull(await Reconciler(hosts, suite, authority, () => machines).LookAsync(hosts[0].Placed, Cancel, now: true));
+    }
+
+    // every token the cluster holds, by its accessor, with its policies
+    private static async Task<IReadOnlyList<(string Accessor, string[] Policies)>> TokensAsync(HttpClient http)
+    {
+        using var listed = await http.SendAsync(new HttpRequestMessage(new HttpMethod("LIST"), "v1/auth/token/accessors"), Cancel);
+        listed.EnsureSuccessStatusCode();
+        var tokens = new List<(string, string[])>();
+        foreach (var accessor in JsonNode.Parse(await listed.Content.ReadAsStringAsync(Cancel))!["data"]!["keys"]!.AsArray().Select(k => (string)k!))
+        {
+            using var looked = await http.PostAsJsonAsync("v1/auth/token/lookup-accessor", new { accessor }, Cancel);
+            looked.EnsureSuccessStatusCode();
+            var policies = JsonNode.Parse(await looked.Content.ReadAsStringAsync(Cancel))!["data"]!["policies"]!.AsArray().Select(p => (string)p!).ToArray();
+            tokens.Add((accessor, policies));
+        }
+        return tokens;
+    }
+
     // three nodes, each started by its host, set up by the first node's host, with a secret written; the hosts, their containers and a root token
-    private async Task<(List<NodeHost> Hosts, List<string> Ids, string Token)> ClusterAsync(string[] machines, X509Certificate2 authority)
+    // the nodes' certificates are the suite's, made with its issuing key, as the reconciler writes the cluster's own roles with that key
+    private async Task<(List<NodeHost> Hosts, List<string> Ids, string Token)> ClusterAsync(string[] machines, DbDataKit.Trust.LocalSuiteIssuer suite, X509Certificate2 authority)
     {
         var seal = RandomNumberGenerator.GetBytes(32);
-        var hosts = machines.Select((m, i) => Host("work", m, [.. machines.Where(o => o != m)], first: i == 0, seal, authority)).ToList();
+        var hosts = machines.Select((m, i) => Host("work", m, [.. machines.Where(o => o != m)], first: i == 0, seal, authority, suite)).ToList();
         var ids = new List<string>();
         foreach (var host in hosts)
         {
@@ -274,13 +352,12 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
 
     // the zone's reconciler on the first node's machine, with its certificate, fetching a part of the policy that places the machines listed now,
     // those in nonVoters as nodes that do not vote; it reaches each node at the node's own address, as a host reaches the machines of its zone
-    private HostVaultReconciler Reconciler(List<NodeHost> hosts, X509Certificate2 authority, Func<string[]> listed, string[]? nonVoters = null)
+    private HostVaultReconciler Reconciler(List<NodeHost> hosts, DbDataKit.Trust.LocalSuiteIssuer suite, X509Certificate2 authority, Func<string[]> listed, string[]? nonVoters = null)
     {
         var name = $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:work:{hosts[0].Placed.Node}";
-        var (reconcilerPem, reconcilerKey) = HostVaultNodePolicyDockerTests.Certificate(authority, hosts[0].Placed.Node, name);
-        hosts[0].Secrets.StoreCertificate(reconcilerPem + "\n" + authority.ExportCertificatePem() + "\n", reconcilerKey, authority.ExportCertificatePem(), DbDataKit.Trust.SuiteKinds.Reconciler);
-        var suite = new DbDataKit.Trust.LocalSuiteIssuer();
-        issuers.Add(suite);
+        using (var reconcilerCredential = suite.Peer(DbDataKit.Trust.SuiteName.Parse(name)!, hosts[0].Placed.Node))
+            hosts[0].Secrets.StoreCertificate(reconcilerCredential.Certificate.ExportCertificatePem() + "\n" + reconcilerCredential.Issuing.ExportCertificatePem() + "\n",
+                reconcilerCredential.KeyPem(), suite.RootPem, DbDataKit.Trust.SuiteKinds.Reconciler);
         var sequence = 0L;
         DbDataKit.Trust.PublishedPolicy Part()
         {
@@ -292,7 +369,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             return DbDataKit.Trust.PublishedPolicy.Verify(signed, suite.Authority.Root, "the test", DateTimeOffset.UtcNow);
         }
         return new HostVaultReconciler(hosts[0].Secrets, (_, _) => Task.FromResult(Part()),
-            (node, certificate, _) => Client(hosts.Single(h => h.Placed.Node == node.Node), authority, certificate));
+            (node, certificate, intermediates) => Client(hosts.Single(h => h.Placed.Node == node.Node), authority, certificate, intermediates));
     }
 
     [Fact(Timeout = TestTimeout)]
@@ -424,11 +501,22 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     private sealed record NodeHost(HostVaultNodeSettings Placed, HostVaultNode Node, HostVaultSecrets Secrets, HostVaultSetUp SetUp, Said Said, string Prefix);
 
     // a machine's host: its own key folder with the node's certificate, the node the policy would place, and the set-up of the zone's first node
-    private NodeHost Host(string zone, string machine, string[] peers, bool first, byte[] seal, X509Certificate2 authority)
+    // with suite, the node's certificate is the suite's, made with its issuing key; without, the authority issues it, and is its issuer in the chain kept
+    private NodeHost Host(string zone, string machine, string[] peers, bool first, byte[] seal, X509Certificate2 authority, DbDataKit.Trust.LocalSuiteIssuer? suite = null)
     {
         var prefix = $"dbdatakit-test-{run}-{machine.Split('.')[0]}";
         prefixes.Add(prefix);
-        var (nodePem, keyPem) = NodeCertificate(authority, zone, machine);
+        string nodePem, keyPem;
+        if (suite is null)
+        {
+            var (pem, key) = NodeCertificate(authority, zone, machine);
+            (nodePem, keyPem) = (pem + "\n" + authority.ExportCertificatePem() + "\n", key);
+        }
+        else
+        {
+            using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, zone, machine), machine);
+            (nodePem, keyPem) = (credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem());
+        }
         var settings = new HostSettings(DockerApi.DockerSocket, Path.Combine(root, machine), [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
         {
             Prefix = prefix,
@@ -459,18 +547,22 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         return addresses[host.Prefix] = (string)inspected["NetworkSettings"]!["Networks"]![Network]!["IPAddress"]!;
     }
 
-    private HttpClient Client(NodeHost host, X509Certificate2 authority, X509Certificate2? presented = null)
+    private HttpClient Client(NodeHost host, X509Certificate2 authority, X509Certificate2? presented = null, X509Certificate2Collection? intermediates = null)
     {
         // the nodes' addresses are the engine's own network, which a proxy the machine names cannot reach
         var handler = new SocketsHttpHandler { UseProxy = false };
-        // the node takes only a caller with a certificate under the suite's root; the test calls as the host, with the node's certificate
-        handler.SslOptions.ClientCertificates = [presented ?? host.Secrets.ClientCertificate()!];
-        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
+        // the node takes only a caller with a certificate under the suite's root; the test calls as the host, with the node's certificate and the
+        // certificate it was issued under
+        handler.SslOptions.ClientCertificateContext = System.Net.Security.SslStreamCertificateContext.Create(presented ?? host.Secrets.ClientCertificate()!,
+            presented is null ? host.Secrets.ClientIntermediates() : intermediates ?? []);
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, sent, _) =>
         {
             if (certificate is null) return false;
             using var chain = new X509Chain();
             chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
             chain.ChainPolicy.CustomTrustStore.Add(authority);
+            // the issuing certificate the node sent beside its own
+            if (sent is not null) foreach (var element in sent.ChainElements) chain.ChainPolicy.ExtraStore.Add(element.Certificate);
             chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
             return chain.Build(new X509Certificate2(certificate));
         };

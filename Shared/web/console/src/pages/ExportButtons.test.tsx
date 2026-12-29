@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ViewsClient, ViewsDoc } from '@dbdatakit/visuals'
 import { ExportButtons, widgetDownloads } from './ExportButtons'
 
-const doc = { schemaVersion: 1, kind: 'dashboard', title: 'T', layouts: [], widgets: {
+const doc = { schema: 'page/1', kind: 'dashboard', title: 'T', layouts: [], widgets: {
   chart1: { type: 'chart', title: 'By region' }, grid: { type: 'table', title: 'Rows' }, kpi: { type: 'metric', label: 'K' }, note: { type: 'text', text: 'x' },
 } } as unknown as ViewsDoc
 
@@ -12,7 +12,7 @@ describe('what a widget can be downloaded as', () => {
     expect(widgetDownloads('chart')).toEqual(['csv', 'xlsx', 'svg'])
     expect(widgetDownloads('table')).toEqual(['csv', 'xlsx'])
     expect(widgetDownloads('matrix')).toEqual(['csv', 'xlsx'])
-    for (const type of ['metric', 'text', 'image', 'control', 'embed', 'custom']) expect(widgetDownloads(type)).toEqual([])
+    for (const type of ['metric', 'text', 'image', 'control', 'external', 'custom']) expect(widgetDownloads(type)).toEqual([])
   })
 })
 

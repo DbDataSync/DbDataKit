@@ -26,7 +26,7 @@ export function newWidget(type: WidgetType, doc: ViewsDoc, fallbackModel?: strin
       if (!component) throw new Error('A custom widget is a component of the app: this source lists none (register one with defineWidget and declare it under views in the manifest).')
       return { type, component }
     }
-    case 'embed': return { type, title: 'Embedded report', url: 'https://reports.example.com/' }
+    case 'external': return { type, title: 'Embedded report', url: 'https://reports.example.com/' }
     case 'control': {
       const parameter = doc.parameters?.[0]
       if (!parameter) throw new Error('A control edits a parameter of the document: add a parameter first.')

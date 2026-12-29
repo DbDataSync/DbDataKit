@@ -65,11 +65,11 @@ public sealed class StartupSequence(StartupOptions options)
                 file.WriteFailure(report);
                 if (file.IsUsable) Options.Failed(report);
                 else Options.Unreportable(report);
-                return new StartupResult(failed, error, report, file.FilePath) { FailureFileWritten = file.IsUsable };
+                return new StartupResult(failed, error, report, file.Named) { FailureFileWritten = file.IsUsable };
             }
         }
         file.Delete();
-        return new StartupResult(null, null, null, file.FilePath);
+        return new StartupResult(null, null, null, file.Named);
     }
 
     /// <summary>The text of the failure file.</summary>
