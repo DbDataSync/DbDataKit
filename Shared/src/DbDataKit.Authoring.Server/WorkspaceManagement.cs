@@ -217,6 +217,8 @@ public static class WorkspaceManagement
                     ["publishes"] = new JsonArray([.. k.Publishes.Select(r => (JsonNode?)new JsonObject { ["product"] = r.Product, ["what"] = r.What, ["description"] = r.Description, ["definition"] = r.Definition })]),
                     // the forms of the kind's files: which files, and the schemas they are made from (Design: DbDataWorkspace/README.md#adding-a-kind-of-project)
                     ["files"] = new JsonArray([.. k.FileSchemas.Select(f => (JsonNode?)new JsonObject { ["pattern"] = f.Pattern, ["schema"] = f.Schema, ["kind"] = f.Kind })]),
+                    // which of the kind's files are knowledge items, for the screen to offer the preview on: a regular expression over a file's path
+                    ["knowledge_files"] = k.KnowledgeFilePattern,
                     ["schemas"] = new JsonObject(k.Schemas.Select(p => KeyValuePair.Create(p.Key, JsonNode.Parse(p.Value)))),
                 })]),
             });

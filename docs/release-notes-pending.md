@@ -2435,3 +2435,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## Releases offer the definition kinds a Gateway accepts
 
 - **Changed: the Releases screen no longer offers `report-catalog`.** No Gateway accepted it: a release with such an item stopped there with "the kind is not registered here". The screen now reads the kinds a release promotes from the console (`GET /api/releases/kinds`). Nothing to do.
+
+## Agents are authored in the Workspace
+
+- **New: a Workspace project of kind `agent` holds agent definitions, instructions, skills and knowledge, with scripted test conversations.** Make one on the Workspaces screen (**New project**, kind **Agents**) or with `dbdatakit-workspace project create <id> --kind agent`. The **Conversations** tab runs `agents/<name>/tests/conversations/*.yml` with the model's replies written in each file, so no model is called, and a knowledge file's editor lists the agents of the project it reaches. The Workspace has the operations `conversation run` and `knowledge preview` (`POST .../workspaces/{id}/conversations/test` and `.../knowledge/preview`), which an agent calls as `conversation_run_on_workspace` and `knowledge_preview_on_workspace`. The project publishes nothing yet. What to do: nothing.
+

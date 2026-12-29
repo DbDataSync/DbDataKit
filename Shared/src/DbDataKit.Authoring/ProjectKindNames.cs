@@ -12,4 +12,5 @@ public static class ProjectKindNames
     public const string Store = "store";
     public const string Sync = "sync";
     public const string Integration = "integration";
+    public const string Agent = "agent";
 }
