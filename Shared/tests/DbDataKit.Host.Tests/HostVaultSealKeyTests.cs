@@ -33,7 +33,7 @@ public sealed class HostVaultSealKeyTests : IDisposable
     public async Task The_first_node_s_host_gets_the_key_from_the_signer_and_gives_it_to_a_host_that_asks_and_to_no_host_outside_the_zone()
     {
         var hosts = new[] { ("h-1", "m1.example.com"), ("h-2", "m2.example.com"), ("h-9", "m9.example.com") }.Select(h => Certificate(h.Item1, h.Item2)).ToArray();
-        var issued = hosts.Select(h => new IssuedCertificate(h.Certificate.SerialNumber, SuiteKinds.Host, null)).ToList();
+        var issued = hosts.Select(h => new IssuedCertificate(h.Certificate.SerialNumber, SuiteKinds.Host, null, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(h.Certificate))).ToList();
         var first = await HostAsync(hosts[0], issued);
         var second = await HostAsync(hosts[1], issued);
         var outside = await HostAsync(hosts[2], issued);
@@ -71,7 +71,7 @@ public sealed class HostVaultSealKeyTests : IDisposable
         var keeper = Certificate("h-1", "m1.example.com");
         var claimed = Certificate("h-9", "m9.example.com");
         var both = Certificate("h-8", "m2.example.com", "m9.example.com");
-        var issued = new[] { keeper, claimed, both }.Select(h => new IssuedCertificate(h.Certificate.SerialNumber, SuiteKinds.Host, null)).ToList();
+        var issued = new[] { keeper, claimed, both }.Select(h => new IssuedCertificate(h.Certificate.SerialNumber, SuiteKinds.Host, null, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(h.Certificate))).ToList();
         var first = await HostAsync(keeper, issued);
         var node = new HostVaultNodeSettings("image", "work", "m1.example.com", "m1.example.com", ["m2.example.com"]);
         Assert.True(await first.Seal.EnsureAsync(node, CancellationToken.None));

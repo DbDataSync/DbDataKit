@@ -548,14 +548,14 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// <summary>The peer that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the signer did not issue it, revoked it, or it ended.</summary>
     public SuiteName PeerOf(X509Certificate2? caller) => Known(caller);
 
-    // the check of the last policy the signer signed: the certificate's serial on its issued list and not on its revocation list, and not ended
+    // the check of the last policy the signer signed: the certificate on its issued list (fingerprint, serial, kind and group) and not on its revocation list, and not ended
     private SuiteName Known(X509Certificate2? caller)
     {
         if (caller is null) throw new SuiteTrustRefusedException("the call presented no certificate; it is made with the peer's suite certificate");
         var name = SuiteCertificates.NameOf(caller) ?? throw new SuiteTrustRefusedException("its certificate names no peer of the suite");
         if (RevokedList().FirstOrDefault(r => r.Serial == caller.SerialNumber) is { } revoked)
             throw new SuiteTrustRefusedException($"its certificate ({revoked.Name}) was revoked: the peer was forgotten on the console");
-        if (!IssuedList().Any(i => i.Serial == caller.SerialNumber)) throw new SuiteTrustRefusedException("its certificate was not issued by this suite's signer; join the peer to the console again");
+        if (!IssuedCertificate.Lists(IssuedList(), caller, name)) throw new SuiteTrustRefusedException("its certificate was not issued by this suite's signer; join the peer to the console again");
         if (new DateTimeOffset(caller.NotAfter.ToUniversalTime()) + SuiteClock.Tolerance < _clock.GetUtcNow())
             throw new SuiteTrustRefusedException($"its certificate ({name}) ended at {caller.NotAfter.ToUniversalTime():u}; join the peer to the console again");
         return name;

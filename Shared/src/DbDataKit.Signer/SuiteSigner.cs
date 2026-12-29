@@ -580,7 +580,7 @@ public sealed class SuiteSigner : IDisposable
             var proxies = Proxies(book, request.Proxies, now);
             var publishers = Publisher.Named;
             var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
-                new { zones = policy.Zones, rules = policy.Rules, stale = policy.StaleDays, groups = policy.GroupStaleDays, revoked = revoked.Select(r => r.Serial), issued = issued.Select(i => i.Serial),
+                new { zones = policy.Zones, rules = policy.Rules, stale = policy.StaleDays, groups = policy.GroupStaleDays, revoked = revoked.Select(r => r.Serial), issued = issued.Select(i => i.Fingerprint),
                     publishers, issuing = CertificateFingerprint.Of(Authority.Issuing), proxies }, SignerProtocol.Json)))).ToLowerInvariant();
             var sequence = row?.Sequence ?? 0;
             var restoredAt = row?.RestoredAt;
@@ -634,7 +634,7 @@ public sealed class SuiteSigner : IDisposable
 
     private static List<IssuedCertificate> IssuedList(SignerBook book, DateTimeOffset now) =>
         [.. book.Certificates.Where(c => c.RevokedAt is null && c.NotAfter > now - SuiteClock.Tolerance).OrderBy(c => c.Serial, StringComparer.Ordinal)
-            .Select(c => SuiteName.Parse(c.Name) is { } name ? new IssuedCertificate(c.Serial, name.Kind, name.Group) : null).OfType<IssuedCertificate>()];
+            .Select(c => SuiteName.Parse(c.Name) is { } name ? new IssuedCertificate(c.Serial, name.Kind, name.Group, c.Fingerprint) : null).OfType<IssuedCertificate>()];
 
     // each secret or source read, zone's vault and vault node the new policy grants that the one before did not
     private static List<string> Widened(string? before, TrustPolicy after)

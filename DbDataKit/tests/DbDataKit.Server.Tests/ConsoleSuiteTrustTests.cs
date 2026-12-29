@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Trust;
 using Microsoft.AspNetCore.Builder;
@@ -108,6 +109,25 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         Assert.Contains("was revoked", refused.Message);
         // the Runner, still current, is accepted by the policy the Gateway holds
         Assert.True(gatewayFolder.Peers()!.Check(runner.Certificate).Ok);
+    }
+
+    [Fact]
+    public async Task A_certificate_that_copies_a_listed_serial_kind_and_group_with_another_key_is_refused_by_the_console()
+    {
+        var (_, runner) = await JoinAsync(SuiteKinds.Runner, "eu", "runner-1");
+        await Trust.PublishAsync(null, Ct);
+        Assert.NotNull((await Trust.PolicyAsync(runner.Certificate, null, Ct)).Policy);
+
+        // made with a key outside the signer: the same name and serial, so only its fingerprint tells it from the listed one
+        using var key = SuiteCredential.NewKey();
+        var request = new CertificateRequest(new X500DistinguishedName("CN=runner runner-1"), key, HashAlgorithmName.SHA256);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddUri(new Uri(runner.Name.ToString()));
+        request.CertificateExtensions.Add(names.Build());
+        using var copied = request.Create(new X500DistinguishedName("CN=copied issuer"), X509SignatureGenerator.CreateForECDsa(key), clock.GetUtcNow().AddMinutes(-5),
+            clock.GetUtcNow().AddDays(30), runner.Certificate.GetSerialNumber().Reverse().ToArray());
+        Assert.Equal(runner.Certificate.SerialNumber, copied.SerialNumber);
+        Assert.Contains("not issued by this suite's signer", (await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.PolicyAsync(copied, null, Ct))).Message);
     }
 
     [Fact]

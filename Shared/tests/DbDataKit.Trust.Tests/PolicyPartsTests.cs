@@ -45,10 +45,13 @@ public sealed class PolicyPartsTests : IDisposable
             read_secrets: [connections/web/*]
         """;
 
+    // a fingerprint of the right shape for a listed certificate the tests never present
+    private static string Print(string serial) => string.Concat(Enumerable.Repeat(serial, 32));
+
     private static readonly IssuedCertificate[] Issued =
     [
-        new("01", SuiteKinds.Console, null), new("02", SuiteKinds.Runner, "eu"), new("03", SuiteKinds.Gateway, "main"), new("04", SuiteKinds.Proxy, "windows"),
-        new("05", SuiteKinds.Gateway, "dmz"), new("06", SuiteKinds.Host, null), new("07", SuiteKinds.Vault, "work"), new("08", SuiteKinds.Vault, "dmz"),
+        new("01", SuiteKinds.Console, null, Print("01")), new("02", SuiteKinds.Runner, "eu", Print("02")), new("03", SuiteKinds.Gateway, "main", Print("03")), new("04", SuiteKinds.Proxy, "windows", Print("04")),
+        new("05", SuiteKinds.Gateway, "dmz", Print("05")), new("06", SuiteKinds.Host, null, Print("06")), new("07", SuiteKinds.Vault, "work", Print("07")), new("08", SuiteKinds.Vault, "dmz", Print("08")),
     ];
 
     private static readonly RevokedCertificate[] Revoked =
@@ -112,7 +115,7 @@ public sealed class PolicyPartsTests : IDisposable
         // a rule of a group of the zone that also names a secret of another zone keeps only the zone's own
         var policy = read with { Rules = [.. read.Rules, new TrustRule(new PeerSelector(SuiteKinds.Gateway, "main"), ReadSecrets: ["connections/erp/login", "connections/web/x"])] };
         Assert.Equal("reconciler/work", PolicyParts.KeyOf(SuiteName.Of(SuiteKinds.Reconciler, "work", "m1.example.com")));
-        var issued = Issued.Append(new IssuedCertificate("09", SuiteKinds.Reconciler, "work")).Append(new IssuedCertificate("10", SuiteKinds.Reconciler, "dmz")).ToArray();
+        var issued = Issued.Append(new IssuedCertificate("09", SuiteKinds.Reconciler, "work", Print("09"))).Append(new IssuedCertificate("10", SuiteKinds.Reconciler, "dmz", Print("10"))).ToArray();
         var work = PolicyParts.For("reconciler/work", policy, Revoked, issued, Proxies);
         Assert.Equal(["work"], work.Policy.Zones.Select(z => z.Name));
         Assert.Equal(["runner/eu", "gateway/main", "proxy/windows"], work.Policy.Zones.Single().Groups.Select(g => g.ToString()));

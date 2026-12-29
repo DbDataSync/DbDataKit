@@ -320,7 +320,7 @@ also carries:
 - a number, which grows whenever what the policy says changes;
 - its issue time and the time of the next update, one hour later;
 - the revocation list;
-- the serial, kind and group of every certificate the signer issued;
+- the serial, kind, group and SHA-256 fingerprint of every certificate the signer issued that has not ended and is not revoked;
 - the issuing keys in use;
 - the publisher keys: the current one, and each one the signer replaced, with when ([publishing.md](publishing.md#who-signs-a-version));
 - the ODBC proxies joined to the console: the name it lists each under, its instance id, its group and the address of its Flight listener
@@ -400,8 +400,16 @@ Forgetting an instance or a machine on the console has the signer revoke every c
 list with the next policy, at once. Each trusted suite peer refuses a revoked certificate. A peer that cannot reach the console accepts a revoked certificate until it hears of
 the revocation, and at most until the certificate ends. The signer refuses to renew a revoked certificate.
 
-A trusted suite peer also refuses a certificate that is not on the signer's list of issued certificates. A certificate made with a copy of the issuing
-key, outside the signer, shows on every peer as a refusal.
+A trusted suite peer also refuses a certificate that is not on the signer's list of issued certificates. The list names each certificate by its
+SHA-256 fingerprint as well as its serial, kind and group, and a peer and the console compare all four. A certificate made with a copy of the
+issuing key, outside the signer, shows on every peer as a refusal, even when it copies the serial, kind and group of a certificate on the list:
+
+```
+the certificate of dbdatakit:runner:eu:runner-1 (serial 5F1C..., sha256:9b2e...) is not on the console's published list of issued certificates
+```
+
+A peer refuses a published policy whose list names a certificate with no fingerprint, naming where the policy came from, and fetches a new one
+from the console.
 
 ## On each trusted suite peer
 
@@ -420,7 +428,7 @@ The key of its certificate is in the trusted suite peer's secret store. A host s
 ([The host's suite key](host-service.md#the-hosts-suite-key)).
 
 A trusted suite peer checks every peer's certificate the same way: it chains to the suite's root through a listed issuing key, it is valid now, it is for client
-and server use, it names one peer, it is not revoked, it is on the list of issued certificates, and it names the kind and group the caller
+and server use, it names one peer, it is not revoked, it is on the list of issued certificates by its fingerprint, and it names the kind and group the caller
 expected. A call to another peer names exactly one kind and group, and the check refuses a server of the right kind in another group.
 
 Every ten minutes the trusted suite peer checks its trust:
