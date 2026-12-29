@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "f9826b46eefe734eebd10b10f38f4fd2a9e0b453ad187fcbbfe579a53f8e0e5b",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "04d262dbd30c29665d3d057368ca6a32b625b405d9743a391a350ee4713ef277",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c1a689c4fd5a5c6da7c0c1982e8190ca20cdbcc23ac46430a8b939cf236f0e1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
@@ -3510,6 +3510,3469 @@
             "reads-definitions",
             "writes-definitions",
             "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_list",
+      "tool": {
+        "name": "deploy_list",
+        "description": "Lists the deploys of the builds of a Workspace server, newest first: what went where, by whom, and what the target answered [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "workspace_server": {
+              "type": "string",
+              "description": "The Workspace server the builds were made on: its id or name."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the deploys of builds of this project."
+            },
+            "workspace": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the deploys of builds of this workspace (draft) of the project."
+            },
+            "build": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the deploys of this build of the workspace."
+            }
+          },
+          "required": [
+            "workspace_server"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "deploys": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "tasks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "workspace_server": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "workspace": {
+                    "type": "string"
+                  },
+                  "build": {
+                    "type": "string"
+                  },
+                  "item": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "target_name": {
+                    "type": "string"
+                  },
+                  "product": {
+                    "type": "string"
+                  },
+                  "route": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "channel": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "version": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "signature": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "build_record": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "schema": {
+                        "type": "string"
+                      },
+                      "server": {
+                        "type": "string"
+                      },
+                      "project": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "workspace": {
+                        "type": "string"
+                      },
+                      "build": {
+                        "type": "string"
+                      },
+                      "commit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "uncommitted_changes": {
+                        "type": "boolean"
+                      },
+                      "item": {
+                        "type": "string"
+                      },
+                      "manifest_sha256": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "checks": {
+                        "type": "object",
+                        "properties": {
+                          "passed": {
+                            "type": "boolean"
+                          },
+                          "findings": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "severity": {
+                                  "type": "string"
+                                },
+                                "code": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "file": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "line": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "severity",
+                                "code",
+                                "message",
+                                "file",
+                                "line"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "passed",
+                          "findings"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "schema",
+                      "server",
+                      "project",
+                      "kind",
+                      "workspace",
+                      "build",
+                      "commit",
+                      "uncommitted_changes",
+                      "item",
+                      "manifest_sha256",
+                      "checks"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "deployed_by": {
+                    "type": "string"
+                  },
+                  "deployed_at": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "preflight": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "declared": {
+                        "type": "boolean"
+                      },
+                      "run": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "link": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "outcome": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "errors": {
+                        "type": "integer"
+                      },
+                      "warnings": {
+                        "type": "integer"
+                      },
+                      "findings": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "severity": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "about": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "severity",
+                            "message",
+                            "about"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "activation": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "confirmed_by": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "confirmed_at": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "error": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "declared",
+                      "run",
+                      "link",
+                      "state",
+                      "outcome",
+                      "errors",
+                      "warnings",
+                      "findings",
+                      "activation",
+                      "confirmed_by",
+                      "confirmed_at",
+                      "error"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "preview": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "instance": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "previews": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "address": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "path": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "retired": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "draft_models": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "at",
+                          "draft_models"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "retire_error": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "instance",
+                      "previews",
+                      "address",
+                      "path",
+                      "retired",
+                      "retire_error"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "tasks",
+                  "id",
+                  "workspace_server",
+                  "project",
+                  "workspace",
+                  "build",
+                  "item",
+                  "kind",
+                  "target",
+                  "target_name",
+                  "product",
+                  "route",
+                  "name",
+                  "channel",
+                  "version",
+                  "mode",
+                  "signature",
+                  "build_record",
+                  "deployed_by",
+                  "deployed_at",
+                  "outcome",
+                  "error",
+                  "preflight",
+                  "preview"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "deploys"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_create",
+      "tool": {
+        "name": "deploy_create",
+        "description": "Deploys a build of a Workspace project to a Runner as you, signed over its build record: staged, or served at once; in a production channel a package that declares a preflight is checked first [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "workspace_server": {
+              "type": "string",
+              "description": "The Workspace server the build was made on: its id or name."
+            },
+            "project": {
+              "type": "string",
+              "description": "The build's project."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The build's workspace (draft) of the project."
+            },
+            "build": {
+              "type": "string",
+              "description": "The build's id, as build show on the Workspace gives it."
+            },
+            "target": {
+              "type": "string",
+              "description": "The Runner the build goes to: its id or name."
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The Runner's channel the package goes to, such as dev or prod."
+            },
+            "serve": {
+              "type": "boolean",
+              "default": false,
+              "description": "Serve the version at once; otherwise it is staged. In a production channel, a package that declares a preflight is staged, checked by its preflight, then served."
+            },
+            "expected_version": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest version you read; the deploy is refused when another was published since. Leave out for the first."
+            },
+            "bind": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The package's slots bound to the Runner's connections in the channel, slot to connection."
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For a Store project's build: the model whose package goes; needed when the build has more than one."
+            },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A note kept with the version, before the build it came from."
+            },
+            "confirm_preflight": {
+              "type": "boolean",
+              "default": false,
+              "description": "Activate the version although its preflight found errors; the confirmation is kept in the Runner's record of the activation."
+            }
+          },
+          "required": [
+            "workspace_server",
+            "project",
+            "workspace",
+            "build",
+            "target"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "deployed": {
+              "type": "object",
+              "properties": {
+                "published": {
+                  "type": "object",
+                  "properties": {
+                    "package": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "signature": {
+                      "type": "string"
+                    },
+                    "uploaded": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "package",
+                    "channel",
+                    "version",
+                    "changed",
+                    "mode",
+                    "signature",
+                    "uploaded"
+                  ],
+                  "additionalProperties": false
+                },
+                "tasks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "skipped": {
+                  "type": "integer"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "runner": {
+                  "type": "string"
+                },
+                "fetched": {
+                  "type": "integer"
+                },
+                "preflight": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "declared": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "outcome": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "errors": {
+                      "type": "integer"
+                    },
+                    "warnings": {
+                      "type": "integer"
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "severity": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "about": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "severity",
+                          "message",
+                          "about"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "activation": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "confirmed_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "confirmed_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "declared",
+                    "run",
+                    "link",
+                    "state",
+                    "outcome",
+                    "errors",
+                    "warnings",
+                    "findings",
+                    "activation",
+                    "confirmed_by",
+                    "confirmed_at",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                },
+                "operations": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "published": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "package": {
+                          "type": "string"
+                        },
+                        "channel": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "changed": {
+                          "type": "boolean"
+                        },
+                        "mode": {
+                          "type": "string"
+                        },
+                        "signature": {
+                          "type": "string"
+                        },
+                        "uploaded": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "package",
+                        "channel",
+                        "version",
+                        "changed",
+                        "mode",
+                        "signature",
+                        "uploaded"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "fetched": {
+                      "type": "integer"
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "deploy": {
+                      "type": "object",
+                      "properties": {
+                        "tasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "workspace_server": {
+                          "type": "string"
+                        },
+                        "project": {
+                          "type": "string"
+                        },
+                        "workspace": {
+                          "type": "string"
+                        },
+                        "build": {
+                          "type": "string"
+                        },
+                        "item": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        },
+                        "target_name": {
+                          "type": "string"
+                        },
+                        "product": {
+                          "type": "string"
+                        },
+                        "route": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "channel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "version": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "mode": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "signature": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "build_record": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "schema": {
+                              "type": "string"
+                            },
+                            "server": {
+                              "type": "string"
+                            },
+                            "project": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "workspace": {
+                              "type": "string"
+                            },
+                            "build": {
+                              "type": "string"
+                            },
+                            "commit": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "uncommitted_changes": {
+                              "type": "boolean"
+                            },
+                            "item": {
+                              "type": "string"
+                            },
+                            "manifest_sha256": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "checks": {
+                              "type": "object",
+                              "properties": {
+                                "passed": {
+                                  "type": "boolean"
+                                },
+                                "findings": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "severity": {
+                                        "type": "string"
+                                      },
+                                      "code": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "message": {
+                                        "type": "string"
+                                      },
+                                      "file": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "line": {
+                                        "type": [
+                                          "integer",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "severity",
+                                      "code",
+                                      "message",
+                                      "file",
+                                      "line"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "passed",
+                                "findings"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "schema",
+                            "server",
+                            "project",
+                            "kind",
+                            "workspace",
+                            "build",
+                            "commit",
+                            "uncommitted_changes",
+                            "item",
+                            "manifest_sha256",
+                            "checks"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "deployed_by": {
+                          "type": "string"
+                        },
+                        "deployed_at": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": "string"
+                        },
+                        "error": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "preflight": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "declared": {
+                              "type": "boolean"
+                            },
+                            "run": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "link": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "state": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "outcome": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "errors": {
+                              "type": "integer"
+                            },
+                            "warnings": {
+                              "type": "integer"
+                            },
+                            "findings": {
+                              "$ref": "#/properties/deployed/properties/preflight/properties/findings"
+                            },
+                            "activation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "confirmed_by": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "confirmed_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "error": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "declared",
+                            "run",
+                            "link",
+                            "state",
+                            "outcome",
+                            "errors",
+                            "warnings",
+                            "findings",
+                            "activation",
+                            "confirmed_by",
+                            "confirmed_at",
+                            "error"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "preview": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "instance": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "previews": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "address": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "path": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "retired": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "by": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "at": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "draft_models": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "by",
+                                "at",
+                                "draft_models"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "retire_error": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "instance",
+                            "previews",
+                            "address",
+                            "path",
+                            "retired",
+                            "retire_error"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "tasks",
+                        "id",
+                        "workspace_server",
+                        "project",
+                        "workspace",
+                        "build",
+                        "item",
+                        "kind",
+                        "target",
+                        "target_name",
+                        "product",
+                        "route",
+                        "name",
+                        "channel",
+                        "version",
+                        "mode",
+                        "signature",
+                        "build_record",
+                        "deployed_by",
+                        "deployed_at",
+                        "outcome",
+                        "error",
+                        "preflight",
+                        "preview"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "published",
+                    "tasks",
+                    "fetched",
+                    "error",
+                    "deploy"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "published",
+                "tasks",
+                "skipped",
+                "target",
+                "runner",
+                "fetched",
+                "preflight",
+                "operations"
+              ],
+              "additionalProperties": false
+            },
+            "deploy": {
+              "type": "object",
+              "properties": {
+                "tasks": {
+                  "$ref": "#/properties/deployed/properties/operations/properties/deploy/properties/tasks"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "workspace_server": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": "string"
+                },
+                "workspace": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "target_name": {
+                  "type": "string"
+                },
+                "product": {
+                  "type": "string"
+                },
+                "route": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "channel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "version": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "build_record": {
+                  "$ref": "#/properties/deployed/properties/operations/properties/deploy/properties/build_record"
+                },
+                "deployed_by": {
+                  "type": "string"
+                },
+                "deployed_at": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "preflight": {
+                  "$ref": "#/properties/deployed/properties/operations/properties/deploy/properties/preflight"
+                },
+                "preview": {
+                  "$ref": "#/properties/deployed/properties/operations/properties/deploy/properties/preview"
+                }
+              },
+              "required": [
+                "tasks",
+                "id",
+                "workspace_server",
+                "project",
+                "workspace",
+                "build",
+                "item",
+                "kind",
+                "target",
+                "target_name",
+                "product",
+                "route",
+                "name",
+                "channel",
+                "version",
+                "mode",
+                "signature",
+                "build_record",
+                "deployed_by",
+                "deployed_at",
+                "outcome",
+                "error",
+                "preflight",
+                "preview"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "steps",
+            "deployed",
+            "deploy"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_handover",
+      "tool": {
+        "name": "deploy_handover",
+        "description": "Makes the console the owner, on a Gateway, of what the Workspace servers' publisher keys published there, as you (an administrator of that Gateway) [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "gateway": {
+              "type": "string",
+              "description": "The Gateway: its id or name."
+            },
+            "clients": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The clients whose definitions the console takes over; the Workspace servers' publisher keys the Gateway lists when left out."
+            }
+          },
+          "required": [
+            "gateway"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "handed": {
+              "type": "object",
+              "properties": {
+                "gateway": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "handovers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
+                      "unchanged": {
+                        "type": "boolean"
+                      },
+                      "definitions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to",
+                      "unchanged",
+                      "definitions"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "gateway",
+                "to",
+                "handovers"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "steps",
+            "handed"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_binding_test",
+      "tool": {
+        "name": "deploy_binding_test",
+        "description": "Tries the login a deploy's channel binds to a slot, on the Runner, as a run would; no value comes back [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "deploy": {
+              "type": "string",
+              "description": "The deploy's id, as deploy list gives it."
+            },
+            "slot": {
+              "type": "string",
+              "description": "The slot of the deployed package whose binding to try."
+            },
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The role of the slot's login: default, read or write; default when left out."
+            }
+          },
+          "required": [
+            "deploy",
+            "slot"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "test": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "step": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "connected": {
+                  "type": "boolean"
+                },
+                "package": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "instance": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "slot",
+                "ok",
+                "step",
+                "message",
+                "connected",
+                "package",
+                "channel",
+                "target",
+                "instance"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "test"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_activate",
+      "tool": {
+        "name": "deploy_activate",
+        "description": "Activates the version a deploy staged in production for its preflight, once the run has ended: with no error, or with confirm when it found errors [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "deploy": {
+              "type": "string",
+              "description": "The deploy's id, as deploy list gives it."
+            },
+            "confirm": {
+              "type": "boolean",
+              "default": false,
+              "description": "Activate although the preflight found errors; the confirmation is kept in the Runner's record of the activation."
+            }
+          },
+          "required": [
+            "deploy"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "activation": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "active": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "preflight": {
+              "type": "object",
+              "properties": {
+                "declared": {
+                  "type": "boolean"
+                },
+                "run": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "link": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "outcome": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "errors": {
+                  "type": "integer"
+                },
+                "warnings": {
+                  "type": "integer"
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "severity": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "about": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "message",
+                      "about"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "activation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "confirmed_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "confirmed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "declared",
+                "run",
+                "link",
+                "state",
+                "outcome",
+                "errors",
+                "warnings",
+                "findings",
+                "activation",
+                "confirmed_by",
+                "confirmed_at",
+                "error"
+              ],
+              "additionalProperties": false
+            },
+            "deploy": {
+              "type": "object",
+              "properties": {
+                "tasks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "id": {
+                  "type": "string"
+                },
+                "workspace_server": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": "string"
+                },
+                "workspace": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "target_name": {
+                  "type": "string"
+                },
+                "product": {
+                  "type": "string"
+                },
+                "route": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "channel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "version": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "build_record": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    },
+                    "server": {
+                      "type": "string"
+                    },
+                    "project": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "workspace": {
+                      "type": "string"
+                    },
+                    "build": {
+                      "type": "string"
+                    },
+                    "commit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "uncommitted_changes": {
+                      "type": "boolean"
+                    },
+                    "item": {
+                      "type": "string"
+                    },
+                    "manifest_sha256": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "checks": {
+                      "type": "object",
+                      "properties": {
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "findings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "severity": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "line": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "severity",
+                              "code",
+                              "message",
+                              "file",
+                              "line"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "passed",
+                        "findings"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "server",
+                    "project",
+                    "kind",
+                    "workspace",
+                    "build",
+                    "commit",
+                    "uncommitted_changes",
+                    "item",
+                    "manifest_sha256",
+                    "checks"
+                  ],
+                  "additionalProperties": false
+                },
+                "deployed_by": {
+                  "type": "string"
+                },
+                "deployed_at": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "preflight": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "declared": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "outcome": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "errors": {
+                      "type": "integer"
+                    },
+                    "warnings": {
+                      "type": "integer"
+                    },
+                    "findings": {
+                      "$ref": "#/properties/preflight/properties/findings"
+                    },
+                    "activation": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "confirmed_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "confirmed_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "declared",
+                    "run",
+                    "link",
+                    "state",
+                    "outcome",
+                    "errors",
+                    "warnings",
+                    "findings",
+                    "activation",
+                    "confirmed_by",
+                    "confirmed_at",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                },
+                "preview": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "instance": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "previews": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "address": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "path": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "retired": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "by": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "draft_models": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "at",
+                        "draft_models"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "retire_error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "instance",
+                    "previews",
+                    "address",
+                    "path",
+                    "retired",
+                    "retire_error"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "tasks",
+                "id",
+                "workspace_server",
+                "project",
+                "workspace",
+                "build",
+                "item",
+                "kind",
+                "target",
+                "target_name",
+                "product",
+                "route",
+                "name",
+                "channel",
+                "version",
+                "mode",
+                "signature",
+                "build_record",
+                "deployed_by",
+                "deployed_at",
+                "outcome",
+                "error",
+                "preflight",
+                "preview"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "activation",
+            "message",
+            "active",
+            "preflight",
+            "deploy"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_contract",
+      "tool": {
+        "name": "deploy_contract",
+        "description": "Runs a Store model's contract plan you read and approved on a deploy's staged version, once the Gateways the console manages say no published consumer reads what it drops [Target writes (DDL and/or data, as the plan states)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "deploy": {
+              "type": "string",
+              "description": "The deploy's id, as deploy list gives it."
+            },
+            "plan_run": {
+              "type": "string",
+              "description": "The run of contract (without an approval) that read the plan."
+            },
+            "approve": {
+              "type": "string",
+              "description": "The hash of the plan that run reported, which you approve."
+            },
+            "statements": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The plan's statements as that run reported them: what the person read and approves."
+            },
+            "allow_consumer": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The consumers allowed to lose what the plan drops: <name>@<channel>, or gateway:<name> for a Gateway that does not answer."
+            }
+          },
+          "required": [
+            "deploy",
+            "plan_run",
+            "approve"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "run": {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string"
+                },
+                "run": {
+                  "type": "string"
+                },
+                "warning": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "task",
+                "run"
+              ],
+              "additionalProperties": false
+            },
+            "place": {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string"
+                },
+                "package": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "runner": {
+                  "type": "string"
+                },
+                "instance": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "on_behalf_of": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "task",
+                "package",
+                "channel",
+                "version",
+                "target",
+                "runner",
+                "instance",
+                "on_behalf_of"
+              ],
+              "additionalProperties": false
+            },
+            "checked": {
+              "type": "integer"
+            },
+            "gateways": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "steps",
+            "run",
+            "place",
+            "checked",
+            "gateways"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "reads-data",
+            "writes-data",
+            "changes-structure"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_run_start",
+      "tool": {
+        "name": "deploy_run_start",
+        "description": "Starts a task of what a deploy put on a Runner, as you: a manual-only task of the staged version, or any task of the version the channel serves; with answer, waits for its answer [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "deploy": {
+              "type": "string",
+              "description": "The deploy's id, as deploy list gives it."
+            },
+            "task": {
+              "type": "string",
+              "description": "The task: a manual-only task of the version the deploy staged, or any task with served."
+            },
+            "inputs": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The task's inputs by name, as text."
+            },
+            "served": {
+              "type": "boolean",
+              "default": false,
+              "description": "Run the version the deploy's channel serves now, not the version the deploy staged."
+            },
+            "answer": {
+              "type": "boolean",
+              "default": false,
+              "description": "Wait up to 10 seconds for the run's answer (the rows of a preview, a strategy's candidates), passed on and kept nowhere."
+            },
+            "dry_run": {
+              "type": "boolean",
+              "default": false,
+              "description": "A dry run of the staged version: it reads and changes nothing it keeps. Only a task that declares one takes it."
+            },
+            "statements": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For a task that creates, alters or drops tables: the exact statements the person read and approved, which the console signs with the run."
+            }
+          },
+          "required": [
+            "deploy",
+            "task"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "run": {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string"
+                },
+                "run": {
+                  "type": "string"
+                },
+                "warning": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "task",
+                "run"
+              ],
+              "additionalProperties": false
+            },
+            "place": {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "string"
+                },
+                "package": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "runner": {
+                  "type": "string"
+                },
+                "instance": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "on_behalf_of": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "task",
+                "package",
+                "channel",
+                "version",
+                "target",
+                "runner",
+                "instance",
+                "on_behalf_of"
+              ],
+              "additionalProperties": false
+            },
+            "deploy": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "tasks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "id": {
+                  "type": "string"
+                },
+                "workspace_server": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": "string"
+                },
+                "workspace": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "string"
+                },
+                "target_name": {
+                  "type": "string"
+                },
+                "product": {
+                  "type": "string"
+                },
+                "route": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "channel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "version": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signature": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "build_record": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "schema": {
+                      "type": "string"
+                    },
+                    "server": {
+                      "type": "string"
+                    },
+                    "project": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "workspace": {
+                      "type": "string"
+                    },
+                    "build": {
+                      "type": "string"
+                    },
+                    "commit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "uncommitted_changes": {
+                      "type": "boolean"
+                    },
+                    "item": {
+                      "type": "string"
+                    },
+                    "manifest_sha256": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "checks": {
+                      "type": "object",
+                      "properties": {
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "findings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "severity": {
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "line": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "severity",
+                              "code",
+                              "message",
+                              "file",
+                              "line"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "passed",
+                        "findings"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "server",
+                    "project",
+                    "kind",
+                    "workspace",
+                    "build",
+                    "commit",
+                    "uncommitted_changes",
+                    "item",
+                    "manifest_sha256",
+                    "checks"
+                  ],
+                  "additionalProperties": false
+                },
+                "deployed_by": {
+                  "type": "string"
+                },
+                "deployed_at": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "preflight": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "declared": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "outcome": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "errors": {
+                      "type": "integer"
+                    },
+                    "warnings": {
+                      "type": "integer"
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "severity": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "about": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "severity",
+                          "message",
+                          "about"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "activation": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "confirmed_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "confirmed_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "declared",
+                    "run",
+                    "link",
+                    "state",
+                    "outcome",
+                    "errors",
+                    "warnings",
+                    "findings",
+                    "activation",
+                    "confirmed_by",
+                    "confirmed_at",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                },
+                "preview": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "instance": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "previews": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "address": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "path": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "retired": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "by": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "draft_models": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "at",
+                        "draft_models"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "retire_error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "instance",
+                    "previews",
+                    "address",
+                    "path",
+                    "retired",
+                    "retire_error"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "tasks",
+                "id",
+                "workspace_server",
+                "project",
+                "workspace",
+                "build",
+                "item",
+                "kind",
+                "target",
+                "target_name",
+                "product",
+                "route",
+                "name",
+                "channel",
+                "version",
+                "mode",
+                "signature",
+                "build_record",
+                "deployed_by",
+                "deployed_at",
+                "outcome",
+                "error",
+                "preflight",
+                "preview"
+              ],
+              "additionalProperties": false
+            },
+            "answered": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "state": {
+                  "type": "string"
+                },
+                "run_id": {
+                  "type": "string"
+                },
+                "runner": {
+                  "type": "string"
+                },
+                "runner_name": {
+                  "type": "string"
+                },
+                "channel": {
+                  "type": "string"
+                },
+                "production": {
+                  "type": "boolean"
+                },
+                "link": {
+                  "type": "string"
+                },
+                "answer": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "run_id",
+                "runner",
+                "runner_name",
+                "channel",
+                "production",
+                "link",
+                "answer",
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "steps",
+            "run",
+            "place",
+            "deploy",
+            "answered"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-data",
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_run_show",
+      "tool": {
+        "name": "deploy_run_show",
+        "description": "Shows a run on a deploy's Runner with its log, and the steps of the name asked for with their results [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "deploy": {
+              "type": "string",
+              "description": "The deploy's id, as deploy list gives it."
+            },
+            "run": {
+              "type": "string",
+              "description": "The run's id, as deploy-run start gives it."
+            },
+            "step": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The name of the steps of the run's task to give with their results, such as preflight-findings."
+            }
+          },
+          "required": [
+            "deploy",
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "object",
+              "properties": {
+                "run": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "package": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "package_version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "channel": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "task": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string"
+                    },
+                    "started": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "finished": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "failure": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "isolation": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "failure_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "package",
+                    "package_version",
+                    "channel",
+                    "task",
+                    "outcome",
+                    "started",
+                    "finished",
+                    "failure",
+                    "isolation"
+                  ],
+                  "additionalProperties": false
+                },
+                "log": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "level": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "at",
+                      "level",
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "run",
+                "log"
+              ],
+              "additionalProperties": false
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "started": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "completed": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "result": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "key",
+                  "started",
+                  "completed",
+                  "result"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "run",
+            "steps"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_run_newest",
+      "tool": {
+        "name": "deploy_run_newest",
+        "description": "Shows the newest run of a task in a deploy's channel, of any version, with its log and the steps of the name asked for [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "deploy": {
+              "type": "string",
+              "description": "The deploy's id, as deploy list gives it."
+            },
+            "task": {
+              "type": "string",
+              "description": "The task whose newest run in the deploy's channel to read."
+            },
+            "step": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The name of the steps of the task to give with their results."
+            }
+          },
+          "required": [
+            "deploy",
+            "task"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "package": {
+              "type": "string"
+            },
+            "channel": {
+              "type": "string"
+            },
+            "task": {
+              "type": "string"
+            },
+            "runner": {
+              "type": "string"
+            },
+            "runner_name": {
+              "type": "string"
+            },
+            "link": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "run": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "run": {
+                  "type": "object",
+                  "properties": {
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "package": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "package_version": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "channel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "task": {
+                          "type": "string"
+                        },
+                        "outcome": {
+                          "type": "string"
+                        },
+                        "started": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "finished": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "failure": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "isolation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "failure_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "package",
+                        "package_version",
+                        "channel",
+                        "task",
+                        "outcome",
+                        "started",
+                        "finished",
+                        "failure",
+                        "isolation"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "log": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "level": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "at",
+                          "level",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "run",
+                    "log"
+                  ],
+                  "additionalProperties": false
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "started": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "completed": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "result": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "started",
+                      "completed",
+                      "result"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "run",
+                "steps"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "package",
+            "channel",
+            "task",
+            "runner",
+            "runner_name",
+            "link",
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_run_answer",
+      "tool": {
+        "name": "deploy_run_answer",
+        "description": "Takes the answer of a run started with answer on a deploy's Runner (the rows of a preview, a strategy's candidates), once it is there; it is passed on and kept nowhere [Target read-only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "deploy": {
+              "type": "string",
+              "description": "The deploy's id, as deploy list gives it."
+            },
+            "run": {
+              "type": "string",
+              "description": "The run's id, as deploy-run start gives it."
+            }
+          },
+          "required": [
+            "deploy",
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string"
+            },
+            "run_id": {
+              "type": "string"
+            },
+            "runner": {
+              "type": "string"
+            },
+            "runner_name": {
+              "type": "string"
+            },
+            "channel": {
+              "type": "string"
+            },
+            "production": {
+              "type": "boolean"
+            },
+            "link": {
+              "type": "string"
+            },
+            "answer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "run_id",
+            "runner",
+            "runner_name",
+            "channel",
+            "production",
+            "link",
+            "answer",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "deploy_run_warning",
+      "tool": {
+        "name": "deploy_run_warning",
+        "description": "Says what a run of a task in a deploy's channel would warn of because a read slot the channel leaves unbound reads production's connection [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "deploy": {
+              "type": "string",
+              "description": "The deploy's id, as deploy list gives it."
+            },
+            "task": {
+              "type": "string",
+              "description": "The task a run of which would be warned of."
+            },
+            "served": {
+              "type": "boolean",
+              "default": false,
+              "description": "Of the version the deploy's channel serves now, not the version the deploy staged."
+            }
+          },
+          "required": [
+            "deploy",
+            "task"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "warning": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "warning"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
           ]
         }
       }
