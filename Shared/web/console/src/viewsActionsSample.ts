@@ -8,7 +8,7 @@ import type { ActionOutcome, ActionRequest, BatchOutcome, BatchRequest, FixtureB
  */
 export const ACTIONS_SAMPLE = 'retail-order-actions'
 
-const text = `schemaVersion: 1
+const text = `schema: page/1
 kind: dashboard
 title: Order actions
 links:

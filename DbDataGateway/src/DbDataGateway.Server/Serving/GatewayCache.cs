@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -114,7 +115,7 @@ public sealed class GatewayCachePolicy(DataSourceCatalog sources, Func<GatewayOp
         }
 
         var version = Fingerprint(source);
-        return new ServingCacheSetting(name, "data-source", cache is { Enabled: true }, ttl, scope, version, [DataSourcePrefix + name], note);
+        return new ServingCacheSetting(name, DefinitionKindNames.DataSource, cache is { Enabled: true }, ttl, scope, version, [DataSourcePrefix + name], note);
     }
 
     private ServingCacheSetting Describe(SemanticModel model)
@@ -126,7 +127,7 @@ public sealed class GatewayCachePolicy(DataSourceCatalog sources, Func<GatewayOp
         if (cache is { Enabled: true } && model.Ssas is { Count: > 0 }) note = "A model that reads an Analysis Services source is not cached.";
         else if (cache is { Enabled: true } && UsedBy(model).Any(used => options().DataSources.TryGetValue(used, out var source) && (source.PassThrough || source.AllowWrites)))
             note = "The model reads a data source that is pass-through or accepts writes; such a data source is never cached, so neither is the model.";
-        return new ServingCacheSetting(SemanticModels.SourcePrefix + model.Name, "semantic-model", cache is { Enabled: true }, cache?.Ttl ?? CacheSection.DefaultTtl, cache is null ? ServingCacheScope.Caller : ScopeOf(CacheSection.Name(cache.Scope)),
+        return new ServingCacheSetting(SemanticModels.SourcePrefix + model.Name, DefinitionKindNames.SemanticModel, cache is { Enabled: true }, cache?.Ttl ?? CacheSection.DefaultTtl, cache is null ? ServingCacheScope.Caller : ScopeOf(CacheSection.Name(cache.Scope)),
             model.Version?.ToString(System.Globalization.CultureInfo.InvariantCulture), datasets, note);
     }
 

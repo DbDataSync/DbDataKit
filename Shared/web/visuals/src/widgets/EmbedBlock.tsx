@@ -23,7 +23,7 @@ export function isSafeEmbedUrl(url: string): boolean {
 
 /** What the widget alone says: its address and literal pairs, as a link (the parameters and the approved origins are the server's to apply). */
 export function embedOf(widget: EmbedDoc): RenderedEmbed {
-  return { type: 'embed', url: widget.url, framed: false, ...(widget.link_text ? { link_text: widget.link_text } : {}) }
+  return { type: 'external', url: widget.url, framed: false, ...(widget.link_text ? { link_text: widget.link_text } : {}) }
 }
 
 /**

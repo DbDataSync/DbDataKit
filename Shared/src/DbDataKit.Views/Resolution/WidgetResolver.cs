@@ -102,8 +102,8 @@ public sealed partial class WidgetResolver
                     return (new JsonObject { ["type"] = "text", ["text"] = values.Substitute(widget.Raw["text"]?.GetValue<string>() ?? "") }, null);
                 case "image":
                     return (Image(widget), null);
-                case "embed":
-                    return (Embed(widget, values), null);
+                case ViewsLoader.ExternalWidget:
+                    return (External(widget, values), null);
                 case "custom":
                     // code of an app: the host draws it in a frame; what this resolver gives it is the rows of the queries the app's manifest declares for it, run as the viewer (DBR31)
                     return (await CustomAsync(context, widget, values, linked.Token).WaitAsync(linked.Token).ConfigureAwait(false), null);
@@ -323,13 +323,13 @@ public sealed partial class WidgetResolver
         return await AnswerRows.ReadAsync(answer, options.MaxRows, cancellationToken).ConfigureAwait(false);
     }
 
-    // ---- embed, image and control ----
+    // ---- external, image and control ----
 
     /// <summary>
-    /// An <c>embed</c> widget (plan 32 DBR19): the address with the query-string pairs of <c>with</c> filled from the viewer's parameters (a pair whose parameter has no value is left out), the address's origin, and whether
+    /// An <c>external</c> widget: the address with the query-string pairs of <c>with</c> filled from the viewer's parameters (a pair whose parameter has no value is left out), the address's origin, and whether
     /// the host approves it to be framed (<see cref="ResolverOptions.FrameOrigins"/>): a frame when it does, a link when it does not.
     /// </summary>
-    private JsonObject Embed(ViewWidget widget, ParameterValues values)
+    private JsonObject External(ViewWidget widget, ParameterValues values)
     {
         var url = widget.Raw["url"]?.GetValue<string>() ?? "";
         var builder = new UriBuilder(url);
@@ -351,7 +351,7 @@ public sealed partial class WidgetResolver
         var address = builder.Uri.AbsoluteUri;
         var origin = ReportCatalogs.OriginOf(address);
         var approved = options.FrameOrigins.Select(o => ReportCatalogs.OriginOf(o)).Where(o => o is not null).ToHashSet(StringComparer.Ordinal);
-        var entry = new JsonObject { ["type"] = "embed", ["url"] = address, ["origin"] = origin, ["framed"] = origin is not null && approved.Contains(origin) };
+        var entry = new JsonObject { ["type"] = ViewsLoader.ExternalWidget, ["url"] = address, ["origin"] = origin, ["framed"] = origin is not null && approved.Contains(origin) };
         if (widget.Raw["link_text"] is JsonValue lt && lt.TryGetValue<string>(out var linkText)) entry["link_text"] = linkText;
         return entry;
     }

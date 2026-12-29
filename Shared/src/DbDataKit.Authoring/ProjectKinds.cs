@@ -75,6 +75,12 @@ public sealed record ProjectFileSchema(string Pattern, string Schema, string Kin
 /// </summary>
 public interface IProjectKind
 {
+    /// <summary>
+    /// Which of the kind's files are knowledge items, as a regular expression over a file's path that .NET and JavaScript read the same: the screens
+    /// offer the knowledge preview on them. Null when the kind has no knowledge files.
+    /// </summary>
+    string? KnowledgeFilePattern => null;
+
     /// <summary>The name stored with a project (<c>app</c>); it is also what <c>--kind</c> and the API's <c>kind</c> say.</summary>
     string Name { get; }
 

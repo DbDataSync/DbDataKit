@@ -30,7 +30,7 @@ export type {
   RenderedControl, RenderedCustom, RenderedImage, RenderedMetric, RenderedNumber, RenderedTable, RenderedText, RenderedWidget, RenderedWidgetError, RenderedWidgets,
 } from './views/rendered'
 export {
-  FIXTURE_AS_OF, NO_RECORDED_IMAGE, NO_RECORDED_RESULT, ViewsClientError, diagnosticsFromRefusal, fixtureClient, moduleClient, placedWidgets, textVersion, validateText,
+  FIXTURE_AS_OF, NO_RECORDED_IMAGE, NO_RECORDED_RESULT, ViewsClientError, diagnosticsFromRefusal, fixtureClient, moduleClient, PAGES_COLLECTION, placedWidgets, textVersion, validateText,
 } from './client'
 export type {
   ClientDiagnostic, DocumentMap, DocumentPreviewRequest, ExportFormat, ExportOptions, ExportedFile, ServerSort, DocumentSummary, DocumentVersion, DocumentVersions, LifecycleResult, PruneResult, FixtureBundle, FixtureClientOptions, ModuleClientOptions, OpenedDocument, PreviewRequest, ResolveOptions, SaveResult, ValidationResult, ViewsClient, ViewsClientErrorCode,

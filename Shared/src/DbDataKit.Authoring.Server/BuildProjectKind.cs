@@ -1,7 +1,9 @@
+using DbDataKit.State;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DbDataKit.Authoring;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataKit.Authoring.Server;
 
@@ -34,6 +36,8 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
         timer.CancelAfter(callLimit);
         var running = Task.Run(() => call(engine, timer.Token), timer.Token);
         try { return await running.WaitAsync(timer.Token); }
+        // an engine that cannot load its SQL library is unavailable here: the caller is told which library and how to get it, not only that the request failed
+        catch (PolyglotLibraryMissingException ex) { throw new ProjectKindUnavailableException(ex.Message, ex); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // the engine's thread ends at its next step; what it throws then is observed here, so it is never an unobserved task exception
@@ -59,7 +63,7 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
     internal static BuildAnswer TimedOut(TimeSpan limit) =>
         new(TookTooLong, JsonSerializer.Serialize(new { errors = new[] { $"Build took too long: the call ran past this server's limit of {limit.TotalSeconds:0} seconds and was stopped." } }));
 
-    public string Name => "build";
+    public string Name => ProjectKindNames.Build;
     public string Title => "Build project";
     public string Description => "Models, sample queries, tests and connections of Build: tables and views built from DuckDB-dialect SQL. Checked with Build's own validators; published to a Runner as a package and to a Gateway as models.";
     public bool Buildable => false;
@@ -69,7 +73,7 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
     public IReadOnlyList<ProjectPublishRoute> Publishes { get; } =
         [new("runner", "package", "The project's refresh plans (the committed rendered/ files) as a definition package: one task per plan with its schedule and connection slots, staged on a channel of a Runner."),
          new("runner", OperationsRoute, "The project's person-driven writes (apply a plan, acknowledge a block, sample data, seeds, init, publish, key map repair) as a package of manual tasks, deployed with the refresh package to the same channel."),
-         new("gateway", "semantic-model", "The project's compiled semantic models (semantic/), published to a Gateway over the data sources it already has under the connections' names. No login is sent: the Workspace holds none.")];
+         new("gateway", DefinitionKindNames.SemanticModel, "The project's compiled semantic models (semantic/), published to a Gateway over the data sources it already has under the connections' names. No login is sent: the Workspace holds none.")];
 
     public bool Produces => true;
 

@@ -109,9 +109,30 @@ public static class WorkspaceManagement
             return Results.Json(new
             {
                 projects = store.Projects().Where(p => ManagementAuthorization.Authorize(token, ServerRole.Viewer, p.Id).Allowed)
-                    .Select(p => new { id = p.Id, kind = p.Kind, title = p.Title, workspaces = drafts.GetValueOrDefault(p.Id), created = p.CreatedAt }),
+                    .Select(p => new { id = p.Id, kind = p.Kind, title = p.Title, workspaces = drafts.GetValueOrDefault(p.Id), created = p.CreatedAt, remote = RemoteOf(p, projects.FetchState(p.Id, fetch: false)) }),
             });
         });
+
+        // a project's git remote as the screens show it: the address (never a login), the branch, the reference to its login, and the last fetch
+        static JsonObject? RemoteOf(WorkspaceProjectRow row, WorkspaceRemoteFetch? fetch) => row.Remote is not { } remote ? null : new JsonObject
+        {
+            ["url"] = GitRemote.Redact(remote.Url), ["branch"] = remote.Branch, ["credential"] = remote.Credential,
+            ["fetched_at"] = fetch?.At, ["head"] = fetch?.Head, ["moved"] = fetch?.Moved ?? false, ["failure"] = fetch?.Failure,
+        };
+
+        static (WorkspaceProjectRemote? Remote, string? Problem) RemoteIn(JsonObject? body)
+        {
+            if (body?["remote"] is not JsonObject remote) return (null, null);
+            try
+            {
+                var url = remote["url"]?.GetValue<string>();
+                return string.IsNullOrWhiteSpace(url)
+                    ? (null, "The remote needs a \"url\".")
+                    : (new WorkspaceProjectRemote(url, remote["branch"]?.GetValue<string>(), remote["credential"]?.GetValue<string>()), null);
+            }
+            // recovery: a remote that is not text is answered with what the body should hold
+            catch (InvalidOperationException) { return (null, "The remote is an object with a \"url\" and, optionally, a \"branch\" and a \"credential\" (a vault reference)."); }
+        }
 
         app.MapPost("/api/v1/projects", async (HttpContext context) =>
         {
@@ -119,14 +140,20 @@ public static class WorkspaceManagement
             if (ManagementAuthorization.Authorize(token, ServerRole.Admin) is { Allowed: false } refused) return Refused(refused);
             var body = await Body(context);
             string? id, title, kind, template;
-            try { (id, title, kind, template) = (body?["id"]?.GetValue<string>(), body?["title"]?.GetValue<string>(), body?["kind"]?.GetValue<string>() ?? "app", body?["template"]?.GetValue<string>()); }
+            try { (id, title, kind, template) = (body?["id"]?.GetValue<string>(), body?["title"]?.GetValue<string>(), body?["kind"]?.GetValue<string>() ?? ProjectKindNames.App, body?["template"]?.GetValue<string>()); }
             catch (InvalidOperationException) { id = title = kind = template = null; }
-            if (id is null || kind is null) return Results.Json(new { error = "The body is a JSON object with the project's \"id\" (and optionally a \"title\", a \"kind\", app by default, and a \"template\" of that kind)." }, statusCode: StatusCodes.Status400BadRequest);
+            if (id is null || kind is null) return Results.Json(new { error = "The body is a JSON object with the project's \"id\" (and optionally a \"title\", a \"kind\", app by default, a \"template\" of that kind, or a \"remote\" to clone it from)." }, statusCode: StatusCodes.Status400BadRequest);
+            var (remote, problem) = RemoteIn(body);
+            if (problem is not null) return Results.Json(new { error = problem }, statusCode: StatusCodes.Status400BadRequest);
+            if (remote is not null && template is not null) return Results.Json(new { error = "A project made from a git remote starts as the remote's branch, so it takes no template." }, statusCode: StatusCodes.Status400BadRequest);
             try
             {
-                var made = projects.Create(id, kind, title, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdatakit-workspace.local"), token.SubjectId, template);
+                // from a remote: cloned through the outbound list as the remote's login; else the kind's starter in a new repository
+                var made = remote is not null
+                    ? projects.CreateFromRemote(id, kind, title, remote, token.SubjectId)
+                    : projects.Create(id, kind, title, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdatakit-workspace.local"), token.SubjectId, template);
                 Audit(token, "project.create", id, "ok");
-                return Results.Json(new { id = made.Id, kind = made.Kind, title = made.Title, workspaces = 0, created = made.CreatedAt }, statusCode: StatusCodes.Status201Created);
+                return Results.Json(new { id = made.Id, kind = made.Kind, title = made.Title, workspaces = 0, created = made.CreatedAt, remote = RemoteOf(made, projects.FetchState(made.Id, fetch: false)) }, statusCode: StatusCodes.Status201Created);
             }
             catch (WorkspaceProjectException ex)
             {
@@ -139,7 +166,7 @@ public static class WorkspaceManagement
 
         // the calls the operations cover run them; the shared calls answer the rest (moving a file, the history, push and merge)
         WorkspaceScreenRoutes.Map(app, operations, pipeline);
-        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdatakit-workspace.local", Outbound: outbound, Changed: Recorder(store, log)));
+        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdatakit-workspace.local", Outbound: outbound ?? projects.Outbound, Changed: Recorder(store, log)));
 
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/events", (string project, string id, HttpContext context) =>
         {
@@ -183,6 +210,42 @@ public static class WorkspaceManagement
             return decision.Allowed ? null : Refused(decision);
         }
 
+        // a project's git remote: given, changed or taken away by an administrator; the project is brought together with it, or nothing changes and the answer says why
+        app.MapPut("/api/v1/projects/{project}/remote", async (string project, HttpContext context) =>
+        {
+            var token = context.ManagementToken();
+            if (ManagementAuthorization.Authorize(token, ServerRole.Admin) is { Allowed: false } refused) return Refused(refused);
+            var body = await Body(context);
+            var (remote, problem) = RemoteIn(body);
+            if (problem is not null || body is null || !body.ContainsKey("remote") || (remote is null && body["remote"] is not null))
+                return Results.Json(new { error = problem ?? "The body is {\"remote\": {\"url\", \"branch\", \"credential\"}}, or {\"remote\": null} to take the remote away." }, statusCode: StatusCodes.Status400BadRequest);
+            try
+            {
+                var (row, outcome) = projects.SetRemote(project, remote);
+                Audit(token, "project.remote", project, "ok");
+                return Results.Json(new JsonObject
+                {
+                    ["id"] = row.Id, ["remote"] = RemoteOf(row, projects.FetchState(row.Id, fetch: false)),
+                    ["outcome"] = outcome switch { GitAttachOutcome.Pushed => "pushed", GitAttachOutcome.Updated => "updated", GitAttachOutcome.Same => "same", _ => null },
+                });
+            }
+            // recovery: the administrator is answered with why the project was not given the remote, and the project is as it was
+            catch (WorkspaceProjectException ex)
+            {
+                Audit(token, "project.remote", project, "refused: " + ex.Message);
+                return Results.Json(new { error = ex.Message }, statusCode: ex.Status);
+            }
+        });
+
+        // a fetch of a project's remote, for anyone who reads the project: the screen asks when it opens, and a fetch within the last half minute is answered from memory
+        app.MapPost("/api/v1/projects/{project}/fetch", (string project, HttpContext context) =>
+        {
+            if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
+            if (store.FindProject(hosted.Id) is not { } row) return Results.NotFound();
+            if (row.Remote is null) return Results.Json(new { error = "This project follows no git remote." }, statusCode: StatusCodes.Status409Conflict);
+            return Results.Json(new JsonObject { ["id"] = row.Id, ["remote"] = RemoteOf(row, projects.FetchState(row.Id, fetch: true)) });
+        });
+
         // one project, for a person who may read it: what the console asks before it starts a read of a database for the project (it learns the package the project becomes on a Runner, and that the person has access).
         // `package` is null for a kind that makes no one package of tasks (an app; a Store project makes one package per model).
         app.MapGet("/api/v1/projects/{project}", (string project, HttpContext context) =>
@@ -193,7 +256,7 @@ public static class WorkspaceManagement
             return Results.Json(new JsonObject
             {
                 ["id"] = row.Id, ["kind"] = row.Kind, ["title"] = row.Title, ["created"] = row.CreatedAt,
-                ["workspaces"] = store.Workspaces().Count(w => w.Project == row.Id), ["package"] = package,
+                ["workspaces"] = store.Workspaces().Count(w => w.Project == row.Id), ["package"] = package, ["remote"] = RemoteOf(row, projects.FetchState(row.Id, fetch: false)),
             });
         });
 
@@ -217,6 +280,8 @@ public static class WorkspaceManagement
                     ["publishes"] = new JsonArray([.. k.Publishes.Select(r => (JsonNode?)new JsonObject { ["product"] = r.Product, ["what"] = r.What, ["description"] = r.Description, ["definition"] = r.Definition })]),
                     // the forms of the kind's files: which files, and the schemas they are made from (Design: DbDataWorkspace/README.md#adding-a-kind-of-project)
                     ["files"] = new JsonArray([.. k.FileSchemas.Select(f => (JsonNode?)new JsonObject { ["pattern"] = f.Pattern, ["schema"] = f.Schema, ["kind"] = f.Kind })]),
+                    // which of the kind's files are knowledge items, for the screen to offer the preview on: a regular expression over a file's path
+                    ["knowledge_files"] = k.KnowledgeFilePattern,
                     ["schemas"] = new JsonObject(k.Schemas.Select(p => KeyValuePair.Create(p.Key, JsonNode.Parse(p.Value)))),
                 })]),
             });
@@ -312,7 +377,7 @@ public static class WorkspaceManagement
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            if (store.FindProject(hosted.Id)!.Kind != "store") return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (store.FindProject(hosted.Id)!.Kind != ProjectKindNames.Store) return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
             if (storeSample is null) return Results.Json(new { error = "This server does not make the sample rows of a store project." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with optional \"seed\" (default 1), \"scale\" (1 to 10000, default 100) and \"limit\" (1 to 500, default 50).";
@@ -329,7 +394,7 @@ public static class WorkspaceManagement
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            if (store.FindProject(hosted.Id)!.Kind != "sync") return Results.Json(new { error = "Sample source tables are for a sync project." }, statusCode: StatusCodes.Status409Conflict);
+            if (store.FindProject(hosted.Id)!.Kind != ProjectKindNames.Sync) return Results.Json(new { error = "Sample source tables are for a sync project." }, statusCode: StatusCodes.Status409Conflict);
             if (syncSample is null) return Results.Json(new { error = "This server does not make the sample source tables of a sync project." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with \"replication\" (the folder name under config/replications/) and optional \"seed\" (default 1), \"scale\" (1 to 10000, default 100) and \"limit\" (1 to 500, default 50).";
@@ -348,7 +413,7 @@ public static class WorkspaceManagement
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
             var kind = store.FindProject(hosted.Id)!.Kind;
-            if (kind is not ("build" or "store")) return Results.Json(new { error = "Seeds are for a build or store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (kind is not (ProjectKindNames.Build or ProjectKindNames.Store)) return Results.Json(new { error = "Seeds are for a build or store project." }, statusCode: StatusCodes.Status409Conflict);
             if (seedPreview is null) return Results.Json(new { error = "This server does not run the seeds of a draft." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with an optional \"limit\" (1 to 500, default 50): the rows shown of each seed.";

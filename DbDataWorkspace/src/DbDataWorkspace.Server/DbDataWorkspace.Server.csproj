@@ -27,6 +27,7 @@
     <DbDataKitReference Include="State.Engines" />   <!-- SQLite, SQL Server or PostgreSQL for the state -->
     <DbDataKitReference Include="Secrets.Abstractions" />
     <DbDataKitReference Include="Secrets" />
+    <DbDataKitReference Include="Secrets.Vault" />   <!-- the login of a project's git remote, read from a vault: reference as the Runner and the Gateway read theirs -->
     <DbDataKitReference Include="Secrets.Cli" />   <!-- the secret verbs; plan 29b, C06 -->
     <DbDataKitReference Include="Secrets.Store" />   <!-- this server's own store: the state connection's login -->
     <DbDataKitReference Include="Secrets.Windows" />

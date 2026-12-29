@@ -164,7 +164,7 @@ public class DeriveTests
     // ---- the catalog check ----
 
     private const string Document = """
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Check
         parameters:

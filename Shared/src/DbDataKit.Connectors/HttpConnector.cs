@@ -159,9 +159,8 @@ public static class HttpConnector
     private static ConnectionApiException Classified(Exception e, CancellationToken caller) => e switch
     {
         ConnectionApiException known => known,
-        // a paging link the host list refused before it was sent: the same refusal as a request's
-        ConnectionFailureException { Failure.Code: "address-outside-connection" } => new ConnectionApiException(OutsideConnection().Failure, "A page's link names a host the connection does not list in `hosts.extra`, so it was not followed.", e),
-        ConnectionFailureException { Failure.Code: "host-denied" or "host-scheme" } refused => new ConnectionApiException(ApiFailures.From(refused.Failure), "A page's link names a host the connection's `hosts.deny` refuses, or another scheme than `https`, so it was not followed.", e),
+        // a redirect, a paging link or a Host header the client refused before anything was sent: its message names the connection and the host
+        ConnectionFailureException { Failure.Code: "address-outside-connection" or "host-denied" or "host-scheme" or "path-outside-connection" } refused => new ConnectionApiException(ApiFailures.From(refused.Failure), refused.Message, e),
         ApiShapeException shape => new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Syntax, "response-shape"), shape.Message, shape),
         _ => ApiFailures.Exception(HttpFailures.Classify(e, caller), e),
     };

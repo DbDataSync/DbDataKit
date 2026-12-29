@@ -5,7 +5,7 @@ import type { RenderedWidget } from '../views/rendered'
 import { checkDrill, chartClick, clearedValue, coerceValue, datumFromItem, resolveDrill, rowOf, selectFrom, selectedOf, valueOf, type Hit } from './interaction'
 
 const text = `
-schemaVersion: 1
+schema: page/1
 kind: dashboard
 title: Desk
 parameters:

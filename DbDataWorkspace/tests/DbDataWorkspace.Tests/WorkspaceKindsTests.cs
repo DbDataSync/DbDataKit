@@ -1,3 +1,4 @@
+using DbDataKit.Agents.Projects;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Authoring;
@@ -54,6 +55,9 @@ public sealed class WorkspaceKindsTests
         Assert.Equal("app", (string)app["publishes"]![0]!["what"]!);
         Assert.Equal(StandardProjectKinds.Names.Count, kinds.Count);
         Assert.False((bool)app["produces"]!);
+        // the files a screen offers the knowledge preview on: the agent kind's rule, and none for a kind with no knowledge
+        Assert.Equal(AgentProject.KnowledgeFilePattern, (string)kinds.Single(k => (string)k!["name"]! == "agent")!["knowledge_files"]!);
+        Assert.Null(app["knowledge_files"]);
         // what a kind makes to publish, and where it goes (plan 33 SC20d, SC21b, SC22c)
         foreach (var (name, product, what) in new[] { ("build", "runner", "package"), ("build", "gateway", "semantic-model"), ("sync", "runner", "package"), ("store", "gateway", "model"), ("store", "runner", "model-package"), ("integration", "runner", "package") })
         {

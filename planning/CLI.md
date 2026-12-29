@@ -89,7 +89,7 @@ Operation:
 
 Remove:
 
-- `project add` [tests]: nothing runs it; a project that follows a git remote is made on the Workspace's screens (AUTHORING-38) (answer from the owner,
+- `project add` [tests]: nothing runs it; a project that follows a git remote is made on the Workspace's screens (answer from the owner,
   2026-12-23: "remove project add").
 
 ### dbdatakit-runner: keep 13, operation 23, remove 4

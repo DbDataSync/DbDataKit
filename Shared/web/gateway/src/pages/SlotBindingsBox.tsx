@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Link, useIsAdmin } from '@dbdatakit/shell'
 import { gatewayApi } from '../api'
 import type { DataSourceSecretSlot, DefinitionBindingRow, DefinitionDescription } from '../types'
+import { DEFINITION_KIND } from '@dbdatakit/shell'
 
 /** One slot of a version a channel serves, and what the channel binds it to (plan 33 SW02). */
 export interface SlotRow { channel: string; version: number; slot: string; boundTo: string | null; boundBy: string | null; boundAt: string | null; revision: number | null }
@@ -33,7 +34,7 @@ export function slotRows(description: DefinitionDescription, slotsOfVersion: Rec
  * The slot bindings of a published model (plan 33 SW02, the editor of SW01b): for each channel, the data sources the served version names as slots, what each is bound to, who bound it and when. An administrator binds a slot to the
  * data source of the same name (a data source made by hand, which a publisher may not bind) and removes a binding; after that a publish over that data source needs no confirmation (adopt). An administrator's box: the Gateway lets only an administrator or a publisher read a model's definition.
  */
-export function SlotBindingsBox({ kind, name }: { kind: 'semantic-model' | 'entity-model'; name: string }) {
+export function SlotBindingsBox({ kind, name }: { kind: typeof DEFINITION_KIND.semanticModel | typeof DEFINITION_KIND.entityModel; name: string }) {
   const isAdmin = useIsAdmin()
   const queryClient = useQueryClient()
   const [notice, setNotice] = useState<string | null>(null)
@@ -100,11 +101,11 @@ export function DataSourceSlotsBox({ name, slots, onChanged }: { name: string; s
   const [notice, setNotice] = useState<string | null>(null)
   const refresh = async () => { await queryClient.invalidateQueries({ queryKey: ['gateway'] }); onChanged?.() }
   const bind = useMutation({
-    mutationFn: (row: DataSourceSecretSlot) => gatewayApi.definitions.bind(row.channel, 'data-source', name, { [row.slot]: row.slot }, row.revision ?? undefined),
+    mutationFn: (row: DataSourceSecretSlot) => gatewayApi.definitions.bind(row.channel, DEFINITION_KIND.dataSource, name, { [row.slot]: row.slot }, row.revision ?? undefined),
     onSuccess: (_, row) => { setNotice(`Bound ${row.slot} to the secret of that name in ${row.channel}.`); return refresh() },
   })
   const unbind = useMutation({
-    mutationFn: (row: DataSourceSecretSlot) => gatewayApi.definitions.unbind(row.channel, 'data-source', name, row.slot),
+    mutationFn: (row: DataSourceSecretSlot) => gatewayApi.definitions.unbind(row.channel, DEFINITION_KIND.dataSource, name, row.slot),
     onSuccess: (_, row) => { setNotice(`Removed the binding of ${row.slot} in ${row.channel}; what is served keeps serving, and the next version naming it is refused until it is bound again.`); return refresh() },
   })
   if (!isAdmin) return null

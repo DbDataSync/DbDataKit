@@ -273,7 +273,7 @@ describe('sections, blocks and rows', () => {
 describe('the report options', () => {
   it('strict, limits and the cover default are set in canonical places and removed with their group', () => {
     let d = run(start(), { type: 'setReportOption', key: 'limits.rows', value: 5000 }, { type: 'setReportOption', key: 'limits.pages', value: 20 }, { type: 'setReportOption', key: 'strict', value: false })
-    expect(Object.keys(parse(d.text))).toEqual(['schemaVersion', 'kind', 'title', 'strict', 'limits', 'widgets', 'layouts'])
+    expect(Object.keys(parse(d.text))).toEqual(['schema', 'kind', 'title', 'strict', 'limits', 'widgets', 'layouts'])
     expect(parse(d.text).limits).toEqual({ rows: 5000, pages: 20 })
     d = run(d, { type: 'setReportOption', key: 'limits.rows', value: undefined })
     expect(parse(d.text).limits).toEqual({ pages: 20 })

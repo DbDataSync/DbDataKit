@@ -101,7 +101,7 @@ public sealed class StateMoveServiceTests : IDisposable
         Assert.True(result.VerifiedAgainstSource.Equal, result.VerifiedAgainstSource.Summary);
         var moved = StateOpener.Open(StateSettingsWriter.Load(Path.Combine(_scratch.Directory, "settings.yaml")) with { ConnectionString = target.Settings.ConnectionString }, target.SqliteFile ?? "", [.. Modules, WorkspaceModule.Module], Scope, _scratch.Resolver);
         Assert.Equal(["orders"], new WorkspaceStore(moved).Projects().Select(p => p.Id));
-        Assert.Equal(2, Assert.Single(moved.RegisteredModules(), m => m.Module == "workspace").Version);
+        Assert.Equal(WorkspaceModule.Module.Migrations.Count, Assert.Single(moved.RegisteredModules(), m => m.Module == "workspace").Version);
     }
 
     [Theory]

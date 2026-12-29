@@ -42,7 +42,7 @@ public sealed class SubscriptionTests
     private static readonly DateTimeOffset T0 = DeliveryHarness.Start;
 
     private static SubscriptionFields Fields(string name = "Weekly sales", string channel = "mail", string cron = "0 7 * * *", string zone = "UTC", string format = "pdf", string? widget = null) =>
-        new(name, "dashboard", "sales", new JsonObject { ["region"] = new JsonArray("east") }, "print", format, widget, channel, null, cron, zone);
+        new(name, SubscriptionSpec.Page, "sales", new JsonObject { ["region"] = new JsonArray("east") }, "print", format, widget, channel, null, cron, zone);
 
     private static RenderResult.Rendered Rendered(string text, string title = "Sales") => new(Encoding.UTF8.GetBytes(text), "application/pdf", "sales.pdf", title, $"Sales for the week: {text}", "https://console.example/views/sales", []);
 
@@ -63,26 +63,28 @@ public sealed class SubscriptionTests
     public void A_request_is_read_strictly()
     {
         var spec = SubscriptionSpec.Read(JsonNode.Parse("""
-            {"name": "Weekly sales", "kind": "dashboard", "view": "sales", "parameters": {"region": ["east", "west"], "year": 2026}, "layout": "print", "channel": "mail",
+            {"name": "Weekly sales", "kind": "page", "view": "sales", "parameters": {"region": ["east", "west"], "year": 2026}, "layout": "print", "channel": "mail",
              "schedule": {"cron": "0 7 * * 1", "time_zone": "Europe/Berlin"}}
             """)!.AsObject(), "request");
-        Assert.Equal(("Weekly sales", "dashboard", "sales", "pdf", "print", "mail", "0 7 * * 1", "Europe/Berlin"), (spec.Fields.Name, spec.Fields.Kind, spec.Fields.ViewName, spec.Fields.ExportFormat, spec.Fields.Layout, spec.Fields.Channel, spec.Fields.Cron, spec.Fields.TimeZone));
+        Assert.Equal(("Weekly sales", "page", "sales", "pdf", "print", "mail", "0 7 * * 1", "Europe/Berlin"), (spec.Fields.Name, spec.Fields.Kind, spec.Fields.ViewName, spec.Fields.ExportFormat, spec.Fields.Layout, spec.Fields.Channel, spec.Fields.Cron, spec.Fields.TimeZone));
         Assert.Equal(2026, (int)spec.Fields.Parameters!["year"]!);
 
         static string Refused(string json) => Assert.Throws<SubscriptionSpecException>(() => SubscriptionSpec.Read(JsonNode.Parse(json)!.AsObject(), "request")).Message;
-        const string Ok = "\"name\": \"n\", \"kind\": \"report\", \"view\": \"v\", \"channel\": \"mail\", \"schedule\": {\"cron\": \"0 7 * * *\"}";
+        const string Ok = "\"name\": \"n\", \"kind\": \"page\", \"view\": \"v\", \"channel\": \"mail\", \"schedule\": {\"cron\": \"0 7 * * *\"}";
         Assert.Contains("a subscription has no key `when`", Refused("{" + Ok + ", \"when\": \"now\"}"));
-        Assert.Contains("kind is `dashboard`, `report` or `page` (a custom page of an app), not `chart`", Refused("""{"name": "n", "kind": "chart", "view": "v", "channel": "mail", "schedule": {"cron": "0 7 * * *"}}"""));
+        Assert.Contains("kind is `page` (a published page) or `app-page` (a custom page of an app), not `chart`", Refused("""{"name": "n", "kind": "chart", "view": "v", "channel": "mail", "schedule": {"cron": "0 7 * * *"}}"""));
+        // the kinds pages replaced are refused saying what to write
+        Assert.Contains("kind `dashboard` is gone: dashboards and reports are pages. Write `kind: page`", Refused("""{"name": "n", "kind": "dashboard", "view": "v", "channel": "mail", "schedule": {"cron": "0 7 * * *"}}"""));
         Assert.Contains("format `csv` is one widget's rows: name it with `widget`", Refused("{" + Ok + ", \"format\": \"csv\"}"));
         Assert.Contains("`widget` is for `csv` and `xlsx`", Refused("{" + Ok + ", \"widget\": \"w\"}"));
         Assert.Contains("format is `pdf`, `csv` or `xlsx`, not `docx`", Refused("{" + Ok + ", \"format\": \"docx\"}"));
-        Assert.Contains("schedule is required", Refused("""{"name": "n", "kind": "report", "view": "v", "channel": "mail"}"""));
-        Assert.Contains("schedule: 'not a cron' is not a cron expression", Refused("""{"name": "n", "kind": "report", "view": "v", "channel": "mail", "schedule": {"cron": "not a cron"}}"""));
-        Assert.Contains("is not a time zone this machine knows", Refused("""{"name": "n", "kind": "report", "view": "v", "channel": "mail", "schedule": {"cron": "0 7 * * *", "time_zone": "Mars/Olympus"}}"""));
-        Assert.Contains("runs every 15 minutes; a subscription is at most hourly", Refused("""{"name": "n", "kind": "report", "view": "v", "channel": "mail", "schedule": {"cron": "*/15 * * * *"}}"""));
+        Assert.Contains("schedule is required", Refused("""{"name": "n", "kind": "page", "view": "v", "channel": "mail"}"""));
+        Assert.Contains("schedule: 'not a cron' is not a cron expression", Refused("""{"name": "n", "kind": "page", "view": "v", "channel": "mail", "schedule": {"cron": "not a cron"}}"""));
+        Assert.Contains("is not a time zone this machine knows", Refused("""{"name": "n", "kind": "page", "view": "v", "channel": "mail", "schedule": {"cron": "0 7 * * *", "time_zone": "Mars/Olympus"}}"""));
+        Assert.Contains("runs every 15 minutes; a subscription is at most hourly", Refused("""{"name": "n", "kind": "page", "view": "v", "channel": "mail", "schedule": {"cron": "*/15 * * * *"}}"""));
         Assert.Contains("parameters.region is a value or a list of values", Refused("{" + Ok + ", \"parameters\": {\"region\": {\"a\": 1}}}"));
         Assert.Contains("recipient is an email address", Refused("{" + Ok + ", \"recipient\": \"nobody\"}"));
-        Assert.Contains("view `../etc` is not a name", Refused("""{"name": "n", "kind": "report", "view": "../etc", "channel": "mail", "schedule": {"cron": "0 7 * * *"}}"""));
+        Assert.Contains("view `../etc` is not a name", Refused("""{"name": "n", "kind": "page", "view": "../etc", "channel": "mail", "schedule": {"cron": "0 7 * * *"}}"""));
         Assert.Contains("`layout` is for a PDF", Refused("{" + Ok + ", \"format\": \"xlsx\", \"layout\": \"print\"}"));
     }
 
@@ -118,7 +120,7 @@ public sealed class SubscriptionTests
     [Fact]
     public void The_inline_preview_is_a_flag_of_a_pdf_subscription()
     {
-        static SubscriptionSpec Read(string extra) => SubscriptionSpec.Read(JsonNode.Parse("""{"name": "n", "kind": "report", "view": "v", "channel": "mail", "schedule": {"cron": "0 7 * * *"}""" + extra + "}")!.AsObject(), "request");
+        static SubscriptionSpec Read(string extra) => SubscriptionSpec.Read(JsonNode.Parse("""{"name": "n", "kind": "page", "view": "v", "channel": "mail", "schedule": {"cron": "0 7 * * *"}""" + extra + "}")!.AsObject(), "request");
         Assert.False(Read("").Fields.InlinePreview);
         Assert.True(Read(", \"inline_preview\": true").Fields.InlinePreview);
         Assert.False(Read(", \"inline_preview\": false, \"format\": \"xlsx\"").Fields.InlinePreview);
@@ -199,12 +201,12 @@ public sealed class SubscriptionTests
         Assert.True(store.Update(id, edited, first, row.Version));
         Assert.Equal(("Weekly sales EU", "Europe/Berlin"), (store.Find(id)!.Fields.Name, store.Find(id)!.Fields.TimeZone));
 
-        Assert.True(store.SetStatus(id, "paused", null, null));
+        Assert.True(store.SetStatus(id, SubscriptionStatus.Paused, null, null));
         Assert.Null(store.Find(id)!.NextRunAt);
         Assert.Empty(store.ClaimDue(T0 + TimeSpan.FromDays(30), _ => T0));
-        Assert.True(store.SetStatus(id, "active", null, first));
+        Assert.True(store.SetStatus(id, SubscriptionStatus.Active, null, first));
         Assert.Equal("active", store.Find(id)!.Status);
-        Assert.Throws<ArgumentException>(() => store.SetStatus(id, "active", null, null));
+        Assert.Throws<ArgumentException>(() => store.SetStatus(id, SubscriptionStatus.Active, null, null));
 
         store.RecordRun(id, T0, SubscriptionOutcomes.Sent, "sales.pdf is in the outbox", Guid.NewGuid(), "run-1");
         store.RecordRun(id, T0 + TimeSpan.FromDays(1), SubscriptionOutcomes.Failed, "no browser", problem: "the host has no browser");
@@ -263,7 +265,7 @@ public sealed class SubscriptionTests
         Assert.Equal(2, results.Count);
         Assert.All(results, r => Assert.Equal("sent", r.Outcome));
         Assert.Equal(["ana", "bo"], renderer.Asked.Select(a => a.Subscriber).Order());      // each rendered as that person, by id: never as the runner
-        Assert.All(renderer.Asked, a => Assert.Equal(("dashboard", "sales", "print", "pdf"), (a.Kind, a.View, a.Layout, a.Format)));
+        Assert.All(renderer.Asked, a => Assert.Equal(("page", "sales", "print", "pdf"), (a.Kind, a.View, a.Layout, a.Format)));
         Assert.Equal("east", (string)renderer.Asked.Single(a => a.Subscriber == "ana").Parameters["region"]![0]!);
 
         var messages = h.Store.List(source: null).Where(m => m.Source!.StartsWith("subscription:")).ToList();

@@ -154,7 +154,7 @@
     }
   },
   "frame": {
-    "type": "embed",
+    "type": "external",
     "title": "Sales report",
     "url": "https://reports.example.com/Reports/report/Sales?rs:Embed=true",
     "with": {

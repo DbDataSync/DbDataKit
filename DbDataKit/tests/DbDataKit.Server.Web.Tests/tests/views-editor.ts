@@ -126,7 +126,7 @@ export async function editorStory(page: Page, context: BrowserContext) {
   const yaml = page.getByTestId('ed-yaml')
   await expect(yaml).toBeVisible()
   // wait for the editor to hold the text, click the title line (the third of the canonical order), select it and type
-  await expect(yaml.locator('.view-line').first()).toContainText('schemaVersion')
+  await expect(yaml.locator('.view-line').first()).toContainText('schema: page/1')
   await yaml.locator('.view-line').nth(2).click()
   await page.keyboard.press('End')
   await page.keyboard.press('Shift+Home')

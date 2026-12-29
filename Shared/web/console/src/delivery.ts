@@ -61,10 +61,15 @@ export interface DeliveryMessage {
 
 export interface DeliveryAttempt { number: number; sender: string; outcome: string; detail: string | null; startedAt: string; finishedAt: string }
 
+/** What a delivery subscription is doing (`SubscriptionStatus` in DbDataKit.State spells the same words). */
+export const SUBSCRIPTION_STATUS = { active: 'active', paused: 'paused', stopped: 'stopped' } as const
+
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS)[keyof typeof SUBSCRIPTION_STATUS]
+
 export interface Subscription {
   id: string
   name: string
-  kind: 'dashboard' | 'report' | 'page'
+  kind: 'page' | 'app-page'
   view: string
   parameters: Record<string, unknown> | null
   layout: string | null
@@ -78,7 +83,7 @@ export interface Subscription {
   person: string
   personName: string
   owner: string
-  status: 'active' | 'paused' | 'stopped'
+  status: SubscriptionStatus
   statusDetail: string | null
   nextRunAt: string | null
   lastRunAt: string | null
@@ -93,7 +98,7 @@ export interface SubscriptionRun { outcome: string; detail: string | null; start
 /** What the subscribe form holds, as typed. */
 export interface SubscriptionForm {
   name: string
-  kind: 'dashboard' | 'report' | 'page'
+  kind: 'page' | 'app-page'
   view: string
   format: 'pdf' | 'csv' | 'xlsx'
   widget: string
@@ -107,19 +112,19 @@ export interface SubscriptionForm {
   parameters: string
 }
 
-export const emptyForm = (channel = ''): SubscriptionForm => ({ name: '', kind: 'dashboard', view: '', format: 'pdf', widget: '', layout: '', channel, recipient: '', cron: '0 7 * * 1', timeZone: 'UTC', parameters: '' })
+export const emptyForm = (channel = ''): SubscriptionForm => ({ name: '', kind: 'page', view: '', format: 'pdf', widget: '', layout: '', channel, recipient: '', cron: '0 7 * * 1', timeZone: 'UTC', parameters: '' })
 
 /** The request the API reads strictly, from the form; a problem the form can see for itself is returned as words (the server checks the rest, in its own). */
 export function buildRequest(form: SubscriptionForm): { body: Record<string, unknown> } | { error: string } {
   if (form.name.trim() === '') return { error: 'Give the subscription a name.' }
-  if (form.view.trim() === '') return { error: form.kind === 'page' ? 'Name the page to subscribe to: <app instance>.<page name>.' : `Name the ${form.kind} to subscribe to.` }
-  if (form.kind === 'page' && !/^[^.]+\.[^.]+/.test(form.view.trim())) return { error: 'A custom page is named <app instance>.<page name>, for example sales-portal.regional-detail.' }
-  if (form.kind === 'page' && form.format !== 'pdf') return { error: 'A custom page is delivered as a PDF (tick the preview to add its picture to an email).' }
+  if (form.view.trim() === '') return { error: form.kind === 'app-page' ? 'Name the app page to subscribe to: <app instance>.<page name>.' : 'Name the dashboard or report to subscribe to.' }
+  if (form.kind === 'app-page' && !/^[^.]+\.[^.]+/.test(form.view.trim())) return { error: 'An app page is named <app instance>.<page name>, for example sales-portal.regional-detail.' }
+  if (form.kind === 'app-page' && form.format !== 'pdf') return { error: 'An app page is delivered as a PDF (tick the preview to add its picture to an email).' }
   if (form.channel === '') return { error: 'Choose a delivery channel.' }
   if (form.format === 'csv' && form.widget.trim() === '') return { error: 'A CSV is one widget’s rows: name the widget.' }
   const body: Record<string, unknown> = { name: form.name.trim(), kind: form.kind, view: form.view.trim(), format: form.format, channel: form.channel, schedule: { cron: form.cron.trim(), time_zone: form.timeZone.trim() || 'UTC' } }
   if (form.widget.trim() !== '' && form.format !== 'pdf') body.widget = form.widget.trim()
-  if (form.layout.trim() !== '' && form.format === 'pdf' && form.kind !== 'page') body.layout = form.layout.trim()
+  if (form.layout.trim() !== '' && form.format === 'pdf' && form.kind !== 'app-page') body.layout = form.layout.trim()
   if (form.recipient.trim() !== '') body.recipient = form.recipient.trim()
   if (form.inlinePreview && form.format === 'pdf') body.inline_preview = true
   if (form.parameters.trim() !== '') {
@@ -142,7 +147,7 @@ export const formFromSubscription = (s: Subscription): SubscriptionForm => ({
 /** A word for a person, not the stored value. */
 export const statusWord = (status: DeliveryMessage['status']) => ({ pending: 'Waiting', sending: 'Sending', sent: 'Sent', dead: 'Failed' })[status]
 
-export const subscriptionStatusWord = (s: Pick<Subscription, 'status'>) => ({ active: 'Active', paused: 'Paused', stopped: 'Stopped' })[s.status]
+export const subscriptionStatusWord = (s: Pick<Subscription, 'status'>) => ({ [SUBSCRIPTION_STATUS.active]: 'Active', [SUBSCRIPTION_STATUS.paused]: 'Paused', [SUBSCRIPTION_STATUS.stopped]: 'Stopped' })[s.status]
 
 /** What the outbox holds as a line: "3 sent, 1 failed". Nothing for an empty one. */
 export function outboxLine(counts: Record<string, number>): string {
@@ -169,7 +174,7 @@ export function sendNowBlockedReason(canRender: boolean, renderNote: string | nu
 
 /** The problem a subscription shows, most important first: it stopped, its channel is gone, its last run failed. */
 export function subscriptionProblem(s: Pick<Subscription, 'status' | 'statusDetail' | 'channelProblem' | 'lastOutcome' | 'lastDetail'>): string | null {
-  if (s.status === 'stopped') return s.statusDetail ?? 'Stopped.'
+  if (s.status === SUBSCRIPTION_STATUS.stopped) return s.statusDetail ?? 'Stopped.'
   if (s.channelProblem) return s.channelProblem
   if (s.statusDetail) return s.statusDetail
   if (s.lastOutcome === 'failed') return s.lastDetail ?? 'The last run failed.'

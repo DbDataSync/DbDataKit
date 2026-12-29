@@ -31,13 +31,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- the stand-in git server that requires a login, shared with the library's tests; plan 13, W12 -->
-    <Compile Include="..\..\..\Shared\tests\DbDataKit.Config.Git.Tests\AuthenticatedGitServer.cs" Link="AuthenticatedGitServer.cs" />
-    <!-- the server takes its port through TestPorts -->
-    <DbDataKitReference Include="Testing.Ports" />
-  </ItemGroup>
-
-  <ItemGroup>
     <DbDataKitReference Include="Build.Core" />
     <ProjectReference Include="..\..\src\DbDataBuild.Tui\DbDataBuild.Tui.csproj" />
     <DbDataKitReference Include="Build.Models" />

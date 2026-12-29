@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ExportFormat, ExportedFile, ViewKind, ViewsClient, ViewsDoc, ParameterValues } from '@dbdatakit/visuals'
 
-/** Which downloads a widget has: its rows as CSV or xlsx when it has rows (a table, a matrix or a chart), and a chart's picture as SVG. A metric, text, image, control, embed or custom widget has none. */
+/** Which downloads a widget has: its rows as CSV or xlsx when it has rows (a table, a matrix or a chart), and a chart's picture as SVG. A metric, text, image, control, external or custom widget has none. */
 export function widgetDownloads(type: string): ExportFormat[] {
   return type === 'chart' ? ['csv', 'xlsx', 'svg'] : type === 'table' || type === 'matrix' ? ['csv', 'xlsx'] : []
 }

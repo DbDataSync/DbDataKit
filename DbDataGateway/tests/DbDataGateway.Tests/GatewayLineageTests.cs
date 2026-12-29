@@ -199,9 +199,9 @@ public sealed class GatewayLineageTests : IDisposable
         var entity = new ServedEntityModel(loaded.Model!, "sqlserver_sales", 2, null);
         var consumers = new[]
         {
-            new GatewayConsumer("dashboard", "sales_overview", ["semantic-model:sales_catalog"]),
+            new GatewayConsumer("page", "sales_overview", ["semantic-model:sales_catalog"]),
             new GatewayConsumer("app", "territory-notes", ["entity-model:territories"]),
-            new GatewayConsumer("report", "orphan_report", ["semantic-model:nowhere"]),
+            new GatewayConsumer("page", "orphan_report", ["semantic-model:nowhere"]),
         };
 
         var graph = GatewayLineageGraph.Design("gw1", Sources(), [Model()], Resolve, [], readers: false, entityModels: [entity], consumers: consumers);
@@ -209,10 +209,10 @@ public sealed class GatewayLineageTests : IDisposable
         var table = "sqlserver://warehouse01/Sales.territories.territory";
         Assert.Equal(NodeKind.Dataset, graph.Node(table)!.Kind);
         Assert.Contains(graph.Edges, e => e is { Kind: EdgeKind.Reads } && e.From == table && e.To == "suite://gw1/app/territory-notes");
-        var dashboard = graph.Node("suite://gw1/dashboard/sales_overview")!;
+        var dashboard = graph.Node("suite://gw1/page/sales_overview")!;
         Assert.Equal(NodeKind.Consumer, dashboard.Kind);
         Assert.Equal("suite://gw1/semantic-model/sales_catalog", Assert.Single(graph.Upstream(dashboard.Id)).From);
-        Assert.Null(graph.Node("suite://gw1/report/orphan_report"));
+        Assert.Null(graph.Node("suite://gw1/page/orphan_report"));
         // the impact of a source column reaches the dashboard through the model
         var column = graph.Edges.First(e => e.Kind == EdgeKind.Binds).From;
         Assert.Contains(graph.Impact(column, 6).Reached, r => r.Node.Id == dashboard.Id);
@@ -224,18 +224,18 @@ public sealed class GatewayLineageTests : IDisposable
     {
         var consumers = new[]
         {
-            new GatewayConsumer("dashboard", "sales_overview", ["semantic-model:sales_catalog"]),
-            new GatewayConsumer("dashboard", "sales_overview", ["semantic-model:sales_catalog"], "test"),
+            new GatewayConsumer("page", "sales_overview", ["semantic-model:sales_catalog"]),
+            new GatewayConsumer("page", "sales_overview", ["semantic-model:sales_catalog"], "test"),
         };
 
         var graph = GatewayLineageGraph.Design("gw1", Sources(), [Model()], Resolve, [], readers: false, consumers: consumers);
 
-        Assert.Equal("prod", graph.Node("suite://gw1/dashboard/sales_overview")!.PropertyMap["channel"]);
-        Assert.Equal("test", graph.Node("suite://gw1/dashboard/sales_overview~test")!.PropertyMap["channel"]);
+        Assert.Equal("prod", graph.Node("suite://gw1/page/sales_overview")!.PropertyMap["channel"]);
+        Assert.Equal("test", graph.Node("suite://gw1/page/sales_overview~test")!.PropertyMap["channel"]);
         // the column the model's measures read is read by the dashboard in both channels
         var column = graph.Edges.First(e => e.Kind == EdgeKind.Binds).From;
         var found = ContractGuard.Consumers(graph, [column]);
-        Assert.Equal([("sales_overview", "prod"), ("sales_overview", "test")], found.Where(c => c.Kind == "dashboard").Select(c => (c.Name, c.Channel)));
+        Assert.Equal([("sales_overview", "prod"), ("sales_overview", "test")], found.Where(c => c.Kind == "page").Select(c => (c.Name, c.Channel)));
         Assert.Contains("published in channel 'test'", ContractGuard.Refusal("drop the column", found));
     }
 }

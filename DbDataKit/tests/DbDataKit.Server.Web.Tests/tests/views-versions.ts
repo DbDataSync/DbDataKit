@@ -48,25 +48,28 @@ export async function mockVersions(page: Page): Promise<VersionsMock> {
     const body = request.postData() ? request.postDataJSON() as unknown : undefined
     if (request.method() !== 'GET' && !tail.endsWith('/render')) (sent[key + url.search] ??= []).push(body)
     const current = versions.find((v) => v.version === active)
-    if (tail === 'views/status') return json(route, { enabled: true, state: 'ok', dashboards: active === null ? 0 : 1, reports: 0 })
-    if (tail === 'dashboards') return json(route, { items: current ? [{ name: NAME, title: current.title, version: String(active) }] : [] })
-    if (tail === 'reports') return json(route, { items: [] })
-    if (tail === `dashboards/${NAME}` && request.method() === 'GET') {
+    if (tail === 'views/status') return json(route, { enabled: true, state: 'ok', pages: active === null ? 0 : 1 })
+    if (tail === 'pages') {
+      const kind = url.searchParams.get('kind')
+      const items = current ? [{ name: NAME, kind: 'dashboard', title: current.title, version: String(active) }] : []
+      return json(route, { items: items.filter((i) => !kind || i.kind === kind) })
+    }
+    if (tail === `pages/${NAME}` && request.method() === 'GET') {
       if (!current) return json(route, { code: 'not_found', message: `There is no dashboard '${NAME}'.` }, 404)
       return json(route, { kind: 'dashboard', name: NAME, title: current.title, version: String(active), as_of: '2026-11-08T12:00:00Z', text: sample.replace('title: Retail sales today', `title: ${current.title}`), document: {}, layouts: [{ name: 'desk', type: 'reflow', default: true }] })
     }
-    if (tail === `dashboards/${NAME}/render`) {
+    if (tail === `pages/${NAME}/render`) {
       const wanted = request.postDataJSON() as { layout?: string; only?: string[] }
       const widgets: Record<string, unknown> = {}
       for (const id of wanted.only ?? ['regions', 'net', 'margin', 'note', 'by_region', 'top_products']) widgets[id] = id === 'note' ? { type: 'text', text: 'Showing **all** regions.' } : recorded(id)
       return json(route, { kind: 'rendered_widgets', layout: wanted.layout ?? 'desk', as_of: '2026-11-08T12:00:00Z', widgets })
     }
-    if (tail === `dashboards/${NAME}/versions`) {
+    if (tail === `pages/${NAME}/versions`) {
       return json(route, { kind: 'dashboard', name: NAME, active, previous, versions: [...versions].reverse().map((v) => ({ ...v, active: v.version === active, depends_on: [] })) })
     }
     const expected = (value: unknown) => (value === undefined || value === null || value === (active ?? 0))
     const conflict = () => json(route, { error: `The dashboard '${NAME}' has version ${active ?? 0} served, not ${stale ? 'another' : 'that one'}: it changed since you looked. Read it again and decide.`, code: 'version_conflict', message: `The dashboard '${NAME}' has version ${active ?? 0} served, not ${stale ? 'another' : 'that one'}: it changed since you looked. Read it again and decide.`, current_version: active }, 409)
-    if (tail === `dashboards/${NAME}/switch` && request.method() === 'POST') {
+    if (tail === `pages/${NAME}/switch` && request.method() === 'POST') {
       const asked = body as { version: number; expected_version?: number }
       if (stale) { stale = false; return conflict() }
       if (!expected(asked.expected_version)) return conflict()
@@ -75,7 +78,7 @@ export async function mockVersions(page: Page): Promise<VersionsMock> {
       active = asked.version
       return json(route, { kind: 'dashboard', name: NAME, version: active, moved: [`dashboard:${NAME}@${active}`] })
     }
-    if (tail === `dashboards/${NAME}/rollback` && request.method() === 'POST') {
+    if (tail === `pages/${NAME}/rollback` && request.method() === 'POST') {
       const asked = body as { expected_version?: number }
       if (!expected(asked.expected_version)) return conflict()
       const back = previous
@@ -83,7 +86,7 @@ export async function mockVersions(page: Page): Promise<VersionsMock> {
       active = back
       return json(route, { kind: 'dashboard', name: NAME, version: active, moved: [`dashboard:${NAME}@${active}`] })
     }
-    if (tail === `dashboards/${NAME}` && request.method() === 'DELETE') {
+    if (tail === `pages/${NAME}` && request.method() === 'DELETE') {
       if (!expected(url.searchParams.get('expected_version') ? Number(url.searchParams.get('expected_version')) : null)) return conflict()
       active = null
       return json(route, { kind: 'dashboard', name: NAME, retired: true })
@@ -132,7 +135,7 @@ export async function versionsStory(page: Page) {
   await expect(page.getByTestId('views-title')).toHaveText('Retail sales today (first)')
   await expect(page.getByTestId('views-version-served-1')).toBeVisible()
   await expect(page.getByTestId('views-version-served-2')).toHaveCount(0)
-  expect(mock.sent[`POST dashboards/${NAME}/switch`]!.at(-1)).toEqual({ version: 1, expected_version: 2 })
+  expect(mock.sent[`POST pages/${NAME}/switch`]!.at(-1)).toEqual({ version: 1, expected_version: 2 })
   await expect(page.getByTestId('vz-tile-net')).toBeVisible()
 
   // roll back: to the version before, which is the later one again
@@ -140,7 +143,7 @@ export async function versionsStory(page: Page) {
   await page.getByTestId('views-version-rollback').click()
   await expect(page.getByTestId('views-versions-result')).toContainText('Rolled back: version 2')
   await expect(page.getByTestId('views-title')).toHaveText('Retail sales today')
-  expect(mock.sent[`POST dashboards/${NAME}/rollback`]!.at(-1)).toEqual({ expected_version: 1 })
+  expect(mock.sent[`POST pages/${NAME}/rollback`]!.at(-1)).toEqual({ expected_version: 1 })
 
   // remove it from the group: asked first (Keep changes nothing), then sent with the version seen, and the list no longer has it
   await page.getByTestId('views-version-retire').click()
@@ -153,7 +156,7 @@ export async function versionsStory(page: Page) {
   await expect(page.getByTestId('views-empty')).toBeVisible()
   await expect(page.getByTestId(`views-row-${NAME}`)).toHaveCount(0)
   expect(mock.active()).toBeNull()
-  expect(Object.keys(mock.sent).some((k) => k.startsWith(`DELETE dashboards/${NAME}?expected_version=2`))).toBe(true)
+  expect(Object.keys(mock.sent).some((k) => k.startsWith(`DELETE pages/${NAME}?expected_version=2`))).toBe(true)
 
   expect(outside).toEqual([])
 }

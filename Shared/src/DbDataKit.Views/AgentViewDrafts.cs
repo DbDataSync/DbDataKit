@@ -54,7 +54,7 @@ public static class AgentViewDrafts
             problems.AddRange(CatalogCheck.Check(document.Widgets, file, catalogs).Where(d => d.Severity == ConfigSeverity.Error));
         if (problems.Count > 0) return Refused(problems);
 
-        var kind = document.Kind == ViewKind.Dashboard ? ViewDefinitions.Dashboard : ViewDefinitions.Report;
+        var kind = PageKinds.Name(document.Kind);
         var warnings = loaded.Diagnostics.Where(d => d.Severity != ConfigSeverity.Error).Take(MaximumReported).ToList();
         var note = warnings.Count == 0 ? "" : " Warnings: " + string.Join(" ", warnings.Select(Describe));
         return new DraftResult(true, $"The {kind} is valid: {document.Widgets.Count} widgets, {document.Layouts.Count} layouts.{note}", text, kind, document.Title);
@@ -150,23 +150,24 @@ public sealed class UserViewDraftService(UserViewStore store, string owner, stri
 
     public DraftResult AddLayout(string kind, string name, JsonObject layout, bool commit)
     {
-        if (store.Get(owner, kind, name) is not { } current) return new(false, $"You have no {kind} `{name}` to add a layout to; draft it first.");
+        if (store.Get(owner, ViewDefinitions.Page, name) is not { } current) return new(false, $"You have no {kind} `{name}` to add a layout to; draft it first.");
         var result = AgentViewDrafts.AddLayout(current.Text, layout, options);
         return !result.Ok || !commit ? result : Store(kind, name, result, current.Version, $"layout `{layout["name"]}` added to your");
     }
 
     public DraftResult Pin(string name, string widgetId, JsonObject widget, bool commit)
     {
-        if (store.Get(owner, ViewDefinitions.Dashboard, name) is not { } current) return new(false, $"You have no dashboard `{name}` to pin to; draft one first.");
+        if (store.Get(owner, ViewDefinitions.Page, name) is not { } current) return new(false, $"You have no dashboard `{name}` to pin to; draft one first.");
         var result = AgentViewDrafts.Pin(current.Text, widgetId, widget, options);
-        return !result.Ok || !commit ? result : Store(ViewDefinitions.Dashboard, name, result, current.Version, $"`{widgetId}` pinned to your");
+        return !result.Ok || !commit ? result : Store(PageKinds.Dashboard, name, result, current.Version, $"`{widgetId}` pinned to your");
     }
 
+    /// <summary>Saves a checked draft as the owner's page; <paramref name="kind"/> is the page's own kind, which the message names.</summary>
     private DraftResult Store(string kind, string name, DraftResult checkedDraft, int? expected, string what)
     {
         try
         {
-            var saved = store.Save(owner, kind, name, checkedDraft.Title ?? name, checkedDraft.Text!, savedBy, expected, ownerName);
+            var saved = store.Save(owner, ViewDefinitions.Page, name, checkedDraft.Title ?? name, checkedDraft.Text!, savedBy, expected, ownerName);
             return checkedDraft with { Message = $"The draft is {what} {kind} `{name}`, version {saved.Version}. It is yours; it is published only through the publishing of the suite." };
         }
         catch (UserViewConflictException conflict)
@@ -175,5 +176,5 @@ public sealed class UserViewDraftService(UserViewStore store, string owner, stri
         }
     }
 
-    private static ViewKind? ParseKind(string? kind) => kind switch { ViewDefinitions.Dashboard => ViewKind.Dashboard, ViewDefinitions.Report => ViewKind.Report, _ => null };
+    private static ViewKind? ParseKind(string? kind) => PageKinds.Parse(kind);
 }

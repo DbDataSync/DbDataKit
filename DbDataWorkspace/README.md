@@ -1,7 +1,7 @@
 # DbDataWorkspace
 
-The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app, a Build, Store, Sync or integration project, see [`docs/integrations.md`](../docs/integrations.md); a new kind is added by the recipe in "Adding a kind of project"); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
-**Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. A preview with live data is a preview instance on the Gateway, sent by the console ([docs/apps.md](../docs/apps.md#building-previewing-and-publishing-in-the-workspace-server)). **Not built:** a git remote for a project. The builds write the `build` table of the state module.
+The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app, a Build, Store, Sync, integration or agent project, see [`docs/integrations.md`](../docs/integrations.md); a new kind is added by the recipe in "Adding a kind of project"); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
+**Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. A preview with live data is a preview instance on the Gateway, sent by the console ([docs/apps.md](../docs/apps.md#building-previewing-and-publishing-in-the-workspace-server)). A project can follow a git remote ([below](#a-project-that-follows-a-git-remote)). The builds write the `build` table of the state module.
 
 The commands below are those of the program `dbdatakit-workspace`. On an install the program is in the Workspace's container, and a person runs a
 command through the host service on that machine: `sudo dbdatakit workspace` followed by the command, such as `sudo dbdatakit workspace project list`
@@ -29,6 +29,44 @@ dbdatakit-workspace health check [--url <url>] [--repo <server directory>]
 
 Merging a draft of a project that has a git remote pushes the draft's branch there, and the person opens the pull request where the remote is hosted;
 the Workspace gives the link. A project without a remote is merged in the Workspace, under the author's name.
+
+## A project that follows a git remote
+
+A project can live in a git repository hosted elsewhere (GitHub, Azure DevOps, GitLab, any git server) and be authored in the Workspace. The Workspace
+keeps a checkout of the remote's branch in `projects/<id>/`, and that checkout is only ever the remote's branch: a draft is merged where the remote lives,
+through a pull request, never inside the Workspace.
+
+- **Made from a remote.** On the Workspaces page, **New project**, then **From a git remote**: the address, the branch (the remote's default when left
+  empty) and the login. The server clones the branch into `projects/<id>/`. The same is `POST /api/v1/projects` with `"remote": {"url", "branch", "credential"}`.
+- **Given a remote.** On a project's card, **Give it a git remote** (an administrator's; `PUT /api/v1/projects/{id}/remote`). The project and the remote
+  are brought together without losing a commit: an empty remote, or one behind the project, is pushed the project's branch; a remote ahead of the project
+  moves the project forward; a remote and a project that both have commits the other lacks are refused, and nothing changes. **Stop following the remote**
+  (`{"remote": null}`) leaves the project in the Workspace only, and its drafts are merged there again.
+- **The remote has moved.** The project's card fetches the remote when it opens and says when the remote has new commits; a fetch is answered from
+  memory for 30 seconds after the last one (`POST /api/v1/projects/{id}/fetch`). A fetch that fails is shown on the card with its reason. A draft's
+  Changes tab says how many of the project's commits the draft does not have.
+- **Updating a draft.** **Update from the project** (the owner's, author role; `POST .../{id}/pull`) fetches the remote and merges its branch into the
+  draft. A file both sides changed is left with both texts between `<<<<<<<`, `=======` and `>>>>>>>`, and the Changes tab lists it until the markers are
+  gone. The person keeps the text they want, saves and commits; a commit that still holds markers in a listed file is refused. **Undo the update**
+  (`POST .../{id}/pull/abort`) puts the draft back as it was. While an update waits, the draft's changes are counted from the commit the update takes in.
+- **Merging.** **Merge into the project** (approver) pushes the draft's branch to the remote, the same push as **Push the branch**, and answers the
+  page where the pull request is opened (for GitHub, Azure DevOps and GitLab; for another host, the person opens it there). The draft stays; its owner
+  abandons it once the pull request is merged.
+
+The login is a `vault:` reference, such as `vault:git/acme#token`, to a secret that holds the token, or `user:token`. The server reads it from the vault
+when it connects, with the vault connections in `vaults/` of its volume and its suite certificate, as the Runner and the Gateway read theirs
+([docs/vaults.md](../docs/vaults.md)). The token is presented only through git's login callback: it is never in the state, the settings, the remote's address
+or the checkout's `.git/config`. Any other kind of reference (`secret:`, `env:`) is refused, and so is an address with a login in it. A remote that needs no
+login has none.
+
+Every clone and fetch goes through the outbound list as the operation `git.fetch`, and every push as `git.push`
+([Where the Workspace connects](#where-the-workspace-connects)): a remote that is not listed is refused before anything connects, and the message names it.
+
+Example: Ana's team keeps `orders` on GitHub. An administrator adds `https://github.com` to the outbound list and makes the project from
+`https://github.com/acme/orders.git`, branch `main`, login `vault:git/acme#token`. Ana makes the draft `titles`, renames a view and commits. Bo pushes a
+change to `main` on GitHub; the card says the remote has new commits, and Ana's Changes tab says the project has one commit the draft does not have. Ana
+updates the draft; Bo's change and hers both stand. Her approver merges: the branch `ws/ana-titles` reaches GitHub, and the answer links to the page that
+opens the pull request.
 
 ## A project's two areas: Files and Designer
 
@@ -158,9 +196,21 @@ Example: on `dbo.Lines`, Ana opens **Verify**, clicks **Add check**, names it `r
 
 Example: on the replication `orders`, Ana picks the target `dw` and the database `warehouse` on the Overview, opens Table Mappings, ticks `dbo.customers` and `dbo.invoices` and clicks **Create 2 mappings**. Two files appear under `config/replications/orders/table-mappings/` marked not saved; `dbo.invoices` has no key in the source, so on its Column Mapping tab she ticks `invoice_no` under Primary key, presses **Save mapping**, then **Save** in the chrome for the rest.
 
+## Agent projects
+
+A project of kind `agent` holds agent definitions, their instructions, skills and knowledge
+([docs/agent-tools.md](../docs/agent-tools.md#agent-projects) lists the folders). Beside the Files area and the Check tab it has:
+
+- **The Conversations tab.** **Run conversations** runs the scripted test conversations of the saved draft and shows each turn: what was said, the
+  tools called, the answer, what the model was given and which checks held. No model is called
+  ([docs/agent-tools.md](../docs/agent-tools.md#scripted-test-conversations)).
+- **A preview under a knowledge file.** It says which agents of the project the typed text reaches, and why.
+
+A new agent project starts with one agent, one instruction for every agent and one conversation that passes.
+
 ## Adding a kind of project
 
-A kind of project (an agent, an action, a knowledge project beside the app, build, store, sync and integration kinds) is one class and one line in
+A kind of project (an action or a knowledge project, beside the app, build, store, sync, integration and agent kinds) is one class and one line in
 the server: everything else reads the kind from the registry. A kind added this way gets, with no other code, the **New project** choice and
 `project create --kind`, a first commit from its template, the Check tab and the check beside an open file, forms for the files it names, a build
 and its Builds tab, and publishing from the Builds tab through the console.
@@ -174,14 +224,16 @@ and its Builds tab, and publishing from the Builds tab through the console.
    is), and `Schemas` holds the JSON schemas by id; a schema may refer to another by its id. The server serves both with the kinds
    (`GET /api/v1/project-kinds`), and the editor draws the form from the schema with the kind's check beside it. Keep the schema and the reader in
    step with a test that reads a file the schema describes. A schema that is not JSON, or a form that names a schema the kind lacks, stops the
-   server's start naming the kind.
+   server's start naming the kind. A kind with knowledge files says which they are in `KnowledgeFilePattern`, a regular expression over a file's
+   path that the server serves with the kinds, and the Files area offers the knowledge preview on those files.
 4. **The build.** A kind that publishes something sets `Produces` and writes it in `ProduceAsync`, after the server has checked the draft: a Runner
    package (`package.yaml` and `files/`), or Gateway definitions with `ProjectDefinitionFolder.Write` (a folder per definition: its manifest and
    its files).
 5. **The publish.** `Publishes` lists where it goes: `ProjectPublishRoute.GatewayDefinition("<definition kind>", ...)` for definitions of a kind
    the Gateway's registry has ([docs/publishing.md](../docs/publishing.md#a-kinds-gateway-definitions)), `runner`/`package` for a package. The
-   console deploys by the route and has no code per kind. A definition kind that releases promote between channels is also listed in the console's
-   `ConsoleReleases.GatewayKinds`.
+   console deploys by the route and has no code per kind. A definition kind new to the Gateway is added to
+   `DefinitionKindNames` and `GatewayDefinitionKinds` (`DbDataKit.State`), from which releases read what they promote; a kind each group keeps as
+   its own also goes in its `KeptPerGroup`.
 6. **The registration.** Add the kind to `StandardProjectKinds.Create`. It is the one list of kinds: the state keeps any kind's name, and the
    command line's usage, the API and the screens read the kinds from it.
 7. **The records.** A new file format gets its entry in `docs/formats.json` and its row in `docs/ui-editors.md` (the editor is the Workspace's Files
@@ -359,7 +411,7 @@ The list is not read from `server.yaml`. A `server.yaml` that still has an `outb
 
 The list is not read from the server's state either: a list an earlier release kept there is not used, so set it again in `workspace.yaml`.
 
-When a project has a git remote, the server pushes a draft only to a listed remote. An entry is `scheme://host[:port]`; the full form is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+When a project follows a git remote, the server clones, fetches and pushes it only when the remote is listed (`git.fetch`, `git.push`). An entry is `scheme://host[:port]`; the full form is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
 
 The server restores NuGet packages in its own process, for an integration and for a Sync set's libraries and drivers, and every restore goes through the list as the operation `nuget.restore`. To allow nuget.org, add `https://api.nuget.org`. A package source that is not listed is refused before anything connects, and the check or the install names the refused address. Bun, which an app's build starts, opens its own connections, and the list does not limit them.
 
@@ -408,7 +460,7 @@ The file is read strictly: an unknown key, a list that is not a list, or an entr
 
 ## The state module `workspace`
 
-Kept per service in the state database (`DbDataKit.State`, `WorkspaceModule`): `project` (id, kind, repository folder), `workspace` (the drafts that exist now), `workspace_event` (created, committed, pushed, merged, abandoned, with who; kept a year), and `build` (kept 90 days). Version 2 of the module drops the table `publisher_key`, which an earlier version used for its publisher keys. The retention rules are the shared job's.
+Kept per service in the state database (`DbDataKit.State`, `WorkspaceModule`): `project` (id, kind, repository folder), `workspace` (the drafts that exist now), `workspace_event` (created, committed, pushed, updated, merged, abandoned, with who; kept a year), and `build` (kept 90 days). Version 2 of the module drops the table `publisher_key`, which an earlier version used for its publisher keys. Version 3 adds a project's git remote to `project`: its address, its branch and the reference to its login (`remote_url`, `remote_branch`, `remote_credential`), never a login itself. The retention rules are the shared job's.
 
 ## The management API
 
@@ -426,14 +478,18 @@ is taken, a file that is not text) answers 422 with its sentence, and a file ove
 | `GET /api/v1/info` | any |
 | `GET /api/v1/project-kinds` | viewer (the kinds of project, what each publishes as and to which product; plan 33 SC20a) |
 | `GET .../{id}/check` (under `/api/v1/projects/{project}/workspaces`) | viewer (the draft checked by its kind's validators: diagnostics with file and line) |
+| `POST .../{id}/conversations/test` `{path?}`, `POST .../{id}/knowledge/preview` `{path, content?}` | viewer (an agent project's scripted conversations, and which agents a knowledge file reaches; nothing is changed) |
 | `GET /api/v1/projects` | viewer (a token scoped to some projects lists those) |
-| `POST /api/v1/projects` `{id, title?, kind?}` | admin |
+| `POST /api/v1/projects` `{id, title?, kind?, template?, remote?}` | admin (`remote`: `{url, branch?, credential?}`, cloned through the outbound list) |
+| `PUT /api/v1/projects/{project}/remote` `{remote}` | admin (gives the project a git remote, changes it, or takes it away with `null`) |
+| `POST /api/v1/projects/{project}/fetch` | viewer (fetches the project's remote; answered from memory within 30 seconds of the last fetch) |
 | `GET\|POST /api/v1/projects/{project}/workspaces`, `DELETE .../{id}` | viewer; author to make one; the owner abandons theirs |
 | `GET .../{id}/files`, `GET .../{id}/files/{path}`, `GET .../{id}/changes`, `GET .../{id}/history`, `GET .../{id}/events` | viewer |
 | `PUT .../{id}/files/{path}` `{content}`, `DELETE .../{id}/files/{path}`, `POST .../{id}/move` `{from, to}` | author, the owner (text files of at most 1 MiB, a larger one answered 413; a path stays inside the draft and never names `.git`; saves are not history, the commit is) |
 | `POST .../{id}/recordings` `{path, content}` | author, the owner: a Runner's recording of a run added to the draft's tests; the path is under `tests/`, and the text must read as an `http-recording/1` file that holds no credential ([Recordings of a run](../docs/integrations.md#recordings-of-a-run)) |
 | `POST .../{id}/commit`, `POST .../{id}/push` | author, the owner |
-| `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to, never merged here) |
+| `POST .../{id}/pull`, `POST .../{id}/pull/abort` | author, the owner (the draft updated from its project, from the remote first; undone) |
+| `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to and answers the pull request's page; never merged here) |
 | `POST .../{id}/sync-sample` `{replication, seed?, scale?, limit?}` | viewer (a sync draft's sample source tables of one replication, typed by its `catalog-cache.yaml`: each table's file, connection, mappings, row count and first `limit` rows (50; 1 to 500); `scale` 1 to 10,000 (100); nothing is written) |
 | `POST .../{id}/seeds` `{limit?}` | viewer (a build or store draft's seeds run as a deploy runs them: the tables a seed can fill, each seed's rows, at most `limit` of them (50; 1 to 500), and its delete guard; nothing is written) |
 | `GET .../{id}/builds/{build}/contents`, `GET .../{id}/builds/{build}/files/{sha256}` | viewer (what a build holds to send, its record and each file by hash: what the console reads to deploy it) |
@@ -455,7 +511,7 @@ the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspa
 `{"project":"territories","workspace":"<draft id>","path":"models/regions.yaml","content":"..."}` writes the file as the person the token
 names, and is refused with "A workspace is its owner's." when the draft is someone else's.
 
-The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 58 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. A route the table leaves out is refused at the console (403) for everyone, so a screen that calls it fails; the test `WorkspaceRelayTableTests` in `DbDataKit.Server.Tests` builds a Workspace server and fails when a route it maps is neither in the table nor listed there as one the console does not relay (`/api/v1/info`, one project's record, a move of the state, and the operations, which the console runs itself for its agents). The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
+The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 71 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. A route the table leaves out is refused at the console (403) for everyone, so a screen that calls it fails; the test `WorkspaceRelayTableTests` in `DbDataKit.Server.Tests` builds a Workspace server and fails when a route it maps is neither in the table nor listed there as one the console does not relay (`/api/v1/info`, one project's record, a move of the state, and the operations, which the console runs itself for its agents). The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
 
 ## Build and test
 

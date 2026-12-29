@@ -117,6 +117,62 @@ it. A case can check the call with `tools-called: memory_remember`; it needs no 
 A case in the earlier format, `evaluation: 1`, is refused with its file named. Its `fixtures` were texts given with the task; move them into
 `task`.
 
+### Agent projects
+
+A Workspace project of kind `agent` holds agents as files, edited in the Workspace's screens like any other project:
+
+```
+agents/support/agent.yml                       the definition (agent/1)
+agents/support/instructions.md                 the instruction files the definition names
+agents/support/knowledge/refunds.md            knowledge this agent alone reads
+agents/support/tests/conversations/refund.yml  scripted test conversations
+agents/support/tests/evaluation/refund.yml     cases of the evaluation set
+skills/lookup-order/SKILL.md                   skills the project's agents name
+knowledge/naming.md                            knowledge every agent of the project reads
+```
+
+The folder names are the console's own (`agents/`, `skills/`). The draft's check reads every file with the runtime's readers and names what is missing:
+an instruction file, a skill or a subagent the definition names, or a folder whose name differs from the definition's `name`. It does not check the
+names of the agent's tools: the Workspace has no list of the operations the console and the Gateway offer.
+
+Under a knowledge file, the editor says which agents of the project the text reaches, as typed and before it is saved:
+
+- **Given from the start**: an instruction or a guardrail whose `about` subject the agent works on (its definition's `scopes`), or that has no `about`.
+- **Given once it is in play**: an instruction or a guardrail about a subject that only reaches the agent when a tool call or the conversation brings it in.
+- **Found by search**: a reference item.
+- **Does not reach**: `for` names another agent or audience, or the item is about a subject outside what the agent's scopes allow.
+
+An agent of another project is not listed. A project of this kind publishes nothing yet: no server takes an agent definition from a Workspace.
+
+### Scripted test conversations
+
+A scripted conversation is a file with what a person says, the replies the model gives, what each tool returns and what must hold after each turn.
+The Workspace's **Conversations** tab runs every file of the saved draft (the operation `conversation run`), and no model is called, so a
+run needs no model connection or key, costs nothing and gives the same result every time. It tests the definition around the model: which tools the
+agent has, which knowledge and instructions each turn is given, how a skill loads, and whether the definition's limits stop the conversation. To
+score what a real model answers, run the agent's evaluation set.
+
+```yaml
+conversation: 1
+title: A refund is looked up before it is answered
+in-play: [semantic-model:Sales]          # what the person is looking at when the conversation starts
+fixtures:
+  order_show: {id: 7, total: 40}         # what each tool returns, by the tool's name
+turns:
+  - user: Can order 7 be refunded?
+    model:                               # the model's replies, in order
+      - call: order_show
+        with: {id: 7}
+      - say: Yes, up to 40.
+    expect:
+      - tools-called: order_show
+      - given: knowledge/refunds.md      # an instruction file or a knowledge item the model was given
+```
+
+The checks are `tools-called`, `tools-not-called`, `tools-failed`, `given` and `not-given`. There is no check of the answer's text, since the file
+writes the answer. A turn also fails when a tool is called that has no fixture, when the agent asks the model again after the last reply, or when a
+reply is left unused. Approvals are not asked for: a tool whose call a person would approve answers from its fixture.
+
 ## MCP clients
 
 An MCP client is the program an outside agent connects through, such as Claude Desktop, Claude Code or Cursor. Its model runs outside the
@@ -183,7 +239,7 @@ the identity home gives that person. The same token signs the person in at the G
 - The console asks the home for a client's token as itself, with `admin` on the Gateway that holds the home, and only for the signed-in
   person's own client or for a service account an administrator named. A person cannot make a token through a console as herself: the home has
   no such call, so the console records which client a token is for before the token exists.
-- The same token signs its person in at the Gateway's modules, which check it against the home's store. The Runner and the Workspace accept only
+- The same token signs its person in at the modules of the Gateway group whose home made it, which check it against the home's store. The Runner and the Workspace accept only
   the console's own tokens: an agent reaches them through the console's `/mcp`, which calls them as the person with the rules and approvals of the
   client. One place decides an agent's data rules, and no server other than the Gateway calls the home. Example: Tess's `claude-desktop` token
   reads a model at the Gateway's `mcp` module directly, and runs a Runner task through `task_run_on_<runner>` at the console, where her client's
@@ -502,6 +558,8 @@ with the name the console lists the Workspace under.
 | `workspace_check_on_workspace` | checks a draft with its kind's validators, each finding with its file and line | viewer in the project |
 | `matrix_show_on_workspace` | shows how each engine of a build draft's connections supports each construct of DuckDB's SQL | viewer in the project |
 | `model_columns_on_workspace` | turns the columns a query on a build project's connection returns into the types a model declares | viewer in the project |
+| `conversation_run_on_workspace` | runs an agent project's scripted test conversations, with no model called, and answers each turn's calls, answer, what was given and which checks held | viewer in the project |
+| `knowledge_preview_on_workspace` | says what a knowledge file of an agent project is about and which agents of the project it reaches | viewer in the project |
 | `test_run_on_workspace` | runs a draft's tests, each test's outcome and how the tests ran: an integration's in the Workspace's sandbox, a build project's metadata and model tests on a DuckDB with no database, a failing one with its violating rows | author in the project |
 | `script_test_on_workspace` | compiles a Sync draft's script and runs it against generated input in the Workspace's sandbox, with no connection: each case, the lines it logged and how it ran | author in the project |
 | `file_list_on_workspace`, `file_read_on_workspace` | list a draft's files and read one | viewer in the project |

@@ -324,6 +324,11 @@ public class SemanticFilesTests : IDisposable
         var (again, _, againErr) = Run("dashboard", "new", "board-two", "--project", dir);
         Assert.Equal(CliApp.ExitUsage, again);
         Assert.Contains("already", againErr);
+        // a page's name is one among the dashboards and the reports: both publish as the kind page
+        var (other, _, otherErr) = Run("report", "new", "board-two", "--project", dir);
+        Assert.Equal(CliApp.ExitUsage, other);
+        Assert.Contains("dashboards/board-two.yaml", otherErr);
+        Assert.False(File.Exists(Path.Combine(dir, "reports", "board-two.yaml")));
         var (bad, _, badErr) = Run("report", "new", "9lives", "--project", dir);
         Assert.Equal(CliApp.ExitUsage, bad);
         Assert.Contains("is not a name", badErr);

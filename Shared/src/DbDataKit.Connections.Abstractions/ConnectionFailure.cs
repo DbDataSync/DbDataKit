@@ -13,7 +13,7 @@ namespace DbDataKit.Connections;
 public enum ConnectionFailureKind { Login, Network, Timeout, Tls, Permission, Syntax, Unsupported, Other, RateLimited, Unavailable, NotFound }
 
 /// <summary>
-/// A classified failure. <see cref="PublicMessage"/> is fixed text per <see cref="Kind"/> plus the code, and the id of the failure's detail when a service kept one; it is never raw driver output.
+/// A classified failure. <see cref="PublicMessage"/> is fixed text per <see cref="Kind"/> (or our own <see cref="Explanation"/>) plus the code, and the id of the failure's detail when a service kept one; it is never raw driver output.
 /// The driver's own text is in that detail, which an administrator of the service reads (Design: docs/error-handling.md#who-reads-a-failures-detail).
 /// </summary>
 public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, EngineId? engine)
@@ -35,8 +35,13 @@ public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, 
     /// </summary>
     public string? KeptBy { get; init; }
 
+    /// <summary>
+    /// Our own words for this failure, used in <see cref="PublicMessage"/> in place of the fixed text of its kind (which connection refused which host); never text from a driver or a system, and never a secret. Null: the kind's text.
+    /// </summary>
+    public string? Explanation { get; init; }
+
     /// <summary>This failure with the id of the detail kept of it, and the service that keeps it when that is another one (<see cref="KeptBy"/>).</summary>
-    public ConnectionFailure WithFailureId(string id, string? keptBy = null) => new(Kind, Code, Engine) { FailureId = id, KeptBy = keptBy };
+    public ConnectionFailure WithFailureId(string id, string? keptBy = null) => new(Kind, Code, Engine) { Explanation = Explanation, FailureId = id, KeptBy = keptBy };
 
     /// <summary>
     /// Whether trying again can help (plan 27a IX01): a network failure, a timeout, a system that is busy or briefly unavailable. A rejected login or certificate, a missing permission, a statement or request that is not accepted, an unsupported operation, a missing
@@ -62,7 +67,7 @@ public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, 
     };
 
     public string PublicMessage =>
-        TextFor(Kind) + (Code is null && Engine is null ? "" : $" [{Engine?.Value ?? "db"}{(Code is null ? "" : " " + Code)}]") + (FailureId is null ? "" : $" (failure {FailureId}{(KeptBy is null ? "" : " of " + KeptBy)})");
+        (Explanation ?? TextFor(Kind)) + (Code is null && Engine is null ? "" : $" [{Engine?.Value ?? "db"}{(Code is null ? "" : " " + Code)}]") + (FailureId is null ? "" : $" (failure {FailureId}{(KeptBy is null ? "" : " of " + KeptBy)})");
 
     public override string ToString() => PublicMessage;
 }

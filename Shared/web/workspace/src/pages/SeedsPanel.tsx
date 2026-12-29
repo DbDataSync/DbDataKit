@@ -5,6 +5,7 @@ import { ErrorBanner } from '@dbdatakit/shell'
 import { workspaceApi, type SeedGuard, type SeedPreview, type SeedsResult, type SeedTableInfo } from '../api'
 import { filesKey, findingsKey, useDraft } from '../draft'
 import { StoreDeployPanel } from './StoreDeployPanel'
+import { PROJECT_KIND } from '../projectKinds'
 
 /** The cache key of a draft's seeds as the Workspace ran them. */
 export const seedsKey = (project: string, id: string) => ['workspace', 'seeds', project, id] as const
@@ -99,7 +100,7 @@ function AddSeed({ tables, busy, onAdd }: { tables: SeedTableInfo[]; busy: boole
  * deploy would load against a channel: for a store project the dry run of a model's task deploy on a Runner, through the console as the person.
  * Design: DbDataWorkspace/README.md#a-projects-seeds
  */
-export function SeedsPanel({ project, id, kind, canWrite, onOpen }: { project: string; id: string; kind: 'build' | 'store'; canWrite: boolean; onOpen: (path: string) => void }) {
+export function SeedsPanel({ project, id, kind, canWrite, onOpen }: { project: string; id: string; kind: typeof PROJECT_KIND.build | typeof PROJECT_KIND.store; canWrite: boolean; onOpen: (path: string) => void }) {
   const draft = useDraft()
   const client = useQueryClient()
   const files = seedFilesOf(draft.paths)
@@ -122,7 +123,7 @@ export function SeedsPanel({ project, id, kind, canWrite, onOpen }: { project: s
     <div data-testid="wsp-seeds" data-kind={kind}>
       <div className="hint" style={{ marginBottom: 6 }}>
         The rows of reference tables this project keeps and every deploy loads, the same in each channel: after a load, a seed's table holds exactly its rows (new keys inserted, changed rows updated, other keys deleted).
-        {kind === 'store' ? ' A seed is seeds/<model>/<entity>.yaml or .sql, for an entity of the model.' : ' A seed fills a mapped model, seeds/<schema>/<table>.yaml or .sql, on the connections the model is on.'}
+        {kind === PROJECT_KIND.store ? ' A seed is seeds/<model>/<entity>.yaml or .sql, for an entity of the model.' : ' A seed fills a mapped model, seeds/<schema>/<table>.yaml or .sql, on the connections the model is on.'}
       </div>
       <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
         <button type="button" className="btn" disabled={preview.isFetching} data-testid="wsp-seeds-preview" onClick={() => void preview.refetch()}>{preview.isFetching ? 'Running...' : 'Preview'}</button>
@@ -137,7 +138,7 @@ export function SeedsPanel({ project, id, kind, canWrite, onOpen }: { project: s
       {canWrite && result && <AddSeed tables={result.tables} busy={add.isPending} onAdd={(path, text) => add.mutate({ path, text })} />}
 
       <h4 style={{ margin: '18px 0 6px' }}>What a deploy would load</h4>
-      {kind === 'store'
+      {kind === PROJECT_KIND.store
         ? <StoreDeployPanel project={project} id={id} paths={draft.paths} seedsOnly />
         : (
           <div className="hint" data-testid="wsp-seeds-plan-build">

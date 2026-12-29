@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Text;
 using DbDataKit.Apps;
 using DbDataKit.Apps.Bundling;
@@ -9,12 +10,12 @@ namespace DbDataKit.Authoring.Server;
 /// <summary>The <c>app</c> kind (plan 22a GP32): a code app on the default library set, started from the app template and checked with the manifest loader the Gateway uses and for Bun macros (<see cref="BunMacros"/>), which the build refuses. Built and previewed by <see cref="WorkspaceBuilds"/>, published to a Gateway.</summary>
 public sealed class AppProjectKind : IProjectKind
 {
-    public string Name => "app";
+    public string Name => ProjectKindNames.App;
     public string Title => "App";
     public string Description => "A code app on the default library set, with its screens as view-spec files. Built, previewed and published to a Gateway.";
     public bool Buildable => true;
     public string? GitIgnore => "node_modules/\ndist/\n";
-    public IReadOnlyList<ProjectPublishRoute> Publishes { get; } = [new("gateway", "app", "The built app, as a version of the app on a Gateway that serves apps.")];
+    public IReadOnlyList<ProjectPublishRoute> Publishes { get; } = [new("gateway", DefinitionKindNames.App, "The built app, as a version of the app on a Gateway that serves apps.")];
 
     public IReadOnlyList<ProjectKindFile> Template(string id, string? title) => [.. AppTemplate.Files(id, title).Select(f => new ProjectKindFile(f.Key, f.Value))];
 

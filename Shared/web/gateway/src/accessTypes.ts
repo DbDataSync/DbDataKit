@@ -1,5 +1,6 @@
 /** What the Gateway's access routes answer (plan 22a GP15): the rules of each model, the explanation, the coverage. The shapes are the management API's (`GatewayAccessManagement`). */
 
+import type { DEFINITION_KIND } from '@dbdatakit/shell'
 export type AccessState = 'fresh' | 'stale' | 'expired'
 
 export interface AccessRuleColumn { dataset_column: string; rules_column: string }
@@ -33,7 +34,7 @@ export interface AccessTable {
 export interface AccessDefinition {
   reference: string
   name: string
-  kind: 'semantic-model' | 'entity-model'
+  kind: typeof DEFINITION_KIND.semanticModel | typeof DEFINITION_KIND.entityModel
   version: number | null
   has_row_rules: boolean
   has_column_rules: boolean

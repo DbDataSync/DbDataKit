@@ -22,23 +22,23 @@ public static partial class ViewsLoader
 
         public ViewDocument? Read(YamlNode root)
         {
-            if (root is not YamlMapping map) { Bad(ViewsCodes.InvalidValue, root, "", "A dashboard or a report is a mapping with `schemaVersion`, `kind`, `title`, `widgets` and `layouts`."); return null; }
+            if (root is not YamlMapping map) { Bad(ViewsCodes.InvalidValue, root, "", "A page is a mapping with `schema: page/1`, `kind`, `title`, `widgets` and `layouts`."); return null; }
 
-            ViewKind? fileKind = map.Get("kind") is YamlScalar { Value: "dashboard" } ? ViewKind.Dashboard : map.Get("kind") is YamlScalar { Value: "report" } ? ViewKind.Report : null;
-            if (!CheckFormat(map, fileKind ?? Expected ?? ViewKind.Dashboard)) return null;
+            var fileKind = PageKinds.Parse((map.Get("kind") as YamlScalar)?.Value);
+            if (!CheckFormat(map)) return null;
             var kindNode = map.Get("kind");
-            if (kindNode is null) { Add(ViewsCodes.MissingKey, map, "Required key `kind` is missing.", "Add `kind: dashboard` or `kind: report`.", "kind"); return null; }
+            if (kindNode is null) { Add(ViewsCodes.MissingKey, map, "Required key `kind` is missing.", $"Add `kind:`, one of: {string.Join(", ", PageKinds.All)}.", "kind"); return null; }
             if (fileKind is null) { Bad(ViewsCodes.InvalidValue, kindNode, "kind", $"`kind` is one of: {string.Join(", ", Choices["kind"])}."); return null; }
             if (Expected is { } want && want != fileKind)
             {
-                var is_ = fileKind == ViewKind.Dashboard ? "dashboard" : "report";
-                var wants = want == ViewKind.Dashboard ? "dashboard" : "report";
-                Bad(ViewsCodes.WrongKind, kindNode, "kind", $"'{File}' is a {is_}, not a {wants}.", $"Read it as a {is_} (`{is_} validate`, the {is_} loader).");
+                var is_ = PageKinds.Name(fileKind.Value);
+                var wants = PageKinds.Name(want);
+                Bad(ViewsCodes.WrongKind, kindNode, "kind", $"'{File}' is a {is_}, not a {wants}.", $"Read it as a {is_} (`{is_} validate`).");
                 return null;
             }
             kind = fileKind.Value;
-            var self = kind == ViewKind.Dashboard ? "dashboard" : "report";
-            var other = kind == ViewKind.Dashboard ? "report" : "dashboard";
+            var self = PageKinds.Name(kind);
+            var other = kind == ViewKind.Dashboard ? PageKinds.Report : PageKinds.Dashboard;
 
             CheckKeysAt(map, Keys[self], $"a {self}", "", e =>
             {
@@ -99,9 +99,9 @@ public static partial class ViewsLoader
             ResolveLinkRefs();
             var layouts = map.Get("layouts") is { } ls ? ReadLayouts(ls, widgets) : MissingList<ViewLayout>(map, "layouts");
             if (kind == ViewKind.Report && widgets is not null)
-                foreach (var embed in widgets.Where(w => w.Type == "embed"))
-                    Diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(ViewsCodes.EmbedInReport, File, embed.Line, embed.Column,
-                        "A report has no `embed` widget: a report is paged and exported, and a frame is neither.", "Put the embed in a dashboard, or link to the report server's report from a text widget.", J(J("widgets", embed.Id), "type")));
+                foreach (var external in widgets.Where(w => w.Type == ExternalWidget))
+                    Diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(ViewsCodes.ExternalInReport, File, external.Line, external.Column,
+                        "A report has no `external` widget: a report is paged and exported, and a frame is neither.", "Put the external widget in a dashboard, or link to the report server's report from a text widget.", J(J("widgets", external.Id), "type")));
             if (title is null || widgets is null || layouts is null || Diagnostics.HasErrors()) return null;
 
             CheckDocument(map, widgets, layouts, kioskLayout, kioskNode);
@@ -121,15 +121,22 @@ public static partial class ViewsLoader
             return null;
         }
 
-        /// <summary><c>schemaVersion</c>: a whole number this program reads. A newer one is refused naming the kind, the file and both numbers.</summary>
-        private bool CheckFormat(YamlMapping map, ViewKind forKind)
+        /// <summary>
+        /// <c>schema</c>: <c>page/N</c> with a number this program reads; a newer one is refused naming the file and both numbers. A file that says <c>schemaVersion</c> is of a format a page
+        /// replaced (<c>dashboard/1</c>, <c>report/1</c>) and is refused naming the file and what to write.
+        /// </summary>
+        private bool CheckFormat(YamlMapping map)
         {
-            var node = map.Get("schemaVersion");
-            if (node is null) { Add(ViewsCodes.MissingKey, map, "Required key `schemaVersion` is missing.", "Write `schemaVersion: 1` first.", "schemaVersion"); return false; }
-            if (node is not YamlScalar { Quoted: false } s || !int.TryParse(s.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < 1)
-            { Bad(ViewsCodes.FormatInvalid, node, "schemaVersion", "`schemaVersion` must be a positive whole number.", "Write `schemaVersion: 1`."); return false; }
-            if (number > ViewsFormat.Current) { Bad(ViewsCodes.FormatNewer, node, "schemaVersion", ViewsFormat.Refusal(forKind, File, number), "Upgrade this program; the file was written by a newer version."); return false; }
-            if (number < ViewsFormat.Previous) { Bad(ViewsCodes.FormatNewer, node, "schemaVersion", ViewsFormat.Refusal(forKind, File, number)); return false; }
+            var node = map.Get(ViewsFormat.HeaderKey);
+            if (node is null && map.Get(ViewsFormat.RetiredKey) is { } retired)
+            { Bad(ViewsCodes.FormatRetired, retired, ViewsFormat.RetiredKey, ViewsFormat.RetiredRefusal(File, (map.Get("kind") as YamlScalar)?.Value), ViewsFormat.RetiredFix); return false; }
+            if (node is null) { Add(ViewsCodes.MissingKey, map, $"Required key `{ViewsFormat.HeaderKey}` is missing.", $"Write `{ViewsFormat.HeaderKey}: {ViewsFormat.Header()}` first.", ViewsFormat.HeaderKey); return false; }
+            if (map.Get(ViewsFormat.RetiredKey) is { } both)
+            { Bad(ViewsCodes.UnknownKey, both, ViewsFormat.RetiredKey, $"`{ViewsFormat.RetiredKey}` belongs to the formats a page replaced; a page says its format in `{ViewsFormat.HeaderKey}` alone.", $"Remove `{ViewsFormat.RetiredKey}`."); return false; }
+            if (node is not YamlScalar s || ViewsFormat.NumberOf(s.Value) is not { } number)
+            { Bad(ViewsCodes.FormatInvalid, node, ViewsFormat.HeaderKey, $"`{ViewsFormat.HeaderKey}` is `{ViewsFormat.Name}/` and a positive whole number.", $"Write `{ViewsFormat.HeaderKey}: {ViewsFormat.Header()}`."); return false; }
+            if (number > ViewsFormat.Current) { Bad(ViewsCodes.FormatNewer, node, ViewsFormat.HeaderKey, ViewsFormat.Refusal(File, number), "Upgrade this program; the file was written by a newer version."); return false; }
+            if (number < ViewsFormat.Previous) { Bad(ViewsCodes.FormatNewer, node, ViewsFormat.HeaderKey, ViewsFormat.Refusal(File, number)); return false; }
             return true;
         }
 

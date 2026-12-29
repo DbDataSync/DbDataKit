@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, request, useIsAdmin } from '@dbdatakit/shell'
 import { consoleApi } from '../api'
 import { ConsoleShell } from '../ConsoleShell'
-import { actionsFor, draftBlock, draftBody, emptyItem, gatewayKinds, itemLine, runnerKind, serverProductOfKind, type ItemDraft, type ReleaseView } from '../releases'
+import { actionsFor, draftBlock, draftBody, emptyItem, itemLine, runnerKind, serverProductOfKind, type ItemDraft, type ReleaseView } from '../releases'
 
 const releasesApi = {
   list: () => request<ReleaseView[]>('/api/releases'),
+  kinds: () => request<string[]>('/api/releases/kinds'),
   create: (body: unknown) => request<ReleaseView>('/api/releases', { method: 'POST', body: JSON.stringify(body) }),
   act: (id: string, verb: 'approve' | 'start' | 'resume' | 'abandon') => request<ReleaseView>(`/api/releases/${encodeURIComponent(id)}/${verb}`, { method: 'POST' }),
 }
@@ -20,6 +21,7 @@ export function ReleasesPage() {
   const client = useQueryClient()
   const list = useQuery({ queryKey: ['releases'], queryFn: releasesApi.list, refetchInterval: 5000 })
   const servers = useQuery({ queryKey: ['instances'], queryFn: consoleApi.instances.list })
+  const gatewayKinds = useQuery({ queryKey: ['release-kinds'], queryFn: releasesApi.kinds }).data ?? []
   const serversFor = (kind: string) => (servers.data ?? []).filter((s) => s.product === serverProductOfKind(kind))
   const serverName = (id: string) => servers.data?.find((s) => s.id === id)?.name ?? id
   const [name, setName] = useState('')
