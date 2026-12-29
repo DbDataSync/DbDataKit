@@ -2431,3 +2431,15 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A new kind of Workspace project is one class
 
 - **New: a kind of project declares the forms of its files and publishes Gateway definitions with no other code.** `GET /api/v1/project-kinds` answers, per kind, `files` (which files the Files area shows as forms) and `schemas` (the JSON schemas of those forms), and a publish route may name a `definition` kind: a build writes the definitions under `artifact/definitions/`, and the console publishes each to a Gateway as a version of that kind, signed over the build record. The Workspace's state keeps any kind's name, so `WorkspaceModule.ProjectKinds` is gone; the server's list of kinds is `StandardProjectKinds`, and `project create --kind` offers what it lists. What to do: nothing. A kind is added by the steps in `DbDataWorkspace/README.md`, "Adding a kind of project".
+
+## Actions: a project kind and a published kind that waits for approval
+
+- **New: the Workspace has a kind of project `action`, whose actions are published to a Gateway as the definition kind `action`.** An action is a
+  file `actions/<name>.yaml` (`action/1`): parameters, an output, a role, and either a code body in C# or SQL beside it or a declarative change of
+  one Store row (`where`, `from_state`, `to_state`, `fields`). The Workspace checks each file and shows it as a form; a deploy from the Builds tab
+  stages each action on the Gateway. The Gateway checks a declarative action against the Store model it holds and refuses an unknown attribute or
+  state, naming it. Calling an action is not available yet. What to do: nothing.
+- **New: an administrator approves one exact version of trusted code, `POST /api/v1/definitions/{kind}/{name}/approve` `{"version": n}`, on a
+  Gateway's or a Runner's shared publish API.** A version of an action cannot be made active in a channel until it is approved, and a publish of an
+  action that asks to serve at once is refused. `GET /api/v1/definitions/{kind}/{name}` says for each version of such a kind whether it is approved.
+  The console relays the call for an administrator of the Gateway. What to do: approve each version of an action before you activate it.

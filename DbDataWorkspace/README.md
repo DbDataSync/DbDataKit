@@ -1,6 +1,6 @@
 # DbDataWorkspace
 
-The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app, a Build, Store, Sync or integration project, see [`docs/integrations.md`](../docs/integrations.md); a new kind is added by the recipe in "Adding a kind of project"); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
+The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app, a Build, Store, Sync or integration project, see [`docs/integrations.md`](../docs/integrations.md), or a project of actions, see [`DbDataKit.Actions`](../Shared/src/DbDataKit.Actions/README.md); a new kind is added by the recipe in "Adding a kind of project"); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. A preview with live data is a preview instance on the Gateway, sent by the console ([docs/apps.md](../docs/apps.md#building-previewing-and-publishing-in-the-workspace-server)). **Not built:** a git remote for a project. The builds write the `build` table of the state module.
 
 The commands below are those of the program `dbdatakit-workspace`. On an install the program is in the Workspace's container, and a person runs a
@@ -11,8 +11,8 @@ is read or written inside the container. The host service runs `server run` itse
 ```
 dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlserver|postgres --state-connection <connection string>]
 dbdatakit-workspace pair --host <console address> --token <token|-> --suite-root sha256:<hex> [--address <https address>] [--name <name>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
-dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # a git repository in projects/<id> with a first commit
-dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine, in place
+dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration|action] [--template <name>] [--repo <server directory>]   # a git repository in projects/<id> with a first commit
+dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration|action] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine, in place
 dbdatakit-workspace project list [--repo <server directory>]
 dbdatakit-workspace workspace list [--project <id>] [--repo <server directory>]
 dbdatakit-workspace state init --topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml: the database the server keeps its state in, on SQL Server or PostgreSQL
@@ -160,7 +160,7 @@ Example: on the replication `orders`, Ana picks the target `dw` and the database
 
 ## Adding a kind of project
 
-A kind of project (an agent, an action, a knowledge project beside the app, build, store, sync and integration kinds) is one class and one line in
+A kind of project (the `action` kind of `DbDataKit.Actions` is one; an agent or a knowledge project would be another, beside the app, build, store, sync and integration kinds) is one class and one line in
 the server: everything else reads the kind from the registry. A kind added this way gets, with no other code, the **New project** choice and
 `project create --kind`, a first commit from its template, the Check tab and the check beside an open file, forms for the files it names, a build
 and its Builds tab, and publishing from the Builds tab through the console.

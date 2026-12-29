@@ -8,14 +8,16 @@ than the caller, wait for the security model.
 
 ## What exists today
 
-- `action/1` and the action editor are planned (`docs/ui-editors.md`); nothing of actions is built.
+- `action/1`, the Workspace's kind of project `action` and the published kind `action`, which an administrator approves version by version
+  (`Shared/src/DbDataKit.Actions/README.md`; the approval call is in `docs/publishing.md`, "Approving a version of trusted code"). An action is
+  offered as a command spec (`ActionCommand`); nothing calls it yet.
+- The action editor is the Workspace's generated form of `actions/*.yaml` (`docs/ui-editors.md`).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| ACTIONS-1 | `action/1` and callable actions: one script format (C# or SQL) with parameters and traits, and the declarative form (`where`, `from_state`, `to_state`, `fields`), a spec like a command, published as the kind `action` with the administrator's approval of the exact version | none | L | an action is published, refused unapproved, approved, and offered as a command spec; a declarative action's file with an unknown field or state is refused naming it |
-| ACTIONS-2 | The action host: declarative actions answered in Serving; code actions as a Runner run through path 1, reusing the Gateway's outbox of run requests (`RunRequestOutbox`, `DbDataKit.RunRequests`): the caller waits 10 seconds, then gets the run's id, which **Check again** reads (a page of its own for the run is this task's to build if it wants one); apps and agents call actions through it | ACTIONS-1 | L | an app's call of a code action returns its result within the wait or the run's id; a declarative action writes a Store row as the person |
+| ACTIONS-2 | The action host: declarative actions answered in Serving; code actions as a Runner run through path 1, reusing the Gateway's outbox of run requests (`RunRequestOutbox`, `DbDataKit.RunRequests`): the caller waits 10 seconds, then gets the run's id, which **Check again** reads (a page of its own for the run is this task's to build if it wants one); apps and agents call actions through it | none | L | an app's call of a code action returns its result within the wait or the run's id; a declarative action writes a Store row as the person |
 | ACTIONS-3 | Elevated actions: an action principal per channel, grants to it approved by two people, run grants to people, audit and limits | ACTIONS-2 | L | a person with run but no data grant changes a row only through the action; the audit names the action, its version, the principal and the person |
 | ACTIONS-4 | The action editor's run with a sample input, and the console's approvals and grants of actions | ACTIONS-3 | M | Playwright: run an action with a sample; approve an exact version; grant run to a group |
 
@@ -69,4 +71,10 @@ first version.
 
 ## Shared areas touched
 
-- a new `DbDataKit.Actions`, the Gateway's serving modules, the Runner's path 1, `docs/formats.json` (`action/1`), `docs/ui-editors.md`.
+- `DbDataKit.Actions`, the Gateway's serving modules, the Runner's path 1, `docs/formats.json` (`action/1`), `docs/ui-editors.md`.
+
+## Sandbox
+
+A code action is author code. It runs on a Runner as a task with the capability `hosted-connections`, which the sandbox launcher already
+contains (SANDBOX, "What exists today", Runner tasks): no network, no login, only its folders, and its connection slot opened by the Runner's
+connector runtime. A declarative action runs no author code. No SANDBOX step is needed for actions.
