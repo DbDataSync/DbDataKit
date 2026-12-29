@@ -518,7 +518,7 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Get, "/api/delivery/alerts", viewer)).Status);
         var (status, body) = await Call(HttpMethod.Get, "/api/delivery/alerts", admin);
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Equal(["failed-run", "late-data", "approvals-waiting", "expiring-preview"], body!["rules"]!.AsArray().Select(r => (string)r!["kind"]!));
+        Assert.Equal(DbDataKit.Delivery.AlertKinds.All, body!["rules"]!.AsArray().Select(r => (string)r!["kind"]!));
         Assert.All(body["rules"]!.AsArray(), r => Assert.False((bool)r!["enabled"]!));
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Put, "/api/delivery/alerts/failed-run", viewer, new { enabled = true, channel = "hook", version = 0 })).Status);
