@@ -1,12 +1,12 @@
 # Status
 
-Written 2026-12-29 08:46 UTC from `dev` at [2950fbc03e](https://github.com/DbDataSync/DbDataKit/commit/2950fbc03e04233c6a9e76adc6745995e2bbf9af) (committed 2026-12-29 08:43 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-29 08:54 UTC from `dev` at [2950fbc03e](https://github.com/DbDataSync/DbDataKit/commit/2950fbc03e04233c6a9e76adc6745995e2bbf9af) (committed 2026-12-29 08:43 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
 ## Totals
 
-176 open tasks in 50 subjects: 3 ready, 0 in progress, 72 blocked, 101 not started. 0 open proposed decisions. 1 open CI failure. `main` has not moved for 0.3 days.
+176 open tasks in 50 subjects: 3 ready, 1 in progress, 72 blocked, 100 not started. 0 open proposed decisions. 1 open CI failure. `main` has not moved for 0.3 days.
 
 New task rows, by where they come from: this week 19 (owner 14, follow-up 0, new work 5, unknown 0); last week 52 (owner 48, follow-up 2, new work 1, unknown 1). Weeks start on Monday, UTC; "How the work goes" has every week.
 
@@ -54,7 +54,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [REPORTCATALOGS](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/REPORTCATALOGS.md) | queued | 3 | 0 | 0 | 3 | 0 | 0 |
 | [APPHOSTING](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/APPHOSTING.md) | queued | 4 | 1 | 0 | 0 | 3 | 0 |
 | [BACKUPRESTORE](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/BACKUPRESTORE.md) | queued | 6 | 0 | 0 | 4 | 2 | 0 |
-| [KNOWLEDGE](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/KNOWLEDGE.md) | queued | 12 | 0 | 0 | 10 | 2 | 0 |
+| [KNOWLEDGE](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/KNOWLEDGE.md) | queued | 12 | 0 | 1 | 10 | 1 | 0 |
 | [CHANNELS](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/CHANNELS.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
 | [SEMANTICS](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/SEMANTICS.md) | queued | 7 | 0 | 0 | 0 | 7 | 0 |
 | [MASTERDATA](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/MASTERDATA.md) | queued | 8 | 0 | 0 | 2 | 6 | 0 |
@@ -85,7 +85,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [SECURITYREVIEW](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/SECURITYREVIEW.md) | queued | 2 | 0 | 0 | 1 | 1 | 0 |
 | [NAMING](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/NAMING.md) | queued | 2 | 0 | 0 | 1 | 1 | 0 |
 | [WINDOWSVM](https://github.com/DbDataSync/DbDataKit/blob/2950fbc03e04233c6a9e76adc6745995e2bbf9af/planning/WINDOWSVM.md) | queued | 2 | 0 | 0 | 1 | 1 | 0 |
-| **Total** | | **176** | **3** | **0** | **72** | **101** | **0** |
+| **Total** | | **176** | **3** | **1** | **72** | **100** | **0** |
 
 ## Trend
 
@@ -330,7 +330,7 @@ The newest, [8c9e8e3db](https://github.com/DbDataSync/DbDataKit/commit/8c9e8e3db
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [8c9e8e3db](https://github.com/DbDataSync/DbDataKit/commit/8c9e8e3db9b7edbe8569d044ae48372a6eaf92dd) | 2026-12-29 | ROLES, CLAUDE.md: pull requests of Dependabot and Pin updates, who merges them, ... | 0 | 94 → 2 | 93% → 100% | 66 → 0 | 18% → – | 0 → 0 | – → – | – → – | – → – | 7.6 → – | 8 → 0 | 171 → 0 | 0.3 → – | 27 → 0 | 15 → 0 | 1090 → 0 | 511 → 13 |
 | [c69e409e8](https://github.com/DbDataSync/DbDataKit/commit/c69e409e8b166ee735bfb69947ff4dad6f795e3f) | 2026-12-27 | Docs: what a documentation change runs in CI (plan review of #825) | 1 | 91 → 20 | 92% → 75% | 106 → 5 | 22% → 100% | 7 → 0 | 0.8 → – | 1.6 → – | 1.3 → – | 6.8 → 10.7 | 8 → 0 | 171 → 15 | 0.3 → 0.4 | 24 → 4 | 16 → 1 | 1370 → 155 | 489 → 44 |
-| [a25dbe20c](https://github.com/DbDataSync/DbDataKit/commit/a25dbe20c3ace555675270ecedb96ef5ccdd2549) | 2026-12-27 | CI-FIX-5: say what a change to a document a test reads runs, everywhere | 1 | 91 → 20 | 92% → 75% | 106 → 5 | 22% → 100% | 7 → 0 | 0.8 → – | 1.6 → – | 1.3 → – | 6.8 → 10.7 | 8 → 0 | 171 → 15 | 0.3 → 0.4 | 24 → 4 | 16 → 1 | 1370 → 155 | 489 → 44 |
+| [a25dbe20c](https://github.com/DbDataSync/DbDataKit/commit/a25dbe20c3ace555675270ecedb96ef5ccdd2549) | 2026-12-27 | CI-FIX-5: say what a change to a document a test reads runs, everywhere | 2 | 91 → 20 | 92% → 75% | 106 → 5 | 22% → 100% | 7 → 0 | 0.8 → – | 1.6 → – | 1.3 → – | 6.8 → 10.7 | 8 → 0 | 171 → 15 | 0.3 → 0.4 | 24 → 4 | 16 → 1 | 1370 → 155 | 489 → 44 |
 | [f5fb7dd80](https://github.com/DbDataSync/DbDataKit/commit/f5fb7dd80e0ef07e3963eb2860af3dd3c76c5aad) | 2026-12-24 | ROLES: a worker's merged docs and planning are plan-reviewed too; architecture: ... | 4 | 95 → 24 | 92% → 79% | 135 → 14 | 34% → 20% | 13 → 0 | 0.8 → – | 1.8 → – | 1.5 → – | 5.0 → 9.3 | 7 → 2 | 136 → 61 | 0.2 → 0.7 | 18 → 13 | 18 → 4 | 1144 → 381 | 358 → 179 |
 | [a1e840b95](https://github.com/DbDataSync/DbDataKit/commit/a1e840b9570687ad9a8ae7366c2882ca4fa139af) | 2026-12-24 | architecture: part becomes service or configuration folder; ROLES: the stale-tex... | 4 | 95 → 24 | 92% → 79% | 133 → 16 | 35% → 14% | 13 → 0 | 0.8 → – | 1.8 → – | 1.5 → – | 5.0 → 9.3 | 7 → 2 | 136 → 61 | 0.2 → 0.7 | 18 → 13 | 18 → 4 | 1144 → 381 | 356 → 181 |
 | [2391cb7fb](https://github.com/DbDataSync/DbDataKit/commit/2391cb7fb55d5e29aff4e45dba68e8e03e38c751) | 2026-12-24 | DOCSREVIEW-10: scripts/stale_text.py lists the text that names what a range of c... | 4 | 95 → 24 | 92% → 79% | 139 → 16 | 38% → 14% | 13 → 0 | 0.8 → – | 1.8 → – | 1.5 → – | 5.2 → 9.3 | 7 → 2 | 144 → 61 | 0.2 → 0.7 | 18 → 13 | 18 → 4 | 1144 → 381 | 356 → 181 |
@@ -437,7 +437,7 @@ The newest, [8c9e8e3db](https://github.com/DbDataSync/DbDataKit/commit/8c9e8e3db
 
 </details>
 
-GitHub API calls in this run: 170.
+GitHub API calls in this run: 175.
 
 ## Tests retried in the last 7 days
 
