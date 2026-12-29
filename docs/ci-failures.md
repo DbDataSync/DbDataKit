@@ -2,7 +2,8 @@
 
 This page lists every CI job that fails on the integrated code and has no fix confirmed yet: a push run of **Pull request** on `dev` (tier 4)
 or a **Tier 3 on test** run of the promotion workflow (tier 5). A failure on a pull request's own branch is the job of the worker that opened it
-and does not come here. How the tiers run: `docs/agent-workflow.md`, "What CI runs for a branch".
+and does not come here, except on a pull request of Dependabot or the workflow Pin updates (branches `dependabot/` and `pins/`): no worker opened
+it, so its failures are listed here ([ci-lessons.md](ci-lessons.md#keeping-the-packages-current)). How the tiers run: `docs/agent-workflow.md`, "What CI runs for a branch".
 
 ## This page and the flake list
 
@@ -23,7 +24,7 @@ has usually ended:
 git fetch origin dev && python3 -I scripts/ci_failures.py --repo DbDataSync/DbDataKit --hours 13 --ref origin/dev
 ```
 
-It prints each failed job of the push runs on `dev` and the tier 5 runs on `test` of the last 13 hours that neither page names, such as:
+It prints each failed job of the push runs on `dev`, the tier 5 runs on `test` and the runs of dependency pull requests of the last 13 hours that neither page names, such as:
 
 ```
 51315780307  test  e6247449f5  console / windows-host-hyperv  https://github.com/DbDataSync/DbDataKit/actions/runs/51315780307/job/158557582155
@@ -57,13 +58,16 @@ such as `9e0b03ce2 (#720)`. The row leaves the list in the commit
 that names the first green run of the job after the fix: a push run on `dev` for a failure first seen on `dev`, a tier 5 run on `test` for one
 first seen on `test`. That commit's message names the run.
 
+A row of a dependency pull request names its branch in First seen, such as `2026-12-29, pins/gvisor-20261228, run 51900000000`, and covers its
+job on that branch only. It leaves the list when that pull request is merged or closed. Such a row holds no other merge back.
+
 While a row is more than a day old and its failure is on `dev`, or while `main` has not moved for two days, workers merge only fixes. The status
 page shows both: the number of rows here and how long `main` has gone without moving.
 
 `scripts/check_ci_failures.py` (in the repository checks) fails when the table below loses its columns or a row does not hold what its column
 asks:
 
-- First seen: the date, the branch (`dev` or `test`) and the run, as `2026-12-23, test, run 51315780307`.
+- First seen: the date, the branch (`dev`, `test`, or a `pins/` or `dependabot/` branch) and the run, as `2026-12-23, test, run 51315780307`.
 - Job: one or more job names, each in backticks, as GitHub shows them.
 - Likely cause: what is known so far, or `not known yet`.
 - Who fixes it: `unassigned`, or the branch in backticks, such as `` `backup/ci-47` ``.

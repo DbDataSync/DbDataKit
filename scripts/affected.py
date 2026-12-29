@@ -109,6 +109,8 @@ TIER1_ONLY = [
     ".github/workflows/connection-conformance.yml",
     ".github/workflows/promotion.yml",
     ".github/workflows/sandbox-wslc.yml",
+    ".github/workflows/pin-updates.yml",
+    ".github/dependabot.yml",
     ".gitignore",
     ".gitattributes",
     "LICENSE",

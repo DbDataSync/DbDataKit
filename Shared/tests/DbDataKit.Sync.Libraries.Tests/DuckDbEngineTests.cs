@@ -157,7 +157,10 @@ public sealed class DuckDbEngineTests : IDisposable
     public void TheEmbeddedPinIsTheRepositorysAndNamesEveryPinnedPlatform()
     {
         var pin = DuckDbEngine.ParsePin(DuckDbEngine.ReadEmbeddedPin());
-        Assert.Equal("2.0.0", DuckDbEngine.PinnedVersion);
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "duckdb.pin"))) root = root.Parent;
+        Assert.NotNull(root);
+        Assert.Equal(DuckDbEngine.ParsePin(File.ReadAllText(Path.Combine(root.FullName, "duckdb.pin")))["VERSION"], DuckDbEngine.PinnedVersion);
         foreach (var rid in new[] { "linux_x64", "linux_arm64", "win_x64", "osx_arm64", "osx_x64" })
             Assert.True(pin.ContainsKey("LIB_SHA256_" + rid), rid);
     }

@@ -4,7 +4,7 @@
 docs/ci-failures.md has one table, under "## Open failures", with the columns of COLUMNS. This fails, naming the line, when the table is missing
 or its header differs, and when a row's cell does not hold what its column asks:
 
-  First seen     `<YYYY-MM-DD>, <dev or test>, run <run id>`
+  First seen     `<YYYY-MM-DD>, <dev, test, or a dependency pull request's branch>, run <run id>`
   Job            one or more job names, each in backticks, as GitHub shows them (`shared / rest`)
   Likely cause   any text, not empty
   Who fixes it   `unassigned`, or the branch in backticks (`backup/ci-47`, `work/batch-3`)
@@ -23,7 +23,12 @@ DOC = "docs/ci-failures.md"
 HEADING = "## Open failures"
 COLUMNS = ("First seen", "Job", "Likely cause", "Who fixes it", "Fix")
 BRANCHES = ("dev", "test")
-FIRST_SEEN = re.compile(r"^(\d{4}-\d{2}-\d{2}), (" + "|".join(BRANCHES) + r"), run (\d+)$")
+# The branches of the pull requests that move dependencies: scripts/update_pins.py's and Dependabot's. No worker owns such a pull request, so a
+# failure of one is listed under its branch.
+PIN_BRANCH = "pins/"
+DEPENDENCY_BRANCHES = (PIN_BRANCH, "dependabot/")
+DEPENDENCY = r"(?:" + "|".join(DEPENDENCY_BRANCHES) + r")[^\s,`]+"
+FIRST_SEEN = re.compile(r"^(\d{4}-\d{2}-\d{2}), (" + "|".join(BRANCHES) + "|" + DEPENDENCY + r"), run (\d+)$")
 JOBS = re.compile(r"`([^`]+)`")
 OWNER = re.compile(r"^(unassigned|`(?:backup/[a-z0-9-]+-\d+|work/batch-\d+)`)$")
 FIX = re.compile(r"^(none yet|[0-9a-f]{7,40}\b.*)$")
@@ -88,7 +93,8 @@ def problems(text):
             continue
         seen, job, cause, owner, fix = row
         if not FIRST_SEEN.match(seen):
-            out.append(f"{where}: First seen is '{seen}', not '<YYYY-MM-DD>, <{' or '.join(BRANCHES)}>, run <run id>'")
+            out.append(f"{where}: First seen is '{seen}', not '<YYYY-MM-DD>, <{' or '.join(BRANCHES)}, or a pins/ or dependabot/ branch>, "
+                       "run <run id>'")
         if not JOBS.findall(job):
             out.append(f"{where}: Job names no job in backticks")
         if not cause:

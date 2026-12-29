@@ -46,6 +46,7 @@ def recorded():
     """The answers of the GitHub API for the runs of one night, trimmed to the fields the script reads, by path."""
     pr = f"repos/{REPO}/actions/workflows/pull-request.yml/runs?branch=dev&status=completed&event=push&per_page=100&page="
     tier = f"repos/{REPO}/actions/workflows/promotion.yml/runs?branch=test&status=completed&per_page=100&page="
+    bots = f"repos/{REPO}/actions/workflows/pull-request.yml/runs?status=completed&event=pull_request&per_page=100&page="
     answers = {
         pr + "1": {"workflow_runs": [
             run(105, "dev", "push", "success", "2026-12-24T05:00:00Z"),
@@ -59,6 +60,7 @@ def recorded():
             run(301, "test", "workflow_dispatch", "failure", "2026-12-24T03:45:00Z"),
             run(302, "dev", "schedule", "failure", "2026-12-24T03:41:00Z"),   # the start on dev: not tier 5
         ]},
+        bots + "1": {"workflow_runs": []},
         f"repos/{REPO}/actions/runs/104/jobs?filter=latest&per_page=100&page=1": {"jobs": [
             job(104, 1041, "What the change affects", "success"),
             job(104, 1042, "shared / rest", "failure"),
@@ -102,6 +104,21 @@ class FailedJobsTheListsLack(unittest.TestCase):
             (301, "test", f"{301:040d}", "build / unit (ubuntu-latest)", f"https://github.com/{REPO}/actions/runs/301/job/3014"),
             (104, "dev", f"{104:040d}", "shared / rest", f"https://github.com/{REPO}/actions/runs/104/job/1042"),
         ], found)
+
+    def test_a_failed_dependency_pull_request_is_printed_until_a_row_of_its_branch_names_it(self):
+        answers = recorded()
+        key = f"repos/{REPO}/actions/workflows/pull-request.yml/runs?status=completed&event=pull_request&per_page=100&page=1"
+        answers[key] = {"workflow_runs": [run(401, "pins/gvisor-20261228", "pull_request", "failure", "2026-12-24T05:30:00Z"),
+                                          run(402, "backup/x-1", "pull_request", "failure", "2026-12-24T05:30:00Z")]}   # a worker's own
+        answers[f"repos/{REPO}/actions/runs/401/jobs?filter=latest&per_page=100&page=1"] = {"jobs": [job(401, 4011, "shared / rest", "failure")]}
+        on_the_branch = (401, "pins/gvisor-20261228", "shared / rest")
+        found = lambda rows: [(f[0], f[1], f[3]) for f in self.found(failures=LIST + rows, answers=answers)[0]]
+        self.assertIn(on_the_branch, found(""))
+        row = "| 2026-12-24, pins/gvisor-20261228, run 401 | `shared / rest` | a test under the new runsc | unassigned | none yet |\n"
+        self.assertNotIn(on_the_branch, found(row))
+        # the row covers its branch alone: the same job failing on dev is still printed
+        self.assertIn((104, "dev", "shared / rest"), found(row))
+        self.assertEqual([], check_ci_failures.problems(LIST + row))
 
     def test_with_every_failed_job_named_it_prints_nothing_new(self):
         rows = "".join(f"| 2026-12-24, dev, run 104 | `{name}` | not known yet | unassigned | none yet |\n"
@@ -227,12 +244,12 @@ class ShapeOfTheList(unittest.TestCase):
         bad = LIST + "| yesterday | shared / rest |  | Ana | soon |\n| 2026-12-24, main, run 1 | `x` | y | `backup/ci-47` | 9e0b03ce2 (#720) |\n| a | b |\n"
         found = check_ci_failures.problems(bad)
         self.assertEqual([
-            "docs/ci-failures.md:8: First seen is 'yesterday', not '<YYYY-MM-DD>, <dev or test>, run <run id>'",
+            "docs/ci-failures.md:8: First seen is 'yesterday', not '<YYYY-MM-DD>, <dev or test, or a pins/ or dependabot/ branch>, run <run id>'",
             "docs/ci-failures.md:8: Job names no job in backticks",
             "docs/ci-failures.md:8: Likely cause is empty; write what is known, or 'not known yet'",
             "docs/ci-failures.md:8: Who fixes it is 'Ana', not 'unassigned' or a branch in backticks (`backup/<slug>-<n>`, `work/batch-<n>`)",
             "docs/ci-failures.md:8: Fix is 'soon', not 'none yet' or the fix commit",
-            "docs/ci-failures.md:9: First seen is '2026-12-24, main, run 1', not '<YYYY-MM-DD>, <dev or test>, run <run id>'",
+            "docs/ci-failures.md:9: First seen is '2026-12-24, main, run 1', not '<YYYY-MM-DD>, <dev or test, or a pins/ or dependabot/ branch>, run <run id>'",
             "docs/ci-failures.md:10: 2 cells where the table has 5",
         ], found)
 

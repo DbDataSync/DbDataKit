@@ -36,6 +36,9 @@ conformance suites run against it before a release.
 
 ## Moving to a newer release
 
+The workflow Pin updates does steps 1 to 3 and opens a pull request when polyglot has a newer release
+([ci-lessons.md](../../docs/ci-lessons.md#keeping-the-pins-current)). By hand:
+
 1. In a polyglot checkout: `git rev-parse vX.Y.Z^{commit}`. Take the two archive hashes from the release's `checksums.sha256`.
 2. Edit `polyglot.pin` (root of the repository) and `PolyglotNative.PinnedCommit` in `Shared/src/DbDataKit.Sql.Polyglot/PolyglotNative.cs` (a unit test ties them
    together).
