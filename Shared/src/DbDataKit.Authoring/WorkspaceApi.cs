@@ -97,6 +97,13 @@ public static class WorkspaceApi
             ? workspaces.Save(workspace with { Base = taken, Updating = null, Conflicts = [] })
             : workspace;
 
+    /// <summary>The commit the project's checkout is at; null for one with no commit.</summary>
+    private static string? ProjectTip(AuthoringProject project)
+    {
+        using var repo = new LibGit2Sharp.Repository(project.Root);
+        return repo.Head.Tip?.Sha;
+    }
+
     /// <summary>The name of an update's outcome as the calls answer it.</summary>
     public static string StatusName(GitPullStatus status) => status switch
     {
@@ -160,16 +167,17 @@ public static class WorkspaceApi
 
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/changes", (string project, string id, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out _, out var workspace) is { } refused) return refused;
+            if (Resolve(project, id, context, ServerRole.Viewer, false, out var hosted, out var workspace) is { } refused) return refused;
             try
             {
                 var root = workspaces.RootOf(workspace);
                 var changes = GitWorkspaceOperations.Changes(root, workspace.ChangesFrom).Select(c => new { path = c.Path, status = c.Status, patch = c.Patch, before = c.Before, after = c.After, sides = c.Sides }).ToList();
-                // whether a commit has not taken some of them yet: a merge takes what is committed. An update in progress names the commit it takes in and the files
-                // it left to resolve, those still holding conflict markers among them
+                // whether a commit has not taken some of them yet: a merge takes what is committed. `behind` counts the project's commits the draft does not have (for a project that
+                // follows a remote, as of the server's last fetch), so the screen offers the update. An update in progress names the commit it takes in and the files it left to
+                // resolve, those still holding conflict markers among them
                 return Results.Json(new
                 {
-                    changes, uncommitted = GitWorkspaceOperations.HasUncommitted(root),
+                    changes, uncommitted = GitWorkspaceOperations.HasUncommitted(root), behind = ProjectTip(hosted) is { } tip ? GitWorkspaceOperations.Behind(root, tip) : 0,
                     updating = workspace.Updating, conflicts = workspace.Conflicts, unresolved = GitWorkspaceOperations.Unresolved(root, workspace.Conflicts),
                 });
             }

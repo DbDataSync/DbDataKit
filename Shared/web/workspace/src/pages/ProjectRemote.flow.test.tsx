@@ -28,7 +28,7 @@ function fakeWorkspace() {
     const draft = '/api/v1/projects/orders/workspaces/ada-fix'
     if (path === '/api/v1/projects/orders/fetch') return reply({ id: 'orders', remote: REMOTE })
     if (path === '/api/v1/projects/orders/remote') return reply({ id: 'orders', remote: { ...REMOTE, moved: false }, outcome: 'pushed' })
-    if (path === `${draft}/changes`) return reply({ changes: [], uncommitted: updating !== null, updating, conflicts: updating ? ['views/orders.yaml'] : [], unresolved: updating && markers ? ['views/orders.yaml'] : [] })
+    if (path === `${draft}/changes`) return reply({ changes: [], uncommitted: updating !== null, behind: updating ? 0 : 2, updating, conflicts: updating ? ['views/orders.yaml'] : [], unresolved: updating && markers ? ['views/orders.yaml'] : [] })
     if (path === `${draft}/history`) return reply({ commits: [{ sha: 'c'.repeat(40), message: 'Title the grid', author: 'Ada', when: '2026-12-01T09:00:00Z' }] })
     if (path === `${draft}/pull`) { updating = REMOTE.head; return reply({ status: 'conflicts', sha: null, conflicts: ['views/orders.yaml'] }) }
     if (path === `${draft}/pull/abort`) { updating = null; return reply({ aborted: true }) }
@@ -98,6 +98,7 @@ describe('a project that follows a git remote', () => {
   it('updates a draft, lists the conflicting file until it is resolved, undoes the update, and merges by pushing', async () => {
     const merged = vi.fn()
     await mount(<ChangesPanel project="orders" id="ada-fix" editable canWrite onMerged={merged} />)
+    expect(q('wsp-behind')!.textContent).toContain('2 commits this draft does not have')
     await click('wsp-pull')
     expect(q('wsp-updating')!.textContent).toContain('views/orders.yaml')
     expect(q('wsp-update-conflict')!.getAttribute('data-unresolved')).toBe('true')

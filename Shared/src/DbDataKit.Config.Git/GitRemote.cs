@@ -127,6 +127,8 @@ public static class GitRemote
             {
                 if (Path.IsPathFullyQualified(url) && !Directory.Exists(url))
                     throw new GitRemoteException($"The remote folder '{url}' does not exist.");
+                // a connection of its own presents the login once more: the remote asking again within one connection is its refusal
+                session = new CredentialSession(credential);
                 repo.Network.Push(remote, $"{repo.Head.CanonicalName}:refs/heads/{name}", new PushOptions { CredentialsProvider = session.Handler });
                 return new GitAttachResult(tip.Sha, name, GitAttachOutcome.Pushed);
             }

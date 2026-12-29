@@ -195,6 +195,7 @@ export function ChangesPanel({ project, id, editable, canWrite, onMerged }: { pr
       {c.why && uncommitted === false && commits.length > 0 && <div className="hint" data-testid="wsp-commit-why">{c.why}</div>}
       {m.why && <div className="hint" data-testid="wsp-merge-why">{m.why}</div>}
       <div className="hint">Merging needs the approver role and is the project's: what a merge takes is what the scheduler and the deploys read. A project that follows a git remote is merged where the remote lives: Merge pushes the branch and gives the pull request's link.</div>
+      {!updating && (changes.data?.behind ?? 0) > 0 && <div className="hint warn" data-testid="wsp-behind">The project has {changes.data!.behind} {changes.data!.behind === 1 ? 'commit' : 'commits'} this draft does not have. Update from the project to take {changes.data!.behind === 1 ? 'it' : 'them'} in.</div>}
       {pull.isSuccess && !updating && <div className="hint" data-testid="wsp-pulled">{pulledLine(pull.data)}</div>}
       {updating && (
         <div className="empty" data-testid="wsp-updating">

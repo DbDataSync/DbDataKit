@@ -156,7 +156,6 @@ public sealed partial class WorkspaceProjects(string directory, WorkspaceStore s
                 var done = GitRemote.CloneOrUpdate(wanted.Url, wanted.Branch, folder, CredentialOf(wanted), Check("git.fetch"));
                 store.AddProject(id, kind, title, null, createdBy);
                 store.SetRemote(id, wanted with { Branch = done.Branch });
-                fetches[id] = new WorkspaceRemoteFetch(time.GetUtcNow(), done.Head, false, null);
                 return store.FindProject(id)!;
             }
             catch (Exception ex) when (ex is GitRemoteException or DbDataKit.Outbound.OutboundRefusedException or IOException or UnauthorizedAccessException or LibGit2Sharp.LibGit2SharpException)
@@ -188,7 +187,7 @@ public sealed partial class WorkspaceProjects(string directory, WorkspaceStore s
             {
                 var done = GitRemote.Attach(RootOf(row), wanted.Url, wanted.Branch, CredentialOf(wanted), Check("git.push"));
                 store.SetRemote(id, wanted with { Branch = done.Branch });
-                fetches[id] = new WorkspaceRemoteFetch(time.GetUtcNow(), done.Head, done.Outcome == GitAttachOutcome.Updated, null);
+                fetches.TryRemove(id, out _);
                 return (store.FindProject(id)!, done.Outcome);
             }
             catch (Exception ex) when (ex is GitRemoteException or DbDataKit.Outbound.OutboundRefusedException or LibGit2Sharp.LibGit2SharpException)

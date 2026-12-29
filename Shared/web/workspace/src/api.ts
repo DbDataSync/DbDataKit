@@ -20,8 +20,8 @@ export interface FileList { files: WorkspaceFile[]; truncated: boolean; max_file
 
 /** One file that differs from where the draft started (`GET .../changes`): both texts when `sides`, otherwise only the patch (a binary or very large file). */
 export interface Change { path: string; status: string; patch: string; before: string | null; after: string | null; sides: boolean }
-/** A draft's changes. While an update from the project waits on the person, `updating` is the commit it takes in, `conflicts` the files it left to resolve and `unresolved` those still holding conflict markers. */
-export interface Changes { changes: Change[]; uncommitted: boolean; updating?: string | null; conflicts?: string[]; unresolved?: string[] }
+/** A draft's changes; `behind` counts the project's commits the draft does not have. While an update from the project waits on the person, `updating` is the commit it takes in, `conflicts` the files it left to resolve and `unresolved` those still holding conflict markers. */
+export interface Changes { changes: Change[]; uncommitted: boolean; behind?: number; updating?: string | null; conflicts?: string[]; unresolved?: string[] }
 /** What an update of a draft from its project did (`POST .../pull`). */
 export interface Pulled { status: 'up-to-date' | 'fast-forward' | 'merged' | 'conflicts'; sha: string | null; conflicts: string[] }
 export interface Commit { sha: string; message: string; author: string; when: string }
