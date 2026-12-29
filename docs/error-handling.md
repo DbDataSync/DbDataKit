@@ -133,13 +133,18 @@ This covers every text a person reads: an error or a refusal, a warning, a comma
 `ServicePaths` (`DbDataKit.Hosting.Startup`) writes the name, so every program words it the same way:
 
 - `ServicePaths.FileIn("sandbox.yaml", ServiceFolder.Settings, ServicePaths.SandboxLauncher, "runner-01")` gives the sentence above.
-- `ServicePaths.Describe(path, folder, ...)` turns a path the program holds into that sentence when the path is in the program's folder.
+- `ServicePaths.Describe(path, folderPath, folder, program, server)` turns a path the program holds into that sentence when the path is in the program's folder.
 - The folders are the settings folder (`host.yaml`, `sandbox.yaml`), the data folder (a service's state, the launcher's runs) and the logs folder
   (the startup-failure file).
 - A program names itself with `ServicePaths.Of(SuiteServices.Runner)`, `ServicePaths.HostService` or `ServicePaths.SandboxLauncher`.
 
-The server is named where the program knows it: the host service and the sandbox launcher run on the machine and give its name. A service in a
-container knows only its container's name, so its messages leave the server out. A person reads them on that server's screens.
+`ServicePaths.ThisMachine` gives the server's name. The host service and the sandbox launcher run on the machine or with its host name. A
+service's container has the service's name as its host name (`runner`), so the host service gives each service container the machine's name in the
+variable `DBDATAKIT_HOST_MACHINE`, and the service's messages name the same server the host's do. A container started without the host service
+names its own host name. Example: the Runner on `db-01` fails to start, and its output says the full reason is in
+`dbdatakit-runner/startup-failure-dbdatakit-runner.txt` in the logs folder of the Runner (`dbdatakit-runner`) on `db-01`. A person reads it in
+the service's output or on the machine that runs it. The lists of what to back up name a program's folders without a server, since they are the
+same on every machine.
 
 These paths stay as they are:
 
@@ -150,7 +155,7 @@ These paths stay as they are:
   file is there.
 - **A field of a log entry or of the startup-failure file.** The text of a log entry follows the rule, and a field may hold the whole path for an
   administrator who reads the container's own files. `logger.LogWarning("The file {Path} is not readable.", path)` keeps the path as the field
-  `Path`. The startup-failure file says "`dbdatakit-runner/startup-failure-dbdatakit-runner.txt` in the logs folder of the Runner (`dbdatakit-runner`)"
+  `Path`. The startup-failure file says "`dbdatakit-runner/startup-failure-dbdatakit-runner.txt` in the logs folder of the Runner (`dbdatakit-runner`) on `db-01`"
   in its sentences, and lists `Folder: /var/lib/dbdatakit/runner` among its facts.
 
 The repository check `scripts/check_message_paths.py` reads the C# code of every product and fails, naming the file and the line, on a message
@@ -158,14 +163,15 @@ with an absolute path in it. It finds these:
 
 - A string literal that holds a space, so it is text, and an absolute path in it: `/etc/`, `/var/`, `/opt/`, `/srv/`, `/home/`, `/root/`,
   `/run/`, `/usr/`, `/tmp/`, `/mnt/`, `/lib/`, a drive (`C:\`), `%ProgramData%`, `%ProgramFiles%`, `%LocalAppData%` or `%AppData%`.
-- A hole of such a text that makes a path absolute: `Path.GetFullPath(...)`, `AppContext.BaseDirectory`, `Environment.CurrentDirectory`.
+- A hole of such a text that makes a path absolute: `Path.GetFullPath(...)`, `AppContext.BaseDirectory`, `Environment.CurrentDirectory`,
+  `Directory.GetCurrentDirectory()`.
 - A hole that names a string constant holding an absolute path: `$"No launcher answers on {DefaultSocket}."`.
 
 A string with no space (`"/etc/dbdatakit"` as a constant) is a value, and the check does not read it. A raw string literal (`"""..."""`) holds a
-file or a script the code writes, and the check skips it too. Text that names an absolute path on purpose says why in a comment with the words
+file or a script the code writes, and the check skips it too. It does not count a string constant whose declaration is marked as below. Text that names an absolute path on purpose says why in a comment with the words
 `absolute path`, on its line or one of the three lines above it. A shell command that a container runs, or a file of the operating system as in
 the list above, is marked this way. The check does not follow a path through a variable, so a message built from a `path` variable is held to
-the rule by review.
+the rule by review. It reads C# only; the screens in `Shared/web` and the scripts in `dist/` are held to the rule by review.
 
 The check's baseline, `scripts/message_paths_baseline.txt`, is empty. A message with an absolute path fails the check at once.
 

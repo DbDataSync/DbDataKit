@@ -125,7 +125,7 @@ public sealed class ServerStartupTests : IDisposable
         // the setting in the settings file does the same, and the warning names the file
         var settingsFile = Path.Combine(_directory, "server.yaml");
         File.WriteAllText(settingsFile, "startup:\n  skip_folder_permissions_check: true\n");
-        Assert.Contains("(startup.skip_folder_permissions_check: true in `server.yaml` in the data folder of the Runner (`dbdatakit-runner`))", await StartWarnedAndStop([]));
+        Assert.Contains($"(startup.skip_folder_permissions_check: true in `server.yaml` in the data folder of the Runner (`dbdatakit-runner`) on `{DbDataKit.Hosting.Startup.ServicePaths.ThisMachine}`)", await StartWarnedAndStop([]));
     }
 
     /// <summary>Starts <c>server run</c> on the folder with <paramref name="extra"/>, waits until it serves, stops it and returns what it wrote on standard error.</summary>

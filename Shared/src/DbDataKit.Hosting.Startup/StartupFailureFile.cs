@@ -39,12 +39,12 @@ public sealed class StartupFailureFile
     /// <summary>The service's own logs subfolder: <c>C:\ProgramData\DbDataKit\logs\dbdatakit-gateway</c>.</summary>
     public string LogFolder { get; }
 
-    /// <summary>The failure file as a message names it: "`dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt` in the logs folder of the Gateway (`dbdatakit-gateway`)".</summary>
+    /// <summary>The failure file as a message names it: "`dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt` in the logs folder of the Gateway (`dbdatakit-gateway`) on `db-01`".</summary>
     public string Named => Name(FilePath, LogsRoot, Service);
 
     /// <summary>A file or folder under the logs folder <paramref name="logsRoot"/> of <paramref name="service"/>, as a message names it.</summary>
     public static string Name(string path, string logsRoot, SuiteService service) =>
-        ServicePaths.Describe(path, logsRoot, ServiceFolder.Logs, ServicePaths.Of(service));
+        ServicePaths.Describe(path, logsRoot, ServiceFolder.Logs, ServicePaths.Of(service), ServicePaths.ThisMachine);
 
     /// <summary>Whether this process's account owns a path; replaced in tests, which cannot make a file another account owns.</summary>
     internal Func<string, bool> IsOwned { get; init; } = FileOwnership.IsOwnedByCurrentAccount;

@@ -119,7 +119,7 @@ public sealed class FailureFileProtectionTests : StartupTestBase
         file.WriteFailure("the reason");
 
         Assert.False(File.Exists(FailureFile));
-        Assert.Contains("`dbdatakit-runner` in the logs folder of the Runner (`dbdatakit-runner`)", Assert.Single(Unreported));
+        Assert.Contains($"`dbdatakit-runner` in the logs folder of the Runner (`dbdatakit-runner`) on `{DbDataKit.Hosting.Startup.ServicePaths.ThisMachine}`", Assert.Single(Unreported));
     }
 
     [Fact]

@@ -53,8 +53,18 @@ public static class ServicePaths
     /// <summary>One of the suite's services: "the Runner (`dbdatakit-runner`)".</summary>
     public static NamedProgram Of(SuiteService service) => new(service.Word, service.Program);
 
-    /// <summary>The name of the machine this process runs on, for a program that runs on the machine itself (the host service, the sandbox launcher).</summary>
-    public static string ThisMachine => Environment.MachineName.ToLowerInvariant();
+    /// <summary>
+    /// The variable the host service sets in each service container to the name of the machine the container runs on. A container's own host name is
+    /// the service's name, so without it a service could not say which machine a file is on.
+    /// </summary>
+    public const string MachineVariable = "DBDATAKIT_HOST_MACHINE";
+
+    /// <summary>
+    /// The name of the machine this process runs on: in a service container, the one the host service gives in <see cref="MachineVariable"/>;
+    /// otherwise the process's own host name.
+    /// </summary>
+    public static string ThisMachine =>
+        (Environment.GetEnvironmentVariable(MachineVariable) is { Length: > 0 } machine ? machine : Environment.MachineName).ToLowerInvariant();
 
     /// <summary>What a sentence calls <paramref name="folder"/>: <c>settings folder</c>.</summary>
     public static string WordOf(ServiceFolder folder) => folder switch

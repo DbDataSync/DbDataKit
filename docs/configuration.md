@@ -237,15 +237,16 @@ Example: a developer starts a Runner on a folder every account can write to.
 
 ```
 $ dbdatakit-runner server run --repo ~/work/runner-a
-The start failed at the folder step: The folder '/home/ada/work/runner-a' is owned by ada, and the service runs as ada. Every account on the machine
-can write to it (mode 0777). The install sets the folder up: the host service (dbdatakit) for the suite's services, `service install` for the ODBC
-proxy. To start on the folder as it is (a test's folder, a checkout), give
-`server run` --skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in /home/ada/work/runner-a/server.yaml. The full reason
-is in /home/ada/work/runner-a/logs/startup-failure-dbdatakit-runner.txt.
+The start failed at the folder step: The data folder of the Runner (`dbdatakit-runner`) on `db-01` is owned by ada, and the service runs as ada.
+Every account on the machine can write to it (mode 0777). The install sets the folder up: the host service (dbdatakit) for the suite's services,
+`service install` for the ODBC proxy. To start on the folder as it is (a test's folder, a checkout), give `server run`
+--skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in `server.yaml` in the data folder of the Runner
+(`dbdatakit-runner`) on `db-01`. The full reason is in `dbdatakit-runner/startup-failure-dbdatakit-runner.txt` in the logs folder of the Runner
+(`dbdatakit-runner`) on `db-01`.
 
 $ dbdatakit-runner server run --repo ~/work/runner-a --skip-folder-permissions-check
-Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder '/home/ada/work/runner-a' is used whatever
-its owner and access list. The check would refuse it: Every account on the machine can write to it (mode 0777).
+Warning: dbdatakit-runner skips the folder permissions check (--skip-folder-permissions-check): the data folder of the Runner (`dbdatakit-runner`)
+on `db-01` is used whatever its owner and access list. The check would refuse it: Every account on the machine can write to it (mode 0777).
 Serving on https://127.0.0.1:7840 ...
 ```
 

@@ -91,10 +91,7 @@ public sealed class StartupContext
         }
 
         var program = ServicePaths.Of(Service);
-        var source = skip.BySettingIn is { } file && !skip.ByFlag
-            ? $"{FolderPermissions.Setting}: true in {ServicePaths.Describe(file, folder, ServiceFolder.Data, program)}"
-            : skip.Source;
-        var warning = $"Warning: {Service.Program} skips the folder permissions check ({source}): {ServicePaths.FolderOf(ServiceFolder.Data, program)} is used whatever its "
+        var warning = $"Warning: {Service.Program} skips the folder permissions check ({skip.Source(folder, program)}): {ServicePaths.FolderOf(ServiceFolder.Data, program, ServicePaths.ThisMachine)} is used whatever its "
                       + "owner and access list. "
                       + (problems.Count > 0
                           ? $"The check would refuse it: {string.Join(" ", problems)}"
@@ -122,7 +119,7 @@ public sealed record StartupResult(StartupStep? FailedStep, Exception? Error, st
     /// <summary>
     /// What the server says on standard error after a failed start, for a person at a terminal: the step, what failed, and where the full reason is.
     /// "The start failed at the ports step: Port 7841 cannot be bound. The full reason is in `startup-failure-dbdatakit-runner.txt` in the logs folder of
-    /// the Runner (`dbdatakit-runner`)."
+    /// the Runner (`dbdatakit-runner`) on `db-01`."
     /// </summary>
     public string Summary()
     {

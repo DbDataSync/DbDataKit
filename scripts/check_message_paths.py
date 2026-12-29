@@ -3,7 +3,7 @@
 
 Inside a container or a mount, an absolute path is not where the reader finds the file: `/etc/dbdatakit-sandbox/sandbox.yaml` in a message of the
 sandbox launcher is a path in its container, and the administrator on the machine finds the file somewhere else. A message says "`sandbox.yaml` in
-the settings folder of the sandbox launcher (`dbdatakit-sandbox`) on `runner-01`" instead, as `ServicePaths` in `DbDataKit.Failures` writes it.
+the settings folder of the sandbox launcher (`dbdatakit-sandbox`) on `runner-01`" instead, as `ServicePaths` in `DbDataKit.Hosting.Startup` writes it.
 
 This reads every tracked C# file of product code (not a folder named `tests` or ending `.Tests`, not a `DbDataKit.Testing.*` library) and finds:
 

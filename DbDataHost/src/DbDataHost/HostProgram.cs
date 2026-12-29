@@ -198,7 +198,7 @@ public static partial class HostProgram
         // status still reports what runs
         if (command != "status" && settings.Network == HostNetwork.Gateway && await new DockerServiceContainers(docker).GatewayProblemAsync(stop) is { } gatewayProblem)
         {
-            await error.WriteLineAsync($"{path}: `network` is {HostNetworks.Gateway}, and {gatewayProblem}. Use `network: {HostNetworks.Relay}` on this platform.");
+            await error.WriteLineAsync($"{HostSettingsFile.Describe(path)}: `network` is {HostNetworks.Gateway}, and {gatewayProblem}. Use `network: {HostNetworks.Relay}` on this platform.");
             return 1;
         }
         if (command == "check")
@@ -605,8 +605,8 @@ public static partial class HostProgram
                 }
                 var added = HostInstall.AddTrustedCommits(path, commits);
                 await output.WriteLineAsync(added.Count == 0
-                    ? $"{path} lists the commit{(commits.Count == 1 ? "" : "s")} already."
-                    : $"Added {string.Join(", ", added)} to trusted_release_commits of {path}.");
+                    ? $"{HostSettingsFile.Describe(path)} lists the commit{(commits.Count == 1 ? "" : "s")} already."
+                    : $"Added {string.Join(", ", added)} to trusted_release_commits of {HostSettingsFile.Describe(path)}.");
                 return 0;
             }
             if (images is null)

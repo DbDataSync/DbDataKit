@@ -46,8 +46,10 @@ public static partial class StartupPorts
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            var settings = ServicePaths.Describe(listen.SettingsFile, context.DataFolder ?? Path.GetDirectoryName(listen.SettingsFile)!, ServiceFolder.Data,
+                ServicePaths.Of(context.Service), ServicePaths.ThisMachine);
             throw new InvalidOperationException(
-                $"The server listens on port {listen.Port}, which it chose at this start, and cannot write it to {listen.SettingsFile} to keep it: {e.Message}", e);
+                $"The server listens on port {listen.Port}, which it chose at this start, and cannot write it to {settings} to keep it: {e.Message}", e);
         }
     }
 

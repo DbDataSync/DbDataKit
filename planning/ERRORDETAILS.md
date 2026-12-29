@@ -56,23 +56,6 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
 
 ## Proposed decisions
 
-### ERRORDETAILS-P1: a service in a container leaves the server out of a message that names a file
-
-Awaiting the owner.
-
-The rule asks a message to name the server. The host service and the sandbox launcher run on the machine and know its name:
-"`host.yaml` in the settings folder of the host service (`dbdatakit`) on `db-01`". A service in a container (the console, the Gateway, the Runner,
-the Workspace) sees only its container's host name, which the host sets to the service's short name (`runner`). Today such a message leaves the
-server out. Example: the Runner fails to start, and Omar reads "The full reason is in `dbdatakit-runner/startup-failure-dbdatakit-runner.txt` in
-the logs folder of the Runner (`dbdatakit-runner`)". He reads it on the screens of the server whose start failed, so he knows which server it is.
-
-- **A. Leave the server out in a container (built).** Nothing changes in the containers; the screen or the machine where the message shows
-  names the server.
-- **B. The host gives each container the machine's name** in one more variable, and `ServicePaths` names it in every message. The container then
-  holds one more value from the host, beside the endpoint variable that is the only one today.
-
-Recommendation: A. The person always reads the message where the server is already named, and B adds a value to every container for that alone.
-
 ### ERRORDETAILS-P2: a path a person gave, and a file of the operating system, stay as they are
 
 Awaiting the owner.
