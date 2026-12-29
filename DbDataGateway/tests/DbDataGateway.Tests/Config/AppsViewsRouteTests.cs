@@ -18,7 +18,7 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataGateway.Tests.Config;
 
 /// <summary>
-/// Plan 32 DBR13: an app's dashboard, drawn through the apps host's views route (<c>/apps/&lt;instance&gt;/api/v1/data/dashboards/&lt;file&gt;[/render]</c>) on the real host: the document is read from the package, its widgets are resolved by the
+/// Plan 32 DBR13: an app's dashboard, drawn through the apps host's views route (<c>/apps/&lt;instance&gt;/api/v1/data/pages/&lt;file&gt;[/render]</c>) on the real host: the document is read from the package, its widgets are resolved by the
 /// views library through the serving core <b>as the person the app's token names</b> (the data sources their home groups reach decide what they see), and the manifest is the second lock on what a document may read.
 /// </summary>
 [Collection(ProcessStateCollection.Name)]
@@ -37,7 +37,7 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
 
     private const string Manifest = "schemaVersion: 1\nname: notes\nversion: 1.0.0\nentry: index.html\nroles: [viewer]\nsemantic: [sales_catalog]\nviews: [views/sales.yaml]\n";
 
-    private const string Sales = "/apps/acme/api/v1/data/dashboards/views%2Fsales.yaml";
+    private const string Sales = "/apps/acme/api/v1/data/pages/views%2Fsales.yaml";
 
     private readonly string dataDirectory = Path.Combine(Path.GetTempPath(), "dbgateway-appviews-" + Guid.NewGuid().ToString("N")[..8]);
     private WebApplication? app;
@@ -194,12 +194,12 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
         var (apps, home, database, ada, _) = await StartAsync();
         var bareToken = await TokenAsync(apps, "bare", await SignInAsync(apps, home, database, ada, "/apps/bare/"));
         // the app lists no semantic model: its dashboard may read none, whatever Ada may do herself (the publish check says the same; this is the second lock)
-        var refused = await SendAsync(apps, bareToken, HttpMethod.Post, "/apps/bare/api/v1/data/dashboards/views%2Fsales.yaml/render", "{}");
+        var refused = await SendAsync(apps, bareToken, HttpMethod.Post, "/apps/bare/api/v1/data/pages/views%2Fsales.yaml/render", "{}");
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Contains("does not list under `semantic`", (string)JsonNode.Parse(await refused.Content.ReadAsStringAsync())!["message"]!);
 
         var token = await TokenAsync(apps, "acme", await SignInAsync(apps, home, database, ada, "/apps/acme/"));
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(apps, token, HttpMethod.Get, "/apps/acme/api/v1/data/dashboards/views%2Fother.yaml")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(apps, token, HttpMethod.Get, "/apps/acme/api/v1/data/pages/views%2Fother.yaml")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(apps, token, HttpMethod.Post, Sales + "/render", "{\"nope\":1}")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(apps, token, HttpMethod.Post, Sales + "/render", "{\"layout\":\"missing\"}")).StatusCode);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await SendAsync(apps, token, HttpMethod.Get, Sales + "/render")).StatusCode);

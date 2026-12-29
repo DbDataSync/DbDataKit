@@ -48,7 +48,7 @@ Every path is under the apps module's path, `/-/apps` (after the listener's base
 | `/-/apps/<instance>/about` | the about and approvals page; a person who is not signed in is sent to sign in | HTML | people with a role on the app |
 | `/-/apps/<instance>/_app/{path}` | the app's bundle: entry document and assets | HTML, assets | the shell's frame |
 | `/-/apps/<instance>/api/v1/token`, `/api/v1/storage` | the token broker and app storage | JSON | the shell |
-| `/-/apps/<instance>/api/v1/data/...` | data calls: `data/models/...`, `data/semantic/...`, `data/dashboards/...` | JSON | the app |
+| `/-/apps/<instance>/api/v1/data/...` | data calls: `data/models/...`, `data/semantic/...`, `data/pages/...` | JSON | the app |
 | `/-/apps/<instance>/api/v1/views/<name>/rows` | the rows of a custom page | JSON | the shell |
 | `/-/apps/-/api/v1/catalog` | the instances the signed-in person may open | JSON | portals, scripts |
 | `/-/apps/-/shell.js`, `/-/apps/-/callback` | the shared shell script and the sign-in callback | JavaScript, redirect | the browser |

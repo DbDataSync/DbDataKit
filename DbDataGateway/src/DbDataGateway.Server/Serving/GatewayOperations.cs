@@ -431,9 +431,9 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
     public Operation<ViewValidateInput, ViewChecked> ViewValidate => new("view", "validate", "Checks a dashboard or report document you wrote, without saving it, against the semantic models you may read",
         EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).Validate(input.Kind, input.Document))));
 
-    public Operation<ViewDraftInput, ViewChecked> DashboardDraft => Draft("dashboard");
+    public Operation<ViewDraftInput, ViewChecked> DashboardDraft => Draft(PageKinds.Dashboard);
 
-    public Operation<ViewDraftInput, ViewChecked> ReportDraft => Draft("report");
+    public Operation<ViewDraftInput, ViewChecked> ReportDraft => Draft(PageKinds.Report);
 
     public Operation<LayoutAddInput, ViewChecked> LayoutAdd => new("layout", "add", "Adds a layout to a dashboard or report of yours (a print layout for a dashboard, a phone canvas for a report); it is never the default",
         EffectClass.RepoFilesOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).AddLayout(input.Kind, input.Name, input.Layout, true))))

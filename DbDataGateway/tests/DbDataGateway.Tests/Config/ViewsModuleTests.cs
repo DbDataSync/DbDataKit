@@ -191,12 +191,12 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         var (_, bobToken) = HomeSeed.Person(state, "Bob", "bob@example.invalid", "visitors");
 
         // the model first (a document is pinned to the version the group serves), then the dashboard, through the Gateway's own publisher
-        var early = Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard(), "test");
+        var early = Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "sales", Dashboard(), "test");
         Assert.Equal(400, early.Status);
         Assert.Contains("DBD-VIEW-060", (string)early.Body["error"]!);
         Assert.Contains("published to the group", (string)early.Body["error"]!);
         PublishModel();
-        var first = Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard(), "test");
+        var first = Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "sales", Dashboard(), "test");
         Assert.Equal(200, first.Status);
         Assert.Equal("1", (string)first.Body["version"]!);
         Assert.Equal($"semantic-model:{Model}@1", (string)first.Body["depends_on"]![0]!);
@@ -235,7 +235,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         // the module's health is among the Gateway's readiness components, and a version this instance does not serve (yet) makes it degraded
         var probe = Assert.Single(app!.Services.GetServices<IReadinessProbe>(), p => p.Name == "views");
         Assert.Equal(HealthStatus.Healthy, (await probe.CheckAsync(default)).Status);
-        Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard("Sales, second"), "test");
+        Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "sales", Dashboard("Sales, second"), "test");
         var behind = await probe.CheckAsync(default);
         Assert.Equal(HealthStatus.Degraded, behind.Status);
         Assert.Contains("sales", behind.Detail);
@@ -256,7 +256,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         // the status says the module is on, before and after
         var status = await ManagementAsync(HttpMethod.Get, "/api/v1/views/status", ada.Id, ServerRole.Viewer);
         Assert.True((bool)status.Body!["enabled"]!);
-        Assert.Equal(0, (int)status.Body["dashboards"]!);
+        Assert.Equal(0, (int)status.Body["pages"]!);
         Assert.Equal("ok", (string)status.Body["state"]!);
         Assert.StartsWith("https://", (string)status.Body["address"]!);
 
@@ -272,7 +272,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         var wrong = await ManagementAsync(HttpMethod.Put, "/api/v1/pages/sales", ada.Id, ServerRole.Author, Publish(Dashboard().Replace("orders.net_revenue}", "orders.no_such_measure}"), expected: "1"));
         Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
         Assert.Contains("no_such_measure", (string)wrong.Body!["message"]!);
-        Assert.Equal(1, Get<DefinitionStore>().Current("dashboard", "sales")!.Version);
+        Assert.Equal(1, Get<DefinitionStore>().Current(DbDataKit.Views.ViewDefinitions.Page, "sales")!.Version);
         var same = await ManagementAsync(HttpMethod.Put, "/api/v1/pages/sales", ada.Id, ServerRole.Author, Publish(Dashboard(), expected: "1"));
         Assert.True((bool)same.Body!["unchanged"]!);
         Poll();
@@ -300,7 +300,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         var state = Get<StateDatabase>();
         var (ada, _) = HomeSeed.Person(state, "Ada", "ada@example.invalid", Analysts);
         PublishModel();
-        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard(), "test").Status);
+        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "sales", Dashboard(), "test").Status);
         Poll();
 
         // a data export needs no browser: the file is the module's own, in the answer's JSON (DBR27's print preview takes a PDF the same way)
@@ -397,12 +397,12 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.Equal("first", (string)versions.Body["versions"]![1]!["note"]!);
         Assert.True((bool)versions.Body["versions"]![0]!["active"]!);
         Assert.DoesNotContain("kind: dashboard", versions.Body.ToJsonString());
-        Assert.Equal(HttpStatusCode.NotFound, (await ManagementAsync(HttpMethod.Get, "/api/v1/pages/sales/versions", ada.Id, ServerRole.Author)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await ManagementAsync(HttpMethod.Get, "/api/v1/pages/missing/versions", ada.Id, ServerRole.Author)).Status);
 
         // a viewer may read documents but changes none of this, whichever call
         foreach (var (method, suffix, body) in new (HttpMethod, string, JsonNode?)[] { (HttpMethod.Get, "/versions", null), (HttpMethod.Post, "/switch", new JsonObject { ["version"] = 1 }), (HttpMethod.Post, "/rollback", new JsonObject()), (HttpMethod.Delete, "", null) })
             Assert.Equal(HttpStatusCode.Forbidden, (await ManagementAsync(method, path + suffix, ada.Id, ServerRole.Viewer, body)).Status);
-        Assert.Equal(2, Get<DefinitionStore>().Current("dashboard", "sales")!.Version);
+        Assert.Equal(2, Get<DefinitionStore>().Current(DbDataKit.Views.ViewDefinitions.Page, "sales")!.Version);
 
         // switch to the earlier version; a caller who saw another version served is refused with the current one; a version that is not stored is refused in words
         var stale = await ManagementAsync(HttpMethod.Post, path + "/switch", ada.Id, ServerRole.Author, new JsonObject { ["version"] = 1, ["expected_version"] = 7 });
@@ -412,7 +412,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await ManagementAsync(HttpMethod.Post, path + "/switch", ada.Id, ServerRole.Author, new JsonObject())).Status);
         var switched = await ManagementAsync(HttpMethod.Post, path + "/switch", ada.Id, ServerRole.Author, new JsonObject { ["version"] = 1, ["expected_version"] = 2 });
         Assert.Equal(HttpStatusCode.OK, switched.Status);
-        Assert.Equal(1, Get<DefinitionStore>().Current("dashboard", "sales")!.Version);
+        Assert.Equal(1, Get<DefinitionStore>().Current(DbDataKit.Views.ViewDefinitions.Page, "sales")!.Version);
         Poll();
         Assert.Equal("Sales", (string)(await ManagementAsync(HttpMethod.Get, path, ada.Id, ServerRole.Viewer)).Body!["title"]!);
 
@@ -437,9 +437,9 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
 
         // every step is in the audit with the person and the version, and no document text
         var audit = ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()).ToList();
-        foreach (var command in new[] { "dashboard publish", "dashboard switch", "dashboard rollback", "dashboard retire" })
+        foreach (var command in new[] { "page publish", "page switch", "page rollback", "page retire" })
             Assert.Contains(audit, e => e.Contains(command, StringComparison.Ordinal));
-        Assert.Contains(audit, e => e.Contains("dashboard retire", StringComparison.Ordinal) && e.Contains("stale", StringComparison.Ordinal));
+        Assert.Contains(audit, e => e.Contains("page retire", StringComparison.Ordinal) && e.Contains("stale", StringComparison.Ordinal));
         Assert.DoesNotContain(audit, e => e.Contains("kind: dashboard", StringComparison.Ordinal) || e.Contains("widgets", StringComparison.Ordinal));
     }
 
@@ -473,11 +473,11 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         var error = new StringWriter();
         var context = new DbDataKit.Cli.CliContext(output, error, TextReader.Null);
         Assert.Equal(0, await DbDataGateway.Server.Hosting.Cli.RunAsync(["views", "publish", "--file", file, "--repo", dataDirectory], context));
-        Assert.Contains("Published dashboard sales version 1", output.ToString());
+        Assert.Contains("Published page sales version 1", output.ToString());
         Assert.Contains(Model + "@1", output.ToString());
         output.GetStringBuilder().Clear();
         Assert.Equal(0, await DbDataGateway.Server.Hosting.Cli.RunAsync(["views", "list", "--repo", dataDirectory], context));
-        Assert.Contains("dashboard", output.ToString());
+        Assert.Contains("page", output.ToString());
         Assert.Contains("sales", output.ToString());
         // a document the group cannot serve is refused with the reason, and the exit code says so
         File.WriteAllText(file, Dashboard().Replace(Model, "no_such_model"));
@@ -505,7 +505,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         var (_, adaToken) = HomeSeed.Person(state, "Ada", "ada@example.invalid", Analysts);
         var (_, bobToken) = HomeSeed.Person(state, "Bob", "bob@example.invalid", "visitors");
         PublishModel();
-        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard(), "test").Status);
+        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "sales", Dashboard(), "test").Status);
         Poll();
 
         async Task<(HttpStatusCode Status, byte[] Bytes, string? Type)> PdfAsync(string token)
@@ -546,7 +546,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         await StartAsync(true, "--Gateway:Views:MaxExportRows=1");
         var (_, adaToken) = HomeSeed.Person(Get<StateDatabase>(), "Ada", "ada@example.invalid", Analysts);
         PublishModel();
-        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard(), "test").Status);
+        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "sales", Dashboard(), "test").Status);
         Poll();
         var refused = await ModuleAsync(HttpMethod.Get, "/api/v1/pages/sales/export?format=csv&widget=by_region", adaToken);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, refused.Status);

@@ -308,7 +308,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
         }
 
         Publish(CatalogText(cache, ColumnRules));
-        if (Get<GatewayViewsPublishing>().Publish("dashboard", "orders", Dashboard, "test").Status != 200) throw new InvalidOperationException("The dashboard was not published.");
+        if (Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "orders", Dashboard, "test").Status != 200) throw new InvalidOperationException("The dashboard was not published.");
         Get<DefinitionFollower>().Poll();
     }
 
