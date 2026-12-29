@@ -22,7 +22,7 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
 
     private const string DashboardsFolder = "/Dashboards";
     private const string ReportsFolder = "/Reports";
-    private const string PagesFolder = "/App pages";
+    private const string AppPagesFolder = "/App pages";
 
     public string Provider => Name;
 
@@ -30,13 +30,13 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
     public static ReportCatalogViewer Viewer(ViewsPrincipal who) => new(who.Caller, who.App?.Instance, who.App?.Models);
 
     // a folder stands for a page kind (`dashboard`, `report`) or for the apps' custom pages (`app-page`)
-    private static string FolderPath(string kind) => kind == PageKinds.Report ? ReportsFolder : kind == ViewsApi.AppPageKind ? PagesFolder : DashboardsFolder;
+    private static string FolderPath(string kind) => kind == PageKinds.Report ? ReportsFolder : kind == ViewsApi.AppPageKind ? AppPagesFolder : DashboardsFolder;
 
     private static string ItemType(string kind) => kind == PageKinds.Report ? ReportItemTypes.Report : kind == ViewsApi.AppPageKind ? ReportItemTypes.AppPage : ReportItemTypes.Dashboard;
 
     private static ReportCatalogItem FolderItem(string kind) =>
         kind == ViewsApi.AppPageKind
-            ? new("folder/app-pages", PagesFolder, "App pages", ReportItemTypes.Folder, Name, Description: "The custom pages of the apps this instance serves: code in an app's own document, opened at the apps host.")
+            ? new("folder/app-pages", AppPagesFolder, "App pages", ReportItemTypes.Folder, Name, Description: "The custom pages of the apps this instance serves: code in an app's own document, opened at the apps host.")
             : new($"folder/{(kind == PageKinds.Report ? "reports" : "dashboards")}", FolderPath(kind), kind == PageKinds.Report ? "Reports" : "Dashboards", ReportItemTypes.Folder, Name,
                 Description: kind == PageKinds.Report ? "The reports published to this instance." : "The dashboards published to this instance.");
 
@@ -45,7 +45,7 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
     private static string PageId(CustomPageApp p) => $"{ViewsApi.AppPageKind}/{p.Instance}.{p.View.Name}";
 
     private static ReportCatalogItem PageItem(CustomPageApp p) =>
-        new(PageId(p), $"{PagesFolder}/{p.Instance}.{p.View.Name}", p.View.Title ?? p.View.Name, ReportItemTypes.AppPage, Name, Description: $"A page of the app '{p.Files.App}' at the instance '{p.Instance}'.");
+        new(PageId(p), $"{AppPagesFolder}/{p.Instance}.{p.View.Name}", p.View.Title ?? p.View.Name, ReportItemTypes.AppPage, Name, Description: $"A page of the app '{p.Files.App}' at the instance '{p.Instance}'.");
 
     /// <summary>The pages this viewer may see: those of instances they may open (an app's token only its own instance). Nothing when the host serves no apps.</summary>
     private IReadOnlyList<CustomPageApp> VisiblePages(ReportCatalogViewer viewer)
@@ -75,8 +75,8 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
         if (path.Length == 0) return null;
         if (string.Equals(path, DashboardsFolder, StringComparison.OrdinalIgnoreCase)) return PageKinds.Dashboard;
         if (string.Equals(path, ReportsFolder, StringComparison.OrdinalIgnoreCase)) return PageKinds.Report;
-        if (string.Equals(path, PagesFolder, StringComparison.OrdinalIgnoreCase)) return ViewsApi.AppPageKind;
-        throw new ReportCatalogException("not_found", $"There is no folder '{folder}' in the catalog 'views': its folders are '{DashboardsFolder}'{(options.CustomApps is null ? " and " : ", ")}'{ReportsFolder}'{(options.CustomApps is null ? "" : $" and '{PagesFolder}'")}.");
+        if (string.Equals(path, AppPagesFolder, StringComparison.OrdinalIgnoreCase)) return ViewsApi.AppPageKind;
+        throw new ReportCatalogException("not_found", $"There is no folder '{folder}' in the catalog 'views': its folders are '{DashboardsFolder}'{(options.CustomApps is null ? " and " : ", ")}'{ReportsFolder}'{(options.CustomApps is null ? "" : $" and '{AppPagesFolder}'")}.");
     }
 
     // ---- browse ----

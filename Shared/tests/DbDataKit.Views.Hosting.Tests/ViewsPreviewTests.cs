@@ -111,10 +111,10 @@ public sealed class ViewsPreviewTests : IDisposable
         var one = await Preview(h, "west", new JsonObject { ["kind"] = "report", ["widget"] = MetricWidget() });
         Assert.Equal(200, one.Status);
         Assert.Contains("900", Text(one.Object["widgets"]!["preview"]));
-        // a dashboard's text sent as a report is the loader's refusal, placed in the text
+        // a dashboard's text sent with the kind report is refused in words: the document says its own kind
         var wrong = await Preview(h, "all", new JsonObject { ["kind"] = "report", ["text"] = ViewsHarness.Dashboard() });
         Assert.Equal((400, "invalid"), (wrong.Status, wrong.Object["code"]!.GetValue<string>()));
-        Assert.NotEmpty(wrong.Object["diagnostics"]!.AsArray());
+        Assert.Contains("is a dashboard", wrong.Object["message"]!.GetValue<string>());
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public sealed class ViewsPreviewTests : IDisposable
         Assert.Equal(200, west.Status);
         Assert.Equal(("error", "denied"), (west.Object["widgets"]!["revenue"]!["type"]!.GetValue<string>(), west.Object["widgets"]!["revenue"]!["code"]!.GetValue<string>()));
         Assert.NotEqual("error", west.Object["widgets"]!["by_region"]!["type"]!.GetValue<string>());
-        var detail = JsonNode.Parse(Audited(h, "view.preview").Single().Entry.Detail!)!;
+        var detail = JsonNode.Parse(Audited(h, "page.preview").Single().Entry.Detail!)!;
         Assert.Equal((1, "document"), (detail["errors"]!.GetValue<int>(), detail["shape"]!.GetValue<string>()));
         Assert.Equal(["denied"], detail["error_codes"]!.AsArray().Select(c => c!.GetValue<string>()));
     }
@@ -140,18 +140,18 @@ public sealed class ViewsPreviewTests : IDisposable
         var heads = () => string.Join(";", ViewDefinitions.Kinds.Concat(["semantic-model"]).SelectMany(k => h.Store.CurrentOfKind(k).Select(v => $"{k}/{v.Name}@{v.Version}:{v.Hash}")).Order());
         var events = h.Store.LatestEventId();
         var before = heads();
-        var served = h.Published.Dashboards.All.Select(v => v.Name + v.Version).ToList();
+        var served = h.Published.Pages.All.Select(v => v.Name + v.Version).ToList();
 
         for (var i = 0; i < 3; i++) Assert.Equal(200, (await Preview(h, "west", new JsonObject { ["document"] = Draft($"Draft {i}") })).Status);
         Assert.Equal(200, (await Preview(h, "all", new JsonObject { ["widget"] = MetricWidget() })).Status);
 
         Assert.Equal(before, heads());
         Assert.Equal(events, h.Store.LatestEventId());
-        Assert.Equal(served, h.Published.Dashboards.All.Select(v => v.Name + v.Version));
-        Assert.Empty(h.Store.Versions("dashboard", ViewsApi.DraftName));
+        Assert.Equal(served, h.Published.Pages.All.Select(v => v.Name + v.Version));
+        Assert.Empty(h.Store.Versions(ViewDefinitions.Page, ViewsApi.DraftName));
         Assert.Equal(0, h.Module.Api!.Cache!.Count);                     // not the result cache either
-        Assert.Equal(["sales"], (await h.GetAsync("/api/v1/dashboards", "all")).Object["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()));
-        Assert.Equal(404, (await h.GetAsync("/api/v1/dashboards/draft", "all")).Status);
+        Assert.Equal(["sales", "summary"], (await h.GetAsync("/api/v1/pages", "all")).Object["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()));
+        Assert.Equal(404, (await h.GetAsync("/api/v1/pages/draft", "all")).Status);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public sealed class ViewsPreviewTests : IDisposable
         var refused = await Preview(h, "all", new JsonObject { ["document"] = unknown });
         Assert.Equal((400, "invalid"), (refused.Status, refused.Object["code"]!.GetValue<string>()));
         Assert.Contains("no_such_measure", refused.Object["message"]!.GetValue<string>());
-        var publish = Assert.Throws<PublishRefusedException>(() => h.Publisher.Publish(new PublishRequest("dashboard", "draft", unknown.ToJsonString(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"])));
+        var publish = Assert.Throws<PublishRefusedException>(() => h.Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "draft", unknown.ToJsonString(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"])));
         Assert.Contains("no_such_measure", publish.Message);
         Assert.Contains("orders.no_such_measure is not a catalog member", refused.Object["message"]!.GetValue<string>());
         Assert.Contains("orders.no_such_measure is not a catalog member", publish.Message);
@@ -186,8 +186,8 @@ public sealed class ViewsPreviewTests : IDisposable
         Assert.Empty(h.Host.Received);
 
         // none of them was audited as a render, and each as a refused preview
-        Assert.Equal(["refused", "refused", "refused"], Audited(h, "view.preview").Select(r => r.Entry.Outcome));
-        Assert.Empty(Audited(h, "view.render"));
+        Assert.Equal(["refused", "refused", "refused"], Audited(h, "page.preview").Select(r => r.Entry.Outcome));
+        Assert.Empty(Audited(h, "page.render"));
     }
 
     [Fact]
@@ -240,10 +240,10 @@ public sealed class ViewsPreviewTests : IDisposable
         Assert.Empty(h.Host.Received);
 
         await Preview(h, "all", new JsonObject { ["widget"] = MetricWidget(), ["parameters"] = new JsonObject { ["secret"] = "do-not-record-this-value" } });
-        var rows = Audited(h, "view.preview");
+        var rows = Audited(h, "page.preview");
         Assert.Equal([("u-west", "app", "portal", "ok"), ("u-west", "app", "budget", "refused"), ("u-all", "app", "empty", "refused"), ("u-all", "api", null, "refused")],
             rows.Select(r => (r.Entry.ActorId, r.Entry.ViaKind, r.Entry.ViaId, r.Entry.Outcome)));
-        Assert.All(rows, r => { Assert.Equal(("dashboard", "draft"), (r.Entry.TargetKind, r.Entry.TargetId)); Assert.DoesNotContain("do-not-record", r.Entry.Detail); Assert.DoesNotContain("orders.net_revenue", r.Entry.Detail); });
+        Assert.All(rows, r => { Assert.Equal(("page", "draft"), (r.Entry.TargetKind, r.Entry.TargetId)); Assert.DoesNotContain("do-not-record", r.Entry.Detail); Assert.DoesNotContain("orders.net_revenue", r.Entry.Detail); });
     }
 
     [Fact]

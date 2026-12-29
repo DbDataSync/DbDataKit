@@ -251,6 +251,9 @@ public sealed partial class ViewsApi(ViewsPublications published, IServingServic
                 Interlocked.Increment(ref refused);
                 return new ViewsAnswer(400, answer);
             }
+            // a document says its own kind; a request's `kind` that says another is a mistake, refused in words rather than drawn as the other kind
+            if (body?["kind"] is not null && shape == "document" && PageKinds.Name(draft.Document.Kind) != pageKind)
+                return RefuseDraft(who, kind, 400, "invalid", $"The document is a {PageKinds.Name(draft.Document.Kind)} and the request's `kind` says {pageKind}: leave `kind` out, or send the document it names.", traceId, ("shape", shape));
             if (Narrowing(who, draft) is { } why)
             {
                 Record(who, ViewsAuditVerbs.Preview, kind, DraftName, null, AuditEvent.Refused, Detail(traceId, ("code", "denied"), ("reason", "app_scope"), ("shape", shape)));

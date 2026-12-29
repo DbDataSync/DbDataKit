@@ -114,8 +114,8 @@ internal sealed class ViewsHarness : IAsyncDisposable
     public void PublishAll()
     {
         Publisher.Publish(new PublishRequest("semantic-model", Model, ModelContent, "ada", "prod", PublishMode.Serve));
-        Publisher.Publish(new PublishRequest("dashboard", "sales", Dashboard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
-        Publisher.Publish(new PublishRequest("report", "summary", Report(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
+        Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "sales", Dashboard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
+        Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "summary", Report(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
     }
 
     public static string Dashboard(string title = "Sales") => $$"""
@@ -224,7 +224,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
     /// <summary>Publishes <see cref="DataBoard"/> as the dashboard <c>rows</c> and has the module serve it.</summary>
     public void PublishDataBoard()
     {
-        Publisher.Publish(new PublishRequest("dashboard", "rows", DataBoard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
+        Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "rows", DataBoard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
         Module.Refresh();
     }
 
@@ -269,7 +269,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
 
     public Task<Reply> GetAsync(string path, string? token) => SendAsync(HttpMethod.Get, path, token);
 
-    public Task<Reply> RenderAsync(string token, JsonNode? body = null, string kind = "dashboards", string name = "sales") =>
+    public Task<Reply> RenderAsync(string token, JsonNode? body = null, string kind = "pages", string name = "sales") =>
         SendAsync(HttpMethod.Post, $"/api/v1/{kind}/{name}/render", token, body ?? new JsonObject());
 
     public async ValueTask DisposeAsync()

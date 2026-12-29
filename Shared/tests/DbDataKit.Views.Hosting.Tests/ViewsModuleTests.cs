@@ -38,10 +38,10 @@ public sealed class ViewsModuleTests : IDisposable
         using var loggers = Microsoft.Extensions.Logging.LoggerFactory.Create(b => b.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Information).AddProvider(new LineCapture(entries)));
 
         await using var h = await ViewsHarness.StartAsync(engines, engine, loggers: loggers);
-        await h.GetAsync("/api/v1/dashboards", "all");
+        await h.GetAsync("/api/v1/pages", "all");
 
         Assert.Contains(entries, e => e.Category == "Microsoft.Hosting.Lifetime" && e.Message.StartsWith("Now listening on: ", StringComparison.Ordinal));
-        Assert.Contains(entries, e => e.Category == "Microsoft.AspNetCore.Hosting.Diagnostics" && e.Message.Contains("/api/v1/dashboards", StringComparison.Ordinal));
+        Assert.Contains(entries, e => e.Category == "Microsoft.AspNetCore.Hosting.Diagnostics" && e.Message.Contains("/api/v1/pages", StringComparison.Ordinal));
     }
 
     private sealed class LineCapture(System.Collections.Concurrent.ConcurrentQueue<(string Category, string Message)> entries) : Microsoft.Extensions.Logging.ILoggerProvider
@@ -71,15 +71,17 @@ public sealed class ViewsModuleTests : IDisposable
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
 
-        var list = await h.GetAsync("/api/v1/dashboards", "all");
+        // one collection of pages, each item with its own kind; `?kind=` narrows it
+        var list = await h.GetAsync("/api/v1/pages", "all");
         Assert.Equal(200, list.Status);
-        Assert.Equal(["sales"], list.Object["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()));
+        Assert.Equal([("sales", "dashboard"), ("summary", "report")], list.Object["items"]!.AsArray().Select(i => (i!["name"]!.GetValue<string>(), i["kind"]!.GetValue<string>())));
         Assert.Equal("Sales", list.Object["items"]![0]!["title"]!.GetValue<string>());
-        Assert.Equal(["summary"], (await h.GetAsync("/api/v1/reports", "all")).Object["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()));
+        Assert.Equal(["sales"], (await h.GetAsync("/api/v1/pages?kind=dashboard", "all")).Object["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()));
+        Assert.Equal(["summary"], (await h.GetAsync("/api/v1/pages?kind=report", "all")).Object["items"]!.AsArray().Select(i => i!["name"]!.GetValue<string>()));
 
-        var opened = await h.GetAsync("/api/v1/dashboards/sales", "all");
+        var opened = await h.GetAsync("/api/v1/pages/sales", "all");
         Assert.Equal(200, opened.Status);
-        Assert.Equal("dashboard/sales@1", opened.Headers.GetValues("X-DbData-Definition").Single());
+        Assert.Equal("page/sales@1", opened.Headers.GetValues("X-DbData-Definition").Single());
         var body = opened.Object;
         Assert.Equal(("dashboard", "sales", "Sales", "1"), (body["kind"]!.GetValue<string>(), body["name"]!.GetValue<string>(), body["title"]!.GetValue<string>(), body["version"]!.GetValue<string>()));
         Assert.Equal("2026-11-08T12:00:00Z", body["as_of"]!.GetValue<string>());
@@ -88,13 +90,14 @@ public sealed class ViewsModuleTests : IDisposable
         Assert.Equal("metric", body["document"]!["widgets"]!["revenue"]!["type"]!.GetValue<string>());
         Assert.Equal([("desk", "reflow", true), ("kpi", "reflow", false)], body["layouts"]!.AsArray().Select(l => (l!["name"]!.GetValue<string>(), l["type"]!.GetValue<string>(), l["default"]!.GetValue<bool>())));
 
-        var report = await h.GetAsync("/api/v1/reports/summary", "all");
+        var report = await h.GetAsync("/api/v1/pages/summary", "all");
         Assert.Equal("print", report.Object["layouts"]![0]!["name"]!.GetValue<string>());
         Assert.Equal("flow", report.Object["layouts"]![0]!["type"]!.GetValue<string>());
 
-        // a kind is its own collection: the dashboard is not a report
-        var wrong = await h.GetAsync("/api/v1/reports/sales", "all");
-        Assert.Equal((404, "not_found"), (wrong.Status, wrong.Object["code"]!.GetValue<string>()));
+        // a kind that is not one of a page's is refused in words
+        var wrong = await h.GetAsync("/api/v1/pages?kind=view", "all");
+        Assert.Equal((400, "invalid"), (wrong.Status, wrong.Object["code"]!.GetValue<string>()));
+        Assert.Contains("dashboard", wrong.Object["message"]!.GetValue<string>());
     }
 
     [Fact]
@@ -103,7 +106,7 @@ public sealed class ViewsModuleTests : IDisposable
         await using var h = await ViewsHarness.StartAsync(engines);
         foreach (var token in new string?[] { null, "nobody" })
         {
-            var reply = await h.GetAsync("/api/v1/dashboards/sales", token);
+            var reply = await h.GetAsync("/api/v1/pages/sales", token);
             Assert.Equal((401, "unauthenticated"), (reply.Status, reply.Object["code"]!.GetValue<string>()));
             Assert.Equal("Bearer", reply.Headers.WwwAuthenticate.Single().Scheme);
         }
@@ -231,7 +234,7 @@ public sealed class ViewsModuleTests : IDisposable
         Assert.Equal("denied", west.Object["widgets"]!["revenue"]!["code"]!.GetValue<string>());
         Assert.NotEqual("error", entries["by_region"]);
         Assert.Equal("control", entries["regions"]);
-        var audit = Audited(h, "view.render").Single().Entry;
+        var audit = Audited(h, "page.render").Single().Entry;
         Assert.Equal("ok", audit.Outcome);
         var detail = JsonNode.Parse(audit.Detail!)!;
         Assert.Equal(1, detail["errors"]!.GetValue<int>());
@@ -273,7 +276,7 @@ public sealed class ViewsModuleTests : IDisposable
         Assert.True(h.Host.Received.Count > before);
 
         // a new version of the model's dependants is a new scope: publishing a new dashboard version does not answer from the old rows
-        var scoped = h.Published.Dashboards.Find("sales")!.CacheScope;
+        var scoped = h.Published.Pages.Find("sales")!.CacheScope;
         Assert.Contains("semantic-model:sales_catalog@1", scoped);
     }
 
@@ -289,8 +292,8 @@ public sealed class ViewsModuleTests : IDisposable
         Assert.Equal(200, ok.Status);
         Assert.Equal(["West"], TableRegions(ok));                     // the person's rows still apply inside the app
         Assert.All(h.Host.Received, r => Assert.Equal("portal", r.Context.Caller.Claims["app"]));
-        Assert.Equal(200, (await h.GetAsync("/api/v1/dashboards/sales", "app-sales")).Status);
-        Assert.Single((await h.GetAsync("/api/v1/dashboards", "app-sales")).Object["items"]!.AsArray());
+        Assert.Equal(200, (await h.GetAsync("/api/v1/pages/sales", "app-sales")).Status);
+        Assert.Equal(2, (await h.GetAsync("/api/v1/pages", "app-sales")).Object["items"]!.AsArray().Count);
 
         h.Host.Received.Clear();
         foreach (var token in new[] { "app-other", "app-none" })
@@ -298,13 +301,13 @@ public sealed class ViewsModuleTests : IDisposable
             var denied = await h.RenderAsync(token);
             Assert.Equal((403, "denied"), (denied.Status, denied.Object["code"]!.GetValue<string>()));
             Assert.Contains("sales_catalog", denied.Object["message"]!.GetValue<string>());
-            Assert.Equal(403, (await h.GetAsync("/api/v1/dashboards/sales", token)).Status);
-            Assert.Empty((await h.GetAsync("/api/v1/dashboards", token)).Object["items"]!.AsArray());
+            Assert.Equal(403, (await h.GetAsync("/api/v1/pages/sales", token)).Status);
+            Assert.Empty((await h.GetAsync("/api/v1/pages", token)).Object["items"]!.AsArray());
         }
         Assert.Empty(h.Host.Received);                               // nothing was asked of the core for a refused app
 
         // the audit says it was an app, and which
-        var rows = Audited(h, "view.render");
+        var rows = Audited(h, "page.render");
         Assert.Equal([("u-west", "app", "portal", "ok"), ("u-west", "app", "budget", "refused"), ("u-all", "app", "empty", "refused")],
             rows.Select(r => (r.Entry.ActorId, r.Entry.ViaKind, r.Entry.ViaId, r.Entry.Outcome)));
     }
@@ -316,19 +319,19 @@ public sealed class ViewsModuleTests : IDisposable
     public async Task Every_call_is_audited_with_who_what_version_and_outcome_and_never_a_value(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
-        await h.GetAsync("/api/v1/dashboards", "all");
-        await h.GetAsync("/api/v1/dashboards/sales", "all");
+        await h.GetAsync("/api/v1/pages", "all");
+        await h.GetAsync("/api/v1/pages/sales", "all");
         await h.RenderAsync("west", Region("West"));
-        await h.GetAsync("/api/v1/dashboards/missing", "west");
-        var export = await h.GetAsync("/api/v1/dashboards/sales/export?format=pdf&layout=desk", "all");
+        await h.GetAsync("/api/v1/pages/missing", "west");
+        var export = await h.GetAsync("/api/v1/pages/sales/export?format=pdf&layout=desk", "all");
         Assert.Equal((501, "export_unavailable"), (export.Status, export.Object["code"]!.GetValue<string>()));
         Assert.Contains("views.export", export.Object["message"]!.GetValue<string>());
 
         var rows = Audited(h).Select(r => r.Entry).ToList();
-        Assert.Equal(["view.list", "view.open", "view.render", "view.open", "view.export"], rows.Select(r => r.Verb));
+        Assert.Equal(["page.list", "page.open", "page.render", "page.open", "page.export"], rows.Select(r => r.Verb));
         Assert.Equal(["ok", "ok", "ok", "refused", "refused"], rows.Select(r => r.Outcome));
         Assert.Equal(["u-all", "u-all", "u-west", "u-west", "u-all"], rows.Select(r => r.ActorId));
-        Assert.All(rows, r => Assert.Equal(("person", "api", "dashboard"), (r.ActorKind, r.ViaKind, r.TargetKind)));
+        Assert.All(rows, r => Assert.Equal(("person", "api", "page"), (r.ActorKind, r.ViaKind, r.TargetKind)));
         Assert.Equal([null, "sales@1", "sales@1", "missing", "sales@1"], rows.Select(r => r.TargetId));
         // the detail is JSON (a server engine keeps it as it likes, so it is read, not compared as text)
         var render = JsonNode.Parse(rows[2].Detail!)!;
@@ -344,7 +347,7 @@ public sealed class ViewsModuleTests : IDisposable
     public async Task An_answer_that_cannot_be_audited_is_not_given()
     {
         await using var h = await ViewsHarness.StartAsync(engines, audit: new ThrowingAudit());
-        foreach (var reply in new[] { await h.GetAsync("/api/v1/dashboards/sales", "all"), await h.RenderAsync("all"), await h.GetAsync("/api/v1/dashboards", "all") })
+        foreach (var reply in new[] { await h.GetAsync("/api/v1/pages/sales", "all"), await h.RenderAsync("all"), await h.GetAsync("/api/v1/pages", "all") })
         {
             Assert.Equal((500, "audit_unavailable"), (reply.Status, reply.Object["code"]!.GetValue<string>()));
             Assert.DoesNotContain("widgets", reply.Text);
@@ -359,25 +362,25 @@ public sealed class ViewsModuleTests : IDisposable
     public async Task A_new_version_is_served_after_the_follower_looks_and_a_rollback_goes_back(string engine)
     {
         await using var h = await ViewsHarness.StartAsync(engines, engine);
-        Assert.Equal("1", (await h.GetAsync("/api/v1/dashboards/sales", "all")).Object["version"]!.GetValue<string>());
+        Assert.Equal("1", (await h.GetAsync("/api/v1/pages/sales", "all")).Object["version"]!.GetValue<string>());
 
-        h.Publisher.Publish(new PublishRequest("dashboard", "sales", ViewsHarness.Dashboard("Sales v2"), "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
+        h.Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "sales", ViewsHarness.Dashboard("Sales v2"), "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
         // not yet: the instance serves what it has until it looks, and its health says the group is ahead
-        Assert.Equal("1", (await h.GetAsync("/api/v1/dashboards/sales", "all")).Object["version"]!.GetValue<string>());
+        Assert.Equal("1", (await h.GetAsync("/api/v1/pages/sales", "all")).Object["version"]!.GetValue<string>());
         var behind = await h.GetAsync("/health", "all");
         Assert.Equal(200, behind.Status);
         Assert.Equal("degraded", behind.Object["state"]!.GetValue<string>());
-        Assert.Equal(("dashboard", "sales", 2, 1), (behind.Object["not_served"]![0]!["kind"]!.GetValue<string>(), behind.Object["not_served"]![0]!["name"]!.GetValue<string>(), behind.Object["not_served"]![0]!["version"]!.GetValue<int>(), behind.Object["not_served"]![0]!["served"]!.GetValue<int>()));
+        Assert.Equal(("page", "sales", 2, 1), (behind.Object["not_served"]![0]!["kind"]!.GetValue<string>(), behind.Object["not_served"]![0]!["name"]!.GetValue<string>(), behind.Object["not_served"]![0]!["version"]!.GetValue<int>(), behind.Object["not_served"]![0]!["served"]!.GetValue<int>()));
 
         Assert.Equal(1, h.Module.Refresh());
-        var v2 = await h.GetAsync("/api/v1/dashboards/sales", "all");
+        var v2 = await h.GetAsync("/api/v1/pages/sales", "all");
         Assert.Equal(("2", "Sales v2"), (v2.Object["version"]!.GetValue<string>(), v2.Object["title"]!.GetValue<string>()));
         Assert.Equal("ok", (await h.GetAsync("/health", null)).Object["state"]!.GetValue<string>());
 
-        h.Publisher.Rollback("dashboard", "sales", "ada");
+        h.Publisher.Rollback(ViewDefinitions.Page, "sales", "ada");
         h.Module.Refresh();
-        Assert.Equal("1", (await h.GetAsync("/api/v1/dashboards/sales", "all")).Object["version"]!.GetValue<string>());
-        Assert.Equal(["sales@1", "sales@1", "sales@2", "sales@1"], Audited(h, "view.open").Select(r => r.Entry.TargetId));
+        Assert.Equal("1", (await h.GetAsync("/api/v1/pages/sales", "all")).Object["version"]!.GetValue<string>());
+        Assert.Equal(["sales@1", "sales@1", "sales@2", "sales@1"], Audited(h, "page.open").Select(r => r.Entry.TargetId));
     }
 
     // ---- drain and health
@@ -399,7 +402,7 @@ public sealed class ViewsModuleTests : IDisposable
         await Task.Delay(100);   // on purpose: the drain does not end while a request is in flight, which no event says
         Assert.False(draining.IsCompleted);                          // it waits for the request in flight
 
-        var refused = await h.GetAsync("/api/v1/dashboards/sales", "all");
+        var refused = await h.GetAsync("/api/v1/pages/sales", "all");
         Assert.Equal((503, "draining"), (refused.Status, refused.Object["code"]!.GetValue<string>()));
         Assert.Equal("5", refused.Headers.RetryAfter!.Delta!.Value.TotalSeconds.ToString());
         Assert.Equal(503, (await h.RenderAsync("all")).Status);
@@ -415,7 +418,7 @@ public sealed class ViewsModuleTests : IDisposable
 
         h.Module.Resume();
         h.Host.Before = null;
-        Assert.Equal(200, (await h.GetAsync("/api/v1/dashboards/sales", "all")).Status);
+        Assert.Equal(200, (await h.GetAsync("/api/v1/pages/sales", "all")).Status);
 
         await h.Module.StopAsync();
         Assert.Equal(ServingHealthState.Down, h.Module.Health().State);
@@ -431,7 +434,7 @@ public sealed class ViewsModuleTests : IDisposable
         var o = health.Object;
         Assert.Equal(200, health.Status);
         Assert.Equal(("views", "ok", false, 0), (o["module"]!.GetValue<string>(), o["state"]!.GetValue<string>(), o["draining"]!.GetValue<bool>(), o["in_flight"]!.GetValue<int>()));
-        Assert.Equal((1, 1), (o["served"]!["dashboards"]!.GetValue<int>(), o["served"]!["reports"]!.GetValue<int>()));
+        Assert.Equal(2, o["served"]!["pages"]!.GetValue<int>());
         Assert.Empty(o["not_served"]!.AsArray());
         Assert.True(o["cache"]!["enabled"]!.GetValue<bool>());
         Assert.True(o["cache"]!["hits"]!.GetValue<long>() > 0);

@@ -48,7 +48,7 @@ public sealed class SubscriptionRenderer(ViewsApi api, ViewsPublications publish
             var failed = Failed(answer.Headers);
             var total = answer.Headers is not null && answer.Headers.TryGetValue("X-DbData-Export-Widgets", out var t) && int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
             if (failed.Count > 0 && failed.Count == total && failed.All(f => f.Code == "denied"))
-                return new RenderResult.AccessLost($"every widget of the page '{request.View}' is denied to this person ({string.Join(", ", failed.Select(f => f.Id))}).");
+                return new RenderResult.AccessLost($"every widget of the {(published.Pages.Find(request.View) is { } page ? PageKinds.Name(page.Document.Kind) : "page")} '{request.View}' is denied to this person ({string.Join(", ", failed.Select(f => f.Id))}).");
             var notes = failed.Select(f => $"The widget '{f.Id}' could not be resolved ({f.Code}); its place shows the error." ).ToList();
             var served = request.Kind == ViewsApi.AppPageKind ? null : published.Pages.Find(request.View);
             var title = served?.Document.Title ?? request.View;

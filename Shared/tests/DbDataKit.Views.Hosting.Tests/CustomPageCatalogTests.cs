@@ -8,7 +8,7 @@ using DbDataKit.Views.Export;
 namespace DbDataKit.Views.Hosting.Tests;
 
 /// <summary>
-/// Custom pages in the views module (plan 32 DBR33): the catalog lists an app's <c>kind: page</c> views by their manifest entries (folder <c>/Pages</c>, type <c>page</c>), opens one as a link to the apps host with its parameters, says the formats
+/// Custom pages in the views module (plan 32 DBR33): the catalog lists an app's <c>kind: page</c> views by their manifest entries (folder <c>/App pages</c>, type <c>app-page</c>), opens one as a link to the apps host with its parameters, says the formats
 /// and whether the host can make them now, and the module's export route takes a page (<c>/api/v1/apps/&lt;instance&gt;/pages/&lt;name&gt;/export</c>) with its parameters read against the manifest entry. A fake exporter stands in for the browser:
 /// what is checked here is who sees a page, what the address says and what is audited, not the drawing (that is <c>CustomViewExportTests</c> in Chromium).
 /// </summary>
@@ -73,21 +73,21 @@ public sealed class CustomPageCatalogTests : IDisposable
         var catalog = Catalog(h, new ViewsOptions { CustomApps = new Apps(), Exporter = new FakeExporter() });
 
         var root = await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery());
-        Assert.Equal(["folder/dashboards", "folder/reports", "folder/pages"], root.Select(i => i.Id));
-        var pages = await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery("/Pages"));
+        Assert.Equal(["folder/dashboards", "folder/reports", "folder/app-pages"], root.Select(i => i.Id));
+        var pages = await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery("/App pages"));
         var page = Assert.Single(pages);   // the widget has no address and is not listed
-        Assert.Equal(("page/acme.regional-detail", "/Pages/acme.regional-detail", "Regional detail", ReportItemTypes.AppPage, "views:page/acme.regional-detail"), (page.Id, page.Path, page.Name, page.Type, page.Key));
-        Assert.Equal(["page/acme.regional-detail"], (await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery(Search: "regional"))).Select(i => i.Id));
-        Assert.Equal(ReportItemTypes.AppPage, (await catalog.FindAsync(Viewer(h, "all"), "page/acme.regional-detail"))!.Type);
+        Assert.Equal(("app-page/acme.regional-detail", "/App pages/acme.regional-detail", "Regional detail", ReportItemTypes.AppPage, "views:app-page/acme.regional-detail"), (page.Id, page.Path, page.Name, page.Type, page.Key));
+        Assert.Equal(["app-page/acme.regional-detail"], (await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery(Search: "regional"))).Select(i => i.Id));
+        Assert.Equal(ReportItemTypes.AppPage, (await catalog.FindAsync(Viewer(h, "all"), "app-page/acme.regional-detail"))!.Type);
 
         // a clerk may not open the instance: no folder, no page, and the id looks like any other that is not there
         var bob = Viewer(h, "bob");
         Assert.Equal(["folder/dashboards", "folder/reports"], (await catalog.BrowseAsync(bob, new ReportCatalogQuery())).Select(i => i.Id));
-        Assert.Empty(await catalog.BrowseAsync(bob, new ReportCatalogQuery("/Pages")));
-        Assert.Null(await catalog.FindAsync(bob, "page/acme.regional-detail"));
-        await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(bob, "page/acme.regional-detail"));
+        Assert.Empty(await catalog.BrowseAsync(bob, new ReportCatalogQuery("/App pages")));
+        Assert.Null(await catalog.FindAsync(bob, "app-page/acme.regional-detail"));
+        await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(bob, "app-page/acme.regional-detail"));
         // an app's token sees only its own instance's pages
-        Assert.Empty(await catalog.BrowseAsync(Viewer(h, "app-sales"), new ReportCatalogQuery("/Pages")));
+        Assert.Empty(await catalog.BrowseAsync(Viewer(h, "app-sales"), new ReportCatalogQuery("/App pages")));
         // a host with no apps has no folder
         var none = Catalog(h, new ViewsOptions());
         Assert.Equal(["folder/dashboards", "folder/reports"], (await none.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery())).Select(i => i.Id));
@@ -100,26 +100,26 @@ public sealed class CustomPageCatalogTests : IDisposable
         var catalog = Catalog(h, new ViewsOptions { CustomApps = new Apps(), Exporter = new FakeExporter() });
         var all = Viewer(h, "all");
 
-        var parameters = await catalog.ParametersAsync(all, "page/acme.regional-detail");
+        var parameters = await catalog.ParametersAsync(all, "app-page/acme.regional-detail");
         Assert.Equal([("region", "string", true), ("top", "integer", false)], parameters.Select(p => (p.Name, p.Type, p.Required)));
 
-        var opening = await catalog.OpenAsync(all, "page/acme.regional-detail", new Dictionary<string, string?> { ["region"] = "West & East", ["top"] = "5" });
+        var opening = await catalog.OpenAsync(all, "app-page/acme.regional-detail", new Dictionary<string, string?> { ["region"] = "West & East", ["top"] = "5" });
         Assert.Equal((ReportOpenModes.Link, "Regional detail"), (opening.Mode, opening.Title));
         Assert.Equal("https://apps.example/apps/acme/views/regional-detail?region=West%20%26%20East&top=5", opening.Url);
-        var wrong = await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(all, "page/acme.regional-detail", new Dictionary<string, string?> { ["nope"] = "1" }));
+        var wrong = await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(all, "app-page/acme.regional-detail", new Dictionary<string, string?> { ["nope"] = "1" }));
         Assert.Equal("invalid", wrong.Code);
         Assert.Contains("no parameter 'nope'", wrong.Message);
-        Assert.Equal("invalid", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(all, "page/acme.regional-detail", layout: "print"))).Code);
+        Assert.Equal("invalid", (await Assert.ThrowsAsync<ReportCatalogException>(() => catalog.OpenAsync(all, "app-page/acme.regional-detail", layout: "print"))).Code);
 
-        var exports = await catalog.ExportsAsync(all, "page/acme.regional-detail");
+        var exports = await catalog.ExportsAsync(all, "app-page/acme.regional-detail");
         Assert.Equal([("pdf", true), ("png", true)], exports.Select(e => (e.Format, e.Available)));
-        var down = await Catalog(h, new ViewsOptions { CustomApps = new Apps(), Exporter = new FakeExporter(available: false) }).ExportsAsync(all, "page/acme.regional-detail");
+        var down = await Catalog(h, new ViewsOptions { CustomApps = new Apps(), Exporter = new FakeExporter(available: false) }).ExportsAsync(all, "app-page/acme.regional-detail");
         Assert.All(down, e => { Assert.False(e.Available); Assert.Equal("no browser here", e.Reason); });
-        Assert.False((await catalog.PermissionsAsync(all, "page/acme.regional-detail")).Known);
+        Assert.False((await catalog.PermissionsAsync(all, "app-page/acme.regional-detail")).Known);
 
         // a host that does not know where its apps are cannot open the page from the catalog, and says so
         var lost = Catalog(h, new ViewsOptions { CustomApps = new Apps(address: null) });
-        var refused = await Assert.ThrowsAsync<ReportCatalogException>(() => lost.OpenAsync(all, "page/acme.regional-detail"));
+        var refused = await Assert.ThrowsAsync<ReportCatalogException>(() => lost.OpenAsync(all, "app-page/acme.regional-detail"));
         Assert.Equal("unsupported", refused.Code);
         Assert.Contains("/apps/acme/views/regional-detail", refused.Message);
 

@@ -113,7 +113,7 @@ public sealed class CustomViewExportTests : IDisposable
         var apps = new Apps(files);
         var exporter = new ChromiumExporter(TestBrowser.Settings());
         var h = await ViewsHarness.StartAsync(engines, exporter: exporter, pageAssets: print, customApps: apps);
-        h.Publisher.Publish(new PublishRequest("dashboard", "custom-board", board, "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
+        h.Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "custom-board", board, "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
         h.Module.Refresh();
         return (h, exporter, apps);
     }
@@ -137,7 +137,7 @@ public sealed class CustomViewExportTests : IDisposable
         await using var _1 = h;
         await using var _2 = exporter;
 
-        var all = await h.GetBytesAsync("/api/v1/dashboards/custom-board/export?format=pdf", "all");
+        var all = await h.GetBytesAsync("/api/v1/pages/custom-board/export?format=pdf", "all");
         Assert.True(all.Status == 200, Encoding.UTF8.GetString(all.Bytes));
         var allText = string.Join(" ", PageTexts(all.Bytes));
         Assert.Contains("RegionGrid print", allText);          // drawn in the print mode, by the frame
@@ -146,7 +146,7 @@ public sealed class CustomViewExportTests : IDisposable
         // nothing was blocked or missing: every file the frame loaded was the app's own, from the one-shot origin
         Assert.False(all.Response.Headers.Contains("X-DbData-Export-Warnings"), "an export of a custom widget loads only the app's own files");
 
-        var west = await h.GetBytesAsync("/api/v1/dashboards/custom-board/export?format=pdf", "west");
+        var west = await h.GetBytesAsync("/api/v1/pages/custom-board/export?format=pdf", "west");
         Assert.Equal(200, west.Status);
         var westText = string.Join(" ", PageTexts(west.Bytes));
         Assert.Contains("West", westText);
@@ -159,7 +159,7 @@ public sealed class CustomViewExportTests : IDisposable
         var (h, exporter, _) = await StartAsync(Board("  broken: {type: custom, component: sales-portal/FailingWidget}", "      - {widget: broken, x: 4, y: 0, w: 8, h: 4}"));
         await using var _1 = h;
         await using var _2 = exporter;
-        var answer = await h.GetBytesAsync("/api/v1/dashboards/custom-board/export?format=pdf", "all");
+        var answer = await h.GetBytesAsync("/api/v1/pages/custom-board/export?format=pdf", "all");
         var text = Words(answer.Bytes);
         Assert.Equal(500, answer.Status);
         Assert.True(text.Contains("`broken`"), text);
@@ -172,7 +172,7 @@ public sealed class CustomViewExportTests : IDisposable
         var (h, exporter, _) = await StartAsync(Board("  tall: {type: custom, component: sales-portal/TallWidget}", "      - {widget: tall, x: 4, y: 0, w: 8, h: 4}"));
         await using var _1 = h;
         await using var _2 = exporter;
-        var answer = await h.GetBytesAsync("/api/v1/dashboards/custom-board/export?format=pdf", "all");
+        var answer = await h.GetBytesAsync("/api/v1/pages/custom-board/export?format=pdf", "all");
         var text = Words(answer.Bytes);
         Assert.Equal(500, answer.Status);
         Assert.Contains("`tall`", text);
@@ -185,7 +185,7 @@ public sealed class CustomViewExportTests : IDisposable
         var (h, exporter, _) = await StartAsync(Board("  ghost: {type: custom, component: other-app/Thing}", "      - {widget: ghost, x: 4, y: 0, w: 8, h: 4}"));
         await using var _1 = h;
         await using var _2 = exporter;
-        var answer = await h.GetBytesAsync("/api/v1/dashboards/custom-board/export?format=pdf", "all");
+        var answer = await h.GetBytesAsync("/api/v1/pages/custom-board/export?format=pdf", "all");
         var text = Words(answer.Bytes);
         Assert.Contains("`ghost`", text);
         Assert.Contains("custom_not_served", text);
@@ -225,7 +225,7 @@ public sealed class CustomViewExportTests : IDisposable
     }
 
     private static SubscriptionRender Ask(string subscriber, string view = "sales-portal.regional", bool preview = false, string format = "pdf") =>
-        new(Guid.NewGuid(), subscriber, "page", view, new Dictionary<string, JsonNode?>(), null, format, null, preview);
+        new(Guid.NewGuid(), subscriber, SubscriptionSpec.AppPage, view, new Dictionary<string, JsonNode?>(), null, format, null, preview);
 
     [Fact]
     public async Task A_subscription_to_a_custom_page_delivers_the_pdf_as_the_subscriber_with_their_own_rows_a_picture_and_one_link()
@@ -248,7 +248,7 @@ public sealed class CustomViewExportTests : IDisposable
         Assert.Equal(new byte[] { 137, 80, 78, 71 }, all.Preview![..4]);                     // the inline picture is the same page drawn once more
         Assert.Null(west.Preview);
         // audited as the subscriber, as a page
-        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: "view.export", Limit: 100)), r => r.Entry.TargetKind == "page" && r.Entry.TargetId == "sales-portal.regional" && r.Entry.ActorId == "u-west");
+        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: "page.export", Limit: 100)), r => r.Entry.TargetKind == "app-page" && r.Entry.TargetId == "sales-portal.regional" && r.Entry.ActorId == "u-west");
     }
 
     [Fact]
@@ -270,10 +270,14 @@ public sealed class CustomViewExportTests : IDisposable
     }
 
     [Fact]
-    public void A_subscription_of_kind_page_is_a_pdf_of_an_instance_and_a_name()
+    public void A_subscription_of_kind_app_page_is_a_pdf_of_an_instance_and_a_name()
     {
-        JsonObject Spec(string view, string format = "pdf", string? extra = null) => JsonNode.Parse($$"""{"name":"x","kind":"page","view":"{{view}}","format":"{{format}}","channel":"mail","schedule":{"cron":"0 7 * * 1","time_zone":"UTC"}{{extra}}}""")!.AsObject();
-        Assert.Equal("page", SubscriptionSpec.Read(Spec("sales-portal.regional"), "test").Fields.Kind);
+        JsonObject Spec(string view, string format = "pdf", string? extra = null, string kind = "app-page") => JsonNode.Parse($$"""{"name":"x","kind":"{{kind}}","view":"{{view}}","format":"{{format}}","channel":"mail","schedule":{"cron":"0 7 * * 1","time_zone":"UTC"}{{extra}}}""")!.AsObject();
+        Assert.Equal("app-page", SubscriptionSpec.Read(Spec("sales-portal.regional"), "test").Fields.Kind);
+        // a published dashboard or report is a page: the kinds it was subscribed by before are refused in words
+        Assert.Equal("page", SubscriptionSpec.Read(Spec("sales", kind: "page"), "test").Fields.Kind);
+        Assert.Contains("kind `dashboard` is gone", Assert.Throws<SubscriptionSpecException>(() => SubscriptionSpec.Read(Spec("sales", kind: "dashboard"), "test")).Message);
+        Assert.Contains("Write `kind: page`", Assert.Throws<SubscriptionSpecException>(() => SubscriptionSpec.Read(Spec("sales", kind: "report"), "test")).Message);
         Assert.Contains("<instance>.<name>", Assert.Throws<SubscriptionSpecException>(() => SubscriptionSpec.Read(Spec("regional"), "test")).Message);
         Assert.Contains("`pdf`", Assert.Throws<SubscriptionSpecException>(() => SubscriptionSpec.Read(Spec("a.b", "xlsx"), "test")).Message);
         Assert.Contains("no layouts", Assert.Throws<SubscriptionSpecException>(() => SubscriptionSpec.Read(Spec("a.b", extra: ",\"layout\":\"print\""), "test")).Message);
