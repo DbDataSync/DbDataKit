@@ -125,7 +125,8 @@ public static class SignerService
                 case ReplaceKeys:
                     if (Text("sealed") is not { } sealedText || Text("passphrase") is not { } given) return Error("replace-keys needs the export file's text and its passphrase");
                     await signer.ReplaceKeysAsync(sealedText, given, stop);
-                    return new JsonObject { ["replaced"] = true, ["root"] = (await signer.StatusAsync(stop)).Root };
+                    var replaced = await signer.StatusAsync(stop);
+                    return new JsonObject { ["replaced"] = true, ["root"] = replaced.Root, ["key_list"] = replaced.KeyList };
                 case ConfirmRestore:
                     return new JsonObject { ["confirmed"] = await signer.ConfirmRestoreAsync(stop) };
                 case RevokeConsole:
@@ -148,6 +149,7 @@ public static class SignerService
                         ["issued"] = status.Issued,
                         ["revoked"] = status.Revoked,
                         ["publisher"] = status.Publisher,
+                        ["key_list"] = status.KeyList,
                     };
                 default:
                     return Error($"the signer's machine has no command '{Text("call")}'");
