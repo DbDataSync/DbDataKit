@@ -42,7 +42,26 @@ internal static class TestTempRoot
             Environment.SetEnvironmentVariable("TMPDIR", Folder);
         }
 
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Remove(Folder);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => RemoveAtExit(Folder);
+    }
+
+    // VSTest kills its test host 100 ms after the run ends, which is less than a large folder takes, so on Unix a shell that outlives this process removes it
+    private static void RemoveAtExit(string folder)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                // the redirection lets go of this process's output, which `dotnet test` reads to its end
+                var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+                foreach (var argument in new[] { "-c", "exec >/dev/null 2>&1 </dev/null; chmod -R u+rwX \"$0\"; rm -rf \"$0\"", folder }) start.ArgumentList.Add(argument);
+                using var remover = Process.Start(start);
+                return;
+            }
+            catch (System.ComponentModel.Win32Exception ex) { Report(folder, ex); }
+        }
+
+        Remove(folder);
     }
 
     /// <summary>Removes the run folders in <paramref name="parent"/> that a process left because it was killed.</summary>
