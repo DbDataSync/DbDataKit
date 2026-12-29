@@ -50,6 +50,9 @@ public sealed record SignerAuthority(X509Certificate2 Root, X509Certificate2 Iss
 /// <param name="Widened">The reads of a secret or a source, the zones' vaults and the vault nodes it grants that the policy before did not.</param>
 public sealed record SignedPolicy(string Text, long Sequence, DateTimeOffset? RestoredAt, IReadOnlyList<string> Widened)
 {
+    /// <summary>Why the signer did not take the number the peer said it holds; null when it took it, or the number was below its own.</summary>
+    public string? HeldRefused { get; init; }
+
     /// <summary>Each part of the policy asked for (<see cref="PolicyParts"/>), signed with the same number, by its key.</summary>
     public IReadOnlyDictionary<string, string> Parts { get; init; } = new Dictionary<string, string>();
 }
@@ -155,11 +158,11 @@ public sealed class SignerClient(ISignerChannel channel)
     /// The policy of <paramref name="text"/> (null: the text the signer signed last) numbered and signed with the lists of the signer's records, and the
     /// <paramref name="proxies"/> the signer holds a current certificate for; with it, each of <paramref name="parts"/> (<see cref="PolicyParts.KeyOf"/>).
     /// </summary>
-    public async Task<SignedPolicy> PublishAsync(string? text, long? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null, IReadOnlyCollection<string>? parts = null)
+    public async Task<SignedPolicy> PublishAsync(string? text, SignerHeld? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null, IReadOnlyCollection<string>? parts = null)
     {
         var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, Held = held, Proxies = proxies is null ? null : [.. proxies], Parts = parts is null ? null : [.. parts] }, ct);
         return new SignedPolicy(answer.Policy ?? throw new SignerUnreachableException($"{channel.Where} answered a publish with no policy"), answer.Sequence ?? 0,
-            answer.RestoredAt, answer.Widened ?? []) { Parts = answer.Parts ?? [] };
+            answer.RestoredAt, answer.Widened ?? []) { Parts = answer.Parts ?? [], HeldRefused = answer.HeldRefused };
     }
 
     /// <summary>

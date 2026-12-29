@@ -576,11 +576,21 @@ public sealed class SuiteSigner : IDisposable
         return SignerAnswer.Ok() with { Revoked = revoked };
     }
 
+    /// <summary>
+    /// How far above the signer's time, in seconds, a held number may be. A policy's number is the time in seconds when it was signed, or one above the
+    /// number before when policies change faster than once a second, so a number the signer signed is never much above the time.
+    /// </summary>
+    public static readonly TimeSpan HeldAhead = TimeSpan.FromHours(1);
+
     // the policy, numbered and signed: its text must read; its number grows whenever what it says changes and is never below the current time in seconds,
-    // and a peer holding a number at or above the signer's own means the signer's records were restored, so it renews nothing until a person confirms it
+    // and a peer that proves it holds a number at or above the signer's own means the signer's records were restored, so it renews nothing until a person
+    // confirms it. A held number the peer did not prove, or one far above the time, is not taken: it changes neither the number nor the signer's mode,
+    // and the answer says why
+    // Design: docs/suite-trust.md#a-restored-console
     private async Task<SignerAnswer> PublishAsync(SignerRequest request, CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
+        string? heldRefused = null;
         var (sequence, restored, policy, widened, parts) = await Records.ChangeAsync(book =>
         {
             var row = book.Policy;
@@ -601,10 +611,14 @@ public sealed class SuiteSigner : IDisposable
             var sequence = row?.Sequence ?? 0;
             var restoredAt = row?.RestoredAt;
             if (row is null || row.Digest != digest) sequence = Math.Max(sequence + 1, now.ToUnixTimeSeconds());
-            if (request.Held is { } held && held >= sequence)
+            if (request.Held is { } held && held.Number >= sequence)
             {
-                sequence = Math.Max(held + 1, now.ToUnixTimeSeconds());
-                restoredAt ??= now;
+                if (HeldProblem(book, held, now) is { } why) heldRefused = why;
+                else
+                {
+                    sequence = Math.Max(held.Number + 1, now.ToUnixTimeSeconds());
+                    restoredAt ??= now;
+                }
             }
             var widened = row?.Text != text ? Widened(row?.Text, policy) : [];
             book.Policy = new SignerPolicyRow(sequence, digest, text, restoredAt) { Proxies = [.. proxies] };
@@ -619,7 +633,42 @@ public sealed class SuiteSigner : IDisposable
             }
             return (sequence, restoredAt, PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, publishers, issued, proxies), widened, parts);
         }, ct);
-        return SignerAnswer.Ok() with { Policy = policy, Sequence = sequence, RestoredAt = restored, Widened = widened.Count > 0 ? [.. widened] : null, Parts = parts.Count > 0 ? parts : null };
+        return SignerAnswer.Ok() with
+        {
+            Policy = policy, Sequence = sequence, RestoredAt = restored, Widened = widened.Count > 0 ? [.. widened] : null, Parts = parts.Count > 0 ? parts : null,
+            HeldRefused = heldRefused,
+        };
+    }
+
+    // why a held number at or above the signer's own is not taken; null when it is, and its proof's nonce is taken then. The peer's certificate must
+    // chain to the suite's root through the signer's issuing key and not be one it revoked; it need not be in the records, since a certificate renewed
+    // after the copy the records were restored from is not
+    private string? HeldProblem(SignerBook book, SignerHeld held, DateTimeOffset now)
+    {
+        var ceiling = now.ToUnixTimeSeconds() + (long)HeldAhead.TotalSeconds;
+        if (held.Number > ceiling)
+            return $"a peer says it holds policy number {held.Number}, more than {HeldAhead.TotalMinutes:0} minutes above the signer's time ({now.ToUnixTimeSeconds()}); the signer signed no such number";
+        if (held.Certificate is null || held.Proof is null) return $"a peer says it holds policy number {held.Number} with no certificate or no proof signed with its key";
+        X509Certificate2 caller;
+        try { caller = Load(held.Certificate); }
+        catch (SignerRefusedException ex)
+        {
+            // recovery: a certificate that does not read proves nothing; the number is not taken, and the answer says why
+            return $"a peer says it holds policy number {held.Number}, and {ex.Message}";
+        }
+        using (caller)
+        {
+            if (SuitePeers.ChainProblem(caller, Authority.Root, [Authority.Issuing], now) is { } chain) return $"a peer says it holds policy number {held.Number}, and {chain}";
+            if (SuiteCertificates.NameOf(caller) is not { } name) return $"a peer says it holds policy number {held.Number}, and its certificate names no peer of the suite";
+            var fingerprint = CertificateFingerprint.Of(caller);
+            if (book.Certificates.FirstOrDefault(c => c.Fingerprint == fingerprint && c.RevokedAt is not null) is { } revoked)
+                return $"{name} says it holds policy number {held.Number}, and its certificate was revoked at {revoked.RevokedAt:u}";
+            if (held.Proof.Problem(caller, ProofCalls.Held, name.ToString(), HeldNumber.Text(held.Number), now) is { } unproven)
+                return $"{name} says it holds policy number {held.Number}, and {unproven}";
+            if (book.Nonces.Any(n => n.Nonce == held.Proof.Nonce)) return $"{name} says it holds policy number {held.Number} with a proof whose nonce was used before";
+            book.Nonces.Add(new SignerNonceRow(held.Proof.Nonce, now));
+            return null;
+        }
     }
 
     // the proxies the console named that hold a current certificate of the signer's for the same instance and group: a caller takes a proxy's address

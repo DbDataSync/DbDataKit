@@ -2371,3 +2371,8 @@ Each item below used to get a message of its own naming what replaced it. It now
   cluster answers a waiting request for the seal key only when it was signed within the last hour. What to do: upgrade the console's machine and
   every server and machine together; a peer of an earlier release cannot renew its certificate with a signer of this release, and joins again if
   its certificate ended meanwhile.
+- **Changed: a signer takes the policy number a peer holds only from the peer's own proof.** A peer signs the number of the policy it holds with
+  its suite certificate's key when it fetches the policy or renews (`held` of the console's trust calls is now `number` and `proof`), and the signer
+  takes a number at or above its own only with that proof and at most an hour above its time. A number the console passes on without it no longer
+  raises the next policy's number or stops the signer's renewals; the console raises a `PolicyNumberRefused` alert on Monitoring instead. What to
+  do: upgrade the console's machine and every server and machine together.

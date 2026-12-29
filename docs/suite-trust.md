@@ -541,7 +541,24 @@ so its calls to the servers stop within the hour.
 ## A restored console
 
 The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
-signed before. When a trusted suite peer holds a higher number than the signer's own, the signer knows its records were restored. It then refuses every
+signed before. Each peer tells the console the number of the policy it holds when it fetches the policy or renews, signed with the key of its
+suite certificate (the call `held`, see "Renewal"). The signer keeps its own highest number in its records and takes a peer's number at or above it
+only when:
+
+- the peer's certificate chains to the suite's root through the signer's issuing key and is not one the signer revoked (it need not be in the
+  records, since a certificate renewed after the backup is not);
+- the proof is signed with that certificate's key for the call `held` and that number, within the clock tolerance, with a random value not used
+  before;
+- the number is at most an hour above the signer's time: the signer signed no number further ahead.
+
+A number the console passes on without the peer's proof, or one far above the time, changes neither the next number nor the signer's mode. The signer
+signs the policy as before, and the console raises an alert on Monitoring that says why it was not taken:
+
+```
+The signer did not take the policy number a peer holds: a peer says it holds policy number 9223372036854775000, more than 60 minutes above the signer's time (1798531200); the signer signed no such number.
+```
+
+When a trusted suite peer proves it holds a number at or above the signer's own, the signer knows its records were restored. It then refuses every
 renewal until a person checks what was forgotten since the backup and runs `dbdatakit signer confirm-restore` on the signer's machine
 (`dbdatakit-console trust confirm-restore` on a console run from a checkout with no host service, where the signer runs in the console's process;
 under the host service that command refuses and says to run `dbdatakit signer ...` on the signer's machine).

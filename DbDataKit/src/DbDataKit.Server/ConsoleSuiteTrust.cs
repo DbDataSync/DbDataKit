@@ -336,12 +336,12 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// A renewal: <paramref name="caller"/>, the certificate the peer presented, must be one the signer issued, not revoked and not ended, and the request
     /// signed with its key; the signer decides. Throws <see cref="SuiteTrustRefusedException"/> saying why not.
     /// </summary>
-    public async Task<TrustAnswer> RenewAsync(X509Certificate2? caller, string? request, long? held, PeerProof? proof, CancellationToken ct)
+    public async Task<TrustAnswer> RenewAsync(X509Certificate2? caller, string? request, HeldNumber? held, PeerProof? proof, CancellationToken ct)
     {
         var peer = Known(caller);
         if (proof is null) throw new SuiteTrustRefusedException("the renewal carries no proof signed with the peer's current key");
         var issued = await Refused(() => _signer.RenewAsync(caller!, request, proof, ct));
-        var policy = await PublishAsync(held, ct, peer);
+        var policy = await PublishAsync(Held(caller, held), ct, peer);
         Fetched(peer);
         return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, policy);
     }
@@ -368,13 +368,13 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// <see cref="SuiteTrustRefusedException"/> saying why not.
     /// Design: docs/vaults.md#the-nodes-certificate
     /// </summary>
-    public async Task<TrustAnswer> VaultAsync(X509Certificate2? caller, string? request, long? held, PeerProof? proof, CancellationToken ct)
+    public async Task<TrustAnswer> VaultAsync(X509Certificate2? caller, string? request, HeldNumber? held, PeerProof? proof, CancellationToken ct)
     {
         var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, request, proof, null, "a vault node's certificate", ct);
         var node = SuiteName.Of(SuiteKinds.Vault, placed.Zone.Name, machine);
         var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, node, consoleMachine, ct));
         _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {node}, the vault node of the zone {placed.Zone.Name} on {machine}.");
-        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct, host));
+        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(Held(caller, held), ct, host));
     }
 
     /// <summary>
@@ -383,13 +383,13 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// that writes the zone's rules, and its key stays in the host's key folder. Throws <see cref="SuiteTrustRefusedException"/> saying why not.
     /// Design: docs/vaults.md#the-zones-rules
     /// </summary>
-    public async Task<TrustAnswer> ReconcilerAsync(X509Certificate2? caller, string? request, long? held, PeerProof? proof, CancellationToken ct)
+    public async Task<TrustAnswer> ReconcilerAsync(X509Certificate2? caller, string? request, HeldNumber? held, PeerProof? proof, CancellationToken ct)
     {
         var (host, machine, placed, consoleMachine) = await PlacedAsync(caller, request, proof, null, "a zone's reconciler's certificate", ct);
         var name = SuiteName.Of(SuiteKinds.Reconciler, placed.Zone.Name, machine);
         var issued = await Refused(() => _signer.VaultAsync(caller!, request, proof!, name, consoleMachine, ct));
         _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined, $"The signer issued a suite certificate to {name}, which writes the OpenBao rules of the zone {placed.Zone.Name} on {machine}.");
-        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(held, ct, host));
+        return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(Held(caller, held), ct, host));
     }
 
     // the host that presented caller, its machine, and the zone's node the last signed policy places there (the console's own machine holds the node of
@@ -537,13 +537,17 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     }
 
     /// <summary>The published policy for a peer that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the signer did not issue it, or revoked it.</summary>
-    public async Task<TrustAnswer> PolicyAsync(X509Certificate2? caller, long? held, CancellationToken ct)
+    public async Task<TrustAnswer> PolicyAsync(X509Certificate2? caller, HeldNumber? held, CancellationToken ct)
     {
         var peer = Known(caller);
-        var policy = await PublishAsync(held, ct, peer);
+        var policy = await PublishAsync(Held(caller, held), ct, peer);
         Fetched(peer);
         return new TrustAnswer(null, null, null, policy);
     }
+
+    // the number a peer holds as the signer is asked to weigh it: with the certificate the peer presented, which the peer's proof was made with
+    private static SignerHeld? Held(X509Certificate2? caller, HeldNumber? held) =>
+        held is null ? null : new SignerHeld(held.Number, caller is null ? null : Convert.ToBase64String(caller.RawData), held.Proof);
 
     /// <summary>The peer that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the signer did not issue it, revoked it, or it ended.</summary>
     public SuiteName PeerOf(X509Certificate2? caller) => Known(caller);
@@ -612,11 +616,11 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// <summary>
     /// The policy as the signer signs it now, of <c>trust-policy.yaml</c> (or, while the file does not read, the text the signer signed last), and the
     /// part of it each server the console manages and every host is sent (<see cref="PolicyParts"/>). <paramref name="held"/> is the number a peer
-    /// holds; one above the signer's own means the signer's records were restored. Returns the part for <paramref name="peer"/>, or the whole policy
-    /// for none.
+    /// holds, with its certificate and its proof; one above the signer's own, which the peer proved, means the signer's records were restored. A number
+    /// the signer did not take raises an alert on Monitoring. Returns the part for <paramref name="peer"/>, or the whole policy for none.
     /// Design: docs/suite-trust.md#each-peers-part-of-the-policy
     /// </summary>
-    public async Task<string> PublishAsync(long? held, CancellationToken ct, SuiteName? peer = null)
+    public async Task<string> PublishAsync(SignerHeld? held, CancellationToken ct, SuiteName? peer = null)
     {
         await _publishing.WaitAsync(ct);
         try
@@ -629,6 +633,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
             _published = PublishedPolicy.Verify(signed.Text, Authority.Root, _signer.Channel.Where, now);
             _parts = signed.Parts.ToDictionary(p => p.Key, p => new SignedPart(p.Value, PublishedPolicy.Verify(p.Value, Authority.Root, _signer.Channel.Where, now).ExpiresAt), StringComparer.Ordinal);
             _certificates = await Refused(() => _signer.CertificatesAsync(null, ct));
+            if (signed.HeldRefused is { } refused)
+                _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PolicyNumberRefused, $"The signer did not take the policy number a peer holds: {refused}.");
             if (signed.Widened.Count > 0)
                 _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PolicyWidened, $"The trust policy now lets {string.Join("; ", signed.Widened)}.");
             _restoredAt = signed.RestoredAt;

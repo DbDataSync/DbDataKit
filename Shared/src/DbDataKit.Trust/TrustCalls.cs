@@ -45,10 +45,24 @@ public static class TrustPaths
 
 /// <summary>A peer's call about its trust.</summary>
 /// <param name="Request">For a renewal: a PKCS#10 request (base64 DER) for the peer's new key.</param>
-/// <param name="Held">The number of the published policy the peer holds; null when it holds none. A console that sees a number above its own was
-/// restored from a backup.</param>
+/// <param name="Held">The number of the published policy the peer holds, with the peer's proof of it; null when it holds none. A signer that sees a
+/// number above its own was restored from a backup.</param>
 /// <param name="Proof">For every call but the policy's fetch: the request signed with the peer's current key for the call (<see cref="PeerProof"/>).</param>
-public sealed record TrustCall(string? Request, long? Held, PeerProof? Proof = null);
+public sealed record TrustCall(string? Request, HeldNumber? Held, PeerProof? Proof = null);
+
+/// <summary>
+/// The number of the published policy a peer holds, signed with its suite certificate's key (<see cref="ProofCalls.Held"/>, the number in decimal as
+/// the request): the signer takes a number above its own only with this proof, so the console cannot raise the next policy's number or stop the
+/// signer's renewals on its own word.
+/// Design: docs/suite-trust.md#a-restored-console
+/// </summary>
+/// <param name="Number">The policy's number.</param>
+/// <param name="Proof">The peer's proof of it; null from a caller that signs none, whose number is not taken.</param>
+public sealed record HeldNumber(long Number, PeerProof? Proof)
+{
+    /// <summary>The request a held number's proof signs: the number in decimal.</summary>
+    public static string Text(long number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
 
 /// <summary>The console's answer: a renewed certificate with the issuing key's certificate and the root (for a renewal), and the published policy.</summary>
 /// <param name="Certificate">The new certificate, base64 DER; null for a policy call.</param>
@@ -142,7 +156,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
                 if (HeldPolicy() is not { } held || now - held.Issued >= (fetchAfter ?? FetchAfter))
                 {
                     await TakeImportedAsync(credential, ct);
-                    await FetchPolicyAsync(target, through, ct);
+                    await FetchPolicyAsync(credential, target, through, ct);
                 }
                 // issued by a key the console replaced: peers refuse it once their policy no longer lists that key, so it is renewed at once
                 if (folder.Listed() is { } listed && !listed.Any(k => k.RawData.AsSpan().SequenceEqual(credential.Issuing.RawData)))
@@ -203,7 +217,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     {
         using var key = SuiteCredential.NewKey();
         var request = Convert.ToBase64String(SuiteCredential.Request(key));
-        var answer = await PostAsync(console, through, TrustPaths.Renew, new TrustCall(request, Held(), credential.Prove(ProofCalls.Renew, request, _clock.GetUtcNow())), ct);
+        var answer = await PostAsync(console, through, TrustPaths.Renew, new TrustCall(request, Held(credential), credential.Prove(ProofCalls.Renew, request, _clock.GetUtcNow())), ct);
         X509Certificate2 issued, issuing, root;
         try
         {
@@ -249,7 +263,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         var target = console() ?? throw new SuiteTrustException($"The host has joined no console, so it cannot ask for the certificate of {node}.", refused: false);
         using var through = (handler ?? Handler)(credential);
         var request = Convert.ToBase64String(SuiteCredential.Request(key));
-        var answer = await PostAsync(target, through, path, new TrustCall(request, Held(), credential.Prove(ProofCalls.Vault, request, _clock.GetUtcNow(), node.ToString())), ct);
+        var answer = await PostAsync(target, through, path, new TrustCall(request, Held(credential), credential.Prove(ProofCalls.Vault, request, _clock.GetUtcNow(), node.ToString())), ct);
         X509Certificate2 issued, issuing, root;
         try
         {
@@ -308,7 +322,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         using var credential = await folder.CredentialAsync(ct) ?? throw new SuiteTrustException($"The host holds no suite certificate, so it cannot ask for {what}.", refused: false);
         var target = console() ?? throw new SuiteTrustException($"The host has joined no console, so it cannot ask for {what}.", refused: false);
         using var through = (handler ?? Handler)(credential);
-        return await PostAsync<T>(target, through, path, new TrustCall(request, Held(), credential.Prove(call, request, _clock.GetUtcNow())), ct);
+        return await PostAsync<T>(target, through, path, new TrustCall(request, Held(credential), credential.Prove(call, request, _clock.GetUtcNow())), ct);
     }
 
     /// <summary>
@@ -342,9 +356,9 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         }
     }
 
-    private async Task FetchPolicyAsync(Uri console, HttpMessageHandler through, CancellationToken ct)
+    private async Task FetchPolicyAsync(SuiteCredential credential, Uri console, HttpMessageHandler through, CancellationToken ct)
     {
-        var answer = await PostAsync(console, through, TrustPaths.Policy, new TrustCall(null, Held()), ct);
+        var answer = await PostAsync(console, through, TrustPaths.Policy, new TrustCall(null, Held(credential)), ct);
         if (answer.Policy is { } policy) KeepFetched(policy, console);
     }
 
@@ -354,10 +368,13 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         links?.Succeeded(DbDataKit.Monitoring.LinkNames.Policy, Peer(console), kept.ExpiresAt, PolicyStops);
     }
 
-    private long? Held()
+    // the number of the policy this peer holds, signed with its key: a signer whose records were restored learns it from the peer, not the console
+    private HeldNumber? Held(SuiteCredential credential)
     {
-        try { return folder.Policy()?.Sequence; }
+        long? number;
+        try { number = folder.Policy()?.Sequence; }
         catch (PublishedPolicyException) { return null; }
+        return number is { } held ? new HeldNumber(held, credential.Prove(ProofCalls.Held, HeldNumber.Text(held), _clock.GetUtcNow())) : null;
     }
 
     private static Task<TrustAnswer> PostAsync(Uri console, HttpMessageHandler through, string path, TrustCall call, CancellationToken ct) =>

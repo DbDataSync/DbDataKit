@@ -195,7 +195,7 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_policy_number_grows_with_each_change_and_a_peer_holding_a_higher_one_stops_renewals_until_a_person_confirms()
+    public async Task The_policy_number_grows_with_each_change_and_a_peer_that_proves_it_holds_a_higher_one_stops_renewals_until_a_person_confirms()
     {
         var first = await _client.PublishAsync(null, null, Ct);
         Assert.True(first.Sequence >= _clock.GetUtcNow().ToUnixTimeSeconds());
@@ -214,12 +214,37 @@ public sealed class SuiteSignerTests : IDisposable
 
         Assert.Contains("trust-policy", await RefusedAsync(() => _client.PublishAsync("schema: nonsense/9\n", null, Ct)));
 
-        // a peer holds a number at or above the signer's: its records were restored
-        var restored = await _client.PublishAsync(null, wider.Sequence + 100, Ct);
-        Assert.NotNull(restored.RestoredAt);
-        Assert.True(restored.Sequence > wider.Sequence + 100);
         var (join, key) = await JoinAsync(await RecordAsync());
         using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.JoinAsync(join, Runner(), Ct)).Certificate));
+        var current = (await _client.PublishAsync(null, null, Ct)).Sequence;
+        SignerHeld Held(long number, ECDsa? by = null) =>
+            new(number, Convert.ToBase64String(certificate.RawData), Prove(by ?? key, certificate, ProofCalls.Held, HeldNumber.Text(number)));
+
+        // a held number the peer did not prove, or proved with another key, or far above the time, is not taken: the number and the mode stay
+        var unproven = await _client.PublishAsync(null, new SignerHeld(current + 100, Convert.ToBase64String(certificate.RawData), null), Ct);
+        Assert.Contains("no proof", unproven.HeldRefused);
+        var otherKey = await _client.PublishAsync(null, Held(current + 100, SuiteCredential.NewKey()), Ct);
+        Assert.Contains("not signed with the key", otherKey.HeldRefused);
+        var otherNumber = await _client.PublishAsync(null, Held(current + 100) with { Number = current + 200 }, Ct);
+        Assert.Contains("not signed with the key", otherNumber.HeldRefused);
+        var far = _clock.GetUtcNow().ToUnixTimeSeconds() + (long)SuiteSigner.HeldAhead.TotalSeconds + 60;
+        var tooHigh = await _client.PublishAsync(null, Held(far), Ct);
+        Assert.Contains("above the signer's time", tooHigh.HeldRefused);
+        foreach (var refused in new[] { unproven, otherKey, otherNumber, tooHigh })
+        {
+            Assert.Equal(current, refused.Sequence);
+            Assert.Null(refused.RestoredAt);
+        }
+        Assert.Null((await _signer.StatusAsync(Ct)).RestoredAt);
+        // a number below the signer's own needs no proof: it changes nothing
+        Assert.Null((await _client.PublishAsync(null, new SignerHeld(current - 1, null, null), Ct)).HeldRefused);
+
+        // a peer proves it holds a number at or above the signer's: its records were restored
+        var proof = Held(current + 100);
+        var restored = await _client.PublishAsync(null, proof, Ct);
+        Assert.Null(restored.HeldRefused);
+        Assert.NotNull(restored.RestoredAt);
+        Assert.True(restored.Sequence > current + 100);
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
         Assert.Contains("restored from a backup", await RefusedAsync(() => _client.RenewAsync(certificate, request, Prove(key, certificate, ProofCalls.Renew, request), Ct)));
         Assert.True(await _signer.ConfirmRestoreAsync(Ct));
