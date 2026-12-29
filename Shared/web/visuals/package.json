@@ -25,7 +25,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "vega": "6.4.5",
-    "vega-embed": "7.3.0",
+    "vega-embed": "8.0.1",
     "vega-interpreter": "2.3.5",
     "vega-lite": "6.5.0",
     "yaml": "^2.9.1"
