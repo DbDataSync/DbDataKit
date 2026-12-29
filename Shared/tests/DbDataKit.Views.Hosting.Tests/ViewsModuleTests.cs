@@ -448,8 +448,8 @@ public sealed class ViewsModuleTests : IDisposable
     {
         var database = engines.Create().Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: new StateTestClock(ViewsHarness.Start));
         var kinds = new DefinitionKinds()
-            .Register(new DefinitionKind("data-source", ["serving"], PublishMode.Serve))
-            .Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
+            .Register(new DefinitionKind(DefinitionKindNames.DataSource, ["serving"], PublishMode.Serve))
+            .Register(new DefinitionKind(DefinitionKindNames.SemanticModel, ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
         var publisher = new DefinitionPublisher(database, kinds, null, "serving");
         publisher.Publish(new PublishRequest("data-source", "warehouse", "kind: sqlserver", "ada", "prod", PublishMode.Serve));
 

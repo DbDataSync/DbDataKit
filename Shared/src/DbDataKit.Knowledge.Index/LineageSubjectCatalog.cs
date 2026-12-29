@@ -1,4 +1,5 @@
 using DbDataKit.Lineage;
+using DbDataKit.State;
 
 namespace DbDataKit.Knowledge;
 
@@ -23,7 +24,7 @@ public sealed record LineageSubject(string Type, string Name, string NarrowingKi
 /// </summary>
 public sealed class LineageSubjectCatalog : ISubjectCatalog
 {
-    private static readonly Dictionary<string, string> PackageKinds = new(StringComparer.Ordinal) { ["app"] = "app", ["integration"] = "integration", ["entity-model"] = "store-model", ["semantic-model"] = "semantic-model" };
+    private static readonly Dictionary<string, string> PackageKinds = new(StringComparer.Ordinal) { [DefinitionKindNames.App] = "app", [DefinitionKindNames.Integration] = "integration", [DefinitionKindNames.EntityModel] = "store-model", [DefinitionKindNames.SemanticModel] = "semantic-model" };
 
     private readonly HashSet<string> _present = new(StringComparer.Ordinal);
     private readonly HashSet<string> _previous;

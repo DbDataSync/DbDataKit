@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -34,7 +35,7 @@ public sealed record GatewayConsumer(string Kind, string Name, IReadOnlyList<str
 public static class GatewayLineageGraph
 {
     /// <summary>The kind of a consumer that is an app instance.</summary>
-    public const string AppConsumerKind = "app";
+    public const string AppConsumerKind = DefinitionKindNames.App;
 
     private static readonly Regex Plain = new(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
@@ -83,10 +84,10 @@ public static class GatewayLineageGraph
 
         string ServingNode(string source)
         {
-            var id = LineageIdentity.SuiteObject(instanceId, "data-source", source);
+            var id = LineageIdentity.SuiteObject(instanceId, DefinitionKindNames.DataSource, source);
             if (!nodes.ContainsKey(id))
                 nodes[id] = new LineageNode(id, NodeKind.Serving, source, UnknownUpstream: false,
-                    new Dictionary<string, string> { ["serving"] = "data-source", ["provider"] = dataSources[source].Provider.ToLowerInvariant(), ["tables"] = "used or modelled" });
+                    new Dictionary<string, string> { ["serving"] = DefinitionKindNames.DataSource, ["provider"] = dataSources[source].Provider.ToLowerInvariant(), ["tables"] = "used or modelled" });
             return id;
         }
 
@@ -115,9 +116,9 @@ public static class GatewayLineageGraph
 
         foreach (var model in models.OrderBy(m => m.Name, StringComparer.Ordinal))
         {
-            var served = LineageIdentity.SuiteObject(instanceId, "semantic-model", model.Name);
+            var served = LineageIdentity.SuiteObject(instanceId, DefinitionKindNames.SemanticModel, model.Name);
             nodes[served] = new LineageNode(served, NodeKind.Serving, model.Name, UnknownUpstream: false,
-                new Dictionary<string, string> { ["serving"] = "semantic-model", ["catalog"] = model.Name, ["version"] = model.Version?.ToString(CultureInfo.InvariantCulture) ?? "configured" });
+                new Dictionary<string, string> { ["serving"] = DefinitionKindNames.SemanticModel, ["catalog"] = model.Name, ["version"] = model.Version?.ToString(CultureInfo.InvariantCulture) ?? "configured" });
             Bind(model, served);
         }
         // the entity models the Gateway serves (a Store's): their tables under the identity the Store gives them, so the two servers' graphs meet
@@ -140,8 +141,8 @@ public static class GatewayLineageGraph
             foreach (var reference in consumer.Reads)
             {
                 var (kind, name) = reference.Split(':', 2) is [var k, var n] ? (k, n) : ("", reference);
-                if (kind == "semantic-model" && nodes.ContainsKey(LineageIdentity.SuiteObject(instanceId, "semantic-model", name))) sources.Add(LineageIdentity.SuiteObject(instanceId, "semantic-model", name));
-                else if (kind == "entity-model" && entityTables.TryGetValue(name, out var tables)) sources.AddRange(tables);
+                if (kind == DefinitionKindNames.SemanticModel && nodes.ContainsKey(LineageIdentity.SuiteObject(instanceId, DefinitionKindNames.SemanticModel, name))) sources.Add(LineageIdentity.SuiteObject(instanceId, DefinitionKindNames.SemanticModel, name));
+                else if (kind == DefinitionKindNames.EntityModel && entityTables.TryGetValue(name, out var tables)) sources.AddRange(tables);
             }
             if (sources.Count == 0) continue;           // what it reads is not in this graph: nothing to draw, and no consumer node without a flow into it
             nodes[id] = new LineageNode(id, NodeKind.Consumer, consumer.Name, UnknownUpstream: false, new Dictionary<string, string> { ["consumer"] = consumer.Kind, [ContractGuard.ChannelProperty] = consumer.Channel });

@@ -153,6 +153,11 @@ public sealed class IdentityHomeHostingTests : IDisposable
         Assert.Equal(CliExit.Ok, client.Exit);
         Assert.NotNull(client.Data["secret"]);
         Assert.Contains("Operations console", (await Run("client-list")).Out);
+        var added = await Run("client-redirect-add", "--client", (string)client.Data["client_id"]!, "--redirect", "https://sales.example.invalid/-/apps/-/callback");
+        Assert.Equal(CliExit.Ok, added.Exit);
+        Assert.Equal(["https://console.example.invalid/api/identity/callback", "https://sales.example.invalid/-/apps/-/callback"], (IEnumerable<string>)added.Data["redirect_uris"]!);
+        Assert.Equal(CliExit.Usage, (await Run("client-redirect-add", "--client", "nobody", "--redirect", "https://a.example.invalid/cb")).Exit);
+        Assert.Equal(CliExit.Usage, (await Run("client-redirect-add", "--client", (string)client.Data["client_id"]!, "--redirect", "http://a.example.invalid/cb")).Exit);
 
         Assert.Equal(CliExit.Failure, (await Run("assign", "--user", "nobody", "--server", "proxy-1", "--roles", "admin")).Exit);
         Assert.Equal(CliExit.Ok, (await Run("assign", "--user", ada.Id, "--server", "proxy-1", "--roles", "admin")).Exit);

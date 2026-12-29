@@ -1,5 +1,6 @@
 using DbDataGateway.Server.Secrets;
 using DbDataKit.Recovery;
+using DbDataKit.State;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -337,7 +338,7 @@ public static class GatewayManagementHost
                     var definitions = new DbDataKit.State.DefinitionStore(state);
                     // every channel, not production's alone: the contract guard asks who reads a column in any of them (plan 21 CH06)
                     var instances = new DbDataKit.Apps.AppInstanceStore(definitions, ReleaseChannels(app));
-                    return [.. new[] { "dashboard", "report" }.SelectMany(kind => definitions.ChannelsOfKind(kind).SelectMany(channel => definitions.CurrentOfKind(kind, channel).Select(v => new GatewayConsumer(kind, v.Name, v.DependsOn, channel)))),
+                    return [.. new[] { DefinitionKindNames.Dashboard, DefinitionKindNames.Report }.SelectMany(kind => definitions.ChannelsOfKind(kind).SelectMany(channel => definitions.CurrentOfKind(kind, channel).Select(v => new GatewayConsumer(kind, v.Name, v.DependsOn, channel)))),
                         .. instances.List().Select(i => instances.Resolve(i.Name)?.Instance ?? i).Select(i => new GatewayConsumer(GatewayLineageGraph.AppConsumerKind, i.Name, [.. i.Bindings.Keys.Select(model => "entity-model:" + model)], i.Channel))];
                 },
                 (name, text) => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources[name].Provider),
@@ -364,7 +365,13 @@ public static class GatewayManagementHost
                 hostBindings: () => app.Services.GetRequiredService<Serving.GatewayHostBindings>().Current()),
             hostBindings: new GatewayHostBindingsManagement(app.Services.GetRequiredService<Serving.GatewayHostBindings>(), () => app.Services.GetRequiredService<GatewayHostNames>().Current(),
                 name => new DbDataKit.Apps.AppInstanceStore(DbDataGateway.Server.Serving.ServingKinds.StoreOf(state), ReleaseChannels(app)).BindingProblem(name), audit,
-                changed: instances => { foreach (var instance in instances) AppClient(app, state, instance, remove: false); }),
+                changed: instances => { foreach (var instance in instances) AppClient(app, state, instance, remove: false); },
+                elsewhere: () =>
+                {
+                    var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
+                    return !GatewayModules.Has(current, GatewayModules.Apps) || string.IsNullOrWhiteSpace(current.Apps.Home.Authority) ? null
+                        : new SignInElsewhere(current.Apps.Home.Authority.TrimEnd('/'), current.Apps.Home.ClientId!, GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()));
+                }),
             kerberos: kerberosAccounts,
             copy: copy, reload: provider.ReloadNow, group: groupCopy);
         checks = management;

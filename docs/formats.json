@@ -192,6 +192,16 @@
       "files": [ { "path": "Shared/src/DbDataKit.Agents/Evaluation/EvaluationCase.cs", "sha256": null } ]
     },
     {
+      "id": "conversation",
+      "title": "Scripted test conversation of an agent (agents/<name>/tests/conversations/*.yml, conversation: N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "conversation, title, in-play (subject keys), fixtures (what each tool returns, by the tool's name) and turns: what the person says (user), the model's replies in order (model: call with with, or say) and expect, a list of checks (tools-called, tools-not-called, tools-failed, given, not-given). Run by the Workspace with no model. A newer number is refused naming the file",
+      "version_source": { "file": "Shared/src/DbDataKit.Agents/Projects/ScriptedConversation.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Agents/Projects/ScriptedConversation.cs", "sha256": null } ]
+    },
+    {
       "id": "backlog-workflow",
       "title": "Workflow of a backlog (backlog-workflow/1: states, transitions and who may make them)",
       "current": 1,

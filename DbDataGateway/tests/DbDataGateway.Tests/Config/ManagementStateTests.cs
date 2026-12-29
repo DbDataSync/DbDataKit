@@ -51,7 +51,7 @@ public sealed partial class ManagementTests
             Assert.All(DbDataGateway.Server.State.GatewayState.Modules, m => Assert.Equal(m.Version, (int)instance["module_versions"]![m.Name]!));
             // 24a UC01: and the formats of each kind of published definition it reads
             var formats = instance["definition_formats"]!.AsObject();
-            Assert.Equal(["data-source", "entity-model", "semantic-model"], formats.Select(f => f.Key).Order(StringComparer.Ordinal));
+            Assert.Equal([DefinitionKindNames.DataSource, DefinitionKindNames.EntityModel, DefinitionKindNames.SemanticModel], formats.Select(f => f.Key).Order(StringComparer.Ordinal));
             // format 2 (24a UC03: the cache and checks sections) is current for all three, and the one before it is still read
             Assert.All(formats, f => Assert.Equal((1, 2), ((int)f.Value!["previous"]!, (int)f.Value["current"]!)));
             Assert.Equal(DbDataKit.Web.Trust.SuiteCompatibility.Generation, (int)instance["compatibility_generation"]!);

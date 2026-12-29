@@ -13,7 +13,7 @@ namespace DbDataKit.Knowledge.Cli;
 /// </summary>
 public static class BuildMetadataDefinitions
 {
-    public const string Kind = "build-metadata";
+    public const string Kind = DefinitionKindNames.BuildMetadata;
     public const int Version = 1;
     public const string ManifestFile = "build-metadata.yml";
     public const string DocumentFile = "metadata.json";

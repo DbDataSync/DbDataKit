@@ -139,7 +139,7 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/ClockOverridesTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ConnectionFilesTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ConnectionGrantsFileTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/CopyTransferTests.cs: 1
-DbDataBuild/tests/DbDataBuild.Tests.Unit/DbDataBuild.Tests.Unit.csproj: 7
+DbDataBuild/tests/DbDataBuild.Tests.Unit/DbDataBuild.Tests.Unit.csproj: 6
 DbDataBuild/tests/DbDataBuild.Tests.Unit/EngineRegistryBuildTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ForeignKeysOnModelsTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/GateInvariantTests.cs: 2
@@ -787,7 +787,7 @@ DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerRig.cs: 5
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/SyncRuntimePackageTests.cs: 1
 DbDataSync/tools/DbDataSync.Benchmarks.Staging/Program.cs: 1
 DbDataWorkspace/CLAUDE.md: 5
-DbDataWorkspace/README.md: 5
+DbDataWorkspace/README.md: 4
 DbDataWorkspace/scripts/package.sh: 1
 DbDataWorkspace/src/DbDataWorkspace.Server/DbDataWorkspace.Server.csproj: 9
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceCli.cs: 2
@@ -930,7 +930,7 @@ Shared/src/DbDataKit.Authoring.Server/WorkspaceAppSettings.cs: 3
 Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: 5
 Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs: 7
 Shared/src/DbDataKit.Authoring.Server/WorkspacePreview.cs: 3
-Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 6
+Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 5
 Shared/src/DbDataKit.Authoring/DbDataKit.Authoring.csproj: 1
 Shared/src/DbDataKit.Authoring/ProjectKinds.cs: 6
 Shared/src/DbDataKit.Authoring/README.md: 3
@@ -1481,7 +1481,7 @@ Shared/src/DbDataKit.State/Tracking/TrackingModule.cs: 2
 Shared/src/DbDataKit.State/Tracking/TrackingSettings.cs: 2
 Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs: 2
 Shared/src/DbDataKit.State/Verification/StateVerifier.cs: 1
-Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs: 3
+Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs: 1
 Shared/src/DbDataKit.Store/DbDataKit.Store.csproj: 2
 Shared/src/DbDataKit.Store/DraftExpiry.cs: 1
 Shared/src/DbDataKit.Store/DraftSweep.cs: 1
@@ -1707,7 +1707,6 @@ Shared/tests/DbDataKit.Backlog.Tests/FormatTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/CommandSurfaceTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/JsonDocumentTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/TraitsTests.cs: 1
-Shared/tests/DbDataKit.Config.Git.Tests/AuthenticatedGitServer.cs: 1
 Shared/tests/DbDataKit.Config.Git.Tests/GitCredentialTests.cs: 1
 Shared/tests/DbDataKit.Config.Git.Tests/GitPullRequestLinkTests.cs: 1
 Shared/tests/DbDataKit.Config.Git.Tests/GitRemotePusherTests.cs: 1

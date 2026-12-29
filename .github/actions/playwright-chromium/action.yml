@@ -34,7 +34,7 @@ runs:
         echo "key=playwright-deps-$NAME-$version-${ImageOS:-$RUNNER_OS}-${ImageVersion:-unknown}-$RUNNER_ARCH" >> "$GITHUB_OUTPUT"
     - name: Restore Playwright's answer for this runner image
       id: restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: .playwright-deps/${{ inputs.name }}
         key: ${{ steps.version.outputs.key }}
@@ -66,7 +66,7 @@ runs:
         printf '%s\n' "$packages" > "$ANSWER"
     - name: Keep Playwright's answer
       if: ${{ steps.restore.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: .playwright-deps/${{ inputs.name }}
         key: ${{ steps.version.outputs.key }}

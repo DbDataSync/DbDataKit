@@ -37,9 +37,6 @@ public sealed class EvaluationCaseResult(EvaluationCase? evaluation, IReadOnlyLi
 /// </summary>
 public static partial class EvaluationCaseLoader
 {
-    [GeneratedRegex("^[A-Za-z0-9_.:-]+$")]
-    private static partial Regex ToolName();
-
     public const string BadCase = "DBD-EVL-001";
     public const int Version = 2;
     public const string Kind = "evaluation";
@@ -95,19 +92,7 @@ public static partial class EvaluationCaseLoader
             else if (taskNode is YamlScalar { Value.Length: > 0 } t && t.Value.Length <= MaximumTask) task = t.Value.Trim();
             else Bad(taskNode, $"`task` is the text the agent is given, up to {MaximumTask} characters.");
 
-            var fixtures = new List<KeyValuePair<string, string>>();
-            if (map.Get("fixtures") is { } fixturesNode)
-            {
-                if (fixturesNode is YamlMapping fm && fm.Entries.Count <= MaximumFixtures)
-                    foreach (var e in fm.Entries)
-                    {
-                        if (!ToolName().IsMatch(e.Key.Value)) Bad(e.Key, $"`{e.Key.Value}` is not a tool's name: a fixture is named after the tool it answers, as the agent's tools are named (`user_list`).");
-                        else if (e.Value is YamlScalar { Value.Length: > 0 } v) fixtures.Add(new(e.Key.Value, v.Value));
-                        else if (e.Value is YamlMapping or YamlSequence) fixtures.Add(new(e.Key.Value, ToJson(e.Value)?.ToJsonString() ?? "null"));
-                        else Bad(e.Value, $"The fixture `{e.Key.Value}` is what the tool returns: a text, or a mapping or a list.");
-                    }
-                else Bad(fixturesNode, $"`fixtures` is a mapping of up to {MaximumFixtures} tools, each to what it returns when the agent calls it.", "Example: `user_list: { users: [{ name: Ana }] }`.");
-            }
+            var fixtures = FixtureReader.Read(map.Get("fixtures"), MaximumFixtures, Bad);
 
             var passAt = 1.0;
             if (map.Get("pass-at") is { } passNode)
@@ -149,7 +134,7 @@ public static partial class EvaluationCaseLoader
                     var names = new List<string>();
                     foreach (var item in value is YamlSequence seq ? seq.Items : [value])
                     {
-                        if (item is YamlScalar { Value.Length: > 0 } s && ToolName().IsMatch(s.Value)) names.Add(s.Value);
+                        if (item is YamlScalar { Value.Length: > 0 } s && FixtureReader.ToolName().IsMatch(s.Value)) names.Add(s.Value);
                         else { Bad(item, $"`{key.Value}` names tools: words, as the agent's tools are named."); return null; }
                     }
                     return names.Count == 0 ? Fail(value, $"`{key.Value}` names at least one tool.") : new EvaluationCheck(key.Value, names, null, key.Line);
@@ -168,20 +153,6 @@ public static partial class EvaluationCaseLoader
         }
 
         private EvaluationCheck? Fail(YamlNode at, string message) { Bad(at, message); return null; }
-
-        /// <summary>A fixture as the text a tool gives back: a mapping or a list as JSON, where a plain scalar is a boolean, a number or null when it reads as one and a quoted one is always text.</summary>
-        private static JsonNode? ToJson(YamlNode node) => node switch
-        {
-            YamlScalar { Quoted: true } s => JsonValue.Create(s.Value),
-            YamlScalar s when s.Value is "true" or "false" => JsonValue.Create(s.Value == "true"),
-            YamlScalar s when s.Value is "null" or "~" or "" => null,
-            YamlScalar s when long.TryParse(s.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) => JsonValue.Create(n),
-            YamlScalar s when double.TryParse(s.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) => JsonValue.Create(d),
-            YamlScalar s => JsonValue.Create(s.Value),
-            YamlSequence q => new JsonArray([.. q.Items.Select(ToJson)]),
-            YamlMapping m => new JsonObject(m.Entries.Select(e => KeyValuePair.Create(e.Key.Value, ToJson(e.Value)))),
-            _ => null,
-        };
 
         private bool CheckFormat(YamlMapping map)
         {

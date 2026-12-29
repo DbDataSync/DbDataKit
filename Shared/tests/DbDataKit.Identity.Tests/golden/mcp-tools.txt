@@ -12,6 +12,7 @@ role_assignment_set  reads-definitions,writes-definitions
 role_assignment_remove  reads-definitions,writes-definitions,deletes
 app_client_list  reads-definitions
 app_client_register  reads-definitions,writes-definitions,outward
+app_client_redirect_add  reads-definitions,writes-definitions
 app_client_remove  reads-definitions,writes-definitions,deletes
 group_mapping_list  reads-definitions
 group_mapping_set  reads-definitions,writes-definitions

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
+using DbDataKit.Agents.Projects;
 using DbDataKit.Authoring;
 using DbDataKit.Cli;
 using DbDataKit.Config.Git;
@@ -13,7 +14,7 @@ public sealed record ProjectListInput;
 
 /// <summary>A project this server hosts.</summary>
 /// <param name="Id">The project's id: what every other operation names as <c>project</c>.</param>
-/// <param name="Kind">Its kind: app, build, store, sync or integration.</param>
+/// <param name="Kind">Its kind: app, build, store, sync, integration or agent.</param>
 /// <param name="Title">Its title, if it has one.</param>
 /// <param name="Workspaces">How many drafts of it exist now.</param>
 /// <param name="Created">When it was made or added.</param>
@@ -25,7 +26,7 @@ public sealed record ProjectList(IReadOnlyList<ProjectSummary> Projects);
 /// <summary>The input of <c>project create</c>.</summary>
 public sealed record ProjectCreateInput(
     [property: Description("The new project's id: lower-case letters, digits and '-', starting with a letter.")] string Project,
-    [property: Description("Its kind: app (the default), build, store, sync or integration.")] string? Kind = null,
+    [property: Description("Its kind: app (the default), build, store, sync, integration or agent.")] string? Kind = null,
     [property: Description("A title people read.")] string? Title = null,
     [property: Description("A template of that kind to start from; the kind's own starter when left out.")] string? Template = null);
 
@@ -68,10 +69,20 @@ public sealed record WorkspaceCommitInput(
 /// <summary>What a commit did: nothing when there was nothing to commit.</summary>
 public sealed record WorkspaceCommitted(bool Committed, string? Sha);
 
-/// <summary>What a merge did.</summary>
-/// <param name="Sha">The project's commit after the merge.</param>
+/// <summary>What a merge did. A project that follows a git remote is merged where the remote lives: its merge pushes the draft's branch, and the draft stays until it is abandoned.</summary>
+/// <param name="Sha">The project's commit after the merge; null when the merge pushed.</param>
 /// <param name="FastForward">Whether the project's branch only moved forward to the draft's.</param>
-public sealed record WorkspaceMerged(string? Sha, bool FastForward);
+public sealed record WorkspaceMerged(string? Sha, bool FastForward)
+{
+    /// <summary>Whether the merge pushed the draft's branch to the project's remote instead.</summary>
+    public bool Pushed { get; init; }
+
+    /// <summary>The branch pushed.</summary>
+    public string? Branch { get; init; }
+
+    /// <summary>Where a person opens the pull request for the pushed branch; null when the remote's host is none of GitHub, Azure DevOps and GitLab.</summary>
+    public string? PullRequestUrl { get; init; }
+}
 
 /// <summary>One file a draft changed against the commit it started from.</summary>
 /// <param name="Path">The file's path in the draft.</param>
@@ -154,6 +165,46 @@ public sealed record WorkspaceScriptCase(string Input, string? Output, string? N
 /// <param name="Error">The compiler's or the script's words, when it did not run.</param>
 public sealed record WorkspaceScriptTest(bool Ok, string Message, string Isolation, string Name, string Kind, string Source, IReadOnlyList<WorkspaceScriptCase> Cases, IReadOnlyList<string> Log, string? Error);
 
+/// <summary>The input of <c>conversation run</c>.</summary>
+public sealed record ConversationRunInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id.")] string Workspace,
+    [property: Description("One conversation file (agents/<name>/tests/conversations/who.yml); every one of the draft when left out.")] string? Path = null);
+
+/// <summary>A tool the scripted model called.</summary>
+public sealed record ConversationCall(string Tool, string Arguments, string Result, bool IsError);
+
+/// <summary>One check of a turn and whether it held.</summary>
+public sealed record ConversationCheckResult(string Check, bool Passed, string Message);
+
+/// <summary>One turn as it ran: what the person said, the calls, the answer, the knowledge and instructions the model was given, the checks, and why the turn failed beyond them.</summary>
+public sealed record ConversationTurn(string User, IReadOnlyList<ConversationCall> Calls, string Answer, IReadOnlyList<string> Given, IReadOnlyList<ConversationCheckResult> Checks, bool Passed, string? Problem);
+
+/// <summary>One scripted conversation as it ran.</summary>
+public sealed record ConversationRun(string Agent, string File, string? Title, bool Passed, string? Problem, IReadOnlyList<ConversationTurn> Turns);
+
+/// <summary>The scripted conversations of a draft, run with the model's replies written in each file, and what stopped any from being read.</summary>
+public sealed record ConversationRuns(bool Ok, string Message, IReadOnlyList<ConversationRun> Conversations, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
+
+/// <summary>The input of <c>knowledge preview</c>.</summary>
+public sealed record KnowledgePreviewInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id.")] string Workspace,
+    [property: Description("A knowledge file of the draft (knowledge/naming.md, or agents/<name>/knowledge/x.md).")] string Path,
+    [property: Description("The file's text as typed, to preview before it is saved; the saved file when left out.")] string? Content = null);
+
+/// <summary>Whether a knowledge item reaches an agent of the draft: given, in-play, search or none, and why.</summary>
+public sealed record KnowledgeAgentReach(string Agent, string Reach, string Why);
+
+/// <summary>What one knowledge file says it is about, and which agents of the draft it reaches.</summary>
+/// <param name="Path">The file.</param>
+/// <param name="Title">The item's title; null when the file does not read.</param>
+/// <param name="Role">reference, instruction or guardrail.</param>
+/// <param name="Subjects">What it is about, as keys (semantic-model:Sales); none means it is about nothing in particular.</param>
+/// <param name="Agents">Each agent of the draft the file's knowledge can be given to.</param>
+/// <param name="Diagnostics">What is wrong with the file.</param>
+public sealed record KnowledgePreview(string Path, string? Title, string? Role, IReadOnlyList<string> Subjects, IReadOnlyList<KnowledgeAgentReach> Agents, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
+
 /// <summary>One file of a draft.</summary>
 public sealed record WorkspaceFileLine(string Path, long Size);
 
@@ -212,7 +263,7 @@ public sealed record BuildSummary(string Project, string Workspace, string Id, s
 
 /// <summary>
 /// The Workspace's own operations: the life of a project from a draft to a build, as a person does it on the Workspace's screens and as an agent does it for them on the console's MCP endpoint
-/// (<c>project list|create</c>; <c>workspace list|create|abandon|changes|commit|merge|check</c>; <c>file list|read|write|delete</c>; <c>build start|show</c>). They call the same code as the management
+/// (<c>project list|create</c>; <c>workspace list|create|abandon|changes|commit|merge|check</c>; <c>file list|read|write|delete</c>; <c>build start|show</c>; each kind's own, such as <c>conversation run</c> and <c>knowledge preview</c> for an agent project). They call the same code as the management
 /// API's routes (<see cref="Workspaces"/>, <see cref="WorkspaceFiles"/>, <see cref="GitWorkspaceOperations"/>, <see cref="WorkspaceProjects"/>, <see cref="WorkspaceBuilds"/>) and tell the host what
 /// happened to a draft the same way, so the state module records it. The pipeline checks each operation's needs; nothing here does. An operation that acts in a project needs its role on that
 /// project (the person's roles on the server and in the project, <see cref="OperationRoles.Held"/>), and making a project needs <c>admin</c> on the server. A draft is its owner's: changing its
@@ -230,8 +281,10 @@ public sealed record BuildSummary(string Project, string Workspace, string Id, s
 /// <param name="mailDomain">The domain of the address a commit carries for the person.</param>
 /// <param name="tests">Runs an integration draft's tests in the server's sandbox; null: this server runs none.</param>
 /// <param name="scriptTests">Runs a Sync draft's script against generated input in the server's sandbox; null: this server runs none.</param>
+/// <param name="outbound">The server's outbound list, which the push of a merge of a project that follows a remote goes through (operation <c>git.push</c>); null: no check.</param>
 public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects projects, Workspaces workspaces, WorkspaceBuilds builds, Func<OperationCaller, string>? nameOf = null,
-    Action<WorkspaceChange>? changed = null, Action<string>? ending = null, string mailDomain = "dbdatakit-workspace.local", IntegrationTests? tests = null, SyncScriptTests? scriptTests = null)
+    Action<WorkspaceChange>? changed = null, Action<string>? ending = null, string mailDomain = "dbdatakit-workspace.local", IntegrationTests? tests = null, SyncScriptTests? scriptTests = null,
+    DbDataKit.Outbound.OutboundGate? outbound = null)
 {
     /// <summary>The input property every operation in a project names it in.</summary>
     public const string ProjectInput = "project";
@@ -256,7 +309,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public Operation<ProjectCreateInput, ProjectSummary> ProjectCreate => new("project", "create", "Makes a new project of a kind: a git repository on this server with the kind's starter as its first commit",
         EffectClass.RepoFilesOnly, (caller, input, _) =>
         {
-            try { return Task.FromResult(Summary(projects.Create(input.Project, input.Kind ?? "app", input.Title, AuthorOf(caller), caller.Person, input.Template), 0)); }
+            try { return Task.FromResult(Summary(projects.Create(input.Project, input.Kind ?? ProjectKindNames.App, input.Title, AuthorOf(caller), caller.Person, input.Template), 0)); }
             catch (WorkspaceProjectException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
@@ -316,7 +369,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             var root = workspaces.RootOf(workspace);
             try
             {
-                return Task.FromResult(new WorkspaceChanges([.. GitWorkspaceOperations.Changes(root, workspace.Base).Select(c => new WorkspaceChangeLine(c.Path, c.Status))],
+                return Task.FromResult(new WorkspaceChanges([.. GitWorkspaceOperations.Changes(root, workspace.ChangesFrom).Select(c => new WorkspaceChangeLine(c.Path, c.Status))],
                     GitWorkspaceOperations.HasUncommitted(root)));
             }
             catch (GitOperationException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
@@ -333,7 +386,9 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             if (string.IsNullOrWhiteSpace(input.Message)) throw new OperationFailedException("A commit needs a message.");
             try
             {
-                var sha = GitWorkspaceOperations.Commit(workspaces.RootOf(workspace), input.Message, AuthorOf(caller));
+                var sha = GitWorkspaceOperations.Commit(workspaces.RootOf(workspace), input.Message, AuthorOf(caller), workspace.Conflicts);
+                // a commit that ends an update moves where the draft's changes are counted from
+                WorkspaceApi.AfterCommit(workspaces, workspace);
                 if (sha is not null) Told("committed", workspace, caller, input.Message);
                 return Task.FromResult(new WorkspaceCommitted(sha is not null, sha));
             }
@@ -345,12 +400,26 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         Text = done => done.Committed ? $"Committed {done.Sha}." : "There was nothing to commit.",
     };
 
-    public Operation<WorkspaceInput, WorkspaceMerged> WorkspaceMerge => new("workspace", "merge", "Merges a draft's commits into its project, in the caller's name, and ends the draft; a conflict changes nothing",
+    public Operation<WorkspaceInput, WorkspaceMerged> WorkspaceMerge => new("workspace", "merge", "Merges a draft's commits into its project, in the caller's name, and ends the draft; a conflict changes nothing. A project that follows a git remote is merged there: its draft's branch is pushed, with the link where the pull request is opened",
         EffectClass.RepoFilesOnly, (caller, input, _) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
             if (hosted.IsRemote)
-                throw new OperationFailedException("This project follows a git remote, so its changes go there: push the workspace and merge it where the remote lives.") { Reason = OperationFailures.Conflict };
+            {
+                // merged where the remote lives: the draft's branch is pushed there, and the answer says where the pull request is opened
+                if (GitWorkspaceOperations.HasUncommitted(workspaces.RootOf(workspace)))
+                    throw new OperationFailedException("The workspace has changes that are not committed; commit them first, so the pull request holds them.") { Reason = OperationFailures.Conflict };
+                try
+                {
+                    var (branch, link) = WorkspaceApi.PushDraft(projects, hosted, workspaces.RootOf(workspace), workspace.Branch, outbound);
+                    Told("pushed", workspace, caller, branch);
+                    return Task.FromResult(new WorkspaceMerged(null, false) { Pushed = true, Branch = branch, PullRequestUrl = link });
+                }
+                catch (Exception ex) when (ex is GitOperationException or GitRemoteException or DbDataKit.Outbound.OutboundRefusedException)
+                {
+                    throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict };
+                }
+            }
             try
             {
                 var merged = GitWorkspaceOperations.Merge(hosted.Root, workspace.Branch, AuthorOf(caller));
@@ -368,7 +437,9 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         // merging changes what the scheduler and the deploys read, so it is an approver's, as on the screens
         Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Approver)],
         TargetInput = ["workspace"],
-        Text = done => $"Merged: the project is at {done.Sha}.",
+        Text = done => done.Pushed
+            ? $"Pushed {done.Branch} to the project's remote: open the pull request {(done.PullRequestUrl is { } link ? "at " + link : "where the remote lives")}."
+            : $"Merged: the project is at {done.Sha}.",
     };
 
     public Operation<WorkspaceInput, WorkspaceCheck> WorkspaceCheck => new("workspace", "check", "Checks a draft with its kind's own validators: each finding with its file and line", EffectClass.OfflineOnly,
@@ -393,14 +464,14 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
             var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
-            if (kindName == "build")
+            if (kindName == ProjectKindNames.Build)
             {
                 var build = projects.Kinds.Find(kindName) as BuildProjectKind
                     ?? throw new OperationFailedException("This server runs no Build tests.") { Reason = OperationFailures.Conflict };
                 try { return BuildTestReport.Of(await build.RunTestsAsync(workspaces.RootOf(workspace), cancellation).ConfigureAwait(false)); }
                 catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
             }
-            if (kindName != "integration")
+            if (kindName != ProjectKindNames.Integration)
                 throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a Build or an integration project's tests run here.") { Reason = OperationFailures.Conflict };
             if (tests is null) throw new OperationFailedException("This server runs no integration tests.") { Reason = OperationFailures.Conflict };
             var report = await tests.RunAsync(workspaces.RootOf(workspace), hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
@@ -412,6 +483,66 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Author)],
         TargetInput = ["workspace"],
         Text = run => run.Message + string.Concat(run.Tests.Select(t => $"\n{(t.Status == "warn" ? "warned" : t.Passed ? "passed" : "FAILED")} {t.Name ?? t.File}{(t.Message is null ? "" : ": " + t.Message)}")) + $"\n({run.Isolation})",
+    };
+
+    public Operation<ConversationRunInput, ConversationRuns> ConversationRun => new("conversation", "run",
+        "Runs the scripted test conversations of an agent project's draft, with the model's replies written in each file, so no model is called: each turn's calls, answer, the knowledge the model was given and whether its checks held", EffectClass.OfflineOnly,
+        async (_, input, cancellation) =>
+        {
+            var (_, workspace) = AgentDraft(input.Project, input.Workspace);
+            var project = AgentProject.Read(AgentProjectKind.ReadFiles(workspaces.RootOf(workspace)));
+            var chosen = project.Conversations.Where(c => input.Path is null || c.File == input.Path).ToList();
+            if (input.Path is not null && chosen.Count == 0) throw new OperationFailedException($"The draft has no conversation file '{input.Path}'.") { Reason = OperationFailures.NotFound };
+            var runs = new List<ConversationRun>();
+            foreach (var conversation in chosen)
+            {
+                var result = await ConversationRunner.RunAsync(project, conversation, cancellation).ConfigureAwait(false);
+                runs.Add(new ConversationRun(result.Agent, result.File, result.Title, result.Passed, result.Problem,
+                    [.. result.Turns.Select(t => new ConversationTurn(t.User, [.. t.Calls.Select(c => new ConversationCall(c.Tool, c.Arguments, c.Result, c.IsError))], t.Answer, t.Given,
+                        [.. t.Checks.Select(c => new ConversationCheckResult(c.Check, c.Passed, c.Message))], t.Passed, t.Problem))]));
+            }
+            var diagnostics = project.Diagnostics.Select(AgentProjectKind.Say).Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line)).ToList();
+            var passed = runs.Count(r => r.Passed);
+            var message = runs.Count == 0 ? "The draft has no scripted conversation: add one in agents/<name>/tests/conversations/." : $"{passed} of {runs.Count} conversation(s) passed.";
+            return new ConversationRuns(runs.Count > 0 && passed == runs.Count && !diagnostics.Any(d => d.Severity == "error"), message, runs, diagnostics);
+        })
+    {
+        Needs = [Need.On("project", (ConversationRunInput i) => i.Project, role: OperationRoles.Viewer)],
+        TargetInput = ["workspace", "path"],
+        Text = run => run.Message + string.Concat(run.Conversations.Select(c => $"\n{(c.Passed ? "passed" : "FAILED")} {c.File}" + string.Concat(c.Turns.SelectMany(t => t.Checks.Where(k => !k.Passed).Select(k => $"\n  {k.Check}: {k.Message}")))
+            + string.Concat(c.Turns.Where(t => t.Problem is not null).Select(t => "\n  " + t.Problem)) + (c.Problem is null ? "" : "\n  " + c.Problem))),
+    };
+
+    public Operation<KnowledgePreviewInput, KnowledgePreview> KnowledgePreview => new("knowledge", "preview",
+        "Says what a knowledge file of an agent project's draft is about and which of its agents it reaches: given from the start, given once the work touches its subject, found by search, or not at all", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (_, workspace) = AgentDraft(input.Project, input.Workspace);
+            var files = new Dictionary<string, string>(AgentProjectKind.ReadFiles(workspaces.RootOf(workspace)), StringComparer.Ordinal);
+            string path;
+            try { path = WorkspaceFiles.Normalize(input.Path); }
+            catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
+            if (!AgentProject.IsKnowledgeFile(path)) throw new OperationFailedException($"'{path}' is not a knowledge file: an item is a .md file under knowledge/ or agents/<name>/knowledge/.");
+            if (input.Content is { } typed) files[path] = typed;
+            else if (!files.ContainsKey(path)) throw new OperationFailedException($"The draft has no file '{path}'.") { Reason = OperationFailures.NotFound };
+            var project = AgentProject.Read(files);
+            var diagnostics = project.Diagnostics.Where(d => d.Path == path).Select(AgentProjectKind.Say).Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line)).ToList();
+            var parts = path.Split('/');
+            var owner = parts[0] == AgentProject.AgentsFolder ? parts[1] : null;
+            var folder = owner is null ? AgentProject.KnowledgeFolder : $"{AgentProject.AgentsFolder}/{owner}/{AgentProject.KnowledgeFolder}";
+            var id = path[(folder.Length + 1)..];
+            var item = (owner is null ? project.Knowledge : project.Agent(owner)?.OwnKnowledge)?.FirstOrDefault(i => i.Id == id);
+            if (item is null) return Task.FromResult(new KnowledgePreview(path, null, null, [], [], diagnostics));
+            var reaches = project.Agents.Where(a => a.Definition is not null && (owner is null || a.Name == owner))
+                .Select(a => KnowledgeReach.Of(item, a.Definition!, owner is null ? AgentProject.ProjectSource : AgentProject.AgentSource))
+                .Select(r => new KnowledgeAgentReach(r.Agent, r.Reach, r.Why)).ToList();
+            return Task.FromResult(new KnowledgePreview(path, item.Title, item.Role.ToString().ToLowerInvariant(), [.. item.About.Select(s => s.Key)], reaches, diagnostics));
+        })
+    {
+        Needs = [Need.On("project", (KnowledgePreviewInput i) => i.Project, role: OperationRoles.Viewer)],
+        TargetInput = ["workspace", "path"],
+        Text = preview => preview.Title is null ? string.Join('\n', preview.Diagnostics.Select(d => d.Message))
+            : $"{preview.Path} ({preview.Role}) is about {(preview.Subjects.Count == 0 ? "nothing in particular" : string.Join(", ", preview.Subjects))}." + string.Concat(preview.Agents.Select(a => $"\n{a.Agent}: {a.Reach}. {a.Why}")),
     };
 
     public Operation<WorkspaceInput, BuildSupportMatrix> MatrixShow => new("matrix", "show",
@@ -457,7 +588,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
             var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
-            if (kindName != "sync")
+            if (kindName != ProjectKindNames.Sync)
                 throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a sync project's scripts are tested here.") { Reason = OperationFailures.Conflict };
             if (scriptTests is null) throw new OperationFailedException("This server tests no Sync scripts.") { Reason = OperationFailures.Conflict };
             var report = await scriptTests.RunAsync(workspaces.RootOf(workspace), input.Name, input.Rows ?? DbDataKit.Sync.Scripting.ScriptSampleTest.DefaultRows, hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
@@ -601,10 +732,18 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public IReadOnlyList<Operation> All =>
     [
         ProjectList, ProjectCreate,
-        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun, MatrixShow, ModelColumns, ScriptTest,
+        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun, ConversationRun, KnowledgePreview, MatrixShow, ModelColumns, ScriptTest,
         FileList, FileRead, FileWrite, FileDelete, RecordingAdd,
         BuildStart, BuildShow,
     ];
+
+    private (AuthoringProject Project, Workspace Workspace) AgentDraft(string project, string id)
+    {
+        var (hosted, workspace) = Draft(project, id);
+        var kind = store.FindProject(hosted.Id)?.Kind ?? "";
+        return kind == AgentProjectKind.KindName ? (hosted, workspace)
+            : throw new OperationFailedException($"The project '{hosted.Id}' is a {kind} project; this is an agent project's.") { Reason = OperationFailures.Conflict };
+    }
 
     private AuthoringProject Project(string id) =>
         projects.Find(id) ?? throw new OperationFailedException($"This server hosts no project '{id}'.") { Reason = OperationFailures.NotFound };

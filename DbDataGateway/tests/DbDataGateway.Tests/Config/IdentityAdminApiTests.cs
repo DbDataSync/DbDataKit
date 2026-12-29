@@ -96,6 +96,16 @@ public sealed class IdentityAdminApiTests : IDisposable
         Assert.NotNull((string?)client.Body["secret"]);
         var clientId = (string)client.Body["id"]!;
         Assert.DoesNotContain("secret", (await Call("GET", "clients")).Body.ToJsonString());
+        // return addresses are added to the ones a client has, https only, and not to an app instance's client, whose list the Gateway keeps
+        Assert.Equal(204, (await Call("POST", $"clients/{clientId}/redirect-uris", new { redirect_uris = new[] { "https://sales.example.invalid/-/apps/-/callback", "https://reports.example.invalid/callback" } })).Status);
+        Assert.Equal(["https://reports.example.invalid/callback", "https://sales.example.invalid/-/apps/-/callback"], new OidcClients(state).Find(clientId)!.RedirectUris);
+        Assert.Equal(400, (await Call("POST", $"clients/{clientId}/redirect-uris", new { redirect_uris = new[] { "http://sales.example.invalid/cb" } })).Status);
+        Assert.Equal(400, (await Call("POST", $"clients/{clientId}/redirect-uris", new { })).Status);
+        Assert.Equal(404, (await Call("POST", "clients/nobody/redirect-uris", new { redirect_uris = new[] { "https://a.example.invalid/cb" } })).Status);
+        var instanceClient = new OidcClients(state).RegisterApp("billing", ["https://billing.example.invalid/cb"]);
+        var refused = await Call("POST", $"clients/{instanceClient.ClientId}/redirect-uris", new { redirect_uris = new[] { "https://a.example.invalid/cb" } });
+        Assert.Equal(400, refused.Status);
+        Assert.Contains("billing", refused.Body.ToJsonString());
         Assert.Equal(204, (await Call("DELETE", $"clients/{clientId}")).Status);
         Assert.Null(new OidcClients(state).Find(clientId));
 
@@ -133,7 +143,7 @@ public sealed class IdentityAdminApiTests : IDisposable
             ("GET", "people", null), ("POST", "people", new { email = "x@example.invalid" }), ("DELETE", "people/x", null),
             ("GET", "groups", null), ("POST", "groups", new { name = "g" }), ("DELETE", "groups/x", null),
             ("GET", "assignments", null), ("POST", "assignments", new { user = "x", server = "s", roles = "viewer" }), ("DELETE", "assignments/x", null),
-            ("GET", "clients", null), ("POST", "clients", new { name = "c", redirect_uris = new[] { "https://c.invalid/cb" } }), ("DELETE", "clients/x", null),
+            ("GET", "clients", null), ("POST", "clients", new { name = "c", redirect_uris = new[] { "https://c.invalid/cb" } }), ("DELETE", "clients/x", null), ("POST", "clients/x/redirect-uris", new { redirect_uris = new[] { "https://c.invalid/cb" } }),
             ("GET", "group-mappings", null), ("POST", "group-mappings", new { source = "entra", group = "g", server = "s", roles = "viewer" }), ("DELETE", "group-mappings/x", null),
             ("GET", "tokens", null), ("DELETE", "tokens/x", null),
             ("GET", "service-accounts", null), ("POST", "service-accounts", new { name = "s" }), ("DELETE", "service-accounts/s", null),

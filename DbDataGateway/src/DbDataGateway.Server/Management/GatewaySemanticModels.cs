@@ -189,7 +189,7 @@ public sealed partial class GatewaySemanticModels(
             Record(caller, "semantic-model publish", name, created ? "created" : unchanged ? "unchanged" : "changed");
             foreach (var dataSource in adoption.Adopted)
             {
-                adoptions?.Record(dataSource, Client(caller)!, Who(caller), name, "semantic-model", _clock.GetUtcNow());
+                adoptions?.Record(dataSource, Client(caller)!, Who(caller), name, DefinitionKindNames.SemanticModel, _clock.GetUtcNow());
                 Record(caller, "data-source adopt", dataSource, $"adopted by {Client(caller)} ({Who(caller)}) for the model {name}");
             }
             return ManagementResult.Ok(new JsonObject { ["name"] = name, ["version"] = version.Number, ["created"] = created, ["unchanged"] = unchanged, ["adopted"] = adoption.Adopted.Count == 0 ? null : new JsonArray([.. adoption.Adopted.Select(a => (JsonNode?)a)]), ["warnings"] = AccessPublishNotes.ForSemantic(parsed, sources, ruled?.Invoke()) });
