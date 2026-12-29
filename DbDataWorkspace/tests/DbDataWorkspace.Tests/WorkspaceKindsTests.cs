@@ -12,9 +12,27 @@ namespace DbDataWorkspace.Tests;
 public sealed class WorkspaceKindsTests
 {
     [Fact]
-    public void The_registry_and_the_state_module_name_the_same_kinds()
+    public void A_kinds_forms_are_checked_when_it_is_registered()
     {
-        Assert.Equal(WorkspaceModule.ProjectKinds.Order(StringComparer.Ordinal), StandardProjectKinds.Create().Names.Order(StringComparer.Ordinal));
+        var unknown = Assert.Throws<ArgumentException>(() => new ProjectKinds([new FormsKind([new("a.yaml", "a.schema.json", "a")], new Dictionary<string, string>())]));
+        Assert.Contains("'a.schema.json', which it does not have", unknown.Message);
+        var notJson = Assert.Throws<ArgumentException>(() => new ProjectKinds([new FormsKind([], new Dictionary<string, string> { ["a.schema.json"] = "{ not json" })]));
+        Assert.Contains("The schema 'a.schema.json' of the forms kind is not JSON", notJson.Message);
+        Assert.Equal(StandardProjectKinds.Create().Names, StandardProjectKinds.Names);
+    }
+
+    private sealed class FormsKind(IReadOnlyList<ProjectFileSchema> files, IReadOnlyDictionary<string, string> schemas) : IProjectKind
+    {
+        public string Name => "forms";
+        public string Title => "Forms";
+        public string Description => "A kind with forms.";
+        public bool Buildable => false;
+        public string? GitIgnore => null;
+        public IReadOnlyList<ProjectPublishRoute> Publishes => [];
+        public IReadOnlyList<ProjectFileSchema> FileSchemas => files;
+        public IReadOnlyDictionary<string, string> Schemas => schemas;
+        public IReadOnlyList<ProjectKindFile> Template(string id, string? title) => [];
+        public Task<IReadOnlyList<ProjectDiagnostic>> CheckAsync(string root, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ProjectDiagnostic>>([]);
     }
 
     [Fact]
@@ -34,7 +52,7 @@ public sealed class WorkspaceKindsTests
         Assert.True((bool)app["buildable"]!);
         Assert.Equal("gateway", (string)app["publishes"]![0]!["product"]!);
         Assert.Equal("app", (string)app["publishes"]![0]!["what"]!);
-        Assert.Equal(WorkspaceModule.ProjectKinds.Count, kinds.Count);
+        Assert.Equal(StandardProjectKinds.Names.Count, kinds.Count);
         Assert.False((bool)app["produces"]!);
         // what a kind makes to publish, and where it goes (plan 33 SC20d, SC21b, SC22c)
         foreach (var (name, product, what) in new[] { ("build", "runner", "package"), ("build", "gateway", "semantic-model"), ("sync", "runner", "package"), ("store", "gateway", "model"), ("store", "runner", "model-package"), ("integration", "runner", "package") })

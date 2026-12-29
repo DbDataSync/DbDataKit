@@ -30,6 +30,17 @@ release_approve  reads-definitions,writes-definitions
 release_start  reads-definitions,writes-definitions
 release_resume  reads-definitions,writes-definitions
 release_abandon  reads-definitions,writes-definitions,deletes
+deploy_list  reads-definitions
+deploy_create  reads-definitions,writes-definitions
+deploy_handover  reads-definitions,writes-definitions
+deploy_binding_test  reads-definitions
+deploy_activate  reads-definitions,writes-definitions
+deploy_contract  reads-definitions,reads-data,writes-data,changes-structure
+deploy_run_start  reads-data,writes-data
+deploy_run_show  reads-definitions
+deploy_run_newest  reads-definitions
+deploy_run_answer  reads-definitions,reads-data
+deploy_run_warning  reads-definitions
 connection_list  reads-definitions
 connection_template  reads-definitions
 connection_check  reads-definitions
