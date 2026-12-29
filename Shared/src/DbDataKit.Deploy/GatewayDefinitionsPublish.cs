@@ -153,6 +153,38 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, str
         return published;
     }
 
+    /// <summary>
+    /// The definitions of the kind <paramref name="kind"/> under <paramref name="folder"/> (<see cref="DbDataKit.Authoring.ProjectDefinitionFolder"/>: a folder per definition, its <c>manifest</c> and its <c>files/</c>), each published as a new version
+    /// over the one the Gateway holds, with its files sent by hash. A definition the Gateway refuses stops the deploy in the Gateway's words; those published before it stay published.
+    /// </summary>
+    public async Task<JsonArray> PublishDefinitionsAsync(string kind, string folder)
+    {
+        var names = Directory.Exists(folder) ? Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToList() : [];
+        if (names.Count == 0) throw new DeployException($"This build has no {kind} to publish.", 409);
+        var published = new JsonArray();
+        foreach (var name in names)
+        {
+            var root = Path.Combine(folder, name);
+            var manifestPath = Path.Combine(root, DbDataKit.Authoring.ProjectDefinitionFolder.ManifestFile);
+            if (!File.Exists(manifestPath)) throw new DeployException($"The {kind} {name} of this build has no manifest.", 409);
+            var filesRoot = Path.Combine(root, DbDataKit.Authoring.ProjectDefinitionFolder.FilesFolder);
+            var files = Directory.Exists(filesRoot)
+                ? Directory.EnumerateFiles(filesRoot, "*", SearchOption.AllDirectories).Select(f => (Path: Path.GetRelativePath(filesRoot, f).Replace(Path.DirectorySeparatorChar, '/'), Full: f))
+                    .OrderBy(f => f.Path, StringComparer.Ordinal).Select(f => new DefinitionFile(f.Path, File.ReadAllBytes(f.Full))).ToList()
+                : [];
+            var held = await ServedAsync(kind, name, $"reading the {kind} {name}");
+            var answer = await PublishAsync(new DefinitionPublishRequest(kind, name, File.ReadAllText(manifestPath), files, ExpectedVersion: held?.Latest ?? 0));
+            if (!answer.Ok) throw Refused(answer, $"the {kind} {name}");
+            step($"Published the {kind} {name} to the Gateway.");
+            published.Add(new JsonObject
+            {
+                ["kind"] = kind, ["name"] = name, ["version"] = (int?)answer.Body["version"], ["created"] = (bool?)answer.Body["created"], ["unchanged"] = (bool?)answer.Body["unchanged"],
+                ["files"] = files.Count, ["signature"] = (string?)answer.Body["signature"],
+            });
+        }
+        return published;
+    }
+
     /// <summary>The names of the data-source definitions the publishing client owns: the Gateway lists a caller that only publishes the names it owns and no others.</summary>
     private async Task<HashSet<string>> OwnedAsync()
     {

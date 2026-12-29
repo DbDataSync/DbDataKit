@@ -38,12 +38,8 @@ export interface ReleaseView {
   items: ReleaseItemView[]
 }
 
-/** The kind of a runner's item (a package), and the kinds of a Gateway's definitions a release promotes (the console checks the same list). */
+/** The kind of a runner's item (a package). The kinds of a Gateway's definitions a release promotes come from the console (`GET /api/releases/kinds`). */
 export const runnerKind = DEFINITION_KIND.integration
-export const gatewayKinds = [
-  DEFINITION_KIND.semanticModel, DEFINITION_KIND.dataSource, DEFINITION_KIND.entityModel, DEFINITION_KIND.dashboard, DEFINITION_KIND.report,
-  DEFINITION_KIND.reportCatalog, DEFINITION_KIND.app, DEFINITION_KIND.appNavigation,
-] as const
 
 /** The product of the server an item of this kind goes to. */
 export function productOfKind(kind: string): 'runner' | 'gateway' { return kind === runnerKind ? 'runner' : 'gateway' }

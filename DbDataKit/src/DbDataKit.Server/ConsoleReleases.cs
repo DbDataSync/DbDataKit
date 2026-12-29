@@ -17,11 +17,8 @@ public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instan
     /// <summary>The product of a Gateway item (owner decision, 2026-11-12: releases include the Gateway's definitions, approved by the administrator role on the item's target Gateway, as for a runner).</summary>
     public const string GatewayProduct = "gateway";
 
-    /// <summary>
-    /// The kinds of a Gateway's definitions a release promotes: the serving kinds, the views (<c>dashboard</c>, <c>report</c>, <c>report-catalog</c>) and the app kinds that are a definition to move between groups (<c>app</c> and <c>app-nav</c>).
-    /// An app <i>instance</i> (its host names and clients belong to one group) and an app approval are not: a group keeps its own.
-    /// </summary>
-    public static readonly IReadOnlyList<string> GatewayKinds = [DefinitionKindNames.SemanticModel, DefinitionKindNames.DataSource, DefinitionKindNames.EntityModel, DefinitionKindNames.Dashboard, DefinitionKindNames.Report, DefinitionKindNames.ReportCatalog, DefinitionKindNames.App, DefinitionKindNames.AppNavigation];
+    /// <summary>The kinds of a Gateway's definitions a release promotes: <see cref="GatewayDefinitionKinds.Promoted"/>.</summary>
+    public static IReadOnlyList<string> GatewayKinds => GatewayDefinitionKinds.Promoted;
 
     public ReleaseStore Store { get; } = new(state);
 

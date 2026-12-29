@@ -1,4 +1,4 @@
-import { apiUrl, request, type OutboundState } from '@dbdatakit/shell'
+import { apiUrl, request, type OutboundState, type SchemaAssociation, type SchemaNode } from '@dbdatakit/shell'
 import { PROJECT_KIND } from './projectKinds'
 
 /** A project the server hosts (`GET /api/v1/projects`): its kind (an app today) and how many workspaces it has now. */
@@ -49,7 +49,16 @@ export interface BuildReadiness {
 /** A kind of project the server hosts (`GET /api/v1/project-kinds`) and what it publishes as, to which product (plan 33 SC20). */
 /** A starting point for a new project of a kind besides its plain one (plan 27a IX21): ordinary code the author then owns. */
 export interface ProjectTemplateInfo { name: string; title: string; description: string }
-export interface ProjectKindInfo { name: string; title: string; description: string; buildable: boolean; produces?: boolean; templates?: ProjectTemplateInfo[]; publishes: { product: string; what: string; description: string }[] }
+/**
+ * A kind's files shown as forms (`files`: a glob, the schema's id, what such a file is) and the schemas they are made from, by id: what a kind added
+ * by the recipe declares on the server, so the editor needs no code of its own for it (`DbDataWorkspace/README.md`, "Adding a kind of project").
+ * A route with `definition` sends Gateway definitions of that kind.
+ */
+export interface ProjectKindInfo {
+  name: string; title: string; description: string; buildable: boolean; produces?: boolean; templates?: ProjectTemplateInfo[]
+  publishes: { product: string; what: string; description: string; definition?: string | null }[]
+  files?: SchemaAssociation[]; schemas?: Record<string, SchemaNode>
+}
 /** One finding of a kind's check of a draft: a code, a severity, and the file and line when the validator names a place. */
 export interface CheckDiagnostic { severity: 'error' | 'warning' | 'info'; code: string; message: string; file: string | null; line: number | null }
 export interface CheckResult { kind: string; ok: boolean; diagnostics: CheckDiagnostic[] }

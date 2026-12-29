@@ -3,7 +3,7 @@
 
 | Set | Its definition | The screens' mirror |
 | --- | --- | --- |
-| the Workspace's project kinds | `ProjectKindNames` (DbDataKit.State) | `PROJECT_KIND` in `@dbdatakit/workspace` |
+| the Workspace's project kinds | `ProjectKindNames` (DbDataKit.Authoring) | `PROJECT_KIND` in `@dbdatakit/workspace` |
 | the definition kinds | `DefinitionKindNames` (DbDataKit.State) | `DEFINITION_KIND` in `@dbdatakit/shell` |
 | the identity home's roles the screens use | `OperationRoles` (DbDataKit.Operations) | `HOME_ROLE` in `@dbdatakit/shell` |
 | Linux's data root | `SuiteServices.LinuxDataRoot` (DbDataKit.Hosting.Startup) | |
@@ -36,7 +36,7 @@ import check_engine_names  # noqa: E402
 import repo_files  # noqa: E402
 
 STATE = "Shared/src/DbDataKit.State/"
-PROJECT_KINDS_CS = STATE + "Workspace/ProjectKindNames.cs"
+PROJECT_KINDS_CS = "Shared/src/DbDataKit.Authoring/ProjectKindNames.cs"
 DEFINITION_KINDS_CS = STATE + "Definitions/DefinitionKindNames.cs"
 STATUS_CS = STATE + "Delivery/SubscriptionStatus.cs"
 RELEASES_CS = STATE + "Releases/Releases.cs"
@@ -185,7 +185,7 @@ def check_csharp(path, text, rules):
         if path != DEFINITION_KINDS_CS and path not in OTHER_SETS and any(rule.search(line) for rule in rules.csharp_kind):
             problems.append(at + f"spells a definition kind; use DefinitionKindNames (DbDataKit.State, {DEFINITION_KINDS_CS})")
         if path != PROJECT_KINDS_CS and has_project_kinds(path) and any(rule.search(line) for rule in rules.csharp_project):
-            problems.append(at + f"spells a project kind; use ProjectKindNames (DbDataKit.State, {PROJECT_KINDS_CS})")
+            problems.append(at + f"spells a project kind; use ProjectKindNames (DbDataKit.Authoring, {PROJECT_KINDS_CS})")
         if path != STATUS_CS and is_delivery(path) and rules.status.search(line):
             problems.append(at + f"spells a subscription's status; use SubscriptionStatus (DbDataKit.State, {STATUS_CS})")
         if path != RELEASES_CS and is_release(path) and rules.release.search(line):

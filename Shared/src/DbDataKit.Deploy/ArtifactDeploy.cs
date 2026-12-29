@@ -9,8 +9,8 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Deploy;
 
 /// <summary>
-/// What a kind of project made (a build's <c>artifact/</c>), deployed by the route its kind takes to the target's product: a <c>package</c> or a Store model's <c>model-package</c> to a Runner, <c>model</c> (Store models) or
-/// <c>semantic-model</c> (a Build project's models and views) to a Gateway. Each call goes through the link the caller gives, which says who is calling; Gateway definitions are signed with the key the caller gives.
+/// What a kind of project made (a build's <c>artifact/</c>), deployed by the route its kind takes to the target's product: a <c>package</c> or a Store model's <c>model-package</c> to a Runner, <c>model</c> (Store models),
+/// <c>semantic-model</c> (a Build project's models and views) or <c>definition</c> (definitions of one kind of the Gateway's registry) to a Gateway. Each call goes through the link the caller gives, which says who is calling; Gateway definitions are signed with the key the caller gives.
 /// </summary>
 public static class ArtifactDeploy
 {
@@ -25,6 +25,7 @@ public static class ArtifactDeploy
             "package" or "model-package" or BuildContents.OperationsPackage => await PublishPackageAsync(link, target, folder, options, actor, step, ct, publisher.Signer, build),
             "model" => await PublishModelsAsync(link, publisher, target, folder, options, step, ct, build),
             DefinitionKindNames.SemanticModel => await PublishSemanticModelsAsync(link, publisher, target, Path.Combine(folder, "gateway"), options, step, ct, build),
+            ProjectPublishRoute.DefinitionWhat => await PublishDefinitionsAsync(kindName, route, link, publisher, target, Path.Combine(folder, ProjectDefinitionFolder.Folder), step, ct, build),
             _ => throw new DeployException($"A {kindName} project publishes '{route.What}' to a {route.Product}, which this server does not know how to send.", 409),
         };
 
@@ -108,6 +109,22 @@ public static class ArtifactDeploy
             var answer = new JsonObject { ["models"] = models, ["data_sources"] = dataSources, ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(models) };
             if (views.Count > 0) answer["views"] = views;
             return answer;
+        }
+        catch (HttpRequestException ex) { throw new DeployException($"{target.Url} could not be reached ({ex.Message}).", 502, inner: ex); }
+    }
+
+    /// <summary>
+    /// The Gateway definitions a kind's build wrote (<paramref name="folder"/> is <c>artifact/definitions/</c>, <see cref="ProjectDefinitionFolder"/>) to a Gateway as definitions of the route's kind (<see cref="ProjectPublishRoute.Definition"/>), one
+    /// version each, in the order of their names (<see cref="GatewayDefinitionsPublish.PublishDefinitionsAsync"/>). The Gateway's registry checks each in its own words.
+    /// Design: docs/publishing.md#a-kinds-gateway-definitions
+    /// </summary>
+    public static async Task<JsonObject> PublishDefinitionsAsync(string kindName, ProjectPublishRoute route, IDefinitionsLink link, DeployPublisher publisher, DeployTarget target, string folder, Action<string> step, CancellationToken ct = default, string? build = null)
+    {
+        if (string.IsNullOrWhiteSpace(route.Definition)) throw new DeployException($"The {kindName} kind sends definitions to a {route.Product} without saying their kind.", 409);
+        try
+        {
+            var published = await new GatewayDefinitionsPublish(link, publisher.Id, publisher.Signer, step, ct, build).PublishDefinitionsAsync(route.Definition, folder);
+            return new JsonObject { ["definitions"] = published, ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(published) };
         }
         catch (HttpRequestException ex) { throw new DeployException($"{target.Url} could not be reached ({ex.Message}).", 502, inner: ex); }
     }

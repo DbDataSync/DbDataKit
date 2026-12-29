@@ -52,6 +52,10 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
     public IReadOnlyList<DeployRecord> List(string workspaceServer, string? project = null, string? workspace = null, string? build = null) =>
         Store.List(instances.Registry.Find(workspaceServer)?.InstanceId ?? workspaceServer, project, workspace, build);
 
+    /// <summary>The product a deploy to <paramref name="target"/> goes to (<see cref="DeployProducts"/>), or null when no server of that id or name is registered or it is neither a Runner nor a Gateway.</summary>
+    public async Task<string?> TargetProductAsync(string target, CancellationToken ct) =>
+        instances.Registry.Find(target) is { } found ? DeployProducts.OfServer(await relay.ProductOfAsync(found, ct)) : null;
+
     private sealed class Refusal(int status, string message, JsonObject? adopt = null, Exception? inner = null) : Exception(message, inner)
     {
         public int Status { get; } = status;
@@ -87,7 +91,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var kinds = await JsonAsync(workspaceServer, person, "api/v1/project-kinds", "the kinds of project", ct);
             var routes = (kinds["kinds"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(k => (string?)k["name"] == kind)?["publishes"] as JsonArray
                 ?? throw new Refusal(409, $"{workspaceServer.Name} does not say where a {kind} project is published.");
-            var publishes = routes.OfType<JsonObject>().Select(r => new ProjectPublishRoute((string?)r["product"] ?? "", (string?)r["what"] ?? "", (string?)r["description"] ?? "")).ToList();
+            var publishes = routes.OfType<JsonObject>().Select(r => new ProjectPublishRoute((string?)r["product"] ?? "", (string?)r["what"] ?? "", (string?)r["description"] ?? "", (string?)r["definition"])).ToList();
             var route = DeployRoutes.RouteFor(kind, publishes, deployTarget);
             var preview = string.IsNullOrWhiteSpace(request.Previews) ? null : new AppPreview(request.Previews.Trim(), request.Workspace, request.PreviewName, request.Channel);
             if (preview is not null && route.What != DefinitionKindNames.App) throw new Refusal(409, "Only an app has a preview with data.");

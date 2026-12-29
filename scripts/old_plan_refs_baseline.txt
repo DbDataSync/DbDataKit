@@ -787,7 +787,7 @@ DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerRig.cs: 5
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/SyncRuntimePackageTests.cs: 1
 DbDataSync/tools/DbDataSync.Benchmarks.Staging/Program.cs: 1
 DbDataWorkspace/CLAUDE.md: 5
-DbDataWorkspace/README.md: 5
+DbDataWorkspace/README.md: 4
 DbDataWorkspace/scripts/package.sh: 1
 DbDataWorkspace/src/DbDataWorkspace.Server/DbDataWorkspace.Server.csproj: 9
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceCli.cs: 2
@@ -1481,7 +1481,7 @@ Shared/src/DbDataKit.State/Tracking/TrackingModule.cs: 2
 Shared/src/DbDataKit.State/Tracking/TrackingSettings.cs: 2
 Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs: 2
 Shared/src/DbDataKit.State/Verification/StateVerifier.cs: 1
-Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs: 3
+Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs: 1
 Shared/src/DbDataKit.Store/DbDataKit.Store.csproj: 2
 Shared/src/DbDataKit.Store/DraftExpiry.cs: 1
 Shared/src/DbDataKit.Store/DraftSweep.cs: 1

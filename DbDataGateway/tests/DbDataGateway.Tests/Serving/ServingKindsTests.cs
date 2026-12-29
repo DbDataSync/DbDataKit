@@ -19,6 +19,11 @@ public sealed class ServingKindsTests : IDisposable
 
     private StateDatabase Open() => Database.Open([DefinitionsModule.Module], new StateScope(Group: "main"));
 
+    // releases promote from GatewayDefinitionKinds, so a kind registered for a group without being listed there would be left behind
+    [Fact]
+    public void The_registry_of_a_group_holds_the_kinds_the_releases_are_read_from() =>
+        Assert.Equal(GatewayDefinitionKinds.All.Order(StringComparer.Ordinal), ServingKinds.Group(null!).All.Select(k => k.Name));
+
     [Fact]
     public void Every_serving_kind_is_registered_for_serving_targets_in_serve_mode()
     {

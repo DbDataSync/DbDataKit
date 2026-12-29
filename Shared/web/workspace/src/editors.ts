@@ -1,14 +1,24 @@
-import type { EditorDiagnostic } from '@dbdatakit/shell'
+import { schemaFor, type EditorDiagnostic, type SchemaAssociation } from '@dbdatakit/shell'
 import type { CheckDiagnostic } from './api'
 import { buildSchemaOf } from './buildSchemas'
 import { PROJECT_KIND } from './projectKinds'
 
 /** The structured editors a draft's file can have beside the plain text one (plan 33 SC21d, SC22d): a form made from a schema, over the same text as the YAML. */
-export type EditorKind = 'store-model' | 'sync-task' | 'sync-mapping' | 'sync-connection' | 'build-file' | 'integration-manifest' | 'downloaded-dependencies' | 'table-file'
+export type EditorKind = 'store-model' | 'sync-task' | 'sync-mapping' | 'sync-connection' | 'build-file' | 'integration-manifest' | 'downloaded-dependencies' | 'table-file' | 'kind-form'
 
-/** Which structured editor a file of a project of this kind gets, by where the kind keeps it; null for a file that is edited as text only. */
-export function editorKindOf(projectKind: string | undefined, path: string): EditorKind | null {
+/**
+ * Which structured editor a file of a project of this kind gets, by where the kind keeps it; null for a file that is edited as text only. `forms` are
+ * the forms the server says the kind has (`ProjectKindInfo.files`): a kind added by the recipe gets the form of its schema for a file they match.
+ */
+export function editorKindOf(projectKind: string | undefined, path: string, forms: readonly SchemaAssociation[] = []): EditorKind | null {
   if (!/\.ya?ml$/i.test(path)) return null
+  const built = builtInEditorOf(projectKind, path)
+  if (built !== null) return built
+  return schemaFor(forms, path) ? 'kind-form' : null
+}
+
+// the editors of the kinds whose forms are in this package or a web package of their own
+function builtInEditorOf(projectKind: string | undefined, path: string): EditorKind | null {
   if (tableFileOf(projectKind, path)) return 'table-file'
   if (projectKind === PROJECT_KIND.build) return buildSchemaOf(path) ? 'build-file' : null
   if (projectKind === PROJECT_KIND.store) return /^models\/(?:[^/]+\/)*[^/]+$/.test(path) ? 'store-model' : null

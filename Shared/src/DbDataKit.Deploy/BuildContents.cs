@@ -36,7 +36,7 @@ public sealed record BuildItem(string Id, string Product, string What, string? M
 
 /// <summary>
 /// What a build holds to send, read from the build's folder by its kind's routes: a Runner package (<c>artifact/package.yaml</c> and <c>artifact/files/</c>), a Build project's semantic models and views (<c>artifact/gateway/</c>), a Store
-/// project's models (<c>artifact/models/</c>) and one deploy package per model (<c>artifact/runner/&lt;model&gt;/</c>), and an app (<c>app/</c>). A route that made nothing in this build has no item. The Workspace server lists them for the
+/// project's models (<c>artifact/models/</c>) and one deploy package per model (<c>artifact/runner/&lt;model&gt;/</c>), a kind's Gateway definitions (<c>artifact/definitions/</c>, <see cref="ProjectDefinitionFolder"/>), and an app (<c>app/</c>). A route that made nothing in this build has no item. The Workspace server lists them for the
 /// control service, which fetches each file by its hash, lays the files out under their paths again and deploys the item's <see cref="BuildItem.Root"/>.
 /// Design: docs/publishing.md#deploying-a-build-from-the-control-service
 /// </summary>
@@ -75,6 +75,9 @@ public static class BuildContents
                     if (Directory.Exists(runner))
                         foreach (var model in Directory.EnumerateDirectories(runner).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
                             Add(items, "model-package/" + model, route, model, "artifact/runner/" + model, buildFolder, ["package.yaml"], ["files"]);
+                    break;
+                case ProjectPublishRoute.DefinitionWhat:
+                    Add(items, ProjectPublishRoute.DefinitionWhat, route, null, "artifact", buildFolder, [], [ProjectDefinitionFolder.Folder]);
                     break;
                 case DefinitionKindNames.App:
                     Add(items, DefinitionKindNames.App, route, null, "app", buildFolder, [], [""]);
