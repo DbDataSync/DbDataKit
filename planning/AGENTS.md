@@ -18,35 +18,15 @@ inside an integration. What an agent can do once it runs (the operations it call
   (`DbDataKit.Agents.Runner`) runs in the task's process through the run service `IRunAgents` of `DbDataKit.Jobs.Api`. That service is versioned with
   the rest of the job contract at SANDBOX-18. Evaluation sets run as the task `evaluate` of the Runner's built-in package `dbdatakit-agents`, and the
   console's promotion of an agent between Runner groups reads the score and warns below the minimum until the person confirms ("Evaluation on a
-  Runner").
+  Runner"). The API does all of it; no screen does yet (AGENTS-6).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | AGENTS-2 | The chat over a real model, providers and usage per channel, fallback lists (the view-drafting tools are the Gateway's operations the console already relays; the unused `ViewDraftTools` is deleted) | none | M | a recorded provider conversation in the console's chat shows usage and falls back to the second connection when the first fails |
+| AGENTS-6 | The agent project's Publish to a Runner (each agent and skill as a definition, knowledge under project/), the model binding, Evaluate and the scores on the Runner's Packages page, the minimum shown on a promotion. Why not now: a new feature to place in the order | none | M | vitest and Playwright: publish an agent from a project, bind its model, run Evaluate and read the score |
 | AGENTS-4 | Front-end agents in the Gateway's `mcp` module acting as the signed-in person, with the Gateway's operations (`GatewayOperations`) and the agent data rules as their tools; an app's assistant panel; a published agent as one MCP tool; how outside agents reach it is AGENTTOOLS' open design "MCP connections: how outside agents get in, and what they are offered" (a connection bound to an agent's definition, `ask_<agent>` with the connection's before and after instructions) | KNOWLEDGE-2 | L | an MCP client calls a published agent through the module as a person and gets only what that person may read; Playwright of the assistant panel |
-
-## Proposed decisions
-
-### AGENTS-P1: An agent reaches a Runner through the publish API, with no screen yet
-
-Awaiting the owner.
-
-Scenario: Ana has the agent `triage` in a Workspace agent project and wants the nightly integration `tickets` to call it in `prod`. Today she
-publishes the agent to the Runner with `PUT /api/v1/definitions/agent/triage` (an agent version is its `agent.yml` and the files of its folder),
-binds its model with `PUT /api/v1/bindings/prod/agent/triage`, and starts an evaluation with `POST /api/v1/agents/triage/evaluate`. The console relays
-each call for a person with the role, and its promotion between Runner groups checks the score. No screen does any of it: the Workspace's agent
-project publishes nothing, the Runner's Packages page lists packages only, and no page shows an agent's evaluations on a Runner.
-`docs/ui-editors.md` has the row with the state `none`.
-
-Options:
-- A. Keep the API only until the Workspace publishes agent projects. A person who needs it now uses the API through the console.
-- B. Add the screens: the agent project's Publish (each agent and skill as a definition, the project's `knowledge/` under `project/`), the agent's
-  model binding and an Evaluate button with the scores on the Runner's Packages page, and the evaluation minimum shown on the promotion.
-
-Recommendation: B, in the subject that owns the agent project's publish. The API, the relay rows, the built-in package and the gate are built, so
-the screens only call them.
 
 ## Shared areas touched
 
