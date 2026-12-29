@@ -214,7 +214,10 @@ public static class WorkspaceManagement
                     ["buildable"] = k.Buildable,
                     ["produces"] = k.Produces,
                     ["templates"] = new JsonArray([.. k.Templates.Select(t => (JsonNode?)new JsonObject { ["name"] = t.Name, ["title"] = t.Title, ["description"] = t.Description })]),
-                    ["publishes"] = new JsonArray([.. k.Publishes.Select(r => (JsonNode?)new JsonObject { ["product"] = r.Product, ["what"] = r.What, ["description"] = r.Description })]),
+                    ["publishes"] = new JsonArray([.. k.Publishes.Select(r => (JsonNode?)new JsonObject { ["product"] = r.Product, ["what"] = r.What, ["description"] = r.Description, ["definition"] = r.Definition })]),
+                    // the forms of the kind's files: which files, and the schemas they are made from (Design: DbDataWorkspace/README.md#adding-a-kind-of-project)
+                    ["files"] = new JsonArray([.. k.FileSchemas.Select(f => (JsonNode?)new JsonObject { ["pattern"] = f.Pattern, ["schema"] = f.Schema, ["kind"] = f.Kind })]),
+                    ["schemas"] = new JsonObject(k.Schemas.Select(p => KeyValuePair.Create(p.Key, JsonNode.Parse(p.Value)))),
                 })]),
             });
         });

@@ -34,6 +34,19 @@ public sealed class BuildContentsTests : IDisposable
     private static readonly ProjectPublishRoute ModelPackage = new("runner", "model-package", "one package per model");
 
     [Fact]
+    public void A_kinds_gateway_definitions_are_one_item_with_every_definitions_manifest_and_files()
+    {
+        ProjectDefinitionFolder.Write(Path.Combine(build, "artifact"), "orders", "name: orders\n", [new ProjectKindFile("steps/a.yaml", "a"u8.ToArray())]);
+        ProjectDefinitionFolder.Write(Path.Combine(build, "artifact"), "billing", "name: billing\n");
+
+        var item = Assert.Single(BuildContents.Of([ProjectPublishRoute.GatewayDefinition("checklist", "checklists")], build));
+
+        Assert.Equal(("definition", "gateway", "artifact"), (item.Id, item.Product, item.Root));
+        Assert.Equal(["artifact/definitions/billing/manifest", "artifact/definitions/orders/files/steps/a.yaml", "artifact/definitions/orders/manifest"], item.Files.Select(f => f.Path));
+        Assert.Empty(BuildContents.Of([ProjectPublishRoute.GatewayDefinition("checklist", "checklists")], laidOut));
+    }
+
+    [Fact]
     public void A_build_projects_build_holds_its_package_and_its_semantic_models_as_two_items_each_with_its_own_files()
     {
         Write("artifact/package.yaml", "schema: package/1\n");
