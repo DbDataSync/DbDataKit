@@ -179,7 +179,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     public void A_module_that_does_not_exist_is_refused_naming_the_setting_and_the_known_ones()
     {
         using var file = TempConfig.Create(("server.yaml", "modules: [flightsql, ftp]\n"));
-        var diagnostics = GatewayConfig.Load(new ConfigurationBuilder().Add(new GatewayConfigDirectorySource(file.Directory)).Build()).Diagnostics;
+        var diagnostics = ConfigTestSupport.LoadDirectory(file.Directory).Diagnostics;
         var refused = Assert.Single(diagnostics, d => d.KeyPath == "Modules");
         Assert.Contains("`ftp`", refused.Message);
         Assert.Contains("flightsql, identity", refused.Fix);

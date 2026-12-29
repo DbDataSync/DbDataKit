@@ -117,7 +117,9 @@ public sealed class ConfigStartupTests
         string dir = NewDataDirectory(FileSettings);
         await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"]);
         Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);
-        Assert.Empty(GatewayHost.CreateBuilder([$"--Gateway:DataDirectory={dir}"]).Configuration.Sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>());
+        var builder = GatewayHost.CreateBuilder([$"--Gateway:DataDirectory={dir}"]);
+        using var _ = (IDisposable)builder.Configuration;
+        Assert.Empty(builder.Configuration.Sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>());
     }
 
     [Fact]
@@ -629,7 +631,8 @@ public sealed class ConfigReloadTests
     public void An_invalid_reload_keeps_serving_the_last_good_configuration()
     {
         using var config = TempConfig.Create(("server.yaml", Server(9001)));
-        var (_, provider, monitor, capture, loggers) = Open(config);
+        var (root, provider, monitor, capture, loggers) = Open(config);
+        using var _r = root;
         using var _l = loggers;
         using var _m = monitor;
         int changes = 0;
@@ -680,7 +683,8 @@ public sealed class ConfigReloadTests
     public void A_disposed_provider_ignores_a_reload_a_late_timer_asks_for()
     {
         using var config = TempConfig.Create(("server.yaml", Server(9001)));
-        var (_, provider, monitor, _, loggers) = Open(config);
+        var (root, provider, monitor, _, loggers) = Open(config);
+        using var _r = root;
         using var _l = loggers;
         using var _m = monitor;
 
@@ -699,7 +703,8 @@ public sealed class ConfigReloadTests
     public void A_reload_that_only_adds_warnings_is_applied_and_a_new_data_source_needs_no_restart()
     {
         using var config = TempConfig.Create(("server.yaml", Server(9001)));
-        var (_, provider, monitor, _, loggers) = Open(config);
+        var (root, provider, monitor, _, loggers) = Open(config);
+        using var _r = root;
         using var _l = loggers;
         using var _m = monitor;
 

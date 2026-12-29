@@ -42,15 +42,22 @@ public static class ConfigCommand
         }
 
         GatewayConfigLoad load;
+        IDisposable? read = null;
         try
         {
             var root = file is null ? (IConfigurationRoot)GatewayHost.CreateBuilder(configArgs.ToArray()).Configuration : FromFile(file, configArgs);
+            read = root as IDisposable;
             load = GatewayConfig.Load(root, new GatewayConfigLoadOptions { AllowUnknownKeys = allowUnknown });
         }
         catch (Exception ex) when (ex is GatewayConfigException or InvalidDataException or FormatException or FileNotFoundException or DirectoryNotFoundException)
         {
             error.WriteLine(ex is GatewayConfigException ? ex.Message : Describe(ex));
             return GatewayConfigException.ExitCode;
+        }
+        finally
+        {
+            // the folder is read once: stop watching it
+            read?.Dispose();
         }
 
         if (!load.Ok)

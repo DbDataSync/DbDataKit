@@ -2425,3 +2425,9 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## Entra group overage is logged
 
 - **New: the identity home logs a warning when a person signs in through Entra with a token that left their groups out** (more groups than a token carries), naming `groupMembershipClaims`. The person is signed in and no Entra group gives them a role, as before. What to do: nothing, unless the warning appears; then limit the groups the app registration sends.
+
+## Gateway: file watchers are let go
+
+- **Fixed: the Gateway no longer keeps a watcher on a configuration folder it only checked.** Each check of configuration files (a data source write
+  or publish, a server setting, a folder the console sends), each `config check` and `config show`, and each refused start left one open. On Linux
+  that is one of the 128 inotify instances a user has by default, so a long-running Gateway could stop seeing changes to its files.

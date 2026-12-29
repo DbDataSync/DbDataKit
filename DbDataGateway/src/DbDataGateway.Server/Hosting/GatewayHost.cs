@@ -37,7 +37,8 @@ public static class GatewayHost
         {
             builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
-                Args = args,
+                // the framework would watch its JSON settings files, which are removed below, with a watcher only a built host closes: a refused start would leave it open
+                Args = ["--hostBuilder:reloadConfigOnChange=false", .. args],
                 // A Windows service starts in System32; the settings are found relative to the executable.
                 ContentRootPath = AppContext.BaseDirectory,
             });
@@ -71,6 +72,20 @@ public static class GatewayHost
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? overrideServices = null, Func<GatewayOptions, ListenerChoice>? chooseListeners = null, Action<string>? log = null)
     {
         var builder = CreateBuilder(args);
+        try
+        {
+            return Build(builder, args, configure, overrideServices, chooseListeners, log);
+        }
+        catch
+        {
+            // a refused start has no host to dispose the configuration, whose provider watches the folder
+            ((IDisposable)builder.Configuration).Dispose();
+            throw;
+        }
+    }
+
+    private static WebApplication Build(WebApplicationBuilder builder, string[] args, Action<WebApplicationBuilder>? configure, Action<IServiceCollection>? overrideServices, Func<GatewayOptions, ListenerChoice>? chooseListeners, Action<string>? log)
+    {
         // one line for each entry on the error stream, as every service of the suite writes it; the Gateway's levels decide which (docs/error-handling.md)
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new DbDataKit.Hosting.LineLoggerProvider(log ?? (line => Console.Error.WriteLine(line))));
