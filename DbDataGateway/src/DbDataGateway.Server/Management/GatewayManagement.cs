@@ -52,7 +52,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             return await definitions.HandleAsync(method, route, body, caller, cancellationToken);
         if (lineage is not null && GatewayLineage.Handles(route)) return lineage.Handle(method, caller);
         if (cache is not null && GatewayCacheManagement.Handles(route)) return cache.Handle(method, route, body, caller);
-        if (accessKeys is not null && GatewayAccessManagement.Handles(route)) return accessKeys.Handle(method, route, caller, query);
+        if (accessKeys is not null && GatewayAccessManagement.Handles(route)) return await accessKeys.HandleAsync(method, route, caller, query, cancellationToken);
         if (groupKey is not null && GatewayGroupKeyManagement.Handles(route)) return groupKey.Handle(method, route, caller);
         if (outbound is not null && GatewayOutboundManagement.Handles(route)) return await outbound.HandleAsync(method, route, body, caller, cancellationToken);
         if (semanticRuns is not null && GatewaySemanticRuns.Handles(route))
@@ -243,6 +243,10 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         return own is null || sent is null ? text : Hosting.GatewayListeners.KeepOwnAddresses(text, own, sent, path);
     }
 
+    // the folder's provider watches it (an inotify instance on Linux, 128 per user), so whoever reads a candidate disposes it
+    private static ConfigurationRoot ReadScratch(string scratch) =>
+        (ConfigurationRoot)new ConfigurationBuilder().Add(new GatewayConfigDirectorySource(scratch)).Build();
+
     // the files written to a scratch folder and loaded as a start loads them
     private static T LoadPart<T>(IReadOnlyDictionary<string, string> files, Func<GatewayConfigLoad, string, T> read, Func<string, T> refused)
     {
@@ -255,7 +259,11 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.WriteAllText(target, text);
             }
-            try { return read(GatewayConfig.Load(new ConfigurationBuilder().Add(new GatewayConfigDirectorySource(scratch)).Build()), scratch); }
+            try
+            {
+                using var candidate = ReadScratch(scratch);
+                return read(GatewayConfig.Load(candidate), scratch);
+            }
             catch (InvalidDataException ex) { return refused(ex.Message.Replace(scratch, "config")); }
         }
         finally
@@ -323,7 +331,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             }
             try
             {
-                var candidate = new ConfigurationBuilder().Add(new GatewayConfigDirectorySource(scratch)).Build();
+                using var candidate = ReadScratch(scratch);
                 return use(GatewayConfig.Load(candidate));
             }
             catch (InvalidDataException ex)

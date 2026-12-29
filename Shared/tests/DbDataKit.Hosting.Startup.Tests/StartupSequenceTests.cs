@@ -24,6 +24,9 @@ public abstract class StartupTestBase : IDisposable
 
     protected string FailureFile => SuiteServices.Runner.FailureFileIn(Logs);
 
+    /// <summary>The failure file as the server's messages name it: by its path in the Runner's logs folder.</summary>
+    protected string NamedFailureFile => StartupFailureFile.Name(FailureFile, Logs, SuiteServices.Runner);
+
     protected StartupSequence Sequence(IReadOnlyList<PortRange>? excluded = null) => new(new StartupOptions
     {
         Service = SuiteServices.Runner,
@@ -131,41 +134,6 @@ public sealed class StartupSequenceTests : StartupTestBase
         Assert.Contains("System.IO.FileNotFoundException: inner problem", text);
         Assert.Contains("What to check: Check the certificate file", text);
         Assert.DoesNotContain("not finished", text);
-    }
-
-    [Fact]
-    public async Task The_folder_step_names_the_folder_its_owner_and_the_account()
-    {
-        var text = await FailWith(StartupStep.Folder, () => StartupStepException.Folder(Data, owner: null, account: null, "The folder is owned by another account."));
-
-        Assert.Contains($"The folder '{Data}' is owned by {FileOwnership.DescribeOwner(Data)}", text);
-        Assert.Contains($"Folder: {Data}", text);
-        Assert.Contains($"Owner: {FileOwnership.DescribeOwner(Data)}", text);
-        Assert.Contains($"Account: {StartupAccount.Current()}", text);
-        Assert.Contains("The install sets the folder up: the host service (dbdatakit)", text);
-    }
-
-    [Fact]
-    public async Task The_keys_step_names_the_key_file_and_the_unexpected_grant()
-    {
-        var keyFile = Path.Combine(Data, "keys", "keyring.json");
-        var text = await FailWith(StartupStep.Keys, () => StartupStepException.Keys(keyFile, @"BUILTIN\Users"));
-
-        Assert.Contains($"Key file: {keyFile}", text);
-        Assert.Contains(@"Unexpected grant: BUILTIN\Users", text);
-        Assert.Contains($"The key file '{keyFile}' grants access to BUILTIN\\Users, which is not expected.", text);
-    }
-
-    [Fact]
-    public async Task The_certificate_step_names_the_file_and_the_account()
-    {
-        var pfx = Path.Combine(Data, "certs", "server.pfx");
-        var text = await FailWith(StartupStep.Certificate,
-            () => StartupStepException.Certificate(pfx, @"NT SERVICE\DbDataRunner", new UnauthorizedAccessException("Access to the path is denied.")));
-
-        Assert.Contains($"The certificate '{pfx}' cannot be opened or made by NT SERVICE\\DbDataRunner.", text);
-        Assert.Contains($"Certificate: {pfx}", text);
-        Assert.Contains("System.UnauthorizedAccessException: Access to the path is denied.", text);
     }
 
     [Fact]

@@ -104,7 +104,7 @@ public sealed class FailureFileProtectionTests : StartupTestBase
 
         Assert.Equal("left by another account", File.ReadAllText(path));
         var said = Assert.Single(Unreported);
-        Assert.Contains(path, said);
+        Assert.Contains(StartupFailureFile.Name(path, Logs, SuiteServices.Runner), said);
         Assert.Contains("nothing is written there", said);
     }
 
@@ -119,7 +119,7 @@ public sealed class FailureFileProtectionTests : StartupTestBase
         file.WriteFailure("the reason");
 
         Assert.False(File.Exists(FailureFile));
-        Assert.Contains(own, Assert.Single(Unreported));
+        Assert.Contains($"`dbdatakit-runner` in the logs folder of the Runner (`dbdatakit-runner`) on `{DbDataKit.Hosting.Startup.ServicePaths.ThisMachine}`", Assert.Single(Unreported));
     }
 
     [Fact]

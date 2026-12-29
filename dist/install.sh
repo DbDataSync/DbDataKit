@@ -92,7 +92,7 @@ done
 # the state database is named by the engine names connections use; the host starts a PostgreSQL container, and SQL Server only on a server of your own
 case "$STATE_DATABASE" in
   postgres|none) ;;
-  sqlserver) die "--state-database sqlserver is not one the host starts yet: choose postgres, or none and name your SQL Server in /etc/dbdatakit/host.yaml's state: section." ;;
+  sqlserver) die "--state-database sqlserver is not one the host starts yet: choose postgres, or none and name your SQL Server in the state: section of \`host.yaml\` in the settings folder of the host service (\`dbdatakit\`) on \`$(uname -n | tr 'A-Z' 'a-z')\`." ;;
   *) die "--state-database is postgres or none, not '$STATE_DATABASE'." ;;
 esac
 if [ "$STATE_DATABASE_GIVEN" = 1 ] && [ "${HOST_SERVICE:-0}" != 1 ]; then

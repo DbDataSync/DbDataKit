@@ -127,6 +127,13 @@ public sealed class AppSessionTokenTests : IDisposable
 
         Assert.Equal(401, (await sessions.TokenAsync(sessions.Create(IdentityOf(ada)), "acme", default)).Status);   // no refresh token to trade
         Assert.Equal(503, (await new AppSessions().TokenAsync(session, "acme", default)).Status);                 // a host with no exchange configured
+
+        // a host that may give no app token says why and does not ask the home
+        var asked = false;
+        var barred = new AppSessions(exchange: (_, _, _) => { asked = true; return Task.FromResult(("token", 600)); }, noTokens: () => "the home is another group's");
+        var none = await barred.TokenAsync(barred.Create(IdentityOf(ada), "refresh"), "acme", default);
+        Assert.Equal((503, "the home is another group's"), (none.Status, none.Message));
+        Assert.False(asked);
     }
 
     [Fact]

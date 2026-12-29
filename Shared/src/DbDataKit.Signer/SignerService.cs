@@ -54,7 +54,7 @@ public static class SignerService
         await signer.EnsureAsync(stop);
         using var protocol = Listen(socket);
         using var machine = Listen(machineSocket);
-        log?.Invoke($"The signer answers on {socket}, and the commands of its machine on {machineSocket}.");
+        log?.Invoke($"The signer answers on its socket `{Path.GetFileName(socket)}`, and the commands of its machine on `{Path.GetFileName(machineSocket)}`.");
         await Task.WhenAll(
             AcceptAsync(protocol, stream => SignerLines.ServeAsync(signer, stream, stop), log, stop),
             AcceptAsync(machine, stream => ServeMachineAsync(signer, stream, stop), log, stop));
@@ -125,7 +125,8 @@ public static class SignerService
                 case ReplaceKeys:
                     if (Text("sealed") is not { } sealedText || Text("passphrase") is not { } given) return Error("replace-keys needs the export file's text and its passphrase");
                     await signer.ReplaceKeysAsync(sealedText, given, stop);
-                    return new JsonObject { ["replaced"] = true, ["root"] = (await signer.StatusAsync(stop)).Root };
+                    var replaced = await signer.StatusAsync(stop);
+                    return new JsonObject { ["replaced"] = true, ["root"] = replaced.Root, ["key_list"] = replaced.KeyList };
                 case ConfirmRestore:
                     return new JsonObject { ["confirmed"] = await signer.ConfirmRestoreAsync(stop) };
                 case RevokeConsole:
@@ -148,6 +149,7 @@ public static class SignerService
                         ["issued"] = status.Issued,
                         ["revoked"] = status.Revoked,
                         ["publisher"] = status.Publisher,
+                        ["key_list"] = status.KeyList,
                     };
                 default:
                     return Error($"the signer's machine has no command '{Text("call")}'");

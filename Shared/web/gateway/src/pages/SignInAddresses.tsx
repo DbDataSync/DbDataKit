@@ -11,6 +11,12 @@ async function consoleHome(): Promise<ConsoleHome | null> {
   catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e }
 }
 
+/** Says that a home of another group gives the apps no token and no data; nothing for the group's own home. */
+export function OtherGroupHomeWarning({ sign }: { sign: SignInElsewhere }) {
+  if (!sign.other_group) return null
+  return <div className="banner warn" role="status" data-testid="apps-home-other-group"><span className="mark">!</span><span>The identity home at <span className="mono">{sign.home}</span> is not this Gateway group's own. People can sign in there, but no app here gets a token or data: app tokens come only from the identity home in this Gateway's group. Change <span className="mono">apps.home.authority</span> in <span className="mono">server.yaml</span> to use it.</span></div>
+}
+
 export function SignInAddressesView({ sign, state, busy, onAdd }: { sign: SignInElsewhere; state: SignInAddresses; busy: boolean; onAdd: (urls: string[]) => void }) {
   const missing = state.checked ? state.missing : []
   return (

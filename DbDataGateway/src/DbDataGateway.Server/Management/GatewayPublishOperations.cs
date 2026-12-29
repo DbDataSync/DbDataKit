@@ -97,12 +97,6 @@ public sealed record GatewayAppInstanceSaveInput(
 /// <summary>An instance saved: the app and version it runs, its channel, and its address.</summary>
 public sealed record GatewayAppInstanceSaved(string Name, string App, int? Version, string? Path, string? Address, string? Channel = null, IReadOnlyList<string>? Warnings = null);
 
-/// <summary>Whether the group has made its mask key; the key itself is never given.</summary>
-public sealed record GatewayMaskKey(bool Exists);
-
-/// <summary>The mask key replaced, and how many cached results of this instance were cleared with it.</summary>
-public sealed record GatewayMaskKeyRotated(bool Rotated, int Cleared);
-
 /// <summary>The input of <c>data-source schema</c>.</summary>
 public sealed record GatewayDataSourceSchemaInput([property: Description("The data source.")] string Name);
 
@@ -128,7 +122,7 @@ public sealed record GatewayLineageInput;
 
 /// <summary>
 /// The Gateway's operations for what is published on it and what it knows about it: its semantic models' definitions (<c>semantic-model definitions|definition|publish|rollback|remove</c>),
-/// its apps and their instances (<c>app list|show|publish|rollback|remove</c>, <c>app-instance list|save|remove</c>), the group's mask key (<c>mask-key show|rotate</c>), a data source's
+/// its apps and their instances (<c>app list|show|publish|rollback|remove</c>, <c>app-instance list|save|remove</c>), a data source's
 /// schema and its hand-over to a client (<c>data-source schema|adopt</c>), and its lineage (<c>lineage show</c>). A person does these on the Gateway's screens and an agent does them for them
 /// on the console's MCP endpoint. Each runs the management API's code for its route as the person, so a publish is checked, stored and audited as the screen's is. The pipeline checks each
 /// operation's role: reading the apps and the lineage needs <c>viewer</c>, everything else <c>admin</c>.
@@ -278,20 +272,7 @@ public sealed class GatewayPublishOperations(GatewayManagementRequest management
         async (caller, input, ct) => Removed(input.Name, await CallAsync("DELETE", $"app-instances/{Escaped(input.Name)}", null, caller, ct)))
     { Needs = Admin, TargetInput = ["name"], Traits = Changes | Traits.Deletes };
 
-    // ---- the mask key, a data source's schema and adoption, the lineage ----
-
-    public Operation<GatewayAdminNoInput, GatewayMaskKey> MaskKeyShow => new("mask-key", "show", "Says whether the group has made its key for hash masks; the key itself is never given", EffectClass.OfflineOnly,
-        async (caller, _, ct) => new GatewayMaskKey(Flag(await CallAsync("GET", "access/mask-key", null, caller, ct), "exists")))
-    { Needs = Admin };
-
-    public Operation<GatewayAdminNoInput, GatewayMaskKeyRotated> MaskKeyRotate => new("mask-key", "rotate",
-        "Replaces the group's key for hash masks: every value masked before stops matching the same value masked after, and this instance's cached results are cleared", EffectClass.RepoFilesOnly,
-        async (caller, _, ct) =>
-        {
-            var body = await CallAsync("POST", "access/mask-key/rotate", new JsonObject(), caller, ct);
-            return new GatewayMaskKeyRotated(Flag(body, "rotated"), Number(body, "cleared") ?? 0);
-        })
-    { Needs = Admin, AsksEveryTime = true, Traits = Changes | Traits.Deletes };
+    // ---- a data source's schema and adoption, the lineage ----
 
     public Operation<GatewayDataSourceSchemaInput, GatewayDataSourceSchema> DataSourceSchema => new("data-source", "schema",
         "Reads what a data source's catalog holds, with the Gateway's own login: its tables and views with their columns; never a row", EffectClass.TargetReadOnly,
@@ -336,7 +317,6 @@ public sealed class GatewayPublishOperations(GatewayManagementRequest management
     [
         SemanticModelDefinitions, SemanticModelDefinition, SemanticModelPublish, SemanticModelRollback, SemanticModelRemove,
         AppList, AppShow, AppPublish, AppRollback, AppRemove, AppInstanceList, AppInstanceSave, AppInstanceRemove,
-        MaskKeyShow, MaskKeyRotate,
         DataSourceSchema, DataSourceAdopt,
         LineageShow,
     ];

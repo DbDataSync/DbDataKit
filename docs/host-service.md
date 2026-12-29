@@ -503,7 +503,7 @@ console:                                # a console on another machine, written 
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
   - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
-    ``/etc/dbdatakit/host.yaml: `state.engine` (line 12) is 'mssql', which the host's settings do not take; write 'sqlserver'.``
+    ```host.yaml` in the settings folder of the host service (`dbdatakit`) on `db-01`: `state.engine` (line 12) is 'mssql', which the host's settings do not take; write 'sqlserver'.``
   - `connection` names an external server and the database. The connection names no login and no password; the host refuses a connection that names
     either.
   - `image` in place of `connection` has the host start the database itself, in a PostgreSQL container from that image, pinned like the services'
@@ -515,7 +515,7 @@ console:                                # a console on another machine, written 
 A key the host does not take, a tag in place of a digest, or another schema stops the host, naming the file, the line and the key:
 
 ```
-/etc/dbdatakit/host.yaml: `services.runner.image` (line 9) is 'dbdatakit-runner:dev', which is not pinned; name it by its digest, like
+`host.yaml` in the settings folder of the host service (`dbdatakit`) on `db-01`: `services.runner.image` (line 9) is 'dbdatakit-runner:dev', which is not pinned; name it by its digest, like
 `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).
 ```
 
@@ -569,8 +569,10 @@ itself, and every service gets the same options:
   ([install.md](install.md#the-data-folder-and-the-volume) says what each holds), and the host's `relay` folder at `/host/relay`, read-only, which
   holds the program that serves the container's endpoint ([The host API](#the-host-api)). No container gets the platform's socket or another
   service's folder or volume;
-- one variable, `DBDATAKIT_HOST_ENDPOINT=unix:/tmp/dbdatakit-host/host.sock`, which tells the service where it asks the host for its key. Every other
-  variable comes from the image;
+- two variables: `DBDATAKIT_HOST_ENDPOINT=unix:/tmp/dbdatakit-host/host.sock`, which tells the service where it asks the host for its key, and
+  `DBDATAKIT_HOST_MACHINE=db-01`, the machine's name, which the service's messages name
+  ([error-handling.md](error-handling.md#a-message-names-a-file-by-its-service)). Every other variable comes from the image. A machine that is
+  renamed gets new containers at the host's next start;
 - the host name is the service's name (`runner`), so the console calls the service back at that name;
 - the ports `publish` names, and no others;
 - the platform's restart policy is off, since the host itself starts a container that stops;
@@ -806,7 +808,7 @@ true false 0.0.0.0/0 via 10.89.3.1
 
   ```
   $ dbdatakit check
-  /etc/dbdatakit/host.yaml: `network` is gateway, and the gateway network needs Podman 5 or later, and the Podman on /run/podman/podman.sock is
+  `host.yaml` in the settings folder of the host service (`dbdatakit`) on `db-01`: `network` is gateway, and the gateway network needs Podman 5 or later, and the Podman on /run/podman/podman.sock is
   4.9.3. Use `network: relay` on this platform.
   ```
 
@@ -1065,7 +1067,7 @@ front:                                  # the names the front answers on, each w
 
 Everything else is a setting of the host in the VM: its services and their images, its state database, `master_key`, `releases`, the console
 it joins. You write those into a second `host.yaml`, which goes into the VM when it is made. A line of them in the Windows file stops the host,
-naming the line: ``C:\ProgramData\DbDataKit\host.yaml: `services` (line 3) is a setting of the host in the VM, and `platform` is vm``.
+naming the line: ```host.yaml` in the settings folder of the host service (`dbdatakit`) on `pc-01`: `services` (line 3) is a setting of the host in the VM, and `platform` is vm``.
 
 ### Install
 
@@ -1531,7 +1533,7 @@ The password is never in the host's settings, in a service's settings file, in a
 the host's settings stops the host before it starts anything:
 
 ```
-/etc/dbdatakit/host.yaml: `state.connection` (line 12) has a password in it (password=...), and a password is never written in the host's
+`host.yaml` in the settings folder of the host service (`dbdatakit`) on `db-01`: `state.connection` (line 12) has a password in it (password=...), and a password is never written in the host's
 settings. Remove it: each service reads its login's password from its own secret store, as the secret dbdatakit:server:state:host.
 ```
 
@@ -2663,7 +2665,7 @@ The host checks for the TPM at its start, at `dbdatakit check`, and before an ex
 driver, the kernel's support and its subsystem; a machine without them stops the host, naming the setting:
 
 ```
-/etc/dbdatakit/host.yaml: `master_key` is tpm, and this machine has no TPM 2.0 that systemd-creds can seal to (`systemd-creds has-tpm2`:
+`host.yaml` in the settings folder of the host service (`dbdatakit`) on `db-01`: `master_key` is tpm, and this machine has no TPM 2.0 that systemd-creds can seal to (`systemd-creds has-tpm2`:
 partial ...). Remove the line, or write `master_key: file`, to keep the key in a file only root can read.
 ```
 

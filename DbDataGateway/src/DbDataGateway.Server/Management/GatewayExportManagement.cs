@@ -33,22 +33,34 @@ public sealed class GatewayExportManagement(ExportInstaller installer, Func<Gate
 
     public async Task<ManagementResult> HandleAsync(string method, string route, string? body, ManagementCaller caller, CancellationToken cancellationToken)
     {
-        if (!caller.Holds(ServerRole.Admin)) return ManagementResult.Problem(403, "Installing the export component needs the admin role.");
-        if (route == Route) return method == "GET" ? ManagementResult.Ok(Body()) : ManagementResult.Problem(405, "The export component is read with GET and installed with POST .../install.");
+        var operations = new GatewayExportOperations(this, () => caller);
+        if (route == Route)
+            return method == "GET"
+                ? await GatewayScreenOperation.RunAsync(operations.Show, new JsonObject(), caller, audit, cancellationToken)
+                : ManagementResult.Problem(405, "The export component is read with GET and installed with POST .../install.");
         if (method != "POST") return ManagementResult.Problem(405, "The export component is installed with POST.");
         JsonObject? json = null;
         try { if (!string.IsNullOrWhiteSpace(body)) json = JsonNode.Parse(body) as JsonObject ?? throw new JsonException(); }
+        // recovery: a body that is not a JSON object is the caller's mistake, answered with what the body is
         catch (JsonException) { return ManagementResult.Problem(400, "The body is a JSON object: {\"version\": \"<release>\", \"force\": false}, or empty."); }
-        var request = new ExportInstallRequest(json?["version"]?.GetValue<string>() is { Length: > 0 } v ? v : null, null, null, null, json?["force"]?.GetValue<bool>() ?? false);
+        var answer = await GatewayScreenOperation.RunAsync(operations.Install, json ?? new JsonObject(), caller, audit, cancellationToken);
+        // the install goes on in the background
+        return answer.Status == 200 ? answer with { Status = 202 } : answer;
+    }
+
+    /// <summary>Starts the install in the background unless one runs, and answers what the component is now. The release address is the host's, never the caller's.</summary>
+    internal JsonObject Start(string? version, bool force, ManagementCaller caller)
+    {
+        var request = new ExportInstallRequest(version is { Length: > 0 } v ? v : null, null, null, null, force);
         lock (_gate)
         {
-            if (_running is { IsCompleted: false }) return new ManagementResult(202, Body());
+            if (_running is { IsCompleted: false }) return Body();
             _progress = new ExportInstallProgress("running", "starting", 0, 0, null);
             _restartNeeded = false;
             _running = Task.Run(() => RunAsync(request, caller), CancellationToken.None);
         }
-        Record(caller, "export.install", "started" + (request.Version is null ? "" : " " + request.Version));
-        return new ManagementResult(202, Body());
+        Record(caller, "views-export.install", "started" + (request.Version is null ? "" : " " + request.Version));
+        return Body();
     }
 
     private async Task RunAsync(ExportInstallRequest request, ManagementCaller caller)
@@ -61,22 +73,22 @@ public sealed class GatewayExportManagement(ExportInstaller installer, Func<Gate
             if (written.Status != 200)
             {
                 var why = written.Body["error"]?.GetValue<string>() ?? "server.yaml was refused";
-                Record(caller, "export.install", "failed: views.export not set: " + why);
+                Record(caller, "views-export.install", "failed: views.export not set: " + why);
                 Finish("failed", $"The component is installed in {result.Directory}, but views.export could not be set: {why}", false);
                 return;
             }
             var restart = written.Body["restart_needed"]?.GetValue<bool>() ?? true;
-            Record(caller, "export.install", (result.AlreadyInstalled ? "already installed " : "installed ") + result.Version + (result.Pins.Verified ? " (" + result.Pins.Note.TrimEnd('.') + ")" : ": " + result.Pins.Note));
+            Record(caller, "views-export.install", (result.AlreadyInstalled ? "already installed " : "installed ") + result.Version + (result.Pins.Verified ? " (" + result.Pins.Note.TrimEnd('.') + ")" : ": " + result.Pins.Note));
             Finish("done", (result.AlreadyInstalled ? $"Release {result.Version} was already installed; views.export points at it." : $"Release {result.Version} is installed (Chromium {result.Chromium}). Restart the gateway to use it.") + " " + result.Pins.Sentence, restart);
         }
         catch (ExportInstallException ex)
         {
-            Record(caller, "export.install", "failed: " + ex.Message.Split('\n')[0].Trim());
+            Record(caller, "views-export.install", "failed: " + ex.Message.Split('\n')[0].Trim());
             Finish("failed", ex.Message, false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Record(caller, "export.install", "failed: " + ex.Message);
+            Record(caller, "views-export.install", "failed: " + ex.Message);
             Finish("failed", "The install failed: " + ex.Message, false);
         }
     }
@@ -86,7 +98,8 @@ public sealed class GatewayExportManagement(ExportInstaller installer, Func<Gate
         lock (_gate) { _progress = new ExportInstallProgress(state, state == "done" ? "finished" : "stopped", _progress.Bytes, _progress.Total, message); _restartNeeded = restart; }
     }
 
-    private JsonObject Body()
+    /// <summary>What this host has of the export component, and how the last install went.</summary>
+    internal JsonObject Body()
     {
         var body = ExportComponentStatus.Describe(options().Views.Export, dataDirectory);
         ExportInstallProgress progress;

@@ -40,7 +40,7 @@ public static class ConsolePeersRoutes
 }
 
 /// <summary>
-/// The routes a peer calls with its suite certificate, on the console's listener for peers: <c>POST /api/v1/trust/renew</c>,
+/// The routes a peer calls with its suite certificate, on the console's listener for peers (and <c>GET /api/v1/trust/keys</c>, which takes anyone): <c>POST /api/v1/trust/renew</c>,
 /// <c>POST /api/v1/trust/policy</c> and, for a host, <c>POST /api/v1/trust/vault</c>, <c>.../vault/audit-settings</c>, <c>POST /api/v1/trust/vault/reconciler</c> and the seal key's <c>POST /api/v1/trust/vault/seal</c>,
 /// <c>.../seal/waiting</c>, <c>.../seal/given</c> and <c>.../seal/set-up</c>. The certificate its TLS handshake presented must be one the console issued, not revoked and not ended.
 /// Design: docs/suite-trust.md#renewal
@@ -78,6 +78,10 @@ public static class ConsoleSuiteTrustRoutes
             .AllowAnonymous().OnPeersListener(peers);
         app.MapPost(TrustPaths.SealState, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.SealStateAsync(http.Connection.ClientCertificate, call.Request, call.Proof, http.RequestAborted), "question whether a cluster is set up"))
+            .AllowAnonymous().OnPeersListener(peers);
+        // the key list is public, as the root is: the root's signature proves it, and a peer that holds an older one reads it here before it can take
+        // the console's certificate made with the new issuing key
+        app.MapGet(TrustPaths.Keys, (ConsoleSuiteTrust trust) => trust.KeyListText is { } keys ? Results.Text(keys, "application/json") : Results.NotFound())
             .AllowAnonymous().OnPeersListener(peers);
         app.MapPost(TrustPaths.Policy, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.PolicyAsync(http.Connection.ClientCertificate, call.Held, http.RequestAborted), "fetch of the policy"))

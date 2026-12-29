@@ -210,7 +210,7 @@ public sealed class ListenerPinningTests : IDisposable
         Assert.Equal(["https://127.0.0.1:9110"], o.Mcp.Listen);
         Assert.Equal(["https://127.0.0.1:9111"], o.Rest.Listen);
         // the strict loader (the server's own) reads the same, as a scalar and as a list
-        var strict = GatewayConfig.Load(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new GatewayConfigDirectorySource(GatewayConfigFile.DirectoryIn(_dir))).Build());
+        var strict = ConfigTestSupport.LoadDirectory(GatewayConfigFile.DirectoryIn(_dir));
         Assert.Equal([one], strict.Value!.FlightSql.Listen);
         Assert.Equal(two, strict.Value.Public.Listen);
         Assert.DoesNotContain(strict.Diagnostics, d => d.Severity == ConfigSeverity.Error);
@@ -223,7 +223,7 @@ public sealed class ListenerPinningTests : IDisposable
     public void A_listen_address_that_is_not_one_is_an_error_on_the_setting(string address, string key)
     {
         using var file = TempConfig.Create(("server.yaml", $"flightsql: {{ listen: {address} }}\nmanagement: {{ enabled: false }}\n"));
-        var load = GatewayConfig.Load(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new GatewayConfigDirectorySource(file.Directory)).Build());
+        var load = ConfigTestSupport.LoadDirectory(file.Directory);
         Assert.Contains(load.Diagnostics, d => d.KeyPath == key && d.Severity == ConfigSeverity.Error);
     }
 
@@ -231,7 +231,7 @@ public sealed class ListenerPinningTests : IDisposable
     public void Two_listeners_on_one_port_are_refused_naming_the_later_setting()
     {
         using var file = TempConfig.Create(("server.yaml", "flightsql: { listen: https://127.0.0.1:9200 }\npublic: { listen: [https://127.0.0.1:9201, https://127.0.0.1:9200] }\nmanagement: { enabled: false }\n"));
-        var load = GatewayConfig.Load(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new GatewayConfigDirectorySource(file.Directory)).Build());
+        var load = ConfigTestSupport.LoadDirectory(file.Directory);
         Assert.Contains(load.Diagnostics, d => d.KeyPath == "Public.Listen" && d.Message.Contains("9200", StringComparison.Ordinal) || d.KeyPath == "Public.Listen" && d.Fix!.Contains("9200", StringComparison.Ordinal));
     }
 }

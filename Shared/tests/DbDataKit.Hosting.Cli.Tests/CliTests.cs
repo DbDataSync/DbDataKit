@@ -224,7 +224,10 @@ public class ServiceCommandTests
             var console = new BufferConsole();
             cmd.Execute(["check", "--data-dir", data], console);
             var failureFile = DbDataKit.Hosting.Startup.SuiteServices.Runner.FailureFileIn(Path.Combine(root, "logs"));
-            Assert.Contains($"Startup-failure file: none ({failureFile})", console.OutWriter.ToString());
+            // the file is named by its path in the Runner's logs folder, never by the whole path
+            var named = DbDataKit.Hosting.Startup.StartupFailureFile.Name(failureFile, Path.Combine(root, "logs"), DbDataKit.Hosting.Startup.SuiteServices.Runner);
+            Assert.EndsWith($"startup-failure-dbdatakit-runner.txt` in the logs folder of the Runner (`dbdatakit-runner`) on `{DbDataKit.Hosting.Startup.ServicePaths.ThisMachine}`", named);
+            Assert.Contains($"Startup-failure file: none ({named})", console.OutWriter.ToString());
 
             // the data folder named for its service has the shared logs folder beside it, as in an install
             Directory.CreateDirectory(Path.GetDirectoryName(failureFile)!);
@@ -287,7 +290,7 @@ public class ServiceCommandTests
             File.WriteAllText(settings, "listen: https://127.0.0.1:7841\nstartup:\n  skip_folder_permissions_check: true\n");
             console = new BufferConsole();
             cmd.Execute(["check", "--data-dir", data], console);
-            Assert.Contains($"[warn] startup.folder-permissions: Prod skips the folder permissions check at every start (startup.skip_folder_permissions_check: true in {settings})", console.OutWriter.ToString());
+            Assert.Contains($"[warn] startup.folder-permissions: Prod skips the folder permissions check at every start (startup.skip_folder_permissions_check: true in `server.yaml` in the data folder of the Runner (`dbdatakit-runner`) on `{DbDataKit.Hosting.Startup.ServicePaths.ThisMachine}`)", console.OutWriter.ToString());
 
             // a value that is not true or false is a failed check naming the file and the line
             File.WriteAllText(settings, "startup:\n  skip_folder_permissions_check: maybe\n");
