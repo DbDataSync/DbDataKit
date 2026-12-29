@@ -35,7 +35,7 @@ public sealed class ServerStartTests : StartupTestBase
         Assert.Contains("Excluded port ranges: 50000-50059", text);
         Assert.Contains("SocketException", text);
         Assert.Contains("failed at the ports step", result.Summary());
-        Assert.Contains(FailureFile, result.Summary());
+        Assert.Contains(NamedFailureFile, result.Summary());
     }
 
     [Fact]
