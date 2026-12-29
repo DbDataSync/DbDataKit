@@ -2412,7 +2412,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: the suite's root signs a key list** naming the issuing key, the policy key and the publisher key in force (`key-list/1`), when the
   signer makes its keys and at each `dbdatakit signer replace-keys`. Every policy carries it, the console's listener for peers gives it to anyone
-  (`GET /api/v1/trust/keys`), and each peer keeps the highest in `trust/keys.json`. A peer refuses a policy, a management key, a new version and a
+  (`GET /api/v1/trust/keys`), and each peer keeps the highest in `trust/key-list.json`. A peer refuses a policy, a management key, a new version and a
   certificate made with a key the list does not name, the console's certificate included, and refuses a list numbered below the one it holds, or
   of the same number naming other keys. `dbdatakit signer status` shows the list's number.
 - **Changed, a clean break: a policy with no key list is refused**, naming where it came from, and a signer whose keys were made before this

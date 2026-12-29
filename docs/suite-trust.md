@@ -87,7 +87,7 @@ proves it, wherever it came from.
 The list's number is the time in seconds when it was made, and one above the list it replaces when that is higher. Keys restored from an older
 copy of the signer and replaced again therefore never get a number a peer already holds.
 
-Each peer keeps the highest list it has seen in `trust/keys.json`, and decides with it:
+Each peer keeps the highest list it has seen in `trust/key-list.json`, and decides with it:
 
 - a policy signed by a policy key the list does not name is refused, and so is a policy that carries a list with a lower number than the one held;
 - a management key signed by a policy key the list does not name is refused;
@@ -104,7 +104,7 @@ which the signer never makes: a person runs `replace-keys`, which makes a list w
 The key list from the console at https://console.example.com:7802 is key list 1798105200 (issuing key 0a4d7c2e91b8f356, policy key e83f0b6c2d17a945), and this peer holds key list 1798105200 (issuing key 6b1f..., policy key 92c4...): two lists of one number name different keys, so the newer is not used.
 ```
 
-A peer whose `keys.json` does not read refuses every policy, management key and peer certificate with one message, naming the file. Its next check
+A peer whose `key-list.json` does not read refuses every policy, management key and peer certificate with one message, naming the file. Its next check
 reads the list again from the console's listener for peers and writes the file again.
 
 A policy that carries no key list is refused, naming where it came from and the command that makes one: a signer whose keys were made before it
@@ -472,7 +472,7 @@ Each trusted suite peer keeps its trust in the folder `trust/` of its volume:
 | `issuing.pem` | the issuing key's certificate it was issued under |
 | `certificate.pem` | its own certificate |
 | `policy.json` | the published policy it holds |
-| `keys.json` | the highest key list it has seen ([The key list](#the-key-list)) |
+| `key-list.json` | the highest key list it has seen ([The key list](#the-key-list)) |
 | `console.txt` | the address of the console's listener for trusted suite peers |
 | `links.json` | its links and when each last worked ([Link health](#link-health)) |
 

@@ -620,10 +620,11 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.False(named.Retired);
         Assert.True(ConsoleSigningKey.Verify(Base64Url.Decode(named.PublicKey)!, message, Base64Url.Decode(parts[2])!));
         Assert.Equal(parts[1], (await _signer.StatusAsync(Ct)).Publisher);
-        // the root signed key list 1 for the keys made at the first start, naming the publisher key
-        Assert.Equal((1L, parts[1]), (policy.Keys!.Number, policy.Keys.Publisher));
+        // the root signed a key list for the keys made at the first start, numbered by the time, naming the publisher key
+        var first = _clock.GetUtcNow().ToUnixTimeSeconds();
+        Assert.Equal((first, parts[1]), (policy.Keys!.Number, policy.Keys.Publisher));
         Assert.True(policy.Keys.ListsIssuing(authority.Issuing) && policy.Keys.ListsPolicy(authority.PolicyKey));
-        Assert.Equal(1, (await _signer.StatusAsync(Ct)).KeyList);
+        Assert.Equal(first, (await _signer.StatusAsync(Ct)).KeyList);
 
         // a token, a policy or any other text is refused
         Assert.Contains("only a version's message", await RefusedAsync(() => _client.SignVersionAsync("eyJhbGciOiJFZERTQSJ9.e30"u8.ToArray(), Ct)));
@@ -640,10 +641,10 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Equal(parts[1], policy.Publishers[1].KeyId);
         Assert.Equal(_clock.GetUtcNow(), policy.Publishers[1].RetiredAt);
         Assert.Equal(policy.Publishers[0].KeyId, (await _client.SignVersionAsync(message, Ct)).Split(':')[1]);
-        // the new keys' list is number 2, naming the new publisher key and not the replaced issuing key
-        Assert.Equal((2L, policy.Publishers[0].KeyId), (policy.Keys!.Number, policy.Keys.Publisher));
+        // the new keys' list is numbered by the time of replace-keys, naming the new publisher key and not the replaced issuing key
+        Assert.Equal((first + 300, policy.Publishers[0].KeyId), (policy.Keys!.Number, policy.Keys.Publisher));
         Assert.True(policy.Keys.ListsIssuing(authority.Issuing));
-        Assert.Equal(2, (await _signer.StatusAsync(Ct)).KeyList);
+        Assert.Equal(first + 300, (await _signer.StatusAsync(Ct)).KeyList);
     }
 
     [Fact]
@@ -663,7 +664,7 @@ public sealed class SuiteSignerTests : IDisposable
         await older.ReplaceKeysAsync(sealedRoot, "a long passphrase for the test", Ct);
         var authority = await client.AuthorityAsync(Ct);
         var policy = PublishedPolicy.Verify((await client.PublishAsync(null, null, Ct)).Text, authority.Root, "the test", _clock.GetUtcNow());
-        Assert.Equal(1, policy.Keys!.Number);
+        Assert.Equal(_clock.GetUtcNow().ToUnixTimeSeconds(), policy.Keys!.Number);
         Assert.True(policy.Keys.ListsIssuing(authority.Issuing));
     }
 

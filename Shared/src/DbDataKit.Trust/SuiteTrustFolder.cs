@@ -68,7 +68,7 @@ public sealed class FileSuiteKeys(string path) : ISuiteKeyStore
 /// <summary>
 /// A peer's suite trust on its own machine: its key and certificate in its key store, and in the folder <c>trust/</c> of its volume the suite's root
 /// (<c>authority.pem</c>), the issuing key's certificate (<c>issuing.pem</c>), a copy of its own certificate (<c>certificate.pem</c>, for other programs
-/// on the machine to read), the newest published policy it was given (<c>policy.json</c>), the highest key list it has seen (<c>keys.json</c>,
+/// on the machine to read), the newest published policy it was given (<c>policy.json</c>), the highest key list it has seen (<c>key-list.json</c>,
 /// <see cref="SuiteKeyList"/>) and every revocation it has seen and that has not ended (<c>revoked.json</c>). A revocation stays until the certificate
 /// ends, even when a later policy no longer lists it: a console restored from a backup cannot admit again a peer this peer saw revoked. The key list
 /// only rises: a policy or a list numbered below it is refused, so keys that were replaced sign nothing this peer takes.

@@ -717,7 +717,7 @@
     },
     {
       "id": "key-list",
-      "title": "The suite's key list, which the root signs (trust/keys.json in a peer's volume, the `keys` of each published policy, the answer of the console's GET /api/v1/trust/keys, schema: key-list/N)",
+      "title": "The suite's key list, which the root signs (trust/key-list.json in a peer's volume, the `keys` of each published policy, the answer of the console's GET /api/v1/trust/keys, schema: key-list/N)",
       "current": 1,
       "previous": 1,
       "status": "open",

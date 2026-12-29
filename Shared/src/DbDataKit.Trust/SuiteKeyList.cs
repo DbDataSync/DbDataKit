@@ -29,7 +29,7 @@ public sealed record SuiteKeyList(long Number, DateTimeOffset Issued, string Aut
     public const string Schema = "key-list/1";
 
     /// <summary>The name of the file a peer keeps the highest list it has seen in, in its folder <c>trust/</c>.</summary>
-    public const string FileName = "keys.json";
+    public const string FileName = "key-list.json";
 
     /// <summary>The longest text a peer reads.</summary>
     public const int MaxText = 8192;

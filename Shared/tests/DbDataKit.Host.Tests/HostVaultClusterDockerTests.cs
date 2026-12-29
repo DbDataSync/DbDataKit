@@ -206,6 +206,14 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         // the policy leaves the zone with the first node alone; the third machine's host has removed its node already, the second's not yet
         listed = ["n1.test"];
         await engine.Docker!.RemoveAsync(ids[2], Cancel);
+        // the reconciler removes the unreachable node first, as each removal needs a majority of what is left; it knows which one that is once
+        // autopilot has marked it unhealthy
+        using (var http = await ClientAsync(hosts[0], authority, token))
+            await WaitAsync(async () =>
+            {
+                var state = await http.GetFromJsonAsync<JsonObject>("v1/sys/storage/raft/autopilot/state", Cancel);
+                return (bool?)state?["data"]?["servers"]?["n3.test"]?["healthy"] == false;
+            }, "autopilot to mark the removed node unhealthy");
         var placed = hosts[0].Placed with { Peers = [] };
         var applied = await reconciler.LookAsync(placed, Cancel, now: true);
         Assert.Equal(["n2.test", "n3.test"], applied!.Left!.Order(StringComparer.Ordinal));

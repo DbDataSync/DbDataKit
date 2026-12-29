@@ -88,7 +88,8 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     }
 
     // the publisher key the key list names: the one publishers name that is not retired
-    private string? Current => _publishers.FirstOrDefault(p => !p.Retired)?.KeyId;
+    // the newest publisher key that is not retired: a test that adds a key to the list names the key it signs with
+    private string? Current => _publishers.LastOrDefault(p => !p.Retired)?.KeyId;
 
     public string RootFingerprint => Authority.Fingerprint;
 
@@ -113,7 +114,7 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
 
     /// <summary>
     /// The publisher keys the policies this issuer publishes name. Setting them has the root sign the key list again, numbered one above the last,
-    /// naming the one that is not retired, as the signer's key list names its current publisher key.
+    /// naming the last one that is not retired, as the signer's key list names its current publisher key.
     /// </summary>
     public IReadOnlyList<PolicyPublisher> Publishers
     {
