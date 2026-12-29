@@ -2452,6 +2452,12 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: the identity home logs a warning when a person signs in through Entra with a token that left their groups out** (more groups than a token carries), naming `groupMembershipClaims`. The person is signed in and no Entra group gives them a role, as before. What to do: nothing, unless the warning appears; then limit the groups the app registration sends.
 
+## Gateway: file watchers are let go
+
+- **Fixed: the Gateway no longer keeps a watcher on a configuration folder it only checked.** Each check of configuration files (a data source write
+  or publish, a server setting, a folder the console sends), each `config check` and `config show`, and each refused start left one open. On Linux
+  that is one of the 128 inotify instances a user has by default, so a long-running Gateway could stop seeing changes to its files.
+
 ## A Workspace project follows a git remote
 
 - **New: a Workspace project can be made from a git remote, or given one, and follows it.** On the Workspaces page, **New project** has **From a git remote**, and a project's card has **Give it a git remote**; the routes are `POST /api/v1/projects` with `remote`, `PUT /api/v1/projects/{id}/remote` and `POST /api/v1/projects/{id}/fetch`. The card says when the remote has new commits, and a draft has **Update from the project** (`POST .../{id}/pull`, `.../pull/abort`), which lists the files both sides changed until they are resolved and committed. The remote's login is a `vault:` reference, read from the Workspace's vaults when it connects; every clone, fetch and push goes through the Workspace's outbound list. The `workspace` state module is at version 3 (the project's remote), added when the server starts. What to do: to follow a remote, add its host to the Workspace's outbound list and put its token in a vault the Workspace reads.
@@ -2482,3 +2488,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: dashboards and reports are published, listed and served as one kind, `page`.** The Gateway's routes are `/api/v1/pages` (each item has its `kind`; `?kind=dashboard` or `report` narrows the list) and `/api/v1/pages/{name}/...` in place of `/api/v1/dashboards/...` and `/api/v1/reports/...`; a person's own documents are under `/api/v1/my/pages/{name}`, and an app's data route is `api/v1/data/pages/<file>`. The registry kind is `page`, so a release item, a trust kind and a lineage node of a dashboard or report say `page`. A name is one page whichever its kind: a Build project with the same name under `dashboards/` and `reports/` is refused at deploy naming both, and `dashboard new` or `report new` refuses a name the other folder has. What was published as a `dashboard` or `report` definition before is not served: publish it again from its file.
 - **Changed: the audit verbs `view.*` are `page.*`** (`page.list`, `page.open`, `page.render`, `page.export`, `page.preview`, `page.action`, `page.batch`, `page.my.*`). A search of the audit for the old verbs finds only entries from before.
 - **Changed: a subscription's kind is `page` for a dashboard or report and `app-page` for a custom page of an app.** A subscription of kind `dashboard` or `report` is refused when it is made, and one made before fails when it runs, saying to write `kind: page`: make it again from the Delivery page. The report catalog lists our pages with the id `page/<name>` (key `views:page/<name>`), and the custom pages of apps under the folder `/App pages` with the id `app-page/<instance>.<name>`.
+
+## App tokens come only from the identity home of the Gateway's own group
+
+- **Changed: when `apps.home.authority` names a home that is not the Gateway group's own, apps get no token and no data.** People still sign in there. The token and data calls answer 503 with the reason, the Gateway warns when it starts, and the console's **Apps** screen says so (`GET /api/v1/host-bindings` answers `sign_in.other_group`). What to do: remove `apps.home.authority` to use the group's own home.

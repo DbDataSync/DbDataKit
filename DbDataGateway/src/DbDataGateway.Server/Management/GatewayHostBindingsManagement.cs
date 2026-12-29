@@ -9,13 +9,13 @@ namespace DbDataGateway.Server.Management;
 
 /// <summary>
 /// Where the apps host signs people in when its identity home is another server's (<c>apps.home.authority</c>): the home's address, the client registered there for this host and the public address the callbacks are built from. The home keeps that client's
-/// redirect URIs, so a bound name signs nobody in until its callback is added there.
+/// redirect URIs, so a bound name signs nobody in until its callback is added there. <paramref name="OtherGroup"/> says the home is not this Gateway group's own, so the apps get no token and no data from it.
 /// </summary>
-public sealed record SignInElsewhere(string Home, string ClientId, Uri AppsPublicUrl);
+public sealed record SignInElsewhere(string Home, string ClientId, Uri AppsPublicUrl, bool OtherGroup = false);
 
 /// <summary>
 /// The group's host bindings through the management API: <c>GET /api/v1/host-bindings</c> answers the bindings (a viewer's or a publisher's), each with why it is not served when it is not, the names of the host-name list a binding may use,
-/// and whether the caller may change them, and, when the identity home is another server's, the sign-in return address of each served name, which is to be added there; <c>PUT</c> replaces them (an administrator's). A
+/// and whether the caller may change them, and, when <c>apps.home.authority</c> names the identity home, whether it is another group's and the sign-in return address of each served name, which is to be added there; <c>PUT</c> replaces them (an administrator's). A
 /// save is refused, naming the binding, when a name is bound twice, is not on the host-name list and no wildcard of it covers it, or names an instance that is not published; a refused save changes nothing.
 /// Design: docs/apps.md#host-bindings
 /// </summary>
@@ -71,7 +71,7 @@ public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, 
         // only the names that are served have a callback to register: one that left the host-name list answers nothing
         answer["sign_in"] = elsewhere?.Invoke() is not { } sign ? null : new JsonObject
         {
-            ["home"] = sign.Home, ["client_id"] = sign.ClientId,
+            ["home"] = sign.Home, ["client_id"] = sign.ClientId, ["other_group"] = sign.OtherGroup,
             ["callbacks"] = new JsonArray([.. list.Bindings.Where(b => current.Covers(b.Name)).Select(b => (JsonNode)new JsonObject
             {
                 ["name"] = b.Name, ["url"] = AppInstanceClients.CallbackOfName(b.Name, sign.AppsPublicUrl),

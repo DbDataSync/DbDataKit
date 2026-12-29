@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { SignInAddressesView } from './pages/SignInAddresses'
+import { OtherGroupHomeWarning, SignInAddressesView } from './pages/SignInAddresses'
 import { signInAddresses } from './signInAddresses'
 import type { SignInElsewhere } from './types'
 
@@ -44,5 +44,14 @@ describe('the return addresses of a home elsewhere', () => {
       expect(text).toContain(sign.callbacks[1].url)
       expect(text).not.toContain('sign-in-addresses-add')
     }
+  })
+})
+
+describe('a home of another group', () => {
+  it('warns that the apps get no token or data, and says nothing for the group\'s own', () => {
+    const warning = (other_group: boolean) => renderToStaticMarkup(createElement(OtherGroupHomeWarning, { sign: { ...sign, other_group } }))
+    expect(warning(true)).toContain('data-testid="apps-home-other-group"')
+    expect(warning(true)).toContain(sign.home)
+    expect(warning(false)).toBe('')
   })
 })

@@ -55,7 +55,7 @@ public sealed class GatewayOptions
     /// </summary>
     public List<string> Modules { get; set; } = [GatewayModules.FlightSql];
 
-    /// <summary>The identity home: who people are and what they may do, for every console and app of the install. Always on in a Gateway that serves https.</summary>
+    /// <summary>The identity home: who people are and what they may do, for this Gateway group's apps and agents, and for the console when this is the home it signs people in through. Always on in a Gateway that serves https.</summary>
     public IdentityOptions Identity { get; set; } = new();
 
     /// <summary>The apps host (plan 26, AP05): published apps served by subpath on a listener of its own. Off unless <c>Modules</c> lists <c>apps</c>.</summary>
@@ -270,7 +270,7 @@ public sealed class ManagementOptions
 }
 
 /// <summary>
-/// The identity home as a module of the serving layer (plan 20, section 6 and O06): the OpenID Connect provider every console and app signs people in through, the passkey sign-in and invitations, on an HTTPS
+/// The identity home as a module of the serving layer: the OpenID Connect provider this Gateway group's apps and agents sign people in through (and the console, when this is the home it uses), the passkey sign-in and invitations, on an HTTPS
 /// listener of its own (browsers reach it, so HTTP/1.1 as well as HTTP/2). Its people, roles, clients and signing keys are in the state database, so every instance of a group that shares it is the same home;
 /// the signing keys are protected with the group's key <c>dbdatakit:gateway:state:session-key</c>, which the console hands every instance at its join.
 /// </summary>
