@@ -171,6 +171,20 @@ public sealed class BuildOperationsTests : IDisposable
         Assert.True((bool)recorded["document"]!["data"]!["applied"]!);
     }
 
+    [Fact]
+    public void What_an_apply_takes_away_is_recorded_whole_beside_its_document()
+    {
+        // the control service reads it from the dry run before it starts the approved run, so it is kept even when the document is recorded only in part
+        var dropped = string.Join(",", Enumerable.Range(0, 3).Select(i => $$"""{"description":"drop the column 'c{{i}}' of 'marts.fct'","columnId":"mssql://db/sales.marts.fct/c{{i}}","datasetId":"mssql://db/sales.marts.fct"}"""));
+        var padding = new string('x', 300_000);
+        using var document = System.Text.Json.JsonDocument.Parse($$$"""{"data":{"plan_id":"p","contract":{"dryRun":true,"planDigest":"abc","dropped":[{{{dropped}}}]},"note":"{{{padding}}}"}}""");
+        var recorded = BuildOperations.Recorded(BuildOperations.ApplyPlan, 0, document);
+        var contract = DbDataKit.Lineage.ApplyPlanContract.Read(recorded[DbDataKit.Lineage.ApplyPlanContract.Property]);
+        Assert.Equal(("abc", 3), (contract!.PlanDigest, contract.Dropped.Count));
+        // another operation records none
+        Assert.Null(BuildOperations.Recorded(BuildOperations.Init, 0, document)[DbDataKit.Lineage.ApplyPlanContract.Property]);
+    }
+
     [Theory]
     [InlineData("apply_plan", "connection=--help;plan=x")]
     [InlineData("apply_plan", "connection=wh;plan=../../etc/passwd")]
