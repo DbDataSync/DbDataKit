@@ -11,6 +11,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\DbDataKit.Authoring\DbDataKit.Authoring.csproj" />
+    <ProjectReference Include="..\DbDataKit.Actions\DbDataKit.Actions.csproj" />   <!-- the action kind of project: its reader, check and build -->
     <ProjectReference Include="..\DbDataKit.Apps.Build\DbDataKit.Apps.Build.csproj" />
     <ProjectReference Include="..\DbDataKit.Apps.Instances\DbDataKit.Apps.Instances.csproj" />
     <ProjectReference Include="..\DbDataKit.Apps.Manifest\DbDataKit.Apps.Manifest.csproj" />

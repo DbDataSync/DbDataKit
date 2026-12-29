@@ -8,8 +8,8 @@ using DbDataGateway.Server.Serving;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// The shared publish API (plan 30 PB02, <see cref="DefinitionsApi"/>) on the Gateway's management listener, for every serving kind of <see cref="ServingKinds"/> and the views' <c>dashboard</c> and <c>report</c>:
-/// <c>HEAD</c> and <c>PUT /api/v1/artifacts/{sha256}</c>, <c>GET /api/v1/definitions/{kind}[/{name}]</c>, <c>PUT /api/v1/definitions/{kind}/{name}</c>, <c>POST .../activate|switch|rollback|retire|prune</c>, <c>PUT /api/v1/bindings/{channel}/{kind}/{name}</c>, and the hand-overs (<c>GET</c>, <c>PUT</c> and <c>DELETE /api/v1/settings/handovers[/{client}]</c>, administrators) that give what one client owns to another.
+/// The shared publish API (plan 30 PB02, <see cref="DefinitionsApi"/>) on the Gateway's management listener, for every serving kind of <see cref="ServingKinds"/>, the views' <c>dashboard</c> and <c>report</c> and the actions' <c>action</c>:
+/// <c>HEAD</c> and <c>PUT /api/v1/artifacts/{sha256}</c>, <c>GET /api/v1/definitions/{kind}[/{name}]</c>, <c>PUT /api/v1/definitions/{kind}/{name}</c>, <c>POST .../approve|activate|switch|rollback|retire|prune</c>, <c>PUT /api/v1/bindings/{channel}/{kind}/{name}</c>, and the hand-overs (<c>GET</c>, <c>PUT</c> and <c>DELETE /api/v1/settings/handovers[/{client}]</c>, administrators) that give what one client owns to another.
 /// The management caller's roles and token decide who the caller is (the client id the token names is what the owner rules compare); every change is in the Gateway's audit. The per-kind endpoints are still there (plan 30: they go when Sync is
 /// operational on the Runner) and write the same rows; a definition published here is served by every instance when its follower next looks.
 /// </summary>
@@ -41,11 +41,21 @@ public sealed class GatewayDefinitionsManagement
         var store = new DefinitionStore(state);
         var payloads = new PayloadStore(state);
         var kinds = ServingKinds.Register(ViewDefinitions.Register(new DefinitionKinds(), ViewPublishingSources.From(store, payloads)));
+        DbDataKit.Actions.ActionDefinitions.Register(kinds, name => EntityModelText(store, name));
         var time = clock ?? TimeProvider.System;
         var settings = new GroupSettings(state);
         _api = new DefinitionsApi(new DefinitionPublisher(state, kinds, payloads, ServingKinds.TargetType), store, kinds, payloads, settings, ServingKinds.TargetType,
             (verb, caller, kind, name, channel, outcome, _) => audit?.Append(new AuditEntry(time.GetUtcNow(), "api", "management", caller.ClientId ?? caller.Actor, caller.Actor, false, verb, $"{kind}/{name}" + (channel == "-" ? "" : "/" + channel), outcome, "")),
             verifier: new PolicyKeyVerifier(publishers ?? FixedPublisherKeys.None), policy: new SignaturePolicy(new GatewaySignatures(copy)), publishers: publishers, hooks: hooks, handovers: handovers, isClient: isClient);
+    }
+
+    // the newest version of a Store model the group holds, in any channel: a declarative action is checked against what it will change, as a view is checked against a model version
+    private static string? EntityModelText(DefinitionStore store, string name)
+    {
+        var newest = store.Versions(PublishedEntityModels.DefinitionKind, name).OrderByDescending(v => v.Version).FirstOrDefault();
+        if (newest is null) return null;
+        // the content was checked by the entity model's own validator when it was published
+        return System.Text.Json.JsonSerializer.Deserialize<PublishedEntityModels.Content>(newest.Content, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))?.Model;
     }
 
     public static bool Handles(string route) => route.StartsWith(Prefix, StringComparison.Ordinal) && DefinitionsApi.Handles(route[Prefix.Length..]);
