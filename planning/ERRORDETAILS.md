@@ -56,7 +56,40 @@ The detail can hold values from a row (a duplicate key's value in a constraint m
 
 ## Proposed decisions
 
-- None.
+### ERRORDETAILS-P1: a service in a container leaves the server out of a message that names a file
+
+Awaiting the owner.
+
+The rule asks a message to name the server. The host service and the sandbox launcher run on the machine and know its name:
+"`host.yaml` in the settings folder of the host service (`dbdatakit`) on `db-01`". A service in a container (the console, the Gateway, the Runner,
+the Workspace) sees only its container's host name, which the host sets to the service's short name (`runner`). Today such a message leaves the
+server out. Example: the Runner fails to start, and Omar reads "The full reason is in `dbdatakit-runner/startup-failure-dbdatakit-runner.txt` in
+the logs folder of the Runner (`dbdatakit-runner`)". He reads it on the screens of the server whose start failed, so he knows which server it is.
+
+- **A. Leave the server out in a container (built).** Nothing changes in the containers; the screen or the machine where the message shows
+  names the server.
+- **B. The host gives each container the machine's name** in one more variable, and `ServicePaths` names it in every message. The container then
+  holds one more value from the host, beside the endpoint variable that is the only one today.
+
+Recommendation: A. The person always reads the message where the server is already named, and B adds a value to every container for that alone.
+
+### ERRORDETAILS-P2: a path a person gave, and a file of the operating system, stay as they are
+
+Awaiting the owner.
+
+The rule says "never an absolute path". Two kinds of path keep their absolute form in what is built:
+
+- A path the person gave on the command line or in a setting: `dbdatakit check --settings /srv/test/host.yaml` answers "`/srv/test/host.yaml`:
+  the host service's settings file is not there". The person typed that name, and a rewritten one would not match what they typed.
+- A file of the operating system on the machine where the person runs the command: `dbdatasync tool install` says
+  "Linked '/usr/local/bin/dbdatasync'", and the AppArmor check tells the person to write the profile to `/etc/apparmor.d/dbdatakit-container`.
+  The person types these paths on that machine. The check skips such text when a comment on it says why with the words `absolute path`.
+
+- **A. Keep both (built).**
+- **B. Name them by program and folder too**, for example "the AppArmor profile `dbdatakit-container` in AppArmor's profiles folder on `db-01`",
+  and drop the comment that lets the check skip a line.
+
+Recommendation: A. In both cases the absolute path is where the person finds the file.
 
 ## Needs from other subjects
 
