@@ -60,7 +60,7 @@ public static partial class HostProgram
         }
         if (service is not null && settings.Services.All(s => s.Name != service))
         {
-            await error.WriteLineAsync($"dbdatakit: {path} names no service '{service}': it names {string.Join(", ", settings.Services.Select(s => s.Name))}.");
+            await error.WriteLineAsync($"dbdatakit: {HostSettingsFile.Describe(path)} names no service '{service}': it names {string.Join(", ", settings.Services.Select(s => s.Name))}.");
             return 1;
         }
         DateTimeOffset? rotated = null;

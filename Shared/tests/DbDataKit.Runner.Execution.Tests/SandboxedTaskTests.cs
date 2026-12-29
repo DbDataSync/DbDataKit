@@ -242,7 +242,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
 
         Assert.Equal(TaskEndState.Failed, result.End.State);
         Assert.Equal("Task `sample/prod/ok` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on `runner-01` stops " +
-            "any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the launcher's settings folder.", result.End.Failure!.Message);
+            "any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the settings folder of the sandbox launcher (`dbdatakit-sandbox`).", result.End.Failure!.Message);
         Assert.Null(result.ExitCode);
         Assert.Equal(0, launcher.Asked);
         Assert.Contains(result.End.Failure.Message, Text(h, result.RunId));

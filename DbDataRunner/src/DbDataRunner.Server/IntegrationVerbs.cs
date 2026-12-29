@@ -85,7 +85,7 @@ internal static class IntegrationVerbs
             return CliExit.Failure;
         }
 
-        await context.Out.WriteLineAsync(result.Message + $" Written to {Path.GetFullPath(output)}.");
+        await context.Out.WriteLineAsync(result.Message + $" Written to {output}.");
         context.Data["package"] = result.Package;
         context.Data["files"] = result.Files!.Count;
         context.Data["tasks"] = result.Tasks!.ToList();

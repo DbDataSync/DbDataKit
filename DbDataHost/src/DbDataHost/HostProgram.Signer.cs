@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Host;
+using DbDataKit.Hosting.Startup;
 using DbDataKit.Sandbox;
 using DbDataKit.Secrets.Store;
 using DbDataKit.Signer;
@@ -160,7 +161,7 @@ public static partial class HostProgram
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
-            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
+            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {HostSettingsFile.Describe(path)}.");
             return 1;
         }
         var platform = new DockerServiceContainers(docker);
@@ -371,7 +372,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is IOException or SocketException or InvalidDataException)
         {
-            await error.WriteLineAsync($"dbdatakit: the signer does not answer on {HostSigner.MachineSocketPath}: {e.Message}");
+            await error.WriteLineAsync($"dbdatakit: the signer of the host service on `{ServicePaths.ThisMachine}` does not answer the machine's commands in its container: {e.Message}");
             return 1;
         }
     }

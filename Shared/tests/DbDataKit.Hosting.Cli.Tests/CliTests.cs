@@ -224,7 +224,10 @@ public class ServiceCommandTests
             var console = new BufferConsole();
             cmd.Execute(["check", "--data-dir", data], console);
             var failureFile = DbDataKit.Hosting.Startup.SuiteServices.Runner.FailureFileIn(Path.Combine(root, "logs"));
-            Assert.Contains($"Startup-failure file: none ({failureFile})", console.OutWriter.ToString());
+            // the file is named by its path in the Runner's logs folder, never by the whole path
+            var named = DbDataKit.Hosting.Startup.StartupFailureFile.Name(failureFile, Path.Combine(root, "logs"), DbDataKit.Hosting.Startup.SuiteServices.Runner);
+            Assert.EndsWith("startup-failure-dbdatakit-runner.txt` in the logs folder of the Runner (`dbdatakit-runner`)", named);
+            Assert.Contains($"Startup-failure file: none ({named})", console.OutWriter.ToString());
 
             // the data folder named for its service has the shared logs folder beside it, as in an install
             Directory.CreateDirectory(Path.GetDirectoryName(failureFile)!);

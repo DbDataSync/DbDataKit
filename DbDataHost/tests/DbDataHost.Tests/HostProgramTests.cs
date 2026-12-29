@@ -446,12 +446,13 @@ public sealed class HostProgramTests : IDisposable
         var missing = Path.Combine(root, "none.yaml");
         var (code, _, error) = await Run("check", "--settings", missing);
         Assert.Equal(1, code);
-        Assert.Equal($"{missing}: the host service's settings file is not there.", error.Trim());
+        // a file the person named outside the host's settings folder is named as they gave it
+        Assert.Equal($"`{missing}`: the host service's settings file is not there.", error.Trim());
 
         var path = Settings("schema: host/1\nservices:\n  runner:\n    image: dbdatakit-runner:dev\n");
         (code, _, error) = await Run("serve", "--settings", path);
         Assert.Equal(1, code);
-        Assert.Contains($"{path}: `services.runner.image` (line 4) is 'dbdatakit-runner:dev', which is not pinned", error);
+        Assert.Contains($"`{path}`: `services.runner.image` (line 4) is 'dbdatakit-runner:dev', which is not pinned", error);
     }
 
     [Fact]

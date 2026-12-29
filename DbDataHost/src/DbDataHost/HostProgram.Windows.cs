@@ -71,7 +71,7 @@ public static partial class HostProgram
                     return await WindowsServiceCommandAsync(words, settings, path, keeper, output, error, stop, trust);
                 case "check":
                     keeper.Read();
-                    await output.WriteLineAsync($"The settings in {path} are right, and the VM keeper's VM is in {settings.VmFolder}.");
+                    await output.WriteLineAsync($"The settings in {HostSettingsFile.Describe(path)} are right, and the VM keeper's VM is in {settings.Describe(settings.VmFolder)}.");
                     return 0;
                 case "status":
                 {
@@ -543,7 +543,7 @@ public static partial class HostProgram
             var ports = FrontPorts();
             FrontFirewall.Remove(ports);
             if (settings.Front.Count > 0) FrontCertificates.Unbind(settings.Front, ports);
-            await output.WriteLineAsync($"Removed the service {WindowsServiceName} and the front's firewall rules; the VM and its data stay in {settings.VmFolder}.");
+            await output.WriteLineAsync($"Removed the service {WindowsServiceName} and the front's firewall rules; the VM and its data stay in {settings.Describe(settings.VmFolder)}.");
             return 0;
         }
         var single = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -564,9 +564,9 @@ public static partial class HostProgram
         if (File.Exists(Path.Combine(settings.VmFolder, VmKeeper.RecordFileName)))
         {
             if (single.Count + many.Count > 0)
-                throw new VmKeeperException($"The VM in {settings.VmFolder} is there already, and the install was given the options of a new one ({string.Join(", ", single.Keys.Concat(many.Keys))}). " +
+                throw new VmKeeperException($"The VM in {settings.Describe(settings.VmFolder)} is there already, and the install was given the options of a new one ({string.Join(", ", single.Keys.Concat(many.Keys))}). " +
                     "Install without them to keep the VM, or upgrade its system with `dbdatakit vm upgrade`.");
-            await output.WriteLineAsync($"Kept the VM {keeper.Read().Name} in {settings.VmFolder}.");
+            await output.WriteLineAsync($"Kept the VM {keeper.Read().Name} in {settings.Describe(settings.VmFolder)}.");
         }
         else
         {

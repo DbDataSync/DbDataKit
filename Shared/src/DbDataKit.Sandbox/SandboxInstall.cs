@@ -12,7 +12,7 @@ namespace DbDataKit.Sandbox;
 public static class SandboxInstall
 {
     /// <summary>The launcher's program, as a person types it, and the name of its service.</summary>
-    public const string ProgramName = "dbdatakit-sandbox";
+    public const string ProgramName = DbDataKit.Hosting.Startup.ServicePaths.SandboxLauncherProgram;
 
     /// <summary>The settings text after the install of the service whose account is <paramref name="account"/>; a new file when <paramref name="existing"/> is null.</summary>
     public static string Settings(string? existing, string path, string account, IReadOnlyDictionary<string, string> runtimes, string? runtime)

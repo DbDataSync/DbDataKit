@@ -35,7 +35,7 @@ public sealed class SandboxClient(string socketPath, string root) : ISandboxClie
     public string Program => SandboxInstall.ProgramName;
 
     /// <inheritdoc />
-    public string? CeilingSettings => $"`{SandboxSettingsFile.FileName}` in the launcher's settings folder";
+    public string? CeilingSettings => DbDataKit.Hosting.Startup.ServicePaths.FileIn(SandboxSettingsFile.FileName, DbDataKit.Hosting.Startup.ServiceFolder.Settings, DbDataKit.Hosting.Startup.ServicePaths.SandboxLauncher);
 
     /// <inheritdoc />
     public string Address => SocketPath;

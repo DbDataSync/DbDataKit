@@ -343,7 +343,7 @@ public sealed class GatewayConfigValidator(bool frontSignsInWindows = false) : I
                 if (provider != EngineNames.DuckDb)
                     cx.Error($"{at}.AllowedDirectories", "`AllowedDirectories` works only with the duckdb provider (it lists directories the DuckDB sandbox lets queries read).", "Remove it or use Provider duckdb.");
                 else if (string.IsNullOrWhiteSpace(dir) || dir.Any(char.IsControl) || !Path.IsPathFullyQualified(dir))
-                    cx.Error($"{at}.AllowedDirectories[{i}]", "A directory must be an absolute path without control characters.", "Example: C:/data/parquet or /srv/data/parquet.");
+                    cx.Error($"{at}.AllowedDirectories[{i}]", "A directory must be an absolute path without control characters.", "Name the folder from the root of the Gateway's own file system, as the Gateway sees it (in its container, the path it is mounted at).");
             }
             if (source.AllowedDirectories.Count > 0 && provider == EngineNames.DuckDb && source.AllowWrites)
                 cx.Warning($"{at}.AllowedDirectories", "The source has `AllowWrites`, so it is not sandboxed and `AllowedDirectories` has no effect.", "Remove it, or drop `AllowWrites` to sandbox the source.");

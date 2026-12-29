@@ -50,7 +50,7 @@ public static class HostApiProtocol
     {
         var path = endpoint.StartsWith("unix:", StringComparison.Ordinal) ? endpoint[5..] : "";
         if (!Path.IsPathFullyQualified(path))
-            throw new ArgumentException($"The host endpoint '{endpoint}' is not a Unix socket; it is written `unix:<absolute path>`, as the host service sets {VariableName} (`unix:/tmp/dbdatakit-host/host.sock`).", nameof(endpoint));
+            throw new ArgumentException($"The host endpoint '{endpoint}' is not a Unix socket; it is written `unix:<absolute path>`, as the host service sets {VariableName}.", nameof(endpoint));
         return path;
     }
 

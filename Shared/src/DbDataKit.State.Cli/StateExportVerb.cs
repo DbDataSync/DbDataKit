@@ -29,7 +29,7 @@ internal static class StateExportVerb
         var (opened, failure) = await StateSnapshotSupport.OpenAsync(context, parsed, output);
         if (opened is null) return failure;
 
-        await output.Out.WriteLineAsync($"Exporting {opened.Endpoint.Describe()} to '{Path.GetFullPath(directory)}' (the service must be stopped).");
+        await output.Out.WriteLineAsync($"Exporting {opened.Endpoint.Describe()} to '{directory}' (the service must be stopped).");
         try
         {
             var result = await opened.Service.ExportAsync(opened.Endpoint, opened.Modules, context.Scope, directory, null, StateSnapshotSupport.Lines(output.Out), output.Cancellation);

@@ -1,5 +1,6 @@
 using System.Globalization;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Hosting.Startup;
 
 namespace DbDataKit.Sandbox;
 
@@ -79,12 +80,21 @@ public static class SandboxSettingsFile
     /// </summary>
     public static SandboxProgramSettings Load(string path, Func<string, long?>? accounts = null)
     {
-        if (!File.Exists(path)) throw new SandboxSettingsException($"{path}: the launcher's settings file is not there.");
+        var source = Describe(path);
+        if (!File.Exists(path)) throw new SandboxSettingsException($"{source}: the launcher's settings file is not there.");
         var diagnostics = new List<ConfigDiagnostic>();
         var node = StrictYamlReader.Read(File.ReadAllText(path), path, diagnostics);
         if (diagnostics.FirstOrDefault(d => d.Severity == ConfigSeverity.Error) is { } error)
-            throw new SandboxSettingsException($"{path}: the file is not valid YAML ({error.Message}, line {error.Line}).");
-        return OperatingSystem.IsWindows() ? Read(node, path, accounts ?? PasswdAccount, WindowsSid) : Read(node, path, accounts ?? PasswdAccount);
+            throw new SandboxSettingsException($"{source}: the file is not valid YAML ({error.Message}, line {error.Line}).");
+        return OperatingSystem.IsWindows() ? Read(node, source, accounts ?? PasswdAccount, WindowsSid) : Read(node, source, accounts ?? PasswdAccount);
+    }
+
+    /// <summary>
+    /// The settings file at <paramref name="path"/> as a message names it: "`sandbox.yaml` in the settings folder of the sandbox launcher
+    /// (`dbdatakit-sandbox`) on `runner-01`", or the path as the person gave it when it is outside the launcher's settings folder.
+    /// </summary>
+    public static string Describe(string path) =>
+        ServicePaths.Describe(path, Path.GetDirectoryName(DefaultPathHere)!, ServiceFolder.Settings, ServicePaths.SandboxLauncher, ServicePaths.ThisMachine);
     }
 
     /// <summary>
@@ -98,7 +108,7 @@ public static class SandboxSettingsFile
         {
             null => new YamlMapping([], 1, 1),
             YamlMapping mapping => mapping,
-            _ => throw new SandboxSettingsException($"{source}: the file must be a mapping of settings, like `root: {DefaultRoot}`."),
+            _ => throw new SandboxSettingsException($"{source}: the file must be a mapping of settings, like `runtime: runc`."),
         };
         Known(root, Keys, source, "");
         var runtimes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -164,8 +174,8 @@ public static class SandboxSettingsFile
             RelayStartSeconds = Int(relay, "start_seconds", source, "relay.") ?? defaults.RelayStartSeconds,
         };
         if (settings.RelayProgram is { } relayProgram && !Path.IsPathRooted(relayProgram))
-            throw new SandboxSettingsException($"{source}: `relay.program` must be an absolute folder, like {DefaultRelayProgram}.");
-        if (!Path.IsPathRooted(settings.Root)) throw new SandboxSettingsException($"{source}: `root` must be an absolute folder, like {DefaultRoot}.");
+            throw new SandboxSettingsException($"{source}: `relay.program` must be an absolute folder of this machine; leave it out for the relay beside the launcher's own program.");
+        if (!Path.IsPathRooted(settings.Root)) throw new SandboxSettingsException($"{source}: `root` must be an absolute folder of this machine; leave it out for the launcher's own data folder.");
         if (serve.Contains(settings.SandboxUid)) throw new SandboxSettingsException($"{source}: `serve` names the sandbox account {settings.SandboxUid}; a run's account never calls the launcher.");
         var session = root.Get("session") as YamlMapping;
         if (root.Get("session") is { } sessionNode && session is null)

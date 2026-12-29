@@ -24,6 +24,9 @@ public abstract class StartupTestBase : IDisposable
 
     protected string FailureFile => SuiteServices.Runner.FailureFileIn(Logs);
 
+    /// <summary>The failure file as the server's messages name it: by its path in the Runner's logs folder.</summary>
+    protected string NamedFailureFile => StartupFailureFile.Name(FailureFile, Logs, SuiteServices.Runner);
+
     protected StartupSequence Sequence(IReadOnlyList<PortRange>? excluded = null) => new(new StartupOptions
     {
         Service = SuiteServices.Runner,

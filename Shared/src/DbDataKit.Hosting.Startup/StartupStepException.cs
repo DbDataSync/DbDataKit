@@ -48,17 +48,23 @@ public sealed class StartupStepException : Exception
     /// <param name="folder">The data folder.</param>
     /// <param name="problems">What the check found, one sentence each.</param>
     /// <param name="settingsFile">The server's settings file, where the setting goes.</param>
-    public static StartupStepException FolderPermissions(string folder, IReadOnlyList<string> problems, string settingsFile)
+    /// <param name="service">The service whose data folder <paramref name="folder"/> is: the message names the folder and the settings file by it
+    /// (<see cref="ServicePaths"/>), and the facts keep the whole paths.</param>
+    public static StartupStepException FolderPermissions(string folder, IReadOnlyList<string> problems, string settingsFile, SuiteService service)
     {
         var owner = FileOwnership.DescribeOwner(folder) ?? "(could not be read)";
         var account = StartupAccount.Current();
+        var program = ServicePaths.Of(service);
+        var settings = ServicePaths.Describe(settingsFile, folder, ServiceFolder.Data, program);
         var skip = $"{Startup.FolderPermissions.Flag} or {Startup.FolderPermissions.Setting}: true in {settingsFile}";
         return new(StartupStep.Folder,
-            $"The folder '{folder}' is owned by {owner}, and the service runs as {account}. {string.Join(" ", problems)} "
+            $"{Capitalized(ServicePaths.FolderOf(ServiceFolder.Data, program))} is owned by {owner}, and the service runs as {account}. {string.Join(" ", problems)} "
             + WhoSetsTheFolderUp + " To start on the folder as it is (a test's folder, a checkout), give `server run` "
-            + $"{Startup.FolderPermissions.Flag} or set {Startup.FolderPermissions.Setting}: true in {settingsFile}.",
+            + $"{Startup.FolderPermissions.Flag} or set {Startup.FolderPermissions.Setting}: true in {settings}.",
             [new("Folder", folder), new("Owner", owner), new("Skip the check with", skip)], null);
     }
+
+    private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     /// <summary>The keys step: the key file and the grant on it that is not expected.</summary>
     public static StartupStepException Keys(string keyFile, string unexpectedGrant, Exception? inner = null) =>

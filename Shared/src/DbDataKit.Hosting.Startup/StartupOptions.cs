@@ -86,11 +86,15 @@ public sealed class StartupContext
         var problems = Options.FolderProblems(folder);
         if (!skip.IsOn)
         {
-            if (problems.Count > 0) throw StartupStepException.FolderPermissions(folder, problems, settingsFile);
+            if (problems.Count > 0) throw StartupStepException.FolderPermissions(folder, problems, settingsFile, Service);
             return;
         }
 
-        var warning = $"Warning: {Service.Program} skips the folder permissions check ({skip.Source}): the data folder '{folder}' is used whatever its "
+        var program = ServicePaths.Of(Service);
+        var source = skip.BySettingIn is { } file && !skip.ByFlag
+            ? $"{FolderPermissions.Setting}: true in {ServicePaths.Describe(file, folder, ServiceFolder.Data, program)}"
+            : skip.Source;
+        var warning = $"Warning: {Service.Program} skips the folder permissions check ({source}): {ServicePaths.FolderOf(ServiceFolder.Data, program)} is used whatever its "
                       + "owner and access list. "
                       + (problems.Count > 0
                           ? $"The check would refuse it: {string.Join(" ", problems)}"
@@ -104,7 +108,7 @@ public sealed class StartupContext
 /// <param name="FailedStep">The step that failed, or null after a start that succeeded.</param>
 /// <param name="Error">What the step threw.</param>
 /// <param name="Report">The text of the failure file.</param>
-/// <param name="FailureFile">The failure file's path.</param>
+/// <param name="FailureFile">The failure file, as a message names it (<see cref="StartupFailureFile.Named"/>).</param>
 public sealed record StartupResult(StartupStep? FailedStep, Exception? Error, string? Report, string FailureFile)
 {
     public bool Succeeded => FailedStep is null;
@@ -117,7 +121,8 @@ public sealed record StartupResult(StartupStep? FailedStep, Exception? Error, st
 
     /// <summary>
     /// What the server says on standard error after a failed start, for a person at a terminal: the step, what failed, and where the full reason is.
-    /// "The start failed at the ports step: Port 7841 cannot be bound. The full reason is in C:\ProgramData\DbDataKit\logs\startup-failure-dbdatakit-runner.txt."
+    /// "The start failed at the ports step: Port 7841 cannot be bound. The full reason is in `startup-failure-dbdatakit-runner.txt` in the logs folder of
+    /// the Runner (`dbdatakit-runner`)."
     /// </summary>
     public string Summary()
     {
