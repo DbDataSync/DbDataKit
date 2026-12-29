@@ -119,7 +119,7 @@ exception, the detail is still kept and logged, and the caller sees a broken ans
 ## A message names a file by its service
 
 A message that points at a file or a folder names the program that uses it, the server it runs on, and the path in that program's own folder.
-It never shows an absolute path. Inside a container or a mount, an absolute path is a path the reader does not find the file at: the sandbox
+It shows no absolute path. Inside a container or a mount, an absolute path is a path the reader does not find the file at: the sandbox
 launcher reads `/etc/dbdatakit-sandbox/sandbox.yaml` on one machine, and the same file can sit elsewhere on the next. A message names the file
 this way instead:
 
@@ -172,7 +172,9 @@ A string with no space (`"/etc/dbdatakit"` as a constant) is a value, and the ch
 file or a script the code writes, and the check skips it too. It does not count a string constant whose declaration is marked as below. Text that names an absolute path on purpose says why in a comment with the words
 `absolute path`, on its line or one of the three lines above it. A shell command that a container runs, or a file of the operating system as in
 the list above, is marked this way. The check does not follow a path through a variable, so a message built from a `path` variable is held to
-the rule by review. It reads C# only; the screens in `Shared/web` and the scripts in `dist/` are held to the rule by review.
+the rule by review. Messages built from a path variable that still show the full path: the console's `settings.yaml` parse errors, the YAML
+errors of `FolderPermissions.SettingIn`, the host's folder permission messages (`HostFolders`), the hash mismatches of `HostRelease` and the
+signer's export-file messages. It reads C# only; the screens in `Shared/web` and the scripts in `dist/` are held to the rule by review.
 
 The check's baseline, `scripts/message_paths_baseline.txt`, is empty. A message with an absolute path fails the check at once.
 
