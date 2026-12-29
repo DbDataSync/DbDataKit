@@ -1,4 +1,4 @@
-schema: page/1
+schemaVersion: 1
 kind: dashboard
 title: Overview
 model: territories

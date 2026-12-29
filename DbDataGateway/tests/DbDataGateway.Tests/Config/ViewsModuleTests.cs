@@ -203,24 +203,24 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Poll();
 
         // the module's own listener: a token of the identity home is needed
-        Assert.Equal(HttpStatusCode.Unauthorized, (await ModuleAsync(HttpMethod.Get, "/api/v1/dashboards", null)).Status);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await ModuleAsync(HttpMethod.Get, "/api/v1/dashboards", "nonsense")).Status);
-        var list = await ModuleAsync(HttpMethod.Get, "/api/v1/dashboards", adaToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ModuleAsync(HttpMethod.Get, "/api/v1/pages", null)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ModuleAsync(HttpMethod.Get, "/api/v1/pages", "nonsense")).Status);
+        var list = await ModuleAsync(HttpMethod.Get, "/api/v1/pages", adaToken);
         Assert.Equal(HttpStatusCode.OK, list.Status);
         Assert.Equal("sales", (string)list.Body!["items"]![0]!["name"]!);
-        var opened = await ModuleAsync(HttpMethod.Get, "/api/v1/dashboards/sales", adaToken);
+        var opened = await ModuleAsync(HttpMethod.Get, "/api/v1/pages/sales", adaToken);
         Assert.Equal("1", (string)opened.Body!["version"]!);
         Assert.Contains("kind: dashboard", (string)opened.Body["text"]!);
 
         // Ada's group may read the data source: her widgets have rows. Bob is in no group it names: the same request is refused for him, widget by widget, and the others do not stop
         var render = new JsonObject { ["parameters"] = new JsonObject(), ["layout"] = "desk" };
-        var asAda = await ModuleAsync(HttpMethod.Post, "/api/v1/dashboards/sales/render", adaToken, render);
+        var asAda = await ModuleAsync(HttpMethod.Post, "/api/v1/pages/sales/render", adaToken, render);
         Assert.Equal(HttpStatusCode.OK, asAda.Status);
         var adaWidgets = asAda.Body!["widgets"]!.AsObject();
         Assert.Equal("metric", (string)adaWidgets["revenue"]!["type"]!);
         Assert.Equal("table", (string)adaWidgets["by_region"]!["type"]!);
         Assert.NotEmpty(adaWidgets["by_region"]!["rows"]!.AsArray());
-        var asBob = await ModuleAsync(HttpMethod.Post, "/api/v1/dashboards/sales/render", bobToken, render);
+        var asBob = await ModuleAsync(HttpMethod.Post, "/api/v1/pages/sales/render", bobToken, render);
         Assert.Equal(HttpStatusCode.OK, asBob.Status);
         var bobWidgets = asBob.Body!["widgets"]!.AsObject();
         Assert.Equal("error", (string)bobWidgets["revenue"]!["type"]!);
@@ -228,7 +228,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.Contains("analysts", bobWidgets["revenue"]!["message"]!.GetValue<string>(), StringComparison.OrdinalIgnoreCase);
 
         // every call is audited with who made it, never a value
-        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "view.render"));
+        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "page.render"));
         Assert.Contains(events, e => e.Entry.ActorId == ada.Id && e.Entry.TargetId!.StartsWith("sales@1", StringComparison.Ordinal));
         Assert.DoesNotContain(events, e => (e.Entry.Detail ?? "").Contains("West", StringComparison.Ordinal));
 
@@ -241,7 +241,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.Contains("sales", behind.Detail);
         Poll();
         Assert.Equal(HealthStatus.Healthy, (await probe.CheckAsync(default)).Status);
-        Assert.Equal("Sales, second", (string)(await ModuleAsync(HttpMethod.Get, "/api/v1/dashboards/sales", adaToken)).Body!["title"]!);
+        Assert.Equal("Sales, second", (string)(await ModuleAsync(HttpMethod.Get, "/api/v1/pages/sales", adaToken)).Body!["title"]!);
     }
 
     [Fact]
@@ -261,36 +261,36 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.StartsWith("https://", (string)status.Body["address"]!);
 
         // a viewer reads; publishing is an author's, a stale one is a conflict, a bad document is refused in the registry's words and nothing is stored
-        Assert.Equal(HttpStatusCode.Forbidden, (await ManagementAsync(HttpMethod.Put, "/api/v1/dashboards/sales", ada.Id, ServerRole.Viewer, Publish(Dashboard()))).Status);
-        var published = await ManagementAsync(HttpMethod.Put, "/api/v1/dashboards/sales", ada.Id, ServerRole.Author, Publish(Dashboard()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await ManagementAsync(HttpMethod.Put, "/api/v1/pages/sales", ada.Id, ServerRole.Viewer, Publish(Dashboard()))).Status);
+        var published = await ManagementAsync(HttpMethod.Put, "/api/v1/pages/sales", ada.Id, ServerRole.Author, Publish(Dashboard()));
         Assert.Equal(HttpStatusCode.OK, published.Status);
         Assert.Equal("1", (string)published.Body!["version"]!);
         Assert.True((bool)published.Body["created"]!);
-        var stale = await ManagementAsync(HttpMethod.Put, "/api/v1/dashboards/sales", ada.Id, ServerRole.Author, Publish(Dashboard("Again"), expected: "7"));
+        var stale = await ManagementAsync(HttpMethod.Put, "/api/v1/pages/sales", ada.Id, ServerRole.Author, Publish(Dashboard("Again"), expected: "7"));
         Assert.Equal(HttpStatusCode.Conflict, stale.Status);
         Assert.Equal("version_conflict", (string)stale.Body!["code"]!);
-        var wrong = await ManagementAsync(HttpMethod.Put, "/api/v1/dashboards/sales", ada.Id, ServerRole.Author, Publish(Dashboard().Replace("orders.net_revenue}", "orders.no_such_measure}"), expected: "1"));
+        var wrong = await ManagementAsync(HttpMethod.Put, "/api/v1/pages/sales", ada.Id, ServerRole.Author, Publish(Dashboard().Replace("orders.net_revenue}", "orders.no_such_measure}"), expected: "1"));
         Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
         Assert.Contains("no_such_measure", (string)wrong.Body!["message"]!);
         Assert.Equal(1, Get<DefinitionStore>().Current("dashboard", "sales")!.Version);
-        var same = await ManagementAsync(HttpMethod.Put, "/api/v1/dashboards/sales", ada.Id, ServerRole.Author, Publish(Dashboard(), expected: "1"));
+        var same = await ManagementAsync(HttpMethod.Put, "/api/v1/pages/sales", ada.Id, ServerRole.Author, Publish(Dashboard(), expected: "1"));
         Assert.True((bool)same.Body!["unchanged"]!);
         Poll();
 
         // the console's calls are the module's own routes and bodies, as the person: Ada has rows, Bob and a person the home does not know have refusals; a viewer role is all that reading needs
-        var list = await ManagementAsync(HttpMethod.Get, "/api/v1/dashboards", ada.Id, ServerRole.Viewer);
+        var list = await ManagementAsync(HttpMethod.Get, "/api/v1/pages", ada.Id, ServerRole.Viewer);
         Assert.Equal("sales", (string)list.Body!["items"]![0]!["name"]!);
         var render = new JsonObject { ["parameters"] = new JsonObject(), ["layout"] = "desk" };
-        var asAda = await ManagementAsync(HttpMethod.Post, "/api/v1/dashboards/sales/render", ada.Id, ServerRole.Viewer, render);
+        var asAda = await ManagementAsync(HttpMethod.Post, "/api/v1/pages/sales/render", ada.Id, ServerRole.Viewer, render);
         Assert.Equal("table", (string)asAda.Body!["widgets"]!["by_region"]!["type"]!);
         foreach (var id in new[] { bob.Id, "not-a-home-user" })
         {
-            var refused = await ManagementAsync(HttpMethod.Post, "/api/v1/dashboards/sales/render", id, ServerRole.Viewer, render);
+            var refused = await ManagementAsync(HttpMethod.Post, "/api/v1/pages/sales/render", id, ServerRole.Viewer, render);
             Assert.Equal(HttpStatusCode.OK, refused.Status);
             Assert.Equal("error", (string)refused.Body!["widgets"]!["by_region"]!["type"]!);
         }
-        Assert.Equal(HttpStatusCode.NotFound, (await ManagementAsync(HttpMethod.Get, "/api/v1/dashboards/missing", ada.Id, ServerRole.Viewer)).Status);
-        Assert.Equal(HttpStatusCode.OK, (await ManagementAsync(HttpMethod.Get, "/api/v1/reports", ada.Id, ServerRole.Viewer)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await ManagementAsync(HttpMethod.Get, "/api/v1/pages/missing", ada.Id, ServerRole.Viewer)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await ManagementAsync(HttpMethod.Get, "/api/v1/pages", ada.Id, ServerRole.Viewer)).Status);
     }
 
     [Fact]
@@ -304,7 +304,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Poll();
 
         // a data export needs no browser: the file is the module's own, in the answer's JSON (DBR27's print preview takes a PDF the same way)
-        var csv = await ManagementAsync(HttpMethod.Get, "/api/v1/dashboards/sales/export?format=csv&widget=by_region", ada.Id, ServerRole.Viewer);
+        var csv = await ManagementAsync(HttpMethod.Get, "/api/v1/pages/sales/export?format=csv&widget=by_region", ada.Id, ServerRole.Viewer);
         Assert.Equal(HttpStatusCode.OK, csv.Status);
         Assert.Equal(("sales-by_region.csv", "text/csv; charset=utf-8"), (((string)csv.Body!["file_name"]!), (string)csv.Body["content_type"]!));
         var bytes = Convert.FromBase64String((string)csv.Body["content_base64"]!);
@@ -314,14 +314,14 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.NotNull(csv.Body["headers"]!["X-DbData-Export-Rows"]);
 
         // the same refusals as the module's own route, in its words
-        var pdf = await ManagementAsync(HttpMethod.Get, "/api/v1/dashboards/sales/export?format=pdf", ada.Id, ServerRole.Viewer);
+        var pdf = await ManagementAsync(HttpMethod.Get, "/api/v1/pages/sales/export?format=pdf", ada.Id, ServerRole.Viewer);
         Assert.Equal(HttpStatusCode.NotImplemented, pdf.Status);
         Assert.Equal("export_unavailable", (string)pdf.Body!["code"]!);
         Assert.Contains("views.export", (string)pdf.Body["message"]!);
-        var noWidget = await ManagementAsync(HttpMethod.Get, "/api/v1/dashboards/sales/export?format=csv", ada.Id, ServerRole.Viewer);
+        var noWidget = await ManagementAsync(HttpMethod.Get, "/api/v1/pages/sales/export?format=csv", ada.Id, ServerRole.Viewer);
         Assert.Equal(HttpStatusCode.BadRequest, noWidget.Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await ManagementAsync(HttpMethod.Get, "/api/v1/dashboards/missing/export?format=csv&widget=x", ada.Id, ServerRole.Viewer)).Status);
-        var audited = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "view.export"));
+        Assert.Equal(HttpStatusCode.NotFound, (await ManagementAsync(HttpMethod.Get, "/api/v1/pages/missing/export?format=csv&widget=x", ada.Id, ServerRole.Viewer)).Status);
+        var audited = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "page.export"));
         Assert.Equal(1, audited.Count(e => e.Entry.Outcome == "ok"));                     // the CSV, as Ada
     }
 
@@ -351,7 +351,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, wrong.Status);
         Assert.Equal("invalid", (string)wrong.Body!["code"]!);
         Assert.Contains("no_such_measure", (string)wrong.Body["message"]!);
-        var publish = await ManagementAsync(HttpMethod.Put, "/api/v1/dashboards/sales", ada.Id, ServerRole.Author, Publish(Dashboard().Replace("orders.net_revenue}", "orders.no_such_measure}")));
+        var publish = await ManagementAsync(HttpMethod.Put, "/api/v1/pages/sales", ada.Id, ServerRole.Author, Publish(Dashboard().Replace("orders.net_revenue}", "orders.no_such_measure}")));
         Assert.Equal(HttpStatusCode.BadRequest, publish.Status);
 
         // roles and shapes: a viewer is enough, GET and a body that is not an object are refused, an oversized draft is a 413
@@ -362,7 +362,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, huge.Status);
 
         // audited as the person, as view.preview, with the shape and never the text
-        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "view.preview"));
+        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "page.preview"));
         Assert.Contains(events, e => e.Entry.ActorId == ada.Id && e.Entry.Outcome == "ok");
         Assert.Contains(events, e => e.Entry.ActorId == bob.Id);
         Assert.Contains(events, e => e.Entry.ActorId == ada.Id && e.Entry.Outcome == "refused");
@@ -385,7 +385,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         await StartAsync();
         var (ada, _) = HomeSeed.Person(Get<StateDatabase>(), "Ada", "ada@example.invalid", Analysts);
         PublishModel();
-        const string path = "/api/v1/dashboards/sales";
+        const string path = "/api/v1/pages/sales";
         Assert.Equal(HttpStatusCode.OK, (await ManagementAsync(HttpMethod.Put, path, ada.Id, ServerRole.Author, new JsonObject { ["text"] = Dashboard("Sales"), ["note"] = "first" })).Status);
         Assert.Equal(HttpStatusCode.OK, (await ManagementAsync(HttpMethod.Put, path, ada.Id, ServerRole.Author, new JsonObject { ["text"] = Dashboard("Sales, second"), ["expected_version"] = "1", ["note"] = "second" })).Status);
 
@@ -397,7 +397,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.Equal("first", (string)versions.Body["versions"]![1]!["note"]!);
         Assert.True((bool)versions.Body["versions"]![0]!["active"]!);
         Assert.DoesNotContain("kind: dashboard", versions.Body.ToJsonString());
-        Assert.Equal(HttpStatusCode.NotFound, (await ManagementAsync(HttpMethod.Get, "/api/v1/reports/sales/versions", ada.Id, ServerRole.Author)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await ManagementAsync(HttpMethod.Get, "/api/v1/pages/sales/versions", ada.Id, ServerRole.Author)).Status);
 
         // a viewer may read documents but changes none of this, whichever call
         foreach (var (method, suffix, body) in new (HttpMethod, string, JsonNode?)[] { (HttpMethod.Get, "/versions", null), (HttpMethod.Post, "/switch", new JsonObject { ["version"] = 1 }), (HttpMethod.Post, "/rollback", new JsonObject()), (HttpMethod.Delete, "", null) })
@@ -427,7 +427,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, retired.Status);
         Assert.True((bool)retired.Body!["retired"]!);
         Poll();
-        Assert.Empty((await ManagementAsync(HttpMethod.Get, "/api/v1/dashboards", ada.Id, ServerRole.Viewer)).Body!["items"]!.AsArray());
+        Assert.Empty((await ManagementAsync(HttpMethod.Get, "/api/v1/pages", ada.Id, ServerRole.Viewer)).Body!["items"]!.AsArray());
         var after = await ManagementAsync(HttpMethod.Get, path + "/versions", ada.Id, ServerRole.Author);
         Assert.Equal(2, after.Body!["versions"]!.AsArray().Count);
         Assert.Null(after.Body["active"]);
@@ -452,11 +452,11 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
 
         var status = await ManagementAsync(HttpMethod.Get, "/api/v1/views/status", ada.Id, ServerRole.Viewer);
         Assert.False((bool)status.Body!["enabled"]!);
-        var read = await ManagementAsync(HttpMethod.Get, "/api/v1/dashboards", ada.Id, ServerRole.Viewer);
+        var read = await ManagementAsync(HttpMethod.Get, "/api/v1/pages", ada.Id, ServerRole.Viewer);
         Assert.Equal(HttpStatusCode.NotFound, read.Status);
         Assert.Contains("modules", (string)read.Body!["message"]!);
         // what is published is served by every instance that runs the module
-        Assert.Equal(HttpStatusCode.OK, (await ManagementAsync(HttpMethod.Put, "/api/v1/dashboards/sales", ada.Id, ServerRole.Author, Publish(Dashboard()))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await ManagementAsync(HttpMethod.Put, "/api/v1/pages/sales", ada.Id, ServerRole.Author, Publish(Dashboard()))).Status);
         Assert.DoesNotContain(app!.Services.GetServices<IReadinessProbe>(), p => p.Name == "views");
     }
 
@@ -511,7 +511,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         async Task<(HttpStatusCode Status, byte[] Bytes, string? Type)> PdfAsync(string token)
         {
             using var http = Trusting();
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://127.0.0.1:{viewsPort}/api/v1/dashboards/sales/export?format=pdf");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://127.0.0.1:{viewsPort}/api/v1/pages/sales/export?format=pdf");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             using var response = await http.SendAsync(request);
             return (response.StatusCode, await response.Content.ReadAsByteArrayAsync(), response.Content.Headers.ContentType?.MediaType);
@@ -530,12 +530,12 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, bob.Status);
         using (var pdf = UglyToad.PdfPig.PdfDocument.Open(bob.Bytes))
             Assert.Contains("revenue error", string.Join(" ", pdf.GetPages().SelectMany(p => p.GetWords()).Select(w => w.Text)));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await ModuleAsync(HttpMethod.Get, "/api/v1/dashboards/sales/export", null)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ModuleAsync(HttpMethod.Get, "/api/v1/pages/sales/export", null)).Status);
 
         // the module's health says the browser, and the management API (JSON only) points at the module's listener for a download
         var probe = Assert.Single(app!.Services.GetServices<IReadinessProbe>(), p => p.Name == "views");
         Assert.NotNull(probe);
-        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "view.export"));
+        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "page.export"));
         Assert.Equal(2, events.Count(e => e.Entry.Outcome == "ok"));
         Assert.All(events.Where(e => e.Entry.Outcome == "ok"), e => Assert.Matches("Chrome/", e.Entry.Detail!));
     }
@@ -548,7 +548,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         PublishModel();
         Assert.Equal(200, Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard(), "test").Status);
         Poll();
-        var refused = await ModuleAsync(HttpMethod.Get, "/api/v1/dashboards/sales/export?format=csv&widget=by_region", adaToken);
+        var refused = await ModuleAsync(HttpMethod.Get, "/api/v1/pages/sales/export?format=csv&widget=by_region", adaToken);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, refused.Status);
         Assert.Equal("export_too_large", (string)refused.Body!["code"]!);
         Assert.Contains("MaxExportRows", (string)refused.Body["message"]!);

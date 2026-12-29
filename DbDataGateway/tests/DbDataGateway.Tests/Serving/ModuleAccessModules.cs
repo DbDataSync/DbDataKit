@@ -193,7 +193,7 @@ internal sealed class ViewsModule(ModuleAccessRig rig) : RigModule(rig, "views (
     public override async Task<ModuleAnswer> AskAsync(string person, ConformanceQuestion question, CancellationToken cancellationToken = default)
     {
         using var http = ModuleAccessRig.Trusting();
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://127.0.0.1:{Rig.ViewsPort}/api/v1/dashboards/orders/render") { Content = new StringContent("""{"parameters":{},"layout":"desk"}""", Encoding.UTF8, "application/json") };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://127.0.0.1:{Rig.ViewsPort}/api/v1/pages/orders/render") { Content = new StringContent("""{"parameters":{},"layout":"desk"}""", Encoding.UTF8, "application/json") };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Person(person).Token);
         using var response = await http.SendAsync(request, cancellationToken);
         var text = await response.Content.ReadAsStringAsync(cancellationToken);

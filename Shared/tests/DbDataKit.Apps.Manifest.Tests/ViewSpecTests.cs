@@ -73,7 +73,7 @@ public sealed class ViewSpecTests : IDisposable
         """;
 
     private const string Dashboard = """
-        schema: page/1
+        schemaVersion: 1
         kind: dashboard
         title: Overview
         model: territories
@@ -193,11 +193,11 @@ public sealed class ViewSpecTests : IDisposable
     [InlineData("schemaVersion: 1\nkind: detail\ntitle: T\nmodel: m\nentity: e\nkey: id\nparams: [{name: id, required: true}]\nsections:\n  - title: A\n    attributes: []\n", ViewSpecLoader.BadViewSpec, 10, "`attributes`")]
     [InlineData("schemaVersion: 1\nkind: detail\ntitle: T\nmodel: m\nentity: e\nkey: id\nparams: [{name: id, required: true}]\nsections:\n  - attributes: [a]\n", SharedCodes.MissingKey, 9, "`title`")]
     // dashboard
-    [InlineData("schema: page/1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: pie, title: P, entity: e, measure: count}\n", ViewSpecLoader.BadViewSpec, 6, "not a value of `kind`")]
-    [InlineData("schema: page/1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: metric, title: P, entity: e}\n", SharedCodes.MissingKey, 6, "`measure`")]
-    [InlineData("schema: page/1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: bar, title: P, entity: e, measure: count}\n", SharedCodes.MissingKey, 6, "`by`")]
-    [InlineData("schema: page/1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: metric, title: P, entity: e, measure: {median: x}}\n", ViewSpecLoader.BadViewSpec, 6, "aggregate")]
-    [InlineData("schema: page/1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: table, title: P, entity: e, columns: [a], by: a}\n", ViewSpecLoader.BadViewSpec, 6, "`by` is for a bar")]
+    [InlineData("schemaVersion: 1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: pie, title: P, entity: e, measure: count}\n", ViewSpecLoader.BadViewSpec, 6, "not a value of `kind`")]
+    [InlineData("schemaVersion: 1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: metric, title: P, entity: e}\n", SharedCodes.MissingKey, 6, "`measure`")]
+    [InlineData("schemaVersion: 1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: bar, title: P, entity: e, measure: count}\n", SharedCodes.MissingKey, 6, "`by`")]
+    [InlineData("schemaVersion: 1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: metric, title: P, entity: e, measure: {median: x}}\n", ViewSpecLoader.BadViewSpec, 6, "aggregate")]
+    [InlineData("schemaVersion: 1\nkind: dashboard\ntitle: T\nmodel: m\nwidgets:\n  - {kind: table, title: P, entity: e, columns: [a], by: a}\n", ViewSpecLoader.BadViewSpec, 6, "`by` is for a bar")]
     // links
     [InlineData(Head + "columns: [name]\nlinks:\n  - {label: x, to: ../secret.yaml}\n", ViewSpecLoader.BadViewSpec, 8, "not a view file inside the app")]
     [InlineData(Head + "columns: [name]\nlinks:\n  - {label: x, to: views/a.json}\n", ViewSpecLoader.BadViewSpec, 8, "not a view file inside the app")]
@@ -329,7 +329,7 @@ public sealed class ViewSpecTests : IDisposable
 
     private const string ReportManifest = "schemaVersion: 1\nname: sales\nversion: 1.0.0\ntrust: trusted\nviews: [views/dashboard.yaml]\nmodels:\n  - model: territories\n    entities: {territory: [read]}\negress:\n  frame: [https://reports.contoso.com]\n";
 
-    private const string ReportDashboard = "schema: page/1\nkind: dashboard\ntitle: Overview\nmodel: territories\nwidgets:\n  - {kind: metric, title: Territories, entity: territory, measure: count}\n  - {kind: embed, title: Sales report, url: 'https://reports.contoso.com/Reports/report/Sales?rs:Embed=true', link_text: Open it}\n";
+    private const string ReportDashboard = "schemaVersion: 1\nkind: dashboard\ntitle: Overview\nmodel: territories\nwidgets:\n  - {kind: metric, title: Territories, entity: territory, measure: count}\n  - {kind: embed, title: Sales report, url: 'https://reports.contoso.com/Reports/report/Sales?rs:Embed=true', link_text: Open it}\n";
 
     [Fact]
     public void An_embed_widget_loads_with_its_address_and_needs_no_entity_and_the_schema_still_agrees()

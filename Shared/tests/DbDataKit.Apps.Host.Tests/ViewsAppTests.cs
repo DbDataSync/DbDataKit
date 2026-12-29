@@ -31,7 +31,7 @@ public sealed class ViewsAppTests : IDisposable
 
     private const string Grid = "schemaVersion: 1\nkind: grid\ntitle: Territories\nmodel: territories\nentity: territory\ncolumns: [code, {attribute: name, label: Territory, sortable: false}]\nfilters: [name]\nsort: [{attribute: code, direction: desc}]\npageSize: 10\nlinks:\n  - {label: Open, to: views/one.yaml, row: true, with: {code: $code}}\n";
     private const string Detail = "schemaVersion: 1\nkind: detail\ntitle: One\nmodel: territories\nentity: territory\nkey: code\nparams: [{name: code, type: string, required: true}]\nsections: [{title: About, attributes: [code, name]}]\n";
-    private const string Board = "schema: page/1\nkind: dashboard\ntitle: Board\nmodel: territories\nwidgets:\n  - {kind: bar, title: Quota, entity: territory, measure: {sum: quota}, by: name}\n  - {kind: metric, title: Count, entity: territory, measure: count}\n";
+    private const string Board = "schemaVersion: 1\nkind: dashboard\ntitle: Board\nmodel: territories\nwidgets:\n  - {kind: bar, title: Quota, entity: territory, measure: {sum: quota}, by: name}\n  - {kind: metric, title: Count, entity: territory, measure: count}\n";
 
     private AppSite Publish(string list = Grid, ViewsRuntime? runtime = null)
     {
@@ -40,7 +40,7 @@ public sealed class ViewsAppTests : IDisposable
         return new AppSite(store, views: runtime ?? Runtime);
     }
 
-    private const string ReportBoard = "schema: page/1\nkind: dashboard\ntitle: Board\nmodel: territories\nwidgets:\n  - {kind: metric, title: Count, entity: territory, measure: count}\n  - {kind: embed, title: Sales, url: 'https://reports.contoso.com/Reports/report/Sales?rs:Embed=true', link_text: Open the sales report}\n  - {kind: embed, title: Other, url: 'https://other.contoso.com/r'}\n";
+    private const string ReportBoard = "schemaVersion: 1\nkind: dashboard\ntitle: Board\nmodel: territories\nwidgets:\n  - {kind: metric, title: Count, entity: territory, measure: count}\n  - {kind: embed, title: Sales, url: 'https://reports.contoso.com/Reports/report/Sales?rs:Embed=true', link_text: Open the sales report}\n  - {kind: embed, title: Other, url: 'https://other.contoso.com/r'}\n";
 
     private AppSite PublishReports(Func<string, AppEgress>? approved)
     {

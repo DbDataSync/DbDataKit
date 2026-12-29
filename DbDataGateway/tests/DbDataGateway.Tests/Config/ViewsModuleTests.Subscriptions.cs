@@ -252,7 +252,7 @@ public sealed partial class ViewsModuleTests
         var text = string.Join(" ", pdf.GetPages().SelectMany(p => p.GetWords()).Select(w => w.Text));
         Assert.Contains("revenue metric", text);
         // the export of a subscription is audited as the subscriber, with the browser's version
-        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "view.export"));
+        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "page.export"));
         Assert.Contains(events, e => e.Entry.Outcome == "ok" && e.Entry.Detail!.Contains("Chrome/", StringComparison.Ordinal));
         Assert.Equal(SubscriptionOutcomes.Sent, subscriptions.Subscriptions.Find(id)!.LastOutcome);
     }

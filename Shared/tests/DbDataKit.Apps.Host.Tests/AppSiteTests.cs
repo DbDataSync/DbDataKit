@@ -130,7 +130,7 @@ public sealed class AppSiteTests : IDisposable
     public void An_app_of_views_without_the_hosts_runtime_says_so_and_serves_nothing_else()
     {
         var manifest = "schemaVersion: 1\nname: views-only\nversion: 1.0.0\nviews: [views/home.yaml]\nroles: [viewer]\nmodels:\n  - model: m\n    entities: {e: [read]}\n";
-        store.PublishApp(new AppPackage(manifest, new Dictionary<string, byte[]> { ["views/home.yaml"] = Bytes("schema: page/1\nkind: dashboard\ntitle: Home\nmodel: m\nwidgets: [{kind: metric, title: Rows, entity: e, measure: count}]\n") }), "ada");
+        store.PublishApp(new AppPackage(manifest, new Dictionary<string, byte[]> { ["views/home.yaml"] = Bytes("schemaVersion: 1\nkind: dashboard\ntitle: Home\nmodel: m\nwidgets: [{kind: metric, title: Rows, entity: e, measure: count}]\n") }), "ada");
         store.Save(new AppInstance("v", "views-only"), "ada");
         var response = new AppSite(store).Get("v", "");
         Assert.Equal(503, response.Status);
