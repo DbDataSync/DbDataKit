@@ -44,6 +44,9 @@ public sealed class ZoneOperations(ConsoleSuiteTrust trust, ConsoleSettings sett
     /// <summary>Every operation of the zones, in the order the golden list of tools has them.</summary>
     public IReadOnlyList<Operation> All => [List];
 
+    /// <summary>The machines of the OpenBao nodes of every zone, the console's own for a zone that names none.</summary>
+    public IReadOnlyList<string> VaultNodes() => [.. Zones().Zones.SelectMany(z => z.Nodes).Select(n => n.Machine).Distinct(StringComparer.OrdinalIgnoreCase)];
+
     private ZoneList Zones()
     {
         var (policy, problem) = trust.Policy();

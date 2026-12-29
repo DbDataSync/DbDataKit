@@ -244,6 +244,11 @@ export const joinTokensKey = ['join-tokens'] as const
 export const joinChoicesKey = ['join-choices'] as const
 export const pendingKey = ['instances', 'pending'] as const
 
+export interface VaultAuditSettings { days: number; syslog: string | null; syslogCa: string | null }
+export interface VaultAuditSearch { certificate: string; from: string; to: string; limit: number }
+export interface VaultAuditEntry { time: string; name: string; commonName: string; role: string; serial: string; operation: string; path: string; allowed: boolean; error: string | null; remoteAddress: string }
+export interface VaultAuditSearched { zone: string | null; node: string | null; entries: VaultAuditEntry[]; truncated: boolean; problem: string | null; notSearched: string[] }
+
 export const consoleApi = {
   /** The lineage of every server that keeps one, joined by identity; `refresh` asks the servers again instead of using what was kept for half a minute. */
   lineage: (refresh = false) => request<LineageAnswer>(`/api/lineage${refresh ? '?refresh=true' : ''}`),
@@ -288,6 +293,12 @@ export const consoleApi = {
     check: (entries: string[] | null) => request<{ cut_off: OutboundConnectionProblem[] }>('/api/outbound/check', { method: 'POST', body: JSON.stringify({ entries }) }),
   },
   /** The single-use tokens a server joins the console with (the Add a server screen). */
+  /** The audit logs of the zones' OpenBao nodes: their settings (`vault-audit.yaml` of the console's repository) and the search of the node on the console's machine. Only an administrator saves or searches. */
+  vaultAudit: {
+    get: () => request<VaultAuditSettings>('/api/vault-audit'),
+    set: (settings: VaultAuditSettings) => request<VaultAuditSettings>('/api/vault-audit', { method: 'PUT', body: JSON.stringify(settings) }),
+    search: (search: VaultAuditSearch) => request<VaultAuditSearched>('/api/vault-audit/search', { method: 'POST', body: JSON.stringify(search) }),
+  },
   joinTokens: {
     choices: () => request<JoinChoices>('/api/join-tokens/choices'),
     waiting: () => request<WaitingJoinToken[]>('/api/join-tokens'),

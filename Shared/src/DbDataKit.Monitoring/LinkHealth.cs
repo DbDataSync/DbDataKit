@@ -32,6 +32,12 @@ public static class LinkNames
     /// <summary>The zone's reconciler on the host: the last time it wrote its zone's OpenBao rules and revocation list from the signed policy, or why not.</summary>
     public const string VaultRules = "vault-rules";
 
+    /// <summary>The audit log of the zone's OpenBao node the host runs: whether it is kept and whether its volume has room.</summary>
+    public const string VaultAudit = "vault-audit";
+
+    /// <summary>The copy of that log the host sends to the syslog server an administrator named.</summary>
+    public const string VaultAuditCopy = "vault-audit-copy";
+
     /// <summary>The console's calls to the suite's signer for its management key, which every token to a server carries.</summary>
     public const string Signer = "signer";
 }
