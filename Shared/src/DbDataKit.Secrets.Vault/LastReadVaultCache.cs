@@ -7,10 +7,10 @@ namespace DbDataKit.Secrets.Vault;
 /// <summary>The limits of how long a service runs on the last value it read when its vault does not answer.</summary>
 public static class VaultCacheLimits
 {
-    /// <summary>The limit of a secret whose rule names none.</summary>
+    /// <summary>The limit a service gives every secret (<see cref="VaultChains.LastReadIn"/>).</summary>
     public static readonly TimeSpan Default = TimeSpan.FromHours(24);
 
-    /// <summary>The longest limit a rule may give: past it, a value read before an outage is too old to trust.</summary>
+    /// <summary>The longest limit the cache takes: past it, a value read before an outage is too old to trust.</summary>
     public static readonly TimeSpan Ceiling = TimeSpan.FromHours(72);
 }
 
@@ -40,7 +40,7 @@ public sealed class LastReadVaultCache(ISecretStore store, ISecretProvider reade
             await store.DeleteAsync(NameOf(key), ct).ConfigureAwait(false);
             return;
         }
-        var entry = JsonSerializer.Serialize(new Entry(key.Connection, key.Stamp, key.Path, now, new Dictionary<string, string>(fields, StringComparer.Ordinal)));
+        var entry = JsonSerializer.Serialize(new Entry(key.Connection, key.Stamp, key.Path, now, new Dictionary<string, string>(fields, StringComparer.Ordinal), key.Zone));
         using var value = SecretValue.From(entry);
         await store.SetAsync(NameOf(key), value, ct).ConfigureAwait(false);
     }
@@ -63,30 +63,38 @@ public sealed class LastReadVaultCache(ISecretStore store, ISecretProvider reade
         return new VaultKept(entry.Fields, entry.ReadAt + limit);
     }
 
-    /// <summary>Forgets one secret, in memory and in the store: a newer policy no longer grants it.</summary>
-    public async ValueTask DropAsync(string connection, string path, CancellationToken ct)
+    public async ValueTask DropAsync(Func<VaultCacheKey, bool> denied, CancellationToken ct)
     {
-        _memory.Forget(connection, path);
-        await store.DeleteAsync(NameOf(connection, path), ct).ConfigureAwait(false);
+        await _memory.DropAsync(denied, ct).ConfigureAwait(false);
+        foreach (var name in await NamesAsync(ct).ConfigureAwait(false))
+        {
+            using var value = await reader.TryResolveAsync(name.ToRef(), ct).ConfigureAwait(false);
+            if (value is null) continue;
+            if (JsonSerializer.Deserialize<Entry>(value.Reveal()) is { } entry && denied(new VaultCacheKey(entry.Connection, entry.Stamp, entry.Path, entry.Zone)))
+                await store.DeleteAsync(name, ct).ConfigureAwait(false);
+        }
     }
 
     public async ValueTask ForgetAsync(CancellationToken ct)
     {
         await _memory.ForgetAsync(ct).ConfigureAwait(false);
+        foreach (var name in await NamesAsync(ct).ConfigureAwait(false)) await store.DeleteAsync(name, ct).ConfigureAwait(false);
+    }
+
+    private async Task<List<SecretName>> NamesAsync(CancellationToken ct)
+    {
         var names = new List<SecretName>();
         await foreach (var name in store.ListAsync($"{SecretName.Root}:{Product}:{Kind}:", ct).ConfigureAwait(false)) names.Add(name);
-        foreach (var name in names) await store.DeleteAsync(name, ct).ConfigureAwait(false);
+        return names;
     }
 
     private TimeSpan? Limit(VaultCacheKey key) => limitOf(key) is { } limit && limit > TimeSpan.Zero ? (limit > VaultCacheLimits.Ceiling ? VaultCacheLimits.Ceiling : limit) : null;
 
-    private static SecretName NameOf(VaultCacheKey key) => NameOf(key.Connection, key.Path);
-
     // one entry per connection and path, so a changed definition replaces the value rather than leaving an old one behind
-    private static SecretName NameOf(string connection, string path) =>
-        new(Product, Kind, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(connection + "\n" + path)))[..32]);
+    private static SecretName NameOf(VaultCacheKey key) =>
+        new(Product, Kind, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key.Connection + "\n" + key.Path)))[..32]);
 
     private static string Describe(TimeSpan t) => t.TotalHours >= 1 && t.TotalHours == Math.Floor(t.TotalHours) ? $"{t.TotalHours:0}h" : $"{t.TotalMinutes:0}m";
 
-    private sealed record Entry(string Connection, string Stamp, string Path, DateTimeOffset ReadAt, Dictionary<string, string> Fields);
+    private sealed record Entry(string Connection, string Stamp, string Path, DateTimeOffset ReadAt, Dictionary<string, string> Fields, string? Zone = null);
 }

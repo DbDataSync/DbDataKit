@@ -2376,3 +2376,34 @@ Each item below used to get a message of its own naming what replaced it. It now
   takes a number at or above its own only with that proof and at most an hour above its time. A number the console passes on without it no longer
   raises the next policy's number or stops the signer's renewals; the console raises a `PolicyNumberRefused` alert on Monitoring instead. What to
   do: upgrade the console's machine and every server and machine together.
+
+## The zone's rules stand only as long as the policy they came from
+
+- **Changed: the reconciler of a zone's host removes the zone's read roles once the policy they were written from is past its staleness ceiling and
+  it has no newer part** (the console does not answer, or answers with a part past the ceiling or numbered below the one the host holds). The link
+  `vault-rules` of the host fails as an error, and services read nothing from that zone's vault until a fresh part writes the roles back. A host
+  records in the cluster, in the policy `dbdatakit-rules-until`, until when the rules stand. What to do: nothing; keep the console reachable from
+  each zone's hosts.
+- **New: a node the trust policy no longer places is removed from the zone's Raft cluster** by the reconciler of another machine of the zone, at its
+  next pass. The reconciler's OpenBao policy gains the reading of the cluster's servers and their health and `remove-peer`; a cluster set up before
+  this release lacks them, and its hosts' `vault-rules` link fails as refused after writing the rules. What to do: for a cluster set up before this
+  release, start it again (docs/vaults.md, "A cluster someone else initialised"), or write the new policy with a root token. A removed node rejoins
+  only with an empty volume: run `docker volume rm dbdatakit-vault` on its machine before the policy places it in the zone again
+  (docs/vaults.md, "A node that leaves the zone").
+
+## A kept copy of a secret goes when the policy stops granting it
+
+- **Changed: a Gateway or a Runner deletes the copy it keeps of a secret its policy no longer lets it read** from that zone's vault, when it
+  receives the newer policy and when it starts. An outage of the vault no longer lets it run on such a copy. The vault still answers each read while
+  it is reachable. What to do: nothing. A policy rule must grant every secret a service is to run on through an outage, as it must for the zone's
+  vault to let the service read it.
+- **Changed: a signed policy's staleness ceiling above 30 days is read as the default of 7.** The policy file already refuses one. What to do:
+  nothing.
+
+## A host takes no older release from the console
+
+- **Changed: an upgrade the console asks for to a release older than the one the machine runs is refused**, naming both versions. Rollback of the
+  last upgrade, and `dbdatakit upgrade` on the machine, still go back. `dbdatakit upgrade` now keeps the release's files in
+  `/etc/dbdatakit/releases/<version>`, so the host knows which release it runs. What to do: nothing.
+- **Fixed: a release version whose time has a leading zero, such as `2026.12.20.0900`, is read as a version.** The update checks rejected it, so a
+  release cut before 10:00 UTC was not offered. What to do: nothing.

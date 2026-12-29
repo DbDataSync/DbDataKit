@@ -144,6 +144,11 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
                 log.LogWarning(e, "The console asked the host for an upgrade to release {Version}, which the host refused: {Problem}", version, e.Message);
                 return Error(e.Message);
             }
+            if (Older(release.Version, current) is { } older)
+            {
+                log.LogWarning("The console asked the host for an upgrade to release {Version}, which the host refused: {Problem}", release.Version, older);
+                return Error(older);
+            }
             var changes = upgrade.Changes(release);
             if (changes.Count == 0 && release.Runtime == current.Runtime && !upgrade.EgressChanges(release) && !upgrade.StateChanges(release) && await HostTargetAsync(release.Host, cancel) is null)
                 return Error($"the services run the images of release {release.Version} already");
@@ -248,6 +253,14 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         };
     }
 
+    // why the console may not take the host to a release: it is older than the one the services run; null when it is not, or no held release is theirs
+    private string? Older(string version, HostSettings current)
+    {
+        if (Releases?.NewestInUse(current) is not { } now || !DbDataKit.Update.ReleaseVersion.TryParse(version, out var asked)
+            || !DbDataKit.Update.ReleaseVersion.TryParse(now.Version, out var held) || asked >= held) return null;
+        return $"release {version} is older than release {now.Version}, which the services run, and the host takes no older release from the console. `dbdatakit upgrade rollback` undoes an upgrade while its way back is kept; on the machine, `dbdatakit upgrade` takes the release an administrator names.";
+    }
+
     // why the console may not ask for upgrades on this machine, or null
     private string? Refusal() => Settings.State switch
     {
@@ -339,9 +352,11 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             try
             {
                 release = HostRelease.Read(images, TrustNow());
+                HostAttestedImages.Keep(images, release, current);
             }
-            catch (HostSettingsException e)
+            catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
             {
+                log.LogWarning(e, "The host could not upgrade to the release of {Images}: {Problem}", images, e.Message);
                 return Answer(false, e.Message);
             }
             if (upgrade.Changes(release).Count == 0 && release.Runtime == current.Runtime && !upgrade.EgressChanges(release) && !upgrade.StateChanges(release)

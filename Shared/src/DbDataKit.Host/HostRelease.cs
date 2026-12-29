@@ -203,11 +203,25 @@ public sealed class HostAttestedImages(ReleaseTrust trust, IReadOnlyList<string>
     }
 
     /// <summary>
-    /// The release whose images the services of <paramref name="settings"/> run, among the releases the host holds whose attestation checks: each
-    /// service's image is that release's. Null when none is.
+    /// The release the services of <paramref name="settings"/> run, among the releases the host holds whose attestation checks: the newest one that
+    /// names every service's image, or for a host with no service the newest one that names its runtime and vault images. Null when none does.
     /// </summary>
-    public ReleaseImages? Running(HostSettings settings)
+    public ReleaseImages? Running(HostSettings settings) => Newest(release => settings.Services.Count > 0
+        ? settings.Services.All(s => release.Images.GetValueOrDefault(s.Name) == s.Image)
+        : release.Runtime == settings.Runtime && release.Vault == settings.VaultImage);
+
+    /// <summary>
+    /// The newest release the host holds that the machine runs anything of: as <see cref="Running"/>, and also a release that names the image of one
+    /// service (each release builds its own images), so a machine with one image of its own is still as new as its other services.
+    /// </summary>
+    public ReleaseImages? NewestInUse(HostSettings settings) => settings.Services.Count > 0
+        ? Newest(release => settings.Services.Any(s => release.Images.GetValueOrDefault(s.Name) == s.Image))
+        : Running(settings);
+
+    private ReleaseImages? Newest(Func<ReleaseImages, bool> runs)
     {
+        ReleaseImages? newest = null;
+        DbDataKit.Update.ReleaseVersion? version = null;
         foreach (var bundle in Bundles())
         {
             ReleaseImages release;
@@ -220,9 +234,26 @@ public sealed class HostAttestedImages(ReleaseTrust trust, IReadOnlyList<string>
                 // a release that does not check is no release the services run
                 continue;
             }
-            if (settings.Services.All(s => release.Images.GetValueOrDefault(s.Name) == s.Image)) return release;
+            if (!runs(release) || !DbDataKit.Update.ReleaseVersion.TryParse(release.Version, out var read)) continue;
+            if (version is null || read > version) (newest, version) = (release, read);
         }
-        return null;
+        return newest;
+    }
+
+    /// <summary>
+    /// Keeps the files of a release given by the path of its <c>images.json</c> in the releases folder of <paramref name="settings"/>, so the host
+    /// holds the release it upgraded to wherever the files came from. A release already held is left as it is.
+    /// </summary>
+    public static void Keep(string images, ReleaseImages release, HostSettings settings)
+    {
+        if (!HostReleaseSource.IsVersion(release.Version)) return;
+        var folder = Path.Combine(settings.Folders, DbDataKit.Hosting.Startup.HostFolderNames.ReleasesFolder, release.Version);
+        var from = Path.GetDirectoryName(Path.GetFullPath(images))!;
+        if (string.Equals(from, Path.GetFullPath(folder), StringComparison.Ordinal) || File.Exists(Path.Combine(folder, ReleaseTrust.BundleFile))) return;
+        Directory.CreateDirectory(folder);
+        // the attestation last: the folder counts as a held release once it is there
+        foreach (var file in new[] { "images.json", HostRelease.SumsFile, ReleaseTrust.BundleFile })
+            File.Copy(Path.Combine(from, file), Path.Combine(folder, file), overwrite: true);
     }
 
     /// <summary>

@@ -197,4 +197,24 @@ public sealed class PolicyPartsTests : IDisposable
         Assert.Contains(words, refused.Message);
         Assert.Contains("line ", refused.Message);
     }
+
+    [Fact]
+    public void A_signed_policy_s_staleness_ceiling_past_the_longest_one_is_read_as_the_default()
+    {
+        PublishedPolicy Signed(int days) => PublishedPolicy.Verify(
+            PublishedPolicy.Sign(_authority, 5, Now, TrustPolicy.Empty with { StaleDays = days }, [], [], [], []), _authority.Root, "the test", Now);
+        Assert.Equal(TrustPolicy.MaxStaleDays, Signed(TrustPolicy.MaxStaleDays).Policy.StaleDays);
+        Assert.Equal(TrustPolicy.DefaultStaleDays, Signed(TrustPolicy.MaxStaleDays + 1).Policy.StaleDays);
+    }
+
+    [Fact]
+    public void The_policy_example_of_the_trust_page_is_one_the_console_accepts()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "docs", "suite-trust.md"))) folder = folder.Parent;
+        var page = File.ReadAllText(Path.Combine(folder!.FullName, "docs", "suite-trust.md")).Replace("\r\n", "\n");
+        var example = page.Split("```").Single(block => block.Contains("\nschema: trust-policy/1\n", StringComparison.Ordinal) && block.Contains("read_secrets:", StringComparison.Ordinal));
+        var policy = TrustPolicy.Read(example[(example.IndexOf('\n') + 1)..], TrustPolicy.FileName);
+        Assert.Contains(policy.Rules, r => r.ReadSecrets is not null);
+    }
 }

@@ -173,7 +173,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
         return new PublishedPolicy(read.Sequence, read.Issued, read.Authority ?? "",
             new TrustPolicy(read.Rules ?? [])
             {
-                Zones = read.Zones ?? [], StaleDays = read.StaleDays is >= 1 and <= 90 ? read.StaleDays : TrustPolicy.DefaultStaleDays,
+                Zones = read.Zones ?? [], StaleDays = read.StaleDays is >= 1 and <= TrustPolicy.MaxStaleDays ? read.StaleDays : TrustPolicy.DefaultStaleDays,
                 GroupStaleDays = (read.GroupStaleDays ?? []).Where(g => g.Value is >= 1 and <= TrustPolicy.MaxStaleDays).ToDictionary(g => g.Key, g => g.Value, StringComparer.Ordinal),
             },
             read.Revoked ?? [], [.. (read.Publishers ?? []).Where(p => p is { KeyId.Length: > 0, PublicKey.Length: > 0 })], issuing, read.NextUpdate, read.Certificates ?? [])

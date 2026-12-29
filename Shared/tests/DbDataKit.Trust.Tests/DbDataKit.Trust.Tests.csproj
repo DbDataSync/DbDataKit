@@ -13,4 +13,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <TestReadsDoc Include="..\..\..\docs\suite-trust.md" />   <!-- its policy example is read as a policy -->
+  </ItemGroup>
 </Project>

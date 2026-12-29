@@ -155,6 +155,81 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     }
 
     [Fact(Timeout = TestTimeout)]
+    public async Task A_node_the_policy_no_longer_places_is_removed_from_the_cluster_at_the_reconciler_s_next_pass()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        engine.Need();
+        var authority = Authority();
+        using var authorityCertificate = authority;
+        var seal = RandomNumberGenerator.GetBytes(32);
+        string[] machines = ["n1.test", "n2.test", "n3.test"];
+        var hosts = machines.Select((m, i) => Host("work", m, [.. machines.Where(o => o != m)], first: i == 0, seal, authority)).ToList();
+        var ids = new List<string>();
+        foreach (var host in hosts)
+        {
+            ids.Add((await host.Node.EnsureAsync(Cancel))!);
+            await ResolveAsync(host);
+        }
+        await WaitAsync(async () => await HealthAsync(hosts[0], authority) == HttpStatusCode.NotImplemented, "the first node to listen, not initialised");
+        Assert.True(await hosts[0].SetUp.EnsureAsync(hosts[0].Placed, Cancel), hosts[0].Said.Text);
+        var token = await RootAsync(hosts[0], authority);
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            await WaitAsync(async () => await VotersAsync(http) == 3, "three voters in the cluster");
+            (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "one" } }, Cancel)).EnsureSuccessStatusCode();
+        }
+
+        // the reconciler on the first node's machine, with its certificate
+        var name = $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:work:n1.test";
+        var (reconcilerPem, reconcilerKey) = HostVaultNodePolicyDockerTests.Certificate(authority, "n1.test", name);
+        hosts[0].Secrets.StoreCertificate(reconcilerPem + "\n" + authority.ExportCertificatePem() + "\n", reconcilerKey, authority.ExportCertificatePem(), DbDataKit.Trust.SuiteKinds.Reconciler);
+        using var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        var listed = machines;
+        var sequence = 0L;
+        DbDataKit.Trust.PublishedPolicy Part()
+        {
+            var text = "schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes:\n"
+                + string.Concat(listed.Select(m => $"        - machine: {m}\n"));
+            var key = $"{DbDataKit.Trust.SuiteKinds.Reconciler}/work";
+            var part = DbDataKit.Trust.PolicyParts.For(key, DbDataKit.Trust.TrustPolicy.Read(text, DbDataKit.Trust.TrustPolicy.FileName), [], [], []);
+            var signed = DbDataKit.Trust.PublishedPolicy.Sign(suite.Authority, ++sequence, DateTimeOffset.UtcNow, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, key);
+            return DbDataKit.Trust.PublishedPolicy.Verify(signed, suite.Authority.Root, "the test", DateTimeOffset.UtcNow);
+        }
+        var reconciler = new HostVaultReconciler(hosts[0].Secrets, (_, _) => Task.FromResult(Part()), (_, certificate, _) => Client(hosts[0], authority, certificate));
+
+        // every node is in the policy: none leaves
+        Assert.Empty((await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true))!.Left!);
+
+        // the policy leaves the zone with the first node alone; the third machine's host has removed its node already, the second's not yet
+        listed = ["n1.test"];
+        await engine.Docker!.RemoveAsync(ids[2], Cancel);
+        var placed = hosts[0].Placed with { Peers = [] };
+        var applied = await reconciler.LookAsync(placed, Cancel, now: true);
+        Assert.Equal(["n2.test", "n3.test"], applied!.Left!.Order(StringComparer.Ordinal));
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            var configuration = (await http.GetFromJsonAsync<JsonObject>("v1/sys/storage/raft/configuration", Cancel))!;
+            Assert.Equal(["n1.test"], configuration["data"]!["config"]!["servers"]!.AsArray().Select(s => (string)s!["node_id"]!));
+            // the cluster accepts writes with the removed nodes gone, and nothing more is removed
+            await engine.Docker.RemoveAsync(ids[1], Cancel);
+            (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "two" } }, Cancel)).EnsureSuccessStatusCode();
+        }
+        Assert.Empty((await reconciler.LookAsync(placed, Cancel, now: true))!.Left!);
+
+        // the machines are placed again. A removed server does not rejoin on the data it kept, so each volume is removed first
+        // (docs/vaults.md, "A node that leaves the zone"); each host then makes its node again, and it joins with an empty one
+        listed = machines;
+        foreach (var host in hosts.Skip(1))
+        {
+            await engine.Docker.RemoveVolumeAsync($"{host.Prefix}-{VaultNodeContainerSpec.Service}", Cancel);
+            Assert.NotNull(await host.Node.EnsureAsync(Cancel));
+            await ResolveAsync(host);
+        }
+        using (var http = await ClientAsync(hosts[0], authority, token))
+            await WaitAsync(async () => await VotersAsync(http) == 3, "the removed nodes to rejoin the cluster");
+    }
+
+    [Fact(Timeout = TestTimeout)]
     public async Task Two_zones_clusters_hold_none_of_each_other_s_secrets_and_refuse_each_other_s_nodes()
     {
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
