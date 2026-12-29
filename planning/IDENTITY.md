@@ -26,8 +26,7 @@ local break-glass administrators, who sign in when the home cannot be reached. R
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-
-None left: what is open is the designs below.
+| IDENTITY-6 | An explicit setting for the console's identity home: the console's `settings.yaml` names the Gateway group whose home it signs people in through, and the Users screen and `setup` command set it; with none set, the first Gateway that joins is chosen and written into the setting, so a later join never changes it. Changing it re-registers the console's client at the new home and leaves the old home's people as they are (`Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in") |  | M | a console with two Gateway groups signs people in through the group its setting names, whichever joined first; changing the setting moves the sign-in page to the other home, and the break-glass administrators still sign in |
 
 ## Open designs
 

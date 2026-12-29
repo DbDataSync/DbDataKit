@@ -437,9 +437,6 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
         Write(RecoveryFile, kept with { Configured = configured, Reported = reported });
     }
 
-    /// <summary>The authority of the zone's nodes this host keeps with the node's certificate (PEM); null before the first certificate.</summary>
-    public string? AuthorityPem() => Read(CertificateFile)?.Authority;
-
     /// <summary>Keeps the seal key of <paramref name="zone"/> for this host, wrapped under its master key, in place of the one kept before.</summary>
     public void StoreSealKey(string zone, ReadOnlySpan<byte> sealKey)
     {
@@ -670,9 +667,11 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
 
 /// <summary>
 /// Keeps the vault node's certificate of the kind <c>vault</c> (<c>dbdatakit:vault:&lt;zone&gt;:&lt;machine&gt;</c>) current: when the host holds none for
-/// the node the policy places here, holds one of another zone or machine, or holds one two thirds of the way through its life, it makes a new key and
-/// asks the console for a certificate (<see cref="DbDataKit.Trust.SuiteTrustKeeper.VaultCertificateAsync"/>), and keeps it with its key wrapped under
-/// the master key. A request that fails is tried again after <see cref="DbDataKit.Trust.SuiteTrustKeeper.Interval"/>.
+/// the node the policy places here, holds one of another zone or machine, holds one two thirds of the way through its life, or holds one made with an
+/// issuing key the host's key list no longer names, it makes a new key and asks the console for a certificate
+/// (<see cref="DbDataKit.Trust.SuiteTrustKeeper.VaultCertificateAsync"/>), and keeps it with its key wrapped under the master key. The reconciler's
+/// certificate is renewed for a replaced issuing key only when the host asks (<c>replaced</c>), after the zone's reconciler moved the cluster's roles
+/// with it. A request that fails is tried again after <see cref="DbDataKit.Trust.SuiteTrustKeeper.Interval"/>.
 /// Design: docs/vaults.md#the-nodes-certificate
 /// </summary>
 /// <param name="secrets">Where the host keeps the certificate and its key.</param>
@@ -681,8 +680,9 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
 /// <param name="log">Where the certificates kept and the failures are written.</param>
 /// <param name="kind">The kind of certificate kept: the node's (<see cref="DbDataKit.Trust.SuiteKinds.Vault"/>), or the zone's reconciler's on this machine
 /// (<see cref="DbDataKit.Trust.SuiteKinds.Reconciler"/>), which only the host holds and with which it writes the cluster's rules.</param>
+/// <param name="keys">The key list the host holds; null, or a function that returns null, renews for no replaced key.</param>
 public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Trust.SuiteTrustKeeper keeper, TimeProvider? clock = null, ILogger? log = null,
-    string kind = DbDataKit.Trust.SuiteKinds.Vault)
+    string kind = DbDataKit.Trust.SuiteKinds.Vault, Func<DbDataKit.Trust.SuiteKeyList?>? keys = null)
 {
     // how the host's log names the certificate's holder
     private string What => kind == DbDataKit.Trust.SuiteKinds.Vault ? "its vault node" : "the zone's reconciler on this machine";
@@ -692,16 +692,17 @@ public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Tru
     private DateTimeOffset failedAt = DateTimeOffset.MinValue;
 
     /// <summary>
-    /// Asks for a certificate when the one held is missing, of another node or due; returns true when it stored a new one, so the running node is given
-    /// it. A refusal or a console out of reach is logged, and the node keeps the certificate it holds until it ends.
+    /// Asks for a certificate when the one held is missing, of another node or due, or, for the node's, made with an issuing key the key list no longer
+    /// names; with <paramref name="replaced"/>, also when the one held was made with such a key. Returns true when it stored a new one, so the running
+    /// node is given it. A refusal or a console out of reach is logged, and the node keeps the certificate it holds until it ends.
     /// </summary>
-    public async Task<bool> EnsureAsync(HostVaultNodeSettings node, CancellationToken cancel)
+    public async Task<bool> EnsureAsync(HostVaultNodeSettings node, CancellationToken cancel, bool replaced = false)
     {
         var name = DbDataKit.Trust.SuiteName.Of(kind, node.Zone, node.Node);
         var now = clock.GetUtcNow();
         using (var held = secrets.Certificate(kind))
             if (held is not null && string.Equals(DbDataKit.Trust.SuiteCertificates.NameOf(held)?.ToString(), name.ToString(), StringComparison.OrdinalIgnoreCase)
-                && now < DbDataKit.Trust.SuiteCredential.RenewalAtOf(held))
+                && now < DbDataKit.Trust.SuiteCredential.RenewalAtOf(held) && !((replaced || kind == DbDataKit.Trust.SuiteKinds.Vault) && Unlisted()))
                 return false;
         if (now - failedAt < DbDataKit.Trust.SuiteTrustKeeper.Interval) return false;
         using var key = DbDataKit.Trust.SuiteCredential.NewKey();
@@ -721,6 +722,19 @@ public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Tru
             log.LogWarning(e, "The host could not get a certificate for {What} {Name}: {Problem}", What, name, e.Message);
             return false;
         }
+    }
+
+    // whether the certificate held was made with an issuing key the host's key list does not name: a key that was replaced
+    private bool Unlisted()
+    {
+        DbDataKit.Trust.SuiteKeyList? list;
+        try { list = keys?.Invoke(); }
+        // recovery: a key list that does not read names no key, and the host's own renewal says why
+        catch (DbDataKit.Trust.SuiteKeyListException) { return false; }
+        if (list is null) return false;
+        var issuing = secrets.ClientIntermediates(kind);
+        try { return issuing.Count > 0 && !issuing.Any(list.ListsIssuing); }
+        finally { foreach (var each in issuing) each.Dispose(); }
     }
 }
 

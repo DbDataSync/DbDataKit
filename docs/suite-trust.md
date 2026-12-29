@@ -60,9 +60,59 @@ $ echo '<passphrase>' | sudo dbdatakit signer replace-keys /etc/dbdatakit/suite-
 The signer made a new issuing key, policy key and publisher key under the root sha256:3f0c.... The servers and machines renew their certificates at their next check; versions signed with the old publisher key stay, and new ones are signed with the new key.
 ```
 
-Trusted suite peers keep their certificates: each renews at its next check, because the policy the console publishes next lists only the new issuing key.
-The policy names the new publisher key and still names the old one, marked as replaced: a group keeps serving the versions the old key signed and
-refuses a new version signed with it.
+The root signs a new key list naming the new keys ([The key list](#the-key-list)), and the console publishes it with the next policy at once.
+Each peer then refuses what the old keys sign: a policy, a management key, a new version, and every certificate made with the old issuing key,
+the console's and its own included. Each renews its certificate at its next check, within ten minutes, and calls with the new one. The policy
+names the new publisher key and still names the old one, marked as replaced: a group keeps serving the versions the old key signed and refuses a
+new version signed with it.
+
+`replace-keys` stops calls between peers for a while. A peer that holds the new list refuses a peer that has not renewed yet, and the other way
+round, until both ends renew: up to ten minutes for a peer the console reaches. A peer the console does not reach keeps the old list and still
+takes what the old keys sign until it hears of the new list, so a stolen key is refused on each peer from the moment that peer learns of the
+new list, not before. A group that lives on imported policies ([A peer that cannot reach the console](#a-peer-that-cannot-reach-the-console))
+stops calling its peers once it imports a part with the new list, because it cannot renew without the console; carry the import there only
+when the console can be reached again soon, or join the group again.
+
+### The key list
+
+The root signs a numbered list of the keys that are in force: the issuing key, the policy key and the publisher key, each by its fingerprint
+(format `key-list/1`). The signer makes the first list when it makes the keys, and a new one at each `replace-keys`. Every policy carries the
+list beside it, and the console's listener for peers gives it to anyone (`GET /api/v1/trust/keys`), as it gives the root: the root's signature
+proves it, wherever it came from.
+
+```json
+{"key_list": "<base64 of {schema, number, issued, authority, issuing, policy, publisher}>", "signature": "<the root's ECDSA signature>"}
+```
+
+The list's number is the time in seconds when it was made, and one above the list it replaces when that is higher. Keys restored from an older
+copy of the signer and replaced again therefore never get a number a peer already holds.
+
+Each peer keeps the highest list it has seen in `trust/key-list.json`, and decides with it:
+
+- a policy signed by a policy key the list does not name is refused, and so is a policy that carries a list with a lower number than the one held;
+- a management key signed by a policy key the list does not name is refused;
+- a certificate made with an issuing key the list does not name is refused, the console's as well as a server's;
+- a publisher key other than the one the list names is taken as replaced, so a new version it signed is refused.
+
+The console keeps the signer's list in its own trust folder too, each time it reads the signer's keys, so `dbdatakit-console instance list`
+checks a server's certificate against it while the console is stopped.
+
+A list with a lower number than the one held is refused, naming where it came from. So is a list with the same number that names other keys,
+which the signer never makes: a person runs `replace-keys`, which makes a list with a higher number.
+
+```
+The key list from the console at https://console.example.com:7802 is key list 1798105200 (issuing key 0a4d7c2e91b8f356, policy key e83f0b6c2d17a945), and this peer holds key list 1798105200 (issuing key 6b1f..., policy key 92c4...): two lists of one number name different keys, so the newer is not used.
+```
+
+A peer whose `key-list.json` does not read refuses every policy, management key and peer certificate with one message, naming the file. Its next check
+reads the list again from the console's listener for peers and writes the file again.
+
+A policy that carries no key list is refused, naming where it came from and the command that makes one: a signer whose keys were made before it
+kept a key list signs no policy until `replace-keys` makes the keys again with their list.
+
+The console's renewal route still takes a certificate made with a replaced issuing key, so a peer can renew after `replace-keys`. The signer
+renews it only when the certificate is on its own list of issued certificates and the peer proves it holds the certificate's key, so a
+certificate made outside the signer with a stolen issuing key is still refused.
 
 `replace-keys` works only on a signer that still holds the suite's issuing key: it reads the root from the file and refuses a root that is not the
 one the signer's issuing key was made under. The export cannot put a root back into a signer that lost its keys (see "What brings the signer back"
@@ -143,7 +193,7 @@ What brings the signer back depends on what was lost:
   records only, not the keys. Restoring the whole folder from a copy of it, taken while the signer's container was stopped, keeps the old root
   on a machine with the same host master key: the folder's key ring opens only with that key or its export.
 - **The issuing or policy key may have been stolen**, with the signer still running: the sealed root, as above. `replace-keys` makes a new issuing
-  key and a new policy key under the same root, and no peer joins again.
+  key and a new policy key under the same root and a key list that names them, and no peer joins again.
 
 ## A trusted suite peer's certificate
 
@@ -423,20 +473,23 @@ Each trusted suite peer keeps its trust in the folder `trust/` of its volume:
 | `issuing.pem` | the issuing key's certificate it was issued under |
 | `certificate.pem` | its own certificate |
 | `policy.json` | the published policy it holds |
+| `key-list.json` | the highest key list it has seen ([The key list](#the-key-list)) |
 | `console.txt` | the address of the console's listener for trusted suite peers |
 | `links.json` | its links and when each last worked ([Link health](#link-health)) |
 
 The key of its certificate is in the trusted suite peer's secret store. A host service keeps its key in `host-keys/suite/key.json`, wrapped under its master key
 ([The host's suite key](host-service.md#the-hosts-suite-key)).
 
-A trusted suite peer checks every peer's certificate the same way: it chains to the suite's root through a listed issuing key, it is valid now, it is for client
+A trusted suite peer checks every peer's certificate the same way: it chains to the suite's root through the issuing key its key list names, it is valid now, it is for client
 and server use, it names one peer, it is not revoked, it is on the list of issued certificates by its fingerprint, and it names the kind and group the caller
 expected. A call to another peer names exactly one kind and group, and the check refuses a server of the right kind in another group.
 
 Every ten minutes the trusted suite peer checks its trust:
 
 - When its policy is an hour old or older, it fetches the policy.
-- When its certificate is two thirds through its life, or the policy no longer lists the issuing key it was issued under, it renews it.
+- It reads the key list from the console's listener for peers and keeps it when it is newer. When the policy it holds carries an older list, it
+  fetches the policy at once.
+- When its certificate is two thirds through its life, or its key list no longer names the issuing key it was issued under, it renews it.
 
 What a trusted suite peer does when it has gone without a fresh policy:
 

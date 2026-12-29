@@ -245,7 +245,7 @@ public static partial class HostProgram
                 await output.WriteLineAsync($"The suite's root is in {file}, sealed under the passphrase, and the signer no longer holds it. Keep the file and the passphrase apart, off this machine; `dbdatakit signer replace-keys` reads it.");
                 break;
             case SignerService.ReplaceKeys:
-                await output.WriteLineAsync($"The signer made a new issuing key, policy key and publisher key under the root {answer["root"]}. The servers and machines renew their certificates at their next check; versions signed with the old publisher key stay, and new ones are signed with the new key.");
+                await output.WriteLineAsync($"The signer made a new issuing key, policy key and publisher key under the root {answer["root"]}, and the root signed their key list {answer["key_list"]}. Each server and machine refuses what the old keys sign once it holds the new list, and renews its certificate at its next check: calls between them stop until both ends have renewed, up to ten minutes. Versions signed with the old publisher key stay, and new ones are signed with the new key.");
                 break;
             case SignerService.Restore:
                 await output.WriteLineAsync($"The signer holds the records of the copy now: policy number {answer["sequence"]}, {answer["issued"]} certificates. A server or machine that holds a higher policy number tells the signer it was restored, and it renews nothing until `dbdatakit signer confirm-restore`; one that joined after the copy joins again.");
@@ -266,6 +266,7 @@ public static partial class HostProgram
                 await output.WriteLineAsync($"policy number {answer["sequence"]}{(answer["restored_at"] is { } restored ? $", restore found {restored}: run `dbdatakit signer confirm-restore`" : "")}");
                 await output.WriteLineAsync($"certificates {answer["issued"]}, revoked {answer["revoked"]}");
                 await output.WriteLineAsync($"publisher key {answer["publisher"]}");
+                await output.WriteLineAsync(answer["key_list"] is { } keyList ? $"key list {keyList}" : "key list none: run `dbdatakit signer replace-keys` to make the keys again with one");
                 break;
         }
         return 0;
