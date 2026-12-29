@@ -89,7 +89,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
         h.Payloads = new PayloadStore(database);
         h.Audit = new AuditLog(database, "views");
         h.UserViews = new UserViewStore(database);
-        var kinds = new DefinitionKinds().Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
+        var kinds = new DefinitionKinds().Register(new DefinitionKind(DefinitionKindNames.SemanticModel, ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
         ViewsPublications.Register(kinds, h.Store, h.Payloads);
         h.Publisher = new DefinitionPublisher(database, kinds, h.Payloads, "serving");
         h.Published = new ViewsPublications(h.Store, h.Publisher, h.Payloads);

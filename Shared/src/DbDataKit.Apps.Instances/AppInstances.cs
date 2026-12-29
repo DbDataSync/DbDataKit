@@ -138,9 +138,9 @@ public sealed class AppInstanceStore(DefinitionStore definitions, Func<DbDataKit
 
     private DbDataKit.Dialect.ReleaseChannelList Channels => channels?.Invoke() ?? DbDataKit.Dialect.ReleaseChannelList.Default;
 
-    public const string AppKind = "app";
-    public const string InstanceKind = "app-instance";
-    public const string NavigationKind = "app-nav";
+    public const string AppKind = DefinitionKindNames.App;
+    public const string InstanceKind = DefinitionKindNames.AppInstance;
+    public const string NavigationKind = DefinitionKindNames.AppNavigation;
 
     /// <summary>
     /// The format the definition <c>app-instance</c> is written in; format 1 has the same fields and is read as it is. An instance stored with an <c>addresses</c> field is refused, naming the instance and the bindings file: the names an

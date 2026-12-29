@@ -217,7 +217,7 @@ public sealed class ViewDefinitionTests : IDisposable
         var database = _engines.Create(engine).Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"), time: _clock);
         var store = new DefinitionStore(database);
         var payloads = new PayloadStore(database);
-        var kinds = new DefinitionKinds().Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
+        var kinds = new DefinitionKinds().Register(new DefinitionKind(DefinitionKindNames.SemanticModel, ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
         ViewDefinitions.Register(kinds, ViewPublishingSources.From(store, payloads));
         return new Setup(new DefinitionPublisher(database, kinds, payloads, "serving"), store, payloads);
     }
@@ -325,7 +325,7 @@ public sealed class ViewDefinitionTests : IDisposable
         Assert.Equal(["ops", "sales", "summary"], ViewDefinitions.List(s.Publisher, ViewDefinitions.Page).Select(h => h.Name));
         Assert.Equal([(ViewDefinitions.Page, "ops"), (ViewDefinitions.Page, "sales"), (ViewDefinitions.Page, "summary")], ViewDefinitions.List(s.Publisher).Select(h => (h.Kind, h.Name)));
         Assert.Empty(ViewDefinitions.List(s.Publisher, ViewDefinitions.Page, "test"));
-        Assert.DoesNotContain(ViewDefinitions.List(s.Publisher), h => h.Kind == "semantic-model");
+        Assert.DoesNotContain(ViewDefinitions.List(s.Publisher), h => h.Kind == DefinitionKindNames.SemanticModel);
     }
 
     [Theory]

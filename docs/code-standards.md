@@ -28,7 +28,9 @@ of a message.
 
 **A fact that keeps being copied gets a check.** When a kind of value has been copied before, a repository check (`scripts/check_*.py`) refuses a
 new copy outside the library that defines it, as `check_default_ports.py` does for ports, `check_secret_names.py` for secret names and
-`check_run_outcome_names.py` for the outcome of a run that completed with failures. The check names the file, the line and the definition to use
+`check_run_outcome_names.py` for the outcome of a run that completed with failures, and `check_defined_sets.py` for the project kinds, the
+definition kinds, the home roles, the data root, a subscription's statuses and a release's states, with the screens' TypeScript copies of them
+(`projectKinds.ts`, `definitionKinds.ts`, `homeRoles.ts`, and the two in the console's `delivery.ts` and `releases.ts`) held to the C# words. The check names the file, the line and the definition to use
 instead.
 
 **Reviews look for copies.** A change that adds a value already defined elsewhere, or a second list of the same values, goes back to its author

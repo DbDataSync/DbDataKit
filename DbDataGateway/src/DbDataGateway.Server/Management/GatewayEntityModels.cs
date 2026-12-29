@@ -152,7 +152,7 @@ public sealed partial class GatewayEntityModels(PublishedEntityModels models, Fu
             if (adopting)
             {
                 var at = _clock.GetUtcNow();
-                adoptions?.Record(dataSource, client!, Who(caller), name, "entity-model", at);
+                adoptions?.Record(dataSource, client!, Who(caller), name, DefinitionKindNames.EntityModel, at);
                 Record(caller, "data-source adopt", dataSource, $"adopted by {client} ({Who(caller)}) for the model {name}");
             }
             return ManagementResult.Ok(new JsonObject { ["name"] = name, ["version"] = version.Version, ["created"] = created, ["unchanged"] = unchanged, ["adopted"] = adopting ? dataSource : null, ["warnings"] = AccessPublishNotes.ForEntity(loaded.Model, dataSource, ruled?.Invoke()) });

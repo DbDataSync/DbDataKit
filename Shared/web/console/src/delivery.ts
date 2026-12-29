@@ -61,6 +61,11 @@ export interface DeliveryMessage {
 
 export interface DeliveryAttempt { number: number; sender: string; outcome: string; detail: string | null; startedAt: string; finishedAt: string }
 
+/** What a delivery subscription is doing (`SubscriptionStatus` in DbDataKit.State spells the same words). */
+export const SUBSCRIPTION_STATUS = { active: 'active', paused: 'paused', stopped: 'stopped' } as const
+
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS)[keyof typeof SUBSCRIPTION_STATUS]
+
 export interface Subscription {
   id: string
   name: string
@@ -78,7 +83,7 @@ export interface Subscription {
   person: string
   personName: string
   owner: string
-  status: 'active' | 'paused' | 'stopped'
+  status: SubscriptionStatus
   statusDetail: string | null
   nextRunAt: string | null
   lastRunAt: string | null
@@ -142,7 +147,7 @@ export const formFromSubscription = (s: Subscription): SubscriptionForm => ({
 /** A word for a person, not the stored value. */
 export const statusWord = (status: DeliveryMessage['status']) => ({ pending: 'Waiting', sending: 'Sending', sent: 'Sent', dead: 'Failed' })[status]
 
-export const subscriptionStatusWord = (s: Pick<Subscription, 'status'>) => ({ active: 'Active', paused: 'Paused', stopped: 'Stopped' })[s.status]
+export const subscriptionStatusWord = (s: Pick<Subscription, 'status'>) => ({ [SUBSCRIPTION_STATUS.active]: 'Active', [SUBSCRIPTION_STATUS.paused]: 'Paused', [SUBSCRIPTION_STATUS.stopped]: 'Stopped' })[s.status]
 
 /** What the outbox holds as a line: "3 sent, 1 failed". Nothing for an empty one. */
 export function outboxLine(counts: Record<string, number>): string {
@@ -169,7 +174,7 @@ export function sendNowBlockedReason(canRender: boolean, renderNote: string | nu
 
 /** The problem a subscription shows, most important first: it stopped, its channel is gone, its last run failed. */
 export function subscriptionProblem(s: Pick<Subscription, 'status' | 'statusDetail' | 'channelProblem' | 'lastOutcome' | 'lastDetail'>): string | null {
-  if (s.status === 'stopped') return s.statusDetail ?? 'Stopped.'
+  if (s.status === SUBSCRIPTION_STATUS.stopped) return s.statusDetail ?? 'Stopped.'
   if (s.channelProblem) return s.channelProblem
   if (s.statusDetail) return s.statusDetail
   if (s.lastOutcome === 'failed') return s.lastDetail ?? 'The last run failed.'

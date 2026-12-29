@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -64,8 +65,8 @@ public static class BuildContents
                 case OperationsPackage:
                     Add(items, OperationsPackage, route, null, "artifact/" + OperationsFolder, buildFolder, ["package.yaml"], ["files"]);
                     break;
-                case "semantic-model":
-                    Add(items, "semantic-model", route, null, "artifact", buildFolder, [], ["gateway"]);
+                case DefinitionKindNames.SemanticModel:
+                    Add(items, DefinitionKindNames.SemanticModel, route, null, "artifact", buildFolder, [], ["gateway"]);
                     break;
                 case "model":
                     Add(items, "model", route, null, "artifact", buildFolder, [], ["models"]);
@@ -79,8 +80,8 @@ public static class BuildContents
                 case ProjectPublishRoute.DefinitionWhat:
                     Add(items, ProjectPublishRoute.DefinitionWhat, route, null, "artifact", buildFolder, [], [ProjectDefinitionFolder.Folder]);
                     break;
-                case "app":
-                    Add(items, "app", route, null, "app", buildFolder, [], [""]);
+                case DefinitionKindNames.App:
+                    Add(items, DefinitionKindNames.App, route, null, "app", buildFolder, [], [""]);
                     break;
             }
         return items;

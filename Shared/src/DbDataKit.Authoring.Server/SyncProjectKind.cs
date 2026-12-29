@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -29,7 +30,7 @@ public sealed record SyncPackageSettings(string? Platform = null, string? Runtim
 /// </summary>
 public sealed partial class SyncProjectKind(SyncPackageSettings? settings = null) : IProjectKind
 {
-    public string Name => "sync";
+    public string Name => ProjectKindNames.Sync;
     public string Title => "Sync replication set";
     public string Description => "Replications of dbdatasync: tasks, table mappings with their column cache, connection references and the scripts and libraries they use. Checked with Sync's own readers; published to a Runner as a package.";
     public bool Buildable => false;

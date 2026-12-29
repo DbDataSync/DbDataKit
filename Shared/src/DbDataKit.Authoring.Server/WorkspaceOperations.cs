@@ -297,7 +297,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public Operation<ProjectCreateInput, ProjectSummary> ProjectCreate => new("project", "create", "Makes a new project of a kind: a git repository on this server with the kind's starter as its first commit",
         EffectClass.RepoFilesOnly, (caller, input, _) =>
         {
-            try { return Task.FromResult(Summary(projects.Create(input.Project, input.Kind ?? "app", input.Title, AuthorOf(caller), caller.Person, input.Template), 0)); }
+            try { return Task.FromResult(Summary(projects.Create(input.Project, input.Kind ?? ProjectKindNames.App, input.Title, AuthorOf(caller), caller.Person, input.Template), 0)); }
             catch (WorkspaceProjectException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
@@ -434,14 +434,14 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
             var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
-            if (kindName == "build")
+            if (kindName == ProjectKindNames.Build)
             {
                 var build = projects.Kinds.Find(kindName) as BuildProjectKind
                     ?? throw new OperationFailedException("This server runs no Build tests.") { Reason = OperationFailures.Conflict };
                 try { return BuildTestReport.Of(await build.RunTestsAsync(workspaces.RootOf(workspace), cancellation).ConfigureAwait(false)); }
                 catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
             }
-            if (kindName != "integration")
+            if (kindName != ProjectKindNames.Integration)
                 throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a Build or an integration project's tests run here.") { Reason = OperationFailures.Conflict };
             if (tests is null) throw new OperationFailedException("This server runs no integration tests.") { Reason = OperationFailures.Conflict };
             var report = await tests.RunAsync(workspaces.RootOf(workspace), hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
@@ -558,7 +558,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
             var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
-            if (kindName != "sync")
+            if (kindName != ProjectKindNames.Sync)
                 throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a sync project's scripts are tested here.") { Reason = OperationFailures.Conflict };
             if (scriptTests is null) throw new OperationFailedException("This server tests no Sync scripts.") { Reason = OperationFailures.Conflict };
             var report = await scriptTests.RunAsync(workspaces.RootOf(workspace), input.Name, input.Rows ?? DbDataKit.Sync.Scripting.ScriptSampleTest.DefaultRows, hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);

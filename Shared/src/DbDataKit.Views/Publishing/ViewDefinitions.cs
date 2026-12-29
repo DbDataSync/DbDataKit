@@ -46,10 +46,10 @@ public sealed record ViewPublishingSources(Func<string, int, string?> Model, Fun
 public static partial class ViewDefinitions
 {
     /// <summary>The registry kind of every page.</summary>
-    public const string Page = "page";
+    public const string Page = DefinitionKindNames.Page;
 
     /// <summary>The kind of the model versions a document depends on (the Gateway's published models).</summary>
-    public const string ModelKind = "semantic-model";
+    public const string ModelKind = DefinitionKindNames.SemanticModel;
 
     public static IReadOnlyList<string> Kinds { get; } = [Page];
 

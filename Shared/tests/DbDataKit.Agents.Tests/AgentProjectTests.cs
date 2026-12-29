@@ -67,6 +67,21 @@ public sealed class AgentProjectTests
         return await ConversationRunner.RunAsync(project, project.Conversations.Single());
     }
 
+    [Theory]
+    [InlineData("knowledge/naming.md", true)]
+    [InlineData("knowledge/deep/x.md", true)]
+    [InlineData("agents/helper/knowledge/deep/x.md", true)]
+    [InlineData("knowledge/README.md", false)]
+    [InlineData("knowledge/readme.md", false)]
+    [InlineData("knowledge/_index.md", false)]
+    [InlineData("knowledge/notes.MD", false)]
+    [InlineData("knowledge/readme.md.bak.md", true)]
+    [InlineData("agents/helper/instructions.md", false)]
+    [InlineData("skills/x/SKILL.md", false)]
+    [InlineData("other/knowledge/x.md", false)]
+    public void A_knowledge_item_s_file_is_a_Markdown_file_under_a_knowledge_folder(string path, bool expected) =>
+        Assert.Equal(expected, AgentProject.IsKnowledgeFile(path));
+
     [Fact]
     public async Task A_scripted_conversation_runs_the_agent_loop_with_no_model_and_passes()
     {

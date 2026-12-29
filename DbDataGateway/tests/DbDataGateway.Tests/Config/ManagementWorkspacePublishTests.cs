@@ -201,7 +201,7 @@ public sealed partial class ManagementTests
         var admin = await PairAsync();
         var first = await PairPublisherAsync(build1);
         var publish = new GatewayDefinitionsPublish(new WorkspaceLink(this, build1, first), build1.Id, DefinitionSigning.With(GatewayConsole.Publisher), _ => { });
-        foreach (var kind in new[] { "data-source", "semantic-model" })
+        foreach (var kind in new[] { DefinitionKindNames.DataSource, DefinitionKindNames.SemanticModel })
             Assert.Equal(HttpStatusCode.OK, (await CallAsync(admin, HttpMethod.Put, $"/api/v1/settings/signatures/{kind}", ServerRole.Admin, "{\"required\":true}")).StatusCode);
         var folder = BuildFolder("sales_catalog", "sales-ro", ("sales-ro", SalesData("sales-ro")));
 

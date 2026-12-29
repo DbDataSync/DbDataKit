@@ -21,13 +21,13 @@ namespace DbDataKit.Deploy;
 /// </summary>
 public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, string consoleId, VersionSigner? signer, Action<string> step, CancellationToken ct = default, string? build = null)
 {
-    public const string ModelKind = "semantic-model";
+    public const string ModelKind = DbDataKit.State.DefinitionKindNames.SemanticModel;
 
     /// <summary>The folders of a Build project's views under its models folder, and the definition kind each holds.</summary>
     public static IReadOnlyList<(string Folder, string Kind)> ViewFolders => BuildContents.ViewFolders;
 
-    public const string EntityModelKind = "entity-model";
-    public const string DataSourceKind = "data-source";
+    public const string EntityModelKind = DbDataKit.State.DefinitionKindNames.EntityModel;
+    public const string DataSourceKind = DbDataKit.State.DefinitionKindNames.DataSource;
     private const string Channel = DefinitionStore.Production;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

@@ -38,7 +38,7 @@ public static class PostureListing
         ArgumentNullException.ThrowIfNull(entries);
         foreach (var entry in entries)
         {
-            var section = entry.Kind == "integration" ? "runner" : entry.Kind;
+            var section = entry.Kind == DefinitionKindNames.Integration ? "runner" : entry.Kind;
             foreach (var (slot, grant) in entry.ProductionConfirmed.OrderBy(g => g.Key, StringComparer.Ordinal))
                 yield return new PostureChoice($"bindings/{section}/{entry.Name}/{slot}/{entry.Channel}", PostureSetting.ProductionBindingOnNonProduction.Name, grant.By, grant.At, grant.Note);
             foreach (var (version, grant) in entry.RunWithoutSandbox.OrderBy(g => g.Key, StringComparer.Ordinal))

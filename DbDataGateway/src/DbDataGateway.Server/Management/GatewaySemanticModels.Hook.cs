@@ -82,7 +82,7 @@ public sealed partial class GatewaySemanticModels
         }
         foreach (var dataSource in adoption.Adopted)
         {
-            adoptions?.Record(dataSource, Client(caller)!, Who(caller), name, "semantic-model", _clock.GetUtcNow());
+            adoptions?.Record(dataSource, Client(caller)!, Who(caller), name, DefinitionKindNames.SemanticModel, _clock.GetUtcNow());
             Record(caller, "data-source adopt", dataSource, $"adopted by {Client(caller)} ({Who(caller)}) for the model {name}");
         }
         if (adoption.Adopted.Count > 0) response["adopted"] = new JsonArray([.. adoption.Adopted.Select(a => (JsonNode?)a)]);

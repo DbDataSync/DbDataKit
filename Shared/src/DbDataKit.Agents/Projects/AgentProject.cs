@@ -1,6 +1,7 @@
 using DbDataKit.Agents.Evaluation;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Knowledge;
+using System.Text.RegularExpressions;
 
 namespace DbDataKit.Agents.Projects;
 
@@ -55,13 +56,17 @@ public sealed class AgentProject
     /// <summary>The knowledge an agent of the project draws on, by source.</summary>
     public IReadOnlyList<KnowledgeSource> SourcesOf(ProjectAgent agent) => [new(ProjectSource, Knowledge), new(AgentSource, agent.OwnKnowledge)];
 
-    /// <summary>Whether a file of the project is a knowledge item's file (Markdown under a <c>knowledge/</c> folder of the project or of an agent).</summary>
-    public static bool IsKnowledgeFile(string path)
-    {
-        var parts = path.Split('/');
-        var at = parts is [KnowledgeFolder, ..] ? 0 : parts.Length > 3 && parts[0] == AgentsFolder && parts[2] == KnowledgeFolder ? 2 : -1;
-        return at >= 0 && parts.Length > at + 1 && path.EndsWith(".md", StringComparison.Ordinal) && !parts[^1].StartsWith('_') && !string.Equals(parts[^1], "README.md", StringComparison.OrdinalIgnoreCase);
-    }
+    /// <summary>
+    /// The files of a project that are knowledge items: a <c>.md</c> file under the project's <c>knowledge/</c> folder or an agent's, other than a README
+    /// (in any case) or a file whose name starts with <c>_</c>. A regular expression over a file's path, written so that .NET and JavaScript read it the
+    /// same: the Workspace serves it to its screens (<c>knowledge_files</c> of <c>GET /api/v1/project-kinds</c>).
+    /// </summary>
+    public const string KnowledgeFilePattern = "^(?:" + AgentsFolder + "/[^/]+/)?" + KnowledgeFolder + "/(?:[^/]+/)*(?!_|[Rr][Ee][Aa][Dd][Mm][Ee]\\.[Mm][Dd]$)[^/]*\\.md$";
+
+    private static readonly Regex KnowledgeFile = new(KnowledgeFilePattern, RegexOptions.CultureInvariant);
+
+    /// <summary>Whether a file of the project is a knowledge item's file (<see cref="KnowledgeFilePattern"/>).</summary>
+    public static bool IsKnowledgeFile(string path) => KnowledgeFile.IsMatch(path);
 
     public static AgentProject Read(IReadOnlyDictionary<string, string> files)
     {

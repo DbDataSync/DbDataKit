@@ -26,7 +26,7 @@ public sealed class SubscriptionSpecException(string message) : Exception(messag
 public sealed record SubscriptionSpec(SubscriptionFields Fields)
 {
     /// <summary>A published page (the registry's kind <c>page</c>): <c>view</c> is its name.</summary>
-    public const string Page = "page";
+    public const string Page = DefinitionKindNames.Page;
 
     /// <summary>An app's custom page: <c>view</c> is <c>&lt;instance&gt;.&lt;name&gt;</c>.</summary>
     public const string AppPage = "app-page";

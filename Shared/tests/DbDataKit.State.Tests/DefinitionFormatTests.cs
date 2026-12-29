@@ -16,9 +16,9 @@ public sealed class DefinitionFormatTests : IDisposable
     public void Dispose() => _engines.Dispose();
 
     private static DefinitionKinds Kinds() => new DefinitionKinds()
-        .Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) })
-        .Register(new DefinitionKind("app", ["serving"], PublishMode.Serve))
-        .Register(new DefinitionKind("integration", ["runner"], PublishMode.Stage) { FormatOf = m => m.StartsWith("package/", StringComparison.Ordinal) ? int.Parse(m[8..9], System.Globalization.CultureInfo.InvariantCulture) : null, Formats = DefinitionFormats.Of(2) });
+        .Register(new DefinitionKind(DefinitionKindNames.SemanticModel, ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) })
+        .Register(new DefinitionKind(DefinitionKindNames.App, ["serving"], PublishMode.Serve))
+        .Register(new DefinitionKind(DefinitionKindNames.Integration, ["runner"], PublishMode.Stage) { FormatOf = m => m.StartsWith("package/", StringComparison.Ordinal) ? int.Parse(m[8..9], System.Globalization.CultureInfo.InvariantCulture) : null, Formats = DefinitionFormats.Of(2) });
 
     private sealed class ListSource : IGroupInstanceSource
     {
