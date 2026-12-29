@@ -510,6 +510,26 @@
       ]
     },
     {
+      "id": "vault-audit",
+      "title": "The settings of the audit logs of the zones' OpenBao nodes (vault-audit.yaml, schema: vault-audit/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "new: `log:` with `days` (7 to 3650, default 30), `syslog` (tcp://host:port or tls://host:port) and `syslog_ca` (the certificate a tls:// server's chains to), each optional. Kept at the root of the console's configuration repository by ConsoleVaultAudit (DbDataKit.Server), edited on the Monitoring page; each node's host asks the console for it. Another schema, an unknown key or a setting that cannot be used fails naming the file. Design: docs/vaults.md#the-audit-log",
+      "version_source": { "file": "DbDataKit/src/DbDataKit.Server/ConsoleVaultAudit.cs", "pattern": "public const string Format = \"vault-audit/(\\d+)\";" },
+      "files": [ { "path": "DbDataKit/src/DbDataKit.Server/ConsoleVaultAudit.cs", "sha256": null } ]
+    },
+    {
+      "id": "host-vault-audit",
+      "title": "The host's record of its vault node's audit log (vault-audit.json in the host's folder, version N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written and read by HostVaultAudit (DbDataKit.Host): {\"version\": 1, \"settings\", \"rotated\" (the day of the last rotation), \"copy_file\", \"copy_offset\" (how far the syslog copy got)}, mode 0600. A file of another version or that does not read is replaced by a fresh one: the host asks the console for the settings again and copies the current log again. Design: docs/vaults.md#the-audit-log",
+      "version_source": { "file": "Shared/src/DbDataKit.Host/HostVaultAudit.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Host/HostVaultAudit.cs", "sha256": null } ]
+    },
+    {
       "id": "host-egress-lists",
       "title": "The host's record of each service's outbound list (/etc/dbdatakit/egress-lists.json, version N)",
       "current": 1,

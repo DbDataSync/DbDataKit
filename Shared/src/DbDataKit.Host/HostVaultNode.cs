@@ -71,12 +71,18 @@ public sealed record VaultNodeContainerSpec(string Name, string Image, string Vo
     /// <summary>The file the host writes last: once it is there, the server starts.</summary>
     public const string ReadyFile = RunPath + "/ready";
 
+    /// <summary>The folder of the node's audit log, on its volume.</summary>
+    public const string AuditFolder = DataPath + "/audit";
+
+    /// <summary>The audit log the server writes now; the host renames it each day.</summary>
+    public const string AuditFile = "audit.log";
+
     /// <summary>
     /// The container's program: it waits until the host has written its files, then runs OpenBao's server on them. A node that restarts on its own
     /// waits again, with nothing on disk to start from, until the host gives it its files.
     /// </summary>
     public static readonly IReadOnlyList<string> Command =
-        ["sh", "-c", $"while [ ! -f {ReadyFile} ]; do sleep 1; done; exec bao server -config={RunPath}/node.hcl"];
+        ["sh", "-c", $"while [ ! -f {ReadyFile} ]; do sleep 1; done; mkdir -p -m 700 {AuditFolder}; exec bao server -config={RunPath}/node.hcl"];
 
     /// <summary>The ports published on the machine's addresses: the API and the cluster port.</summary>
     public IReadOnlyList<int> Publish => [HostVaultNodeSettings.ApiPort, HostVaultNodeSettings.ClusterPort];
@@ -101,7 +107,7 @@ public sealed record VaultNodeContainerSpec(string Name, string Image, string Vo
 /// OpenBao's configuration of a node: Raft storage in the node's volume, joined to the zone's other nodes over TLS checked against the zone's
 /// authority; a TLS listener with the node's certificate of the kind <c>vault</c> that takes only a caller presenting a certificate under the suite's
 /// root, so no program without one reaches the API, <c>sys/init</c> included; the static seal reading the zone's seal key from the in-memory folder;
-/// no user interface.
+/// the audit log in the node's volume (<see cref="HostVaultAudit"/>); no user interface.
 /// Design: docs/host-service.md#the-vault-node
 /// </summary>
 public static class OpenBaoNodeConfig
@@ -150,6 +156,16 @@ public static class OpenBaoNodeConfig
               tls_min_version = "tls12"
               # a root token is made again only from the recovery key, which the host of the first node keeps: it finishes a set-up stopped half way
               disable_unauthed_generate_root_endpoints = false
+            }
+
+            # the audit log, declared here so that no token, the root token included, can turn it off through sys/audit; values of secrets are
+            # written as keyed hashes. A node that can write no audit device answers no request
+            audit "file" "file/" {
+              description = "The node's audit log"
+              options {
+                file_path = {{Quote(VaultNodeContainerSpec.AuditFolder + "/" + VaultNodeContainerSpec.AuditFile)}}
+                mode = "0600"
+              }
             }
 
             seal "static" {

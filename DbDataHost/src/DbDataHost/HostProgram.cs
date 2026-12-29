@@ -429,6 +429,8 @@ public static partial class HostProgram
                 var vaultSetUp = trustKeeper is null ? null : new HostVaultSetUp(vaultSecrets,
                     node => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, vaultSecrets.ClientCertificate(), vaultSecrets.ClientIntermediates()),
                     trustKeeper.SealSetUpAsync, trustKeeper.SealStateAsync, log: loggers.CreateLogger<HostVaultSetUp>());
+                await using var audit = new HostVaultAudit(containers, Path.Combine(settings.Folders, DbDataKit.Hosting.Startup.HostFolderNames.VaultAuditFile),
+                    trustKeeper is null ? null : trustKeeper.VaultAuditSettingsAsync, hostLinks, log: loggers.CreateLogger<HostVaultAudit>());
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
@@ -446,6 +448,7 @@ public static partial class HostProgram
                     VaultWatch = trustKeeper is null ? null : new HostVaultWatch(vaultSecrets,
                         (node, certificate) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, vaultSecrets.ClientIntermediates()),
                         new HostVaultSnapshots(settings.VaultBackupDirectory), hostLinks, log: loggers.CreateLogger<HostVaultWatch>()),
+                    VaultAudit = audit,
                     Signer = signer,
                     SignerCopies = signer is null ? null : new HostSignerCopies(settings, master),
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust(master)) : null,
@@ -460,6 +463,7 @@ public static partial class HostProgram
                 api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;
                 api.Outbound = host.OutboundAsync;
+                api.VaultAudit = host.VaultAuditAsync;
                 api.ImportedPolicy = new HostImportedPolicies(settings).Read;
 
                 IReadOnlyList<ServiceStatus> started;

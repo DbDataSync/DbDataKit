@@ -41,7 +41,7 @@ public static class ConsolePeersRoutes
 
 /// <summary>
 /// The routes a peer calls with its suite certificate, on the console's listener for peers (and <c>GET /api/v1/trust/keys</c>, which takes anyone): <c>POST /api/v1/trust/renew</c>,
-/// <c>POST /api/v1/trust/policy</c> and, for a host, <c>POST /api/v1/trust/vault</c>, <c>POST /api/v1/trust/vault/reconciler</c> and the seal key's <c>POST /api/v1/trust/vault/seal</c>,
+/// <c>POST /api/v1/trust/policy</c> and, for a host, <c>POST /api/v1/trust/vault</c>, <c>.../vault/audit-settings</c>, <c>POST /api/v1/trust/vault/reconciler</c> and the seal key's <c>POST /api/v1/trust/vault/seal</c>,
 /// <c>.../seal/waiting</c>, <c>.../seal/given</c> and <c>.../seal/set-up</c>. The certificate its TLS handshake presented must be one the console issued, not revoked and not ended.
 /// Design: docs/suite-trust.md#renewal
 /// </summary>
@@ -60,6 +60,9 @@ public static class ConsoleSuiteTrustRoutes
             .AllowAnonymous().OnPeersListener(peers);
         app.MapPost(TrustPaths.Reconciler, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.ReconcilerAsync(http.Connection.ClientCertificate, call.Request, call.Held, call.Proof, http.RequestAborted), "request for a zone's reconciler's certificate"))
+            .AllowAnonymous().OnPeersListener(peers);
+        app.MapPost(TrustPaths.VaultAuditSettings, (HttpContext http, ConsoleSuiteTrust trust, ConsoleVaultAudit audit) =>
+            AnswerAsync(http, _ => trust.VaultAuditSettingsAsync(http.Connection.ClientCertificate, audit.Read, http.RequestAborted), "request for the audit log's settings"))
             .AllowAnonymous().OnPeersListener(peers);
         app.MapPost(TrustPaths.Seal, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.SealAsync(http.Connection.ClientCertificate, call.Request, call.Proof, http.RequestAborted), "request for a zone's seal key"))

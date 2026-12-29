@@ -14,8 +14,8 @@
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
-    "oxlint": "^1.79.0",
+    "oxlint": "^1.99.0",
     "typescript": "~6.0.2",
-    "vitest": "^5.0.1"
+    "vitest": "^5.1.2"
   }
 }

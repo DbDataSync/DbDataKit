@@ -406,17 +406,28 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
         return new TrustAnswer(issued.Certificate, issued.Issuing, issued.Authority, await PublishAsync(Held(caller, held), ct, host));
     }
 
+    /// <summary>
+    /// The audit log's settings for the host that presented <paramref name="caller"/>, on a machine the policy places a vault node on. Throws
+    /// <see cref="SuiteTrustRefusedException"/> saying why not.
+    /// Design: docs/vaults.md#the-audit-log
+    /// </summary>
+    public async Task<VaultAuditSettings> VaultAuditSettingsAsync(X509Certificate2? caller, Func<VaultAuditSettings> read, CancellationToken ct)
+    {
+        await PlacedAsync(caller, null, null, null, "the audit log's settings", ct, proven: false);
+        return read();
+    }
+
     // the host that presented caller, its machine, and the zone's node the last signed policy places there (the console's own machine holds the node of
     // a zone that names none); refused when the caller is not a host, carries no proof, or the policy places no node on its machine. A call the
     // console answers about its host's own name (call) has its proof checked here too: made for that call, with the host's key, in the clock tolerance;
     // the signer takes each nonce once
     private async Task<(SuiteName Host, string Machine, (TrustZone Zone, TrustVaultNode Node) Placed, bool ConsoleMachine)> PlacedAsync(X509Certificate2? caller,
-        string? request, PeerProof? proof, string? call, string what, CancellationToken ct)
+        string? request, PeerProof? proof, string? call, string what, CancellationToken ct, bool proven = true)
     {
         var host = Known(caller);
         if (host.Kind != SuiteKinds.Host) throw new SuiteTrustRefusedException($"{what} is asked for by the host of the node's machine, and {host} is not a host");
-        if (proof is null) throw new SuiteTrustRefusedException("the request carries no proof signed with the host's key");
-        if (call is not null && proof.Problem(caller!, call, host.ToString(), request ?? "", _clock.GetUtcNow()) is { } unproven) throw new SuiteTrustRefusedException(unproven);
+        if (proven && proof is null) throw new SuiteTrustRefusedException("the request carries no proof signed with the host's key");
+        if (call is not null && proof!.Problem(caller!, call, host.ToString(), request ?? "", _clock.GetUtcNow()) is { } unproven) throw new SuiteTrustRefusedException(unproven);
         var machine = SuiteCertificates.AddressesOf(caller!).FirstOrDefault() ?? throw new SuiteTrustRefusedException($"the certificate of {host} names no machine");
         if (_authority is null) await EnsureAsync(ct);
         var policy = _published?.Policy ?? throw new SuiteTrustRefusedException("the console holds no signed policy yet");
