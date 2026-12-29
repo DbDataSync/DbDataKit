@@ -37,9 +37,13 @@ public static class ContractGuard
     }
 
     /// <summary>The refusal for a change (<paramref name="change"/>: "drop the column 'price' of 'sales.orders'") that published consumers still read; null when none does.</summary>
-    public static string? Refusal(string change, IReadOnlyList<ContractConsumer> consumers) =>
+    public static string? Refusal(string change, IReadOnlyList<ContractConsumer> consumers) => Refusal(change, [.. consumers.Select(c => (c, (IReadOnlyList<string>)[]))]);
+
+    // the refusal, each consumer named with the servers whose graph shows it when they are known
+    private static string? Refusal(string change, IReadOnlyList<(ContractConsumer Consumer, IReadOnlyList<string> Servers)> consumers) =>
         consumers.Count == 0 ? null
-            : $"Cannot {change}: the lineage graph shows {string.Join("; ", consumers.Select(c => $"the {c.Kind} '{c.Name}' published in channel '{c.Channel}' ({c.Via})"))}. Publish {(consumers.Count == 1 ? "it" : "them")} without it first, then contract (expand, then contract).";
+            : $"Cannot {change}: the lineage graph shows {string.Join("; ", consumers.Select(o => $"the {o.Consumer.Kind} '{o.Consumer.Name}' published in channel '{o.Consumer.Channel}'{(o.Servers.Count == 0 ? "" : " on " + string.Join(" and ", o.Servers.Select(s => $"'{s}'")))} ({o.Consumer.Via})"))}. "
+                + $"Publish {(consumers.Count == 1 ? "it" : "them")} without it first, then contract (expand, then contract).";
 
     /// <summary>
     /// The whole check a caller makes before it runs a contract step (plan 21 CH06): for each change, the consumers each reachable graph shows; the refusals that name them; and the allowances that were used. <paramref name="graphs"/> is one graph per paired
@@ -65,9 +69,8 @@ public static class ContractGuard
                 var token = allowed.FirstOrDefault(a => a == consumer.Name || a == consumer.Name + "@" + consumer.Channel);
                 if (token is null) open.Add((consumer, servers)); else used.Add(token);
             }
-            if (open.Count == 0) continue;
-            refusals.Add($"Cannot {change.Description}: the lineage graph shows {string.Join("; ", open.Select(o => $"the {o.Consumer.Kind} '{o.Consumer.Name}' published in channel '{o.Consumer.Channel}' on {string.Join(" and ", o.Servers.Select(s => $"'{s}'"))} ({o.Consumer.Via})"))}. "
-                + $"Publish {(open.Count == 1 ? "it" : "them")} without it first, then contract (expand, then contract). To go on without that, allow {(open.Count == 1 ? "it" : "each")} by name and channel, which is recorded: {string.Join(" ", open.Select(o => $"{allowWith} {o.Consumer.Name}@{o.Consumer.Channel}"))}.");
+            if (Refusal(change.Description, open) is not { } refusal) continue;
+            refusals.Add($"{refusal} To go on without that, allow {(open.Count == 1 ? "it" : "each")} by name and channel, which is recorded: {string.Join(" ", open.Select(o => $"{allowWith} {o.Consumer.Name}@{o.Consumer.Channel}"))}.");
             refused.AddRange(open.Select(o => new RefusedConsumer($"{o.Consumer.Name}@{o.Consumer.Channel}", change.Description, o.Servers, o.Consumer)));
         }
         if (changes.Count > 0)
