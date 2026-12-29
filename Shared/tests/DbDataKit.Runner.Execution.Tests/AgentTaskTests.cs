@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using DbDataKit.Agents;
 using DbDataKit.Connections;
@@ -49,21 +48,14 @@ public sealed class AgentTaskTests
     /// <summary>A model provider that answers from a recording of Anthropic's Messages API, in order, and keeps the key and body of every request.</summary>
     private sealed class RecordedProvider : IDisposable
     {
-        private readonly HttpListener _listener = new();
+        private readonly HttpListener _listener;
         private readonly CancellationTokenSource _stop = new();
         private readonly ConcurrentQueue<string> _answers;
 
         public RecordedProvider(params string[] answers)
         {
             _answers = new ConcurrentQueue<string>(answers);
-            using (var probe = new TcpListener(IPAddress.Loopback, 0))
-            {
-                probe.Start();
-                Port = ((IPEndPoint)probe.LocalEndpoint).Port;
-                probe.Stop();
-            }
-            _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
-            _listener.Start();
+            (_listener, Port) = DbDataKit.Testing.TestPorts.StartHttpListener(port => $"http://127.0.0.1:{port}/");
             _ = Task.Run(Serve);
         }
 

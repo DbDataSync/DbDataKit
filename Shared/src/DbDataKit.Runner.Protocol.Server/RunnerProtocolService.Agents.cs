@@ -96,7 +96,7 @@ internal sealed partial class RunnerProtocolService
             throw Refuse(StatusCode.PermissionDenied, $"Only a run of the runner's built-in package {AgentsPackage.Name} keeps an evaluation; {start.Task} is not one.");
         EvaluationRunRow? sent;
         try { sent = JsonSerializer.Deserialize<EvaluationRunRow>(request.ResultJson, RunContextJson); }
-        catch (JsonException e) { throw new RpcException(new Status(StatusCode.InvalidArgument, $"The evaluation's result does not read: {e.Message}")); }
+        catch (JsonException e) { throw new RpcException(new Status(StatusCode.InvalidArgument, $"The evaluation's result does not read: {e.Message}", e)); }
         if (sent is null) throw Refuse(StatusCode.InvalidArgument, "The evaluation's result is empty.");
         if (!start.Definitions.TryGetValue($"agent:{sent.Agent}", out var version))
             throw Refuse(StatusCode.PermissionDenied, $"The agent '{sent.Agent}' is not one this run was given, so its evaluation is not kept.");
