@@ -332,10 +332,15 @@ public sealed partial class RunnerPublishing
 
     // ---- publish
 
-    /// <summary>What a publish of <paramref name="manifest"/> checks before anything is stored: the names, the channel this host serves, and that the package's triggers make no loop across the channel's packages (plan 28a R13). Throws <see cref="RunnerPublishException"/>.</summary>
-    internal void CheckPublish(string name, string channel, string manifest)
+    /// <summary>
+    /// What a publish of <paramref name="manifest"/> checks before anything is stored: the names, the channel this host serves, and that the package's triggers make no loop across the channel's packages (plan 28a R13). A built-in package's
+    /// name is the runner's own (<see cref="BuiltInPackageNames"/>): only the runner's install of it (<paramref name="builtIn"/>) publishes under it, so no publisher can stand in for a built-in package. Throws <see cref="RunnerPublishException"/>.
+    /// </summary>
+    internal void CheckPublish(string name, string channel, string manifest, bool builtIn = false)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
+        if (!builtIn && BuiltInPackageNames.Contains(name))
+            throw new RunnerPublishException(403, $"'{name}' is the name of a package this runner ships with its program and installs itself, so nothing else is published under it. Publish the package under another name.");
         if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         RequireChannelServed(channel);
         if (PackageManifestReader.Load(manifest, $"{Kind}/{name}") is { Ok: true, Manifest: { } candidate })
@@ -351,7 +356,7 @@ public sealed partial class RunnerPublishing
         var target = $"{input.Name}/{input.Channel}";
         try
         {
-            CheckPublish(input.Name, input.Channel, input.Manifest);
+            CheckPublish(input.Name, input.Channel, input.Manifest, builtIn: actor == BuiltInInstaller.Actor);
             var refs = new List<ArtifactRef>();
             foreach (var file in input.Files)
             {

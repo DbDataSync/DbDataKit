@@ -9,7 +9,7 @@ namespace DbDataKit.Runner.Protocol.Server;
 
 /// <summary>
 /// The agent calls: a run reads the definitions it was given (<see cref="TaskStart.Definitions"/>), opens the model of one of its agents (<see cref="TaskStart.AgentModels"/>) as a hosted connection, and asks it one turn at a time. The
-/// runner keeps each handle's turns as one conversation of the agent (origin <c>runner</c>) with the tokens, the price and what the turn was given, and keeps the result of an evaluation run of its built-in package.
+/// runner keeps each handle's turns as one conversation of the agent (origin <c>runner</c>) with the tokens, the price and what the turn was given, and keeps the result of an evaluation run of its built-in package as the runner installed it.
 /// Design: docs/agent-tools.md#unattended-agents-on-a-runner
 /// </summary>
 internal sealed partial class RunnerProtocolService
@@ -92,8 +92,8 @@ internal sealed partial class RunnerProtocolService
     {
         var session = Started(context);
         var start = session.Grant.Start;
-        if (start.Task.Package != AgentsPackage.Name)
-            throw Refuse(StatusCode.PermissionDenied, $"Only a run of the runner's built-in package {AgentsPackage.Name} keeps an evaluation; {start.Task} is not one.");
+        if (!IsBuiltInAgentsRun(start, session.Grant.Environment.Database))
+            throw Refuse(StatusCode.PermissionDenied, $"Only a run of the runner's built-in package {AgentsPackage.Name}, as the runner installed it from its own program, keeps an evaluation; {start.Task} version {start.PackageVersion} is not one.");
         EvaluationRunRow? sent;
         try { sent = JsonSerializer.Deserialize<EvaluationRunRow>(request.ResultJson, RunContextJson); }
         catch (JsonException e) { throw new RpcException(new Status(StatusCode.InvalidArgument, $"The evaluation's result does not read: {e.Message}", e)); }
@@ -112,6 +112,15 @@ internal sealed partial class RunnerProtocolService
     });
 
     private static readonly JsonSerializerOptions RunContextJson = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Whether the run is of the built-in package <see cref="AgentsPackage.Name"/> in a version the runner installed itself (<see cref="BuiltInPackageNames.Installer"/> published it), never one a publisher sent under that name: a score is
+    /// what a promotion trusts, so it comes only from the runner's own code.
+    /// </summary>
+    private static bool IsBuiltInAgentsRun(TaskStart start, StateDatabase database) =>
+        start.Task.Package == AgentsPackage.Name
+        && int.TryParse(start.PackageVersion, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version)
+        && new DefinitionStore(database).Get(DefinitionKindNames.Integration, AgentsPackage.Name, version)?.PublishedBy == BuiltInPackageNames.Installer;
 }
 
 /// <summary>The conversation one model handle of a run records its turns in, and the count of its turns.</summary>

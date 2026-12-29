@@ -167,7 +167,8 @@ public sealed class BuiltInMissingException(string message) : InvalidOperationEx
 /// </summary>
 internal sealed class BuiltInInstaller(StateDatabase state, string directory, string name, string assembly, string manifest)
 {
-    private static readonly RunnerActor Actor = new("runner", "runner", "builtin");
+    /// <summary>Who installs a built-in package: the runner itself. Only this actor may publish under a built-in package's name.</summary>
+    internal static readonly RunnerActor Actor = new(BuiltInPackageNames.Installer, "runner", "builtin");
     private readonly Lazy<IReadOnlyList<(string Path, string File, string Sha256, long Size)>> _files = new(() => Scan(directory, name, assembly));
     private readonly ConcurrentDictionary<string, object> _gates = new(StringComparer.Ordinal);
 

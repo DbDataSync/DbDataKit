@@ -12,7 +12,7 @@ public static class SuiteCode
     public static IReadOnlyList<string> Programs { get; } = ["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatasync", "dbdatabuild", "dbdatastore", "dbdatakit-workspace"];
 
     /// <summary>The built-in packages a Runner installs from its own folder.</summary>
-    public static IReadOnlyList<string> BuiltInPackages { get; } = [MetadataPackage.Name];
+    public static IReadOnlyList<string> BuiltInPackages => BuiltInPackageNames.All;
 
     /// <summary>Whose code a run of <paramref name="package"/> is. <paramref name="isPackageFile"/> says whether a path is a file of the package's version.</summary>
     public static RunCode Of(string package, PackageLaunch launch, bool runByRuntime, Func<string, bool> isPackageFile)

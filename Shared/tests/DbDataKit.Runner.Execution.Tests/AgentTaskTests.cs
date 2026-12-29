@@ -141,11 +141,20 @@ public sealed class AgentTaskTests
         ]));
     }
 
-    private static async Task<(TaskRunResult Result, string Log)> RunAsync(ExecutorHarness h, DefinitionPublisher publisher, string task, string package, IReadOnlyDictionary<string, string> inputs, IReadOnlyList<string> dependsOn)
+    /// <summary>Stores a version of the package <see cref="AgentsPackage.Name"/> published by <paramref name="publishedBy"/>, as the runner's install does (or a publisher would, were the name not refused), and gives its number as text.</summary>
+    private static string PublishAgentsPackage(DefinitionPublisher publisher, StateDatabase database, string publishedBy)
+    {
+        var assembly = new PublishArtifacts(new PayloadStore(database), publisher, publishedBy).Add(AgentsPackage.Assembly, Encoding.UTF8.GetBytes(publishedBy), "application/octet-stream");
+        return publisher.Publish(new PublishRequest(RunnerPackages.Kind, AgentsPackage.Name, BuiltInPackages.Agents(), publishedBy, Channel, PublishMode.Serve, Artifacts: [assembly]))
+            .Version.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<(TaskRunResult Result, string Log)> RunAsync(ExecutorHarness h, DefinitionPublisher publisher, string task, string package, IReadOnlyDictionary<string, string> inputs, IReadOnlyList<string> dependsOn, string? version = null)
     {
         var given = RunDefinitions.Resolve(new DefinitionStore(h.Database), publisher, Channel, RunDefinitions.Roots(package, dependsOn, inputs));
         var request = await h.SampleRequest(task, r => r.Inputs = inputs);
         request = request with { Task = new TaskRef(package, Channel, task), Definitions = given.Definitions, AgentModels = given.AgentModels };
+        if (version is not null) request = request with { PackageVersion = version };
         var result = await h.Executor.RunAsync(request, CancellationToken.None);
         return (result, string.Join("\n", h.Log(request.RunId!.Value).Select(l => l.Message)));
     }
@@ -211,7 +220,9 @@ public sealed class AgentTaskTests
         using var s = Start(engine, new RecordedProvider(LateOrder));
         PublishAgent(s.Publisher, s.Harness.Database);
 
-        var (result, log) = await RunAsync(s.Harness, s.Publisher, "evaluate", AgentsPackage.Name, new Dictionary<string, string> { [AgentsPackage.AgentInput] = "triage" }, []);
+        var installed = PublishAgentsPackage(s.Publisher, s.Harness.Database, BuiltInPackageNames.Installer);
+
+        var (result, log) = await RunAsync(s.Harness, s.Publisher, "evaluate", AgentsPackage.Name, new Dictionary<string, string> { [AgentsPackage.AgentInput] = "triage" }, [], installed);
 
         Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{log}");
         Assert.Contains("score 1, 1 of 1 passed, model claude/claude-test", log);
@@ -231,7 +242,22 @@ public sealed class AgentTaskTests
         var (result, log) = await RunAsync(s.Harness, s.Publisher, "evaluate", ExecutorHarness.Package, new Dictionary<string, string> { ["agent"] = "triage" }, ["agent:triage"]);
 
         Assert.NotEqual(TaskEndState.Succeeded, result.End.State);
-        Assert.Contains($"Only a run of the runner's built-in package {AgentsPackage.Name} keeps an evaluation", log + result.End.Failure);
+        Assert.Contains($"Only a run of the runner's built-in package {AgentsPackage.Name}, as the runner installed it from its own program, keeps an evaluation", log + result.End.Failure);
+        Assert.Null(new EvaluationStore(s.Harness.Database).Latest("triage", "1", Channel));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_package_a_publisher_sent_under_the_built_in_name_cannot_record_a_score(string engine)
+    {
+        using var s = Start(engine, new RecordedProvider(LateOrder));
+        PublishAgent(s.Publisher, s.Harness.Database);
+        // the runner's publish refuses the name (RunnerAgentsTests); a version stored under it by anyone but the runner still keeps no score
+        var forged = PublishAgentsPackage(s.Publisher, s.Harness.Database, "mallory");
+
+        var (result, log) = await RunAsync(s.Harness, s.Publisher, "evaluate", AgentsPackage.Name, new Dictionary<string, string> { [AgentsPackage.AgentInput] = "triage" }, [], forged);
+
+        Assert.NotEqual(TaskEndState.Succeeded, result.End.State);
+        Assert.Contains($"{AgentsPackage.Name}/{Channel}/evaluate version {forged} is not one", log + result.End.Failure);
         Assert.Null(new EvaluationStore(s.Harness.Database).Latest("triage", "1", Channel));
     }
 }
