@@ -77,6 +77,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// <summary>The call <c>outbound</c>, the console's list of a service for the egress sidecar (<see cref="ServiceHost.OutboundAsync"/>); null: answered as unavailable.</summary>
     public Func<JsonObject, CancellationToken, Task<JsonObject>>? Outbound { get; set; }
 
+    /// <summary>The call <c>vault-audit</c>, the console's search of this machine's vault node's audit log (<see cref="ServiceHost.VaultAuditAsync"/>); null: answered as unavailable.</summary>
+    public Func<JsonObject, CancellationToken, Task<JsonObject>>? VaultAudit { get; set; }
+
     /// <summary>
     /// Opens a connection to the signer in its container (<see cref="HostSigner"/>), which the call <c>signer</c> of the console's container is carried
     /// on; null for a host that runs no signer, whose answer is then <c>unavailable</c>.
@@ -291,6 +294,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             case "outbound":
                 if (Outbound is null) return new JsonObject { ["unavailable"] = "The host service keeps no outbound lists here." };
                 return await Outbound(request, cancel);
+            case "vault-audit":
+                if (VaultAudit is null) return new JsonObject { ["unavailable"] = "The host service searches no audit log here." };
+                return await VaultAudit(request, cancel);
             case "signer":
                 // a well-formed signer call never comes here: it takes its connection in ServeAsync
                 return new JsonObject { ["unavailable"] = "This host runs no signer: the console keeps the suite's keys in its own process." };
@@ -423,6 +429,7 @@ public static class HostApiCalls
         new("upgrade", 2, Console, "an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs"),
         new("outbound", 2, Console, "a service's outbound list, which the egress sidecar applies"),
         new("signer", 2, Console, "a connection to the signer, which holds the suite's keys"),
+        new("vault-audit", 2, Console, "a search of the audit log of this machine's vault node"),
         new("unshare", 2, HostRuns.Callers, "the removal of a folder it shared, once no run of its own reads it"),
         new("policy", 2, null, "the part of the suite's policy imported on the machine for a group of its own kind"),
     ];
@@ -452,6 +459,7 @@ public sealed record HostApiCall(string Name, int Since, IReadOnlySet<string>? C
         "upgrade" => $"the {service}'s container may not ask the host for an upgrade; only the console's may",
         "outbound" => $"the {service}'s container may not give the host an outbound list; only the console's may, so no service widens what it reaches",
         "signer" => $"the {service}'s container may not reach the signer; only the console's may",
+        "vault-audit" => $"the {service}'s container may not read the vault's audit log; only the console's may",
         _ => $"the {service}'s container may not make the call '{Name}'",
     };
 }

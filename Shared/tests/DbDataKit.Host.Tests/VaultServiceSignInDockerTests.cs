@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text;
+using System.Net.Sockets;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -267,6 +269,115 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         Assert.Null(await reconciler.LookAsync(Placed, Cancel, now: true));
         await ReadsAsync(false);
         Assert.NotNull(fresh);
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Docker)]
+    public async Task The_node_s_audit_log_records_a_read_and_cannot_be_turned_off_and_the_host_searches_rotates_prunes_and_copies_it()
+    {
+        engine.Need();
+        var (secrets, _) = await StartAsync();
+        var token = await RootAsync(secrets);
+        using (var http = Client(token))
+            (await http.PostAsJsonAsync("v1/secret/data/connections/erp/login", new { data = new { password = "erp-pass-value" } }, Cancel)).EnsureSuccessStatusCode();
+        using (var credential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+            secrets.StoreCertificate(credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
+        var reconciler = new HostVaultReconciler(secrets, (_, _) => Task.FromResult(Part("schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n")),
+            (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)));
+        await reconciler.LookAsync(Placed, Cancel, now: true);
+        using (var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1")))
+        using (var read = Chain(runner))
+            Assert.Equal("erp-pass-value", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
+
+        // the device declared in the node's configuration cannot be turned off, nor another added, even with the root token
+        using (var http = Client(token))
+        {
+            using var disabled = await http.DeleteAsync("v1/sys/audit/file", Cancel);
+            Assert.Equal(HttpStatusCode.BadRequest, disabled.StatusCode);
+            Assert.Contains("cannot disable configuration-managed audit device", await disabled.Content.ReadAsStringAsync(Cancel));
+            using var added = await http.PostAsJsonAsync("v1/sys/audit/other", new { type = "file", options = new { file_path = "/tmp/other.log" } }, Cancel);
+            Assert.False(added.IsSuccessStatusCode);
+        }
+
+        var platform = new DockerServiceContainers(engine.Docker!);
+        var container = (string)(await engine.Docker!.InspectAsync($"{Prefix}-{VaultNodeContainerSpec.Service}", Cancel))["Id"]!;
+        async Task<string> FileAsync(string name)
+        {
+            var result = await platform.ExecAsync(container, ["cat", $"{VaultNodeContainerSpec.AuditFolder}/{name}"], Cancel);
+            Assert.True(result.ExitCode == 0, result.Stderr);
+            return result.Stdout;
+        }
+        async Task<string> ListAsync() => (await platform.ExecAsync(container, ["ls", VaultNodeContainerSpec.AuditFolder], Cancel)).Stdout;
+
+        // the read is in the file with the certificate and the path, and no value
+        var log = await FileAsync(VaultNodeContainerSpec.AuditFile);
+        Assert.Contains("\"common_name\":\"runner runner-1\"", log);
+        Assert.Contains("secret/data/connections/erp/login", log);
+        Assert.DoesNotContain("erp-pass-value", log);
+
+        // the copy goes to a syslog server, one frame for each line
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var received = new StringBuilder();
+        var reading = Task.Run(async () =>
+        {
+            using var accepted = await listener.AcceptTcpClientAsync(Cancel);
+            using var from = new StreamReader(accepted.GetStream(), Encoding.UTF8);
+            var buffer = new char[8192];
+            int count;
+            while ((count = await from.ReadAsync(buffer, Cancel)) > 0)
+                lock (received) received.Append(buffer, 0, count);
+        }, Cancel);
+        var clock = new Later();
+        var links = new DbDataKit.Monitoring.LinkBook();
+        var chosen = new VaultAuditSettings(7, $"tcp://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}");
+        await using (var audit = new HostVaultAudit(platform, Path.Combine(root, "vault-audit.json"), _ => Task.FromResult(chosen), links, clock))
+        {
+            await audit.LookNowAsync(Placed, container, Cancel);
+            await audit.Copying;
+            await WaitAsync(() => Task.FromResult(Text(received).Contains("secret/data/connections/erp/login", StringComparison.Ordinal)), "the copy at the syslog server");
+            Assert.Matches("^[0-9]+ <134>1 [^ ]+ v1\\.test dbdatakit-vault - audit - \\{", Text(received));
+            Assert.DoesNotContain("erp-pass-value", Text(received));
+            Assert.Null(links.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultAuditCopy).FailingSince);
+            Assert.Null(links.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultAudit).FailingSince);
+
+            // the search finds the read by the certificate's name, in either form, and time
+            var found = await audit.SearchAsync(Placed, container, new VaultAuditQuery("dbdatakit:runner:eu:runner-1"), Cancel);
+            var entry = found.Entries.Single(e => e.Operation == "read" && e.Path == "secret/data/connections/erp/login");
+            Assert.Equal(("dbdatakit:runner:eu:runner-1", "runner runner-1", true), (entry.Name, entry.CommonName, entry.Allowed));
+            Assert.Equal(("main", "v1.test"), (found.Zone, found.Node));
+            Assert.Contains((await audit.SearchAsync(Placed, container, new VaultAuditQuery("RUNNER RUNNER-1"), Cancel)).Entries, e => e.Path == entry.Path);
+            Assert.Empty((await audit.SearchAsync(Placed, container, new VaultAuditQuery("dbdatakit:runner:us:runner-1"), Cancel)).Entries);
+            Assert.Empty((await audit.SearchAsync(Placed, container, new VaultAuditQuery("runner-1", To: DateTimeOffset.UtcNow.AddHours(-1)), Cancel)).Entries);
+
+            // the next day the file is renamed, the server writes a new one, and the search still finds the read in the renamed, then compressed, file
+            clock.Ahead = TimeSpan.FromDays(1);
+            await audit.LookNowAsync(Placed, container, Cancel);
+            var day = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Contains($"audit-{day}.log", await ListAsync());
+            using (var http = Client(token)) (await http.GetAsync("v1/secret/data/connections/erp/login", Cancel)).EnsureSuccessStatusCode();
+            await WaitAsync(async () => (await ListAsync()).Contains("audit.log", StringComparison.Ordinal)
+                && (await FileAsync(VaultNodeContainerSpec.AuditFile)).Contains("connections/erp/login", StringComparison.Ordinal), "the server to write a new file");
+            await audit.LookNowAsync(Placed, container, Cancel);
+            Assert.Contains($"audit-{day}.log.gz", await ListAsync());
+            var again = await audit.SearchAsync(Placed, container, new VaultAuditQuery("runner runner-1", From: DateTimeOffset.UtcNow.AddHours(-1)), Cancel);
+            Assert.Contains(again.Entries, e => e.Path == entry.Path);
+
+            // a file older than the days kept is removed, one inside them stays
+            var old = $"audit-{DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime).AddDays(-8).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}.log.gz";
+            var kept = $"audit-{DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime).AddDays(-6).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}.log.gz";
+            Assert.Equal(0, (await platform.ExecAsync(container, ["touch", $"{VaultNodeContainerSpec.AuditFolder}/{old}", $"{VaultNodeContainerSpec.AuditFolder}/{kept}"], Cancel)).ExitCode);
+            await audit.LookNowAsync(Placed, container, Cancel);
+            var left = await ListAsync();
+            Assert.DoesNotContain(old, left);
+            Assert.Contains(kept, left);
+            await audit.Copying;
+        }
+        listener.Stop();
+    }
+
+    private static string Text(StringBuilder received)
+    {
+        lock (received) return received.ToString();
     }
 
     // a clock that runs as far ahead of the machine's as a test says, for the reconciler's check of the policy's age

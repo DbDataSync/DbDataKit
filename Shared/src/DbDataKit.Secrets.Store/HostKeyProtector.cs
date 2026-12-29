@@ -242,6 +242,20 @@ public static class HostApiProtocol
         return answer;
     }
 
+    /// <summary>
+    /// Asks the host to search the audit log of its machine's vault node (the call <c>vault-audit</c>, version 2, which only the console's container
+    /// may make): <paramref name="search"/> holds the search's <c>certificate</c>, <c>from</c>, <c>to</c> and <c>limit</c>, each optional. The answer
+    /// is <c>{"audit": {...}}</c> or <c>{"unavailable": why}</c>. Waits for the endpoint as <see cref="GetKey"/> does.
+    /// Design: docs/host-service.md#the-host-api
+    /// </summary>
+    public static JsonObject SearchVaultAudit(string endpoint, JsonObject search, TimeSpan wait)
+    {
+        var request = (JsonObject)search.DeepClone();
+        request["api"] = Version;
+        request["call"] = "vault-audit";
+        return Ask(endpoint, request, wait, "the search of the vault's audit log");
+    }
+
     private static string? Text(JsonObject node, string name) => node[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 
     /// <summary>

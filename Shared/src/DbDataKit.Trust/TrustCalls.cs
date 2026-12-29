@@ -24,6 +24,12 @@ public static class TrustPaths
     /// </summary>
     public const string Reconciler = "/api/v1/trust/vault/reconciler";
 
+    /// <summary>
+    /// The settings of the audit logs (<see cref="VaultAuditSettings"/>) for the host of a machine that holds a vault node, over mutual TLS with the
+    /// certificate of the machine's host.
+    /// </summary>
+    public const string VaultAuditSettings = "/api/v1/trust/vault/audit-settings";
+
     /// <summary>The zone's seal key for the vault node the policy places on the caller's machine, sealed for a key the host made for the request.</summary>
     public const string Seal = "/api/v1/trust/vault/seal";
 
@@ -323,6 +329,21 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         var target = console() ?? throw new SuiteTrustException($"The host has joined no console, so it cannot ask for {what}.", refused: false);
         using var through = (handler ?? Handler)(credential);
         return await PostAsync<T>(target, through, path, new TrustCall(request, Held(credential), credential.Prove(call, request, _clock.GetUtcNow())), ct);
+    }
+
+    /// <summary>
+    /// The settings of the audit logs, asked of the console over mutual TLS with the host's certificate (<see cref="TrustPaths.VaultAuditSettings"/>).
+    /// Throws <see cref="SuiteTrustException"/> when the host holds no certificate or no console, the console refused or could not be reached, or the
+    /// settings it answered cannot be used.
+    /// Design: docs/vaults.md#the-audit-log
+    /// </summary>
+    public async Task<VaultAuditSettings> VaultAuditSettingsAsync(CancellationToken ct)
+    {
+        using var credential = await folder.CredentialAsync(ct) ?? throw new SuiteTrustException("The host holds no suite certificate, so it cannot ask for the audit log's settings.", refused: false);
+        var target = console() ?? throw new SuiteTrustException("The host has joined no console, so it cannot ask for the audit log's settings.", refused: false);
+        using var through = (handler ?? Handler)(credential);
+        var settings = await PostAsync<VaultAuditSettings>(target, through, TrustPaths.VaultAuditSettings, new TrustCall(null, null), ct);
+        return settings.Problem() is { } problem ? throw new SuiteTrustException($"{Text(target)} answered the audit log's settings, and {problem}.", refused: false) : settings;
     }
 
     /// <summary>
