@@ -94,6 +94,9 @@ Each peer keeps the highest list it has seen in `trust/keys.json`, and decides w
 - a certificate made with an issuing key the list does not name is refused, the console's as well as a server's;
 - a publisher key other than the one the list names is taken as replaced, so a new version it signed is refused.
 
+The console keeps the signer's list in its own trust folder too, each time it reads the signer's keys, so `dbdatakit-console instance list`
+checks a server's certificate against it while the console is stopped.
+
 A list with a lower number than the one held is refused, naming where it came from. So is a list with the same number that names other keys,
 which the signer never makes: a person runs `replace-keys`, which makes a list with a higher number.
 

@@ -108,7 +108,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     /// The check of a peer the console calls or is called by: its certificate chains to the suite's root through the issuing key the key list names, is
     /// on the signer's list of issued certificates and not on its revocation list, as the last policy the signer signed says.
     /// </summary>
-    public SuitePeers Peers() => new(Authority.Root, () => [Authority.Issuing], RevokedList, _clock, IssuedList, keys: () => _published?.Keys);
+    public SuitePeers Peers() => new(Authority.Root, () => [Authority.Issuing], RevokedList, _clock, IssuedList, keys: () => _published?.Keys ?? Own.Keys());
 
     /// <summary>
     /// The key list of the signer's keys as the last policy the signer signed carries it (<see cref="SuiteKeyList"/>), which the console's listener for
@@ -167,6 +167,9 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
             }
             else authority.Dispose();
             await EnsureOwnAsync(ct);
+            // the console's own folder keeps the signer's key list beside the root, so its command line checks a server's certificate against it
+            // while the console is stopped
+            if (Authority.KeyList is { } keys) Own.KeepKeys(keys, $"from the signer ({_signer.Channel.Where})");
         }
         finally
         {

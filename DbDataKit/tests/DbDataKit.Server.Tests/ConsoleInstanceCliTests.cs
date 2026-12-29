@@ -46,7 +46,7 @@ public sealed class ConsoleInstanceCliTests : IAsyncLifetime
         await JoinAsync("build-1");
         var listed = await Run("instance", "list");
         Assert.Contains("build-1", listed.Out);
-        Assert.Contains("fake-server 9.9.9  ready", listed.Out);
+        Assert.True(listed.Out.Contains("fake-server 9.9.9  ready"), listed.Out);
         var row = Assert.Single((IEnumerable<Dictionary<string, object?>>)listed.Data["instances"]!);
         Assert.Equal(true, row["reachable"]);
         Assert.Equal($"dbdatakit:workspace:main:{PairableServer.InstanceId}", row["peer"]);
