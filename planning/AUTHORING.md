@@ -43,7 +43,6 @@ with the release it came from. Today a group with `require_signatures` on refuse
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| AUTHORING-32 | One shared step that makes registering a Workspace project kind a recipe (schema, check, build, publish, editor), before the agent, action and knowledge editors | none | M | a test kind registered by the recipe alone gets the editor, check, build and publish |
 
 ## Needs from other subjects
 

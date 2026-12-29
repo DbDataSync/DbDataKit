@@ -32,6 +32,7 @@ import { SyncFileEditor, SyncSetOverview } from './SyncSetPanel'
 import { DownloadedDependenciesEditor, IntegrationManifestEditor, IntegrationOverview } from './IntegrationPanel'
 import { editorKindOf } from '../editors'
 import { TableFileFileEditor } from './TableFilePanel'
+import { KindFileEditor } from './KindFilePanel'
 import { SeedsPanel } from './SeedsPanel'
 import { useLiveCheck } from '../useLiveCheck'
 
@@ -84,7 +85,10 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
   })
   const state = saveState({ mine: editable, canWrite, dirty, busy: save.isPending })
   const problem = pathProblem(target.trim())
-  const editorKind = editorKindOf(kind, path)
+  // the kinds the server hosts, read once for the page: a kind added by the recipe says there which of its files are forms
+  const kinds = useQuery({ queryKey: ['workspace', 'kinds'], queryFn: workspaceApi.projectKinds, staleTime: 60_000 })
+  const kindInfo = kinds.data?.find((k) => k.name === kind)
+  const editorKind = editorKindOf(kind, path, kindInfo?.files)
   const catalog = useCatalogRead(project, id)
   const live = useLiveCheck({ project, id, text, enabled: editorKind !== null && editorKind !== 'table-file' && editable && canWrite && !loaded.isLoading && !loaded.error, flush: async () => (typedHere && dirty ? await save.mutateAsync() : file.saved) })
   const onText = (value: string) => { if (closed.current) return; setTypedHere(true); draft.edit(path, value) }
@@ -132,7 +136,10 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
       {!loaded.error && !loaded.isLoading && editorKind === 'table-file' && (
         <TableFileFileEditor kind={kind} path={path} paths={paths} text={text} onText={onText} readOnly={!editable || !canWrite} onOpen={onOpen} />
       )}
-      {!loaded.error && !loaded.isLoading && editorKind !== null && editorKind !== 'store-model' && editorKind !== 'build-file' && editorKind !== 'integration-manifest' && editorKind !== 'downloaded-dependencies' && editorKind !== 'table-file' && (
+      {!loaded.error && !loaded.isLoading && editorKind === 'kind-form' && kindInfo && (
+        <KindFileEditor kind={kindInfo} path={path} text={text} onText={onText} readOnly={!editable || !canWrite} live={live} onOpen={onOpen} />
+      )}
+      {!loaded.error && !loaded.isLoading && (editorKind === 'sync-task' || editorKind === 'sync-mapping' || editorKind === 'sync-connection') && (
         <SyncFileEditor kind={editorKind} path={path} text={text} onText={onText} readOnly={!editable || !canWrite} live={live} onOpen={onOpen} catalog={catalog.read} paths={paths} />
       )}
       {!loaded.error && !loaded.isLoading && editorKind === null && (

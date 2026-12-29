@@ -230,7 +230,7 @@ public static class WorkspaceServer
             () => outbound.CreateHttpHandler(OutboundReasons.DependencyDownloadOperation));
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(runnerPlatform, DbDataKit.Sync.Packaging.ReplicationSetPackage.RuntimeRange(Version), NuGetHandler: NuGetHandler),
             integration,
-            settings.BuildTimeLimit ?? InProcessBuildEngine.ReadTimeLimit(settings.ServerYaml), settings.SyncKind);
+            settings.BuildTimeLimit ?? InProcessBuildEngine.ReadTimeLimit(settings.ServerYaml), settings.SyncKind, settings.MoreKinds);
         var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), loggers.Lines("DbDataWorkspace.Builds"), kinds, sandbox)
         {
             Failures = app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(),

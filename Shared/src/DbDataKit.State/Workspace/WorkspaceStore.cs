@@ -38,12 +38,12 @@ public sealed class WorkspaceStore(StateDatabase database)
 
     // ---- projects ----
 
-    /// <summary>Adds a project; false when there is one of that id already (nothing changes).</summary>
+    /// <summary>Adds a project; false when there is one of that id already (nothing changes). Which kinds exist is the server's registry of kinds, which the caller asks first; the store keeps any kind's name.</summary>
     public bool AddProject(string id, string kind, string? title, string? path, string createdBy)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
         ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
-        if (!WorkspaceModule.ProjectKinds.Contains(kind)) throw new ArgumentException($"'{kind}' is not a kind of project this server knows ({string.Join(", ", WorkspaceModule.ProjectKinds)}).", nameof(kind));
         var now = database.Time.GetUtcNow();
         return database.Retry(() =>
         {

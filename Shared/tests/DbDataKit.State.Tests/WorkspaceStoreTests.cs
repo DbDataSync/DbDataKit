@@ -96,7 +96,10 @@ public sealed class WorkspaceStoreTests : IDisposable
         Assert.Equal(("app", "Orders app", "/srv/orders", "ada", Start), (orders.Kind, orders.Title, orders.Path, orders.CreatedBy, orders.CreatedAt));
         Assert.Null(store.FindProject("billing")!.Path);
         Assert.Null(store.FindProject("nope"));
-        Assert.Throws<ArgumentException>(() => store.AddProject("x", "agent", null, null, "ada"));
+        // which kinds exist is the server's registry of kinds; the store keeps any kind's name and refuses only an empty one
+        Assert.True(store.AddProject("helper", "agent", null, null, "ada"));
+        Assert.Equal("agent", store.FindProject("helper")!.Kind);
+        Assert.Throws<ArgumentException>(() => store.AddProject("x", " ", null, null, "ada"));
     }
 
     // ---- drafts and their history ----

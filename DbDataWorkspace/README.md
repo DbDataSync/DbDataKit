@@ -1,6 +1,6 @@
 # DbDataWorkspace
 
-The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app today; a Build, Store, Sync and integration project beside it, see [`docs/integrations.md`](../docs/integrations.md); plan 27 adds agent, skill and knowledge projects); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
+The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app, a Build, Store, Sync or integration project, see [`docs/integrations.md`](../docs/integrations.md); a new kind is added by the recipe in "Adding a kind of project"); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. A preview with live data is a preview instance on the Gateway, sent by the console ([docs/apps.md](../docs/apps.md#building-previewing-and-publishing-in-the-workspace-server)). A project can follow a git remote ([below](#a-project-that-follows-a-git-remote)). The builds write the `build` table of the state module.
 
 The commands below are those of the program `dbdatakit-workspace`. On an install the program is in the Workspace's container, and a person runs a
@@ -195,6 +195,45 @@ Below the provisioning plan, the replication's Provisioning sub-tab shows the ca
 Example: on `dbo.Lines`, Ana opens **Verify**, clicks **Add check**, names it `rows` and keeps the kind Row count. On **Bulk Load** she picks **Custom: a segmenting strategy**, keeps the replication's strategy `by-month` and types the column `shipped_on`. She presses **Save mapping**: the file has a `verification:` list with the row count and `defaultSegmenting: [{mode: custom, strategyName: by-month, column: shipped_on}]`.
 
 Example: on the replication `orders`, Ana picks the target `dw` and the database `warehouse` on the Overview, opens Table Mappings, ticks `dbo.customers` and `dbo.invoices` and clicks **Create 2 mappings**. Two files appear under `config/replications/orders/table-mappings/` marked not saved; `dbo.invoices` has no key in the source, so on its Column Mapping tab she ticks `invoice_no` under Primary key, presses **Save mapping**, then **Save** in the chrome for the rest.
+
+## Adding a kind of project
+
+A kind of project (an agent, an action, a knowledge project beside the app, build, store, sync and integration kinds) is one class and one line in
+the server: everything else reads the kind from the registry. A kind added this way gets, with no other code, the **New project** choice and
+`project create --kind`, a first commit from its template, the Check tab and the check beside an open file, forms for the files it names, a build
+and its Builds tab, and publishing from the Builds tab through the console.
+
+1. **The class.** Write an `IProjectKind` (`DbDataKit.Authoring`) in `Shared/src`: in `DbDataKit.Authoring.Server`, or in a library of the kind's
+   own that it composes when the kind brings its own reader. It has a `Name` (what the state keeps and what `--kind` and the API say), a `Title`
+   and a `Description` for the screens, and `Template`, the files a new project starts with.
+2. **The check.** `CheckAsync` reads the draft with the kind's own reader, the same code that reads the files where they are published, and answers
+   each finding with a code, the file and the line. A damaged file is a finding, never an exception.
+3. **The forms.** `FileSchemas` names the files the Files area shows as forms (a glob such as `steps/*.yaml`, the schema's id, what such a file
+   is), and `Schemas` holds the JSON schemas by id; a schema may refer to another by its id. The server serves both with the kinds
+   (`GET /api/v1/project-kinds`), and the editor draws the form from the schema with the kind's check beside it. Keep the schema and the reader in
+   step with a test that reads a file the schema describes. A schema that is not JSON, or a form that names a schema the kind lacks, stops the
+   server's start naming the kind.
+4. **The build.** A kind that publishes something sets `Produces` and writes it in `ProduceAsync`, after the server has checked the draft: a Runner
+   package (`package.yaml` and `files/`), or Gateway definitions with `ProjectDefinitionFolder.Write` (a folder per definition: its manifest and
+   its files).
+5. **The publish.** `Publishes` lists where it goes: `ProjectPublishRoute.GatewayDefinition("<definition kind>", ...)` for definitions of a kind
+   the Gateway's registry has ([docs/publishing.md](../docs/publishing.md#a-kinds-gateway-definitions)), `runner`/`package` for a package. The
+   console deploys by the route and has no code per kind. A definition kind that releases promote between channels is also listed in the console's
+   `ConsoleReleases.GatewayKinds`.
+6. **The registration.** Add the kind to `StandardProjectKinds.Create`. It is the one list of kinds: the state keeps any kind's name, and the
+   command line's usage, the API and the screens read the kinds from it.
+7. **The records.** A new file format gets its entry in `docs/formats.json` and its row in `docs/ui-editors.md` (the editor is the Workspace's Files
+   form, `KindFilePanel.tsx`, until the kind has a Designer).
+8. **The test.** A test like `WorkspaceRecipeKindTests` registers the kind with the server (`WorkspaceSettings.MoreKinds` adds a kind for a test)
+   and proves the template, a finding with its file and line, the build's contents and the deploy of what the build made.
+
+Screens of the kind's own are optional and come after: a Designer is a web package of its own registered with `registerDesigner` (see "A project's
+two areas"), which the console's `ServerModule.tsx` registers as it does the sync Designer. A tab or a call that only one kind has (Build's Compare,
+Sync's Provisioning) is the kind's own code, not part of the recipe.
+
+Example: the checklist kind of `WorkspaceRecipeKindTests` starts a project with `checklist.yaml` (`name:` and `items:`), shows `checklist.yaml`
+and `steps/*.yaml` as forms, finds `CHECKLIST-001` on line 1 of `checklist.yaml` when the name is missing, writes
+`artifact/definitions/<project>/manifest` and the steps as files when built, and is published to a Gateway as the definition `checklist/<project>`.
 
 ## A table's rows in the grid
 
