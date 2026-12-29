@@ -216,14 +216,14 @@ export const deliveryApi = {
 
 // ---- alerts (plan 22a GP16) ----
 
-export interface AlertRule { kind: string; title: string; enabled: boolean; channel: string | null; recipients: string[]; cooldownMinutes: number; releaseChannel: string | null; version: number }
+export interface AlertRule { kind: string; title: string; enabled: boolean; channel: string | null; recipients: string[]; cooldownMinutes: number; releaseChannel: string | null; version: number; days?: number | null }
 export interface FailingAlert { source: string; kind: string; recipient: string | null; lastSentAt: string; message: string | null }
 export interface AlertOverview { rules: AlertRule[]; failing: FailingAlert[]; channels: string[]; releaseChannels: string[]; problem?: string | null }
 
 /** What the alert editor holds: the recipients as the person typed them (commas, semicolons or lines), the cool-down as text. */
-export interface AlertForm { enabled: boolean; channel: string; recipients: string; cooldownMinutes: string; releaseChannel: string }
+export interface AlertForm { enabled: boolean; channel: string; recipients: string; cooldownMinutes: string; releaseChannel: string; days: string }
 
-export const alertFormFrom = (r: AlertRule): AlertForm => ({ enabled: r.enabled, channel: r.channel ?? '', recipients: r.recipients.join(', '), cooldownMinutes: String(r.cooldownMinutes), releaseChannel: r.releaseChannel ?? '' })
+export const alertFormFrom = (r: AlertRule): AlertForm => ({ enabled: r.enabled, channel: r.channel ?? '', recipients: r.recipients.join(', '), cooldownMinutes: String(r.cooldownMinutes), releaseChannel: r.releaseChannel ?? '', days: r.days == null ? '' : String(r.days) })
 
 /** The body the API reads, or what is wrong in words before the server is asked. */
 export function buildAlertRule(form: AlertForm, version: number): { body: Record<string, unknown> } | { error: string } {
@@ -233,14 +233,16 @@ export function buildAlertRule(form: AlertForm, version: number): { body: Record
   if (recipients.length > 0 && form.channel.trim() === '') return { error: 'Recipients need a channel; with no channel the alert is shown in the notification feed only.' }
   const minutes = Number(form.cooldownMinutes)
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 7 * 24 * 60) return { error: 'The cool-down is a whole number of minutes, from 1 to 10080 (7 days).' }
-  return { body: { enabled: form.enabled, channel: form.channel.trim() === '' ? null : form.channel.trim(), recipients, cooldownMinutes: minutes, releaseChannel: form.releaseChannel.trim() === '' ? null : form.releaseChannel.trim(), version } }
+  const days = form.days.trim() === '' ? null : Number(form.days)
+  if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) return { error: 'The number of days is a whole number, from 1 to 365.' }
+  return { body: { enabled: form.enabled, channel: form.channel.trim() === '' ? null : form.channel.trim(), recipients, cooldownMinutes: minutes, releaseChannel: form.releaseChannel.trim() === '' ? null : form.releaseChannel.trim(), ...(days === null ? {} : { days }), version } }
 }
 
 /** One line for a rule: whether it is on, where it goes and how often one source may alert. */
 export function alertSummary(r: AlertRule): string {
   if (!r.enabled) return 'Off.'
   const where = r.channel === null ? 'shown in the notification feed only' : `sent through ${r.channel}${r.recipients.length > 0 ? ` to ${r.recipients.join(', ')}` : ''}${r.releaseChannel ? ` (release channel ${r.releaseChannel})` : ''}`
-  return `On: ${where}; a source that keeps failing is told again after ${cooldownWords(r.cooldownMinutes)}.`
+  return `On: ${where}; a source that keeps failing is told again after ${cooldownWords(r.cooldownMinutes)}.${r.days == null ? '' : ` It tells at ${r.days} ${r.days === 1 ? 'day' : 'days'}.`}`
 }
 
 export function cooldownWords(minutes: number): string {

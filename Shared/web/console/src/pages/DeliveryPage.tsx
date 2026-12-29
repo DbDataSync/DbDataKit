@@ -125,6 +125,11 @@ function AlertsTab() {
           <label>Cool-down in minutes
             <input value={editing.form.cooldownMinutes} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, cooldownMinutes: e.target.value } })} data-testid="alert-cooldown" />
           </label>
+          {editing.rule.days != null && (
+            <label>Days (a certificate that ends within this many, or a backup older than this many)
+              <input value={editing.form.days} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, days: e.target.value } })} data-testid="alert-days" />
+            </label>
+          )}
           <label>Release channel{whenNone ? ` (empty: ${whenNone})` : ''}
             <select value={editing.form.releaseChannel} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, releaseChannel: e.target.value } })} data-testid="alert-release">
               <option value="">{whenNone ?? 'none named'}</option>

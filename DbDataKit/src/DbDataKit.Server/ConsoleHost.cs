@@ -260,6 +260,15 @@ public static class ConsoleHost
         // delivery: the channels of settings.yaml, the outbox, the subscriptions and the sender that works through the outbox (plan 22a GP07 to GP09, GP17, GP18)
         builder.Services.AddSingleton(sp => new ConsoleDelivery(settings, sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<ConsoleBindings>(), sp.GetRequiredService<IUserAccounts>(), sp.GetService<DbDataKit.Delivery.ISubscriptionRenderer>(), null, sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), outbound.Gate));
         builder.Services.AddHostedService<ConsoleDeliverySender>();
+        // the checks of the servers the console manages, read with the alerts of its own runs and approvals
+        builder.Services.AddSingleton(sp =>
+        {
+            var delivery = sp.GetRequiredService<ConsoleDelivery>();
+            var recovery = sp.GetRequiredService<ConsoleRecovery>();
+            return new ConsoleHealthAlertSource(sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ConsoleRelay>(), sp.GetRequiredService<ConsoleGroupLinks>(),
+                sp.GetRequiredService<DbDataKit.Monitoring.LinkBook>(), delivery.AlertRules, delivery.Alerts, () => management.Current,
+                async ct => (await DbDataKit.Recovery.RecoveryReports.BuildAsync(recovery.Sources(), TimeProvider.System, ct)).State);
+        });
         builder.Services.AddHostedService<ConsoleAlertSender>();
         builder.Services.AddSingleton<ConsoleQualityAlerts>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleQualityAlerts>());

@@ -65,7 +65,7 @@ public sealed record DeliveryMessageShown(DeliveryMessageView Message, IReadOnly
 public sealed record DeliveryMessageRequeued(DeliveryMessageView Message);
 
 /// <summary>An alert rule: whether its kind is on, the channel and recipients it is sent to (none: the notification feed only), its cool-down and its release channel.</summary>
-public sealed record DeliveryAlertRuleView(string Kind, string Title, bool Enabled, string? Channel, IReadOnlyList<string> Recipients, int CooldownMinutes, string? ReleaseChannel, long Version);
+public sealed record DeliveryAlertRuleView(string Kind, string Title, bool Enabled, string? Channel, IReadOnlyList<string> Recipients, int CooldownMinutes, string? ReleaseChannel, long Version, int? Days = null);
 
 /// <summary>Something failing now that an alert has told: where, which kind, to whom (none: the channel) and when.</summary>
 public sealed record DeliveryAlertFailingView(string Source, string Kind, string? Recipient, DateTimeOffset LastSentAt, string? Message);
@@ -81,7 +81,8 @@ public sealed record DeliveryAlertSetInput(
     [property: Description("The delivery channel it is sent through; the notification feed only when left out.")] string? Channel = null,
     [property: Description("The email addresses it is sent to; needs a channel.")] IReadOnlyList<string>? Recipients = null,
     [property: Description("How many minutes pass before the same failure is told again; 60 when left out.")] int? CooldownMinutes = null,
-    [property: Description("The release channel whose connection it is sent through; prod when left out.")] string? ReleaseChannel = null);
+    [property: Description("The release channel whose connection it is sent through; prod when left out.")] string? ReleaseChannel = null,
+    [property: Description("For certificate-expiry, how many days before a certificate ends it is told (7 when left out); for old-backup, how old the last backup may be (2 when left out).")] int? Days = null);
 
 /// <summary>The alert rule as set.</summary>
 public sealed record DeliveryAlertSet(DeliveryAlertRuleView Rule);
@@ -350,7 +351,7 @@ public sealed class DeliveryOperations(ConsoleDelivery delivery)
         if (recipients.Count > 0 && channel is null) throw Refusal(null, "invalid", "Recipients need a channel; with no channel the alert is shown in the notification feed only.");
         try
         {
-            var rule = new AlertRule(input.Kind, input.Enabled, channel, recipients, input.CooldownMinutes ?? AlertRule.DefaultCooldownMinutes, string.IsNullOrWhiteSpace(input.ReleaseChannel) ? null : input.ReleaseChannel.Trim());
+            var rule = new AlertRule(input.Kind, input.Enabled, channel, recipients, input.CooldownMinutes ?? AlertRule.DefaultCooldownMinutes, string.IsNullOrWhiteSpace(input.ReleaseChannel) ? null : input.ReleaseChannel.Trim()) { Days = input.Days };
             return delivery.AlertRules.Set(rule, input.Version)
                 ? new DeliveryAlertSet(View(delivery.AlertRules.Rules().Single(r => r.Kind == input.Kind)))
                 : throw Refusal(OperationFailures.Conflict, "stale", "Another administrator changed this rule first; reload it.");
@@ -411,7 +412,7 @@ public sealed class DeliveryOperations(ConsoleDelivery delivery)
 
     private static DeliveryAttemptView View(AttemptRow a) => new(a.Number, a.Sender, a.Outcome, a.Detail, a.StartedAt, a.FinishedAt);
 
-    private static DeliveryAlertRuleView View(AlertRule r) => new(r.Kind, AlertKinds.Title(r.Kind), r.Enabled, r.Channel, r.Recipients, r.CooldownMinutes, r.ReleaseChannel, r.Version);
+    private static DeliveryAlertRuleView View(AlertRule r) => new(r.Kind, AlertKinds.Title(r.Kind), r.Enabled, r.Channel, r.Recipients, r.CooldownMinutes, r.ReleaseChannel, r.Version, r.EffectiveDays);
 
     private DeliverySubscriptionView View(SubscriptionRow s) => new(s.Id, s.Fields.Name, s.Fields.Kind, s.Fields.ViewName, s.Fields.Parameters?.ToJsonString(), s.Fields.Layout, s.Fields.ExportFormat, s.Fields.Widget,
         s.Fields.Channel, s.Fields.ChannelKind, s.Fields.Recipient, s.Fields.InlinePreview, new DeliveryScheduleView(s.Fields.Cron, s.Fields.TimeZone), s.Person,
