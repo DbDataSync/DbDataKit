@@ -2356,6 +2356,27 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Changed: a machine's join token names the machine it joins, and the host's suite certificate carries that name, not the name the joining host states.** `setup invite host` takes `--machine <name>`, the Add a server screen asks for "The machine" beside the services, and `POST /api/join-tokens` and the agent tool `join_token_create` take `machine` for the product `host`; the printed command passes it to `dbdatakit join --machine`. A join that states another name is refused, naming both, and a machine that holds a host's certificate that has not ended and is not revoked gets no second one until it is forgotten on the console (`dbdatakit host forget`). A host of a zone's cluster gives the seal key only to a host whose certificate names exactly one machine, the node it asks for. The console's state gains the column `machine` of the `host_token` table, added at its start. What to do: a machine's token made before this release names no machine, and its join is refused with `The join token names no machine`: make a new command for the machine. A script that runs `setup invite host` adds `--machine`. A machine that joined already keeps its certificate, and the signer records its machine from that certificate at its next renewal, so the machine gets no second certificate from then on. A host that lost its suite certificate is refused until its machine is forgotten, the console's own machine included; the host of the console's machine tries such a join again after a wait that doubles up to five minutes, and joins by itself once the machine is forgotten.
 
+## Trust between suite peers, after the security review
+
+- **Changed: the published policy names each issued certificate by its SHA-256 fingerprint, and peers and the console compare it.** The list of
+  issued certificates in `published-policy/1` gains `fingerprint` beside the serial, kind and group, so a certificate made with an issuing key
+  outside the signer that copies a listed serial, kind and group is refused. A peer refuses a policy whose list has no fingerprints, naming where
+  it came from, and fetches a new one. What to do: upgrade the console's machine and every server and machine together; a peer of an earlier
+  release reads the new list, and a peer of this release refuses a policy an earlier signer signed until the console signs a new one, within the
+  hour.
+- **Changed: every request a peer signs with its suite certificate's key names its call and the name asked for, and the signer takes each proof
+  once, also after it restarts.** The proof of a renewal, of a vault node's or reconciler's certificate, of the console's management key and of
+  the seal key's calls now signs `dbdatakit-peer-proof/1`, the call, the name, the request, a nonce and the time; the signer refuses a proof made
+  for another call or name, and keeps the nonces it took in its records (`nonces` of `signer-records/1`) for ten minutes. A host of a zone's
+  cluster answers a waiting request for the seal key only when it was signed within the last hour. What to do: upgrade the console's machine and
+  every server and machine together; a peer of an earlier release cannot renew its certificate with a signer of this release, and joins again if
+  its certificate ended meanwhile.
+- **Changed: a signer takes the policy number a peer holds only from the peer's own proof.** A peer signs the number of the policy it holds with
+  its suite certificate's key when it fetches the policy or renews (`held` of the console's trust calls is now `number` and `proof`), and the signer
+  takes a number at or above its own only with that proof and at most an hour above its time. A number the console passes on without it no longer
+  raises the next policy's number or stops the signer's renewals; the console raises a `PolicyNumberRefused` alert on Monitoring instead. What to
+  do: upgrade the console's machine and every server and machine together.
+
 ## The zone's rules stand only as long as the policy they came from
 
 - **Changed: the reconciler of a zone's host removes the zone's read roles once the policy they were written from is past its staleness ceiling and

@@ -9,6 +9,9 @@ failed run that neither docs/ci-failures.md nor docs/ci-flakes.md names:
 
   <run id>  <branch>  <commit>  <job>  <the job's URL>
 
+It reads the failed runs of "Pull request" on the dependency pull requests too (branches `pins/` and `dependabot/`), which no worker owns. A row
+whose First seen names such a branch covers its job on that branch alone; a row of `dev` or `test` and the flake list cover it there as well.
+
 A job is named when:
 
 - a row of docs/ci-failures.md has its name in the column Job and no fix yet: the row covers the job in every later run;
@@ -56,11 +59,22 @@ JOB_ID = re.compile(r"\bjob (\d{6,})\b")
 TICKED = re.compile(r"`([^`]+)`")
 
 
+def is_dependency(branch):
+    return (branch or "").startswith(check_ci_failures.DEPENDENCY_BRANCHES)
+
+
+def named_on_branches(failures_text):
+    """{(dependency branch, job)} of the rows that list a failure of a dependency pull request."""
+    return {(row["branch"], job) for row in check_ci_failures.rows(failures_text) if is_dependency(row["branch"]) for job in row["jobs"]}
+
+
 def named(failures_text, flakes_text):
     """(job names, job ids, {job name: [fix commits]}) the two lists name. The third holds the jobs of the rows whose fix is named: such a row
-    covers its job only in runs of code without the fix."""
+    covers its job only in runs of code without the fix. A row of a dependency pull request's branch is left to named_on_branches."""
     names, fixed = set(), {}
     for row in check_ci_failures.rows(failures_text):
+        if is_dependency(row["branch"]):
+            continue
         for job in row["jobs"]:
             if row["fixed"]:
                 fixed.setdefault(job, []).append(m.group(0) if (m := COMMIT.search(row["Fix"])) else "")
@@ -85,6 +99,10 @@ def runs(api, since):
         items = api.pages(query, "workflow_runs", stop=lambda r: status_measures.parse_time(r["created_at"]) < since)
         out += [(r, branch) for r in items
                 if r.get("head_branch") == branch and status_measures.parse_time(r["created_at"]) >= since and (not event or r.get("event") == event)]
+    items = api.pages("actions/workflows/pull-request.yml/runs?status=completed&event=pull_request", "workflow_runs",
+                      stop=lambda r: status_measures.parse_time(r["created_at"]) < since)
+    out += [(r, r["head_branch"]) for r in items
+            if is_dependency(r.get("head_branch")) and status_measures.parse_time(r["created_at"]) >= since]
     return out
 
 
@@ -103,13 +121,14 @@ def unnamed(api, since, failures_text, flakes_text, contains=None):
     a commit holds a fix (None when not known); a row with its fix named covers its job only in a run whose commit is known not to hold the fix,
     so a failure of the job in code with the fix (the fix did not work, or the job fails for another reason) is printed."""
     names, ids, fixed = named(failures_text, flakes_text)
+    on_branches = named_on_branches(failures_text)
     out = []
     for run, branch in runs(api, since):
         if run.get("conclusion") not in FAILED_RUNS:
             continue
         sha = run.get("head_sha", "")
         for job, job_id, url in failed_jobs(api, run):
-            if job in names or job_id in ids:
+            if job in names or job_id in ids or (branch, job) in on_branches:
                 continue
             if contains and any(fix and contains(fix, sha) is False for fix in fixed.get(job, ())):
                 continue
@@ -177,7 +196,8 @@ def main(argv=None, get=None, now=None, contains=None):
         detail = getattr(error, "stderr", "") or ""
         print(f"ci_failures: cannot read the runs or the lists: {error} {detail}".strip(), file=sys.stderr)
         return 2
-    print(f"Failed jobs of `dev` (push runs of Pull request) and `test` (tier 5) since {since.strftime('%Y-%m-%dT%H:%M:%SZ')} that "
+    print(f"Failed jobs of `dev` (push runs of Pull request), `test` (tier 5) and the dependency pull requests since "
+          f"{since.strftime('%Y-%m-%dT%H:%M:%SZ')} that "
           f"{check_ci_failures.DOC} and {FLAKES} do not name:")
     for line in lines(found):
         print(line)

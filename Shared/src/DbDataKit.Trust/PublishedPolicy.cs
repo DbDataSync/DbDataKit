@@ -7,11 +7,35 @@ using DbDataKit.Hosting.Certificates;
 
 namespace DbDataKit.Trust;
 
-/// <summary>A certificate the console issued, as the published policy lists it: a peer refuses a peer's certificate the list does not hold.</summary>
+/// <summary>
+/// A certificate the signer issued, as the published policy lists it: a peer refuses a peer's certificate the list does not hold. The list matches a
+/// certificate by its SHA-256 fingerprint as well as its serial, kind and group, so a certificate made with an issuing key outside the signer that
+/// copies a listed serial, kind and group is still refused.
+/// Design: docs/suite-trust.md#revocation
+/// </summary>
 /// <param name="Serial">Its serial (upper-case hex).</param>
 /// <param name="Kind">The kind it names.</param>
 /// <param name="Group">The group it names; null for none.</param>
-public sealed record IssuedCertificate(string Serial, string Kind, string? Group);
+/// <param name="Fingerprint">The SHA-256 of the certificate, 64 lower-case hex digits (<see cref="CertificateFingerprint"/>).</param>
+public sealed record IssuedCertificate(string Serial, string Kind, string? Group, string Fingerprint)
+{
+    /// <summary>The entry for <paramref name="certificate"/>, which names <paramref name="name"/>.</summary>
+    public static IssuedCertificate Of(X509Certificate2 certificate, SuiteName name)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        ArgumentNullException.ThrowIfNull(name);
+        return new IssuedCertificate(certificate.SerialNumber, name.Kind, name.Group, CertificateFingerprint.Of(certificate));
+    }
+
+    /// <summary>Whether <paramref name="list"/> holds <paramref name="certificate"/>, which names <paramref name="name"/>: the same fingerprint, serial, kind and group.</summary>
+    public static bool Lists(IEnumerable<IssuedCertificate> list, X509Certificate2 certificate, SuiteName name)
+    {
+        var fingerprint = CertificateFingerprint.Of(certificate);
+        var serial = certificate.SerialNumber;
+        return list.Any(i => string.Equals(i.Fingerprint, fingerprint, StringComparison.OrdinalIgnoreCase) && string.Equals(i.Serial, serial, StringComparison.OrdinalIgnoreCase)
+            && i.Kind == name.Kind && (i.Group ?? "") == (name.Group ?? ""));
+    }
+}
 
 /// <summary>
 /// A publisher key the published policy names: every Runner and Gateway group takes a version signed with it. The signer's current key has no
@@ -46,7 +70,7 @@ public sealed class PublishedPolicyException(string message, Exception? inner = 
 /// <param name="Publishers">The publisher keys every Runner and Gateway group takes a version signed with.</param>
 /// <param name="Issuing">The issuing keys' certificates, which peers' certificates chain through.</param>
 /// <param name="NextUpdate">When the console publishes the next one at the latest.</param>
-/// <param name="Certificates">Every certificate the console issued that has not ended.</param>
+/// <param name="Certificates">Every certificate the signer issued that has not ended and is not revoked, with its fingerprint.</param>
 public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, string Authority, TrustPolicy Policy, IReadOnlyList<RevokedCertificate> Revoked,
     IReadOnlyList<PolicyPublisher> Publishers, IReadOnlyList<X509Certificate2> Issuing, DateTimeOffset NextUpdate, IReadOnlyList<IssuedCertificate> Certificates)
 {
@@ -141,6 +165,11 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
                 throw new PublishedPolicyException($"The published policy {source} lists an issuing key the suite's root did not sign.");
             issuing.Add(certificate);
         }
+        // a list made before it carried fingerprints matches no certificate: the policy is refused whole, naming where it came from
+        foreach (var listed in read.Certificates ?? [])
+            if (listed?.Fingerprint is not { Length: 64 })
+                throw new PublishedPolicyException($"The published policy {source} lists the issued certificate {listed?.Serial ?? "(empty)"} with no SHA-256 fingerprint; " +
+                    "this program matches issued certificates by their fingerprint, so the policy is not used; the peer fetches a new one from the console.");
         return new PublishedPolicy(read.Sequence, read.Issued, read.Authority ?? "",
             new TrustPolicy(read.Rules ?? [])
             {

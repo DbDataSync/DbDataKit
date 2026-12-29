@@ -1,0 +1,43 @@
+# Looks for newer releases of the pinned vendor downloads (duckdb.pin, polyglot.pin, gvisor.pin) and opens one pull request into `dev` for each pin
+# that is behind; with none behind it does nothing (docs/ci-lessons.md, "Keeping the pins current"). The pull requests are opened with the secret
+# PIN_UPDATE_TOKEN, because a pull request opened with the workflow's own token starts no CI.
+name: Pin updates
+
+on:
+  schedule:
+    - cron: '37 4 * * 1'   # Monday, the day Dependabot looks too (.github/dependabot.yml)
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'true: only show what would change; write, push and open nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pin-updates
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Check the pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          persist-credentials: false
+      - name: Look for newer releases and open the pull requests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PIN_UPDATE_TOKEN: ${{ secrets.PIN_UPDATE_TOKEN }}
+          DRY_RUN: ${{ inputs.dry-run || 'false' }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python3 -I scripts/update_pins.py --dry-run
+          else
+            python3 -I scripts/update_pins.py --repo "$GITHUB_REPOSITORY"
+          fi

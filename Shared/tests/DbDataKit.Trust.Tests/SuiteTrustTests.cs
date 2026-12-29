@@ -458,6 +458,12 @@ public sealed class SuiteTrustTests : IDisposable
         // the list names the kind and group too: a serial listed for another group does not pass
         trust.KeepPolicy(PublishedPolicy.Sign(_authority, 2, Now, TrustPolicy.Empty, [], null, [Listed(runner) with { Group = "us" }]), "from the console");
         Assert.False(trust.Peers()!.Check(runner.Certificate).Ok);
+        // and the fingerprint: a certificate made outside the signer that copies a listed serial, kind and group is another certificate
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 3, Now, TrustPolicy.Empty, [], null, [Listed(runner) with { Fingerprint = Listed(stray).Fingerprint }]), "from the console");
+        Assert.Contains("is not on the console's published list", trust.Peers()!.Check(runner.Certificate).Problem);
+        // a list without fingerprints is refused whole, naming where it came from
+        var unprinted = PublishedPolicy.Sign(_authority, 4, Now, TrustPolicy.Empty, [], null, [Listed(runner) with { Fingerprint = "" }]);
+        Assert.Contains("with no SHA-256 fingerprint", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(unprinted, "from the console")).Message);
 
         // the issuing key is replaced from the root: the old key's certificates are refused, the new one's taken
         using var replaced = _root.MakeAuthority(Now);
@@ -468,17 +474,20 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_renewal_is_proven_with_the_current_key_once_and_within_the_clock_tolerance()
+    public void A_proof_is_made_with_the_current_key_for_one_call_and_name_and_within_the_clock_tolerance()
     {
         using var runner = Issue(SuiteName.Of("runner", "eu", "r1"), Now);
         using var other = Issue(SuiteName.Of("runner", "eu", "r2"), Now);
-        var nonces = new RenewalNonces();
-        var proof = runner.Prove("request", Now);
-        Assert.Null(proof.Problem(runner.Certificate, "request", Now.AddMinutes(1), nonces));
-        Assert.Contains("used before", proof.Problem(runner.Certificate, "request", Now.AddMinutes(1), nonces));
-        Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(other.Certificate, "request", Now, nonces));
-        Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(runner.Certificate, "another request", Now, nonces));
-        Assert.Contains("check the peer's clock", runner.Prove("request", Now).Problem(runner.Certificate, "request", Now.AddMinutes(10), nonces));
+        var own = runner.Name.ToString();
+        var proof = runner.Prove(ProofCalls.Renew, "request", Now);
+        Assert.Null(proof.Problem(runner.Certificate, ProofCalls.Renew, own, "request", Now.AddMinutes(1)));
+        Assert.Contains("not signed with the key", proof.Problem(other.Certificate, ProofCalls.Renew, own, "request", Now));
+        Assert.Contains("not signed with the key", proof.Problem(runner.Certificate, ProofCalls.Renew, own, "another request", Now));
+        // the call and the name are signed: a proof for one is refused for another
+        Assert.Contains("for another call or name", proof.Problem(runner.Certificate, ProofCalls.ManagementKey, own, "request", Now));
+        Assert.Contains("for another call or name", proof.Problem(runner.Certificate, ProofCalls.Renew, other.Name.ToString(), "request", Now));
+        Assert.Contains("for another call or name", runner.Prove(ProofCalls.Vault, "request", Now, "dbdatakit:vault:work:m1").Problem(runner.Certificate, ProofCalls.Vault, "dbdatakit:reconciler:work:m1", "request", Now));
+        Assert.Contains("check the peer's clock", proof.Problem(runner.Certificate, ProofCalls.Renew, own, "request", Now.AddMinutes(10)));
     }
 
     [Fact]
@@ -490,7 +499,7 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Contains("p.yaml", problem.Message);
     }
 
-    private static IssuedCertificate Listed(SuiteCredential peer) => new(peer.Certificate.SerialNumber, peer.Name.Kind, peer.Name.Group);
+    private static IssuedCertificate Listed(SuiteCredential peer) => IssuedCertificate.Of(peer.Certificate, peer.Name);
 
     [Fact]
     public void A_call_to_another_peer_names_the_group_it_expects()

@@ -1,12 +1,13 @@
 using System.Net;
 using System.Text;
+using DbDataKit.Sync.Libraries;
 using DuckDB.NET.Data;
 
 namespace DbDataSync.Drivers.DuckDb.Tests;
 
 /// <summary>
 /// A DuckDB source that reads a file over HTTP needs the <c>httpfs</c> extension, which DuckDB installs for the engine's own version
-/// from its extension server (plan 13, K06). This installs it for the pinned 2.0.0 engine into a fresh directory and reads a file through
+/// from its extension server (plan 13, K06). This installs it for the pinned engine into a fresh directory and reads a file through
 /// it, served from a listener on this machine so that only the extension download needs the internet.
 /// </summary>
 [Trait("Category", "Integration")]
@@ -46,7 +47,7 @@ public sealed class ExtensionTests : IDisposable
         Execute(connection, "INSTALL httpfs");
         Execute(connection, "LOAD httpfs");
 
-        Assert.Equal("v2.0.0", Scalar(connection, "SELECT version()"));
+        Assert.Equal("v" + DuckDbEngine.PinnedVersion, Scalar(connection, "SELECT version()"));
         Assert.Equal("true", Scalar(connection, "SELECT installed::VARCHAR FROM duckdb_extensions() WHERE extension_name = 'httpfs'"));
         Assert.Equal("3", Scalar(connection, $"SELECT count(*)::VARCHAR FROM read_csv('http://127.0.0.1:{port}/orders.csv')"));
         Assert.Equal("Grace", Scalar(connection, $"SELECT name FROM read_csv('http://127.0.0.1:{port}/orders.csv') WHERE id = 2"));

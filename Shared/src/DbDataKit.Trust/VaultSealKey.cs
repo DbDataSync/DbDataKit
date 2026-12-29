@@ -19,6 +19,12 @@ public sealed record WrappedSealKey(string Zone, string Sender, string Nonce, st
 /// </summary>
 public sealed record VaultSealRequest(string Zone, string Node, string Key)
 {
+    /// <summary>
+    /// How long a request waits at the console for a host of the cluster, and how old a request a host of the cluster answers at most (by the time its
+    /// proof carries, with the clock tolerance): the requesting host asks again at each of its looks, with a new proof.
+    /// </summary>
+    public static readonly TimeSpan Waits = TimeSpan.FromHours(1);
+
     private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
 
     /// <summary>The request as the host signs it.</summary>
@@ -43,8 +49,8 @@ public sealed record VaultSealRequest(string Zone, string Node, string Key)
 /// <summary>The console's answer to a request for the seal key: the key sealed for the request, or <see cref="Waiting"/> while a host of the cluster has not answered.</summary>
 public sealed record SealAnswer(WrappedSealKey? Wrapped, bool Waiting);
 
-/// <summary>A request for the seal key waiting at the console: its id, the requesting host's certificate (base64 DER) and the request as it signed it.</summary>
-public sealed record SealAsked(string Id, string Certificate, string Request, RenewalProof Proof);
+/// <summary>A request for the seal key waiting at the console: its id, the requesting host's certificate (base64 DER), the request and the proof it signed it with (<see cref="ProofCalls.Seal"/>).</summary>
+public sealed record SealAsked(string Id, string Certificate, string Request, PeerProof Proof);
 
 /// <summary>The requests for a zone's seal key that wait for a host of its cluster.</summary>
 public sealed record SealWaiting(IReadOnlyList<SealAsked> Asked);

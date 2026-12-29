@@ -1,0 +1,38 @@
+# Dependabot keeps the packages current (docs/ci-lessons.md, "Keeping the packages current"): every Monday, the day the pins are checked too
+# (.github/workflows/pin-updates.yml), one pull request for each ecosystem with every minor and patch update, one for each major version, and security
+# updates as they are published. No `target-branch`: `dev` is the default branch, and naming it would turn this file off for security updates.
+# scripts/tests/test_dependabot.py fails when a lockfile or a Directory.Packages.props is not under a directory listed here.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directories:
+      - "/Shared/web"
+      - "/DbDataKit/tests/DbDataKit.Server.Web.Tests"
+      - "/DbDataBuild/tests/DbDataBuild.Web.Tests"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    # "/" is the workflows; the second is this repository's own composite actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]

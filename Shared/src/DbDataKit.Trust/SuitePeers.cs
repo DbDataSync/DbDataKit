@@ -46,8 +46,8 @@ public sealed record SuitePeerCheck(SuiteName? Peer, string? Problem)
 /// chains through one of them or through one its TLS handshake sent.</param>
 /// <param name="revoked">The revocation list as the peer holds it now (from its published policy); read at each check.</param>
 /// <param name="clock">The time a certificate's validity is checked at.</param>
-/// <param name="issued">The certificates the console published as issued (from the peer's policy); a peer's certificate must be on it, with its kind and
-/// group. Null, or a function that returns null (no policy held yet), checks no list.</param>
+/// <param name="issued">The certificates the console published as issued (from the peer's policy); a peer's certificate must be on it, with its
+/// fingerprint, serial, kind and group. Null, or a function that returns null (no policy held yet), checks no list.</param>
 /// <param name="expired">Why the peer's policy is past its staleness ceiling, or null while it is not: a listener then refuses every peer but the console.</param>
 /// <param name="listed">The issuing keys the peer's policy lists, or null while it holds none: a peer other than the console must chain through one of
 /// them, so a certificate made with an issuing key the console replaced is refused even when its serial was copied from the list.</param>
@@ -74,8 +74,8 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
         var serial = peer.SerialNumber;
         if ((revoked?.Invoke() ?? []).Any(r => string.Equals(r.Serial, serial, StringComparison.OrdinalIgnoreCase)))
             return new(name, $"the certificate of {name} was revoked (the console forgot that peer)");
-        if (issued?.Invoke() is { } list && !list.Any(i => string.Equals(i.Serial, serial, StringComparison.OrdinalIgnoreCase) && i.Kind == name.Kind && (i.Group ?? "") == (name.Group ?? "")))
-            return new(name, $"the certificate of {name} (serial {serial}) is not on the console's published list of issued certificates");
+        if (issued?.Invoke() is { } list && !IssuedCertificate.Lists(list, peer, name))
+            return new(name, $"the certificate of {name} (serial {serial}, sha256:{DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(peer)}) is not on the console's published list of issued certificates");
         if (expect is not null && (!expect.Kinds.Contains(name.Kind) || (expect.Groups is { } groups && !groups.Contains(name.Group ?? "")) || (expect.Instance is { } instance && name.Instance != instance)))
             return new(name, $"{name} is not a peer this end takes ({expect.Describe()})");
         return new(name, null);

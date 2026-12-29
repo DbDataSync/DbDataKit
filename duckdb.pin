@@ -1,7 +1,8 @@
 # The DuckDB engine every product uses: a published release of https://github.com/duckdb/duckdb (plan 13, W1).
 # Read by scripts/fetch-duckdb.sh and scripts/fetch-duckdb.ps1 (KEY=value lines, nothing else is evaluated).
 # Each archive is checked against the SHA-256 recorded here, not one fetched from the same release, and so is the library inside it.
-# To move to a new release: set VERSION, then for each platform the archive name, the archive's SHA-256 (the release's asset digest) and
+# The workflow Pin updates (scripts/update_pins.py) does this and opens a pull request when DuckDB has a newer release.
+# To move to a new release by hand: set VERSION, then for each platform the archive name, the archive's SHA-256 (the release's asset digest) and
 # the SHA-256 of the library inside it, and run scripts/fetch-duckdb.sh all.
 VERSION=2.0.0
 BASE=https://github.com/duckdb/duckdb/releases/download/v2.0.0

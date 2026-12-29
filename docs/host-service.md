@@ -1875,8 +1875,8 @@ copies     of the signer's records in /backup/signer: 14, the newest of 2026-12-
 
 When the signer's folder is lost, put the newest copy back with `dbdatakit signer restore <file>` on the signer's machine. The host opens the copy
 under its master key and the signer takes the records whole. Records of another schema, or a copy sealed under another master key, are refused and
-nothing changes. A certificate issued after the copy is not in it, and a peer that holds a policy numbered above the copy's tells the signer it was
-restored; the signer then renews nothing until `dbdatakit signer confirm-restore` ([The signer's commands](#the-signers-commands)). A join token
+nothing changes. A certificate issued after the copy is not in it, and a peer that holds a policy numbered above the copy's tells the signer, signed with its own
+certificate's key, that it was restored; the signer then renews nothing until `dbdatakit signer confirm-restore` ([The signer's commands](#the-signers-commands)). A join token
 recorded after the copy is gone, and its machine is given a new one.
 
 ### The signer's commands
