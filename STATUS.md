@@ -1,12 +1,12 @@
 # Status
 
-Written 2026-12-29 18:26 UTC from `dev` at [4af680b1bb](https://github.com/DbDataSync/DbDataKit/commit/4af680b1bbb32321cccfa9f6afeacf1c9734f687) (committed 2026-12-29 18:20 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-29 18:33 UTC from `dev` at [4af680b1bb](https://github.com/DbDataSync/DbDataKit/commit/4af680b1bbb32321cccfa9f6afeacf1c9734f687) (committed 2026-12-29 18:20 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
 ## Totals
 
-167 open tasks in 49 subjects: 6 ready, 0 in progress, 60 blocked, 101 not started. 0 open proposed decisions. 0 open CI failures. `main` has not moved for 0.2 days.
+167 open tasks in 49 subjects: 6 ready, 0 in progress, 60 blocked, 101 not started. 0 open proposed decisions. 0 open CI failures. `main` has not moved for 0.3 days.
 
 New task rows, by where they come from: this week 21 (owner 16, follow-up 0, new work 5, unknown 0); last week 52 (owner 48, follow-up 2, new work 1, unknown 1). Weeks start on Monday, UTC; "How the work goes" has every week.
 
@@ -15,7 +15,7 @@ New task rows, by where they come from: this week 21 (owner 16, follow-up 0, new
 The open rows of `docs/ci-failures.md` (the failed jobs of the push runs on `dev`, the tier 5 runs on `test`, the dependency pull requests and the Pin updates runs), and when the newest green tier 5 run moved `main`. While a failure on `dev` is more than a day old (a failed run of Pin updates excepted), or `main` has not moved for two days, workers merge only fixes (`docs/agent-workflow.md`, "What CI runs for a branch").
 
 - 0 open CI failures in [`docs/ci-failures.md`](https://github.com/DbDataSync/DbDataKit/blob/4af680b1bbb32321cccfa9f6afeacf1c9734f687/docs/ci-failures.md), 0 of them with a fix merged and waiting for a green run.
-- `main` last moved 2026-12-29 12:31 UTC, 0.2 days ago, to d033b3a785 at the end of a green tier 5 run on `test`.
+- `main` last moved 2026-12-29 12:31 UTC, 0.3 days ago, to d033b3a785 at the end of a green tier 5 run on `test`.
 
 ## Plans
 
@@ -436,7 +436,7 @@ The newest, [8c9e8e3db](https://github.com/DbDataSync/DbDataKit/commit/8c9e8e3db
 
 </details>
 
-GitHub API calls in this run: 173.
+GitHub API calls in this run: 177.
 
 ## Tests retried in the last 7 days
 
