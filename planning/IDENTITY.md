@@ -50,22 +50,28 @@ Roles an administrator defines (AGENTTOOLS, the open design on a permissions mod
 both need a home. With a directory per group, which home holds them is part of this design (see "Several identity homes in one install"); to settle with those subjects: the shape of a user-defined role, and where the
 approval records of an action's grants are kept.
 
-### Several identity homes in one install
+### Identity groups
 
-Each Gateway group's identity module is a home of its own. A group whose apps serve people outside the network, such as a DMZ group, signs them in
-at its own home, because a person's browser must reach the home it signs in at. An app gets its tokens only from the home in its own Gateway group
-(`docs/apps.md`, "A home on another server"). Two homes keep separate people, role assignments, group mappings, service accounts, access tokens and
-sessions: an administrator manages each, and a person who uses both is two identities. To settle:
+Today a home is the identity module's records in one Gateway group's state database: every instance of that group serves it, its signing keys
+are protected with the group's key, and its issuer is the group's sign-in host. The identity tables carry no group, so two Gateway groups on one
+database would share one set of records. The direction: an **identity group** is a home of its own, and a Gateway group serves one.
 
-- how one person is one identity across homes: an upstream provider both homes trust (Entra gives the same object id, address and groups at each),
-  a link an administrator records, or people copied from one home to another;
-- which names the Gateway's row rules and the audit match, so the same rule means the same person in every group;
-- whether roles and group mappings are copied between homes or set in each;
-- whether an app's data may come through a home in another group (the home asks the app's Gateway what the instance may do, over the suite's
-  certificates and a rule in the signed trust policy), when a real case needs it;
-- what the console shows: each group's home, and a person's identities across them.
-- two Gateway groups that keep their state in one database: the identity tables have no group column, so the groups share one home
-  (`Shared/src/DbDataKit.State/README.md`, the `identity` module). Whether the tables gain the group, or one database per group is required.
+- **Served by one or more Gateway groups.** A DMZ Gateway group serves sign-in for the internal identity group where outside browsers reach it,
+  so a person stays one identity and an app gets its tokens from its own Gateway group. Each serving group has its own issuer and signing key,
+  which the identity group publishes, so one serving group's key is revoked alone.
+- **Keyed by identity group.** The identity tables carry the identity group, so several identity groups share one state database and keep their
+  own people.
+- **Trust zones.** A Gateway group that serves an identity group holds signing keys for its people and writes to their records, so a taken-over
+  serving group could sign tokens for them. A serving group outside the identity group's trust zone is an administrator's explicit choice, and
+  the console says what it allows when it is made.
+- **Administrators.** Administrators are people of an identity group like any other, and use the servers it serves. What separation of
+  administrative work needs, if anything beyond composition: an identity group for the console and its own Gateway and Runner, and separate
+  identity groups for the Gateway and Runner groups that serve users, may be enough, with the console guiding a person to that shape. Other
+  options to weigh: administrative work only through the console's identity group, or the console's own records kept apart from a group's.
+- **Separate identity groups stay separate.** One person in two identity groups is two identities. Linking them (an upstream provider both
+  trust, such as Entra's object id, a link an administrator records, or people copied) is settled only if a case needs it, with which names the
+  Gateway's row rules and the audit match.
+- **The console's identity group** is the one its setting names (IDENTITY-6).
 
 ## Needs from other subjects
 
