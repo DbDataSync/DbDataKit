@@ -296,7 +296,7 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
 
     // a certificate of the suite: its machine's name, which the other nodes check when they join, and its suite name; it ends before its authority,
     // which a certificate sign-in requires
-    private static (string Pem, string KeyPem) Certificate(X509Certificate2 authority, string machine, string suiteName)
+    internal static (string Pem, string KeyPem) Certificate(X509Certificate2 authority, string machine, string suiteName)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest($"CN={machine}", key, HashAlgorithmName.SHA256);

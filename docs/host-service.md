@@ -1743,10 +1743,11 @@ The host fetches the policy every 10 minutes, so a node added to a zone starts w
 the host makes the node's container again with the new peers, and keeps its volume. It does the same when a new release of the host configures
 the node otherwise: the container's fingerprint covers the node's configuration, so the node restarts once on the new one, unseals itself and
 rejoins its cluster. When the policy no longer places a node on the machine, the host
-removes the node's container and keeps its volume:
+removes the node's container and keeps its volume, and the reconciler of another machine of the zone removes the node from the cluster
+([vaults.md](vaults.md#a-node-that-leaves-the-zone)):
 
 ```
-warn: DbDataKit.Host.ServiceHost[0] The host removes the vault node's container dbdatakit-vault: the trust policy places no zone's OpenBao node on this machine (runner-2.example.com). Its volume dbdatakit-vault is kept.
+warn: DbDataKit.Host.ServiceHost[0] The host removes the vault node's container dbdatakit-vault: the trust policy places no zone's OpenBao node on this machine (runner-2.example.com). Its volume dbdatakit-vault is kept. If the zone keeps other nodes, its cluster removes this one, and the machine rejoins only with an empty volume: remove this one (`docker volume rm dbdatakit-vault`) before the policy places the machine in the zone again.
 ```
 
 A host that holds no policy yet, or no suite certificate, runs no node, and its log says why.

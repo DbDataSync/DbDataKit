@@ -213,7 +213,7 @@ public sealed class HostVaultNode(HostSettings settings, IServiceContainers plat
                 lastWhy = why;
                 if (found is not null && found.Labels.GetValueOrDefault(ServiceContainerSpec.HostLabel) == settings.Prefix)
                 {
-                    log.LogWarning("The host removes the {Word}'s container {Container}: {Why} Its volume {Volume} is kept.", Word, ContainerName, why, VolumeName);
+                    log.LogWarning("The host removes the {Word}'s container {Container}: {Why} Its volume {Volume} is kept. If the zone keeps other nodes, its cluster removes this one, and the machine rejoins only with an empty volume: remove this one (`docker volume rm {Volume}`) before the policy places the machine in the zone again.", Word, ContainerName, why, VolumeName, VolumeName);
                     await platform.RemoveAsync(found.Id, cancel);
                 }
                 return null;
