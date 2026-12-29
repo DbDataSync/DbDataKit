@@ -47,7 +47,7 @@ runs:
         echo "key=${prefix}$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
     - name: Restore the saved packages
       id: restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: .apt-archives/${{ inputs.name }}
         key: ${{ steps.key.outputs.key }}
@@ -91,7 +91,7 @@ runs:
         fi
     - name: Keep the packages
       if: ${{ steps.fill.outputs.filled == 'true' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: .apt-archives/${{ inputs.name }}
         key: ${{ steps.key.outputs.key }}
