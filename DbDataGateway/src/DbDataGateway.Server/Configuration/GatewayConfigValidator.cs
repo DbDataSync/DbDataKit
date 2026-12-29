@@ -247,7 +247,12 @@ public sealed class GatewayConfigValidator(bool frontSignsInWindows = false) : I
         if (!GatewayModules.Has(o, GatewayModules.Apps)) return;
         ParseListen(cx, "Apps.Listen", o.Apps.Listen);
         if (string.IsNullOrWhiteSpace(o.Apps.Home.ClientId))
-            cx.Error("Apps.Home.ClientId", "The apps host signs people in through an identity home and needs the id of the client registered there for it.", "Register one (`identity client-add` with the redirect URI <public url>/apps/-/callback) and set `Home.ClientId`.");
+        {
+            // under /-/apps on the public listener, under /apps on a port of the module's own
+            var appsPath = o.Apps.Listen.Count == 0 ? PublicPaths.Apps(o) : DbDataKit.Apps.AppsPaths.Default;
+            cx.Error("Apps.Home.ClientId", "The apps host signs people in through an identity home and needs the id of the client registered there for it.",
+                $"Register one (`identity client-add` with the redirect URI <public address>{appsPath}{DbDataKit.Apps.AppsEndpoints.CallbackPath[DbDataKit.Apps.AppsPaths.Default.Length..]}) and set `Home.ClientId`.");
+        }
         // with no authority the apps host signs people in through this instance's own home, which is on wherever the apps host can be (https)
         if (!string.IsNullOrWhiteSpace(o.Apps.Home.Authority) && (!Uri.TryCreate(o.Apps.Home.Authority, UriKind.Absolute, out var home) || home.Scheme != Uri.UriSchemeHttps))
             cx.Error("Apps.Home.Authority", $"`Authority` is `{o.Apps.Home.Authority}`, which is not an https address.", "Use the home's address, such as https://identity.example.com.");
