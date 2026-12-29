@@ -18,7 +18,9 @@ export default function MonacoEditor({
   // Held in a ref so the change subscription never has to be torn down and rebuilt — re-subscribing on
   // every keystroke's re-render is how an editor starts dropping input.
   const onChangeRef = useRef(onChange)
-  onChangeRef.current = onChange
+  useEffect(() => {
+    onChangeRef.current = onChange
+  })
 
   useEffect(() => {
     if (!host.current) return

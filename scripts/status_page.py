@@ -439,7 +439,8 @@ def page(root, base="dev", remote="origin", repo="", days=7, now=None, retried=T
              "", "## CI of the integrated code", "",
              "The open rows of `docs/ci-failures.md` (the failed jobs of the push runs on `dev`, the tier 5 runs on `test`, the dependency "
              "pull requests and the Pin updates runs), and when the "
-             "newest green tier 5 run moved `main`. While a failure on `dev` is more than a day old, or `main` has not moved for two days, "
+             "newest green tier 5 run moved `main`. While a failure on `dev` is more than a day old (a failed "
+             "run of Pin updates excepted), or `main` has not moved for two days, "
              "workers merge only fixes (`docs/agent-workflow.md`, \"What CI runs for a branch\").", "", *[f"- {line}" for line in ci_lines],
              "", "## Plans", ""]
     if plans:
