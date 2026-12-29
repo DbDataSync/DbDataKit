@@ -316,6 +316,29 @@ public sealed class GroupStateTests : IAsyncLifetime
             Assert.Contains(kid!, await atA.GetStringAsync("/identity/jwks"));
             Assert.Equal(ada.Id, JsonDocument.Parse(Base64Url.DecodeFromChars(idToken[1])).RootElement.GetProperty("sub").GetString());
 
+            // a token one instance signs is validated by the other, which reads the signing keys from the group's state: nothing was copied but the group's key
+            async Task SignedByValidatedBy(HttpClient signer, HttpClient validator)
+            {
+                var proof = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(48));
+                var asked = await Send(signer, HttpMethod.Get, $"/identity/authorize?response_type=code&client_id={client}&redirect_uri={Uri.EscapeDataString("https://console.example.invalid/callback")}&scope=openid%20profile&state=s2&nonce=n2&code_challenge={Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(proof)))}&code_challenge_method=S256", session);
+                var granted = await signer.PostAsync("/identity/token", new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["grant_type"] = "authorization_code", ["code"] = System.Web.HttpUtility.ParseQueryString(asked.Headers.Location!.Query)["code"]!, ["redirect_uri"] = "https://console.example.invalid/callback", ["client_id"] = client, ["code_verifier"] = proof,
+                }));
+                var access = JsonDocument.Parse(await granted.Content.ReadAsStringAsync()).RootElement.GetProperty("access_token").GetString()!;
+                using var userinfo = new HttpRequestMessage(HttpMethod.Get, "/identity/userinfo");
+                userinfo.Headers.Authorization = new("Bearer", access);
+                var answered = await validator.SendAsync(userinfo);
+                Assert.Equal(HttpStatusCode.OK, answered.StatusCode);
+                Assert.Equal(ada.Id, JsonDocument.Parse(await answered.Content.ReadAsStringAsync()).RootElement.GetProperty("sub").GetString());
+                userinfo.Dispose();
+                using var altered = new HttpRequestMessage(HttpMethod.Get, "/identity/userinfo");
+                altered.Headers.Authorization = new("Bearer", access[..^8] + (access[^8..] == "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA"));
+                Assert.Equal(HttpStatusCode.Unauthorized, (await validator.SendAsync(altered)).StatusCode);
+            }
+            await SignedByValidatedBy(atA, atB);
+            await SignedByValidatedBy(atB, atA);
+
             // a passkey sign-in started at B, finished at A, and the captured response refused at either
             using var passkey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var credentialId = RandomNumberGenerator.GetBytes(16);

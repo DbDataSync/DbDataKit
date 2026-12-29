@@ -25,7 +25,7 @@ The identity home: who people are and what they may do, for every server, consol
 
 A group of homes on one SQL Server or PostgreSQL state works behind any balancer: an Entra sign-in in progress, a passkey ceremony's challenge and the management tokens used are in the state (`IdentityOneTimeValues`, on the `identity` module), each used once.
 
-Entra's group overage (more than 200 groups: the token has no `groups` claim) is left to the tenant: its administrator limits what the app registration sends with `groupMembershipClaims`, and the home calls no Microsoft Graph.
+Entra's group overage (more than 200 groups: the token has no `groups` claim) is left to the tenant: its administrator limits what the app registration sends with `groupMembershipClaims`, and the home calls no Microsoft Graph. A token in overage (a `_claim_names` entry for `groups`, or `hasgroups`) signs the person in with no Entra groups, which replace the ones their last sign-in carried, so a role an Entra group gave stops; the home logs a warning naming the person and `groupMembershipClaims`. With the claim limited to the groups assigned to the app, the next sign-in carries them and the roles come back.
 
 **What a person holds:**
 

@@ -40,6 +40,8 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
     private string _nonce = "", _subject = "entra-oid-ada";
     private string[] _groups = [];
     private RSA? _signWith;
+    private bool _overage;
+    private int _graphCalls;
 
     public async ValueTask InitializeAsync()
     {
@@ -53,6 +55,8 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
         {
             issuer = _authority, authorization_endpoint = _authority + "/authorize", token_endpoint = _authority + "/token", jwks_uri = _authority + "/keys",
         }));
+        // where an id token in overage says the groups are: the home does not ask
+        _tenant.MapGet("/tenant-1/graph/member-objects", () => { Interlocked.Increment(ref _graphCalls); return Results.Json(new { value = _groups }); });
         _tenant.MapGet("/tenant-1/v2.0/keys", () =>
         {
             var p = _tenantKey.ExportParameters(false);
@@ -106,8 +110,15 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
         var claims = new Dictionary<string, object?>
         {
             ["iss"] = _authority, ["aud"] = "home-app", ["exp"] = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds(), ["sub"] = _subject, ["name"] = "Ada Lovelace",
-            ["email"] = "ada@clearwater.example.invalid", ["nonce"] = _nonce, ["groups"] = _groups,
+            ["email"] = "ada@clearwater.example.invalid", ["nonce"] = _nonce,
         };
+        if (!_overage) claims["groups"] = _groups;
+        else
+        {
+            // what Entra sends in place of a list of more than 200 groups
+            claims["_claim_names"] = new Dictionary<string, object> { ["groups"] = "src1" };
+            claims["_claim_sources"] = new Dictionary<string, object> { ["src1"] = new { endpoint = _authority + "/../graph/member-objects" } };
+        }
         var signingInput = B(new { alg = "RS256", kid = "entra-key-1", typ = "JWT" }) + "." + B(claims);
         return signingInput + "." + Base64Url.EncodeToString((_signWith ?? _tenantKey).SignData(Encoding.ASCII.GetBytes(signingInput), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
     }
@@ -176,6 +187,44 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
         Assert.Equal(ada.Id, claims.GetProperty("sub").GetString());
         Assert.Contains("operator", claims.GetProperty("dbdata_roles").GetProperty($"server:{Server}").EnumerateArray().Select(e => e.GetString()));
     }
+
+    [Fact]
+    public async Task A_token_in_group_overage_gives_no_group_roles_without_asking_graph_and_a_limited_claim_gives_them()
+    {
+        await StartHome(Entra());
+        new HomeDirectory(_database).MapExternalGroup(ExternalSources.Entra, OperatorsGroup, Server, ServerRole.Operator);
+        bool Operates() => new HomeDirectory(_database).RolesOn(new IdentityUserStore(_database).List().Single().Id, Server).Roles.HasFlag(ServerRole.Operator);
+        async Task SignIn()
+        {
+            using var browser = Browser(_homeUrl);
+            var back = await SignInThroughTenant(browser);
+            Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
+            Assert.NotNull(SessionCookie(back));
+        }
+
+        _groups = [OperatorsGroup];
+        await SignIn();
+        Assert.True(Operates());
+
+        // in more groups than a token carries: signed in, with no Entra group, and nothing is asked of Graph
+        _overage = true;
+        await SignIn();
+        Assert.False(Operates());
+        Assert.Equal(0, _graphCalls);
+
+        // the administrator limits groupMembershipClaims to the groups assigned to the app, and the token carries them again
+        _overage = false;
+        await SignIn();
+        Assert.True(Operates());
+    }
+
+    [Theory]
+    [InlineData("""{"sub":"a","_claim_names":{"groups":"src1"}}""", true)]
+    [InlineData("""{"sub":"a","hasgroups":true}""", true)]
+    [InlineData("""{"sub":"a","groups":["g"]}""", false)]
+    [InlineData("""{"sub":"a"}""", false)]
+    public void A_token_says_when_it_left_the_groups_out(string claims, bool omitted) =>
+        Assert.Equal(omitted, HomeIdentity.FromClaims(JsonDocument.Parse(claims).RootElement)!.GroupsOmitted);
 
     [Fact]
     public async Task A_sign_in_started_at_one_instance_of_the_homes_group_is_finished_by_another_and_only_once()
