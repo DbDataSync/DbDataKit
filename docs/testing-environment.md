@@ -119,16 +119,17 @@ the Runner's socket for its tasks, does not work. Build and run the tests there 
 
 ## Temp files of a test run
 
-Each test process has a temp folder of its own, `dkt-<process id>-<random>` under the machine's temp folder, and removes it with everything in it
-when the process ends. So a test, and the code under test, can make files under `Path.GetTempPath()` without leaving them on the machine when the
-test fails before its own cleanup. A test that makes something large still removes it itself, so that one run does not fill the disk.
+On Linux each test run has a temp folder of its own, `dkt-<process id>` under the machine's temp folder, and removes it with everything in it
+when the test process ends. So a test, and the code under test, can make files under `Path.GetTempPath()` without leaving them on the machine when
+the test fails before its own cleanup. A test that makes something large still removes it itself, so that one run does not fill the disk.
 
 The source file `Shared/testing/TestTempRoot.cs` does this: the root `Directory.Build.props` compiles it into every project under a `tests/` folder
-whose name ends in `.Tests` or has `.Tests.` in it. It sets `TMPDIR` (on Windows `TMP` and `TEMP`) before any test runs, and child processes
-inherit it. A process that is killed leaves its folder; a later test run removes a folder whose process is gone once it has not changed for 30
-minutes.
+whose name ends in `.Tests` or has `.Tests.` in it. It sets `TMPDIR` before any test runs, and child processes inherit it. A process that is killed
+leaves its folder; a later test run removes a folder whose process is gone once it has not changed for 30 minutes.
 
-Code that asks for `/tmp` by name, or starts a process with a `TMPDIR` of its own, is outside this folder and cleans up after itself.
+On Windows and macOS the temp folder is left as it is: its path is already long, and one more folder takes some tests' socket paths over the limit
+for a Unix socket. Code that asks for `/tmp` by name, or starts a process with a `TMPDIR` of its own, is outside the run's folder and cleans up
+after itself.
 
 ## The state engine of a test run
 
