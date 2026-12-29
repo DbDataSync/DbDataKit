@@ -36,6 +36,9 @@ internal sealed class FakeRunnerGroup
     /// <summary>The kinds it was asked for (a Gateway's group serves many; a runner's one), in the order of the calls.</summary>
     public ConcurrentQueue<string> Kinds { get; } = new();
 
+    /// <summary>The kept evaluations of its agents, newest first, as <c>GET agents/{name}/evaluations</c> answers them (each with <c>version</c>, <c>channel</c>, <c>score</c>, <c>passed</c>, <c>total</c>).</summary>
+    public List<JsonObject> Evaluations { get; } = [];
+
     public static string Sha(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     public void Map(WebApplication server)
@@ -47,6 +50,11 @@ internal sealed class FakeRunnerGroup
             return ManagementAuthorization.Authorize(c.ManagementToken(), role).Allowed ? then() : Results.Json(new { error = $"This needs the {role.ToString().ToLowerInvariant()} role." }, statusCode: 403);
         }
 
+        server.MapGet("/api/v1/agents/{name}/evaluations", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new JsonObject
+        {
+            ["agent"] = name,
+            ["runs"] = new JsonArray([.. Evaluations.Where(r => (string?)r["channel"] == c.Request.Query["channel"] && (string?)r["version"] == c.Request.Query["version"]).Select(r => (JsonNode)r.DeepClone())]),
+        })));
         server.MapGet("/api/v1/definitions/{kind}/{name}", (HttpContext c, string kind, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new
         {
             name, channels = Active.Select(a => new { channel = a.Key, active = a.Value, staged = (int?)null }),

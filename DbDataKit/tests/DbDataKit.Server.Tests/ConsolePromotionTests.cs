@@ -149,4 +149,24 @@ public sealed class ConsolePromotionTests : IAsyncLifetime
         Assert.Contains("This needs the admin (or publisher) role on Prod runner, and you hold viewer there.", (string)refused.Body!["error"]!);
         Assert.DoesNotContain(prod.Calls, c => c.StartsWith("PUT"));
     }
+
+    [Fact]
+    public async Task An_agent_below_the_minimum_its_policy_sets_for_the_target_channel_is_refused_naming_the_score()
+    {
+        test.Versions[4] = ("agent: 1\nname: triage\naudience: back-end\nmodel: {slot: default}\n", [], null);
+        var agent = new { from = "runner-test", to = "runner-prod", kind = "agent", name = "triage", fromChannel = "test", toChannel = "prod" };
+        app.Services.GetRequiredService<ConsoleAgents>().SetEvaluationMinimum("triage", "prod", 0.8m, "Admin person");
+
+        test.Evaluations.Add(new JsonObject { ["version"] = "4", ["channel"] = "test", ["score"] = 0.5m, ["passed"] = 1, ["total"] = 2 });
+        var refused = await Promote(admin, agent);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Equal("evaluation", (string)refused.Body!["code"]!);
+        Assert.Equal("triage version 4 of test on Test runner cannot be promoted to prod: its last evaluation scored 0.50 (1 of 2 cases passed), below the minimum of 0.80 set for prod.", (string)refused.Body["error"]!);
+        Assert.DoesNotContain(prod.Calls, c => c.StartsWith("PUT ", StringComparison.Ordinal));
+
+        test.Evaluations.Insert(0, new JsonObject { ["version"] = "4", ["channel"] = "test", ["score"] = 0.9m, ["passed"] = 9, ["total"] = 10 });
+        var promoted = await Promote(admin, agent);
+        Assert.Equal(HttpStatusCode.OK, promoted.Status);
+        Assert.Contains(prod.Calls, c => c.StartsWith("PUT definitions/agent/triage ", StringComparison.Ordinal));
+    }
 }
