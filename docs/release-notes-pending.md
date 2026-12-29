@@ -2417,3 +2417,16 @@ Each item below used to get a message of its own naming what replaced it. It now
   under **Vault audit log**; the other nodes' logs stay on their own machines and in the syslog copy. The administrator may name a syslog server
   there for a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
   (`vault-audit/1`); the operations are `vault-audit show`, `set` and `search`. What to do: watch the free space of the machines that hold a node.
+
+## The Gateway serves knowledge projects
+
+- **New: the Gateway module `knowledge` serves the knowledge projects published to its group.** List it in `modules:` of the Gateway's
+  `server.yaml`. A knowledge project published to the group (`PUT /api/v1/definitions/knowledge-project/<name>`) is staged: each instance of the
+  module checks its items, writes them into an index of that version's own, embeds the changed chunks and reports ready, and the last one ready
+  activates it. A rollback serves the previous version's index at once. The instance's state gains the tables of the `knowledge` module, and of
+  `knowledge_vectors` where the engine holds vectors (SQL Server 2025, PostgreSQL with pgvector), only when the module is listed. What to do:
+  nothing, unless you want a Gateway group to serve knowledge.
+- **New: the built-in embedding model published to a Gateway channel is the one that channel's knowledge is embedded with.** The Gateway's
+  publish API now takes the kind `embedding-model`; each instance writes the model's files into its volume, checks them against the recorded
+  hashes and runs the model in its own process. The Gateway's image is larger by the ONNX Runtime library. What to do: nothing; without a
+  published model, knowledge on the Gateway is searched by words.
