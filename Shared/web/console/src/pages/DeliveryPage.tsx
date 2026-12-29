@@ -4,10 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ErrorBanner, useIsAdmin, useReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import { BindingsPanel } from './BindingsPage'
-import {
-  alertFormFrom, alertSummary, alertsApi, buildAlertRule, buildRequest, channelProblem, deliveryApi, describeSchedule, emptyForm, formFromSubscription, outboxLine, sendNowBlockedReason, statusWord, subscriptionProblem,
-  subscriptionStatusWord, type AlertForm, type AlertRule, type DeliveryMessage, type DeliveryOverview, type Subscription, type SubscriptionForm,
-} from '../delivery'
+import { alertFormFrom, alertSummary, alertsApi, buildAlertRule, buildRequest, channelProblem, deliveryApi, describeSchedule, emptyForm, formFromSubscription, outboxLine, sendNowBlockedReason, statusWord, subscriptionProblem, subscriptionStatusWord, type AlertForm, type AlertRule, type DeliveryMessage, type DeliveryOverview, type Subscription, type SubscriptionForm, SUBSCRIPTION_STATUS } from '../delivery'
 
 type Tab = 'channels' | 'subscriptions' | 'alerts' | 'history'
 const TABS: { id: Tab; label: string }[] = [{ id: 'channels', label: 'Channels' }, { id: 'subscriptions', label: 'Subscriptions' }, { id: 'alerts', label: 'Alerts' }, { id: 'history', label: 'History' }]
@@ -224,7 +221,7 @@ function SubscriptionRow(props: { s: Subscription; all: boolean; open: boolean; 
         <td data-testid={`subscription-state-${s.name}`}>{subscriptionStatusWord(s)}{problem && <div className="error" data-testid={`subscription-problem-${s.name}`}>{problem}</div>}</td>
         <td>
           <button type="button" className="btn btn-sm" onClick={props.onEdit} data-testid={`subscription-edit-${s.name}`}>Edit</button>{' '}
-          {s.status === 'active'
+          {s.status === SUBSCRIPTION_STATUS.active
             ? <button type="button" className="btn btn-sm" onClick={props.onPause} data-testid={`subscription-pause-${s.name}`}>Pause</button>
             : <button type="button" className="btn btn-sm" onClick={props.onResume} data-testid={`subscription-resume-${s.name}`}>Resume</button>}{' '}
           <button type="button" className="btn btn-sm" disabled={blocked !== null} title={blocked ?? undefined} onClick={props.onRun} data-testid={`subscription-run-${s.name}`}>Send now</button>{' '}

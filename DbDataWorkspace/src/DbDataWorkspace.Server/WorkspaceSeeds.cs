@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Build.Core;
@@ -32,7 +33,7 @@ public static class WorkspaceSeeds
         catch (SampleDataException ex) { return Answer(kind, [ex.Message], [], tables, seeds); }
         warnings.AddRange(set.Warnings);
         var guards = Guards(root, errors);
-        if (kind == "build") Build(root, set, guards, limit, tables, seeds, errors);
+        if (kind == ProjectKindNames.Build) Build(root, set, guards, limit, tables, seeds, errors);
         else Store(root, set, guards, limit, tables, seeds, errors);
         return Answer(kind, errors, warnings, tables, seeds);
     }

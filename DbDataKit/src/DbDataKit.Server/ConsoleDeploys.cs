@@ -90,7 +90,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var publishes = routes.OfType<JsonObject>().Select(r => new ProjectPublishRoute((string?)r["product"] ?? "", (string?)r["what"] ?? "", (string?)r["description"] ?? "")).ToList();
             var route = DeployRoutes.RouteFor(kind, publishes, deployTarget);
             var preview = string.IsNullOrWhiteSpace(request.Previews) ? null : new AppPreview(request.Previews.Trim(), request.Workspace, request.PreviewName, request.Channel);
-            if (preview is not null && route.What != "app") throw new Refusal(409, "Only an app has a preview with data.");
+            if (preview is not null && route.What != DefinitionKindNames.App) throw new Refusal(409, "Only an app has a preview with data.");
 
             var listed = (contents["items"] as JsonArray ?? []).OfType<JsonObject>().Select(BuildItem.FromJson).ToList();
             var items = listed.Where(i => i.Product == route.Product && i.What == route.What).ToList();
@@ -136,7 +136,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             JsonObject answer;
             try
             {
-                answer = route.What == "app"
+                answer = route.What == DefinitionKindNames.App
                     ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview, ReleaseChannels)
                     : package is { } lazy
                         ? await ArtifactDeploy.PublishPackageAsync(link, deployTarget, lazy.Manifest, lazy.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher.Signer, record)

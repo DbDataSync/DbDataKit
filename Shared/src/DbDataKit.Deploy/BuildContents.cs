@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -48,7 +49,7 @@ public static class BuildContents
     public const string OperationsFolder = "operations";
 
     /// <summary>The folders of a Build project's views under its models folder, and the definition kind each holds: what a build copies and a deploy sends after the models.</summary>
-    public static readonly IReadOnlyList<(string Folder, string Kind)> ViewFolders = [("dashboards", "dashboard"), ("reports", "report")];
+    public static readonly IReadOnlyList<(string Folder, string Kind)> ViewFolders = [("dashboards", DefinitionKindNames.Dashboard), ("reports", DefinitionKindNames.Report)];
 
     /// <summary>The items of a build of a kind with <paramref name="routes"/>, whose folder is <paramref name="buildFolder"/> (it holds <c>artifact/</c>, or <c>app/</c> for an app).</summary>
     public static IReadOnlyList<BuildItem> Of(IReadOnlyList<ProjectPublishRoute> routes, string buildFolder)
@@ -63,8 +64,8 @@ public static class BuildContents
                 case OperationsPackage:
                     Add(items, OperationsPackage, route, null, "artifact/" + OperationsFolder, buildFolder, ["package.yaml"], ["files"]);
                     break;
-                case "semantic-model":
-                    Add(items, "semantic-model", route, null, "artifact", buildFolder, [], ["gateway"]);
+                case DefinitionKindNames.SemanticModel:
+                    Add(items, DefinitionKindNames.SemanticModel, route, null, "artifact", buildFolder, [], ["gateway"]);
                     break;
                 case "model":
                     Add(items, "model", route, null, "artifact", buildFolder, [], ["models"]);
@@ -75,8 +76,8 @@ public static class BuildContents
                         foreach (var model in Directory.EnumerateDirectories(runner).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
                             Add(items, "model-package/" + model, route, model, "artifact/runner/" + model, buildFolder, ["package.yaml"], ["files"]);
                     break;
-                case "app":
-                    Add(items, "app", route, null, "app", buildFolder, [], [""]);
+                case DefinitionKindNames.App:
+                    Add(items, DefinitionKindNames.App, route, null, "app", buildFolder, [], [""]);
                     break;
             }
         return items;

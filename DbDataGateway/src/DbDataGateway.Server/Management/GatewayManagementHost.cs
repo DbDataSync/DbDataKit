@@ -1,5 +1,6 @@
 using DbDataGateway.Server.Secrets;
 using DbDataKit.Recovery;
+using DbDataKit.State;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -337,7 +338,7 @@ public static class GatewayManagementHost
                     var definitions = new DbDataKit.State.DefinitionStore(state);
                     // every channel, not production's alone: the contract guard asks who reads a column in any of them (plan 21 CH06)
                     var instances = new DbDataKit.Apps.AppInstanceStore(definitions, ReleaseChannels(app));
-                    return [.. new[] { "dashboard", "report" }.SelectMany(kind => definitions.ChannelsOfKind(kind).SelectMany(channel => definitions.CurrentOfKind(kind, channel).Select(v => new GatewayConsumer(kind, v.Name, v.DependsOn, channel)))),
+                    return [.. new[] { DefinitionKindNames.Dashboard, DefinitionKindNames.Report }.SelectMany(kind => definitions.ChannelsOfKind(kind).SelectMany(channel => definitions.CurrentOfKind(kind, channel).Select(v => new GatewayConsumer(kind, v.Name, v.DependsOn, channel)))),
                         .. instances.List().Select(i => instances.Resolve(i.Name)?.Instance ?? i).Select(i => new GatewayConsumer(GatewayLineageGraph.AppConsumerKind, i.Name, [.. i.Bindings.Keys.Select(model => "entity-model:" + model)], i.Channel))];
                 },
                 (name, text) => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources[name].Provider),

@@ -199,12 +199,12 @@ public sealed class SubscriptionTests
         Assert.True(store.Update(id, edited, first, row.Version));
         Assert.Equal(("Weekly sales EU", "Europe/Berlin"), (store.Find(id)!.Fields.Name, store.Find(id)!.Fields.TimeZone));
 
-        Assert.True(store.SetStatus(id, "paused", null, null));
+        Assert.True(store.SetStatus(id, SubscriptionStatus.Paused, null, null));
         Assert.Null(store.Find(id)!.NextRunAt);
         Assert.Empty(store.ClaimDue(T0 + TimeSpan.FromDays(30), _ => T0));
-        Assert.True(store.SetStatus(id, "active", null, first));
+        Assert.True(store.SetStatus(id, SubscriptionStatus.Active, null, first));
         Assert.Equal("active", store.Find(id)!.Status);
-        Assert.Throws<ArgumentException>(() => store.SetStatus(id, "active", null, null));
+        Assert.Throws<ArgumentException>(() => store.SetStatus(id, SubscriptionStatus.Active, null, null));
 
         store.RecordRun(id, T0, SubscriptionOutcomes.Sent, "sales.pdf is in the outbox", Guid.NewGuid(), "run-1");
         store.RecordRun(id, T0 + TimeSpan.FromDays(1), SubscriptionOutcomes.Failed, "no browser", problem: "the host has no browser");

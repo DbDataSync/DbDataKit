@@ -24,7 +24,7 @@ public static class ArtifactDeploy
         {
             "package" or "model-package" or BuildContents.OperationsPackage => await PublishPackageAsync(link, target, folder, options, actor, step, ct, publisher.Signer, build),
             "model" => await PublishModelsAsync(link, publisher, target, folder, options, step, ct, build),
-            "semantic-model" => await PublishSemanticModelsAsync(link, publisher, target, Path.Combine(folder, "gateway"), options, step, ct, build),
+            DefinitionKindNames.SemanticModel => await PublishSemanticModelsAsync(link, publisher, target, Path.Combine(folder, "gateway"), options, step, ct, build),
             _ => throw new DeployException($"A {kindName} project publishes '{route.What}' to a {route.Product}, which this server does not know how to send.", 409),
         };
 

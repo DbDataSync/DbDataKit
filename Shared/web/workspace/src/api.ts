@@ -1,4 +1,5 @@
 import { apiUrl, request, type OutboundState } from '@dbdatakit/shell'
+import { PROJECT_KIND } from './projectKinds'
 
 /** A project the server hosts (`GET /api/v1/projects`): its kind (an app today) and how many workspaces it has now. */
 export interface ProjectSummary { id: string; kind: string; title: string | null; workspaces: number; created: string }
@@ -163,7 +164,7 @@ export const workspaceApi = {
   /** Stores the list (an administrator's); `null` removes it. */
   setOutbound: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
   projects: () => request<{ projects: ProjectSummary[] }>('/api/v1/projects').then((r) => r.projects),
-  createProject: (id: string, title: string | null, kind?: string, template?: string) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== 'app' ? { kind } : {}), ...(template ? { template } : {}) })),
+  createProject: (id: string, title: string | null, kind?: string, template?: string) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== PROJECT_KIND.app ? { kind } : {}), ...(template ? { template } : {}) })),
   projectKinds: () => request<{ kinds: ProjectKindInfo[] }>('/api/v1/project-kinds').then((r) => r.kinds),
   check: (project: string, id: string) => request<CheckResult>(`${ws(project, id)}/check`),
   runTests: (project: string, id: string) => request<TestRun>(`${ws(project, id)}/tests`, { method: 'POST' }),

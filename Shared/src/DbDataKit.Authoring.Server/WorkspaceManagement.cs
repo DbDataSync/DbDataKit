@@ -119,7 +119,7 @@ public static class WorkspaceManagement
             if (ManagementAuthorization.Authorize(token, ServerRole.Admin) is { Allowed: false } refused) return Refused(refused);
             var body = await Body(context);
             string? id, title, kind, template;
-            try { (id, title, kind, template) = (body?["id"]?.GetValue<string>(), body?["title"]?.GetValue<string>(), body?["kind"]?.GetValue<string>() ?? "app", body?["template"]?.GetValue<string>()); }
+            try { (id, title, kind, template) = (body?["id"]?.GetValue<string>(), body?["title"]?.GetValue<string>(), body?["kind"]?.GetValue<string>() ?? ProjectKindNames.App, body?["template"]?.GetValue<string>()); }
             catch (InvalidOperationException) { id = title = kind = template = null; }
             if (id is null || kind is null) return Results.Json(new { error = "The body is a JSON object with the project's \"id\" (and optionally a \"title\", a \"kind\", app by default, and a \"template\" of that kind)." }, statusCode: StatusCodes.Status400BadRequest);
             try
@@ -309,7 +309,7 @@ public static class WorkspaceManagement
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            if (store.FindProject(hosted.Id)!.Kind != "store") return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (store.FindProject(hosted.Id)!.Kind != ProjectKindNames.Store) return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
             if (storeSample is null) return Results.Json(new { error = "This server does not make the sample rows of a store project." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with optional \"seed\" (default 1), \"scale\" (1 to 10000, default 100) and \"limit\" (1 to 500, default 50).";
@@ -326,7 +326,7 @@ public static class WorkspaceManagement
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            if (store.FindProject(hosted.Id)!.Kind != "sync") return Results.Json(new { error = "Sample source tables are for a sync project." }, statusCode: StatusCodes.Status409Conflict);
+            if (store.FindProject(hosted.Id)!.Kind != ProjectKindNames.Sync) return Results.Json(new { error = "Sample source tables are for a sync project." }, statusCode: StatusCodes.Status409Conflict);
             if (syncSample is null) return Results.Json(new { error = "This server does not make the sample source tables of a sync project." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with \"replication\" (the folder name under config/replications/) and optional \"seed\" (default 1), \"scale\" (1 to 10000, default 100) and \"limit\" (1 to 500, default 50).";
@@ -345,7 +345,7 @@ public static class WorkspaceManagement
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
             var kind = store.FindProject(hosted.Id)!.Kind;
-            if (kind is not ("build" or "store")) return Results.Json(new { error = "Seeds are for a build or store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (kind is not (ProjectKindNames.Build or ProjectKindNames.Store)) return Results.Json(new { error = "Seeds are for a build or store project." }, statusCode: StatusCodes.Status409Conflict);
             if (seedPreview is null) return Results.Json(new { error = "This server does not run the seeds of a draft." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with an optional \"limit\" (1 to 500, default 50): the rows shown of each seed.";

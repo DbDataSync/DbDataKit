@@ -22,7 +22,7 @@ public sealed class ServingKindsTests : IDisposable
     [Fact]
     public void Every_serving_kind_is_registered_for_serving_targets_in_serve_mode()
     {
-        foreach (var name in new[] { "semantic-model", "data-source", "entity-model", "app", "app-instance", "app-nav" })
+        foreach (var name in new[] { DefinitionKindNames.SemanticModel, DefinitionKindNames.DataSource, DefinitionKindNames.EntityModel, DefinitionKindNames.App, DefinitionKindNames.AppInstance, DefinitionKindNames.AppNavigation })
         {
             var kind = ServingKinds.All.Find(name);
             Assert.NotNull(kind);
