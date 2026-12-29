@@ -86,6 +86,7 @@
     <Project Path="src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
     <Project Path="src/DbDataKit.Testing.FileServers/DbDataKit.Testing.FileServers.csproj" />
     <Project Path="src/DbDataKit.Testing.Ports/DbDataKit.Testing.Ports.csproj" />
+    <Project Path="src/DbDataKit.Testing.Git/DbDataKit.Testing.Git.csproj" />
     <Project Path="src/DbDataKit.Testing.Suite/DbDataKit.Testing.Suite.csproj" />
     <Project Path="src/DbDataKit.Testing.Vault/DbDataKit.Testing.Vault.csproj" />
     <Project Path="src/DbDataKit.Testing.State/DbDataKit.Testing.State.csproj" />

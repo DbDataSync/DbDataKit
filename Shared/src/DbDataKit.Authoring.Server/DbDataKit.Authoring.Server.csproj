@@ -24,6 +24,7 @@
     <ProjectReference Include="..\DbDataKit.Sync.Drivers.Descriptor\DbDataKit.Sync.Drivers.Descriptor.csproj" />   <!-- the type map and quoting of a draft's driver.yaml, for its offline checks -->
     <ProjectReference Include="..\DbDataKit.Runner.Packaging\DbDataKit.Runner.Packaging.csproj" />   <!-- an integration draft's check and package, built in process with Roslyn; nothing built is run -->
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sql.Polyglot\DbDataKit.Sql.Polyglot.csproj" />   <!-- the failure of a missing SQL library, answered to the caller with its fix -->
     <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />   <!-- the type tables and the lexer the offline checks of a sync draft read -->
     <ProjectReference Include="..\DbDataKit.Transfer\DbDataKit.Transfer.csproj" />   <!-- FidelityRules: whether a source type fits a target type -->
     <ProjectReference Include="..\DbDataKit.DataModel\DbDataKit.DataModel.csproj" />

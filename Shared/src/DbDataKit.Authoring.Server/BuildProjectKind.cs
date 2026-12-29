@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DbDataKit.Authoring;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataKit.Authoring.Server;
 
@@ -35,6 +36,8 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? tim
         timer.CancelAfter(callLimit);
         var running = Task.Run(() => call(engine, timer.Token), timer.Token);
         try { return await running.WaitAsync(timer.Token); }
+        // an engine that cannot load its SQL library is unavailable here: the caller is told which library and how to get it, not only that the request failed
+        catch (PolyglotLibraryMissingException ex) { throw new ProjectKindUnavailableException(ex.Message, ex); }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             // the engine's thread ends at its next step; what it throws then is observed here, so it is never an unobserved task exception

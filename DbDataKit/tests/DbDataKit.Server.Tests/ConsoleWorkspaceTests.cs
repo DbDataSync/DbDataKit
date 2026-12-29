@@ -326,7 +326,12 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         Assert.Null(ServerProducts.RoleNeeded("dbdatakit-runner", "GET", "api/v1/projects"));      // another product's table is its own
         Assert.True(ServerProducts.Relayable("dbdatabuild", "DELETE", "api/v1/projects/x"));   // a product with no table is not limited
         // every route of the table is a call a screen makes: the list is the whole of what passes
-        Assert.Equal(67, ServerProducts.WorkspaceRoutes.Count);
+        Assert.Equal(71, ServerProducts.WorkspaceRoutes.Count);
+        // a project's git remote: given by an administrator, fetched by anyone who reads the project; a draft updated from it by its author
+        Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdatakit-workspace", "PUT", "api/v1/projects/orders/remote"));
+        Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/fetch"));
+        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/pull"));
+        Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/pull/abort"));
         // a Build draft's support matrix and a model's query columns are read only
         Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/projects/orders/workspaces/ada-draft/matrix"));
         Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/model-columns"));
