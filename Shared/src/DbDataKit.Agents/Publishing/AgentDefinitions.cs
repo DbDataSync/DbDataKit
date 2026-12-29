@@ -25,6 +25,13 @@ public static class AgentDefinitions
     /// <summary>The name of the model slot's binding in a channel, as the registry lists the slot: <c>model:default</c>.</summary>
     public static string SlotName(string slot) => "model:" + slot;
 
+    /// <summary>The kinds of the three that a target type accepts (<c>runner</c>: agent and skill), registered in <paramref name="kinds"/>.</summary>
+    public static DefinitionKinds Register(DefinitionKinds kinds, string target)
+    {
+        foreach (var kind in Register(new DefinitionKinds()).All.Where(k => k.TargetTypes.Contains(target, StringComparer.Ordinal))) kinds.Register(kind);
+        return kinds;
+    }
+
     public static DefinitionKinds Register(DefinitionKinds kinds)
     {
         kinds.Register(new DefinitionKind(Agent, ["serving", "runner"], PublishMode.Serve)

@@ -113,6 +113,14 @@ service RunnerApi {
   rpc HttpSend(HttpSendRequest) returns (HttpSendReply);
   // one page of a GET that pages; the reply's resume asks for the next one
   rpc HttpPage(HttpPageRequest) returns (HttpPageReply);
+
+  // agents (additive): the definitions the run was given (the agents its package depends on, with their skills and subagents) and the model of
+  // one of those agents, opened with OpenConnection (api "model/1", the agent's name as the slot). The runner holds the model's key and records
+  // each model call as a turn; the task sends the conversation and gets the model's answer.
+  rpc ReadDefinition(ReadDefinitionRequest) returns (ReadDefinitionReply);
+  rpc ModelChat(ModelChatRequest) returns (ModelChatReply);
+  // the result of an agent's evaluation set, kept by the runner: only a run of the runner's built-in package dbdatakit-agents sends it
+  rpc RecordEvaluation(RecordEvaluationRequest) returns (RecordEvaluationReply);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -136,6 +144,7 @@ message StartInfo {
   map<string, string> connection_handles = 10;
   ProgressSnapshot progress = 11;
   int64 cancellation_grace_ms = 12;
+  map<string, int32> definitions = 13;   // kind:name to the version the run was given (additive)
 }
 
 enum EndState {
@@ -1014,4 +1023,49 @@ message HttpPageReply {
   bool has_page = 1;             // false: there are no more pages
   repeated string items_json = 2;
   optional string resume = 3;    // absent on the last page
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// agents
+
+// A definition the run was given (StartInfo.definitions), by kind and name.
+message ReadDefinitionRequest {
+  string kind = 1;
+  string name = 2;
+}
+
+message DefinitionFileMessage {
+  string path = 1;
+  bytes content = 2;
+}
+
+message ReadDefinitionReply {
+  string kind = 1;
+  string name = 2;
+  int32 version = 3;
+  string manifest = 4;
+  repeated DefinitionFileMessage files = 5;
+  repeated string depends_on = 6;
+}
+
+// One request to the model of a handle opened with api "model/1": the conversation, the tools and the options as JSON (ModelWire of DbDataKit.Agents),
+// and what the turn was given (layer/id@version per line), which the runner keeps with the turn's record.
+message ModelChatRequest {
+  string handle = 1;
+  string request_json = 2;
+  optional string context_record = 3;
+}
+
+message ModelChatReply {
+  string response_json = 1;   // the model's answer as JSON (ModelWire)
+  string model = 2;           // connection/model of the model that answered
+  int32 turn = 3;             // the turn's number in the handle's conversation, from 1
+}
+
+message RecordEvaluationRequest {
+  string result_json = 1;     // the evaluation run's result as JSON (EvaluationRunResult of DbDataKit.Agents)
+}
+
+message RecordEvaluationReply {
+  string id = 1;              // the evaluation run's id as the runner keeps it
 }

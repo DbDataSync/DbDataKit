@@ -158,7 +158,7 @@ public sealed partial class TaskExecutor : ITaskRunner
             if (request is { RuntimeDirectory: not null, RuntimeKey: { } runtimeKey }) Directory.CreateDirectory(ExtractDirectoryOf(runtimeKey));
             inDoubt = reconciled ?? Reconcile(request, log);
 
-            var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace) { ReadLoginOnlySlots = request.ReadLoginOnlySlots };
+            var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace) { ReadLoginOnlySlots = request.ReadLoginOnlySlots, Definitions = request.Definitions, AgentModels = request.AgentModels };
             var lifetime = (timeout ?? TimeSpan.FromDays(1)) + request.CancellationGrace + _options.ExitWait + TimeSpan.FromMinutes(5);
             // the logins of the slots that ask for injection (plan 28c E02): resolved here, put in the child's environment and nowhere else; a login that cannot be resolved fails the run before a process exists
             IReadOnlyDictionary<string, string> injected = !hosted && request.Slots.Count > 0 && _options.Slots is { } slots
