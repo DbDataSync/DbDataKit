@@ -85,7 +85,9 @@ public sealed class KnowledgeProjectModule : IDefinitionSubscriber
     /// Builds the index of a version beside the one the channel serves: checks every item, writes the words, takes over the vectors of unchanged chunks and embeds the rest. Safe to run again (what is there is not written or embedded again).
     /// </summary>
     /// <exception cref="KnowledgeStageRefusedException">A file does not check.</exception>
-    public async Task<StageReport> StageAsync(string project, int version, CancellationToken cancellation = default)
+    public Task<StageReport> StageAsync(string project, int version, CancellationToken cancellation = default) => StageCoreAsync(project, version, embed: true, cancellation);
+
+    private async Task<StageReport> StageCoreAsync(string project, int version, bool embed, CancellationToken cancellation)
     {
         var files = KnowledgeDefinitions.Files(_publisher, _payloads, project, version);
         var parsed = KnowledgeProject.LoadFiles(project, files);
@@ -113,13 +115,16 @@ public sealed class KnowledgeProjectModule : IDefinitionSubscriber
         string? problem = null;
         if (_vectors is not null && _binding() is { } binding)
         {
-            var embedder = new KnowledgeEmbedder(_vectors, channel);
+            // taking a vector over asks no model, so it is done even when the embedding itself is left to the background step
             if (served is not null && _vectors.ReadyIndex(served) is { } ready && ready.ModelId == binding.ModelId)
             {
                 if (_vectors.Indexes(channel).All(i => i.ModelId != ready.ModelId)) _vectors.Begin(channel, ready.ModelId, ready.Dimension);
                 copied = _vectors.CopyUnchanged(served, channel, ready.ModelId, ready.Dimension);
             }
-            var run = await embedder.RunAsync(binding, cancellation: cancellation).ConfigureAwait(false);
+        }
+        if (embed && _vectors is not null && _binding() is { } model)
+        {
+            var run = await new KnowledgeEmbedder(_vectors, channel).RunAsync(model, cancellation: cancellation).ConfigureAwait(false);
             embedded = run.Embedded;
             failed = run.Failed;
             problem = run.Problem;
@@ -140,8 +145,9 @@ public sealed class KnowledgeProjectModule : IDefinitionSubscriber
     public void Apply(string name, DefinitionVersion? current)
     {
         if (current is null) { Remove(name); return; }
+        // words only: the model is never asked here, so a follower that hands over an activation is not held up by an embedding server
         if (_store.Counts(IndexChannel(name, current.Version)).Items == 0)
-            StageAsync(name, current.Version).GetAwaiter().GetResult();
+            StageCoreAsync(name, current.Version, embed: false, CancellationToken.None).GetAwaiter().GetResult();
         Prune(name);
     }
 

@@ -7,7 +7,7 @@ using DbDataKit.State;
 namespace DbDataGateway.Server.Serving;
 
 /// <summary>
-/// The serving kinds in plan 30's registry (PB01): <c>semantic-model</c>, <c>data-source</c>, <c>entity-model</c> and the apps' <c>app</c>, <c>app-instance</c> and <c>app-nav</c>, next to the views' <c>dashboard</c> and <c>report</c> (those register
+/// The serving kinds in plan 30's registry (PB01): <c>semantic-model</c>, <c>data-source</c>, <c>entity-model</c>, the knowledge module's <c>knowledge-project</c> and <c>embedding-model</c>, and the apps' <c>app</c>, <c>app-instance</c> and <c>app-nav</c>, next to the views' <c>dashboard</c> and <c>report</c> (those register
 /// themselves in <see cref="GatewayViewsPublishing"/>). Each has the validator the per-kind endpoint runs before it publishes, the formats its program reads (24a UC01) and target type <c>serving</c>, mode <c>serve</c>. Slots: a model names the data sources it needs as slots in its manifest (<c>slots</c>, plan 33 SW01), and a version that names one is refused until the channel binds it; a data source has a slot per secret
 /// reference its file names (<see cref="DataSourceSlots"/>, plan 30 PB02), bound to the secret of the same name the Gateway holds; the others declare none. A store from <see cref="StoreOf"/> publishes through this registry.
 /// </summary>
@@ -23,6 +23,9 @@ public static class ServingKinds
         kinds.Register(new DefinitionKind(PublishedDataSources.DefinitionKind, [TargetType], PublishMode.Serve) { Formats = DefinitionFormats.Of(ConnectionDefinition.CurrentVersion), Validator = ValidateDataSource, FormatOf = text => ConnectionDefinitionLoader.FormatOfText(text),
             SlotsOf = DataSourceSlots.Of, HowToBind = DataSourceSlots.HowToBind });
         kinds.Register(new DefinitionKind(PublishedEntityModels.DefinitionKind, [TargetType], PublishMode.Serve) { Formats = DefinitionFormats.Of(DataModelLoader.Version), Validator = ValidateEntityModel, FormatOf = EntityModelFormat, SlotsOf = manifest => SlotsOfModel(EntityModelSlots(manifest), SlotAccess.Write) });
+        // the knowledge module's two kinds: a knowledge project (staged, so it is indexed before the channel moves) and the files of the built-in embedding model it embeds with
+        DbDataKit.Knowledge.Cli.KnowledgeDefinitions.Register(kinds);
+        DbDataKit.Knowledge.Onnx.ModelFiles.Register(kinds);
         return DbDataKit.Apps.AppDefinitions.Register(kinds);
     }
 
