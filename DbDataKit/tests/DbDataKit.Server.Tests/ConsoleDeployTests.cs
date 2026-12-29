@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Deploy;
 using DbDataKit.Identity;
+using DbDataKit.Operations;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using DbDataWorkspace.Server;
@@ -80,6 +81,9 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         await workspace.StartAsync();
 
         var consoleDirectory = Path.Combine(directory, "console");
+        // the model connection an MCP client of an agent's tests goes through
+        Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
+        File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);
         // people who sign in through an identity home hold the roles it gives them on each server and project, which is how a person reads one project of a Workspace server and publishes on a Runner
         console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
@@ -834,5 +838,77 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Contains("what a publisher key published is handed over on a Gateway", (string?)onRunner.Body!["error"]);
         var audited = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: ConsoleDeploys.HandoverVerb));
         Assert.Contains(audited, a => a.Entry.ActorId == personId && a.Entry.Outcome == "refused" && a.Entry.TargetId == runnerId);
+    }
+
+    /// <summary>
+    /// A call of one of the console's deploy operations by Ada's agent, through her MCP client, as the console's MCP endpoint makes it: through the console's pipeline, with <paramref name="approver"/> answering for her
+    /// when the call asks.
+    /// </summary>
+    private async Task<OperationResult> AgentAsync(Func<DeployOperations, Operation> operation, JsonObject input, IOperationApprover approver)
+    {
+        var caller = new OperationCaller(personId, DbDataKit.Web.Trust.OperationEndpoints.RoleNames(ServerRole.Viewer), OperationConnection.McpClient, "claude-desktop") { ModelConnection = "outside-agents" };
+        return await console.Services.GetRequiredService<OperationPipeline>().InvokeAsync(operation(console.Services.GetRequiredService<DeployOperations>()), caller, input, approver);
+    }
+
+    [Fact]
+    public async Task An_agent_deploys_a_build_to_the_runner_runs_its_task_and_reads_the_run_as_its_person_each_change_asking_the_person()
+    {
+        var (draft, build) = await BuildAsync("orders", "sync");
+        var approver = new YesApprover();
+
+        // the deploy asks Ada; once she said yes it is hers, and its answer carries the Runner's own answer to package publish
+        var deployed = await AgentAsync(o => o.Create, new JsonObject
+        {
+            ["workspace_server"] = workspaceId, ["project"] = "orders", ["workspace"] = draft, ["build"] = build, ["target"] = runnerId, ["channel"] = "dev", ["serve"] = true,
+            ["bind"] = new JsonObject { ["source"] = "erp" },
+        }, approver);
+        Assert.True(deployed.Error is null, deployed.Error?.Text);
+        var created = (DeployCreated)deployed.Value!;
+        Assert.Equal(("orders", "dev", "serve", 1), (created.Deployed.Published.Package, created.Deployed.Published.Channel, created.Deployed.Published.Mode, created.Deployed.Published.Version));
+        Assert.Equal(personId, created.Deploy.DeployedBy);
+        Assert.Single(approver.Asked);
+
+        // the list is a read: it asks nothing
+        var listed = (DeployList)(await AgentAsync(o => o.List, new JsonObject { ["workspace_server"] = workspaceId, ["project"] = "orders" }, approver)).Value!;
+        Assert.Equal(created.Deploy.Id, Assert.Single(listed.Deploys).Id);
+        Assert.Single(approver.Asked);
+
+        // a run writes data, so it asks every time; its answer is the Runner's own answer to task run
+        var started = await AgentAsync(o => o.RunStart, new JsonObject { ["deploy"] = created.Deploy.Id, ["task"] = "load", ["served"] = true }, approver);
+        Assert.True(started.Error is null, started.Error?.Text);
+        var run = ((DeployRunStarted)started.Value!).Run;
+        Assert.Equal("orders/dev/load", run.Task);
+        Assert.Equal(2, approver.Asked.Count);
+        for (var i = 0; ; i++)
+        {
+            var read = await AgentAsync(o => o.RunShow, new JsonObject { ["deploy"] = created.Deploy.Id, ["run"] = run.Run, ["step"] = "pass-record" }, approver);
+            if (read.Error is { Reason: OperationFailures.NotFound } && i < 100) { await Task.Delay(100); continue; }
+            Assert.True(read.Error is null, read.Error?.Text);
+            var shown = (DeployRunShown)read.Value!;
+            if (shown.Run.Run.Finished is null && i < 300) { await Task.Delay(100); continue; }
+            Assert.Equal(("succeeded", "orders", "dev"), (shown.Run.Run.Outcome, shown.Run.Run.Package, shown.Run.Run.Channel));
+            Assert.Equal("Succeeded", (string?)JsonNode.Parse(shown.Steps[0].Result!)!["status"]);
+            break;
+        }
+
+        // the install's audit has the agent's deploy and run, each with what it acted on as the target
+        var audit = console.Services.GetRequiredService<AuditLog>();
+        Assert.Equal((personId, "mcp_client", runnerId), Assert.Single(audit.Read(new AuditQuery(Verb: "deploy.create")).Select(r => (r.Entry.ActorId, r.Entry.ViaKind, r.Entry.TargetId))));
+        Assert.Equal(created.Deploy.Id, Assert.Single(audit.Read(new AuditQuery(Verb: "deploy_run.start"))).Entry.TargetId);
+    }
+
+    [Fact]
+    public async Task An_agents_deploy_of_a_failed_build_fails_with_the_steps_and_the_deploy_kept_in_its_details()
+    {
+        var (draft, failed) = await BuildAsync("broken", "sync", new Dictionary<string, string> { ["broken"] = "on purpose" }, succeeds: false);
+
+        var refused = await AgentAsync(o => o.Create, new JsonObject
+        {
+            ["workspace_server"] = workspaceId, ["project"] = "broken", ["workspace"] = draft, ["build"] = failed, ["target"] = runnerId, ["channel"] = "dev",
+        }, new YesApprover());
+        var error = Assert.IsType<OperationError>(refused.Error);
+        Assert.Equal(("This build is failed, so there is nothing to publish. Only a build that succeeded is published.", OperationFailures.Conflict), (error.Message, error.Reason));
+        Assert.Equal(("refused", "broken"), ((string?)error.Details!["deploy"]!["outcome"], (string?)error.Details["deploy"]!["project"]));
+        Assert.NotNull(error.Details["steps"]);
     }
 }
