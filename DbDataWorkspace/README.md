@@ -1,6 +1,6 @@
 # DbDataWorkspace
 
-The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app, a Build, Store, Sync or integration project, see [`docs/integrations.md`](../docs/integrations.md); a new kind is added by the recipe in "Adding a kind of project"); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
+The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app, a Build, Store, Sync, integration or agent project, see [`docs/integrations.md`](../docs/integrations.md); a new kind is added by the recipe in "Adding a kind of project"); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. A preview with live data is a preview instance on the Gateway, sent by the console ([docs/apps.md](../docs/apps.md#building-previewing-and-publishing-in-the-workspace-server)). **Not built:** a git remote for a project. The builds write the `build` table of the state module.
 
 The commands below are those of the program `dbdatakit-workspace`. On an install the program is in the Workspace's container, and a person runs a
@@ -158,9 +158,21 @@ Example: on `dbo.Lines`, Ana opens **Verify**, clicks **Add check**, names it `r
 
 Example: on the replication `orders`, Ana picks the target `dw` and the database `warehouse` on the Overview, opens Table Mappings, ticks `dbo.customers` and `dbo.invoices` and clicks **Create 2 mappings**. Two files appear under `config/replications/orders/table-mappings/` marked not saved; `dbo.invoices` has no key in the source, so on its Column Mapping tab she ticks `invoice_no` under Primary key, presses **Save mapping**, then **Save** in the chrome for the rest.
 
+## Agent projects
+
+A project of kind `agent` holds agent definitions, their instructions, skills and knowledge
+([docs/agent-tools.md](../docs/agent-tools.md#agent-projects) lists the folders). Beside the Files area and the Check tab it has:
+
+- **The Conversations tab.** **Run conversations** runs the scripted test conversations of the saved draft and shows each turn: what was said, the
+  tools called, the answer, what the model was given and which checks held. No model is called
+  ([docs/agent-tools.md](../docs/agent-tools.md#scripted-test-conversations)).
+- **A preview under a knowledge file.** It says which agents of the project the typed text reaches, and why.
+
+A new agent project starts with one agent, one instruction for every agent and one conversation that passes.
+
 ## Adding a kind of project
 
-A kind of project (an agent, an action, a knowledge project beside the app, build, store, sync and integration kinds) is one class and one line in
+A kind of project (an action or a knowledge project, beside the app, build, store, sync, integration and agent kinds) is one class and one line in
 the server: everything else reads the kind from the registry. A kind added this way gets, with no other code, the **New project** choice and
 `project create --kind`, a first commit from its template, the Check tab and the check beside an open file, forms for the files it names, a build
 and its Builds tab, and publishing from the Builds tab through the console.

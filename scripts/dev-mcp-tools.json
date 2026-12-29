@@ -5,7 +5,7 @@
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3c1a689c4fd5a5c6da7c0c1982e8190ca20cdbcc23ac46430a8b939cf236f0e1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "7f12da2737760719350738c1f972dee7ee4f2c9139d12bbeb99342890b8c63b5",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "70d4f06620378de84b952c34ad28ed4b576c7ec08b9b65686d8d33079422dc59"
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "1f84684835736625c28fcec212c9b7c8667dc9080eba8029d18eaa6f6da52b6c"
   },
   "tools": [
     {
@@ -18230,58 +18230,6 @@
     {
       "route": "console",
       "service": "gateway",
-      "operation": "app_client_redirect_add",
-      "tool": {
-        "name": "app_client_redirect_add_on_gateway",
-        "description": "Adds sign-in return addresses to an app client, which keeps the ones it has: the home may then send a signed-in person there, on the development gateway [Repo files only (no target connection)]",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "description": "The client's id, as the list of clients gives it."
-            },
-            "redirect_uris": {
-              "type": [
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": "string"
-              },
-              "default": null,
-              "description": "The https addresses to add; the ones the client has stay."
-            }
-          },
-          "required": [
-            "id"
-          ],
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "id"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "readOnlyHint": false,
-          "traits": [
-            "reads-definitions",
-            "writes-definitions"
-          ]
-        }
-      }
-    },
-    {
-      "route": "console",
-      "service": "gateway",
       "operation": "app_client_register",
       "tool": {
         "name": "app_client_register_on_gateway",
@@ -18362,6 +18310,58 @@
             "reads-definitions",
             "writes-definitions",
             "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "app_client_redirect_add",
+      "tool": {
+        "name": "app_client_redirect_add_on_gateway",
+        "description": "Adds sign-in return addresses to an app client, which keeps the ones it has: the home may then send a signed-in person there, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The client's id, as the list of clients gives it."
+            },
+            "redirect_uris": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The https addresses to add; the ones the client has stay."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
           ]
         }
       }
@@ -22809,7 +22809,7 @@
                 "null"
               ],
               "default": null,
-              "description": "Its kind: app (the default), build, store, sync or integration."
+              "description": "Its kind: app (the default), build, store, sync, integration or agent."
             },
             "title": {
               "type": [
@@ -23499,6 +23499,376 @@
             "message",
             "isolation",
             "tests",
+            "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "conversation_run",
+      "tool": {
+        "name": "conversation_run_on_workspace",
+        "description": "Runs the scripted test conversations of an agent project's draft, with the model's replies written in each file, so no model is called: each turn's calls, answer, the knowledge the model was given and whether its checks held, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id."
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "One conversation file (agents/<name>/tests/conversations/who.yml); every one of the draft when left out."
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            },
+            "conversations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "agent": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  },
+                  "problem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "turns": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "user": {
+                          "type": "string"
+                        },
+                        "calls": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "tool": {
+                                "type": "string"
+                              },
+                              "arguments": {
+                                "type": "string"
+                              },
+                              "result": {
+                                "type": "string"
+                              },
+                              "is_error": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "tool",
+                              "arguments",
+                              "result",
+                              "is_error"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "answer": {
+                          "type": "string"
+                        },
+                        "given": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "check": {
+                                "type": "string"
+                              },
+                              "passed": {
+                                "type": "boolean"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "check",
+                              "passed",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "passed": {
+                          "type": "boolean"
+                        },
+                        "problem": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "user",
+                        "calls",
+                        "answer",
+                        "given",
+                        "checks",
+                        "passed",
+                        "problem"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "agent",
+                  "file",
+                  "title",
+                  "passed",
+                  "problem",
+                  "turns"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "diagnostics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "severity": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "severity",
+                  "code",
+                  "message",
+                  "file",
+                  "line"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "ok",
+            "message",
+            "conversations",
+            "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "knowledge_preview",
+      "tool": {
+        "name": "knowledge_preview_on_workspace",
+        "description": "Says what a knowledge file of an agent project's draft is about and which of its agents it reaches: given from the start, given once the work touches its subject, found by search, or not at all, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id."
+            },
+            "path": {
+              "type": "string",
+              "description": "A knowledge file of the draft (knowledge/naming.md, or agents/<name>/knowledge/x.md)."
+            },
+            "content": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The file's text as typed, to preview before it is saved; the saved file when left out."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "subjects": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "agent": {
+                    "type": "string"
+                  },
+                  "reach": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "agent",
+                  "reach",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "diagnostics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "severity": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "severity",
+                  "code",
+                  "message",
+                  "file",
+                  "line"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "path",
+            "title",
+            "role",
+            "subjects",
+            "agents",
             "diagnostics"
           ],
           "additionalProperties": false

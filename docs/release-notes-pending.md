@@ -2431,3 +2431,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A new kind of Workspace project is one class
 
 - **New: a kind of project declares the forms of its files and publishes Gateway definitions with no other code.** `GET /api/v1/project-kinds` answers, per kind, `files` (which files the Files area shows as forms) and `schemas` (the JSON schemas of those forms), and a publish route may name a `definition` kind: a build writes the definitions under `artifact/definitions/`, and the console publishes each to a Gateway as a version of that kind, signed over the build record. The Workspace's state keeps any kind's name, so `WorkspaceModule.ProjectKinds` is gone; the server's list of kinds is `StandardProjectKinds`, and `project create --kind` offers what it lists. What to do: nothing. A kind is added by the steps in `DbDataWorkspace/README.md`, "Adding a kind of project".
+
+## Agents are authored in the Workspace
+
+- **New: a Workspace project of kind `agent` holds agent definitions, instructions, skills and knowledge, with scripted test conversations.** Make one on the Workspaces screen (**New project**, kind **Agents**) or with `dbdatakit-workspace project create <id> --kind agent`. The **Conversations** tab runs `agents/<name>/tests/conversations/*.yml` with the model's replies written in each file, so no model is called, and a knowledge file's editor lists the agents of the project it reaches. The Workspace has the operations `conversation run` and `knowledge preview` (`POST .../workspaces/{id}/conversations/test` and `.../knowledge/preview`), which an agent calls as `conversation_run_on_workspace` and `knowledge_preview_on_workspace`. The project publishes nothing yet. What to do: nothing.
+

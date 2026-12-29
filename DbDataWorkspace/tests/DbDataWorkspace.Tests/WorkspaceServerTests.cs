@@ -163,7 +163,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         Assert.Contains("not a project name", Fails("project", "create", "Has Spaces"));
         Assert.Contains("already hosts", Fails("project", "create", "orders"));
         Assert.Contains("not the folder of a git repository", Fails("project", "add", "plain", "--path", server.Directory));
-        Assert.Contains("not a kind", Fails("project", "create", "x", "--kind", "agent"));
+        Assert.Contains("not a kind", Fails("project", "create", "x", "--kind", "spreadsheet"));
     }
 
     /// <summary>
