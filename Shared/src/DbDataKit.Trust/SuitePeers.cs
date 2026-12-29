@@ -49,11 +49,12 @@ public sealed record SuitePeerCheck(SuiteName? Peer, string? Problem)
 /// <param name="issued">The certificates the console published as issued (from the peer's policy); a peer's certificate must be on it, with its
 /// fingerprint, serial, kind and group. Null, or a function that returns null (no policy held yet), checks no list.</param>
 /// <param name="expired">Why the peer's policy is past its staleness ceiling, or null while it is not: a listener then refuses every peer but the console.</param>
-/// <param name="listed">The issuing keys the peer's policy lists, or null while it holds none: a peer other than the console must chain through one of
-/// them, so a certificate made with an issuing key the console replaced is refused even when its serial was copied from the list.</param>
+/// <param name="keys">The key list the peer holds (<see cref="SuiteKeyList"/>), or null while it holds none: every peer's certificate, the console's
+/// included, must chain through the issuing key it names, so a certificate made with an issuing key that was replaced is refused even when its serial
+/// was copied from the list of issued certificates.</param>
 public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X509Certificate2>>? issuing = null, Func<IReadOnlyCollection<RevokedCertificate>>? revoked = null,
     TimeProvider? clock = null, Func<IReadOnlyCollection<IssuedCertificate>?>? issued = null, Func<string?>? expired = null,
-    Func<IReadOnlyCollection<X509Certificate2>?>? listed = null)
+    Func<SuiteKeyList?>? keys = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -68,9 +69,10 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
         if (Chain(peer, root, [.. issuing?.Invoke() ?? [], .. sent ?? []], now, length: 3, out var through) is { } chainProblem) return new(null, chainProblem);
         if (!SuiteCertificates.ForClientAndServer(peer)) return new(null, "its certificate is not for client and server use");
         if (SuiteCertificates.NameOf(peer) is not { } name) return new(null, "its certificate names no peer of the suite");
-        // the console is reached through any issuing key of the root: after it replaced its keys, a peer fetches the policy that lists the new one from it
-        if (name.Kind != SuiteKinds.Console && listed?.Invoke() is { } keys && !keys.Any(k => k.RawData.AsSpan().SequenceEqual(through!.RawData)))
-            return new(name, $"the certificate of {name} was issued by a key the console no longer uses; the peer renews it at its next check");
+        // the console's certificate too: a peer that holds an older list reads the newer one from the console's listener for peers, where the root's
+        // signature proves it, before it calls the console (SuiteTrustKeeper)
+        if (keys?.Invoke() is { } held && !held.ListsIssuing(through!))
+            return new(name, $"the certificate of {name} was issued by the issuing key {DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(through!)[..16]}, which {held.Describe()} does not name: the key was replaced, and the peer renews its certificate at its next check");
         var serial = peer.SerialNumber;
         if ((revoked?.Invoke() ?? []).Any(r => string.Equals(r.Serial, serial, StringComparison.OrdinalIgnoreCase)))
             return new(name, $"the certificate of {name} was revoked (the console forgot that peer)");

@@ -14,7 +14,7 @@ public sealed class ManagementKeyException(string message, Exception? inner = nu
 /// The key the console signs its tokens to the servers with, as the signer vouches for it (<c>management-key/1</c>): the console's id, the 32-byte
 /// Ed25519 public key, and the hour it may be used in, signed with the suite's policy key. The console makes the key in memory and asks the signer to
 /// sign it every 40 minutes; it never stores it. Each token carries the signed key in its header, and a server takes the token only when the key is
-/// signed by its suite's policy key, names the token's issuer, and is still in its hour. A copy of the console's volume therefore holds no key a server
+/// signed by the policy key its key list names, names the token's issuer, and is still in its hour. A copy of the console's volume therefore holds no key a server
 /// takes, and a signer that cannot be reached stops the console's calls when the last key's hour ends.
 /// Design: docs/suite-trust.md#the-consoles-management-key
 /// </summary>
@@ -62,10 +62,11 @@ public sealed record ManagementKey(string Console, byte[] PublicKey, DateTimeOff
     }
 
     /// <summary>
-    /// The management key in <paramref name="text"/>, checked against the suite's <paramref name="root"/> at <paramref name="now"/>; throws
-    /// <see cref="ManagementKeyException"/> when it is not one the suite's policy key signed, or its hour is over or not begun.
+    /// The management key in <paramref name="text"/>, checked against the suite's <paramref name="root"/> and the key list the server holds
+    /// (<paramref name="keys"/>) at <paramref name="now"/>; throws <see cref="ManagementKeyException"/> when it is not one the listed policy key signed,
+    /// the server holds no key list, or its hour is over or not begun.
     /// </summary>
-    public static ManagementKey Verify(string? text, X509Certificate2 root, DateTimeOffset now)
+    public static ManagementKey Verify(string? text, X509Certificate2 root, SuiteKeyList? keys, DateTimeOffset now)
     {
         if (string.IsNullOrEmpty(text)) throw new ManagementKeyException("the token carries no management key signed by the suite's signer");
         if (text.Length > MaxText) throw new ManagementKeyException("the management key is longer than any the signer signs");
@@ -84,8 +85,13 @@ public sealed record ManagementKey(string Console, byte[] PublicKey, DateTimeOff
             throw new ManagementKeyException("the management key is not base64url of a signed key: " + ex.Message, ex);
         }
         using (signer)
+        {
             if (!PolicyKeySignature.Holds(body, signature, signer, root, now))
                 throw new ManagementKeyException($"the management key is not signed by this suite's policy key (the suite's root is {CertificateFingerprint.Of(root)})");
+            if (keys is null) throw new ManagementKeyException("this server holds no key list from the console's policy, so it takes no management key");
+            if (!keys.ListsPolicy(signer))
+                throw new ManagementKeyException($"the management key is signed by the policy key {CertificateFingerprint.Of(signer)[..16]}, which {keys.Describe()} does not name: the key was replaced");
+        }
         Body? read;
         try { read = JsonSerializer.Deserialize<Body>(body, Json); }
         catch (JsonException ex) { throw new ManagementKeyException("the management key is signed, but is not a key: " + ex.Message, ex); }

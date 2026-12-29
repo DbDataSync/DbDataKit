@@ -105,10 +105,16 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
     public SignerClient Signer => _signer;
 
     /// <summary>
-    /// The check of a peer the console calls or is called by: its certificate chains to the suite's root through the issuing key, is on the signer's
-    /// list of issued certificates and not on its revocation list, as the last policy the signer signed says.
+    /// The check of a peer the console calls or is called by: its certificate chains to the suite's root through the issuing key the key list names, is
+    /// on the signer's list of issued certificates and not on its revocation list, as the last policy the signer signed says.
     /// </summary>
-    public SuitePeers Peers() => new(Authority.Root, () => [Authority.Issuing], RevokedList, _clock, IssuedList);
+    public SuitePeers Peers() => new(Authority.Root, () => [Authority.Issuing], RevokedList, _clock, IssuedList, keys: () => _published?.Keys);
+
+    /// <summary>
+    /// The key list of the signer's keys as the last policy the signer signed carries it (<see cref="SuiteKeyList"/>), which the console's listener for
+    /// peers gives anyone (<see cref="TrustPaths.Keys"/>); null before the first policy.
+    /// </summary>
+    public string? KeyListText => _published?.Keys?.Text;
 
     /// <summary>The console's client for its calls to servers: it presents its own suite certificate and takes only the server it expects.</summary>
     public SuiteClient Client => _client ??= new SuiteClient(Own, Peers);
@@ -140,19 +146,23 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
 
     /// <summary>
     /// Reads the suite's root and keys from the signer, makes sure the console's own certificate is current, and has the policy signed once so the
-    /// console knows the issued and revoked certificates.
+    /// console knows the issued and revoked certificates. Keys the signer replaced since the last call (<c>dbdatakit signer replace-keys</c>) have the
+    /// policy signed and pushed at once, so the peers learn the new key list.
     /// </summary>
     public async Task EnsureAsync(CancellationToken ct = default)
     {
+        var replaced = false;
         await _gate.WaitAsync(ct);
         try
         {
             _consoleId ??= OwnId() ?? "console-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
             var authority = await Refused(() => _signer.AuthorityAsync(ct));
-            if (_authority is null || _authority.Fingerprint != authority.Fingerprint || !_authority.Issuing.RawData.AsSpan().SequenceEqual(authority.Issuing.RawData))
+            if (_authority is null || _authority.Fingerprint != authority.Fingerprint || !_authority.Issuing.RawData.AsSpan().SequenceEqual(authority.Issuing.RawData)
+                || _authority.KeyList != authority.KeyList)
             {
                 var old = _authority;
                 _authority = authority;
+                replaced = old is not null;
                 old?.Dispose();
             }
             else authority.Dispose();
@@ -162,7 +172,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
         {
             _gate.Release();
         }
-        if (_published is null) await PublishAsync(null, ct);
+        if (_published is null || replaced) await PublishAsync(null, ct);
+        if (replaced) Changed?.Invoke();
     }
 
     // the console's own certificate: issued by the signer the first time, and renewed like a peer's at two thirds of its life, or when the signer's
@@ -630,8 +641,10 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
             if (peer is not null && PolicyParts.KeyOf(peer) is { } own) keys.Add(own);
             var signed = await Refused(() => _signer.PublishAsync(text, held, ct, Proxies(), keys));
             var now = _clock.GetUtcNow();
-            _published = PublishedPolicy.Verify(signed.Text, Authority.Root, _signer.Channel.Where, now);
-            _parts = signed.Parts.ToDictionary(p => p.Key, p => new SignedPart(p.Value, PublishedPolicy.Verify(p.Value, Authority.Root, _signer.Channel.Where, now).ExpiresAt), StringComparer.Ordinal);
+            // a key list below the one the console last saw is refused, as a peer refuses it
+            var published = PublishedPolicy.Verify(signed.Text, Authority.Root, _signer.Channel.Where, now, _published?.Keys);
+            _parts = signed.Parts.ToDictionary(p => p.Key, p => new SignedPart(p.Value, PublishedPolicy.Verify(p.Value, Authority.Root, _signer.Channel.Where, now, published.Keys).ExpiresAt), StringComparer.Ordinal);
+            _published = published;
             _certificates = await Refused(() => _signer.CertificatesAsync(null, ct));
             if (signed.HeldRefused is { } refused)
                 _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PolicyNumberRefused, $"The signer did not take the policy number a peer holds: {refused}.");

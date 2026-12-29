@@ -41,6 +41,12 @@ public static class TrustPaths
 
     /// <summary>A server's route the console pushes a new policy to: the policy is signed, so the route takes it from anyone and keeps only a good one.</summary>
     public const string Push = "/api/v1/trust/policy";
+
+    /// <summary>
+    /// The suite's key list (<see cref="SuiteKeyList"/>), which the console's listener for peers gives anyone, as it gives the root: the root's
+    /// signature proves it, so a peer that holds an older list reads the new one here before its check of the console's certificate takes the console.
+    /// </summary>
+    public const string Keys = "/api/v1/trust/keys";
 }
 
 /// <summary>A peer's call about its trust.</summary>
@@ -132,8 +138,9 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     };
 
     /// <summary>
-    /// One pass: renews when due or when its issuing key was replaced, and fetches the policy when the one held was issued more than
-    /// <see cref="FetchAfter"/> ago. Nothing when the peer has no certificate or no console.
+    /// One pass: reads the console's key list (<see cref="TrustPaths.Keys"/>) and keeps it when it is newer than the one held, renews when due or when
+    /// its issuing key was replaced, and fetches the policy when the one held was issued more than <see cref="FetchAfter"/> ago or was signed with keys
+    /// the newer list replaced. Nothing when the peer has no certificate or no console.
     /// </summary>
     public async Task RunOnceAsync(CancellationToken ct)
     {
@@ -145,6 +152,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
             if (credential is null || (target = console()) is null) return;
             Deadlines(credential, target);
             using var through = (handler ?? Handler)(credential);
+            await KeepConsoleKeysAsync(target, through, ct);
             var now = _clock.GetUtcNow();
             if (credential.RenewalDue(now))
             {
@@ -158,8 +166,8 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
                     await TakeImportedAsync(credential, ct);
                     await FetchPolicyAsync(credential, target, through, ct);
                 }
-                // issued by a key the console replaced: peers refuse it once their policy no longer lists that key, so it is renewed at once
-                if (folder.Listed() is { } listed && !listed.Any(k => k.RawData.AsSpan().SequenceEqual(credential.Issuing.RawData)))
+                // issued by a key that was replaced: peers refuse it once their key list no longer names that key, so it is renewed at once
+                if (HeldKeys() is { } keys && !keys.ListsIssuing(credential.Issuing))
                 {
                     link = DbDataKit.Monitoring.LinkNames.Renewal;
                     await RenewAsync(credential, target, through, ct);
@@ -187,12 +195,42 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     /// <summary>What stops on a peer at its policy link's deadline, as Monitoring says it.</summary>
     public const string PolicyStops = "secret reads, source reads and calls from peers stop";
 
+    // the console's key list, read from its listener for peers with a client that takes any server: the root's signature proves the list, and a peer
+    // that holds an older one could not take the console's certificate made with the new issuing key. The list is kept when it is newer; a console
+    // out of reach, or a list that is older or not the root's, leaves the one held, and the calls after it say what is wrong
+    private async Task KeepConsoleKeysAsync(Uri console, HttpMessageHandler through, CancellationToken ct)
+    {
+        using var reader = handler is null ? SuiteRootPin.Reader() : null;
+        using var http = new HttpClient(reader ?? through, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
+        try
+        {
+            using var response = await http.GetAsync(new Uri(console, TrustPaths.Keys), ct);
+            if (!response.IsSuccessStatusCode) return;
+            var text = await response.Content.ReadAsStringAsync(ct);
+            folder.KeepKeys(text.Length > SuiteKeyList.MaxText ? text[..SuiteKeyList.MaxText] : text, $"from {Text(console)}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or SuiteKeyListException or IOException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            // recovery: the key list held stays; the policy's fetch and the renewal that follow record the console's link
+        }
+    }
+
+    private SuiteKeyList? HeldKeys()
+    {
+        try { return folder.Keys(); }
+        // recovery: a key list that does not read is no list; the peer's check of a policy then says what is wrong, naming the file
+        catch (SuiteKeyListException) { return null; }
+    }
+
     // the peer's part imported on its machine, kept when it is newer than the policy held: what a peer that cannot reach the console lives on
     private async Task TakeImportedAsync(SuiteCredential credential, CancellationToken ct)
     {
         if (imported is null || SuiteCertificates.NameOf(credential.Certificate) is not { } own || PolicyParts.KeyOf(own) is not { } part) return;
         if (await imported(part, ct) is not { } text || folder.Root() is not { } root) return;
-        var offered = PublishedPolicy.Verify(text, root, "imported on this machine", _clock.GetUtcNow());
+        PublishedPolicy offered;
+        try { offered = PublishedPolicy.Verify(text, root, "imported on this machine", _clock.GetUtcNow(), HeldKeys()); }
+        // recovery: a part signed with keys that were replaced is passed over; the console's policy is fetched after it
+        catch (PublishedPolicyException) { return; }
         if (HeldPolicy() is { } held && (offered.Sequence < held.Sequence || (offered.Sequence == held.Sequence && offered.Issued <= held.Issued))) return;
         folder.KeepPolicy(text, "imported on this machine");
     }
@@ -342,7 +380,7 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
         var answer = await PostAsync(target, through, TrustPaths.Policy, new TrustCall(null, null), ct);
         try
         {
-            var part = PublishedPolicy.Verify(answer.Policy ?? throw new PublishedPolicyException($"{Text(target)} answered with no policy."), root, $"from {Text(target)}", _clock.GetUtcNow());
+            var part = PublishedPolicy.Verify(answer.Policy ?? throw new PublishedPolicyException($"{Text(target)} answered with no policy."), root, $"from {Text(target)}", _clock.GetUtcNow(), HeldKeys());
             if (part.For != key) throw new PublishedPolicyException($"{Text(target)} answered with the part for {part.For ?? "the console"}, not {key}.");
             // every part is signed with the same number as the whole, so a lower number than the host's own is an older policy: a console restored
             // from a backup, or an answer replayed, must not take back a revocation or a rule the cluster already holds

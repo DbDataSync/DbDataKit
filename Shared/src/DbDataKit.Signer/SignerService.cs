@@ -148,6 +148,7 @@ public static class SignerService
                         ["issued"] = status.Issued,
                         ["revoked"] = status.Revoked,
                         ["publisher"] = status.Publisher,
+                        ["key_list"] = status.KeyList,
                     };
                 default:
                     return Error($"the signer's machine has no command '{Text("call")}'");

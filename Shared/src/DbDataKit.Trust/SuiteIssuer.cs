@@ -59,7 +59,10 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     private readonly SuiteRoot _root;
     private readonly List<IssuedCertificate> _issued = [];
     private readonly TimeProvider _clock;
+    private readonly List<SuiteAuthority> _replaced = [];
     private long _sequence;
+    private long _keyList = 1;
+    private IReadOnlyList<PolicyPublisher> _publishers = [];
 
     public LocalSuiteIssuer(string? consoleThumbprint = null, TimeProvider? clock = null)
     {
@@ -70,7 +73,22 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     }
 
     /// <summary>The authority it issues with.</summary>
-    public SuiteAuthority Authority { get; }
+    public SuiteAuthority Authority { get; private set; }
+
+    /// <summary>
+    /// Makes a new issuing key and policy key with the root, as <c>dbdatakit signer replace-keys</c> does, and returns the authority they replace (still
+    /// usable, so a test can sign with the old keys, and disposed with this issuer). Their key list is numbered one above the last.
+    /// </summary>
+    public SuiteAuthority ReplaceKeys()
+    {
+        var old = Authority;
+        _replaced.Add(old);
+        Authority = _root.MakeAuthority(_clock.GetUtcNow(), ++_keyList, Current);
+        return old;
+    }
+
+    // the publisher key the key list names: the one publishers name that is not retired
+    private string? Current => _publishers.FirstOrDefault(p => !p.Retired)?.KeyId;
 
     public string RootFingerprint => Authority.Fingerprint;
 
@@ -93,8 +111,19 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
             Convert.ToBase64String(Authority.Root.RawData), policy));
     }
 
-    /// <summary>The publisher keys the policies this issuer publishes name.</summary>
-    public IReadOnlyList<PolicyPublisher> Publishers { get; set; } = [];
+    /// <summary>
+    /// The publisher keys the policies this issuer publishes name. Setting them has the root sign the key list again, numbered one above the last,
+    /// naming the one that is not retired, as the signer's key list names its current publisher key.
+    /// </summary>
+    public IReadOnlyList<PolicyPublisher> Publishers
+    {
+        get => _publishers;
+        set
+        {
+            _publishers = value;
+            Authority.KeyList = _root.SignKeyList(Authority, ++_keyList, Current, _clock.GetUtcNow());
+        }
+    }
 
     /// <summary>The console's management key <paramref name="publicKey"/> signed for an hour, as the signer signs it (<see cref="Trust.ManagementKey"/>).</summary>
     public string ManagementKey(string console, ReadOnlySpan<byte> publicKey) => Trust.ManagementKey.Sign(Authority, console, publicKey, _clock.GetUtcNow());
@@ -156,6 +185,7 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     public void Dispose()
     {
         Authority.Dispose();
+        foreach (var old in _replaced) old.Dispose();
         _root.Dispose();
     }
 }

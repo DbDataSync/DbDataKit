@@ -103,12 +103,12 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         """;
 
     /// <summary>
-    /// The settings of the role <c>dbdatakit-reconciler</c>: a certificate under the suite's root naming a reconciler of the zone, with
-    /// <see cref="ReconcilerPolicy"/> alone, for <see cref="SignInTtl"/> at most.
+    /// The settings of the role <c>dbdatakit-reconciler</c>: a certificate made with the suite's issuing key (<paramref name="issuing"/>, PEM) naming a
+    /// reconciler of the zone, with <see cref="ReconcilerPolicy"/> alone, for <see cref="SignInTtl"/> at most.
     /// </summary>
-    public static JsonObject ReconcilerRoleSettings(string authority, string zone) => new()
+    public static JsonObject ReconcilerRoleSettings(string issuing, string zone) => new()
     {
-        ["certificate"] = authority,
+        ["certificate"] = issuing,
         ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.ReconcilersOf(zone),
         ["token_policies"] = DbDataKit.Trust.TrustZoneVault.ReconcilerRole,
         ["token_no_default_policy"] = true,
@@ -117,12 +117,12 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
     };
 
     /// <summary>
-    /// The settings of the role <c>dbdatakit-nodes</c> beyond its certificate and names: the sign-in gets <see cref="NodesPolicy"/> alone, without
-    /// OpenBao's <c>default</c> policy, for <see cref="SignInTtl"/> at most.
+    /// The settings of the role <c>dbdatakit-nodes</c>: a certificate made with the suite's issuing key (<paramref name="issuing"/>, PEM) naming a node
+    /// of the zone; the sign-in gets <see cref="NodesPolicy"/> alone, without OpenBao's <c>default</c> policy, for <see cref="SignInTtl"/> at most.
     /// </summary>
-    public static JsonObject NodesRoleSettings(string authority, string zone) => new()
+    public static JsonObject NodesRoleSettings(string issuing, string zone) => new()
     {
-        ["certificate"] = authority,
+        ["certificate"] = issuing,
         ["allowed_uri_sans"] = DbDataKit.Trust.TrustZoneVault.NodesOf(zone),
         ["token_policies"] = DbDataKit.Trust.TrustZoneVault.NodesRole,
         ["token_no_default_policy"] = true,
@@ -409,8 +409,9 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         $"the OpenBao node of the zone '{zone}' on this machine holds the cluster {found}, and the signer recorded the cluster {recorded} as set up by the host of the zone's first node: someone else initialised it. Remove the node's volume on each machine of the zone; then restore a snapshot of the cluster on the first node's machine, or run `dbdatakit vault reset` there to set it up again with no secrets";
 
     // the key-value engine the zone's secrets are kept in; the certificate sign-in at its mount; the nodes' policy and role, which take a certificate
-    // under the suite's root naming a node of the zone; the reconciler's policy and role, which take one naming a reconciler of the zone;
-    // each call can be made again, so a set-up stopped half way finishes
+    // made with the issuing key the node's own certificate was made with, naming a node of the zone; the reconciler's policy and role, which take one
+    // naming a reconciler of the zone; the zone's reconciler rewrites both roles with the issuing key of each key list after it. Each call can be made
+    // again, so a set-up stopped half way finishes
     private async Task ConfigureAsync(HttpClient http, string token, string zone, CancellationToken cancel)
     {
         var engines = await SendAsync(http, HttpMethod.Get, "v1/sys/mounts", null, token, cancel);
@@ -423,11 +424,14 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
             await SendAsync(http, HttpMethod.Post, $"v1/sys/auth/{mount}", new JsonObject { ["type"] = "cert" }, token, cancel);
         var role = DbDataKit.Trust.TrustZoneVault.NodesRole;
         await SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{role}", new JsonObject { ["policy"] = NodesPolicy }, token, cancel);
-        var authority = secrets.AuthorityPem() ?? throw new OpenBaoCallException("the host keeps no authority of the zone's nodes");
-        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{role}", NodesRoleSettings(authority, zone), token, cancel);
+        var issued = secrets.ClientIntermediates();
+        var issuing = issued.Count > 0 ? string.Concat(issued.Select(c => c.ExportCertificatePem() + "\n"))
+            : throw new OpenBaoCallException("the host keeps no issuing certificate beside its vault node's certificate");
+        foreach (var each in issued) each.Dispose();
+        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{role}", NodesRoleSettings(issuing, zone), token, cancel);
         var reconciler = DbDataKit.Trust.TrustZoneVault.ReconcilerRole;
         await SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{reconciler}", new JsonObject { ["policy"] = ReconcilerPolicy }, token, cancel);
-        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{reconciler}", ReconcilerRoleSettings(authority, zone), token, cancel);
+        await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{reconciler}", ReconcilerRoleSettings(issuing, zone), token, cancel);
     }
 
     // a root token made from the recovery key with OpenBao's one-time-password flow: the token comes back encoded with the password, and is decoded here

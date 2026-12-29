@@ -401,7 +401,14 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             if (vaultContainer is not null && node.Placed().Node is { } ruled)
             {
                 var reconcilerKept = ReconcilerCertificate is not null && await ReconcilerCertificate.EnsureAsync(ruled, cancel);
-                if (VaultReconciler is not null) await VaultReconciler.LookAsync(ruled, cancel, now: setUpNow || reconcilerKept);
+                if (VaultReconciler is not null)
+                {
+                    await VaultReconciler.LookAsync(ruled, cancel, now: setUpNow || reconcilerKept);
+                    // the reconciler's certificate was made with an issuing key that was replaced: the pass moved the cluster's roles to the new key
+                    // with it, or another host's pass did, so it is renewed now and the rules are written again with the new one
+                    if (VaultReconciler.Replaced && ReconcilerCertificate is not null && await ReconcilerCertificate.EnsureAsync(ruled, cancel, replaced: true))
+                        await VaultReconciler.LookAsync(ruled, cancel, now: true);
+                }
             }
         }
         if (Signer is not null)
