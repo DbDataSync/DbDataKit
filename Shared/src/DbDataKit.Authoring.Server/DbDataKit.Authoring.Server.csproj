@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\DbDataKit.Agents\DbDataKit.Agents.csproj" />   <!-- an agent draft's check and its scripted conversations -->
     <ProjectReference Include="..\DbDataKit.Authoring\DbDataKit.Authoring.csproj" />
     <ProjectReference Include="..\DbDataKit.Apps.Build\DbDataKit.Apps.Build.csproj" />
     <ProjectReference Include="..\DbDataKit.Apps.Instances\DbDataKit.Apps.Instances.csproj" />

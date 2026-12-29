@@ -33,6 +33,8 @@ import { DownloadedDependenciesEditor, IntegrationManifestEditor, IntegrationOve
 import { editorKindOf } from '../editors'
 import { TableFileFileEditor } from './TableFilePanel'
 import { KindFileEditor } from './KindFilePanel'
+import { ConversationsPanel } from './ConversationsPanel'
+import { KnowledgePreviewPanel, isKnowledgeFile } from './KnowledgePreviewPanel'
 import { SeedsPanel } from './SeedsPanel'
 import { useLiveCheck } from '../useLiveCheck'
 
@@ -146,6 +148,7 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
         <CodeEditor value={text} language={languageOf(path)} readOnly={!editable || !canWrite} minLines={14} maxLines={30} testId="wsp-code"
           onChange={onText} />
       )}
+      {!loaded.error && !loaded.isLoading && kind === 'agent' && isKnowledgeFile(path) && <KnowledgePreviewPanel project={project} id={id} path={path} text={text} />}
     </div>
   )
 }
@@ -244,7 +247,7 @@ function HistoryPanel({ project, id }: { project: string; id: string }) {
   )
 }
 
-const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs', 'secrets', 'tests', 'support', 'compare'] as const
+const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'conversations', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs', 'secrets', 'tests', 'support', 'compare'] as const
 type Tab = typeof TABS[number]
 const tabOf = (value: string | null): Tab => (TABS as readonly string[]).includes(value ?? '') ? value as Tab : 'changes'
 
@@ -340,6 +343,7 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
         {kind === 'build' && t('compare', 'Compare')}
         {kind === 'build' && t('support', 'Support')}
         {kind === 'build' && t('views', 'Views')}
+        {kind === 'agent' && t('conversations', 'Conversations')}
         {kind === 'sync' && t('scripts', 'Scripts')}
         {kind === 'sync' && t('libraries', 'Libraries')}
         {kind === 'sync' && t('provisioning', 'Provisioning')}
@@ -367,6 +371,8 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
           ? <BuildComparePanel project={project} id={id} paths={paths} />
         : tab === 'views' && kind === 'build'
           ? <BuildViewsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
+        : tab === 'conversations' && kind === 'agent'
+          ? <ConversationsPanel project={project} id={id} onOpen={openFile} />
         : tab === 'scripts' && kind === 'sync'
           ? <SyncScriptsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} />
         : tab === 'libraries' && kind === 'sync'
