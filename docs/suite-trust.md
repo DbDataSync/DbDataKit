@@ -101,7 +101,8 @@ not allow, and the console passes the refusal on:
 
 A join token lives at most a day, and the signer refuses to record one for a product that does not join the suite.
 
-The signer keeps what it did in its records: the tokens recorded with it, the certificates it issued and revoked, and the last policy it signed.
+The signer keeps what it did in its records: the tokens recorded with it, the certificates it issued and revoked, the last policy it signed, and
+the random values of the peers' proofs it took in the last ten minutes.
 Where the signer runs:
 
 - **The host service runs the console from its image**: the host runs the signer in a container of its own, `dbdatakit-signer`, with no network
@@ -320,7 +321,7 @@ also carries:
 - a number, which grows whenever what the policy says changes;
 - its issue time and the time of the next update, one hour later;
 - the revocation list;
-- the serial, kind and group of every certificate the signer issued;
+- the serial, kind, group and SHA-256 fingerprint of every certificate the signer issued that has not ended and is not revoked;
 - the issuing keys in use;
 - the publisher keys: the current one, and each one the signer replaced, with when ([publishing.md](publishing.md#who-signs-a-version));
 - the ODBC proxies joined to the console: the name it lists each under, its instance id, its group and the address of its Flight listener
@@ -400,8 +401,16 @@ Forgetting an instance or a machine on the console has the signer revoke every c
 list with the next policy, at once. Each trusted suite peer refuses a revoked certificate. A peer that cannot reach the console accepts a revoked certificate until it hears of
 the revocation, and at most until the certificate ends. The signer refuses to renew a revoked certificate.
 
-A trusted suite peer also refuses a certificate that is not on the signer's list of issued certificates. A certificate made with a copy of the issuing
-key, outside the signer, shows on every peer as a refusal.
+A trusted suite peer also refuses a certificate that is not on the signer's list of issued certificates. The list names each certificate by its
+SHA-256 fingerprint as well as its serial, kind and group, and a peer and the console compare all four. A certificate made with a copy of the
+issuing key, outside the signer, shows on every peer as a refusal, even when it copies the serial, kind and group of a certificate on the list:
+
+```
+the certificate of dbdatakit:runner:eu:runner-1 (serial 5F1C..., sha256:9b2e...) is not on the console's published list of issued certificates
+```
+
+A peer refuses a published policy whose list names a certificate with no fingerprint, naming where the policy came from, and fetches a new one
+from the console.
 
 ## On each trusted suite peer
 
@@ -420,7 +429,7 @@ The key of its certificate is in the trusted suite peer's secret store. A host s
 ([The host's suite key](host-service.md#the-hosts-suite-key)).
 
 A trusted suite peer checks every peer's certificate the same way: it chains to the suite's root through a listed issuing key, it is valid now, it is for client
-and server use, it names one peer, it is not revoked, it is on the list of issued certificates, and it names the kind and group the caller
+and server use, it names one peer, it is not revoked, it is on the list of issued certificates by its fingerprint, and it names the kind and group the caller
 expected. A call to another peer names exactly one kind and group, and the check refuses a server of the right kind in another group.
 
 Every ten minutes the trusted suite peer checks its trust:
@@ -438,13 +447,24 @@ What a trusted suite peer does when it has gone without a fresh policy:
 ## Renewal
 
 A trusted suite peer renews its certificate on the console's listener for peers, with its current certificate in the TLS handshake. The renewal also carries
-a proof: the new key's certificate request, a random value and the time, signed with the peer's current key. The console takes each random value
-once, and only within the clock tolerance, so a recorded renewal cannot be replayed.
+a proof signed with the peer's current key over:
+
+- the call it is for: `renew` (and, for the other calls a peer signs, `vault`, `management-key`, `seal`, `seal-waiting`, `seal-given`,
+  `seal-set-up`, `seal-state` and `held`);
+- the name asked for: the peer's own name for a renewal, the vault node's or reconciler's name a host asks a certificate for, and the caller's own
+  name for the other calls;
+- the request: the new key's certificate request for a renewal;
+- a random value and the time.
+
+So a proof made for one call or one name is refused by every other: a host's proof for the certificate of `dbdatakit:vault:work:m2.example.com`
+does not get it the reconciler's certificate, and a proof for the seal key does not renew a certificate. The signer takes each random value once,
+and only within the clock tolerance of its own time, and keeps the values it took in its records for twice the tolerance, so a recorded proof
+cannot be replayed, also after the signer restarts.
 
 The signer refuses a renewal:
 
 - from a certificate it revoked, one it did not issue, or one that ended;
-- without the proof, or with a proof signed by another key;
+- without the proof, with a proof signed by another key or for another call or name, or with a random value it took before;
 - while it is waiting for a person to confirm a restore (below).
 
 ## Link health
@@ -521,7 +541,24 @@ so its calls to the servers stop within the hour.
 ## A restored console
 
 The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
-signed before. When a trusted suite peer holds a higher number than the signer's own, the signer knows its records were restored. It then refuses every
+signed before. Each peer tells the console the number of the policy it holds when it fetches the policy or renews, signed with the key of its
+suite certificate (the call `held`, see "Renewal"). The signer keeps its own highest number in its records and takes a peer's number at or above it
+only when:
+
+- the peer's certificate chains to the suite's root through the signer's issuing key and is not one the signer revoked (it need not be in the
+  records, since a certificate renewed after the backup is not);
+- the proof is signed with that certificate's key for the call `held` and that number, within the clock tolerance, with a random value not used
+  before;
+- the number is at most an hour above the signer's time: the signer signed no number further ahead.
+
+A number the console passes on without the peer's proof, or one far above the time, changes neither the next number nor the signer's mode. The signer
+signs the policy as before, and the console raises an alert on Monitoring that says why it was not taken:
+
+```
+The signer did not take the policy number a peer holds: a peer says it holds policy number 9223372036854775000, more than 60 minutes above the signer's time (1798531200); the signer signed no such number.
+```
+
+When a trusted suite peer proves it holds a number at or above the signer's own, the signer knows its records were restored. It then refuses every
 renewal until a person checks what was forgotten since the backup and runs `dbdatakit signer confirm-restore` on the signer's machine
 (`dbdatakit-console trust confirm-restore` on a console run from a checkout with no host service, where the signer runs in the console's process;
 under the host service that command refuses and says to run `dbdatakit signer ...` on the signer's machine).

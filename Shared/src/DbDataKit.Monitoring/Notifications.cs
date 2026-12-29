@@ -48,6 +48,9 @@ public static class NotificationKinds
 
     /// <summary>A change of the trust policy lets a peer read a secret or a source it could not read before: the message names each new grant.</summary>
     public const string PolicyWidened = "PolicyWidened";
+
+    /// <summary>The signer did not take the policy number a peer said it holds (no proof, a proof that does not hold, or a number far above the time): the message names the peer and why.</summary>
+    public const string PolicyNumberRefused = "PolicyNumberRefused";
 }
 
 /// <param name="Kind">One of <see cref="NotificationKinds"/> — but read as an open set: a row written

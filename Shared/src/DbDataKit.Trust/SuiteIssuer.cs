@@ -87,7 +87,7 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     {
         var now = _clock.GetUtcNow();
         using var certificate = Authority.Issue(claim.Request, claim.Name, claim.Addresses, claim.Ceiling, now);
-        lock (_issued) _issued.Add(new IssuedCertificate(certificate.SerialNumber, claim.Name.Kind, claim.Name.Group));
+        lock (_issued) _issued.Add(IssuedCertificate.Of(certificate, claim.Name));
         var policy = Policy();
         return Task.FromResult(new SuiteIssued(Convert.ToBase64String(certificate.RawData), Convert.ToBase64String(Authority.Issuing.RawData),
             Convert.ToBase64String(Authority.Root.RawData), policy));
@@ -125,7 +125,7 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     {
         var key = SuiteCredential.NewKey();
         using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, ceiling, _clock.GetUtcNow());
-        lock (_issued) _issued.Add(new IssuedCertificate(certificate.SerialNumber, name.Kind, name.Group));
+        lock (_issued) _issued.Add(IssuedCertificate.Of(certificate, name));
         return new SuiteCredential(key, certificate, Authority.Issuing, Authority.Root);
     }
 
@@ -139,7 +139,7 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
         try
         {
             using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, ceiling, _clock.GetUtcNow());
-            lock (_issued) _issued.Add(new IssuedCertificate(certificate.SerialNumber, name.Kind, name.Group));
+            lock (_issued) _issued.Add(IssuedCertificate.Of(certificate, name));
             await folder.KeepAsync(key, certificate, Authority.Issuing, Authority.Root, ct).ConfigureAwait(false);
         }
         finally { key.Dispose(); }

@@ -126,8 +126,9 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// <see cref="SignerProtocol.ManagementKey"/>: the console's own.</summary>
     public string? Certificate { get; init; }
 
-    /// <summary><see cref="SignerProtocol.Renew"/>, <see cref="SignerProtocol.Vault"/>: the proof signed with that certificate's key.</summary>
-    public RenewalProof? Proof { get; init; }
+    /// <summary><see cref="SignerProtocol.Renew"/>, <see cref="SignerProtocol.Vault"/>, <see cref="SignerProtocol.ManagementKey"/> and the seal calls: the
+    /// proof signed with that certificate's key for the call and the name asked for (<see cref="DbDataKit.Trust.ProofCalls"/>).</summary>
+    public PeerProof? Proof { get; init; }
 
     /// <summary>
     /// <see cref="SignerProtocol.Vault"/>: true when the console says the host is the host of the console's own machine, which holds the node of a zone
@@ -142,8 +143,8 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// <summary><see cref="SignerProtocol.Publish"/>: the text of <c>trust-policy.yaml</c>; null to sign the text the signer signed last.</summary>
     public string? PolicyText { get; init; }
 
-    /// <summary><see cref="SignerProtocol.Publish"/>, <see cref="SignerProtocol.Renew"/>: the number of the policy a peer holds, when a peer asked.</summary>
-    public long? Held { get; init; }
+    /// <summary><see cref="SignerProtocol.Publish"/>: the number of the policy a peer holds, when a peer asked, with the peer's certificate and its proof.</summary>
+    public SignerHeld? Held { get; init; }
 
     /// <summary>
     /// <see cref="SignerProtocol.Publish"/>: the ODBC proxies the console manages, with their Flight listeners; the signer lists only those it holds a
@@ -157,6 +158,13 @@ public sealed record SignerRequest(string? Schema, string? Call)
 
 /// <summary>A join token, as the console tells the signer of it; <see cref="Machine"/> is the machine a machine's token joins, null for a server's.</summary>
 public sealed record SignerToken(string? Verifier, string? Product, string? Group, string[]? Ceiling, DateTimeOffset? ExpiresAt, string? Machine = null);
+
+/// <summary>
+/// The number of the policy a peer holds, as the console passes it on: the number, the certificate the peer presented (base64 DER) and the peer's
+/// proof of the number signed with that certificate's key (<see cref="DbDataKit.Trust.ProofCalls.Held"/>). The signer takes a number at or above its
+/// own only when the proof holds and the number is at most <see cref="SuiteSigner.HeldAhead"/> above its time.
+/// </summary>
+public sealed record SignerHeld(long Number, string? Certificate, DbDataKit.Trust.PeerProof? Proof);
 
 /// <summary>A certificate the signer issued, as its list shows it.</summary>
 public sealed record SignerCertificate(string Serial, string Name, string Instance, DateTimeOffset IssuedAt, DateTimeOffset NotAfter, DateTimeOffset? RevokedAt);
@@ -196,6 +204,10 @@ public sealed record SignerAnswer(string? Schema)
 
     /// <summary>The reads of a secret or a source the new policy grants that the one the signer signed before did not.</summary>
     public string[]? Widened { get; init; }
+
+    /// <summary><see cref="SignerProtocol.Publish"/>: why the signer did not take the number a peer holds (<see cref="SignerRequest.Held"/>); null when it
+    /// took it or did not need it.</summary>
+    public string? HeldRefused { get; init; }
 
     /// <summary><see cref="SignerProtocol.Publish"/>: each part asked for, signed, by its key.</summary>
     public Dictionary<string, string>? Parts { get; init; }

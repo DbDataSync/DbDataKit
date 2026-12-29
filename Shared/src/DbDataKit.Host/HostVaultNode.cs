@@ -772,7 +772,8 @@ public sealed class HostVaultSealKey(HostVaultSecrets secrets, DbDataKit.Trust.S
     /// <summary>
     /// Answers the requests for the seal key of <paramref name="node"/>'s zone that wait at the console, when this host keeps the key; the number
     /// answered. A request is answered only when its host's certificate chains to the suite's root, is not revoked, names one machine, the one the
-    /// request names, which the policy the host holds places a node of the same zone on, and the request is signed with that certificate's key. The
+    /// request names, which the policy the host holds places a node of the same zone on, and the request is signed with that certificate's key for a
+    /// seal key's request within the last hour (<see cref="DbDataKit.Trust.VaultSealRequest.Waits"/>). The
     /// signer writes into a host's certificate the machine its join token named, so a host cannot take another machine's name at its join.
     /// Design: docs/vaults.md#the-seal-key
     /// </summary>
@@ -833,7 +834,12 @@ public sealed class HostVaultSealKey(HostVaultSecrets secrets, DbDataKit.Trust.S
             if (folder.Peers() is not { } peers) return "this host holds no suite root";
             var check = peers.Check(certificate, DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Host, null));
             if (!check.Ok) return $"its host's certificate is refused: {check.Problem}";
-            if (!asked.Proof.SignedBy(certificate, asked.Request)) return $"it is not signed with the key of {check.Peer}'s certificate";
+            if (!asked.Proof.SignedBy(certificate, DbDataKit.Trust.ProofCalls.Seal, check.Peer!.ToString(), asked.Request))
+                return $"it is not signed with the key of {check.Peer}'s certificate for a seal key's request";
+            // a request older than the console keeps one is a copy the console kept or carried again: the requesting host signs a new one at each look
+            var now = clock.GetUtcNow();
+            if (now - asked.Proof.Time > DbDataKit.Trust.VaultSealRequest.Waits + DbDataKit.Trust.SuiteClock.Tolerance || asked.Proof.Time - now > DbDataKit.Trust.SuiteClock.Tolerance)
+                return $"it was signed at {asked.Proof.Time:u}, and a host answers a request signed within the last {DbDataKit.Trust.VaultSealRequest.Waits.TotalMinutes:0} minutes";
             DbDataKit.Trust.VaultSealRequest request;
             try { request = DbDataKit.Trust.VaultSealRequest.Read(asked.Request); }
             catch (ArgumentException e) // recovery: a request that does not read is not answered; the reason is logged

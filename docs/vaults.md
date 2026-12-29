@@ -194,10 +194,11 @@ one. A policy that no longer runs the zone's cluster ends the record: a zone nam
 Every other host gets the key from a host of the cluster, through the console:
 
 1. The host signs a request in the same way, and the console keeps it in memory for an hour. The host asks again at each of its looks with the
-   same request key.
+   same request key and a new signature, which carries the time it was made.
 2. Each host that keeps the key asks the console for the requests of its zone at each of its looks. It checks each one itself: the requesting
    host's certificate chains to the suite's root, is not revoked, names exactly one machine, the node the request names, which the policy it
-   holds places a node of the zone on, and the request is signed with that certificate's key. It then seals the key for the request's key and
+   holds places a node of the zone on, and the request is signed with that certificate's key for a seal key's request within the last hour (with
+   the suite's clock tolerance). It then seals the key for the request's key and
    gives it to the console. A host that joined with a token made for `m9.example.com` holds a certificate for `m9.example.com`, so its request for
    the key of the node `m2.example.com` is not answered.
 3. The requesting host takes the sealed key at its next look and keeps it.
@@ -208,7 +209,8 @@ A request that fails one of those checks is not answered, and the giving host's 
 warn: DbDataKit.Host.HostVaultSealKey[0] The host did not give the seal key of the zone work for a request that waits at the console: the policy this host holds places no node of the zone 'work' on the machine m9.example.com of dbdatakit:host::h-9
 ```
 
-The console sees only sealed keys, and cannot change a request's key without the requesting host's signature failing. A new host's node starts
+The console sees only sealed keys, and cannot change a request's key without the requesting host's signature failing, nor hand a host a request
+it kept from more than an hour ago. A new host's node starts
 once the host keeps the seal key and the node's certificate; until then its log says which it waits for.
 
 ### Setting up the cluster
