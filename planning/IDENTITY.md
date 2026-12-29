@@ -64,6 +64,8 @@ sessions: an administrator manages each, and a person who uses both is two ident
 - whether an app's data may come through a home in another group (the home asks the app's Gateway what the instance may do, over the suite's
   certificates and a rule in the signed trust policy), when a real case needs it;
 - what the console shows: each group's home, and a person's identities across them.
+- two Gateway groups that keep their state in one database: the identity tables have no group column, so the groups share one home
+  (`Shared/src/DbDataKit.State/README.md`, the `identity` module). Whether the tables gain the group, or one database per group is required.
 
 ## Needs from other subjects
 
