@@ -3,7 +3,7 @@ import { Link as ConsoleLink } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, isProduction, SUCCEEDED, useReleaseChannels } from '@dbdatakit/shell'
 import type { BindingTestAnswer, StagedRun, StagedRunStarted } from '../api'
-import { deployApi, OPERATIONS_ROUTE, useRunnerVersion } from '../deploys'
+import { deployApi, OPERATIONS_ROUTE, refusedConsumersOf, useRunnerVersion, type RefusedConsumer } from '../deploys'
 import { connectionsOf, replicationsOf } from '../syncSchemas'
 import { followStagedRun } from './SyncProvisioningPanel'
 import { awaitedAnswer } from '../authoringReads'
@@ -141,8 +141,8 @@ export const OPERATION_STEP = 'operation-result'
 export const APPLY_PLAN = 'apply_plan'
 
 /**
- * The operations that create, alter or drop tables (`BuildOperations.ChangesStructure`): each runs only the statements the person approved. Those of `apply_plan` are the plan's text; those of `sample_data` and `seeds` are what a dry run
- * with the same inputs reported (`statementText`), so the person runs the dry run first.
+ * The operations that create, alter or drop tables (`BuildOperations.ChangesStructure`): each runs only the statements the person approved, after a dry run with the same inputs. Those of `apply_plan` are the plan's text, and its dry run
+ * records the columns the plan takes away, which the console checks with the Gateways linked with the Runner before Apply is queued; those of `sample_data` and `seeds` are what the dry run reported (`statementText`).
  */
 export const DDL_OPERATIONS: readonly BuildOperation[] = ['apply_plan', 'sample_data', 'seeds']
 
@@ -165,26 +165,50 @@ export function operationProblem(task: BuildOperation, inputs: Record<string, st
 /** The document an operation recorded (`operation-result`). */
 export interface OperationResult { operation?: string; exit_code?: number; document?: unknown; truncated?: boolean; bytes?: number; head?: string; statementText?: string }
 
-/** The statements a dry run of an operation reported, with the deploy and the inputs it ran with: what the person approves to run that version with the same inputs. */
-export interface DryRunStatements { deploy?: string; task: string; inputs: string; statements: string }
+/** The statements a dry run of an operation reported, with the deploy, the inputs it ran with and the run: what the person approves to run that version with the same inputs. */
+export interface DryRunStatements { deploy?: string; task: string; inputs: string; statements: string; run?: string }
 
 /** The key of an operation's inputs, so a dry run's statements are offered only for the inputs they were read with. */
 export const inputsKey = (inputs: Record<string, string>): string => JSON.stringify(Object.entries(inputs).filter(([, v]) => v.trim() !== '').sort(([a], [b]) => a.localeCompare(b)))
+/** The key of the inputs a dry run of `task` answers for: those of `apply_plan` leave out the consumers allowed, which the console reads at Apply, so allowing one needs no new dry run. */
+export const dryRunKey = (task: string, inputs: Record<string, string>): string =>
+  inputsKey(task === APPLY_PLAN ? Object.fromEntries(Object.entries(inputs).filter(([name]) => name !== ALLOW_CONSUMERS)) : inputs)
+
+/** The input of `apply_plan` that names the consumers allowed to lose a column, comma separated (`ApplyPlanContract.AllowInput`). */
+export const ALLOW_CONSUMERS = 'allow_consumers'
+
+/** The inputs with `allow` added to the consumers allowed, once. */
+export const withAllowed = (inputs: Record<string, string>, allow: string): Record<string, string> => {
+  const allowed = (inputs[ALLOW_CONSUMERS] ?? '').split(',').map((a) => a.trim()).filter((a) => a !== '')
+  return { ...inputs, [ALLOW_CONSUMERS]: [...allowed.filter((a) => a !== allow), allow].join(',') }
+}
+
+/** What a refused consumer is, in words: the dashboard 'sales' in channel test, on Edge gateway. */
+export const refusedConsumerLine = (c: RefusedConsumer): string =>
+  c.name ? `the ${c.kind ?? 'consumer'} '${c.name}' in channel ${c.channel ?? '?'}, published on ${c.gateways.join(' and ')}, reads a column the plan takes away (${c.change})`
+    : `${c.gateways.join(' and ')} did not say who reads the columns the plan takes away (${c.change})`
+
 export const operationResultOf = (run: StagedRun): OperationResult | null =>
   ((run.steps ?? []).map((s) => s.result as OperationResult | null).filter((r): r is OperationResult => !!r && typeof r === 'object' && 'operation' in r).pop() ?? null)
 
 /**
- * An operation's line: its inputs, a dry run, and the run itself, both of the version `deploy` put on the Runner, served or not. An operation that creates, alters or drops tables runs only after the person ticks that they read its statements; the console then signs them with the run and the task
- * runs exactly those. For `apply_plan` they are the plan's text; for `sample_data` and `seeds` they are the ones the last dry run of this version with these inputs reported (`read`), shown here, and Apply waits for that dry run.
+ * An operation's line: its inputs, a dry run, and the run itself, both of the version `deploy` put on the Runner, served or not. An operation that creates, alters or drops tables runs only after a dry run with these inputs (`read`) and after the
+ * person ticks that they read its statements; the console then signs them with the run and the task runs exactly those. For `apply_plan` they are the plan's text, and Apply names its dry run, so the console asks the linked Gateways who
+ * reads a column the plan takes away; a consumer that does (`refused`) is shown here with **Allow**, which adds it to the consumers allowed by name. For `sample_data` and `seeds` they are the ones the dry run reported, shown here.
  */
-export function OperationRow({ task, connections, deploy, busy, read, onRun }: { task: BuildOperation; connections: string[]; deploy?: string; busy: boolean; read?: DryRunStatements | null; onRun: (inputs: Record<string, string>, options: { dryRun?: boolean; statements?: string }) => void }) {
+export function OperationRow({ task, connections, deploy, busy, read, refused = [], onRun }: {
+  task: BuildOperation; connections: string[]; deploy?: string; busy: boolean; read?: DryRunStatements | null; refused?: RefusedConsumer[]
+  onRun: (inputs: Record<string, string>, options: { dryRun?: boolean; statements?: string; checkedRun?: string }) => void
+}) {
   const [inputs, setInputs] = useState<Record<string, string>>({ connection: connections[0] ?? '' })
   const [approved, setApproved] = useState(false)
   const given = () => Object.fromEntries(Object.entries(inputs).filter(([, v]) => v.trim() !== ''))
   const ddl = DDL_OPERATIONS.includes(task)
-  const fromDryRun = ddl && task !== APPLY_PLAN
-  const readNow = fromDryRun && read && read.deploy === deploy && read.task === task && read.inputs === inputsKey(inputs) ? read.statements : null
-  const problem = operationProblem(task, inputs) ?? (fromDryRun && readNow === null ? 'Run the dry run first: Apply runs the statements it reports, once you approve them.' : null)
+  const dryRun = ddl && read && read.deploy === deploy && read.task === task && read.inputs === dryRunKey(task, inputs) ? read : null
+  const readNow = dryRun?.statements ?? null
+  const problem = operationProblem(task, inputs) ?? (ddl && dryRun === null
+    ? task === APPLY_PLAN ? 'Run the dry run first: it reads which columns the plan takes away, and Apply asks the linked Gateways who reads them.' : 'Run the dry run first: Apply runs the statements it reports, once you approve them.'
+    : null)
   const statements = task === APPLY_PLAN ? inputs.plan_text ?? '' : readNow ?? ''
   const dryProblem = operationProblem(task, inputs)
   return (
@@ -196,13 +220,25 @@ export function OperationRow({ task, connections, deploy, busy, read, onRun }: {
           ? <textarea key={i.name} className="input mono" rows={4} style={{ width: '100%' }} aria-label={i.label} placeholder={i.label} value={inputs[i.name] ?? ''} onChange={(e) => { setInputs({ ...inputs, [i.name]: e.target.value }); setApproved(false) }} data-testid={`wsp-runs-operation-${i.name}`} />
           : <input key={i.name} className="input mono" style={{ width: 150 }} aria-label={i.label} placeholder={i.label} value={inputs[i.name] ?? ''} onChange={(e) => setInputs({ ...inputs, [i.name]: e.target.value })} data-testid={`wsp-runs-operation-${i.name}`} />)}
       <button type="button" className="btn btn-sm" disabled={busy || dryProblem !== null} data-testid="wsp-runs-operation-dry-run" onClick={() => { setApproved(false); onRun(given(), { dryRun: true }) }}>Dry run</button>
-      {readNow !== null && (
+      {readNow !== null && task !== APPLY_PLAN && (
         <pre className="mono" style={{ width: '100%', maxHeight: 200, overflow: 'auto', whiteSpace: 'pre-wrap' }} data-testid="wsp-runs-operation-statements">{readNow || 'No table is created: every table exists.'}</pre>
       )}
-      {ddl && !(fromDryRun && readNow === null) && <label className="hint"><input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} data-testid="wsp-runs-operation-approve" /> {task === APPLY_PLAN ? 'I read the plan\'s statements and approve them' : 'I read the statements above and approve them'}</label>}
+      {ddl && dryRun !== null && <label className="hint"><input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} data-testid="wsp-runs-operation-approve" /> {task === APPLY_PLAN ? 'I read the plan\'s statements and approve them' : 'I read the statements above and approve them'}</label>}
       <button type="button" className="btn btn-sm" disabled={busy || problem !== null || (ddl && !approved)} data-testid="wsp-runs-operation-run"
-        onClick={() => onRun(given(), ddl ? { statements } : {})}>{ddl ? 'Apply' : 'Run'}</button>
+        onClick={() => onRun(given(), ddl ? { statements, ...(task === APPLY_PLAN && dryRun?.run ? { checkedRun: dryRun.run } : {}) } : {})}>{ddl ? 'Apply' : 'Run'}</button>
       {problem && <span className="hint" data-testid="wsp-runs-why">{problem}</span>}
+      {refused.length > 0 && (
+        <div style={{ width: '100%' }} data-testid="wsp-runs-consumers">
+          <div className="hint">The console did not queue the apply: allow each by name to go on without publishing it without the column first (the allowance is recorded), then Apply again.</div>
+          {refused.map((c) => (
+            <div key={c.allow} className="row" style={{ gap: 8, alignItems: 'center' }} data-testid="wsp-runs-consumer" data-allow={c.allow}>
+              <span className="error">{refusedConsumerLine(c)}</span>
+              <button type="button" className="btn btn-sm" disabled={(inputs[ALLOW_CONSUMERS] ?? '').split(',').map((a) => a.trim()).includes(c.allow)} data-testid="wsp-runs-consumer-allow"
+                onClick={() => setInputs(withAllowed(inputs, c.allow))}>Allow {c.allow}</button>
+            </div>
+          ))}
+        </div>
+      )}
       <ReadsProduction deploy={deploy} task={task} testid="wsp-runs-reads-production" />
     </div>
   )
@@ -412,7 +448,7 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
   // what the Runner warned of the run just queued, shown from then on: the run itself is waited for and may outlast the reading of it
   const [warning, setWarning] = useState<string | null>(null)
   const start = useMutation({
-    mutationFn: async ({ task, inputs, operation, options }: { task: string; inputs: Record<string, string>; operation?: boolean; options?: { dryRun?: boolean; statements?: string } }): Promise<Started> => {
+    mutationFn: async ({ task, inputs, operation, options }: { task: string; inputs: Record<string, string>; operation?: boolean; options?: { dryRun?: boolean; statements?: string; checkedRun?: string } }): Promise<Started> => {
       const on = operation ? ops : at
       setWarning(null)
       if (!on) throw new Error('No build of this draft is published to a Runner. Build it and publish it to a Runner (Builds tab); then its tasks run from here.')
@@ -427,11 +463,11 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
       const step = operation ? OPERATION_STEP : task === PREFLIGHT_TASK ? PREFLIGHT_STEP : kind === PROJECT_KIND.sync ? 'pass-record' : isBuildView(task) ? 'view-result' : task === CHECK_TASK ? CHECK_STEP : undefined
       return { started, run: await followStagedRun(() => deployApi.runOf(on.deploy, started.run_id, step)), deploy: on.deploy }
     },
-    // a Re-check is the newest check of its channel now; a dry run of an operation that changes tables keeps the statements it reported, which the person approves to run it
+    // a Re-check is the newest check of its channel now; a dry run of an operation that changes tables keeps the statements it reported (a plan's are its text) and its run, which the person approves to run it
     onSuccess: (done, { task, inputs, operation, options }) => {
       if (task === PREFLIGHT_TASK) void queries.invalidateQueries({ queryKey: ['console', 'newest-run'] })
-      const statements = operationResultOf(done.run)?.statementText
-      if (operation && options?.dryRun && done.run.outcome === SUCCEEDED && typeof statements === 'string') setRead({ deploy: done.deploy, task, inputs: inputsKey(inputs), statements })
+      const statements = task === APPLY_PLAN ? inputs.plan_text : operationResultOf(done.run)?.statementText
+      if (operation && options?.dryRun && done.run.outcome === SUCCEEDED && typeof statements === 'string') setRead({ deploy: done.deploy, task, inputs: dryRunKey(task, inputs), statements, run: done.started.run_id })
     },
   })
   const screens = at && instance ? runnerScreens(instance, at.package) : null
@@ -493,7 +529,8 @@ export function ProjectRunsPanel({ project, id, kind, paths }: { project: string
         <div style={{ marginTop: 6 }} data-testid="wsp-runs-operations">
           <div className="hint">Operations, from {ops.package} version {ops.version} on {ops.channel}: each writes to the database the channel binds. Dry run says what it would do and changes nothing. Dry run and Apply (or Run) both run this version, also while the channel serves another one.</div>
           {BUILD_OPERATIONS.filter((t) => ops.tasks.length === 0 || ops.tasks.includes(t)).map((t) => (
-            <OperationRow key={t} task={t} connections={buildConnectionsOf(paths)} deploy={ops.deploy} busy={start.isPending} read={read} onRun={(inputs, options) => start.mutate({ task: t, inputs, operation: true, options })} />
+            <OperationRow key={t} task={t} connections={buildConnectionsOf(paths)} deploy={ops.deploy} busy={start.isPending} read={read}
+              refused={start.variables?.operation && start.variables.task === t ? refusedConsumersOf(start.error) : []} onRun={(inputs, options) => start.mutate({ task: t, inputs, operation: true, options })} />
           ))}
         </div>
       )}
