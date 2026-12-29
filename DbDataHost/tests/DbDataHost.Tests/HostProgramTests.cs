@@ -315,7 +315,7 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await Run("policy", "import", Write("other.json", Part("runner/eu", 9, other)), "--settings", path);
         Assert.Equal(1, code);
         Assert.Contains("other.json", error);
-        Assert.Contains("not signed by this suite's policy key", error);
+        Assert.Contains("not signed by this suite's root", error);
         Assert.Equal(File.ReadAllText(eu), imported.Read("runner/eu"));
 
         // the hosts' part is the host's own policy from then on; - reads it from standard input
