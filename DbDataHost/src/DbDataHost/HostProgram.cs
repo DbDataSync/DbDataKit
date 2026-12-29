@@ -440,7 +440,7 @@ public static partial class HostProgram
                             keys: settings.SuiteTrust(master).Keys),
                     VaultReconciler = trustKeeper is null ? null : new HostVaultReconciler(vaultSecrets, trustKeeper.ZonePartAsync,
                         (node, certificate, intermediates) => HostVaultSetUp.NodeClient(settings.SuiteTrust(), node, certificate, intermediates), log: loggers.CreateLogger<HostVaultReconciler>(),
-                        links: hostLinks, refusal: vaultSetUp!.RefusalAsync),
+                        links: hostLinks, refusal: vaultSetUp!.RefusalAsync, repin: vaultSetUp.RepinClusterRolesAsync),
                     VaultSealKey = trustKeeper is null ? null : new HostVaultSealKey(vaultSecrets, trustKeeper, settings.SuiteTrust(), log: loggers.CreateLogger<HostVaultSealKey>()),
                     VaultSetUp = vaultSetUp,
                     VaultWatch = trustKeeper is null ? null : new HostVaultWatch(vaultSecrets,

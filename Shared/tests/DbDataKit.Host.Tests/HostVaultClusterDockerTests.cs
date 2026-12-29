@@ -159,11 +159,14 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     {
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         engine.Need();
-        var authority = Authority();
+        // the suite's certificates, as the console issues them: the reconciler writes the cluster's own roles with the issuing key the zone's part of
+        // the policy names, so the nodes' and the reconciler's certificates are made with it
+        using var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        var authority = X509CertificateLoader.LoadCertificate(suite.Authority.Root.RawData);
         using var authorityCertificate = authority;
         var seal = RandomNumberGenerator.GetBytes(32);
         string[] machines = ["n1.test", "n2.test", "n3.test"];
-        var hosts = machines.Select((m, i) => Host("work", m, [.. machines.Where(o => o != m)], first: i == 0, seal, authority)).ToList();
+        var hosts = machines.Select((m, i) => Host("work", m, [.. machines.Where(o => o != m)], first: i == 0, seal, authority, suite)).ToList();
         var ids = new List<string>();
         foreach (var host in hosts)
         {
@@ -181,9 +184,9 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
 
         // the reconciler on the first node's machine, with its certificate
         var name = $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:work:n1.test";
-        var (reconcilerPem, reconcilerKey) = HostVaultNodePolicyDockerTests.Certificate(authority, "n1.test", name);
-        hosts[0].Secrets.StoreCertificate(reconcilerPem + "\n" + authority.ExportCertificatePem() + "\n", reconcilerKey, authority.ExportCertificatePem(), DbDataKit.Trust.SuiteKinds.Reconciler);
-        using var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        using (var reconcilerCredential = suite.Peer(DbDataKit.Trust.SuiteName.Parse(name)!, "n1.test"))
+            hosts[0].Secrets.StoreCertificate(reconcilerCredential.Certificate.ExportCertificatePem() + "\n" + reconcilerCredential.Issuing.ExportCertificatePem() + "\n",
+                reconcilerCredential.KeyPem(), suite.RootPem, DbDataKit.Trust.SuiteKinds.Reconciler);
         var listed = machines;
         var sequence = 0L;
         DbDataKit.Trust.PublishedPolicy Part()
@@ -195,7 +198,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             var signed = DbDataKit.Trust.PublishedPolicy.Sign(suite.Authority, ++sequence, DateTimeOffset.UtcNow, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, key);
             return DbDataKit.Trust.PublishedPolicy.Verify(signed, suite.Authority.Root, "the test", DateTimeOffset.UtcNow);
         }
-        var reconciler = new HostVaultReconciler(hosts[0].Secrets, (_, _) => Task.FromResult(Part()), (_, certificate, _) => Client(hosts[0], authority, certificate));
+        var reconciler = new HostVaultReconciler(hosts[0].Secrets, (_, _) => Task.FromResult(Part()), (_, certificate, intermediates) => Client(hosts[0], authority, certificate, intermediates));
 
         // every node is in the policy: none leaves
         Assert.Empty((await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true))!.Left!);
@@ -358,11 +361,22 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     private sealed record NodeHost(HostVaultNodeSettings Placed, HostVaultNode Node, HostVaultSecrets Secrets, HostVaultSetUp SetUp, Said Said, string Prefix);
 
     // a machine's host: its own key folder with the node's certificate, the node the policy would place, and the set-up of the zone's first node
-    private NodeHost Host(string zone, string machine, string[] peers, bool first, byte[] seal, X509Certificate2 authority)
+    // with suite, the node's certificate is the suite's, made with its issuing key; without, the authority issues it, and is its issuer in the chain kept
+    private NodeHost Host(string zone, string machine, string[] peers, bool first, byte[] seal, X509Certificate2 authority, DbDataKit.Trust.LocalSuiteIssuer? suite = null)
     {
         var prefix = $"dbdatakit-test-{run}-{machine.Split('.')[0]}";
         prefixes.Add(prefix);
-        var (nodePem, keyPem) = NodeCertificate(authority, zone, machine);
+        string nodePem, keyPem;
+        if (suite is null)
+        {
+            var (pem, key) = NodeCertificate(authority, zone, machine);
+            (nodePem, keyPem) = (pem + "\n" + authority.ExportCertificatePem() + "\n", key);
+        }
+        else
+        {
+            using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, zone, machine), machine);
+            (nodePem, keyPem) = (credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem());
+        }
         var settings = new HostSettings(DockerApi.DockerSocket, Path.Combine(root, machine), [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
         {
             Prefix = prefix,
@@ -393,18 +407,22 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         return addresses[host.Prefix] = (string)inspected["NetworkSettings"]!["Networks"]![Network]!["IPAddress"]!;
     }
 
-    private HttpClient Client(NodeHost host, X509Certificate2 authority, X509Certificate2? presented = null)
+    private HttpClient Client(NodeHost host, X509Certificate2 authority, X509Certificate2? presented = null, X509Certificate2Collection? intermediates = null)
     {
         // the nodes' addresses are the engine's own network, which a proxy the machine names cannot reach
         var handler = new SocketsHttpHandler { UseProxy = false };
-        // the node takes only a caller with a certificate under the suite's root; the test calls as the host, with the node's certificate
-        handler.SslOptions.ClientCertificates = [presented ?? host.Secrets.ClientCertificate()!];
-        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
+        // the node takes only a caller with a certificate under the suite's root; the test calls as the host, with the node's certificate and the
+        // certificate it was issued under
+        handler.SslOptions.ClientCertificateContext = System.Net.Security.SslStreamCertificateContext.Create(presented ?? host.Secrets.ClientCertificate()!,
+            presented is null ? host.Secrets.ClientIntermediates() : intermediates ?? []);
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, sent, _) =>
         {
             if (certificate is null) return false;
             using var chain = new X509Chain();
             chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
             chain.ChainPolicy.CustomTrustStore.Add(authority);
+            // the issuing certificate the node sent beside its own
+            if (sent is not null) foreach (var element in sent.ChainElements) chain.ChainPolicy.ExtraStore.Add(element.Certificate);
             chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
             return chain.Build(new X509Certificate2(certificate));
         };

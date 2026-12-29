@@ -434,6 +434,34 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{reconciler}", ReconcilerRoleSettings(issuing, zone), token, cancel);
     }
 
+    /// <summary>
+    /// Rewrites the cluster's own roles, <c>dbdatakit-nodes</c> and <c>dbdatakit-reconciler</c>, to take only certificates made with
+    /// <paramref name="issuingPem"/>, with a root token made from the zone's recovery key and revoked at once; nothing else is written with it.
+    /// The zone's reconciler asks for it when its certificate, made with the issuing key the key list names and not revoked, is refused at its own
+    /// role: the roles name a key that was replaced, as in a snapshot taken before the keys were replaced and restored after. Returns false, doing
+    /// nothing, on a host that keeps no recovery key of the zone (only the host of the zone's first node keeps one).
+    /// Design: docs/vaults.md#when-the-suites-keys-are-replaced
+    /// </summary>
+    public async Task<bool> RepinClusterRolesAsync(HostVaultNodeSettings node, string issuingPem, CancellationToken cancel)
+    {
+        if (secrets.RecoveryKey(node.Zone) is not { } held) return false;
+        CryptographicOperations.ZeroMemory(held);
+        using var http = client(node);
+        var token = await RootFromRecoveryAsync(http, node.Zone, cancel);
+        try
+        {
+            var mount = DbDataKit.Trust.TrustZoneVault.CertificateMount;
+            await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{DbDataKit.Trust.TrustZoneVault.NodesRole}", NodesRoleSettings(issuingPem, node.Zone), token, cancel);
+            await SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{DbDataKit.Trust.TrustZoneVault.ReconcilerRole}", ReconcilerRoleSettings(issuingPem, node.Zone), token, cancel);
+        }
+        finally
+        {
+            await SendAsync(http, HttpMethod.Post, "v1/auth/token/revoke-self", null, token, CancellationToken.None);
+        }
+        log.LogWarning("The certificate of the zone {Zone}'s reconciler, made with the issuing key the key list names, was refused at its role: the cluster's roles named a key that was replaced (a snapshot from before the keys were replaced?). The host rewrote the roles dbdatakit-nodes and dbdatakit-reconciler with the listed issuing key, using a root token from the recovery key, and revoked that token.", node.Zone);
+        return true;
+    }
+
     // a root token made from the recovery key with OpenBao's one-time-password flow: the token comes back encoded with the password, and is decoded here
     private async Task<string> RootFromRecoveryAsync(HttpClient http, string zone, CancellationToken cancel)
     {

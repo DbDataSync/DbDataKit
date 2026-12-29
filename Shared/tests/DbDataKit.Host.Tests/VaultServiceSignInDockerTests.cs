@@ -190,11 +190,14 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
     public async Task After_the_keys_are_replaced_a_certificate_of_the_old_issuing_key_signs_in_no_more_once_the_reconciler_moved_the_roles_its_own_included()
     {
         engine.Need();
-        var (secrets, _) = await StartAsync();
+        var (secrets, setUp) = await StartAsync();
         var token = await RootAsync(secrets);
+        byte[] snapshot;
         using (var http = Client(token))
         {
             (await http.PostAsJsonAsync("v1/secret/data/connections/erp/login", new { data = new { password = "erp-pass" } }, Cancel)).EnsureSuccessStatusCode();
+            // a snapshot from before the keys are replaced (and before any read rule): its roles take the old issuing key
+            snapshot = await http.GetByteArrayAsync("v1/sys/storage/raft/snapshot", Cancel);
             (await http.PostAsync("v1/auth/token/revoke-self", null, Cancel)).EnsureSuccessStatusCode();
         }
         using (var first = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
@@ -202,7 +205,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         const string policy = "schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n";
         var links = new DbDataKit.Monitoring.LinkBook();
         var reconciler = new HostVaultReconciler(secrets, (_, _) => Task.FromResult(Part(policy)),
-            (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)), links: links);
+            (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)), links: links, repin: setUp.RepinClusterRolesAsync);
         Assert.NotNull(await reconciler.LookAsync(Placed, Cancel, now: true));
         Assert.False(reconciler.Replaced);
         using var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1"));
@@ -234,6 +237,19 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             secrets.StoreCertificate(renewed.Certificate.ExportCertificatePem() + "\n" + renewed.Issuing.ExportCertificatePem() + "\n", renewed.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
         Assert.NotNull(await reconciler.LookAsync(Placed, Cancel, now: true));
         Assert.False(reconciler.Replaced);
+
+        // the snapshot from before the replacement is restored: its roles take only the old issuing key, so the reconciler's new certificate is
+        // refused at its role; the host keeps the zone's recovery key, rewrites the two roles with a root token from it, and the pass goes on
+        var restoreToken = await RootAsync(secrets);
+        using (var http = Client(restoreToken))
+        using (var body = new ByteArrayContent(snapshot))
+            (await http.PostAsync("v1/sys/storage/raft/snapshot-force", body, Cancel)).EnsureSuccessStatusCode();
+        await WaitAsync(async () => await HealthAsync() == HttpStatusCode.OK, "the node to answer after the restore");
+        var restored = await reconciler.LookAsync(Placed, Cancel, now: true);
+        Assert.NotNull(restored);
+        Assert.Equal(["dbdatakit-read-runner-eu"], restored!.Written);
+        using (var read = Chain(runner))
+            Assert.Contains("refused signing in", (await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(read.Chain, "vault:work/connections/erp/login#password"))).Message);
     }
 
     // the authority the keys replaced, whose issuing key the node's certificate was made with
