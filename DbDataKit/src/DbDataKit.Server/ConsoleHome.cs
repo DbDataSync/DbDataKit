@@ -112,7 +112,7 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
 
     /// <summary>
     /// Sets the home up at <paramref name="instance"/> when it is a Gateway and the console has none, or takes up a change of its address when it is the console's home. A Gateway that is not the
-    /// console's home is left alone: an install has one directory of people.
+    /// console's home is left alone: the console signs people in through one home.
     /// </summary>
     public async Task<HomeSetup> EnsureAsync(RegisteredInstance instance, CancellationToken ct = default)
     {

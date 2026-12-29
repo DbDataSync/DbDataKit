@@ -372,7 +372,8 @@ public static class GatewayManagementHost
                 {
                     var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
                     return !GatewayModules.Has(current, GatewayModules.Apps) || string.IsNullOrWhiteSpace(current.Apps.Home.Authority) ? null
-                        : new SignInElsewhere(current.Apps.Home.Authority.TrimEnd('/'), current.Apps.Home.ClientId!, GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()));
+                        : new SignInElsewhere(current.Apps.Home.Authority.TrimEnd('/'), current.Apps.Home.ClientId!, GatewayAppsModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()),
+                            GatewayAppsModule.HomeOutsideGroup(current, app.Services.GetRequiredService<GatewayHostNames>().Current()) is not null);
                 }),
             kerberos: kerberosAccounts,
             copy: copy, reload: provider.ReloadNow, group: groupCopy);

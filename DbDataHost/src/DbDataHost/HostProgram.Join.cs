@@ -120,7 +120,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is HostSettingsException or DbDataKit.Secrets.Store.KeyPermissionException or DbDataKit.Secrets.Store.SecretStoreException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            await error.WriteLineAsync($"The machine's key in {settings.KeyFolder} cannot be used: {e.Message}");
+            await error.WriteLineAsync($"The machine's key in {settings.Describe(settings.KeyFolder)} cannot be used: {e.Message}");
             return 1;
         }
         var services = settings.Services.Select(s => new HostJoinService(s.Name, s.Group)).ToList();
@@ -144,7 +144,7 @@ public static partial class HostProgram
         }
         catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException or InvalidDataException or DbDataKit.Trust.PublishedPolicyException)
         {
-            await error.WriteLineAsync($"dbdatakit: the console at {remote.Address.GetLeftPart(UriPartial.Authority)} took this machine as {answer.Machine}, and the host could not keep it in {path} and {settings.KeyFolder}: {e.Message} " +
+            await error.WriteLineAsync($"dbdatakit: the console at {remote.Address.GetLeftPart(UriPartial.Authority)} took this machine as {answer.Machine}, and the host could not keep it in {HostSettingsFile.Describe(path)} and {settings.Describe(settings.KeyFolder)}: {e.Message} " +
                 "The token is spent: forget the machine on the console, make a new command, and run it once the file can be written.");
             return 1;
         }

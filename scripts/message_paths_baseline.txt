@@ -1,0 +1,2 @@
+# Messages of product code that name an absolute path, one `path: count` per line (scripts/check_message_paths.py).
+# The list only shrinks, and it is empty: every message names a file by its service, its server and its path in that service's folders.

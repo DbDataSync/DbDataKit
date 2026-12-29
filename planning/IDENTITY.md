@@ -27,6 +27,7 @@ local break-glass administrators, who sign in when the home cannot be reached. R
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | IDENTITY-6 | An explicit setting for the console's identity home: the console's `settings.yaml` names the Gateway group whose home it signs people in through, and the Users screen and `setup` command set it; with none set, the first Gateway that joins is chosen and written into the setting, so a later join never changes it. Changing it re-registers the console's client at the new home and leaves the old home's people as they are (`Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in") |  | M | a console with two Gateway groups signs people in through the group its setting names, whichever joined first; changing the setting moves the sign-in page to the other home, and the break-glass administrators still sign in |
+| IDENTITY-7 | A console screen for each identity home's upstream sign-in: Windows (`identity.windows`: on or off, the Kerberos account and the domain controllers on Linux) and Entra (`identity.entra`: the tenant, the app id and its secret), written into the Gateway group's `server.yaml` through the console's configuration repository. The Entra app's secret is a `vault:` reference read by the Gateway; a `secret:` reference in the Gateway's own store is refused with a message naming the file and the setting (`DbDataGateway/README.md`, "Signing in with Windows"; `docs/ui-editors.md` gets its row) |  | M | Playwright: turn Windows sign-in on for a group and see **Sign in with Windows** on its home's page; set Entra with a `vault:` reference and sign in through a fake tenant; a `secret:` reference is refused naming the file |
 
 ## Open designs
 
@@ -63,6 +64,8 @@ sessions: an administrator manages each, and a person who uses both is two ident
 - whether an app's data may come through a home in another group (the home asks the app's Gateway what the instance may do, over the suite's
   certificates and a rule in the signed trust policy), when a real case needs it;
 - what the console shows: each group's home, and a person's identities across them.
+- two Gateway groups that keep their state in one database: the identity tables have no group column, so the groups share one home
+  (`Shared/src/DbDataKit.State/README.md`, the `identity` module). Whether the tables gain the group, or one database per group is required.
 
 ## Needs from other subjects
 

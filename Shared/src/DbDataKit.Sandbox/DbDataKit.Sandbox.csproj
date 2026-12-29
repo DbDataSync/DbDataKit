@@ -13,6 +13,7 @@
     <ProjectReference Include="..\DbDataKit.Failures\DbDataKit.Failures.csproj" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Hosting.Systemd\DbDataKit.Hosting.Systemd.csproj" />
+    <ProjectReference Include="..\DbDataKit.Hosting.Startup\DbDataKit.Hosting.Startup.csproj" />
     <ProjectReference Include="..\DbDataKit.Security.Acl\DbDataKit.Security.Acl.csproj" />
     <ProjectReference Include="..\DbDataKit.Secrets.Store\DbDataKit.Secrets.Store.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Sandbox.Tests" />

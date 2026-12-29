@@ -28,6 +28,22 @@ decision, not settled.
 | ALERTING-4 | The whole-suite health check on the console: a server that stops answering, a group with no linked partner, a certificate near expiry, a backup older than N days, each an alert with cool-down; a link's deadlines (a certificate's end, the policy's age, a cached secret's limit) come from TRUST-1's link health, which this check raises as alerts | none | M | a test stops a joined Runner: one alert, one "recovered" when it answers again |
 | ALERTING-6 | The remaining alert sources: approvals waiting, expiring previews, late datasets | ALERTING-2 | M | one test per source with a fake clock: each sends once per cool-down and names the object |
 
+## Open designs
+
+### Watching the console, and a backup channel
+
+An alert raised close to its source keeps working when another part is down, but two failures still go unheard: the console itself stops, or
+the channel an alert goes to fails. To settle:
+
+- **Who watches the console.** A Runner or a Gateway on another machine notices that the console no longer answers, or that the console's own
+  alerts are failing, and alerts through its own channels. Which servers watch (one per group, or every one), how long before they alert, and how
+  they avoid each sending the same alert.
+- **A backup channel.** A rule names a default channel (Teams or Slack) and a backup (email). When a send on the default fails, because the
+  service is down or its token expired or was revoked, the alert goes to the backup, and a further alert says the default channel is failing.
+  Where the backup is named (on the rule or on the channel), and when the default is tried again.
+- **Where each server's settings come from.** The copy the console hands each server (`docs/alerts.md`) carries the backup channel too, so a
+  server falls back with the console stopped.
+
 ## Needs from other subjects
 
 

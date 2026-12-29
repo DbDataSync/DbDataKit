@@ -252,7 +252,7 @@ export interface HostBindingsAnswer {
   bindings: (HostBinding & { problem: string | null })[]
   names: string[]
   can_edit: boolean
-  /** Set when the identity home is another server's: the client there and the callback of each served name, which that client needs among its redirect addresses. */
+  /** Set when `apps.home.authority` names the identity home: the client there and the callback of each served name, which that client needs among its redirect addresses. */
   sign_in?: SignInElsewhere | null
   fileProblem?: string
 }
@@ -260,6 +260,8 @@ export interface HostBindingsAnswer {
 export interface SignInElsewhere {
   home: string
   client_id: string
+  /** The home is not this Gateway group's own: it signs people in, and the apps get no token and no data. */
+  other_group?: boolean
   callbacks: { name: string; url: string }[]
 }
 

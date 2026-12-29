@@ -211,7 +211,7 @@ Every Gateway that serves https serves its group's **identity home**: who people
 
 * **Its listener:** the public listener (`public.listen`, every address, a free port of the block unless one is written), or https on `identity.listen` when that is set; HTTP/1.1 and HTTP/2 for browsers, with the gateway's certificate; never the Flight or management port (the
   home's paths are a 404 there). TLS is required (a passkey needs a secure origin).
-* **Its address:** the sign-in host of the group's host-name list is the name every console, app and browser reaches it at (a balancer's name for a group of gateways); the list's `publicPort`, or the port of
+* **Its address:** the sign-in host of the group's host-name list is the name consoles, apps and browsers reach it at (a balancer's name for a group of gateways); the list's `publicPort`, or the port of
   `identity.listen` or the public listener's, is its port (`docs/serving-layer.md`, "Host names"). It is the token issuer and the origin passkeys are bound to, so it must not change once people have signed in.
   With no sign-in host marked, it is `https://localhost:<port>`.
 * **What it serves:** OpenID Connect discovery (`<issuer>/.well-known/openid-configuration`, the issuer being the public address with the home's path, `https://gateway:7820/-/identity`), the provider (`/-/identity/authorize`, `token`, `userinfo`, `jwks`, `end-session`; authorization code with PKCE), the passkey

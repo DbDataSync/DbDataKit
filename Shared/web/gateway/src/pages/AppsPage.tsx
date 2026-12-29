@@ -9,7 +9,7 @@ import { configurationLabel, egressChoices, emptyNavForm, entriesLabel, navFormF
 import { GatewayShell } from '../GatewayShell'
 import { InstanceEditorView, NavigationEditorView, PublishView, Why, wrap } from './AppEditors'
 import type { AppAbout, AppApprovalRow, AppDetail, AppInstanceRow, AppsCaller, AppSummary, AppVersionRow, NavigationSetRow } from '../types'
-import { SignInAddressesCard } from './SignInAddresses'
+import { OtherGroupHomeWarning, SignInAddressesCard } from './SignInAddresses'
 
 const when = (iso: string) => new Date(iso).toLocaleString()
 
@@ -524,8 +524,10 @@ export function AppsPage() {
           )}
         </Section>
 
+        {hostBindings.data?.sign_in && <OtherGroupHomeWarning sign={hostBindings.data.sign_in} />}
+
         {hostBindings.data?.sign_in && hostBindings.data.sign_in.callbacks.length > 0 && (
-          <Section title="Sign-in return addresses" note="The identity home is another server's, so it does not learn of host bindings by itself." testId="apps-sign-in-addresses">
+          <Section title="Sign-in return addresses" note="The identity home is named by apps.home.authority, so it does not learn of host bindings by itself." testId="apps-sign-in-addresses">
             <SignInAddressesCard sign={hostBindings.data.sign_in} />
           </Section>
         )}
