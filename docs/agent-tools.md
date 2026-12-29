@@ -256,7 +256,7 @@ claude mcp add --transport http dbdatakit https://console.example.com/mcp --head
 
 The tools are the console's operations: the same lines as the second part of the console's file of tools (`golden/mcp-tools.txt`, below), today
 `user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list`, the servers' tools ([The console's servers](#the-consoles-servers)),
-the knowledge tools ([The console's knowledge](#the-consoles-knowledge)) and `approval_status`. Every tool runs as you, with your role
+the knowledge tools ([The console's knowledge](#the-consoles-knowledge)), the deploys of builds ([The console's deploys](#the-consoles-deploys)) and `approval_status`. Every tool runs as you, with your role
 in the console. An agent of a viewer that calls `user_list` reads:
 
 ```
@@ -353,6 +353,55 @@ through `/mcp`. Reading needs `viewer` on the console; every change needs `admin
 An agent's `release_approve`, `release_start` and `release_resume` ask you every time. Example: Ana asks her agent to ship `november`; the agent
 makes the draft, and its approval waits in her inbox until she answers. The install's audit has one entry for each change, written by the
 operation, with the release's id (the name for `release_create`) as its target.
+
+### The console's deploys
+
+A build of a Workspace project goes to a Runner through the console, and its runs there are read through the console
+([publishing.md](publishing.md#deploying-a-build-from-the-control-service), [Runs of a deployed build](publishing.md#runs-of-a-deployed-build)).
+These calls are operations of the console. The Builds, Runs, Deploy and Provisioning tabs of a Workspace project call them as the signed-in person,
+and an agent calls the same tools through `/mcp`. Each tool needs only `viewer` on the console. The console asks the Workspace server whether you may
+read the project the build comes from, and the Runner, or for `deploy_handover` the Gateway, decides what you may do there: publish a version, run a task, test a login or activate a
+version. A refusal of either is the tool's error, in that server's words.
+
+| Tool | What it does |
+| --- | --- |
+| `deploy_list` | the deploys of a Workspace server's builds, newest first: what went where, by whom, its build record, and what the target answered or why it refused |
+| `deploy_create` | deploy a build to a Runner's channel, staged or served; in a production channel, a package that declares a preflight is staged, checked by its preflight, then served; `confirm_preflight` activates although the preflight found errors |
+| `deploy_handover` | make the console the owner, on a Gateway, of what the Workspace servers' publisher keys published there |
+| `deploy_binding_test` | try the login a deploy's channel binds to a slot, on the Runner; no value comes back |
+| `deploy_activate` | activate the version a deploy staged in production for its preflight, once the run has ended; `confirm` when the preflight found errors |
+| `deploy_contract` | run a Store model's contract plan that you read and approved, once the Gateways say that no published consumer reads what it drops |
+| `deploy_run_start` | start a task of what a deploy put on a Runner; with `answer`, wait up to 10 seconds for its answer |
+| `deploy_run_show`, `deploy_run_newest` | a run with its log and the steps of the name asked for, and the newest run of a task in the deploy's channel |
+| `deploy_run_answer` | the answer of a run started with `answer` (the rows of a preview), as JSON text; it is passed on and kept nowhere |
+| `deploy_run_warning` | what a run would warn of because a read slot the channel leaves unbound reads production's connection |
+
+The answers carry the Runner's own records: a deploy answers the Runner's answer to `package publish` (`published`), a run started answers its
+answer to `task run`, and a run read answers its answer to `run show`. A deploy to a Gateway and a preview of an app are not tools yet: the Builds
+tab sends them to `POST /api/deploys` as before. `deploy_create` refuses a Gateway as the target, naming the Builds tab.
+
+A refusal carries what came before it in its details:
+
+| Key | When | What it holds |
+| --- | --- | --- |
+| `steps` | `deploy_create`, `deploy_handover`, `deploy_run_start`, `deploy_contract` | the steps made before the refusal, in words |
+| `deploy` | `deploy_create` | the record the console kept of the refused deploy, as `deploy_list` gives it |
+| `deployed` | `deploy_create` | what the Runner answered when the version was staged but not activated (a preflight that found errors, or one that could not start) |
+| `adopt` | `deploy_create` | the data source a target asks to adopt |
+| `activation`, `message`, `active`, `preflight`, `deploy` | `deploy_activate` | what became of the activation, the preflight it was checked against, and the deploy |
+| `consumers_refused`, `hash` | `deploy_contract` | the published consumers that read what the plan drops, and the plan's hash |
+
+Example: Ana's agent calls `deploy_create` to serve `orders` in `prod`. The call waits in Ana's inbox. When she approves it, the console stages the
+version, runs its preflight, and the preflight finds an error. The agent reads "The preflight of version 4 found 1 error, so it was not activated in
+prod: ...", then the details with the steps, the preflight's findings and the deploy's id. With Ana's word it calls `deploy_activate` with
+`confirm`, which waits in her inbox again.
+
+An agent's `deploy_run_start`, `deploy_contract`, `deploy_activate` and `deploy_handover` ask you every time, and `deploy_create` asks as the
+policy says for a write of definitions (the trait `writes definitions`). A run that carries the statements of a task that creates, alters or drops tables shows those statements in
+your inbox, and the console signs them once you approve ([The Runner's tools](#the-runners-tools)). The install's audit has one entry for each call,
+written by the operation, with what the call acts on as its target: the deploy's id, the Runner for `deploy_create`, the Gateway for
+`deploy_handover`. The deploy's own
+entries (`build.deploy`, `build.run`, `build.activate` and the others) say what the deploy did, as before.
 
 ### The console's connections
 
