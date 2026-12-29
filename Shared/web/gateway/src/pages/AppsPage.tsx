@@ -9,6 +9,7 @@ import { configurationLabel, egressChoices, emptyNavForm, entriesLabel, navFormF
 import { GatewayShell } from '../GatewayShell'
 import { InstanceEditorView, NavigationEditorView, PublishView, Why, wrap } from './AppEditors'
 import type { AppAbout, AppApprovalRow, AppDetail, AppInstanceRow, AppsCaller, AppSummary, AppVersionRow, NavigationSetRow } from '../types'
+import { SignInAddressesCard } from './SignInAddresses'
 
 const when = (iso: string) => new Date(iso).toLocaleString()
 
@@ -398,8 +399,8 @@ export function AppsPage() {
   /** The instance form (UE01): open for a new instance or for one being changed. */
   const [editing, setEditing] = useState<{ form: InstanceForm; isNew: boolean } | null>(null)
   const editDetail = useQuery({ queryKey: ['gateway', 'apps', editing?.form.app], queryFn: () => gatewayApi.apps.detail(editing!.form.app), enabled: editing !== null && editing.form.app !== '' })
-  /** The group's host bindings, read while the form is open: the form edits this instance's names in them. */
-  const hostBindings = useQuery({ queryKey: ['gateway', 'host-bindings'], queryFn: () => gatewayApi.hostBindings.get(), enabled: editing !== null, retry: false })
+  /** The group's host bindings: the form edits one instance's names in them, and a home elsewhere needs each name's sign-in return address. */
+  const hostBindings = useQuery({ queryKey: ['gateway', 'host-bindings'], queryFn: () => gatewayApi.hostBindings.get(), retry: false })
   /** The host names typed for the instance being edited; null until the person changes them (the bound ones show until then). */
   const [hostNames, setHostNames] = useState<string[] | null>(null)
 
@@ -522,6 +523,12 @@ export function AppsPage() {
             </div>
           )}
         </Section>
+
+        {hostBindings.data?.sign_in && hostBindings.data.sign_in.callbacks.length > 0 && (
+          <Section title="Sign-in return addresses" note="The identity home is another server's, so it does not learn of host bindings by itself." testId="apps-sign-in-addresses">
+            <SignInAddressesCard sign={hostBindings.data.sign_in} />
+          </Section>
+        )}
 
         <Section title="Publish a version" note="Send the built folder of an app: the Gateway checks it, says what the version would be, and serves it at once. A trusted app also needs an approval of exactly these files." testId="apps-publish">
           {!publishing

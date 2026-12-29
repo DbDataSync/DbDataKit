@@ -171,11 +171,14 @@ public static class SuiteServices
                                 || string.Equals(s.Program, name, StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(s.WindowsName, name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Linux's data root, and where the VM's data disk is mounted.</summary>
+    public const string LinuxDataRoot = "/var/lib/dbdatakit";
+
     /// <summary>The data root of an install: <c>C:\ProgramData\DbDataKit</c> on Windows, <c>/var/lib/dbdatakit</c> elsewhere.</summary>
     public static string MachineDataRoot =>
         OperatingSystem.IsWindows()
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "DbDataKit")
-            : "/var/lib/dbdatakit";
+            : LinuxDataRoot;
 
     /// <summary>The name of a service's folder of startup logs, in its data folder.</summary>
     public const string LogsFolderName = "logs";

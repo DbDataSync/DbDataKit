@@ -5,7 +5,7 @@ import { designerOf, designerPath, filesPath } from '../designers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, CodeEditor, DiffViewer, ErrorBanner, Link, Navigate, useIsAdmin, useNavigate } from '@dbdatakit/shell'
 import { workspaceApi, type Change } from '../api'
-import { commitState, conflictsOf, describeEvent, fileTree, languageOf, mergeState, pathProblem, saveState, statusWord, type TreeNode } from '../model'
+import { commitState, conflictsOf, describeEvent, fileTree, languageOf, mergeState, pathProblem, pulledLine, saveState, statusWord, type TreeNode } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
 import { BuildsPanel } from './BuildsPanel'
 import { CheckPanel } from './CheckPanel'
@@ -32,8 +32,12 @@ import { SyncFileEditor, SyncSetOverview } from './SyncSetPanel'
 import { DownloadedDependenciesEditor, IntegrationManifestEditor, IntegrationOverview } from './IntegrationPanel'
 import { editorKindOf } from '../editors'
 import { TableFileFileEditor } from './TableFilePanel'
+import { KindFileEditor } from './KindFilePanel'
+import { ConversationsPanel } from './ConversationsPanel'
+import { KnowledgePreviewPanel, isKnowledgeFile } from './KnowledgePreviewPanel'
 import { SeedsPanel } from './SeedsPanel'
 import { useLiveCheck } from '../useLiveCheck'
+import { PROJECT_KIND } from '../projectKinds'
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '')
 
@@ -84,7 +88,10 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
   })
   const state = saveState({ mine: editable, canWrite, dirty, busy: save.isPending })
   const problem = pathProblem(target.trim())
-  const editorKind = editorKindOf(kind, path)
+  // the kinds the server hosts, read once for the page: a kind added by the recipe says there which of its files are forms
+  const kinds = useQuery({ queryKey: ['workspace', 'kinds'], queryFn: workspaceApi.projectKinds, staleTime: 60_000 })
+  const kindInfo = kinds.data?.find((k) => k.name === kind)
+  const editorKind = editorKindOf(kind, path, kindInfo?.files)
   const catalog = useCatalogRead(project, id)
   const live = useLiveCheck({ project, id, text, enabled: editorKind !== null && editorKind !== 'table-file' && editable && canWrite && !loaded.isLoading && !loaded.error, flush: async () => (typedHere && dirty ? await save.mutateAsync() : file.saved) })
   const onText = (value: string) => { if (closed.current) return; setTypedHere(true); draft.edit(path, value) }
@@ -132,13 +139,17 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
       {!loaded.error && !loaded.isLoading && editorKind === 'table-file' && (
         <TableFileFileEditor kind={kind} path={path} paths={paths} text={text} onText={onText} readOnly={!editable || !canWrite} onOpen={onOpen} />
       )}
-      {!loaded.error && !loaded.isLoading && editorKind !== null && editorKind !== 'store-model' && editorKind !== 'build-file' && editorKind !== 'integration-manifest' && editorKind !== 'downloaded-dependencies' && editorKind !== 'table-file' && (
+      {!loaded.error && !loaded.isLoading && editorKind === 'kind-form' && kindInfo && (
+        <KindFileEditor kind={kindInfo} path={path} text={text} onText={onText} readOnly={!editable || !canWrite} live={live} onOpen={onOpen} />
+      )}
+      {!loaded.error && !loaded.isLoading && (editorKind === 'sync-task' || editorKind === 'sync-mapping' || editorKind === 'sync-connection') && (
         <SyncFileEditor kind={editorKind} path={path} text={text} onText={onText} readOnly={!editable || !canWrite} live={live} onOpen={onOpen} catalog={catalog.read} paths={paths} />
       )}
       {!loaded.error && !loaded.isLoading && editorKind === null && (
         <CodeEditor value={text} language={languageOf(path)} readOnly={!editable || !canWrite} minLines={14} maxLines={30} testId="wsp-code"
           onChange={onText} />
       )}
+      {!loaded.error && !loaded.isLoading && isKnowledgeFile(kindInfo, path) && <KnowledgePreviewPanel project={project} id={id} path={path} text={text} />}
     </div>
   )
 }
@@ -156,8 +167,12 @@ function ChangeRow({ change }: { change: Change }) {
   )
 }
 
-/** What changed, commit it, push the branch or merge it; each refusal is the server's sentence. */
-function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: string; id: string; editable: boolean; canWrite: boolean; onMerged: (sha: string | null) => void }) {
+/**
+ * What changed, commit it, update it from the project, push the branch or merge it; each refusal is the server's sentence. An update that leaves files to resolve lists them (those still
+ * holding conflict markers marked), and the next commit finishes it; Undo the update puts the draft back. A merge of a project that follows a git remote pushes the branch and shows the
+ * pull request's link; the draft stays.
+ */
+export function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: string; id: string; editable: boolean; canWrite: boolean; onMerged: (sha: string | null) => void }) {
   const client = useQueryClient()
   const [message, setMessage] = useState('')
   const changes = useQuery({ queryKey: ['workspace', 'changes', project, id], queryFn: () => workspaceApi.changes(project, id) })
@@ -165,7 +180,11 @@ function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: 
   const refresh = async () => { await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] }); await client.invalidateQueries({ queryKey: ['workspace', 'history', project, id] }); await client.invalidateQueries({ queryKey: ['workspace', 'events', project, id] }) }
   const commit = useMutation({ mutationFn: () => workspaceApi.commit(project, id, message.trim()), onSuccess: async () => { setMessage(''); await refresh() } })
   const push = useMutation({ mutationFn: () => workspaceApi.push(project, id), onSuccess: refresh })
-  const merge = useMutation({ mutationFn: () => workspaceApi.merge(project, id), onSuccess: (r) => onMerged(r.sha) })
+  const merge = useMutation({ mutationFn: () => workspaceApi.merge(project, id), onSuccess: async (r) => { if (r.merged) onMerged(r.sha ?? null); else await refresh() } })
+  const pull = useMutation({ mutationFn: () => workspaceApi.pull(project, id), onSuccess: async () => { await refresh(); await client.invalidateQueries({ queryKey: ['workspace', 'files'] }) } })
+  const abortPull = useMutation({ mutationFn: () => workspaceApi.abortPull(project, id), onSuccess: async () => { pull.reset(); await refresh() } })
+  const updating = changes.data?.updating ?? null
+  const unresolved = changes.data?.unresolved ?? []
   const list = changes.data?.changes ?? []
   const uncommitted = changes.data?.uncommitted ?? false
   const commits = history.data ?? []
@@ -180,12 +199,27 @@ function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: 
       <form className="row" style={{ gap: 10, margin: '12px 0 6px', flexWrap: 'wrap', alignItems: 'center' }} onSubmit={(e) => { e.preventDefault(); if (c.enabled) commit.mutate() }}>
         <input className="input" style={{ flex: 1, minWidth: 220 }} placeholder="what this change is" aria-label="Commit message" value={message} onChange={(e) => setMessage(e.target.value)} data-testid="wsp-commit-message" />
         <button type="submit" className="btn" disabled={!c.enabled} title={c.why ?? undefined} data-testid="wsp-commit">Commit</button>
+        <button type="button" className="btn" disabled={!editable || !canWrite || !!updating || uncommitted || pull.isPending} title={updating ? 'Finish the update first: resolve the files and commit, or undo it.' : uncommitted ? 'Commit or discard the changes first: an update starts from what is committed.' : undefined} data-testid="wsp-pull" onClick={() => pull.mutate()}>Update from the project</button>
         <button type="button" className="btn" disabled={!editable || !canWrite || commits.length === 0 || push.isPending} data-testid="wsp-push" onClick={() => push.mutate()}>Push the branch</button>
         <button type="button" className="btn btn-primary" disabled={!m.enabled} title={m.why ?? undefined} data-testid="wsp-merge" onClick={() => merge.mutate()}>Merge into the project</button>
       </form>
       {c.why && uncommitted === false && commits.length > 0 && <div className="hint" data-testid="wsp-commit-why">{c.why}</div>}
       {m.why && <div className="hint" data-testid="wsp-merge-why">{m.why}</div>}
-      <div className="hint">Merging needs the approver role and is the project's: what a merge takes is what the scheduler and the deploys read. A project that follows a git remote is pushed to and merged where the remote lives.</div>
+      <div className="hint">Merging needs the approver role and is the project's: what a merge takes is what the scheduler and the deploys read. A project that follows a git remote is merged where the remote lives: Merge pushes the branch and gives the pull request's link.</div>
+      {!updating && (changes.data?.behind ?? 0) > 0 && <div className="hint warn" data-testid="wsp-behind">The project has {changes.data!.behind} {changes.data!.behind === 1 ? 'commit' : 'commits'} this draft does not have. Update from the project to take {changes.data!.behind === 1 ? 'it' : 'them'} in.</div>}
+      {pull.isSuccess && !updating && <div className="hint" data-testid="wsp-pulled">{pulledLine(pull.data)}</div>}
+      {updating && (
+        <div className="empty" data-testid="wsp-updating">
+          <div>{pulledLine({ status: 'conflicts', sha: updating, conflicts: changes.data?.conflicts ?? [] })}</div>
+          {(changes.data?.conflicts ?? []).map((f) => <div key={f} className="mono" data-testid="wsp-update-conflict" data-unresolved={unresolved.includes(f) ? 'true' : 'false'}>{f}{unresolved.includes(f) ? ' (still has conflict markers)' : ' (resolved)'}</div>)}
+          <button type="button" className="btn" disabled={!editable || abortPull.isPending} data-testid="wsp-pull-abort" onClick={() => abortPull.mutate()}>Undo the update</button>
+        </div>
+      )}
+      {merge.isSuccess && merge.data.pushed && (
+        <div className="hint" data-testid="wsp-merge-pushed">This project follows a git remote, so {merge.data.branch} was pushed there. {merge.data.pull_request_url
+          ? <a href={merge.data.pull_request_url} target="_blank" rel="noopener noreferrer" data-testid="wsp-merge-pull-request">Open the pull request</a>
+          : 'Open the pull request where the remote lives.'} Abandon the workspace once it is merged.</div>
+      )}
       {commit.isSuccess && <div className="hint" data-testid="wsp-committed">{commit.data.committed ? `Committed ${commit.data.sha?.slice(0, 8) ?? ''}.` : 'There was nothing to commit.'}</div>}
       {push.isSuccess && (
         <div className="hint" data-testid="wsp-pushed">Pushed {push.data.branch}. {push.data.pull_request_url
@@ -193,7 +227,7 @@ function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: 
           : 'Open the pull request where the remote lives.'}</div>
       )}
       {conflicts.length > 0 && <div className="empty" data-testid="wsp-conflicts">Nothing was merged. These files conflict with the project: {conflicts.join(', ')}</div>}
-      <ErrorBanner error={commit.error ?? push.error ?? merge.error} />
+      <ErrorBanner error={commit.error ?? push.error ?? merge.error ?? pull.error ?? abortPull.error} />
     </div>
   )
 }
@@ -214,7 +248,7 @@ function HistoryPanel({ project, id }: { project: string; id: string }) {
   )
 }
 
-const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs', 'secrets', 'tests', 'support', 'compare'] as const
+const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'conversations', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs', 'secrets', 'tests', 'support', 'compare'] as const
 type Tab = typeof TABS[number]
 const tabOf = (value: string | null): Tab => (TABS as readonly string[]).includes(value ?? '') ? value as Tab : 'changes'
 
@@ -257,10 +291,10 @@ function FilesNav({ project, id, kind, editable, canWrite, selected, openFile }:
             {problem && <span className="hint" data-testid="wsp-new-why">{problem}</span>}
           </form>
         )}
-        {kind === 'store' && editable && canWrite && (
+        {kind === PROJECT_KIND.store && editable && canWrite && (
           <NewStoreModel taken={draft.paths} busy={make.isPending} onCreate={(path, text) => make.mutate([{ path, text }])} />
         )}
-        {kind === 'build' && editable && canWrite && (
+        {kind === PROJECT_KIND.build && editable && canWrite && (
           <>
             <NewBuildModel paths={draft.paths} busy={make.isPending} onCreate={(made) => make.mutate(made)} />
             <NewBuildConnection paths={draft.paths} busy={make.isPending} onCreate={(path, text) => make.mutate([{ path, text }])} />
@@ -278,8 +312,8 @@ function FilesOverview({ project, id, kind, editable, canWrite, openFile, openTa
   const make = useMakeFiles(project, id, openFile)
   return (
     <>
-      {kind === 'sync' && <SyncSetOverview project={project} id={id} paths={draft.paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} />}
-      {kind === 'integration' && <IntegrationOverview project={project} id={id} paths={draft.paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} onBuildStarted={() => openTab('builds')} />}
+      {kind === PROJECT_KIND.sync && <SyncSetOverview project={project} id={id} paths={draft.paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} />}
+      {kind === PROJECT_KIND.integration && <IntegrationOverview project={project} id={id} paths={draft.paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} onBuildStarted={() => openTab('builds')} />}
       <ErrorBanner error={make.error} />
     </>
   )
@@ -300,62 +334,65 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
     <div data-testid="wsp-area-files">
       {selected === null
         ? <div className="empty" data-testid="wsp-pick">Pick a file to read{editable ? ' or edit' : ''} it.</div>
-        : <FileEditor key={selected} project={project} id={id} kind={kind} path={selected} paths={paths} editable={editable && !(kind === 'build' && selected.startsWith('rendered/'))} canWrite={canWrite} onGone={() => openFile(null)} onRenamed={openFile} onOpen={openFile} />}
+        : <FileEditor key={selected} project={project} id={id} kind={kind} path={selected} paths={paths} editable={editable && !(kind === PROJECT_KIND.build && selected.startsWith('rendered/'))} canWrite={canWrite} onGone={() => openFile(null)} onRenamed={openFile} onOpen={openFile} />}
       <div className="subtabbar" style={{ margin: '18px 0 8px' }} role="tablist">
         {t('changes', 'Changes')}
         {t('check', 'Check')}
-        {kind === 'build' && t('models', 'Models and plan')}
-        {kind === 'build' && t('compile', 'Compile')}
-        {kind === 'build' && t('tests', 'Tests')}
-        {kind === 'build' && t('compare', 'Compare')}
-        {kind === 'build' && t('support', 'Support')}
-        {kind === 'build' && t('views', 'Views')}
-        {kind === 'sync' && t('scripts', 'Scripts')}
-        {kind === 'sync' && t('libraries', 'Libraries')}
-        {kind === 'sync' && t('provisioning', 'Provisioning')}
-        {kind === 'store' && t('rows', 'Rows')}
-        {kind === 'store' && t('deploy', 'Deploy')}
-        {(kind === 'store' || kind === 'sync') && t('sample', 'Sample')}
-        {(kind === 'build' || kind === 'store') && t('seeds', 'Seeds')}
-        {(kind === 'build' || kind === 'sync') && t('catalog', 'Catalog')}
-        {(kind === 'build' || kind === 'sync') && t('runs', 'Runs')}
+        {kind === PROJECT_KIND.build && t('models', 'Models and plan')}
+        {kind === PROJECT_KIND.build && t('compile', 'Compile')}
+        {kind === PROJECT_KIND.build && t('tests', 'Tests')}
+        {kind === PROJECT_KIND.build && t('compare', 'Compare')}
+        {kind === PROJECT_KIND.build && t('support', 'Support')}
+        {kind === PROJECT_KIND.build && t('views', 'Views')}
+        {kind === PROJECT_KIND.agent && t('conversations', 'Conversations')}
+        {kind === PROJECT_KIND.sync && t('scripts', 'Scripts')}
+        {kind === PROJECT_KIND.sync && t('libraries', 'Libraries')}
+        {kind === PROJECT_KIND.sync && t('provisioning', 'Provisioning')}
+        {kind === PROJECT_KIND.store && t('rows', 'Rows')}
+        {kind === PROJECT_KIND.store && t('deploy', 'Deploy')}
+        {(kind === PROJECT_KIND.store || kind === PROJECT_KIND.sync) && t('sample', 'Sample')}
+        {(kind === PROJECT_KIND.build || kind === PROJECT_KIND.store) && t('seeds', 'Seeds')}
+        {(kind === PROJECT_KIND.build || kind === PROJECT_KIND.sync) && t('catalog', 'Catalog')}
+        {(kind === PROJECT_KIND.build || kind === PROJECT_KIND.sync) && t('runs', 'Runs')}
         {t('secrets', 'Secrets')}
         {t('builds', 'Builds')}
         {t('history', 'History')}
       </div>
       {tab === 'changes'
         ? <ChangesPanel project={project} id={id} editable={editable} canWrite={canWrite} onMerged={onMerged} />
-        : tab === 'models' && kind === 'build'
+        : tab === 'models' && kind === PROJECT_KIND.build
           ? <BuildPlanPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} onOpen={openFile} />
-        : tab === 'compile' && kind === 'build'
+        : tab === 'compile' && kind === PROJECT_KIND.build
           ? <BuildCompilePanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
-        : tab === 'tests' && kind === 'build'
+        : tab === 'tests' && kind === PROJECT_KIND.build
           ? <BuildTestsPanel project={project} id={id} onOpen={openFile} />
-        : tab === 'support' && kind === 'build'
+        : tab === 'support' && kind === PROJECT_KIND.build
           ? <BuildSupportPanel project={project} id={id} />
-        : tab === 'compare' && kind === 'build'
+        : tab === 'compare' && kind === PROJECT_KIND.build
           ? <BuildComparePanel project={project} id={id} paths={paths} />
-        : tab === 'views' && kind === 'build'
+        : tab === 'views' && kind === PROJECT_KIND.build
           ? <BuildViewsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
-        : tab === 'scripts' && kind === 'sync'
+        : tab === 'conversations' && kind === PROJECT_KIND.agent
+          ? <ConversationsPanel project={project} id={id} onOpen={openFile} />
+        : tab === 'scripts' && kind === PROJECT_KIND.sync
           ? <SyncScriptsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} />
-        : tab === 'libraries' && kind === 'sync'
+        : tab === 'libraries' && kind === PROJECT_KIND.sync
           ? <SyncLibrariesPanel project={project} id={id} paths={paths} canWrite={canWrite} />
-        : tab === 'provisioning' && kind === 'sync'
+        : tab === 'provisioning' && kind === PROJECT_KIND.sync
           ? <SyncProvisioningPanel project={project} id={id} paths={paths} />
-        : tab === 'runs' && (kind === 'build' || kind === 'sync')
+        : tab === 'runs' && (kind === PROJECT_KIND.build || kind === PROJECT_KIND.sync)
           ? <ProjectRunsPanel project={project} id={id} kind={kind} paths={paths} />
-        : tab === 'rows' && kind === 'store'
+        : tab === 'rows' && kind === PROJECT_KIND.store
           ? <StoreRowsPanel paths={paths} canWrite />
-        : tab === 'sample' && kind === 'store'
+        : tab === 'sample' && kind === PROJECT_KIND.store
           ? <StoreSamplePanel project={project} id={id} />
-        : tab === 'sample' && kind === 'sync'
+        : tab === 'sample' && kind === PROJECT_KIND.sync
           ? <SyncSamplePanel project={project} id={id} paths={paths} />
-        : tab === 'seeds' && (kind === 'build' || kind === 'store')
+        : tab === 'seeds' && (kind === PROJECT_KIND.build || kind === PROJECT_KIND.store)
           ? <SeedsPanel project={project} id={id} kind={kind} canWrite={editable && canWrite} onOpen={openFile} />
-        : tab === 'deploy' && kind === 'store'
+        : tab === 'deploy' && kind === PROJECT_KIND.store
           ? <StoreDeployPanel project={project} id={id} paths={paths} />
-        : tab === 'catalog' && (kind === 'build' || kind === 'sync')
+        : tab === 'catalog' && (kind === PROJECT_KIND.build || kind === PROJECT_KIND.sync)
           ? <CatalogPanel project={project} id={id} onOpen={openFile} canWrite={editable && canWrite} kind={kind} />
         : tab === 'secrets'
           ? <SecretsPanel onOpen={openFile} />

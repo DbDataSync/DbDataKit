@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Link, OutboundList, useIsAdmin } from '@dbdatakit/shell'
-import { workspaceApi, type ProjectSummary, type WorkspaceSummary } from '../api'
-import { abandonState, createState, describeEvent, publishesTo, templatesOf, templateToSend } from '../model'
+import { workspaceApi, type ProjectSummary, type RemoteInput, type WorkspaceSummary } from '../api'
+import { PROJECT_KIND } from '../projectKinds'
+import { abandonState, createState, describeEvent, publishesTo, remoteLine, remoteProblem, templatesOf, templateToSend } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '')
@@ -55,7 +56,62 @@ function WorkspaceRow({ project, workspace, canWrite }: { project: string; works
   )
 }
 
-/** A project: its workspaces, and the form that makes one. */
+/** The fields of a git remote: its address, its branch (the remote's default when empty) and the vault reference of its login (none for a remote that needs none). */
+function RemoteFields({ prefix, url, branch, credential, onChange }: { prefix: string; url: string; branch: string; credential: string; onChange: (field: 'url' | 'branch' | 'credential', value: string) => void }) {
+  return (
+    <>
+      <input className="input mono" style={{ minWidth: 260 }} aria-label="Remote address" placeholder="https://github.com/acme/orders.git" value={url} onChange={(e) => onChange('url', e.target.value)} data-testid={`${prefix}-url`} />
+      <input className="input mono" aria-label="Remote branch" placeholder="branch (the remote's default)" value={branch} onChange={(e) => onChange('branch', e.target.value)} data-testid={`${prefix}-branch`} />
+      <input className="input mono" style={{ minWidth: 220 }} aria-label="Remote login" placeholder="vault:git/acme#token (optional)" value={credential} onChange={(e) => onChange('credential', e.target.value)} data-testid={`${prefix}-credential`} />
+    </>
+  )
+}
+
+const remoteToSend = (r: { url: string; branch: string; credential: string }): RemoteInput => ({ url: r.url.trim(), ...(r.branch.trim() ? { branch: r.branch.trim() } : {}), ...(r.credential.trim() ? { credential: r.credential.trim() } : {}) })
+
+/**
+ * The git remote a project follows: where it stands (fetched when the card opens, at most every half minute), and, for an administrator, the form that gives the project a remote,
+ * changes it or takes it away. A project given a remote is pushed to an empty one and moved forward to one that is ahead; one whose commits differ from the remote's is refused.
+ */
+export function ProjectRemoteSection({ project, canWrite }: { project: ProjectSummary; canWrite: boolean }) {
+  const client = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [form, setForm] = useState({ url: '', branch: '', credential: '' })
+  const fetched = useQuery({ queryKey: ['workspace', 'remote', project.id], queryFn: () => workspaceApi.fetchRemote(project.id), enabled: !!project.remote, staleTime: 30_000 })
+  const save = useMutation({
+    mutationFn: (remote: RemoteInput | null) => workspaceApi.setRemote(project.id, remote),
+    onSuccess: async () => { setEditing(false); await client.invalidateQueries({ queryKey: ['workspace'] }) },
+  })
+  const remote = fetched.data ?? project.remote ?? null
+  const line = remote ? remoteLine(remote) : null
+  const problem = remoteProblem(form)
+  return (
+    <div style={{ margin: '4px 0 8px' }} data-testid={`ws-remote-${project.id}`}>
+      {line && <div className={line.tone === 'ok' ? 'hint' : 'hint warn'} data-testid={`ws-remote-line-${project.id}`} data-tone={line.tone}>{line.text}</div>}
+      {!remote && <div className="hint" data-testid={`ws-remote-none-${project.id}`}>This project lives only in this server and its drafts are merged here.</div>}
+      <ErrorBanner error={fetched.error} />
+      {canWrite && !editing && (
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="btn" data-testid={`ws-remote-edit-${project.id}`} onClick={() => { setForm({ url: '', branch: remote?.branch ?? '', credential: remote?.credential ?? '' }); setEditing(true) }}>{remote ? 'Change the git remote' : 'Give it a git remote'}</button>
+          {remote && <button type="button" className="btn" disabled={save.isPending} data-testid={`ws-remote-remove-${project.id}`} onClick={() => save.mutate(null)}>Stop following the remote</button>}
+        </div>
+      )}
+      {editing && (
+        <form className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid={`ws-remote-form-${project.id}`} onSubmit={(e) => { e.preventDefault(); if (form.url.trim() && !problem) save.mutate(remoteToSend(form)) }}>
+          <RemoteFields prefix={`ws-remote-${project.id}`} {...form} onChange={(field, value) => setForm((f) => ({ ...f, [field]: value }))} />
+          <button type="submit" className="btn btn-primary" disabled={!form.url.trim() || !!problem || save.isPending} data-testid={`ws-remote-save-${project.id}`}>Follow this remote</button>
+          <button type="button" className="btn" data-testid={`ws-remote-cancel-${project.id}`} onClick={() => setEditing(false)}>Cancel</button>
+          {problem && <span className="hint" data-testid={`ws-remote-problem-${project.id}`}>{problem}</span>}
+          <span className="hint">The address must be on the outbound list below. The project's commits are pushed to an empty remote; a remote that is ahead moves the project forward.</span>
+        </form>
+      )}
+      {save.isSuccess && save.data.outcome && <div className="hint" data-testid={`ws-remote-outcome-${project.id}`}>{save.data.outcome === 'pushed' ? 'The project\'s commits were pushed to the remote.' : save.data.outcome === 'updated' ? 'The project moved forward to the remote\'s commits.' : 'The project and the remote were already the same.'}</div>}
+      <ErrorBanner error={save.error} />
+    </div>
+  )
+}
+
+/** A project: its git remote, its workspaces, and the form that makes one. */
 function ProjectCard({ project, canWrite }: { project: ProjectSummary; canWrite: boolean }) {
   const client = useQueryClient()
   const [name, setName] = useState('')
@@ -69,6 +125,7 @@ function ProjectCard({ project, canWrite }: { project: ProjectSummary; canWrite:
     <div className="card" data-testid="ws-project" data-project={project.id}>
       <div className="card-body">
         <div className="card-title mono" data-testid="ws-project-title">{project.title ?? project.id} <span className="muted">({project.kind})</span></div>
+        <ProjectRemoteSection project={project} canWrite={canWrite} />
         <ErrorBanner error={workspaces.error} />
         {workspaces.data?.length === 0 && <div className="empty" data-testid={`ws-empty-${project.id}`}>No one has a workspace in this project yet.</div>}
         {(workspaces.data?.length ?? 0) > 0 && (
@@ -94,16 +151,22 @@ function NewProject({ canWrite }: { canWrite: boolean }) {
   const [open, setOpen] = useState(false)
   const [id, setId] = useState('')
   const [title, setTitle] = useState('')
-  const [kind, setKind] = useState('app')
+  const [kind, setKind] = useState<string>(PROJECT_KIND.app)
   const [template, setTemplate] = useState('')
+  const [fromRemote, setFromRemote] = useState(false)
+  const [remote, setRemote] = useState({ url: '', branch: '', credential: '' })
   const projects = useQuery({ queryKey: ['workspace', 'projects'], queryFn: workspaceApi.projects })
   const kinds = useQuery({ queryKey: ['workspace', 'kinds'], queryFn: workspaceApi.projectKinds, staleTime: 60_000 })
   const chosen = kinds.data?.find((k) => k.name === kind)
   const create = useMutation({
-    mutationFn: () => workspaceApi.createProject(id, title.trim() || null, kind, templateToSend(kinds.data, kind, template)),
-    onSuccess: async () => { setId(''); setTitle(''); setOpen(false); await client.invalidateQueries({ queryKey: ['workspace'] }) },
+    mutationFn: () => fromRemote
+      ? workspaceApi.createProject(id, title.trim() || null, kind, undefined, remoteToSend(remote))
+      : workspaceApi.createProject(id, title.trim() || null, kind, templateToSend(kinds.data, kind, template)),
+    onSuccess: async () => { setId(''); setTitle(''); setRemote({ url: '', branch: '', credential: '' }); setFromRemote(false); setOpen(false); await client.invalidateQueries({ queryKey: ['workspace'] }) },
   })
-  const state = createState({ name: id, canWrite, busy: create.isPending, what: 'project', taken: (projects.data ?? []).map((p) => p.id) })
+  const named = createState({ name: id, canWrite, busy: create.isPending, what: 'project', taken: (projects.data ?? []).map((p) => p.id) })
+  const problem = fromRemote ? remoteProblem(remote) ?? (remote.url.trim() === '' ? 'Give the address of the git remote to clone.' : null) : null
+  const state = { enabled: named.enabled && !problem, why: named.why ?? (id.trim() ? problem : null) }
   if (!canWrite) return <span className="hint" data-testid="ws-new-project-why">Making a project needs the administrator role.</span>
   if (!open) return <button type="button" className="btn btn-primary" data-testid="ws-new-project-open" onClick={() => setOpen(true)}>New project</button>
   return (
@@ -114,7 +177,9 @@ function NewProject({ canWrite }: { canWrite: boolean }) {
           {kinds.data!.map((k) => <option key={k.name} value={k.name}>{k.title}</option>)}
         </select>
       )}
- {templatesOf(kinds.data, kind).length > 0 && (
+      <label className="hint" style={{ display: 'flex', gap: 4, alignItems: 'center' }}><input type="checkbox" checked={fromRemote} onChange={(e) => setFromRemote(e.target.checked)} data-testid="ws-new-project-from-remote" />From a git remote</label>
+      {fromRemote && <RemoteFields prefix="ws-new-project-remote" {...remote} onChange={(field, value) => setRemote((r) => ({ ...r, [field]: value }))} />}
+ {!fromRemote && templatesOf(kinds.data, kind).length > 0 && (
         <select className="input" aria-label="Start from" value={template} onChange={(e) => setTemplate(e.target.value)} data-testid="ws-new-project-template">
           <option value="">Empty project</option>
           {templatesOf(kinds.data, kind).map((t) => <option key={t.name} value={t.name}>{t.title}</option>)}

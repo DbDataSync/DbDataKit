@@ -25,6 +25,16 @@ public interface IAuthoringProjects
 
     /// <summary>The login for the project's remote, or null for one that needs none.</summary>
     GitCredential? CredentialFor(AuthoringProject project);
+
+    /// <summary>
+    /// The commit a draft is updated to: the project's checkout brought up to its remote first when it follows one (a fetch through the outbound list), else the commit its checkout is at.
+    /// A remote that cannot be reached throws <see cref="GitRemoteException"/>.
+    /// </summary>
+    string Refresh(AuthoringProject project)
+    {
+        using var repo = new LibGit2Sharp.Repository(project.Root);
+        return repo.Head.Tip?.Sha ?? throw new GitOperationException("The project has no commit yet.");
+    }
 }
 
 /// <param name="MailDomain">The domain of the address a commit carries for a person who has none of their own (<c>ada@dbdatabuild.local</c>).</param>
@@ -46,12 +56,62 @@ public sealed record WorkspaceChange(string Kind, Workspace Workspace, string Ac
 /// operations, mapped beside these): <c>POST .../workspaces/{id}/move</c> (<c>{"from","to"}</c>, the owner's, author role, limited by <see cref="WorkspaceFiles"/>: inside the folder, no <c>.git</c>),
 /// <c>GET .../changes</c>, <c>.../history</c>, <c>.../file-history/{**path}</c> and <c>.../file-at/{sha}/{**path}</c> (a viewer's), <c>POST .../push</c> (the owner, author role) and
 /// <c>POST .../merge</c> (the approver role, because it changes what the scheduler and the deploys read).
-/// A project with a git remote is pushed to (a branch, for a pull request opened where the remote lives) and never merged inside the server, since the server's copy of a remote is reset to the remote's branch; a project without one is
-/// merged inside the server, in the author's name. A merge that conflicts changes nothing and answers 409 with the files. A merged workspace is abandoned.
+/// A project with a git remote is pushed to and never merged inside the server, since the server's copy of a remote is reset to the remote's branch: its merge pushes the draft's branch and answers
+/// where the pull request is opened, and the draft stays. A project without one is merged inside the server, in the author's name. A merge that conflicts changes nothing and answers 409 with the
+/// files. A merged workspace is abandoned. <c>POST .../pull</c> (the owner, author role) updates a draft from its project, from the remote first when it follows one; files that conflict wait for
+/// the person to resolve them and commit, or for <c>POST .../pull/abort</c>.
 /// </summary>
 public static class WorkspaceApi
 {
     public static IResult Refused(AuthorizationDecision decision) => Results.Json(new { error = $"This needs the {decision.Needed.ToString().ToLowerInvariant()} role." }, statusCode: StatusCodes.Status403Forbidden);
+
+    /// <summary>
+    /// Pushes a draft's branch to the remote its project follows, as the project's login, to a remote the outbound list allows (operation <c>git.push</c>; null: no check), and returns the
+    /// branch and the page where a person opens the pull request (null for a remote whose host is none of GitHub, Azure DevOps and GitLab). The push and the merge of a project that follows a
+    /// remote both come here. Throws <see cref="GitOperationException"/>, <see cref="GitRemoteException"/> or <see cref="OutboundRefusedException"/> with a sentence that names what refused.
+    /// </summary>
+    public static (string Branch, string? PullRequestUrl) PushDraft(IAuthoringProjects projects, AuthoringProject project, string worktree, string branch, OutboundGate? outbound)
+    {
+        if (!project.IsRemote) throw new GitOperationException("This project has no git remote to push to; merge it inside the server instead.");
+        GitWorkspaceOperations.Push(worktree, branch, projects.CredentialFor(project), outbound is null ? null : remote => outbound.CheckGitRemote("git.push", remote));
+        return (branch, GitPullRequestLink.For(project.RemoteUrl, branch));
+    }
+
+    /// <summary>
+    /// Updates a draft from its project: the project's newest commit (fetched from its remote first, when it follows one) is merged into the draft (<see cref="GitWorkspaceOperations.Pull"/>),
+    /// and the draft's record says where its changes are counted from now, or which files wait on the person. Returns the record and what the update did.
+    /// </summary>
+    public static (Workspace Workspace, GitPullResult Result) UpdateDraft(IAuthoringProjects projects, Workspaces workspaces, AuthoringProject project, Workspace workspace, GitAuthor author)
+    {
+        var sha = projects.Refresh(project);
+        var result = GitWorkspaceOperations.Pull(workspaces.RootOf(workspace), sha, author);
+        var saved = workspaces.Save(result.Status == GitPullStatus.Conflicts
+            ? workspace with { Updating = sha, Conflicts = result.Conflicts }
+            : workspace with { Base = sha, Updating = null, Conflicts = [] });
+        return (saved, result);
+    }
+
+    /// <summary>After a commit of a draft: when it ended an update, the commit the update took in becomes the draft's base and its record no longer waits on the person.</summary>
+    public static Workspace AfterCommit(Workspaces workspaces, Workspace workspace) =>
+        workspace.Updating is { } taken && !GitWorkspaceOperations.IsUpdating(workspaces.RootOf(workspace))
+            ? workspaces.Save(workspace with { Base = taken, Updating = null, Conflicts = [] })
+            : workspace;
+
+    /// <summary>The commit the project's checkout is at; null for one with no commit.</summary>
+    private static string? ProjectTip(AuthoringProject project)
+    {
+        using var repo = new LibGit2Sharp.Repository(project.Root);
+        return repo.Head.Tip?.Sha;
+    }
+
+    /// <summary>The name of an update's outcome as the calls answer it.</summary>
+    public static string StatusName(GitPullStatus status) => status switch
+    {
+        GitPullStatus.UpToDate => "up-to-date",
+        GitPullStatus.FastForward => "fast-forward",
+        GitPullStatus.Merged => "merged",
+        _ => "conflicts",
+    };
 
     public static void Map(IEndpointRouteBuilder app, IAuthoringProjects projects, Workspaces workspaces, WorkspaceApiOptions options)
     {
@@ -107,13 +167,19 @@ public static class WorkspaceApi
 
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/changes", (string project, string id, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out _, out var workspace) is { } refused) return refused;
+            if (Resolve(project, id, context, ServerRole.Viewer, false, out var hosted, out var workspace) is { } refused) return refused;
             try
             {
                 var root = workspaces.RootOf(workspace);
-                var changes = GitWorkspaceOperations.Changes(root, workspace.Base).Select(c => new { path = c.Path, status = c.Status, patch = c.Patch, before = c.Before, after = c.After, sides = c.Sides }).ToList();
-                // whether a commit has not taken some of them yet: a merge takes what is committed
-                return Results.Json(new { changes, uncommitted = GitWorkspaceOperations.HasUncommitted(root) });
+                var changes = GitWorkspaceOperations.Changes(root, workspace.ChangesFrom).Select(c => new { path = c.Path, status = c.Status, patch = c.Patch, before = c.Before, after = c.After, sides = c.Sides }).ToList();
+                // whether a commit has not taken some of them yet: a merge takes what is committed. `behind` counts the project's commits the draft does not have (for a project that
+                // follows a remote, as of the server's last fetch), so the screen offers the update. An update in progress names the commit it takes in and the files it left to
+                // resolve, those still holding conflict markers among them
+                return Results.Json(new
+                {
+                    changes, uncommitted = GitWorkspaceOperations.HasUncommitted(root), behind = ProjectTip(hosted) is { } tip ? GitWorkspaceOperations.Behind(root, tip) : 0,
+                    updating = workspace.Updating, conflicts = workspace.Conflicts, unresolved = GitWorkspaceOperations.Unresolved(root, workspace.Conflicts),
+                });
             }
             catch (GitOperationException ex) { return Failed(ex); }
         });
@@ -157,22 +223,62 @@ public static class WorkspaceApi
             if (!hosted.IsRemote) return Results.Json(new { error = "This project has no git remote to push to; merge it inside the server instead." }, statusCode: StatusCodes.Status409Conflict);
             try
             {
-                var root = workspaces.RootOf(workspace);
-                GitWorkspaceOperations.Push(root, workspace.Branch, projects.CredentialFor(hosted), options.Outbound is { } outbound ? remote => outbound.CheckGitRemote("git.push", remote) : null);
-                var pusher = context.ManagementToken();
-                options.Changed?.Invoke(new WorkspaceChange("pushed", workspace, pusher.SubjectId, pusher.SubjectName ?? pusher.SubjectId, workspace.Branch));
+                var (branch, link) = PushDraft(projects, hosted, workspaces.RootOf(workspace), workspace.Branch, options.Outbound);
+                Told(context, workspace, "pushed", branch);
                 // where the person opens the pull request: a link built from the remote's address (GitHub, Azure DevOps, GitLab), null for any other remote
-                return Results.Json(new { pushed = true, branch = workspace.Branch, pull_request_url = GitPullRequestLink.For(hosted.RemoteUrl, workspace.Branch) });
+                return Results.Json(new { pushed = true, branch, pull_request_url = link });
             }
             catch (GitOperationException ex) { return Failed(ex); }
             catch (GitRemoteException ex) { return Failed(new GitOperationException(ex.Message, ex)); }
             catch (OutboundRefusedException ex) { return Failed(new GitOperationException(ex.Message, ex)); }
         });
 
+        // an update of the draft from its project (from the remote, for a project that follows one): the owner's, author role. Files that conflict are left with both texts for the
+        // person to resolve, and the answer names them; the commit that follows ends the update, and .../pull/abort puts the draft back
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/pull", (string project, string id, HttpContext context) =>
+        {
+            if (Resolve(project, id, context, ServerRole.Author, true, out var hosted, out var workspace) is { } refused) return refused;
+            try
+            {
+                var (_, result) = UpdateDraft(projects, workspaces, hosted, workspace, AuthorOf(context.ManagementToken(), options.MailDomain));
+                var status = StatusName(result.Status);
+                if (result.Status != GitPullStatus.UpToDate) Told(context, workspace, "updated", result.Status == GitPullStatus.Conflicts ? $"conflicts in {string.Join(", ", result.Conflicts)}" : $"{status} to {result.Sha}");
+                return Results.Json(new { status, sha = result.Sha, conflicts = result.Conflicts });
+            }
+            // recovery: the person is answered with git's, the remote's or the outbound list's refusal, and the draft is as it was
+            catch (Exception ex) when (ex is GitOperationException or GitRemoteException or OutboundRefusedException) { return Failed(new GitOperationException(ex.Message, ex)); }
+        });
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/pull/abort", (string project, string id, HttpContext context) =>
+        {
+            if (Resolve(project, id, context, ServerRole.Author, true, out _, out var workspace) is { } refused) return refused;
+            try
+            {
+                GitWorkspaceOperations.AbortPull(workspaces.RootOf(workspace));
+                workspaces.Save(workspace with { Updating = null, Conflicts = [] });
+                return Results.Json(new { aborted = true });
+            }
+            // recovery: the person is answered with git's refusal
+            catch (GitOperationException ex) { return Failed(ex); }
+        });
+
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/merge", (string project, string id, HttpContext context) =>
         {
             if (Resolve(project, id, context, ServerRole.Approver, false, out var hosted, out var workspace) is { } refused) return refused;
-            if (hosted.IsRemote) return Results.Json(new { error = "This project follows a git remote, so its changes go there: push the workspace and merge it where the remote lives." }, statusCode: StatusCodes.Status409Conflict);
+            if (hosted.IsRemote)
+            {
+                // a project that follows a remote is merged where the remote lives: the merge pushes the draft's branch and answers where the pull request is opened; the draft stays
+                if (GitWorkspaceOperations.HasUncommitted(workspaces.RootOf(workspace)))
+                    return Failed(new GitOperationException("The workspace has changes that are not committed; commit them first, so the pull request holds them."));
+                try
+                {
+                    var (branch, link) = PushDraft(projects, hosted, workspaces.RootOf(workspace), workspace.Branch, options.Outbound);
+                    Told(context, workspace, "pushed", branch);
+                    return Results.Json(new { merged = false, pushed = true, branch, pull_request_url = link });
+                }
+                // recovery: the approver is answered with the push's refusal, and the draft stays
+                catch (Exception ex) when (ex is GitOperationException or GitRemoteException or OutboundRefusedException) { return Failed(new GitOperationException(ex.Message, ex)); }
+            }
             try
             {
                 var approver = context.ManagementToken();

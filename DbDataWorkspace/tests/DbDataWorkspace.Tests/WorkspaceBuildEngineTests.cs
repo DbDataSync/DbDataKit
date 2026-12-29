@@ -33,7 +33,7 @@ public sealed class WorkspaceBuildEngineTests
         var before = await FilesAsync(server, id);
 
         var compiled = await Post(server, id, "compile");
-        Assert.Equal(HttpStatusCode.OK, compiled.Response.StatusCode);
+        Assert.True(compiled.Response.StatusCode == HttpStatusCode.OK, $"{compiled.Response.StatusCode}: {compiled.Body?.ToJsonString()}");
         Assert.True((bool)compiled.Body!["ok"]!, compiled.Body.ToJsonString());
         var files = compiled.Body["files"]!.AsArray();
         Assert.Contains(files, f => ((string)f!["path"]!).StartsWith("rendered/sqlserver/", StringComparison.Ordinal) && ((string)f["path"]!).EndsWith(".sql", StringComparison.Ordinal));
@@ -48,7 +48,7 @@ public sealed class WorkspaceBuildEngineTests
         var id = await DraftAsync(server);
 
         var lowered = await Post(server, id, "lowered", """{"path":"models/marts/customers.sql"}""");
-        Assert.Equal(HttpStatusCode.OK, lowered.Response.StatusCode);
+        Assert.True(lowered.Response.StatusCode == HttpStatusCode.OK, $"{lowered.Response.StatusCode}: {lowered.Body?.ToJsonString()}");
         Assert.True((bool)lowered.Body!["ok"]!, lowered.Body.ToJsonString());
         Assert.Contains(lowered.Body["files"]!.AsArray(), f => ((string)f!["path"]!).StartsWith("rendered/sqlserver/", StringComparison.Ordinal) && ((string)f["content"]!).Contains("number_of_orders", StringComparison.Ordinal));
     }
@@ -60,7 +60,7 @@ public sealed class WorkspaceBuildEngineTests
         var id = await DraftAsync(server);
 
         var sample = await Post(server, id, "sample", """{"models":["models/marts/customers.sql"],"rows":7,"seed":3,"limit":5}""");
-        Assert.Equal(HttpStatusCode.OK, sample.Response.StatusCode);
+        Assert.True(sample.Response.StatusCode == HttpStatusCode.OK, $"{sample.Response.StatusCode}: {sample.Body?.ToJsonString()}");
         Assert.True((bool)sample.Body!["ok"]!, sample.Body.ToJsonString());
         Assert.Contains(sample.Body["data"]!["tables"]!.AsArray(), t => (string)t!["name"]! == "marts.customers");
     }
@@ -73,7 +73,7 @@ public sealed class WorkspaceBuildEngineTests
 
         var refused = await BuildAsync(server, id);
         Assert.Equal("failed", (string)refused["build"]!["status"]!);
-        Assert.Contains("DDB-446", (string)refused["build"]!["message"]!);
+        Assert.True(((string)refused["build"]!["message"]!).Contains("DDB-446", StringComparison.Ordinal), refused.ToJsonString());
 
         var compiled = (await Post(server, id, "compile")).Body!;
         foreach (var file in compiled["files"]!.AsArray().Where(f => f!["content"] is not null))

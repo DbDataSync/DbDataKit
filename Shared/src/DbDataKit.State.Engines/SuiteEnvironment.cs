@@ -1,3 +1,5 @@
+using DbDataKit.Hosting.Startup;
+
 namespace DbDataKit.State;
 
 /// <summary>
@@ -52,7 +54,7 @@ public static class SuiteEnvironment
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolderOption.Create), "DbDataKit", name);
         if (OperatingSystem.IsMacOS()) return $"/Library/Application Support/DbDataKit/{name}";
         if (OperatingSystem.IsFreeBSD()) return $"/var/db/dbdatakit/{name}";
-        return $"/var/lib/dbdatakit/{name}";
+        return $"{SuiteServices.LinuxDataRoot}/{name}";
     }
 
     /// <summary>The folder from the environment alone (the service's variable, else the root's folder for it), or null when it names none.</summary>

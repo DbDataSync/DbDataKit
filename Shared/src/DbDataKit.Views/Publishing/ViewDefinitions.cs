@@ -44,11 +44,11 @@ public sealed record ViewPublishingSources(Func<string, int, string?> Model, Fun
 /// </summary>
 public static partial class ViewDefinitions
 {
-    public const string Dashboard = "dashboard";
-    public const string Report = "report";
+    public const string Dashboard = DefinitionKindNames.Dashboard;
+    public const string Report = DefinitionKindNames.Report;
 
     /// <summary>The kind of the model versions a document depends on (the Gateway's published models).</summary>
-    public const string ModelKind = "semantic-model";
+    public const string ModelKind = DefinitionKindNames.SemanticModel;
 
     public static IReadOnlyList<string> Kinds { get; } = [Dashboard, Report];
 

@@ -1,3 +1,4 @@
+using DbDataKit.Views;
 using System.Text.Json;
 using DbDataKit.Connections;
 using DbDataKit.DataModel;
@@ -28,6 +29,9 @@ public static class ServingKinds
         DbDataKit.Knowledge.Onnx.ModelFiles.Register(kinds);
         return DbDataKit.Apps.AppDefinitions.Register(kinds);
     }
+
+    /// <summary>The whole registry of a Gateway group's shared publish API: the serving kinds and the views' (<see cref="GatewayDefinitionKinds.All"/>).</summary>
+    public static DefinitionKinds Group(ViewPublishingSources sources) => Register(ViewDefinitions.Register(new DefinitionKinds(), sources));
 
     /// <summary>The registry of the serving kinds published through <see cref="DefinitionStore"/> (the views' two have their own publisher, with the validator's sources).</summary>
     public static DefinitionKinds All { get; } = Register(new DefinitionKinds());

@@ -221,6 +221,7 @@ Every Gateway that serves https serves the install's **identity home**: who peop
 * **Administration, at the command line** (the server may be running or not; `--repo` names the data directory): `sudo dbdatakit gateway identity invite --email <address> [(--server <id> | --app <id>) --roles <roles>]`
   (or `--user <id>` for another way in to an existing account), `identity user-list`,
   `identity client-add --name <name> --redirect <uri>` (a console or an app that signs people in through the home; the secret is shown once), `identity client-list`,
+  `identity client-redirect-add --client <id> --redirect <uri>` (more return addresses for a client that is registered),
   `identity assign --user <id> (--server <id> [--project <name>] | --app <id>) --roles <roles|none>` and `identity map-group --source entra|windows --group <group> ... --roles <roles|none>`.
 * **Personal access tokens and service accounts**: a person makes, lists and revokes their own tokens at the home, signed in (`/api/access-tokens`), and uses the token as the password, with their
   address as the user name, wherever a client can send only a user name and password. A token lasts 90 days unless asked otherwise, at most `identity.accessTokenMaxDays` (365 unless lowered); it is shown

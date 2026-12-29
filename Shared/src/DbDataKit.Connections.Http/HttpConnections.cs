@@ -118,7 +118,7 @@ public static class HttpConnections
             _ => null,
         };
         HttpMessageHandler handler = new SignInHandler(spec, secrets, tokens, inner, time, hosts is null ? null : hosts.SignsIn);
-        if (hosts is not null) handler = new HostListHandler(hosts, handler);
+        if (hosts is not null) handler = new HostListHandler(hosts, handler, definition.Name);
         // an API's redirects are followed here, each hop checked against the lists and signed in only where they say
         if (hosts is not null) handler = new RedirectHandler(hosts, handler);
         if (options.Observer is { } observer)
@@ -237,15 +237,34 @@ public static class HttpConnections
 
 /// <summary>
 /// Refuses a request whose address is not one the connection may reach (<see cref="HttpHostList"/>) before anything is sent: a request a caller makes, a paging link the API gave and the retry of either. The failure is a permanent
-/// <see cref="ConnectionFailureKind.Permission"/> with the code <c>address-outside-connection</c> (no entry covers the address), <c>host-denied</c>, <c>host-scheme</c> or <c>path-outside-connection</c>, and names no address.
+/// <see cref="ConnectionFailureKind.Permission"/> with the code <c>address-outside-connection</c> (no entry covers the address), <c>host-denied</c>, <c>host-scheme</c> or <c>path-outside-connection</c>.
+/// Its message names the connection and the refused host, never a path or a query, and not the endpoint's host, which can be a secret.
 /// </summary>
-public sealed class HostListHandler(HttpHostList hosts, HttpMessageHandler inner) : DelegatingHandler(inner)
+public sealed class HostListHandler(HttpHostList hosts, HttpMessageHandler inner, string connection = "http") : DelegatingHandler(inner)
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.RequestUri is { IsAbsoluteUri: true } address && Code(hosts.Check(address)) is { } code)
-            throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Permission, code, HttpFailures.Engine));
+            throw Refused(code, connection, address, hosts.EndpointHost);
         return base.SendAsync(request, cancellationToken);
+    }
+
+    /// <summary>The refusal of a request of <paramref name="connection"/> to <paramref name="address"/> for the reason <paramref name="code"/>: nothing was sent.</summary>
+    public static ConnectionFailureException Refused(string code, string connection, Uri address, string? endpointHost)
+    {
+        var host = endpointHost is not null && HttpHostList.Normal(address.Host) == HttpHostList.Normal(endpointHost) || address.Host.Length == 0
+            ? "its own host" : $"the host '{Redactor.Process.Redact(address.IdnHost)}'";
+        var why = code switch
+        {
+            "host-denied" => $"denies {host} (`hosts.deny`)",
+            "host-scheme" => $"reaches {host} with `https` or the endpoint's own scheme only",
+            "path-outside-connection" => $"does not reach that path on {host}: a full address there stays under the connection's address, unless `hosts.extra` lists it",
+            _ => $"does not reach that address on {host}: name a path under the connection's address, or list the address in `hosts.extra`",
+        };
+        return new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Permission, code, HttpFailures.Engine)
+        {
+            Explanation = $"Nothing was sent: the connection '{connection}' {why}.",
+        });
     }
 
     /// <summary>The failure code of a verdict that refuses, or null when the address is allowed.</summary>

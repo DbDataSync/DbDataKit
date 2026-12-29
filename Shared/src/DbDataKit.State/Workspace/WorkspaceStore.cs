@@ -4,7 +4,17 @@ namespace DbDataKit.State;
 
 /// <summary>A project the Workspace server hosts.</summary>
 /// <param name="Path">The repository's folder, or null for the folder the server made for it.</param>
-public sealed record WorkspaceProjectRow(string Id, string Kind, string? Title, string? Path, DateTimeOffset CreatedAt, string CreatedBy);
+public sealed record WorkspaceProjectRow(string Id, string Kind, string? Title, string? Path, DateTimeOffset CreatedAt, string CreatedBy)
+{
+    /// <summary>The git remote the project follows; null when it lives only in this server.</summary>
+    public WorkspaceProjectRemote? Remote { get; init; }
+}
+
+/// <summary>The git remote a project follows.</summary>
+/// <param name="Url">The remote's address, with no login in it.</param>
+/// <param name="Branch">The remote's branch the project follows; null: the branch its checkout is on.</param>
+/// <param name="Credential">The reference to the remote's login (<c>vault:...</c>); null for a remote that needs none. Never the value.</param>
+public sealed record WorkspaceProjectRemote(string Url, string? Branch, string? Credential);
 
 /// <summary>A draft that exists now.</summary>
 public sealed record WorkspaceRow(string Project, string Id, string Owner, string OwnerName, string Name, string Branch, string BaseCommit, DateTimeOffset CreatedAt);
@@ -24,16 +34,16 @@ public sealed class WorkspaceStore(StateDatabase database)
     private const string Module = WorkspaceModule.Name;
 
     /// <summary>The kinds of event a draft has.</summary>
-    public static IReadOnlyList<string> EventKinds { get; } = ["created", "committed", "pushed", "merged", "abandoned"];
+    public static IReadOnlyList<string> EventKinds { get; } = ["created", "committed", "pushed", "updated", "merged", "abandoned"];
 
     // ---- projects ----
 
-    /// <summary>Adds a project; false when there is one of that id already (nothing changes).</summary>
+    /// <summary>Adds a project; false when there is one of that id already (nothing changes). Which kinds exist is the server's registry of kinds, which the caller asks first; the store keeps any kind's name.</summary>
     public bool AddProject(string id, string kind, string? title, string? path, string createdBy)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
         ArgumentException.ThrowIfNullOrWhiteSpace(createdBy);
-        if (!WorkspaceModule.ProjectKinds.Contains(kind)) throw new ArgumentException($"'{kind}' is not a kind of project this server knows ({string.Join(", ", WorkspaceModule.ProjectKinds)}).", nameof(kind));
         var now = database.Time.GetUtcNow();
         return database.Retry(() =>
         {
@@ -48,11 +58,26 @@ public sealed class WorkspaceStore(StateDatabase database)
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var command = database.Command(Module, connection, "SELECT id, kind, title, path, created_at, created_by FROM {table:project} ORDER BY id;");
+            using var command = database.Command(Module, connection, "SELECT id, kind, title, path, created_at, created_by, remote_url, remote_branch, remote_credential FROM {table:project} ORDER BY id;");
             using var reader = command.ExecuteReader();
             var rows = new List<WorkspaceProjectRow>();
-            while (reader.Read()) rows.Add(new WorkspaceProjectRow(reader.GetString(0), reader.GetString(1), Text(reader, 2), Text(reader, 3), reader.Time(4), reader.GetString(5)));
+            while (reader.Read())
+                rows.Add(new WorkspaceProjectRow(reader.GetString(0), reader.GetString(1), Text(reader, 2), Text(reader, 3), reader.Time(4), reader.GetString(5))
+                {
+                    Remote = Text(reader, 6) is { } url ? new WorkspaceProjectRemote(url, Text(reader, 7), Text(reader, 8)) : null,
+                });
             return rows;
+        });
+
+    /// <summary>Sets the git remote a project follows (null: none); false when there is no such project.</summary>
+    public bool SetRemote(string id, WorkspaceProjectRemote? remote) =>
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var update = database.Command(Module, connection, "UPDATE {table:project} SET remote_url = $url, remote_branch = $branch, remote_credential = $credential WHERE id = $id;");
+            update.Bind(database, "id", id).Bind(database, "url", remote?.Url, System.Data.DbType.String).Bind(database, "branch", remote?.Branch, System.Data.DbType.String)
+                .Bind(database, "credential", remote?.Credential, System.Data.DbType.String);
+            return update.ExecuteNonQuery() == 1;
         });
 
     public WorkspaceProjectRow? FindProject(string id) => Projects().FirstOrDefault(p => p.Id == id);
@@ -80,10 +105,10 @@ public sealed class WorkspaceStore(StateDatabase database)
         });
     }
 
-    /// <summary>Records an event of a draft that is still there (<c>committed</c> or <c>pushed</c>).</summary>
+    /// <summary>Records an event of a draft that is still there (<c>committed</c>, <c>pushed</c>, or <c>updated</c> from its project).</summary>
     public void RecordEvent(string project, string workspaceId, string kind, string actor, string actorName, string? detail)
     {
-        if (kind is not ("committed" or "pushed")) throw new ArgumentException($"'{kind}' does not leave a draft in place; use RecordEnded for merged and abandoned.", nameof(kind));
+        if (kind is not ("committed" or "pushed" or "updated")) throw new ArgumentException($"'{kind}' does not leave a draft in place; use RecordEnded for merged and abandoned.", nameof(kind));
         var now = database.Time.GetUtcNow();
         database.Retry(() =>
         {

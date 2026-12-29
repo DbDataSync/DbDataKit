@@ -106,7 +106,7 @@ public sealed class WorkspaceManagementTests
         Assert.Equal(HttpStatusCode.Forbidden, (await server.AsAda(HttpMethod.Post, "/api/v1/projects", Orders)).Response.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", "{}")).Response.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"Has Spaces"}""")).Response.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"x","kind":"agent"}""")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"x","kind":"spreadsheet"}""")).Response.StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", Orders)).Response.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", Orders)).Response.StatusCode);
 

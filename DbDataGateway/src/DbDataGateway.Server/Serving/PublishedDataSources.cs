@@ -12,7 +12,7 @@ namespace DbDataGateway.Server.Serving;
 /// </summary>
 public sealed class PublishedDataSources(DefinitionStore store, string dataDirectory, Action reload, Action<string>? problem = null) : IDefinitionSubscriber
 {
-    public const string DefinitionKind = "data-source";
+    public const string DefinitionKind = DbDataKit.State.DefinitionKindNames.DataSource;
 
     private readonly object _gate = new();
 

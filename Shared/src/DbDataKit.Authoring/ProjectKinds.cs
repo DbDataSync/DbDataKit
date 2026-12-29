@@ -15,8 +15,58 @@ public sealed record ProjectArtifact(bool Succeeded, string Message, IReadOnlyLi
 /// <summary>
 /// What a project of a kind can be published as, and to which product (plan 33 SC20b): <see cref="Product"/> is the kind of server that takes it (<c>gateway</c>, <c>runner</c>), <see cref="What"/> the thing that arrives there
 /// (<c>app</c>, <c>package</c>, <c>model</c>, <c>connection</c>), <see cref="Description"/> a sentence for the screen.
+/// <para>
+/// A route whose <see cref="What"/> is <see cref="DefinitionWhat"/> sends the Gateway definitions of the kind <see cref="Definition"/> that a build wrote with <see cref="ProjectDefinitionFolder"/>: the route of a kind whose
+/// published thing is a definition of the Gateway's registry (an agent, an action, a knowledge project), with no deploy code of its own.
+/// </para>
 /// </summary>
-public sealed record ProjectPublishRoute(string Product, string What, string Description);
+public sealed record ProjectPublishRoute(string Product, string What, string Description, string? Definition = null)
+{
+    /// <summary>The <see cref="What"/> of a route that sends Gateway definitions of one kind (<see cref="Definition"/>).</summary>
+    public const string DefinitionWhat = "definition";
+
+    /// <summary>A route to a Gateway that sends the definitions of the kind <paramref name="definitionKind"/> a build wrote (<see cref="ProjectDefinitionFolder"/>).</summary>
+    public static ProjectPublishRoute GatewayDefinition(string definitionKind, string description)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(definitionKind);
+        return new("gateway", DefinitionWhat, description, definitionKind);
+    }
+}
+
+/// <summary>
+/// Where a kind's build writes the Gateway definitions a <see cref="ProjectPublishRoute.DefinitionWhat"/> route sends: under the build's output folder, <c>definitions/&lt;name&gt;/manifest</c> is the manifest's text as the
+/// definition's kind reads it, and <c>definitions/&lt;name&gt;/files/</c> holds the files of the version, each sent under its path below <c>files/</c>. One folder per definition; the name is the definition's name.
+/// Design: docs/publishing.md#a-kinds-gateway-definitions
+/// </summary>
+public static class ProjectDefinitionFolder
+{
+    public const string Folder = "definitions";
+    public const string ManifestFile = "manifest";
+    public const string FilesFolder = "files";
+
+    /// <summary>Writes one definition <paramref name="name"/> into <paramref name="outputFolder"/>: its manifest and its files (path below <c>files/</c>, <c>/</c> between the parts, and the bytes).</summary>
+    public static void Write(string outputFolder, string name, string manifest, IEnumerable<ProjectKindFile>? files = null)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(['/', '\\']) >= 0) throw new ArgumentException($"'{name}' cannot name a definition's folder.", nameof(name));
+        var folder = Path.Combine(outputFolder, Folder, name);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, ManifestFile), manifest);
+        foreach (var file in files ?? [])
+        {
+            var parts = file.Path.Split('/');
+            if (file.Path.Length == 0 || parts.Any(p => p is "" or "." or ".." || p.Contains('\\'))) throw new ArgumentException($"'{file.Path}' is not a path inside a definition.", nameof(files));
+            var target = Path.Combine([folder, FilesFolder, .. parts]);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllBytes(target, file.Content);
+        }
+    }
+}
+
+/// <summary>
+/// A file of a kind's project that the editor shows as a form: the files whose path matches <see cref="Pattern"/> (a glob: <c>*</c> within a folder, <c>**</c> across folders), the id of the schema in
+/// <see cref="IProjectKind.Schemas"/> the form is made from, and what such a file is, in words (<c>agent</c>).
+/// </summary>
+public sealed record ProjectFileSchema(string Pattern, string Schema, string Kind);
 
 /// <summary>
 /// A kind of project the Workspace hosts (plan 33 SC20a): an app today, a Build project, a Store model and a Sync replication set beside it. A kind is a row of a registry, not a code path: it says what a new project starts as
@@ -25,6 +75,12 @@ public sealed record ProjectPublishRoute(string Product, string What, string Des
 /// </summary>
 public interface IProjectKind
 {
+    /// <summary>
+    /// Which of the kind's files are knowledge items, as a regular expression over a file's path that .NET and JavaScript read the same: the screens
+    /// offer the knowledge preview on them. Null when the kind has no knowledge files.
+    /// </summary>
+    string? KnowledgeFilePattern => null;
+
     /// <summary>The name stored with a project (<c>app</c>); it is also what <c>--kind</c> and the API's <c>kind</c> say.</summary>
     string Name { get; }
 
@@ -60,6 +116,16 @@ public interface IProjectKind
     /// </summary>
     Task<ProjectArtifact> ProduceAsync(string root, string projectId, string outputFolder, CancellationToken cancellationToken) => throw new NotSupportedException($"The {Name} kind makes nothing to publish.");
 
+    /// <summary>
+    /// The files of this kind that the Workspace's editor shows as a form, in order (the first pattern a path matches decides), with the schemas in <see cref="Schemas"/>. A kind whose files have their forms in the web
+    /// package of its own (Build, the Store, Sync, an integration) has none here; a kind added by the recipe declares them here, and the editor needs no code for it.
+    /// Design: DbDataWorkspace/README.md#adding-a-kind-of-project
+    /// </summary>
+    IReadOnlyList<ProjectFileSchema> FileSchemas => [];
+
+    /// <summary>The JSON schemas <see cref="FileSchemas"/> name, by id, each as its JSON text. A schema may refer to another of them by its id (<c>"$ref": "step.schema.json"</c>).</summary>
+    IReadOnlyDictionary<string, string> Schemas => new Dictionary<string, string>();
+
     /// <summary>Checks the draft in <paramref name="root"/> and returns what is wrong with it; empty means it is sound. Never throws for a damaged file: that is a diagnostic.</summary>
     Task<IReadOnlyList<ProjectDiagnostic>> CheckAsync(string root, CancellationToken cancellationToken);
 }
@@ -77,8 +143,24 @@ public sealed class ProjectKinds
         foreach (var kind in all)
         {
             if (kinds.Any(k => k.Name == kind.Name)) throw new ArgumentException($"There are two project kinds called '{kind.Name}'.", nameof(all));
+            CheckSchemas(kind);
             kinds.Add(kind);
         }
+    }
+
+    // a kind's forms are checked when it is registered, so a schema that does not parse stops the server's start naming the kind, never the listing of the kinds
+    private static void CheckSchemas(IProjectKind kind)
+    {
+        foreach (var (id, text) in kind.Schemas)
+        {
+            try
+            {
+                if (System.Text.Json.Nodes.JsonNode.Parse(text) is not System.Text.Json.Nodes.JsonObject) throw new ArgumentException($"The schema '{id}' of the {kind.Name} kind is not a JSON object.");
+            }
+            catch (System.Text.Json.JsonException ex) { throw new ArgumentException($"The schema '{id}' of the {kind.Name} kind is not JSON: {ex.Message}", ex); }
+        }
+        foreach (var file in kind.FileSchemas)
+            if (!kind.Schemas.ContainsKey(file.Schema)) throw new ArgumentException($"The {kind.Name} kind shows '{file.Pattern}' with the schema '{file.Schema}', which it does not have (it has {(kind.Schemas.Count == 0 ? "none" : string.Join(", ", kind.Schemas.Keys))}).");
     }
 
     public IReadOnlyList<IProjectKind> All => kinds;

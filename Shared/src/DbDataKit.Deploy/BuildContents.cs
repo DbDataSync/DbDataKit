@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -35,7 +36,7 @@ public sealed record BuildItem(string Id, string Product, string What, string? M
 
 /// <summary>
 /// What a build holds to send, read from the build's folder by its kind's routes: a Runner package (<c>artifact/package.yaml</c> and <c>artifact/files/</c>), a Build project's semantic models and views (<c>artifact/gateway/</c>), a Store
-/// project's models (<c>artifact/models/</c>) and one deploy package per model (<c>artifact/runner/&lt;model&gt;/</c>), and an app (<c>app/</c>). A route that made nothing in this build has no item. The Workspace server lists them for the
+/// project's models (<c>artifact/models/</c>) and one deploy package per model (<c>artifact/runner/&lt;model&gt;/</c>), a kind's Gateway definitions (<c>artifact/definitions/</c>, <see cref="ProjectDefinitionFolder"/>), and an app (<c>app/</c>). A route that made nothing in this build has no item. The Workspace server lists them for the
 /// control service, which fetches each file by its hash, lays the files out under their paths again and deploys the item's <see cref="BuildItem.Root"/>.
 /// Design: docs/publishing.md#deploying-a-build-from-the-control-service
 /// </summary>
@@ -48,7 +49,7 @@ public static class BuildContents
     public const string OperationsFolder = "operations";
 
     /// <summary>The folders of a Build project's views under its models folder, and the definition kind each holds: what a build copies and a deploy sends after the models.</summary>
-    public static readonly IReadOnlyList<(string Folder, string Kind)> ViewFolders = [("dashboards", "dashboard"), ("reports", "report")];
+    public static readonly IReadOnlyList<(string Folder, string Kind)> ViewFolders = [("dashboards", DefinitionKindNames.Dashboard), ("reports", DefinitionKindNames.Report)];
 
     /// <summary>The items of a build of a kind with <paramref name="routes"/>, whose folder is <paramref name="buildFolder"/> (it holds <c>artifact/</c>, or <c>app/</c> for an app).</summary>
     public static IReadOnlyList<BuildItem> Of(IReadOnlyList<ProjectPublishRoute> routes, string buildFolder)
@@ -63,8 +64,8 @@ public static class BuildContents
                 case OperationsPackage:
                     Add(items, OperationsPackage, route, null, "artifact/" + OperationsFolder, buildFolder, ["package.yaml"], ["files"]);
                     break;
-                case "semantic-model":
-                    Add(items, "semantic-model", route, null, "artifact", buildFolder, [], ["gateway"]);
+                case DefinitionKindNames.SemanticModel:
+                    Add(items, DefinitionKindNames.SemanticModel, route, null, "artifact", buildFolder, [], ["gateway"]);
                     break;
                 case "model":
                     Add(items, "model", route, null, "artifact", buildFolder, [], ["models"]);
@@ -75,8 +76,11 @@ public static class BuildContents
                         foreach (var model in Directory.EnumerateDirectories(runner).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
                             Add(items, "model-package/" + model, route, model, "artifact/runner/" + model, buildFolder, ["package.yaml"], ["files"]);
                     break;
-                case "app":
-                    Add(items, "app", route, null, "app", buildFolder, [], [""]);
+                case ProjectPublishRoute.DefinitionWhat:
+                    Add(items, ProjectPublishRoute.DefinitionWhat, route, null, "artifact", buildFolder, [], [ProjectDefinitionFolder.Folder]);
+                    break;
+                case DefinitionKindNames.App:
+                    Add(items, DefinitionKindNames.App, route, null, "app", buildFolder, [], [""]);
                     break;
             }
         return items;

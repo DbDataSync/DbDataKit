@@ -256,7 +256,7 @@ public sealed class KnowledgeProjectModule : IDefinitionSubscriber
 
     private sealed class SemanticModelSubscriber(KnowledgeProjectModule module) : IDefinitionSubscriber
     {
-        public string Kind => "semantic-model";
+        public string Kind => DefinitionKindNames.SemanticModel;
 
         public void Apply(string name, DefinitionVersion? current)
         {

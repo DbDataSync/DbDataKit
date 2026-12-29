@@ -258,6 +258,8 @@ public static class ServerProducts
         ("POST", "api/v1/outbound/check", ServerRole.Admin),
         ("PUT", "api/v1/outbound", ServerRole.Admin),
         ("POST", "api/v1/projects", ServerRole.Admin),
+        ("PUT", "api/v1/projects/{p}/remote", ServerRole.Admin),   // a project's git remote: given, changed or taken away
+        ("POST", "api/v1/projects/{p}/fetch", ServerRole.Viewer),   // a fetch of a project's git remote: whether it has moved
         ("GET", "api/v1/projects/{p}/workspaces", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces", ServerRole.Author),
         ("DELETE", "api/v1/projects/{p}/workspaces/{id}", ServerRole.Author),
@@ -275,6 +277,8 @@ public static class ServerProducts
         ("GET", "api/v1/projects/{p}/workspaces/{id}/file-at/{sha}/{path}", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/commit", ServerRole.Author),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/push", ServerRole.Author),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/pull", ServerRole.Author),   // a draft updated from its project, from its remote first
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/pull/abort", ServerRole.Author),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/merge", ServerRole.Approver),
         // GP35b: what a server can build with (the package store and what is missing), the builds of a draft and each one's result, the preview of a build (read only, a sandbox with no network) and its publish to a Gateway
         // plan 33 SC20a: the kinds of project (what a new project can be and where each publishes) and the check of a draft by its kind's validators
@@ -283,6 +287,8 @@ public static class ServerProducts
         ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix", ServerRole.Viewer),   // the support matrix for the engines of a Build draft's connections
         ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns", ServerRole.Viewer),   // the column types of a native model's described query, written by the person's next save
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests", ServerRole.Author),   // an integration draft's tests, run in the Workspace's sandbox
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/conversations/test", ServerRole.Viewer),   // an agent draft's scripted conversations, run with no model, nothing changed
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/knowledge/preview", ServerRole.Viewer),   // which agents a knowledge file of an agent draft reaches, read only
         ("POST", "api/v1/projects/{p}/workspaces/{id}/compile", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/sample", ServerRole.Viewer),
@@ -356,6 +362,8 @@ public static class ServerProducts
         ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/conversations/test"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/knowledge/preview"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/scripts/{name}/test"),
     ];
 

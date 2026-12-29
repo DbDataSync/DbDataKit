@@ -55,7 +55,7 @@ public static class AgentPolicyLoader
 
     public const int Version = 1;
 
-    public const string Kind = "agent-policy";
+    public const string Kind = DbDataKit.State.DefinitionKindNames.AgentPolicy;
 
     public static readonly string[] Keys = ["agent-policy", "prompting", "limits", "fallback", "data-rules", "memory", "evaluation"];
 

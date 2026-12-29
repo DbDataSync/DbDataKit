@@ -309,7 +309,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_project_with_a_remote_is_pushed_to_and_never_merged_inside_the_server()
+    public async Task A_project_with_a_remote_is_pushed_to_and_its_merge_pushes_the_branch_instead_of_merging_inside_the_server()
     {
         var bare = Path.Combine(root, "remote.git");
         Repository.Clone(app1, bare, new CloneOptions { IsBare = true });
@@ -320,11 +320,52 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         File.AppendAllText(Path.Combine(FolderOf(id, "far"), "views", "orders.yaml"), "title: Pushed\n");
         await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/commit", """{"message":"Push me"}""");
 
-        Assert.Equal(HttpStatusCode.Conflict, (await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/merge")).StatusCode);
         Assert.True((bool)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/push")))["pushed"]!);
+        using (var remote = new Repository(bare)) Assert.Equal("Push me", remote.Branches["ws/" + id].Tip.Message.Trim());
 
-        using var remote = new Repository(bare);
-        Assert.Equal("Push me", remote.Branches["ws/" + id].Tip.Message.Trim());
+        // the approver's merge is the push: the project's own branch is left alone, and the draft stays for the pull request
+        string before;
+        using (var checkout = new Repository(far)) before = checkout.Head.Tip.Sha;
+        File.AppendAllText(Path.Combine(FolderOf(id, "far"), "views", "orders.yaml"), "title: Merged\n");
+        await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/commit", """{"message":"Merge me"}""");
+        var merged = await Json(await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/merge"));
+        Assert.Equal((false, true, "ws/" + id), ((bool)merged["merged"]!, (bool)merged["pushed"]!, (string)merged["branch"]!));
+        using (var remote = new Repository(bare)) Assert.Equal("Merge me", remote.Branches["ws/" + id].Tip.Message.Trim());
+        using (var checkout = new Repository(far)) Assert.Equal(before, checkout.Head.Tip.Sha);
+        Assert.True(Directory.Exists(FolderOf(id, "far")));
+    }
+
+    [Fact]
+    public async Task A_draft_is_updated_from_its_project_and_a_conflict_waits_for_a_commit_that_resolves_it()
+    {
+        var id = await Draft("draft");
+        var file = Path.Combine(FolderOf(id), "views", "orders.yaml");
+        File.WriteAllText(file, "title: Draft\n");
+        await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Draft title"}""");
+        // the project moves on the same line
+        File.WriteAllText(Path.Combine(app1, "views", "orders.yaml"), "title: Project\n");
+        using (var repo = new Repository(app1))
+        {
+            Commands.Stage(repo, "*");
+            var who = new Signature("Root", "root@example.com", DateTimeOffset.Now);
+            repo.Commit("project title", who, who);
+        }
+
+        var pulled = await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/pull"));
+        Assert.Equal("conflicts", (string)pulled["status"]!);
+        Assert.Equal(["views/orders.yaml"], pulled["conflicts"]!.AsArray().Select(n => (string)n!).ToList());
+        var waiting = await Json(await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/changes"));
+        Assert.Equal(["views/orders.yaml"], waiting["unresolved"]!.AsArray().Select(n => (string)n!).ToList());
+        Assert.Equal(HttpStatusCode.Conflict, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"too soon"}""")).StatusCode);
+
+        File.WriteAllText(file, "title: Both\n");
+        Assert.Equal(HttpStatusCode.OK, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Resolve"}""")).StatusCode);
+        var after = await Json(await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/changes"));
+        Assert.Null(after["updating"]);
+        // the changes are counted from the commit the update took in: only the draft's own line differs
+        Assert.Equal(["views/orders.yaml"], after["changes"]!.AsArray().Select(n => (string)n!["path"]!).ToList());
+        Assert.Contains(changes, c => c.Kind == "updated");
+        Assert.Equal("up-to-date", (string)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/pull")))["status"]!);
     }
 
     [Fact]
