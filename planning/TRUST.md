@@ -119,8 +119,8 @@ are a person's identity, not a peer's, and are IDENTITY's.
   policy is saved, and each zone names the zones it may copy secrets to (none by default).
 - **A restored console** sets the policy's number to at least the current time, so it is above anything published before.
 - **What a taken-over console can do** is written in `docs/security.md`: it can show and change screens and ask the signer for what the signer's
-  rules allow; it holds no signing key and sees no secret's value. The published certificate list, the alerts and the vaults' audit logs, kept off
-  the console, show any attempt.
+  rules allow; it holds no signing key and sees no secret's value. The published certificate list, the alerts and the vaults' audit logs, which each
+  node keeps on its own volume for at least 7 days whatever the console sets, show any attempt.
 - **The console's calls to a server** keep the console's token for what a person may do (it carries the person's claims, which is IDENTITY's), over
   mutual TLS that proves the caller is the console.
 - **The Windows front** passes a trusted suite peer's calls to the console through unopened, on a listener of the console for peers (as it passes 7822, 7840
