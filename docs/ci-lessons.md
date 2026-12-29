@@ -681,7 +681,8 @@ workflow file is missing from this table or the table names one that is gone.
 Some names in CI keep the numbers they had before tier 2 (the local build) and tier 4 were counted: the runs of tier 5 are named
 `Tier 3 on test`, its last check is **Tier 3 report**, and a stable release's step is `Require a green tier 3 run`. Each of them means tier 5.
 
-A failed job of a push run on `dev` or of a tier 5 run on `test` is listed in `docs/ci-failures.md` until its fix is confirmed.
+A failed job of a push run on `dev`, of a tier 5 run on `test`, of a dependency pull request or of **Pin updates** is listed in
+`docs/ci-failures.md` until its fix is confirmed.
 
 | Workflow (file) | Starts on | What it does |
 | --- | --- | --- |
@@ -697,7 +698,7 @@ A failed job of a push run on `dev` or of a tier 5 run on `test` is listed in `d
 | **DbDataBuild conformance (full)** (`dbdatabuild-conformance-full.yml`) | tier 5; inside Build's release; by hand | every Build conformance group with every engine, in one job |
 | **Connection conformance** (`connection-conformance.yml`) | weekly; by hand | the conformance suites of the shipped connectors with every engine and test server running and required: databases, files and HTTP (`docs/testing-environment.md`, "The connection conformance suites") |
 | **Promotion** (`promotion.yml`) | twice a day; by hand on `dev`, `test` or `main` | on `dev` and on the schedule: moves `test` to the newest commit of `dev` whose CI is green and starts itself on `test`; on `test` or `main`, tier 5: every suite with every leg, the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; on `test`, then moves `main` to the tested commit when it is green |
-| **Pin updates** (`pin-updates.yml`) | weekly, on Monday; by hand, with a dry run | opens a pull request into `dev` for each pinned vendor download that has a newer release ("Keeping the pins current") |
+| **Pin updates** (`pin-updates.yml`) | weekly, on Monday; by hand, with or without a dry run | opens a pull request into `dev` for each pinned vendor download that has a newer release ("Keeping the pins current") |
 | **Status page** (`status.yml`) | a push to `dev`; once a day; by hand | writes `STATUS.md` to the branch `status` |
 | **Test loop** (`test-loop.yml`) | by hand only | one named test run N times on Windows or Linux, each run reported ("A test run many times", below) |
 | **DbDataSync benchmarks** (`dbdatasync-benchmarks.yml`) | by hand only | the staging benchmark of Sync's staging providers; a measurement, not a gate |
@@ -1103,7 +1104,7 @@ gh workflow run test-loop.yml --ref backup/ci-38 -f project=DbDataKit/tests/DbDa
 
 The run's summary says "20 of 20 runs passed", and the fix's flake entry names the run. The test is given as xunit v3 takes it (a fully
 qualified name, or a pattern with `*`), or for a VSTest project (Sync, Build) as a part of the fully qualified name. The workflow can be started on
-any branch once its file is on `main`.
+any branch once its file is on `dev`, the default branch.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
@@ -1174,7 +1175,7 @@ tested against a real Analysis Services by tier 5; start that job by hand when i
 
 When it runs:
 
-- **Twice a day** (03:41 and 15:41 UTC). The schedule runs the start part from the copy of `promotion.yml` on `main`, the default branch. A red
+- **Twice a day** (03:41 and 15:41 UTC). The schedule runs the start part from the copy of `promotion.yml` on `dev`, the default branch. A red
   head of `test` is tested again by the next schedule when `dev` has no newer green commit, which gives a flaky failure a second chance: a run red
   at 15:41 because a Windows test failed twice runs again at 03:41 on the same commit. GitHub has started none of this repository's schedules
   since 2026-12-02 ("Workflow files"); until it does again, a Claude scheduled task starts the run at these times with
@@ -1273,9 +1274,9 @@ The workflow **Status page** (`.github/workflows/status.yml`) writes it at these
 - **A push to `dev`** (a pull request merged into it, or a commit of a person or a session). The run uses the copy of `status.yml` on `dev`, so a
   change to the workflow takes effect on `dev` as soon as it merges there.
 - **Once a day at 11:23 UTC**, so the page shows the task branches and the retried tests even on a day when `dev` does not move. GitHub runs a
-  schedule only from the copy of the file on `main`, the default branch, so a change to the schedule takes effect when the promotion run brings it
-  to `main`. GitHub may drop a scheduled run ("Workflow files").
-- **By hand:** `gh workflow run status.yml` runs the copy on `main`; `gh workflow run status.yml --ref dev` runs the copy on `dev`.
+  schedule only from the copy of the file on `dev`, the default branch, so a change to the schedule takes effect when it merges there. GitHub may
+  drop a scheduled run ("Workflow files").
+- **By hand:** `gh workflow run status.yml` runs the copy on `dev`; `gh workflow run status.yml --ref <branch>` runs the copy on that branch.
 
 To try a change to the page or its scripts before it merges, dispatch the workflow on its branch:
 `gh api -X POST repos/DbDataSync/DbDataKit/actions/workflows/status.yml/dispatches -f ref=<branch>`. A dispatch runs the workflow file and
@@ -1427,7 +1428,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
-| a workflow with a `schedule:` does not run at its times, and its runs list shows no run of the event `schedule` | GitHub starts scheduled runs on a best-effort basis and drops some or all of them; its documentation says a run may be delayed or dropped when Actions is busy, mostly at the start of each hour. Seen here: **Status page** (on `main` since 2026-12-02 07:27 UTC, every three hours at 23 minutes past) had no scheduled run by 2026-12-03, and the hourly **Backup branch cleanup** ran on its schedule only two to four times a day from 2026-11-21 and not at all after 2026-12-02 04:23 UTC; no workflow of the repository had a scheduled run after that time. The list: `gh api "repos/DbDataSync/DbDataKit/actions/runs?event=schedule&per_page=20"` | do not let a schedule be the only way a workflow runs. Start it on the event that changes what it reads (a push to `dev` for **Status page**) and keep the schedule for the times nothing moves; start a missed run by hand (`gh workflow run <file>`). A schedule runs only from the copy of the file on `main`, so check that the file is there before looking for another cause |
+| a workflow with a `schedule:` does not run at its times, and its runs list shows no run of the event `schedule` | GitHub starts scheduled runs on a best-effort basis and drops some or all of them; its documentation says a run may be delayed or dropped when Actions is busy, mostly at the start of each hour. Seen here: **Status page** (on `main` since 2026-12-02 07:27 UTC, every three hours at 23 minutes past) had no scheduled run by 2026-12-03, and the hourly **Backup branch cleanup** ran on its schedule only two to four times a day from 2026-11-21 and not at all after 2026-12-02 04:23 UTC; no workflow of the repository had a scheduled run after that time. The list: `gh api "repos/DbDataSync/DbDataKit/actions/runs?event=schedule&per_page=20"` | do not let a schedule be the only way a workflow runs. Start it on the event that changes what it reads (a push to `dev` for **Status page**) and keep the schedule for the times nothing moves; start a missed run by hand (`gh workflow run <file>`). A schedule runs only from the copy of the file on `dev`, the default branch, so check that the file is there before looking for another cause |
 | Shared CI's job `DbDataKit (...)` passes in seconds on a push or in the promotion run, its steps Restore, Build and Test skipped, and on Windows fails at `Post Run actions/setup-dotnet` with `Cache folder path is retrieved for .NET CLI but doesn't exist on disk` | the steps ran only `if: steps.pick.outputs.count != '0'`; the step `pick` runs only on a pull request, so elsewhere its output is null, and GitHub compares null and `'0'` as the number 0, which makes them equal | test the input first: `if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}`. A step's output that may be missing is never compared with `'0'` or `''` alone |
 | Shared CI's job `DbDataKit (ubuntu-latest, state)` (and Windows) fails at `Post Run actions/setup-dotnet` with `Cache folder path is retrieved for .NET CLI but doesn't exist on disk: .../.nuget/packages/` on a pull request that changes only a few Shared projects, `pick` having written `part.slnf: 0 project(s)` | the part holds no project, so Restore, Build and Test are skipped and nothing creates the NuGet folder, but `setup-dotnet` with `cache: true` still saves it in its post step | choose the part before `setup-dotnet` and pass `cache: ${{ steps.pick.outputs.count != '0' }}`: a part with no project saves no cache (a folder made empty would be saved under the key and restored empty by later runs). A step that skips its work when its input is empty also turns off any cache that step's job saves |
 | a run is named after the workflow's path (`.github/workflows/x.yml`), fails at once and has no jobs; the API gives no reason | the file is not valid YAML, or not a valid workflow. A colon followed by a space inside a value that is not quoted is the usual cause: `run-name: ${{ ... 'Promotion: start' ... }}` | quote the value. To find the line before pushing, run `actionlint` (`pip install actionlint-py` in a virtual environment): it names the file, the line and the column |
@@ -1617,7 +1618,7 @@ gh api -X POST repos/DbDataSync/DbDataKit/actions/workflows/test-loop.yml/dispat
 | under gVisor, a run with a low process limit does not start, or a two-process pipeline fails with exit 2 and no output | the container's process limit also counts gVisor's own processes and threads | the launcher adds `gvisor_processes` (256 by default) to a run's process limit under `runsc`, so the tests ask for the same 64 under both runtimes |
 | `Sandbox wslc check` fails at once with `ParserError ... Variable reference is not valid. ':' was not followed by a valid variable name character` in `wslc-check.ps1` or a `pwsh` step | PowerShell reads `"$name: text"` in a double-quoted string as a variable with a drive (`name:`) | write `"${name}: text"`; a Linux session has no `pwsh` to parse the script, so look for `$<word>:` in the diff before you push |
 | `wslc-check.ps1` fails with `Exception calling "Grant" ... Some or all identity references could not be translated` for a local account | `NTAccount(".\name").Translate(...)` does not resolve `.\`, which `sc.exe` and the service manager accept | name a local account `$env:COMPUTERNAME\name` everywhere the script resolves or grants it |
-| a new workflow on a task branch cannot be started by hand: `gh api .../actions/workflows/<file>/dispatches` answers 404 | GitHub dispatches only workflows that exist on the default branch | to try it before it reaches `main`, add the task branch to its `push: branches:` for the runs, then remove it in the commit that makes the branch ready (how `sandbox-wslc.yml` was built) |
+| a new workflow on a task branch cannot be started by hand: `gh api .../actions/workflows/<file>/dispatches` answers 404 | GitHub dispatches only workflows that exist on the default branch | to try it before it reaches `dev`, add the task branch to its `push: branches:` for the runs, then remove it in the commit that makes the branch ready (how `sandbox-wslc.yml` was built) |
 | `launcher-check.ps1` fails at `wslc build` with a message that the registry allowlist is in effect | `WSLContainerRegistryAllowlist` holds an entry on the machine, and wslc refuses every image build while it does, since a build cannot say which registry it pulls from | build the image before any allowlist is set, or on a machine without one; the check sets no allowlist, and `wslc-check.ps1` sets only `AllowWSLContainerPrivileged` and removes it at its end |
 | a Windows-only check of the sandbox launcher written as an xunit project (`net10.0-windows...`) fails the Linux leg of Shared CI | `dotnet test --solution DbDataKit.Shared.slnx` runs every test project of the solution on Linux too, and a Windows target does not run there | the launcher's wslc checks are modes of the probe (`wslc-probe launcher`, `wslc-probe client`, driven by `launcher-check.ps1`), a program the solution builds and no suite runs; the cross-platform tests stay in `DbDataKit.Sandbox.Tests`, which skip the pipe tests off Windows and run in the wslc job too |
 | the hosted-task step of `launcher-check.ps1` fails with `The relay's channel broke (COMException): The request is not supported. Only InputStreamOptions::None is supported` | wslc's process output streams accept only `InputStreamOptions.None`, and the Windows SDK's `AsStreamForRead` reads with `Partial` | read a wslc output stream through `WslcReadStream`, which asks for at most a set number of bytes with `None`; a reader that must not wait reads exactly what it expects, or one byte at a time |
@@ -1748,8 +1749,8 @@ install and no restart. When the check fails, the job uploads `vm-hyperv-diagnos
 
 ## Keeping the pins current
 
-The workflow **Pin updates** (`.github/workflows/pin-updates.yml`, which runs `scripts/update_pins.py`) looks every Monday for a newer release of
-each pinned vendor download, and by hand. It checks each download against the vendor's own checksum before it writes anything.
+The workflow **Pin updates** (`.github/workflows/pin-updates.yml`, which runs `scripts/update_pins.py`) looks for a newer release of each pinned
+vendor download every Monday, and when started by hand. It checks each download against the vendor's own checksum before it writes anything.
 
 | Pin | Newest release from | Checked against | What the pull request changes |
 | --- | --- | --- | --- |
@@ -1764,6 +1765,8 @@ already, which is what a closed pull request leaves behind: delete the branch to
 The pull requests are opened with the repository secret `PIN_UPDATE_TOKEN`, because GitHub starts no CI for a pull request opened with a
 workflow's own token. It is a fine-grained personal access token for this repository with read and write access to Contents and Pull requests
 (Settings, Secrets and variables, Actions). Without it the workflow still reports which pins are behind, and fails naming the secret when one is.
+
+A failed run of **Pin updates** is listed with the other CI failures ([ci-failures.md](ci-failures.md)).
 
 To see what it would do, run **Pin updates** with `dry-run` checked, or `python3 -I scripts/update_pins.py --dry-run`. A dry run downloads and
 checks the releases, prints the changes and writes nothing.

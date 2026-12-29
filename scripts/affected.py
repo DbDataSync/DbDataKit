@@ -152,7 +152,10 @@ PATH_RULES = [
     (["testenv/**"], {s: ("dotnet", "own", "engines") for s in ("shared", "build", "gateway", "console", "runner", "sync", "workspace")}),
     (["chromium.pin", "fonts.pin", "licenses/fonts/**", "scripts/fetch-chromium.*", "scripts/fetch-fonts.*"], {"shared": None, "repo": ("pins",)}),
     (["polyglot.pin", "scripts/fetch-polyglot.sh"],
-     {"build": None, "shared": None, "runner": None, "workspace": None, "repo": ("pins",)}),
+     {"build": None, "shared": None, "runner": None, "workspace": None, "console": None, "repo": ("pins",)}),
+    # the console's VM and Windows host checks give the keeper gVisor's pinned archive (the job `vm-inputs`), and the distribution tests bind the
+    # host service's Scoop package to it
+    (["DbDataSandbox/src/DbDataSandbox/gvisor.pin"], {"console": ("own",), "dist": None}),
     (["scripts/install-odbc.sh"], {"gateway": None, "shared": None}),
     (["scripts/web-install.sh"], {"console": ("web",)}),
     # the images of the services (dist/images): the console's `images` job builds them, and the host service starts them there
