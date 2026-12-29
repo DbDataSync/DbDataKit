@@ -87,7 +87,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var kinds = await JsonAsync(workspaceServer, person, "api/v1/project-kinds", "the kinds of project", ct);
             var routes = (kinds["kinds"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(k => (string?)k["name"] == kind)?["publishes"] as JsonArray
                 ?? throw new Refusal(409, $"{workspaceServer.Name} does not say where a {kind} project is published.");
-            var publishes = routes.OfType<JsonObject>().Select(r => new ProjectPublishRoute((string?)r["product"] ?? "", (string?)r["what"] ?? "", (string?)r["description"] ?? "")).ToList();
+            var publishes = routes.OfType<JsonObject>().Select(r => new ProjectPublishRoute((string?)r["product"] ?? "", (string?)r["what"] ?? "", (string?)r["description"] ?? "", (string?)r["definition"])).ToList();
             var route = DeployRoutes.RouteFor(kind, publishes, deployTarget);
             var preview = string.IsNullOrWhiteSpace(request.Previews) ? null : new AppPreview(request.Previews.Trim(), request.Workspace, request.PreviewName, request.Channel);
             if (preview is not null && route.What != "app") throw new Refusal(409, "Only an app has a preview with data.");
