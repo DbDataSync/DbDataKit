@@ -1,0 +1,20 @@
+namespace DbDataKit.State;
+
+/// <summary>
+/// The kinds a Gateway's registry accepts through the shared publish API. The Gateway's registry holds exactly these (its tests compare them), and what
+/// a release promotes between Gateway groups is read from here, so a kind added to the Gateway is promoted without a change to the console.
+/// </summary>
+public static class GatewayDefinitionKinds
+{
+    public static IReadOnlyList<string> All { get; } =
+    [
+        DefinitionKindNames.SemanticModel, DefinitionKindNames.DataSource, DefinitionKindNames.EntityModel, DefinitionKindNames.Dashboard, DefinitionKindNames.Report,
+        DefinitionKindNames.App, DefinitionKindNames.AppInstance, DefinitionKindNames.AppNavigation, DefinitionKindNames.AppApproval,
+    ];
+
+    /// <summary>What a group keeps as its own and a release does not move: an app instance (its host names and clients belong to one group) and an app approval.</summary>
+    public static IReadOnlyList<string> KeptPerGroup { get; } = [DefinitionKindNames.AppInstance, DefinitionKindNames.AppApproval];
+
+    /// <summary>The kinds a release promotes.</summary>
+    public static IReadOnlyList<string> Promoted { get; } = [.. All.Except(KeptPerGroup)];
+}

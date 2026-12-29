@@ -3,10 +3,11 @@ namespace DbDataKit.State;
 /// <summary>
 /// The <c>workspace</c> module (Design: docs/configuration.md#the-workspace): what the Workspace server (DbDataWorkspace) keeps in its state database. The git worktrees themselves are folders on the server's disk; this is the record of them and of what was done.
 /// <para>
-/// <b>Four tables.</b> <c>project</c> is each project the server hosts (an id, its kind, where its repository is); a project of any kind (an app today, an agent, an integration, a skill or a knowledge base when plan 27 adds them) is a row,
-/// so the kinds need no second break. <c>workspace</c> is the drafts that exist now, one row each, removed when a draft is abandoned or merged. <c>workspace_event</c> is the history of what happened to them (created, committed, pushed,
+/// <b>Four tables.</b> <c>project</c> is each project the server hosts (an id, its kind, where its repository is); a project of any kind is a row, and the kind's name
+/// is kept as the server's registry of kinds gives it, so a new kind needs no change here. <c>workspace</c> is the drafts that exist now, one row each, removed when a draft is abandoned or merged. <c>workspace_event</c> is the history of what happened to them (created, committed, pushed,
 /// merged, abandoned), kept for <see cref="EventDays"/> days and then removed by the shared retention job. <c>build</c> is each build a workspace asked for (none are made yet; the table and its store are what the build slices write to), kept for
-/// <see cref="BuildDays"/> days. The second migration drops <c>publisher_key</c>, which named the secret of each publisher key when the server published itself.
+/// <see cref="BuildDays"/> days. The second migration drops <c>publisher_key</c>, which named the secret of each publisher key when the server published itself. The third gives a project
+/// its git remote: the address, the branch and the reference to its login.
 /// </para>
 /// <para>
 /// <b>Scope.</b> Kept per service: the folders belong to one server's disk, so two Workspace servers on one database each have their own copy.
@@ -22,9 +23,6 @@ public static class WorkspaceModule
 
     /// <summary>How long a build's record is kept (90 days; the published version it made has its own history).</summary>
     public const double BuildDays = 90;
-
-    /// <summary>The kinds of project the module knows; plan 27 adds the others by name, and a row with a kind not in this list is refused by <see cref="WorkspaceStore"/>.</summary>
-    public static IReadOnlyList<string> ProjectKinds { get; } = ["app", "build", "store", "sync", "integration"];
 
     /// <summary>The statuses a build has, as stored.</summary>
     public static IReadOnlyList<string> BuildStatuses => WorkspaceBuildStatus.All;
@@ -102,6 +100,13 @@ public static class WorkspaceModule
         -- The publisher's key references go: the server calls no Runner or Gateway and holds no publisher key, and the console signs what it deploys with its
         -- own key. The server deletes the keys themselves from its secret store when it starts.
         DROP TABLE {table:publisher_key};
+        """,
+        """
+        -- A project that follows a git remote: remote_url is the remote's address (never with a login in it), remote_branch the branch it follows (null: the branch its checkout is on),
+        -- remote_credential the reference to the remote's login (a vault: reference the server reads when it connects; never the value). All three null: the project lives only in this server.
+        ALTER TABLE {table:project} {{addcolumn}} remote_url {{text}} NULL;
+        ALTER TABLE {table:project} {{addcolumn}} remote_branch {{key}} NULL;
+        ALTER TABLE {table:project} {{addcolumn}} remote_credential {{text}} NULL;
         """,
     ];
 

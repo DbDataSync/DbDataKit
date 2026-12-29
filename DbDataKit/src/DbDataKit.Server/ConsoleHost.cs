@@ -238,6 +238,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleDeploys>();
         builder.Services.AddSingleton<ConsolePreviewRetirement>();   // a draft's previews retired when its merge or abandon is relayed, as the person   // the deploy of a build from a Workspace server to a Runner or a Gateway, as the person, signed with the console's publisher key
         builder.Services.AddSingleton<ConsoleDeployRuns>();   // the runs, run results, binding tests and contract of what a deploy put on a Runner, as the person
+        builder.Services.AddSingleton<DeployOperations>();   // the deploys and their runs as operations, which the Builds, Runs and Deploy tabs and an agent call as the person
         builder.Services.AddSingleton<ConsoleReleases>();   // plan 21 CH02: releases, one approval, run as the person who starts them
         builder.Services.AddSingleton<ConsoleModels>(sp => new ConsoleModels(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<ConsoleBindings>(), sp.GetRequiredService<ModelHttp>()));
         builder.Services.TryAddSingleton<IAgentModels>(sp => sp.GetRequiredService<ConsoleModels>());

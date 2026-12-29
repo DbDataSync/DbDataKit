@@ -10,7 +10,7 @@ namespace DbDataKit.Apps;
 /// </summary>
 public sealed class AppApprovalStore(DefinitionStore definitions, TimeProvider? clock = null, IAppApprovers? approvers = null)
 {
-    public const string Kind = "app-approval";
+    public const string Kind = DefinitionKindNames.AppApproval;
 
     private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() }, WriteIndented = false };
 

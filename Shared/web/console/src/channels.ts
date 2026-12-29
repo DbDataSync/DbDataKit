@@ -1,4 +1,5 @@
 import { ApiError, channelNameProblem, request, type ReleaseChannel, type ReleaseChannels } from '@dbdatakit/shell'
+import { DEFINITION_KIND } from '@dbdatakit/shell'
 
 /** One row of the Channels form, as typed. */
 export interface ChannelRow { name: string; production: boolean; readsFrom: string }
@@ -95,7 +96,7 @@ export const orphanDoneText = (answer: ChannelOrphanDone): string => (answer.war
  */
 export function orphanProductionWarning(item: ChannelOrphan, to: string, production: string[]): string | null {
   if (!production.includes(to)) return null
-  return `'${to}' is a production channel: moving ${orphanLabel(item)} on ${item.server_name} puts it in production.${item.what === 'version' && item.kind === 'integration' ? ' A package that declares a preflight is staged, checked by it and then activated.' : ''}`
+  return `'${to}' is a production channel: moving ${orphanLabel(item)} on ${item.server_name} puts it in production.${item.what === 'version' && item.kind === DEFINITION_KIND.integration ? ' A package that declares a preflight is staged, checked by it and then activated.' : ''}`
 }
 
 /** The code of a move refused because the preflight found errors; moving again with the confirmation activates it. */

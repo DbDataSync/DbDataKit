@@ -101,8 +101,13 @@ secret key-restore D:\vault\dbdatakit-secret-key.yaml         # on the new machi
 
 The library `GitRemotePusher` (`DbDataKit.Config.Git`) pushes a configuration repository after each commit: the commit is made first and never
 waits for, or fails because of, the remote. A push that fails is recorded with the remote's words, the token taken out, and tried again every 30
-seconds. The credential is a secret reference read for each push and given to git only through its credential callback. No product reads a
-`git.remote` setting yet, so set the remote on the repository yourself (`git remote add origin ...`) and push from a schedule of your own.
+seconds. The credential is a secret reference read for each push and given to git only through its credential callback. While a push fails, the
+`git-remote` line of a service's `health` (`GitRemoteProbe`) is degraded with the remote's words; the commits stand. No product reads a
+`git.remote` setting for its configuration repository yet, so set the remote on the repository yourself (`git remote add origin ...`) and push
+from a schedule of your own.
+
+A Workspace project can follow a git remote: its drafts are pushed there and merged through pull requests, so the remote holds the project's
+history ([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#a-project-that-follows-a-git-remote)).
 
 ## Every file and folder and its backup
 
@@ -117,7 +122,8 @@ Restore page:
 - **Secrets**: a copy of the volume, taken while the service is stopped. The values are encrypted, and the keys that open them are backed up as keys.
 - **Configuration**: the console's configuration repository, in git in the console's volume. The files a service reads before it reaches the
   console (`settings.yaml`, `server.yaml`, `host.yaml`) are copied by hand.
-- **Content**: each repository's own git history. Push it to a remote of your own.
+- **Content**: each repository's own git history. A Workspace project that follows a git remote is in that remote; push any other to a remote
+  of your own.
 - **Copy of the volume**: only a copy of the service's volume, taken while the service is stopped. No product makes it, and these files are not
   in any git repository.
 - **State**: `state backup` of each service, and the database's own backups.

@@ -70,6 +70,11 @@ public sealed record HomeIdentity(string UserId, string? Name, string? Email, IR
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Attributes { get; init; } = DirectoryAttributes.None;
 
     /// <summary>
+    /// True for an id token in Entra's group overage: it carries no <c>groups</c> claim and says they are to be read from Microsoft Graph (<c>_claim_names</c>, or <c>hasgroups</c>). <see cref="Groups"/> is then empty.
+    /// </summary>
+    public bool GroupsOmitted { get; init; }
+
+    /// <summary>
     /// The person the home's claims describe (an id token's, or the answer about an access token, <see cref="AccessTokenVerification"/>): <c>sub</c>, <c>name</c>, <c>email</c>, <c>email_verified</c>, <c>groups</c>,
     /// <c>dbdata_roles</c> and <c>attrs</c>. Null when <c>attrs</c> is not what the home sends; a claim that is missing reads as none.
     /// </summary>
@@ -86,7 +91,13 @@ public sealed record HomeIdentity(string UserId, string? Name, string? Email, IR
             claims.TryGetProperty("groups", out var groups) ? [.. groups.EnumerateArray().Select(e => e.GetString()!)] : [],
             roles,
             // only a JSON true counts (not the string "true", not a missing claim): an address the home does not vouch for links nothing
-            claims.TryGetProperty("email_verified", out var verified) && verified.ValueKind == JsonValueKind.True) { Attributes = attributes };
+            claims.TryGetProperty("email_verified", out var verified) && verified.ValueKind == JsonValueKind.True)
+        {
+            Attributes = attributes,
+            GroupsOmitted = !claims.TryGetProperty("groups", out _)
+                && (claims.TryGetProperty("_claim_names", out var names) && names.ValueKind == JsonValueKind.Object && names.TryGetProperty("groups", out _)
+                    || claims.TryGetProperty("hasgroups", out var has) && has.ValueKind == JsonValueKind.True),
+        };
     }
 }
 

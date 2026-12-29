@@ -6,5 +6,7 @@
     <PackageReference Include="LibGit2Sharp" />
     <!-- a token is taken out of a message by the process's redactor -->
     <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />
+    <!-- the health line of a repository's push to its remote -->
+    <ProjectReference Include="..\DbDataKit.Hosting.Abstractions\DbDataKit.Hosting.Abstractions.csproj" />
   </ItemGroup>
 </Project>

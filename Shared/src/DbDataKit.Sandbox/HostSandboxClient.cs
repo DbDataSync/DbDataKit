@@ -106,7 +106,8 @@ public sealed class HostSandboxClient(string endpoint, string folder, string cal
         }
         finally
         {
-            Directory.Delete(staging, recursive: true);
+            try { Directory.Delete(staging, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* recovery: a temporary copy; the failure on its way out matters more */ }
         }
     }
 

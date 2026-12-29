@@ -13,7 +13,7 @@ public sealed record ReleaseItemBody(string Target, string Name, int Version, st
 public sealed record ReleaseBody(string Name, List<ReleaseItemBody>? Items);
 
 /// <summary>
-/// The Releases screen's calls: <c>GET api/releases[/{id}]</c>, <c>POST api/releases</c> (a draft), <c>{id}/approve</c>, <c>{id}/start</c>, <c>{id}/resume</c> and <c>{id}/abandon</c>. Each runs one of
+/// The Releases screen's calls: <c>GET api/releases[/{id}]</c>, <c>GET api/releases/kinds</c>, <c>POST api/releases</c> (a draft), <c>{id}/approve</c>, <c>{id}/start</c>, <c>{id}/resume</c> and <c>{id}/abandon</c>. Each runs one of
 /// <see cref="ReleaseOperations"/> as the signed-in person, which decides who may and records the call; start and resume answer when the release has succeeded or stopped.
 /// </summary>
 [ApiController]
@@ -38,6 +38,10 @@ public sealed class ReleasesController(ReleaseOperations operations, OperationPi
 
     [HttpGet]
     public Task<IActionResult> List(CancellationToken ct) => RunAsync(operations.List, OperationActions.Input(), v => Ok(((ReleaseList)v!).Releases), ct);
+
+    /// <summary>The kinds of a Gateway's definitions a release promotes, for the screen's kind picker.</summary>
+    [HttpGet("kinds")]
+    public IActionResult Kinds() => Ok(ConsoleReleases.GatewayKinds);
 
     [HttpGet("{id}")]
     public Task<IActionResult> Get(string id, CancellationToken ct) => RunAsync(operations.Show, Id(id), Ok, ct);

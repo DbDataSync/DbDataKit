@@ -43,6 +43,9 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>The kind that checks and packages a Sync project, when something other than Sync's own packaging in this process says (tests of what the console does with a package); null: <see cref="DbDataKit.Authoring.Server.SyncProjectKind"/>.</summary>
     internal DbDataKit.Authoring.IProjectKind? SyncKind { get; init; }
 
+    /// <summary>Kinds registered after the standard ones (tests of a kind added by the recipe alone); null: none.</summary>
+    internal IReadOnlyList<DbDataKit.Authoring.IProjectKind>? MoreKinds { get; init; }
+
     /// <summary>
     /// The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it, and an integration with native
     /// libraries is built for it. Null: <see cref="RunnerPlatformKey"/> of <c>server.yaml</c>, else the machine's own (<see cref="DbDataKit.Runner.RuntimePlatforms.Current"/>).
@@ -85,6 +88,12 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// environment its command line was given.
     /// </summary>
     public Func<string, string?>? Variables { get; init; }
+
+    /// <summary>
+    /// Reads the login of a project's git remote from its <c>vault:</c> reference, when something other than the server's own vaults answers (tests); null: the vault connections in
+    /// <c>vaults/</c> of the volume, signed in to with the server's suite certificate (<see cref="DbDataKit.Secrets.Vault.VaultChains"/>).
+    /// </summary>
+    public DbDataKit.Secrets.ISecretResolver? GitSecrets { get; init; }
 
     public const string Product = "dbdatakit-workspace";
     /// <summary>The address a first start listens on when no port is configured: the first port of the Workspace's sub-block, or the next free one (<see cref="DbDataKit.Hosting.Startup.ListenPorts"/>).</summary>
