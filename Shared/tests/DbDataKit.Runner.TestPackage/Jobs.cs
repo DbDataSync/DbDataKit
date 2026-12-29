@@ -591,3 +591,45 @@ public static class PreflightSteps
     public static readonly ValueStep<System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject> Findings =
         Step.Value<System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject>(DbDataKit.Runner.Preflight.StepName, r => (string?)r["part"] ?? "preflight");
 }
+
+public sealed record AgentInput(string? Agent = null, string? Task = null);
+
+/// <summary>
+/// Runs the agent its input names on the task its input gives, with one tool of its own (<c>order_show</c>, which answers a fixed order), and prints the answer, how it stopped, the model that answered and the tools it called.
+/// A refusal of the runner (an agent the run was not given) is printed with its message.
+/// </summary>
+[RunnerTask("agent")]
+public sealed class AgentStep : RunnerJob<AgentInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        Console.WriteLine("given: " + string.Join(",", Agents.Given.OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}@{g.Value}")));
+        var orderShow = new DbDataKit.Agents.AgentTool("order_show", "Show an order by its id.", DbDataKit.Cli.Traits.ReadsData,
+            new System.Text.Json.Nodes.JsonObject { ["type"] = "object", ["properties"] = new System.Text.Json.Nodes.JsonObject { ["id"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "string" } } }, "test package",
+            (arguments, _) => Task.FromResult(new DbDataKit.Agents.ToolOutcome($"order {(string?)arguments["id"]}: shipped late", false)));
+        DbDataKit.Agents.Runner.RunnerAgent agent;
+        try { agent = await DbDataKit.Agents.Runner.RunnerAgent.LoadAsync(Agents, Input.Agent ?? "", ct); }
+        catch (RunDefinitionException e)
+        {
+            Console.WriteLine("refused: " + e.Message);
+            return;
+        }
+
+        var answer = await agent.RunAsync(Input.Task ?? "", [orderShow], ct);
+        Console.WriteLine($"agent {agent.Name}@{agent.Version} stop: {answer.Stop}");
+        Console.WriteLine("agent answer: " + answer.Text);
+        Console.WriteLine("agent model: " + answer.Model);
+        Console.WriteLine("agent calls: " + string.Join(",", answer.Calls.Select(c => $"{c.Tool}={c.Result}")));
+    }
+}
+
+/// <summary>Runs the evaluation set of the agent its input names, as the Runner's built-in package does, and prints the score.</summary>
+[RunnerTask("evaluate")]
+public sealed class EvaluateAgent : RunnerJob<AgentInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var result = await DbDataKit.Agents.Runner.RunnerEvaluation.RunAsync(Agents, Input.Agent ?? "", Run.Channel, ct);
+        Console.WriteLine($"evaluation {result.Id}: score {result.Score:0.##}, {result.Passed} of {result.Total} passed, model {result.Model}");
+    }
+}

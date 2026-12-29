@@ -10,12 +10,12 @@ public sealed class ExecutionEngines : IDisposable
 
     public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
-    /// <summary>A new database with the progress, runs, scheduling, runner, definitions and audit modules; null is the run's engine.</summary>
-    public StateDatabase Open(string? engine = null)
+    /// <summary>A new database with the progress, runs, scheduling, runner, definitions and audit modules and <paramref name="more"/>; null is the run's engine.</summary>
+    public StateDatabase Open(string? engine = null, IReadOnlyList<StateModule>? more = null)
     {
         var database = TestStateDatabase.Create(engine);
         _databases.Add(database);
-        return database.Open([ProgressModule.Module, RunsModule.Module, DbDataKit.Scheduling.SchedulingModule.Module, RunnerModule.Module, DefinitionsModule.Module, AuditModule.Module], StateScope.Standalone);
+        return database.Open([ProgressModule.Module, RunsModule.Module, DbDataKit.Scheduling.SchedulingModule.Module, RunnerModule.Module, DefinitionsModule.Module, AuditModule.Module, .. more ?? []], StateScope.Standalone);
     }
 
     public void Dispose()

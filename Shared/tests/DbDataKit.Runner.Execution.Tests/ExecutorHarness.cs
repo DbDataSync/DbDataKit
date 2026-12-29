@@ -16,9 +16,10 @@ public sealed partial class ExecutorHarness : IDisposable
 
     private readonly ExecutionEngines _engines = new();
 
-    public ExecutorHarness(string? engine = null, Action<ExecutorSettings>? configure = null)
+    /// <param name="modules">State modules the test needs besides the runner's own (the definitions' payloads, the agents module).</param>
+    public ExecutorHarness(string? engine = null, Action<ExecutorSettings>? configure = null, IReadOnlyList<StateModule>? modules = null)
     {
-        Database = _engines.Open(engine);
+        Database = _engines.Open(engine, modules);
         DataDirectory = Directory.CreateTempSubdirectory("dbdatakit-exec-data-").FullName;
         var settings = new ExecutorSettings();
         configure?.Invoke(settings);
