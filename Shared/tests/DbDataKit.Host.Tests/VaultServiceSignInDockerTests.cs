@@ -315,6 +315,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         Assert.DoesNotContain("erp-pass-value", log);
 
         // the copy goes to a syslog server, one frame for each line
+        // the listener is kept bound for the test, and the host connects to the port it holds
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var received = new StringBuilder();

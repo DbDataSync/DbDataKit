@@ -1774,6 +1774,7 @@ OpenBao's configuration of the node:
   node, the other nodes of the zone, and the services that read secrets. Any other caller is refused at the TLS handshake, so no program on the
   network can initialise the cluster before the host does ([vaults.md](vaults.md#setting-up-the-cluster)).
 - The static seal reading the seal key from the in-memory folder.
+- A file audit device writing to the folder `audit` of the volume, which the API cannot turn off ([vaults.md](vaults.md#the-audit-log)).
 - No user interface.
 
 The host asks the console for the node's certificate of the kind `vault`, and renews it
@@ -1793,6 +1794,11 @@ The host looks at its zone's cluster every 10 minutes as the node, and keeps a s
 names. Both are links of the host, `raft` and `snapshot`, beside `vault-rules` for the zone's rules it writes, which `dbdatakit status` prints and the console's Monitoring shows for the host of the
 console's machine ([vaults.md](vaults.md#the-clusters-health-in-monitoring), [Snapshots of the cluster](vaults.md#snapshots-of-the-cluster)).
 The host's container mounts the snapshots' folder at the same path, as it mounts the signer's copies.
+
+The node's configuration also declares a file audit device, so the node records every request it answers on its volume. Each minute the host
+renames the file once a day, removes the files past the days the console's settings keep, warns before the volume fills and sends the copy to a
+syslog server when one is named ([vaults.md](vaults.md#the-audit-log)). It keeps those settings, the day of the last rotation and how far the
+copy has come in `vault-audit.json` in its folder.
 
 ## The host of the console's machine
 
@@ -2344,6 +2350,14 @@ report of what restoring it depends on, which the console's Restore page shows
                                "publish":[],"outbound":[]}]}
 ```
 
+The console's container searches the audit log of this machine's vault node with the call `vault-audit` ([vaults.md](vaults.md#searching-it)):
+
+```
+{"api":2,"call":"vault-audit","certificate":"rn1","limit":50}
+    -> {"audit":{"zone":"main","node":"srv-1","entries":[{"time":"2026-12-29T05:00:00Z","name":"dbdatakit:runner:eu:rn1",...}],"truncated":false}}
+    -> from a host with no vault node: {"unavailable":"..."}
+```
+
 The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share`, `run` and `unshare` ("Sandboxed runs").
 
 The console's container asks for an upgrade, a rollback or a finish with the call `upgrade` ([Upgrade from the console](#upgrade-from-the-console)).
@@ -2376,6 +2390,7 @@ The calls are the whole of what a container can ask the host. Each container may
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
 | `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
 | `signer` | 2 | the console | a connection to the signer, which holds the suite's keys ([The signer](#the-signer)) |
+| `vault-audit` | 2 | the console | a search of the audit log of this machine's vault node, which holds no secret value ([vaults.md](vaults.md#searching-it)) |
 | `unshare` | 2 | the Runner and the Workspace | the removal of a folder it shared, once no run of its own reads it |
 | `policy` | 2 | every service but the console | the part of the suite's policy imported on the machine for a group of its own kind ([A machine that cannot reach the console](#a-machine-that-cannot-reach-the-console)) |
 
@@ -2395,7 +2410,7 @@ refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health`, `logs`, `config`, `upgrade`, `outbound`, `signer`, `unshare` and `policy`.
+`share` and `run`, and version 2 adds `health`, `logs`, `config`, `upgrade`, `outbound`, `signer`, `vault-audit`, `unshare` and `policy`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
