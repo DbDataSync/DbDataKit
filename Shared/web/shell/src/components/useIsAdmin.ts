@@ -1,4 +1,5 @@
 import { useAuthStatus } from '../api/hooks'
+import { HOME_ROLE } from '../homeRoles'
 
 /**
  * Whether the signed-in user may change anything.
@@ -10,5 +11,5 @@ export function useIsAdmin() {
   const { data: status } = useAuthStatus()
   // Undefined while loading, and null for a person who holds no role here; the server refuses what they may not do,
   // so only a known viewer has the change buttons hidden.
-  return status?.role !== 'viewer'
+  return status?.role !== HOME_ROLE.viewer
 }

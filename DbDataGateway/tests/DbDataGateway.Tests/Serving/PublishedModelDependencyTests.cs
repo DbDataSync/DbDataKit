@@ -37,7 +37,7 @@ public sealed class PublishedModelDependencyTests : IDisposable
 
         // a publisher with the kinds registered reads those rows: version 1 becomes active again once the sources it names are
         var kinds = new DefinitionKinds()
-            .Register(new DefinitionKind("data-source", ["serving"], PublishMode.Serve))
+            .Register(new DefinitionKind(DefinitionKindNames.DataSource, ["serving"], PublishMode.Serve))
             .Register(new DefinitionKind(PublishedSemanticModels.DefinitionKind, ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
         var publisher = new DefinitionPublisher(database, kinds, null, "serving");
         var refused = Assert.Throws<PublishRefusedException>(() => publisher.Switch(PublishedSemanticModels.DefinitionKind, "sales_catalog", 1, "ada"));
@@ -64,7 +64,7 @@ public sealed class PublishedModelDependencyTests : IDisposable
 
         // a publisher with the kinds registered reads the row: the model is refused until the source it names is active, then it is
         var kinds = new DefinitionKinds()
-            .Register(new DefinitionKind("data-source", ["serving"], PublishMode.Serve))
+            .Register(new DefinitionKind(DefinitionKindNames.DataSource, ["serving"], PublishMode.Serve))
             .Register(new DefinitionKind(PublishedEntityModels.DefinitionKind, ["serving"], PublishMode.Serve));
         var publisher = new DefinitionPublisher(database, kinds, null, "serving");
         var refused = Assert.Throws<PublishRefusedException>(() => publisher.Switch(PublishedEntityModels.DefinitionKind, "territories", 1, "ada"));

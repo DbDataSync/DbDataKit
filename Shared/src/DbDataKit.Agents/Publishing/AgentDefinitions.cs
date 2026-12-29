@@ -16,9 +16,9 @@ namespace DbDataKit.Agents;
 /// </summary>
 public static class AgentDefinitions
 {
-    public const string Agent = "agent";
-    public const string Skill = "skill";
-    public const string Policy = "agent-policy";
+    public const string Agent = AgentDefinitionLoader.Kind;
+    public const string Skill = DefinitionKindNames.Skill;
+    public const string Policy = AgentPolicyLoader.Kind;
 
     public static IReadOnlyList<string> Kinds { get; } = [Agent, Skill, Policy];
 
@@ -37,7 +37,7 @@ public static class AgentDefinitions
         kinds.Register(new DefinitionKind(Agent, ["serving", "runner"], PublishMode.Serve)
         {
             Formats = new DefinitionFormats(AgentDefinitionLoader.Version, AgentDefinitionLoader.Version),
-            FormatOf = text => FormatNumber(text, "agent"),
+            FormatOf = text => FormatNumber(text, Agent),
             Validator = ValidateAgent,
             SlotsOf = ModelSlots,
         });
@@ -45,7 +45,7 @@ public static class AgentDefinitions
         kinds.Register(new DefinitionKind(Policy, ["serving"], PublishMode.Serve)
         {
             Formats = new DefinitionFormats(AgentPolicyLoader.Version, AgentPolicyLoader.Version),
-            FormatOf = text => FormatNumber(text, "agent-policy"),
+            FormatOf = text => FormatNumber(text, Policy),
             Validator = c => Say(AgentPolicyLoader.Load(c.Manifest, "agent-policy.yml").Diagnostics),
         });
         return kinds;

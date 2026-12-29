@@ -186,14 +186,16 @@ and its Builds tab, and publishing from the Builds tab through the console.
    is), and `Schemas` holds the JSON schemas by id; a schema may refer to another by its id. The server serves both with the kinds
    (`GET /api/v1/project-kinds`), and the editor draws the form from the schema with the kind's check beside it. Keep the schema and the reader in
    step with a test that reads a file the schema describes. A schema that is not JSON, or a form that names a schema the kind lacks, stops the
-   server's start naming the kind.
+   server's start naming the kind. A kind with knowledge files says which they are in `KnowledgeFilePattern`, a regular expression over a file's
+   path that the server serves with the kinds, and the Files area offers the knowledge preview on those files.
 4. **The build.** A kind that publishes something sets `Produces` and writes it in `ProduceAsync`, after the server has checked the draft: a Runner
    package (`package.yaml` and `files/`), or Gateway definitions with `ProjectDefinitionFolder.Write` (a folder per definition: its manifest and
    its files).
 5. **The publish.** `Publishes` lists where it goes: `ProjectPublishRoute.GatewayDefinition("<definition kind>", ...)` for definitions of a kind
    the Gateway's registry has ([docs/publishing.md](../docs/publishing.md#a-kinds-gateway-definitions)), `runner`/`package` for a package. The
-   console deploys by the route and has no code per kind. A definition kind that releases promote between channels is also listed in the console's
-   `ConsoleReleases.GatewayKinds`.
+   console deploys by the route and has no code per kind. A definition kind new to the Gateway is added to
+   `DefinitionKindNames` and `GatewayDefinitionKinds` (`DbDataKit.State`), from which releases read what they promote; a kind each group keeps as
+   its own also goes in its `KeptPerGroup`.
 6. **The registration.** Add the kind to `StandardProjectKinds.Create`. It is the one list of kinds: the state keeps any kind's name, and the
    command line's usage, the API and the screens read the kinds from it.
 7. **The records.** A new file format gets its entry in `docs/formats.json` and its row in `docs/ui-editors.md` (the editor is the Workspace's Files

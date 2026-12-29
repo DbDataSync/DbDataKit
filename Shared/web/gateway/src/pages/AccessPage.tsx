@@ -5,6 +5,7 @@ import { gatewayApi } from '../api'
 import { columnRuleText, coverageText, explainQuery, explainReady, isReadsOnly, ruleText, rotateWarning, stateLabel, tableAgeText, uncoveredTotal, valueText, valuesText } from '../access'
 import type { AccessCoverage, AccessDefinition, AccessExplainedDataset, AccessExplanation, AccessRulesAnswer, ExplainForm } from '../accessTypes'
 import { GatewayShell } from '../GatewayShell'
+import { DEFINITION_KIND } from '@dbdatakit/shell'
 
 const wrap = { whiteSpace: 'normal', overflowWrap: 'anywhere' } as const
 const emptyForm = (subject = ''): ExplainForm => ({ subject, kind: 'person', dataset: '', row: [{ column: '', value: '' }] })
@@ -252,7 +253,7 @@ function Definition(p: AccessViewProps & { definition: AccessDefinition }) {
       <div className="card-body">
         <div className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
           <div>
-            <strong className="mono">{d.reference}</strong> <span className="hint">{d.kind === 'semantic-model' ? 'semantic model' : 'entity model'}{d.version !== null ? `, version ${d.version}` : ''}</span>
+            <strong className="mono">{d.reference}</strong> <span className="hint">{d.kind === DEFINITION_KIND.semanticModel ? 'semantic model' : 'entity model'}{d.version !== null ? `, version ${d.version}` : ''}</span>
             <div className="hint">{d.has_row_rules ? 'row rules' : ''}{d.has_row_rules && d.has_column_rules ? ' and ' : ''}{d.has_column_rules ? 'column rules' : ''}</div>
           </div>
           <button type="button" className="btn" onClick={() => p.onOpen(open ? null : d.reference)} data-testid={`access-open-${d.name}`}>{open ? 'Close' : p.isAdmin ? 'Explain and check' : 'Explain'}</button>

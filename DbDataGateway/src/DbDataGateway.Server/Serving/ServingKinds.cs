@@ -1,3 +1,4 @@
+using DbDataKit.Views;
 using System.Text.Json;
 using DbDataKit.Connections;
 using DbDataKit.DataModel;
@@ -25,6 +26,9 @@ public static class ServingKinds
         kinds.Register(new DefinitionKind(PublishedEntityModels.DefinitionKind, [TargetType], PublishMode.Serve) { Formats = DefinitionFormats.Of(DataModelLoader.Version), Validator = ValidateEntityModel, FormatOf = EntityModelFormat, SlotsOf = manifest => SlotsOfModel(EntityModelSlots(manifest), SlotAccess.Write) });
         return DbDataKit.Apps.AppDefinitions.Register(kinds);
     }
+
+    /// <summary>The whole registry of a Gateway group's shared publish API: the serving kinds and the views' (<see cref="GatewayDefinitionKinds.All"/>).</summary>
+    public static DefinitionKinds Group(ViewPublishingSources sources) => Register(ViewDefinitions.Register(new DefinitionKinds(), sources));
 
     /// <summary>The registry of the serving kinds published through <see cref="DefinitionStore"/> (the views' two have their own publisher, with the validator's sources).</summary>
     public static DefinitionKinds All { get; } = Register(new DefinitionKinds());

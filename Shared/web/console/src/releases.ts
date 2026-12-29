@@ -1,5 +1,11 @@
-import { PRODUCT } from '@dbdatakit/shell'
+import { DEFINITION_KIND, PRODUCT } from '@dbdatakit/shell'
 // Releases (plan 21 CH02): a named, ordered list of package promotions with one approval, started, resumed or abandoned from the Releases screen.
+
+/** What a release or an item is doing (`ReleaseStates` in DbDataKit.State spells the same words). */
+export const RELEASE_STATE = {
+  draft: 'draft', approved: 'approved', running: 'running', stopped: 'stopped', succeeded: 'succeeded', abandoned: 'abandoned',
+  pending: 'pending', done: 'done', failed: 'failed',
+} as const
 
 export interface ReleaseItemView {
   position: number
@@ -11,7 +17,7 @@ export interface ReleaseItemView {
   version: number
   fromChannel: string
   toChannel: string
-  state: 'pending' | 'done' | 'failed' | string
+  state: typeof RELEASE_STATE.pending | typeof RELEASE_STATE.done | typeof RELEASE_STATE.failed | string
   error: string | null
   finishedAt: string | null
 }
@@ -19,7 +25,7 @@ export interface ReleaseItemView {
 export interface ReleaseView {
   id: string
   name: string
-  state: 'draft' | 'approved' | 'running' | 'stopped' | 'succeeded' | 'abandoned' | string
+  state: typeof RELEASE_STATE.draft | typeof RELEASE_STATE.approved | typeof RELEASE_STATE.running | typeof RELEASE_STATE.stopped | typeof RELEASE_STATE.succeeded | typeof RELEASE_STATE.abandoned | string
   createdBy: string
   createdByName: string
   createdAt: string
@@ -32,9 +38,8 @@ export interface ReleaseView {
   items: ReleaseItemView[]
 }
 
-/** The kind of a runner's item (a package), and the kinds of a Gateway's definitions a release promotes (the console checks the same list). */
-export const runnerKind = 'integration'
-export const gatewayKinds = ['semantic-model', 'data-source', 'entity-model', 'dashboard', 'report', 'report-catalog', 'app', 'app-nav'] as const
+/** The kind of a runner's item (a package). The kinds of a Gateway's definitions a release promotes come from the console (`GET /api/releases/kinds`). */
+export const runnerKind = DEFINITION_KIND.integration
 
 /** The product of the server an item of this kind goes to. */
 export function productOfKind(kind: string): 'runner' | 'gateway' { return kind === runnerKind ? 'runner' : 'gateway' }
@@ -49,7 +54,8 @@ export const emptyItem: ItemDraft = { kind: runnerKind, target: '', source: '', 
 
 /** What each button of a release is offered for (the console checks again). */
 export function actionsFor(state: string): { approve: boolean; start: boolean; resume: boolean; abandon: boolean } {
-  return { approve: state === 'draft', start: state === 'approved', resume: state === 'stopped', abandon: state === 'draft' || state === 'approved' || state === 'stopped' }
+  const { draft, approved, stopped } = RELEASE_STATE
+  return { approve: state === draft, start: state === approved, resume: state === stopped, abandon: state === draft || state === approved || state === stopped }
 }
 
 /** Why the draft cannot be made yet, or null. */

@@ -54,9 +54,11 @@ describe('an agent project', () => {
     expect(byId('wsp-knowledge-agent')[0].getAttribute('data-reach')).toBe('given')
   })
 
-  it('takes knowledge items only', () => {
-    expect(isKnowledgeFile('knowledge/naming.md')).toBe(true)
-    expect(isKnowledgeFile('agents/helper/knowledge/deep/x.md')).toBe(true)
-    for (const path of ['knowledge/README.md', 'knowledge/_index.md', 'agents/helper/instructions.md', 'skills/x/SKILL.md']) expect(isKnowledgeFile(path)).toBe(false)
+  it('takes the files its project kind calls knowledge items', () => {
+    const kind = { name: 'k', title: 'K', description: '', buildable: false, publishes: [], knowledge_files: '^knowledge/.+[.]md$' }
+    expect(isKnowledgeFile(kind, 'knowledge/naming.md')).toBe(true)
+    expect(isKnowledgeFile(kind, 'skills/x/SKILL.md')).toBe(false)
+    expect(isKnowledgeFile({ ...kind, knowledge_files: null }, 'knowledge/naming.md')).toBe(false)
+    expect(isKnowledgeFile(undefined, 'knowledge/naming.md')).toBe(false)
   })
 })
