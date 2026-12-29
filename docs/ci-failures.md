@@ -62,9 +62,9 @@ run.
 
 A row of a dependency pull request names its branch in First seen, such as `2026-12-29, pins/gvisor-20261228, run 51900000000`, and covers its
 job on that branch only. It leaves the list when that pull request merges, or when it is closed because the fix named in Fix has merged. Such a
-row holds no other merge back.
+row, and a row of a **Pin updates** run, holds no other merge back (`planning/ROLES.md`, "A pull request of Dependabot or Pin updates").
 
-While a row is more than a day old and its failure is on `dev`, or while `main` has not moved for two days, workers merge only fixes. The status
+While a row is more than a day old and its failure is on `dev` (a row of a Pin updates run excepted), or while `main` has not moved for two days, workers merge only fixes. The status
 page shows both: the number of rows here and how long `main` has gone without moving.
 
 `scripts/check_ci_failures.py` (in the repository checks) fails when the table below loses its columns or a row does not hold what its column
