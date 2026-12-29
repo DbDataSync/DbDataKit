@@ -490,7 +490,7 @@ jobs:
           cat "$RUNNER_TEMP/subjects.txt"
       - id: attest
         if: ${{ !inputs.dry_run }}
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@v4
         with:
           subject-checksums: ${{ runner.temp }}/subjects.txt
       - name: The attestation as the host checks it

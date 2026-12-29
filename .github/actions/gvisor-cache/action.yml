@@ -19,7 +19,7 @@ runs:
         echo "key=gvisor-${RUNNER_OS}-${RUNNER_ARCH}-${PIN_HASH}" >> "$GITHUB_OUTPUT"
     - name: Restore gVisor's archive
       id: restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ runner.temp }}/gvisor-archives
         key: ${{ steps.key.outputs.key }}
@@ -30,7 +30,7 @@ runs:
       run: bash DbDataSandbox/src/DbDataSandbox/install-gvisor.sh --archives "$RUNNER_TEMP/gvisor-archives"
     - name: Save gVisor's archive
       if: ${{ steps.restore.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ runner.temp }}/gvisor-archives
         key: ${{ steps.key.outputs.key }}

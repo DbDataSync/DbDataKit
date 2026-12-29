@@ -65,6 +65,10 @@ public sealed record AppClientRegisterInput(
     [property: Description("The addresses the home may send a person to after signing out.")] IReadOnlyList<string>? LogoutRedirectUris = null,
     [property: Description("True for a public client (PKCE, no secret); a confidential client gets a secret, given once.")] bool? Public = null);
 
+public sealed record AppClientRedirectAddInput(
+    [property: Description("The client's id, as the list of clients gives it.")] string Id,
+    [property: Description("The https addresses to add; the ones the client has stay.")] IReadOnlyList<string>? RedirectUris = null);
+
 /// <summary>A client registered: a confidential client's secret is given once.</summary>
 public sealed record IdentityAppClientMade(string Id, string Name, bool Confidential, string? Secret);
 
@@ -204,6 +208,10 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
         (_, input, _) => Task.FromResult(RegisterClient(input)))
     { Needs = Admin, TargetInput = ["name"], Traits = GivesSecret };
 
+    public Operation<AppClientRedirectAddInput, IdentityDone> AppClientRedirectAdd => new("app-client", "redirect-add", "Adds sign-in return addresses to an app client, which keeps the ones it has: the home may then send a signed-in person there", EffectClass.RepoFilesOnly,
+        (_, input, _) => Task.FromResult(AddRedirects(input)))
+    { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true };
+
     public Operation<IdentityIdInput, IdentityDone> AppClientRemove => new("app-client", "remove", "Removes an app client: the app can no longer sign people in", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(_clients.Remove(input.Id) ? new IdentityDone(input.Id) : throw NotFound("client")))
     { Needs = Admin, TargetInput = ["id"], Traits = Removes };
@@ -272,7 +280,7 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
         PersonList, PersonInvite, PersonDisable, PersonEnable,
         GroupList, GroupCreate, GroupRemove, GroupMemberAdd, GroupMemberRemove,
         RoleAssignmentList, RoleAssignmentSet, RoleAssignmentRemove,
-        AppClientList, AppClientRegister, AppClientRemove,
+        AppClientList, AppClientRegister, AppClientRedirectAdd, AppClientRemove,
         GroupMappingList, GroupMappingSet, GroupMappingRemove,
         AttributeMappingList, AttributeMappingAdd, AttributeMappingRemove,
         AccessTokenList, AccessTokenCreate, AccessTokenRevoke,
@@ -421,6 +429,12 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
         static string[] Addresses(IReadOnlyList<string>? list) => [.. (list ?? []).Select(s => s.Trim()).Where(s => s.Length > 0)];
         var (client, secret) = Stored(() => _clients.Register(name, Addresses(input.RedirectUris), confidential: input.Public is not true, Addresses(input.LogoutRedirectUris)));
         return new IdentityAppClientMade(client.ClientId, client.Name, client.Confidential, secret);
+    }
+
+    private IdentityDone AddRedirects(AppClientRedirectAddInput input)
+    {
+        string[] addresses = [.. (input.RedirectUris ?? []).Select(s => s.Trim()).Where(s => s.Length > 0)];
+        return Stored(() => _clients.AddRedirectUris(input.Id, addresses)) ? new IdentityDone(input.Id) : throw NotFound("client");
     }
 
     // ---- external group mappings ----

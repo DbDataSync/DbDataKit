@@ -22,7 +22,7 @@ runs:
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
     - name: Restore the jars
       id: restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: .jdbc-jars
         key: ${{ steps.key.outputs.key }}
@@ -38,7 +38,7 @@ runs:
         ls -l .jdbc-jars
     - name: Save the jars
       if: ${{ steps.restore.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: .jdbc-jars
         key: ${{ steps.key.outputs.key }}

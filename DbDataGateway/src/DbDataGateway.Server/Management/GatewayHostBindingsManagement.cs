@@ -8,12 +8,18 @@ using DbDataGateway.Server.Tls;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
+/// Where the apps host signs people in when its identity home is another server's (<c>apps.home.authority</c>): the home's address, the client registered there for this host and the public address the callbacks are built from. The home keeps that client's
+/// redirect URIs, so a bound name signs nobody in until its callback is added there.
+/// </summary>
+public sealed record SignInElsewhere(string Home, string ClientId, Uri AppsPublicUrl);
+
+/// <summary>
 /// The group's host bindings through the management API: <c>GET /api/v1/host-bindings</c> answers the bindings (a viewer's or a publisher's), each with why it is not served when it is not, the names of the host-name list a binding may use,
-/// and whether the caller may change them; <c>PUT</c> replaces them (an administrator's). A
+/// and whether the caller may change them, and, when the identity home is another server's, the sign-in return address of each served name, which is to be added there; <c>PUT</c> replaces them (an administrator's). A
 /// save is refused, naming the binding, when a name is bound twice, is not on the host-name list and no wildcard of it covers it, or names an instance that is not published; a refused save changes nothing.
 /// Design: docs/apps.md#host-bindings
 /// </summary>
-public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, Func<HostNameList> names, Func<string, string?> instanceProblem, IAuditLog audit, TimeProvider? clock = null, Action<IReadOnlyCollection<string>>? changed = null)
+public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, Func<HostNameList> names, Func<string, string?> instanceProblem, IAuditLog audit, TimeProvider? clock = null, Action<IReadOnlyCollection<string>>? changed = null, Func<SignInElsewhere?>? elsewhere = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -62,6 +68,15 @@ public sealed class GatewayHostBindingsManagement(GatewayHostBindings bindings, 
         };
         answer["names"] = new JsonArray([.. current.Names.Select(n => (JsonNode)n.Name)]);
         answer["can_edit"] = caller.Holds(ServerRole.Admin);
+        // only the names that are served have a callback to register: one that left the host-name list answers nothing
+        answer["sign_in"] = elsewhere?.Invoke() is not { } sign ? null : new JsonObject
+        {
+            ["home"] = sign.Home, ["client_id"] = sign.ClientId,
+            ["callbacks"] = new JsonArray([.. list.Bindings.Where(b => current.Covers(b.Name)).Select(b => (JsonNode)new JsonObject
+            {
+                ["name"] = b.Name, ["url"] = AppInstanceClients.CallbackOfName(b.Name, sign.AppsPublicUrl),
+            })]),
+        };
         if (bindings.LastProblem is { } problem) answer["fileProblem"] = problem;
         return answer;
     }
