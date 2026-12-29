@@ -2,10 +2,10 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 
-namespace DbDataKit.Config.Git.Tests;
+namespace DbDataKit.Testing.Git;
 
 /// <summary>
-/// A stand-in git server that requires a login (plan 13, W12): the real <c>git http-backend</c> behind a small HTTP listener that answers 401 until the request carries basic authentication with the right user and token. A bare repository over
+/// A stand-in git server that requires a login: the real <c>git http-backend</c> behind a small HTTP listener that answers 401 until the request carries basic authentication with the right user and token. A bare repository over
 /// <c>file://</c> cannot test authentication, so this speaks the smart HTTP protocol over a socket. Bare repositories live in <see cref="Root"/>; the address of <c>name.git</c> is <c>BaseAddress + "name.git"</c>. Every request is
 /// recorded (<see cref="Requests"/>) with whether it was authorised, so a test can tell "refused without it" from "never reached".
 /// </summary>
@@ -53,6 +53,7 @@ public sealed class AuthenticatedGitServer : IDisposable
         {
             HttpListenerContext context;
             try { context = await _listener.GetContextAsync(); }
+            // recovery: the listener was closed, which is the server stopping
             catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException) { return; }
             _ = Task.Run(() => Handle(context));
         }
@@ -113,9 +114,10 @@ public sealed class AuthenticatedGitServer : IDisposable
             await context.Response.OutputStream.WriteAsync(bytes.AsMemory(offset));
             context.Response.Close();
         }
+        // recovery: the client went away or the server is stopping; git sees the request fail
         catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException or InvalidOperationException)
         {
-            try { context.Response.Abort(); } catch (ObjectDisposedException) { }
+            try { context.Response.Abort(); } catch (ObjectDisposedException) { }   // recovery: already closed
         }
     }
 
@@ -125,13 +127,13 @@ public sealed class AuthenticatedGitServer : IDisposable
     {
         _stop.Cancel();
         _listener.Close();
-        try { _loop.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
+        try { _loop.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { }   // recovery: the loop ended with the closed listener
         try
         {
             foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
             Directory.Delete(Root, true);
         }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }   // recovery: a temporary folder left behind is the system's to clear
+        catch (UnauthorizedAccessException) { }   // recovery: as above
     }
 }

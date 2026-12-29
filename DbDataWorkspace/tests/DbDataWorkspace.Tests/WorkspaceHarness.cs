@@ -29,11 +29,11 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     private WebApplication app = null!;
 
     /// <summary>Starts the server on <paramref name="engine"/> (null is the run's engine; a server engine that is not set up skips the test).</summary>
-    public static async Task<WorkspaceHarness> StartAsync(string? engine = null, ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null, string? runnerPlatform = null, string? serverYamlLines = null, IReadOnlyList<DbDataKit.Authoring.IProjectKind>? moreKinds = null)
+    public static async Task<WorkspaceHarness> StartAsync(string? engine = null, ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null, string? runnerPlatform = null, string? serverYamlLines = null, IReadOnlyList<DbDataKit.Authoring.IProjectKind>? moreKinds = null, DbDataKit.Secrets.ISecretResolver? gitSecrets = null)
     {
         var harness = new WorkspaceHarness();
         harness.Scratch = TestStateDatabase.CreateFor(harness.Directory, engine);
-        try { await harness.StartAsync(ceiling, apps, buildExecutable, integrationSources, housekeeping, outbound, development, sandbox, runnerPlatform, serverYamlLines, moreKinds); }
+        try { await harness.StartAsync(ceiling, apps, buildExecutable, integrationSources, housekeeping, outbound, development, sandbox, runnerPlatform, serverYamlLines, moreKinds, gitSecrets); }
         catch
         {
             // a start that fails leaves no database or folder behind; the start's own error goes on its way
@@ -43,13 +43,13 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
         return harness;
     }
 
-    private async Task StartAsync(ServerRole ceiling, WorkspaceAppSettings? apps, string? buildExecutable, IReadOnlyList<string>? integrationSources, StateHousekeepingSettings? housekeeping, IReadOnlyList<string>? outbound, bool development, SandboxServiceSettings? sandbox, string? runnerPlatform, string? serverYamlLines, IReadOnlyList<DbDataKit.Authoring.IProjectKind>? moreKinds)
+    private async Task StartAsync(ServerRole ceiling, WorkspaceAppSettings? apps, string? buildExecutable, IReadOnlyList<string>? integrationSources, StateHousekeepingSettings? housekeeping, IReadOnlyList<string>? outbound, bool development, SandboxServiceSettings? sandbox, string? runnerPlatform, string? serverYamlLines, IReadOnlyList<DbDataKit.Authoring.IProjectKind>? moreKinds, DbDataKit.Secrets.ISecretResolver? gitSecrets)
     {
         if (Scratch is not null || housekeeping is not null)
             new StateSettingsWriter().Write(Path.Combine(Directory, "server.yaml"), (Scratch?.Settings ?? new StateSettings()) with { Housekeeping = housekeeping ?? StateHousekeepingSettings.Defaults });
         if (serverYamlLines is not null) File.AppendAllText(Path.Combine(Directory, "server.yaml"), "\n" + serverYamlLines);
         var resolved = WorkspaceState.Resolve(Directory, Scratch is null ? null : Scratch.Environment);
-        Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildEngine = ScriptBuildEngine.Of(buildExecutable), IntegrationSources = integrationSources, RunnerPlatform = runnerPlatform, Development = development, MoreKinds = moreKinds,
+        Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildEngine = ScriptBuildEngine.Of(buildExecutable), IntegrationSources = integrationSources, RunnerPlatform = runnerPlatform, Development = development, MoreKinds = moreKinds, GitSecrets = gitSecrets,
             // no launcher answers on this socket, and sandbox.missing is allow: a machine with no container platform whose administrator allowed that
             Sandbox = sandbox ?? new SandboxServiceSettings(SandboxMissing.Allow, Path.Combine(Directory, "no-sandbox-launcher.sock"), Path.Combine(Directory, "no-sandbox-launcher")) };
         // the outbound list is kept in workspace.yaml of the server's copy of the console's configuration, as `outbound set` stores it
