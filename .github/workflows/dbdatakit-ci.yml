@@ -175,7 +175,9 @@ jobs:
         run: npm test -w @dbdatakit/console
       # The shared visuals (plan 19, Y01-Y02): the view schema's validator and the renderer's component tests, on the semantic library's view fixtures. Plain Node, no browser.
       - name: Test the shared visuals
-        run: npm test -w @dbdatakit/visuals
+        run: |
+          npm run typecheck -w @dbdatakit/visuals
+          npm test -w @dbdatakit/visuals
       # The Workspace screen's model: names, the create and abandon rules, the history line (plan 22a, GP31). Plain Node.
       - name: Test the Workspace screens
         run: npm test -w @dbdatakit/workspace
@@ -204,6 +206,17 @@ jobs:
         run: |
           npm run typecheck -w @dbdatakit/view-app
           npm test -w @dbdatakit/view-app
+      # The Gateway's screens and the Runner's screens, the view editor, and the SDK that apps register pages and widgets with. Plain Node.
+      - name: Test the Gateway and Runner screens
+        run: |
+          npm test -w @dbdatakit/gateway
+          npm test -w @dbdatakit/runner
+      - name: Test the view editor
+        run: npm test -w @dbdatakit/views-editor
+      - name: Test the views SDK
+        run: |
+          npm run typecheck -w @dbdatakit/views-sdk
+          npm test -w @dbdatakit/views-sdk
 
   # The web app in a real browser against a real console: the first-run invitation, a passkey made in a virtual authenticator, signing out and back in with it, the users list,
   # the real servers that joined it at their start, and (M12) the Monitoring page with a Gateway that locked a user out.
