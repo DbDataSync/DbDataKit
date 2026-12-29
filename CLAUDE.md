@@ -177,7 +177,8 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - Branches: pushing a work-in-progress branch is fine; leaving it behind is not. The workflow `delete-merged-branch.yml` deletes a pull request's branch
   when it merges; a branch that was pushed and then abandoned, or whose work moved into another branch, is deleted by whoever abandoned it, in the same
   session. Sessions cannot delete remote branches themselves: the list `scripts/branches-to-delete.txt` and the workflow `delete-listed-branches.yml`
-  (see `docs/branch-cleanup.md`) do it. Bring a branch up to date by merging `dev` into it rather than copying it to a new name. `backup/*` branches (`scripts/backup_branches.py`, `docs/agent-workflow.md`) are the exception: pending work is pushed there as a backup and they are deleted automatically as soon as `main` contains them, or when the batch pull request that names their task merges.
+  (see `docs/branch-cleanup.md`) do it. Bring a branch up to date by merging `dev` into it rather than copying it to a new name. `backup/*` branches (`scripts/backup_branches.py`, `docs/agent-workflow.md`) are the exception: pending work is pushed there as a backup and they are deleted automatically as soon as `main` contains them, or when the batch pull request that names their task merges. A `pins/` branch whose pull request was closed without a fix is kept on purpose, so
+  Pin updates does not offer that release again; it is deleted (`scripts/branches-to-delete.txt`) when its fix merges.
 
 **Branches.** Every agent and session uses these names and nothing else:
 
@@ -190,3 +191,5 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 | `backup/<slug>-<n>` | One task's work in progress, including its `planning/wip/` file, which never leaves this branch | its worker |
 | `backup/draft-<area>` | A drafting worker's batch of tasks, finished on the same branch | its drafting worker, then the worker that finishes it |
 | `status` | The status page | CI only |
+| `pins/<name>-<release>` | One pinned download moved to a newer release, for one pull request into `dev` | the workflow Pin updates only |
+| `dependabot/…` | One Dependabot update, for one pull request into `dev` | Dependabot only |

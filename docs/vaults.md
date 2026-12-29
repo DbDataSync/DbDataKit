@@ -111,7 +111,8 @@ What an OpenBao zone runs:
 
 The host service of each machine reads the policy and runs the node the policy places on its machine, with the zone's other machines as its peers
 ([host-service.md](host-service.md#the-vault-node)). A machine that holds a node and runs no service joins the console with a token that names no
-service. The console's own machine joins under its full host name, which `dbdatakit host list` shows.
+service. The console's own machine joins under its full host name, which `dbdatakit host list` shows. A machine the policy takes a node off has its
+node removed from the cluster ([A node that leaves the zone](#a-node-that-leaves-the-zone)).
 
 Choose a node on each of three machines when the zone's secrets must stay readable while one machine is down. A zone's secrets are only on its
 own nodes: the clusters of two zones never copy from each other. For example, a Gateway in a DMZ belongs to a zone of its own, and the work zone's
@@ -141,6 +142,27 @@ list with port 8200 of each node of the Runner group's zones added. A node on th
 
 The nodes of a zone reach each other on ports 8200 and 8201. Open both between the machines of a zone, and 8200 from the machines of the zone's
 services.
+
+### A node that leaves the zone
+
+When the policy no longer places a node on a machine, that machine's host removes the node's container at its next look and keeps its volume. The
+zone's reconciler on another machine of the zone then removes the node from the Raft cluster (`sys/storage/raft/remove-peer`) at its next pass
+([The zone's rules](#the-zones-rules)), so the machine that left is no longer a voter and takes no part in the cluster's majority. It removes only
+from a part of the policy inside its staleness ceiling that places its own machine, and it removes the nodes that do not answer first. For example,
+a zone of `runner-1.example.com`, `runner-2.example.com` and `runner-3.example.com` loses `runner-3.example.com` from the policy; the next
+pass on `runner-1.example.com` removes `runner-3.example.com`, and the log says so:
+
+```
+warn: DbDataKit.Host.HostVaultReconciler[0] The host removed the node runner-3.example.com from the OpenBao cluster of the zone work: policy number 43 no longer places it there.
+```
+
+A removal needs a majority of the voters the cluster has at that moment. When a change takes two of three voters out at once and both their nodes
+stop before a pass runs, the cluster has no majority, cannot remove them and takes no writes. Start one of the removed nodes again (place its machine
+back in the zone) until the reconciler has removed them, or restore a snapshot ([Snapshots of the cluster](#snapshots-of-the-cluster)).
+
+A removed node does not rejoin on the data it kept. To place its machine in the zone again, remove the node's volume first
+(`docker volume rm dbdatakit-vault`); the host then makes a new node, which joins the cluster and copies its data. The kept volume matters only for a
+zone whose one node was taken off the machine, where nothing else holds its secrets: leave that volume until the secrets are elsewhere.
 
 ### The node's certificate
 
@@ -463,7 +485,8 @@ The other steps need no node sign-in:
   challenge, without a token.
 
 The policy `dbdatakit-reconciler` is for the program that writes the cluster's rules from the suite's signed policy: a policy for each group that
-reads secrets, and the certificate roles that map a suite certificate to those policies. It grants only these:
+reads secrets, the certificate roles that map a suite certificate to those policies, and the removal of nodes the policy no longer places. It grants
+only these:
 
 | Path | Capability | Why |
 | --- | --- | --- |
@@ -472,6 +495,9 @@ reads secrets, and the certificate roles that map a suite certificate to those p
 | `auth/cert/certs` | `list` | to find the certificate roles the signed policy no longer names |
 | `auth/cert/certs/*` | `create`, `read`, `update`, `delete`, `list` | to write each certificate role |
 | `auth/cert/crls/dbdatakit` | `create`, `update` | to write the revocation list of the certificate sign-in |
+| `sys/storage/raft/configuration` | `read` | to find the cluster's nodes |
+| `sys/storage/raft/autopilot/state` | `read` | to see which of them answer |
+| `sys/storage/raft/remove-peer` | `update` | to remove a node the signed policy no longer places |
 | `auth/token/revoke-self` | `update` | to end its sign-in when it is done |
 
 Its role takes a certificate whose suite name is of the kind `reconciler` with the zone as its group (`dbdatakit:reconciler:work:runner-1.example.com`),
@@ -506,7 +532,8 @@ signed in with the zone's reconciler certificate:
    the role takes a client certificate under the suite's root whose suite name is of that group (`dbdatakit:runner:eu:*`), for an hour at most,
    with no other policy, OpenBao's `default` included.
 3. It signs in under `dbdatakit-reconciler` and writes the sign-in's revocation list first (below). Then it writes each policy and role, removes
-   each `dbdatakit-read-` policy and role the signed policy no longer names, and revokes its sign-in. It never changes `dbdatakit-nodes` or
+   each `dbdatakit-read-` policy and role the signed policy no longer names, records until when the rules stand, removes from the cluster each node
+   the policy no longer places ([A node that leaves the zone](#a-node-that-leaves-the-zone)) and revokes its sign-in. It never changes `dbdatakit-nodes` or
    `dbdatakit-reconciler`.
 
 For example, with this rule a Runner of the group `eu` signs in at the role `dbdatakit-read-runner-eu` and reads `connections/erp/login`:
@@ -538,6 +565,19 @@ list changes:
 
 ```
 info: DbDataKit.Host.HostVaultReconciler[0] The host wrote the OpenBao rules of the zone work from policy number 42: written none; removed none; revoked serials 3F2A...
+```
+
+The rules stand only as long as the policy they were written from: the policy's staleness ceiling
+([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)), 7 days from the part's issue time by default. Each pass records that time in the
+cluster, in the policy `dbdatakit-rules-until`, which no role names and which grants nothing. Once it has passed and a host's reconciler has no
+fresh part of the policy (the console does not answer, or answers with a part past the ceiling or with a number lower than the one the host holds),
+it removes every `dbdatakit-read-` role and policy and fails the link `vault-rules` as an error. A service then signs in to no role and reads nothing
+from the vault. A fresh part writes the rules back at the next pass. So a console that keeps answering with last month's part cannot keep a forgotten
+Runner reading: after 7 days the cluster takes the rules away. Because the time is kept in the cluster, a host that alone cannot reach the console
+leaves the rules another host's reconciler keeps fresh. A host writes rules only from a part inside its ceiling.
+
+```
+fail: DbDataKit.Host.HostVaultReconciler[0] The host removed the read rules of the zone work: dbdatakit-read-runner-eu. the rules of the zone 'work' stood until 2026-12-28 10:00:00Z, the staleness ceiling of the policy they were written from, and the host has no newer part of the policy: ...
 ```
 
 The host writes the rules every 10 minutes, and at once after the set-up and after it gets a new reconciler certificate. Every host of the zone
@@ -625,15 +665,22 @@ and the values kept for the old file are not used.
 ## When the vault does not answer
 
 A service can keep the last value it read of each secret in its own encrypted store and run on it while its vault does not answer: the vault is not
-reached, or it answers 5xx or 429. Each secret has an age limit, 24 hours unless its rule names another, and no rule may name more than 72 hours. A
-rule can also turn the copy off for a secret, and the service then deletes what it kept at the next read. Past its limit, the read fails:
+reached, or it answers 5xx or 429. Every secret has an age limit of 24 hours from the last read; the policy has no setting to change it for one
+secret. Past its limit, the read fails:
 
 ```
-The vault connection 'corp' did not answer, and the last value of 'db/orders' this service read (2026-12-22 10:00:00Z) is older than its limit of 2h.
+The vault connection 'corp' did not answer, and the last value of 'db/orders' this service read (2026-12-21 10:00:00Z) is older than its limit of 24h.
 ```
 
 The copy is one entry of the service's store per secret (`dbdatakit:server:vault-cache:<hash>`), encrypted like every other entry. The vault provider
 writes nothing to disk itself; the service decides whether it keeps a copy. The Gateway and the Runner keep one; the console keeps none.
+
+A service drops the copy of a secret its policy no longer lets it read from that vault: when it keeps a newer policy, and when it starts. For
+example, a Gateway keeps `connections/erp/login`, and a policy arrives that no longer grants its group that path: the copy is deleted at once. If
+the vault stops answering afterwards, the read fails with the vault's error. While the vault answers, it decides each read, and the service keeps no
+copy of what the policy does not grant. A policy grants a copy when a rule lets the service's group read the path and, in a policy that names zones,
+the zone of the vault connection holds the path and the group. A copy from a vault your organisation runs (`hashicorp-vault`,
+`azure-key-vault`) is not covered by the policy's rules and stays until its age limit.
 
 A kept value is used only while the service's trust policy is fresh. A service whose policy was issued more than the staleness ceiling ago (7 days by
 default) reads no secret at all, kept or not, until it reaches the console again:
@@ -681,8 +728,9 @@ The host's reconciler records a third link at each pass of [the zone's rules](#t
 - `vault-rules`, to its node's address: the last time the host wrote the zone's rules and revocation list, or why not. A sign-in or a write the
   node refused fails the link with the reason `refused`, and so does a part of the policy the console refused or answered older; before the host
   holds a reconciler certificate the link fails with the reason `certificate`, and before the signer records the cluster's set-up with the reason
-  `answer`. Monitoring warns once it has failed for an hour; it has no deadline, since the cluster keeps the rules written last. A cluster someone
-  else initialised, and a first node that lost the cluster its host set up, are the exception: the link gets a deadline at once and is an error
+  `answer`. Monitoring warns once it has failed for an hour; it has no deadline, since the cluster keeps the rules written last. Rules removed
+  because they are past the policy's staleness ceiling ([The zone's rules](#the-zones-rules)), a cluster someone else initialised, and a first node
+  that lost the cluster its host set up, are the exception: the link gets a deadline at once and is an error
   ([A cluster someone else initialised](#a-cluster-someone-else-initialised), [A node that lost its cluster](#a-node-that-lost-its-cluster)):
 
   ```

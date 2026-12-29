@@ -117,7 +117,13 @@ public sealed partial record HostVaultRules(IReadOnlyDictionary<string, string> 
 /// <param name="Written">The policies written or changed.</param>
 /// <param name="Removed">The policies and roles removed.</param>
 /// <param name="Revoked">The serials on the revocation list when the pass wrote a changed one; null when the list was the one written before.</param>
-public sealed record HostVaultRulesApplied(IReadOnlyList<string> Written, IReadOnlyList<string> Removed, IReadOnlyList<string>? Revoked = null);
+/// <param name="Left">The nodes the pass removed from the Raft cluster because the policy no longer places them there.</param>
+public sealed record HostVaultRulesApplied(IReadOnlyList<string> Written, IReadOnlyList<string> Removed, IReadOnlyList<string>? Revoked = null,
+    IReadOnlyList<string>? Left = null)
+{
+    /// <summary>Why the pass removed the zone's read roles: the newest rules it could write are past the policy's staleness ceiling; null otherwise.</summary>
+    public string? Stale { get; init; }
+}
 
 /// <summary>
 /// The zone's reconciler on the host of a machine that holds one of its nodes: every <see cref="Interval"/> it fetches the zone's part of the signed policy
@@ -125,6 +131,11 @@ public sealed record HostVaultRulesApplied(IReadOnlyList<string> Written, IReadO
 /// that certificate and the issuing certificate beside it, writes the sign-in's revocation list first, then each reading group's policy and
 /// certificate role (<see cref="HostVaultRules"/>), removes the ones the policy no longer names, and ends its sign-in. Each host of the zone does the
 /// same; writing the same rules twice changes nothing, and a reconciler whose own certificate another host's pass put on the list signs in no more.
+/// Then it removes from the Raft cluster each node the part's zone no longer places (<c>sys/storage/raft/remove-peer</c>), so a machine taken out of
+/// the zone is no longer a voter. It writes only from a part inside its staleness ceiling, and records in the cluster until when the rules it wrote
+/// stand (<see cref="UntilPolicy"/>). Once that time has passed and the pass has no fresh part (the console does not answer, or answers with a part
+/// past the ceiling or older than the one the host holds), it removes every <c>dbdatakit-read-</c> role and policy and fails the link as an error,
+/// until a fresh part restores them. So a console that keeps answering with an old part cannot keep a revoked peer's reads for ever.
 /// Each pass is recorded as the link <see cref="DbDataKit.Monitoring.LinkNames.VaultRules"/>. A failure is logged and tried again at the next look;
 /// the cluster keeps the rules it was given last.
 /// Design: docs/vaults.md#the-zones-rules
@@ -137,7 +148,7 @@ public sealed record HostVaultRulesApplied(IReadOnlyList<string> Written, IReadO
 /// <param name="links">The host's link health, which hears of each pass; null records none.</param>
 /// <param name="refusal">Why the host does not use the zone's cluster yet, or null when it does (<see cref="HostVaultSetUp.RefusalAsync"/>): while it
 /// says why, the pass writes nothing and fails the link, at once as an error when someone else initialised the cluster. Null writes into any cluster.</param>
-public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCredential, CancellationToken, Task<PublishedPolicy>> part,
+public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCredential, CancellationToken, Task<PublishedPolicy>> part,
     Func<HostVaultNodeSettings, System.Security.Cryptography.X509Certificates.X509Certificate2, System.Security.Cryptography.X509Certificates.X509Certificate2Collection, HttpClient> client,
     TimeProvider? clock = null, ILogger? log = null, DbDataKit.Monitoring.LinkBook? links = null,
     Func<HostVaultNodeSettings, CancellationToken, Task<HostVaultRefusal?>>? refusal = null)
@@ -147,6 +158,12 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
 
     /// <summary>How often the reconciler writes the zone's rules: as often as the host fetches the policy.</summary>
     public static readonly TimeSpan Interval = SuiteTrustKeeper.Interval;
+
+    /// <summary>
+    /// The cluster's policy that records until when the zone's read rules stand: the latest part's staleness ceiling. Every host of the zone reads and
+    /// writes it, so a host that alone cannot reach the console leaves the rules another host still keeps fresh. No role names it, so it grants nothing.
+    /// </summary>
+    public const string UntilPolicy = "dbdatakit-rules-until";
 
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
     private readonly ILogger log = log ?? NullLogger.Instance;
@@ -170,7 +187,12 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
                 refused.Error ? DbDataKit.Monitoring.LinkFailure.Refused : DbDataKit.Monitoring.LinkFailure.Answer, refused.Why);
             // a cluster someone else initialised is an error at once: the link's deadline is now
             if (refused.Error) links?.Deadline(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress, at, RefusedStops);
-            else ClearDeadline(node);
+            else
+            {
+                ClearDeadline(node);
+                // the host writes nothing into a cluster it does not use yet, and still takes away read rules that are past their ceiling
+                await ExpireAsync(node, cancel);
+            }
             return null;
         }
         ClearDeadline(node);
@@ -185,7 +207,7 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
         try
         {
             var applied = await ApplyAsync(node, credential, cancel);
-            links?.Succeeded(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress);
+            if (applied.Stale is null) links?.Succeeded(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress);
             return applied;
         }
         catch (Exception e) when (e is HttpRequestException or OpenBaoCallException or SuiteTrustException or ArgumentException
@@ -207,61 +229,185 @@ public sealed class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCred
 
     private async Task<HostVaultRulesApplied> ApplyAsync(HostVaultNodeSettings node, SuiteCredential credential, CancellationToken cancel)
     {
-        var policy = await part(credential, cancel);
-        var rules = HostVaultRules.From(policy, node.Zone, credential.Root.ExportCertificatePem(), DbDataKit.Connections.VaultSpec.DefaultMount, out var skipped);
-        foreach (var path in skipped) log.LogWarning("The OpenBao rules of the zone {Zone} leave out {Path}: a secret's path is letters, digits, . _ - and /, with a trailing * at most, and a serial is hexadecimal.", node.Zone, path);
+        PublishedPolicy? policy = null;
+        SuiteTrustException? unread = null;
+        try { policy = await part(credential, cancel); }
+        // recovery: rules past their ceiling are taken away whatever the console answers, so the failure waits until that is done
+        catch (SuiteTrustException e) { unread = e; }
+        var old = policy?.Expired(clock.GetUtcNow());
+        return await SignedInAsync(node, credential, async (http, token) =>
+        {
+            if (policy is not null && old is null) return await WriteAsync(node, credential, policy, http, token, cancel);
+            var mount = TrustZoneVault.CertificateMount;
+            var until = await UntilAsync(http, token, cancel);
+            var passed = until is { } held ? clock.GetUtcNow() > held.Until + SuiteClock.Tolerance : policy is not null;
+            if (!passed)
+                throw unread ?? new SuiteTrustException($"the console answered with a part of the zone '{node.Zone}''s policy that is past its staleness ceiling ({old}), so the host writes none of it and the cluster keeps the rules written last", refused: false);
+            var why = $"the rules of the zone '{node.Zone}' stood until {until?.Until ?? policy!.ExpiresAt:u}, the staleness ceiling of the policy they were written from, and the host has no newer part of the policy: {unread?.Message ?? old}";
+            var removed = await RemoveReadRulesAsync(http, token, mount, cancel);
+            if (removed.Count > 0) log.LogError("The host removed the read rules of the zone {Zone}: {Removed}. {Why}", node.Zone, string.Join(", ", removed), why);
+            else log.LogWarning("The host keeps the zone {Zone} without read rules: {Why}", node.Zone, why);
+            links?.Failed(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress, DbDataKit.Monitoring.LinkFailure.Answer, why);
+            links?.Deadline(DbDataKit.Monitoring.LinkNames.VaultRules, node.ApiAddress, until?.Until ?? policy!.ExpiresAt, RefusedStops);
+            return new HostVaultRulesApplied([], removed) { Stale = why };
+        }, cancel);
+    }
+
+    // takes away read rules past their ceiling from a cluster the host writes nothing else into: the node is up and the reconciler's sign-in works, or
+    // nothing happens and the next pass tries again
+    private async Task ExpireAsync(HostVaultNodeSettings node, CancellationToken cancel)
+    {
+        using var credential = secrets.ReconcilerCredential();
+        if (credential is null) return;
+        try
+        {
+            await SignedInAsync(node, credential, async (http, token) =>
+            {
+                if (await UntilAsync(http, token, cancel) is not { } held || clock.GetUtcNow() <= held.Until + SuiteClock.Tolerance) return new HostVaultRulesApplied([], []);
+                var removed = await RemoveReadRulesAsync(http, token, TrustZoneVault.CertificateMount, cancel);
+                if (removed.Count > 0)
+                    log.LogError("The host removed the read rules of the zone {Zone}: {Removed}. They stood until {Until:u}, the staleness ceiling of the policy they were written from.", node.Zone, string.Join(", ", removed), held.Until);
+                return new HostVaultRulesApplied([], removed);
+            }, cancel);
+        }
+        catch (Exception e) when (e is HttpRequestException or OpenBaoCallException || (e is TaskCanceledException && !cancel.IsCancellationRequested))
+        {
+            // retry: a node that does not answer or does not take the sign-in yet is asked again at the next pass
+            log.LogDebug(e, "The host could not check whether the zone {Zone}'s read rules are past their ceiling: {Problem}", node.Zone, e.Message);
+        }
+    }
+
+    // one sign-in under the reconciler's role, ended when the work is done
+    private async Task<HostVaultRulesApplied> SignedInAsync(HostVaultNodeSettings node, SuiteCredential credential,
+        Func<HttpClient, string, Task<HostVaultRulesApplied>> work, CancellationToken cancel)
+    {
         using var presented = credential.WithKey();
         var intermediates = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(credential.Issuing.RawData));
         using var http = client(node, presented, intermediates);
-        var mount = TrustZoneVault.CertificateMount;
-        var login = await HostVaultSetUp.SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/login", new JsonObject { ["name"] = TrustZoneVault.ReconcilerRole }, null, cancel);
+        var login = await HostVaultSetUp.SendAsync(http, HttpMethod.Post, $"v1/auth/{TrustZoneVault.CertificateMount}/login", new JsonObject { ["name"] = TrustZoneVault.ReconcilerRole }, null, cancel);
         var token = (string?)login["auth"]?["client_token"] ?? throw new OpenBaoCallException("the certificate sign-in answered no token");
         try
         {
-            // the revocation list first, so a peer the policy revoked is refused before any rule changes; written every pass, so a list another
-            // writer changed is put back
-            var list = rules.RevocationList(policy.Sequence, clock.GetUtcNow());
-            await HostVaultSetUp.SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/crls/{TrustZoneVault.RevocationList}", new JsonObject { ["crl"] = list }, token, cancel);
-            var listed = string.Join(",", rules.Revoked);
-            IReadOnlyList<string>? revoked = listWritten == listed ? null : rules.Revoked;
-            listWritten = listed;
-            var written = new List<string>();
-            var removed = new List<string>();
-            foreach (var (name, text) in rules.Policies)
-            {
-                var held = await ReadAsync(http, $"v1/sys/policies/acl/{name}", token, cancel);
-                if ((string?)held?["data"]?["policy"] == text) continue;
-                await HostVaultSetUp.SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{name}", new JsonObject { ["policy"] = text }, token, cancel);
-                written.Add(name);
-            }
-            foreach (var (name, settings) in rules.Roles)
-            {
-                // a role is written every pass: OpenBao answers its settings in another shape than they are written, and a write of the same settings changes nothing
-                await HostVaultSetUp.SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{name}", settings.DeepClone().AsObject(), token, cancel);
-            }
-            foreach (var name in await ListAsync(http, $"v1/auth/{mount}/certs", token, cancel))
-                if (name.StartsWith(HostVaultRules.Prefix, StringComparison.Ordinal) && !rules.Roles.ContainsKey(name))
-                {
-                    await HostVaultSetUp.SendAsync(http, HttpMethod.Delete, $"v1/auth/{mount}/certs/{name}", null, token, cancel);
-                    removed.Add(name);
-                }
-            foreach (var name in await ListAsync(http, "v1/sys/policies/acl", token, cancel))
-                if (name.StartsWith(HostVaultRules.Prefix, StringComparison.Ordinal) && !rules.Policies.ContainsKey(name))
-                {
-                    await HostVaultSetUp.SendAsync(http, HttpMethod.Delete, $"v1/sys/policies/acl/{name}", null, token, cancel);
-                    if (!removed.Contains(name)) removed.Add(name);
-                }
-            if (written.Count > 0 || removed.Count > 0 || revoked is not null)
-                log.LogInformation("The host wrote the OpenBao rules of the zone {Zone} from policy number {Sequence}: written {Written}; removed {Removed}; revoked serials {Revoked}.", node.Zone,
-                    policy.Sequence, written.Count > 0 ? string.Join(", ", written) : "none", removed.Count > 0 ? string.Join(", ", removed) : "none",
-                    revoked is null ? "unchanged" : revoked.Count > 0 ? string.Join(", ", revoked) : "none");
-            return new HostVaultRulesApplied(written, removed, revoked);
+            return await work(http, token);
         }
         finally
         {
             await RevokeAsync(http, token, node);
         }
     }
+
+    private async Task<HostVaultRulesApplied> WriteAsync(HostVaultNodeSettings node, SuiteCredential credential, PublishedPolicy policy, HttpClient http, string token, CancellationToken cancel)
+    {
+        var rules = HostVaultRules.From(policy, node.Zone, credential.Root.ExportCertificatePem(), DbDataKit.Connections.VaultSpec.DefaultMount, out var skipped);
+        foreach (var path in skipped) log.LogWarning("The OpenBao rules of the zone {Zone} leave out {Path}: a secret's path is letters, digits, . _ - and /, with a trailing * at most, and a serial is hexadecimal.", node.Zone, path);
+        var mount = TrustZoneVault.CertificateMount;
+        // the revocation list first, so a peer the policy revoked is refused before any rule changes; written every pass, so a list another
+        // writer changed is put back
+        var list = rules.RevocationList(policy.Sequence, clock.GetUtcNow());
+        await HostVaultSetUp.SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/crls/{TrustZoneVault.RevocationList}", new JsonObject { ["crl"] = list }, token, cancel);
+        var listed = string.Join(",", rules.Revoked);
+        IReadOnlyList<string>? revoked = listWritten == listed ? null : rules.Revoked;
+        listWritten = listed;
+        var written = new List<string>();
+        var removed = new List<string>();
+        foreach (var (name, text) in rules.Policies)
+        {
+            var held = await ReadAsync(http, $"v1/sys/policies/acl/{name}", token, cancel);
+            if ((string?)held?["data"]?["policy"] == text) continue;
+            await HostVaultSetUp.SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{name}", new JsonObject { ["policy"] = text }, token, cancel);
+            written.Add(name);
+        }
+        foreach (var (name, settings) in rules.Roles)
+        {
+            // a role is written every pass: OpenBao answers its settings in another shape than they are written, and a write of the same settings changes nothing
+            await HostVaultSetUp.SendAsync(http, HttpMethod.Post, $"v1/auth/{mount}/certs/{name}", settings.DeepClone().AsObject(), token, cancel);
+        }
+        foreach (var name in await ListAsync(http, $"v1/auth/{mount}/certs", token, cancel))
+            if (name.StartsWith(HostVaultRules.Prefix, StringComparison.Ordinal) && !rules.Roles.ContainsKey(name))
+            {
+                await HostVaultSetUp.SendAsync(http, HttpMethod.Delete, $"v1/auth/{mount}/certs/{name}", null, token, cancel);
+                removed.Add(name);
+            }
+        foreach (var name in await ListAsync(http, "v1/sys/policies/acl", token, cancel))
+            if (name.StartsWith(HostVaultRules.Prefix, StringComparison.Ordinal) && !rules.Policies.ContainsKey(name))
+            {
+                await HostVaultSetUp.SendAsync(http, HttpMethod.Delete, $"v1/sys/policies/acl/{name}", null, token, cancel);
+                if (!removed.Contains(name)) removed.Add(name);
+            }
+        await KeepUntilAsync(node, policy, http, token, cancel);
+        var left = await RemoveDepartedAsync(node, policy, http, token, cancel);
+        if (written.Count > 0 || removed.Count > 0 || revoked is not null)
+            log.LogInformation("The host wrote the OpenBao rules of the zone {Zone} from policy number {Sequence}: written {Written}; removed {Removed}; revoked serials {Revoked}.", node.Zone,
+                policy.Sequence, written.Count > 0 ? string.Join(", ", written) : "none", removed.Count > 0 ? string.Join(", ", removed) : "none",
+                revoked is null ? "unchanged" : revoked.Count > 0 ? string.Join(", ", revoked) : "none");
+        return new HostVaultRulesApplied(written, removed, revoked, left);
+    }
+
+    // removes every read role, then every read policy, so a token signed in before reads nothing more; answers what it removed
+    private static async Task<IReadOnlyList<string>> RemoveReadRulesAsync(HttpClient http, string token, string mount, CancellationToken cancel)
+    {
+        var removed = new List<string>();
+        foreach (var name in await ListAsync(http, $"v1/auth/{mount}/certs", token, cancel))
+            if (name.StartsWith(HostVaultRules.Prefix, StringComparison.Ordinal))
+            {
+                await HostVaultSetUp.SendAsync(http, HttpMethod.Delete, $"v1/auth/{mount}/certs/{name}", null, token, cancel);
+                removed.Add(name);
+            }
+        foreach (var name in await ListAsync(http, "v1/sys/policies/acl", token, cancel))
+            if (name.StartsWith(HostVaultRules.Prefix, StringComparison.Ordinal))
+            {
+                await HostVaultSetUp.SendAsync(http, HttpMethod.Delete, $"v1/sys/policies/acl/{name}", null, token, cancel);
+                if (!removed.Contains(name)) removed.Add(name);
+            }
+        return removed;
+    }
+
+    // until when the read rules in the cluster stand, with the number of the policy they were written from; null when no host recorded it
+    private static async Task<(long Sequence, DateTimeOffset Until)?> UntilAsync(HttpClient http, string token, CancellationToken cancel)
+    {
+        var held = await ReadAsync(http, $"v1/sys/policies/acl/{UntilPolicy}", token, cancel);
+        if ((string?)held?["data"]?["policy"] is not { } text || UntilLine().Match(text) is not { Success: true } found) return null;
+        return (long.Parse(found.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
+            DateTimeOffset.Parse(found.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind));
+    }
+
+    // records until when the rules just written stand; a host whose part is older than the one already recorded does not shorten or lengthen it
+    private static async Task KeepUntilAsync(HostVaultNodeSettings node, PublishedPolicy policy, HttpClient http, string token, CancellationToken cancel)
+    {
+        if (await UntilAsync(http, token, cancel) is { } held && (held.Sequence > policy.Sequence || (held.Sequence == policy.Sequence && held.Until >= policy.ExpiresAt)))
+            return;
+        var text = $"# The read rules of the zone '{node.Zone}', written from policy number {policy.Sequence}, stand until {policy.ExpiresAt.ToUniversalTime():O}.\n"
+            + $"path \"sys/policies/acl/{UntilPolicy}\" {{\n  capabilities = [\"deny\"]\n}}\n";
+        await HostVaultSetUp.SendAsync(http, HttpMethod.Put, $"v1/sys/policies/acl/{UntilPolicy}", new JsonObject { ["policy"] = text }, token, cancel);
+    }
+
+    // removes from the Raft cluster each server the zone's part no longer places; nothing when the part does not say which machines the zone has, or
+    // does not place this one. The unreachable ones go first: each removal needs a majority of what is left
+    private async Task<IReadOnlyList<string>> RemoveDepartedAsync(HostVaultNodeSettings node, PublishedPolicy policy, HttpClient http, string token, CancellationToken cancel)
+    {
+        if (policy.Policy.ZonesOrDefault.FirstOrDefault(z => z.Name == node.Zone) is not { Keeps.Provider: DbDataKit.Secrets.VaultKinds.OpenBao } zone) return [];
+        // a zone that names no machine has one node on the console's machine; only that node's host, which sees no other in the policy either, knows its name
+        IReadOnlyList<string> placed = zone.Keeps.Nodes.Count > 0 ? [.. zone.Keeps.Nodes.Select(n => n.Machine)]
+            : node.First && node.Peers.Count == 0 ? [node.Node] : [];
+        if (!placed.Contains(node.Node, StringComparer.OrdinalIgnoreCase)) return [];
+        var configuration = await HostVaultSetUp.SendAsync(http, HttpMethod.Get, "v1/sys/storage/raft/configuration", null, token, cancel);
+        var servers = (configuration["data"]?["config"]?["servers"] as JsonArray ?? []).Select(s => (string?)s?["node_id"]).OfType<string>().ToList();
+        var departed = servers.Where(s => !placed.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (departed.Count == 0) return [];
+        var state = await HostVaultSetUp.SendAsync(http, HttpMethod.Get, "v1/sys/storage/raft/autopilot/state", null, token, cancel);
+        var health = (state["data"] as JsonObject ?? state)["servers"] as JsonObject ?? [];
+        var removed = new List<string>();
+        foreach (var server in departed.OrderBy(s => (bool?)health[s]?["healthy"] == true))
+        {
+            await HostVaultSetUp.SendAsync(http, HttpMethod.Post, "v1/sys/storage/raft/remove-peer", new JsonObject { ["server_id"] = server }, token, cancel);
+            removed.Add(server);
+            log.LogWarning("The host removed the node {Node} from the OpenBao cluster of the zone {Zone}: policy number {Sequence} no longer places it there.", server, node.Zone, policy.Sequence);
+        }
+        return removed;
+    }
+
+    [GeneratedRegex(@"written from policy number (\d+), stand until (\S+?)\.\n")]
+    private static partial Regex UntilLine();
 
     // a refused sign-in or call is the node's refusal, a refused part the console's; the rest as any link classifies them
     private static DbDataKit.Monitoring.LinkFailure Classify(Exception e) => e switch

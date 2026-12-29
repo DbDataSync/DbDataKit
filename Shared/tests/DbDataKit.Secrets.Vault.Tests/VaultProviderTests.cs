@@ -341,7 +341,76 @@ public sealed class VaultProviderTests : IAsyncLifetime
         time.Advance(VaultCacheLimits.Ceiling + TimeSpan.FromMinutes(1));
         Assert.Contains("older than its limit of 72h", (await Assert.ThrowsAsync<VaultReadException>(() => Read(chain, "vault:corp/app"))).Message);
 
-        await cache.DropAsync("corp", "app", TestContext.Current.CancellationToken);
+        await cache.DropAsync(k => k.Connection == "corp" && k.SecretPath == "app", TestContext.Current.CancellationToken);
+        Assert.Empty(await store.ListInfoAsync("dbdatakit:server:vault-cache:"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_kept_copy_goes_when_a_policy_that_no_longer_grants_it_arrives_and_is_not_served_while_the_vault_does_not_answer(bool zoned)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _vault.Put("secret", "db/orders", new Dictionary<string, string> { ["password"] = "kept-value" });
+        _vault.Put("secret", "db/stock", new Dictionary<string, string> { ["password"] = "other-value" });
+        TrustPolicy Granting(string paths) => TrustPolicy.Read((zoned ? "schema: trust-policy/1\nzones:\n  - name: main\n    groups: [runner/work]\n    secrets: [db/*]\n" : "schema: trust-policy/1\n")
+            + $"rules:\n  - caller: runner/work\n    read_secrets: [{paths}]\n", TrustPolicy.FileName);
+        _suite.Rules = Granting("db/orders, db/stock");
+        var folder = new SuiteTrustFolder(SuiteTrustFolder.In(_dir), new FileSuiteKeys(Path.Combine(_dir, "key.pem")));
+        await _suite.AdmitAsync(folder, SuiteName.Of(SuiteKinds.Runner, "work", "runner-2"), [], [], ct);
+        using (var credential = await folder.CredentialAsync(ct))
+        using (var certificate = credential!.WithKey())
+            _vault.TrustCertificate(certificate);
+        var storeDir = Path.Combine(_dir, "store");
+        Directory.CreateDirectory(storeDir);
+        var store = new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(storeDir), DbDataKit.Secrets.Store.SecretKeys.Open(storeDir, new DbDataKit.Secrets.Store.SecretKeyOptions()));
+        var options = VaultChains.LastReadIn(store, VaultChains.Of(folder, new LinkBook()));
+        using var vault = new VaultSecretProvider(new VaultConnectionFolder(Path.Combine(_dir, "vaults")), options);
+        var chain = new SecretResolverChain([vault]);
+        Connection(cache: "off");
+        Assert.Equal("kept-value", await Read(chain, "vault:corp/db/orders#password"));
+        Assert.Equal("other-value", await Read(chain, "vault:corp/db/stock#password"));
+        Assert.Equal(2, (await store.ListInfoAsync("dbdatakit:server:vault-cache:")).Count);
+
+        // the policy that takes db/orders away arrives: its copy goes, the other stays
+        _suite.Rules = Granting("db/stock");
+        _suite.Publish(folder);
+        await vault.Dropping;
+        Assert.Single(await store.ListInfoAsync("dbdatakit:server:vault-cache:"));
+
+        // the vault still answers a read it allows, and no copy of it is kept
+        Assert.Equal("kept-value", await Read(chain, "vault:corp/db/orders#password"));
+        Assert.Single(await store.ListInfoAsync("dbdatakit:server:vault-cache:"));
+
+        await _vault.DisposeAsync();
+        await Assert.ThrowsAsync<VaultReadException>(() => Read(chain, "vault:corp/db/orders#password"));
+        Assert.Equal("other-value", await Read(chain, "vault:corp/db/stock#password"));
+    }
+
+    [Fact]
+    public async Task A_copy_kept_under_an_earlier_policy_goes_when_the_service_starts()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _vault.Put("secret", "db/orders", new Dictionary<string, string> { ["password"] = "kept-value" });
+        _suite.Rules = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: runner/work\n    read_secrets: [db/orders]\n", TrustPolicy.FileName);
+        var folder = new SuiteTrustFolder(SuiteTrustFolder.In(_dir), new FileSuiteKeys(Path.Combine(_dir, "key.pem")));
+        await _suite.AdmitAsync(folder, SuiteName.Of(SuiteKinds.Runner, "work", "runner-2"), [], [], ct);
+        using (var credential = await folder.CredentialAsync(ct))
+        using (var certificate = credential!.WithKey())
+            _vault.TrustCertificate(certificate);
+        var storeDir = Path.Combine(_dir, "store");
+        Directory.CreateDirectory(storeDir);
+        var store = new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(storeDir), DbDataKit.Secrets.Store.SecretKeys.Open(storeDir, new DbDataKit.Secrets.Store.SecretKeyOptions()));
+        var options = VaultChains.LastReadIn(store, VaultChains.Of(folder, new LinkBook()));
+        Connection(cache: "off");
+        using (var before = new VaultSecretProvider(new VaultConnectionFolder(Path.Combine(_dir, "vaults")), options))
+            Assert.Equal("kept-value", await Read(new SecretResolverChain([before]), "vault:corp/db/orders#password"));
+
+        _suite.Rules = TrustPolicy.Empty;
+        _suite.Publish(folder);
+        Assert.Single(await store.ListInfoAsync("dbdatakit:server:vault-cache:"));
+        using var after = new VaultSecretProvider(new VaultConnectionFolder(Path.Combine(_dir, "vaults")), options);
+        await after.Dropping;
         Assert.Empty(await store.ListInfoAsync("dbdatakit:server:vault-cache:"));
     }
 

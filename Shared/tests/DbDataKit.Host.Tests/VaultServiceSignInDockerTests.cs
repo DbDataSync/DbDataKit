@@ -187,6 +187,97 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
     }
 
     [Fact(Timeout = HostTestTimeouts.Docker)]
+    public async Task A_reconciler_whose_part_is_past_the_ceiling_removes_the_read_roles_and_raises_an_alarm_until_a_fresh_part_restores_them()
+    {
+        engine.Need();
+        var (secrets, _) = await StartAsync();
+        var token = await RootAsync(secrets);
+        using (var http = Client(token))
+        {
+            (await http.PostAsJsonAsync("v1/secret/data/connections/erp/login", new { data = new { password = "erp-pass" } }, Cancel)).EnsureSuccessStatusCode();
+            (await http.PostAsync("v1/auth/token/revoke-self", null, Cancel)).EnsureSuccessStatusCode();
+        }
+        using (var credential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+            secrets.StoreCertificate(credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
+        const string policy = "schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n";
+
+        // the console's answer: a part, or nothing at all
+        PublishedPolicy? answer = Part(policy);
+        var clock = new Later();
+        var links = new DbDataKit.Monitoring.LinkBook();
+        HostVaultRefusal? refusal = null;
+        var reconciler = new HostVaultReconciler(secrets, (_, _) => answer is null ? throw new SuiteTrustException("the console does not answer", refused: false) : Task.FromResult(answer),
+            (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)), clock, links: links, refusal: (_, _) => Task.FromResult(refusal));
+        DbDataKit.Monitoring.LinkHealth Link() => links.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultRules);
+
+        using var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1"));
+        async Task ReadsAsync(bool may)
+        {
+            using var read = Chain(runner);
+            if (may) Assert.Equal("erp-pass", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
+            else Assert.Contains("refused signing in", (await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(read.Chain, "vault:work/connections/erp/login#password"))).Message);
+        }
+
+        Assert.Equal(["dbdatakit-read-runner-eu"], (await reconciler.LookAsync(Placed, Cancel, now: true))!.Written);
+        await ReadsAsync(true);
+
+        // a console that keeps answering with the same part: inside the ceiling the rules stand, and past it they go
+        clock.Ahead = TimeSpan.FromDays(6);
+        Assert.Null((await reconciler.LookAsync(Placed, Cancel, now: true))!.Stale);
+        await ReadsAsync(true);
+        clock.Ahead = TimeSpan.FromDays(8);
+        var applied = await reconciler.LookAsync(Placed, Cancel, now: true);
+        Assert.Equal(["dbdatakit-read-runner-eu"], applied!.Removed);
+        Assert.Contains("the staleness ceiling", applied.Stale);
+        Assert.Equal(HostVaultReconciler.RefusedStops, Link().AtDeadline);
+        Assert.True(Link().Deadline < clock.GetUtcNow());
+        Assert.NotNull(Link().FailingSince);
+        await ReadsAsync(false);
+        Assert.Empty((await reconciler.LookAsync(Placed, Cancel, now: true))!.Removed);
+
+        // a fresh part restores them, and clears the alarm
+        answer = Part(policy, issued: clock.GetUtcNow());
+        Assert.Equal(["dbdatakit-read-runner-eu"], (await reconciler.LookAsync(Placed, Cancel, now: true))!.Written);
+        Assert.Equal((null, null), (Link().Deadline, Link().FailingSince));
+        await ReadsAsync(true);
+
+        // a second host that alone holds an old part leaves the rules the cluster's newest keeps fresh
+        var fresh = answer;
+        answer = Part(policy, issued: clock.GetUtcNow().AddDays(-8));
+        Assert.Null(await reconciler.LookAsync(Placed, Cancel, now: true));
+        Assert.Null(Link().Deadline);
+        await ReadsAsync(true);
+
+        // a console that answers nothing: the rules stand until the ceiling of the part they were written from
+        answer = null;
+        Assert.Null(await reconciler.LookAsync(Placed, Cancel, now: true));
+        await ReadsAsync(true);
+        clock.Ahead = TimeSpan.FromDays(16);
+        applied = await reconciler.LookAsync(Placed, Cancel, now: true);
+        Assert.Equal(["dbdatakit-read-runner-eu"], applied!.Removed);
+        await ReadsAsync(false);
+
+        // a host that cannot ask whether the cluster is set up writes nothing into it, and still takes away rules past their ceiling
+        answer = Part(policy, issued: clock.GetUtcNow());
+        Assert.Equal(["dbdatakit-read-runner-eu"], (await reconciler.LookAsync(Placed, Cancel, now: true))!.Written);
+        refusal = new HostVaultRefusal("the console does not answer the question", Error: false);
+        Assert.Null(await reconciler.LookAsync(Placed, Cancel, now: true));
+        await ReadsAsync(true);
+        clock.Ahead = TimeSpan.FromDays(24);
+        Assert.Null(await reconciler.LookAsync(Placed, Cancel, now: true));
+        await ReadsAsync(false);
+        Assert.NotNull(fresh);
+    }
+
+    // a clock that runs as far ahead of the machine's as a test says, for the reconciler's check of the policy's age
+    private sealed class Later : TimeProvider
+    {
+        public TimeSpan Ahead { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Ahead;
+    }
+
+    [Fact(Timeout = HostTestTimeouts.Docker)]
     public async Task A_cluster_someone_else_initialised_before_its_host_is_refused_with_an_error_and_no_service_gets_a_role_in_it()
     {
         engine.Need();
@@ -353,10 +444,11 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
     private long sequence;
 
     // the zone's part of a policy as the signer signs it for the zone's reconciler
-    private PublishedPolicy Part(string text, IReadOnlyList<RevokedCertificate>? revoked = null)
+    private PublishedPolicy Part(string text, IReadOnlyList<RevokedCertificate>? revoked = null, DateTimeOffset? issued = null)
     {
         var part = PolicyParts.For($"{SuiteKinds.Reconciler}/{Zone}", TrustPolicy.Read(text, TrustPolicy.FileName), revoked ?? [], [], []);
-        var signed = PublishedPolicy.Sign(suite.Authority, ++sequence, DateTimeOffset.UtcNow, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, $"{SuiteKinds.Reconciler}/{Zone}");
+        var signed = PublishedPolicy.Sign(suite.Authority, ++sequence, issued ?? DateTimeOffset.UtcNow, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, $"{SuiteKinds.Reconciler}/{Zone}");
+        // verified as a part fetched now would be: the signature, whatever its age
         return PublishedPolicy.Verify(signed, suite.Authority.Root, "the test", DateTimeOffset.UtcNow);
     }
 

@@ -4,6 +4,7 @@ using System.Text;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
 using DbDataKit.Monitoring;
+using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Secrets.Vault;
 
@@ -26,6 +27,9 @@ public sealed record VaultProviderOptions
 
     /// <summary>Where each vault read is recorded as the health of the link to that vault connection (<see cref="LinkNames.Vault"/>); null records nothing.</summary>
     public LinkBook? Links { get; init; }
+
+    /// <summary>Where a failure to drop kept copies after a policy change is logged; null logs nothing.</summary>
+    public ILogger? Log { get; init; }
 }
 
 /// <summary>What Test of a vault connection found: whether the vault was reached and accepted the sign-in, in words; never a secret.</summary>
@@ -53,9 +57,43 @@ public sealed class VaultReadException(string reference, string connection, stri
 /// Each time a vault is asked, the link's health is recorded (<see cref="VaultProviderOptions.Links"/>).
 /// Design: docs/vaults.md
 /// </summary>
-public sealed class VaultSecretProvider(IVaultConnections connections, VaultProviderOptions? options = null) : ISecretProvider, IDisposable
+public sealed class VaultSecretProvider : ISecretProvider, IDisposable
 {
-    private readonly VaultProviderOptions _options = options ?? new();
+    private readonly IVaultConnections connections;
+    private readonly VaultProviderOptions _options;
+    private readonly IDisposable? _policyChanges;
+
+    public VaultSecretProvider(IVaultConnections connections, VaultProviderOptions? options = null)
+    {
+        this.connections = connections;
+        _options = options ?? new();
+        _cache = _options.Cache ?? new MemoryVaultCache();
+        // copies kept under an earlier policy are looked at when the service starts and whenever it keeps a newer one
+        if (_options.Peer is not { } peer) return;
+        _policyChanges = peer.WhenPolicyChanges(DropUngranted);
+        DropUngranted();
+    }
+
+    /// <summary>The drop of kept copies the policy no longer grants that the last policy change started; a test waits for it.</summary>
+    public Task Dropping { get; private set; } = Task.CompletedTask;
+
+    private void DropUngranted()
+    {
+        var peer = _options.Peer!;
+        Dropping = Task.Run(async () =>
+        {
+            try
+            {
+                await _cache.DropAsync(k => k.Zone is { } zone && peer.Grants(zone, k.SecretPath) == false, CancellationToken.None).ConfigureAwait(false);
+            }
+            // retry: a copy that could not be dropped is not served (each read checks the grant), and the next policy drops it
+            catch (Exception e)
+            {
+                _options.Log?.LogError(e, "The kept copies of secrets the policy no longer grants could not be dropped: {Problem}", e.Message);
+            }
+        });
+    }
+
     /// <summary>
     /// How long one client of a connection is used: a new one signs in again with the service's certificate as it is then, so a renewed certificate is
     /// used within the hour and no sign-in outlives it.
@@ -63,7 +101,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
     public static readonly TimeSpan ClientLifetime = TimeSpan.FromHours(1);
 
     private readonly ConcurrentDictionary<string, (string Stamp, DateTimeOffset Made, IVaultClient Client)> _clients = new(StringComparer.Ordinal);
-    private readonly IVaultCache _cache = options?.Cache ?? new MemoryVaultCache();
+    private readonly IVaultCache _cache;
 
     public string Name => "vault";
 
@@ -89,9 +127,13 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
         catch (InvalidDataException e) { throw new VaultReadException(text, target.Connection, target.Path, e.Message, temporary: false, e); }
 
         var stamp = Stamp(found.Yaml);
-        var cacheKey = new VaultCacheKey(target.Connection, stamp, target.Version is null ? target.Path : $"{target.Path}@{target.Version}");
+        var zone = definition.KindName == ConnectionKinds.OpenBao ? definition.Vault?.Zone : null;
+        var cacheKey = new VaultCacheKey(target.Connection, stamp, target.Version is null ? target.Path : $"{target.Path}@{target.Version}", zone);
         var cacheFor = CacheTime(definition);
-        IReadOnlyDictionary<string, string>? fields = cacheFor > TimeSpan.Zero ? await _cache.FreshAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false) : null;
+        // a secret the policy no longer grants is not served from a kept copy, and no copy of it is kept; the vault still answers the read
+        var kept = zone is null || _options.Peer?.Grants(zone, target.Path) != false;
+        if (!kept) await _cache.DropAsync(k => k.Connection == target.Connection && k.SecretPath == target.Path, ct).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string>? fields = kept && cacheFor > TimeSpan.Zero ? await _cache.FreshAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false) : null;
         if (fields is null)
         {
             Interlocked.Increment(ref _reads);
@@ -99,17 +141,17 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
             {
                 var client = await ClientAsync(target.Connection, stamp, definition, text, target.Path, ct).ConfigureAwait(false);
                 fields = await client.ReadAsync(text, target.Path, target.Version, ct).ConfigureAwait(false);
-                await _cache.PutAsync(cacheKey, fields, _options.Time.GetUtcNow(), cacheFor, ct).ConfigureAwait(false);
+                if (kept) await _cache.PutAsync(cacheKey, fields, _options.Time.GetUtcNow(), cacheFor, ct).ConfigureAwait(false);
                 Reached(target.Connection);
             }
             // a vault that does not answer: what the cache keeps for that case, if it keeps anything; otherwise the failure, naming the connection and the path
             catch (VaultReadException e) when (e.IsTemporary)
             {
                 Failed(target.Connection, e);
-                var kept = await _cache.FallbackAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false);
-                if (kept is null) throw;
-                fields = kept.Fields;
-                KeptUntil(target.Connection, target.Path, kept.Until);
+                var held = kept ? await _cache.FallbackAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false) : null;
+                if (held is null) throw;
+                fields = held.Fields;
+                KeptUntil(target.Connection, target.Path, held.Until);
             }
             catch (VaultReadException e)
             {
@@ -172,6 +214,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
 
     public void Dispose()
     {
+        _policyChanges?.Dispose();
         foreach (var (_, (_, _, client)) in _clients) client.Dispose();
         _clients.Clear();
     }

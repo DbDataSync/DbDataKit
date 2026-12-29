@@ -12,6 +12,8 @@ failed run that neither docs/ci-failures.md nor docs/ci-flakes.md names:
 It reads the failed runs of "Pull request" on the dependency pull requests too (branches `pins/` and `dependabot/`), which no worker owns. A row
 whose First seen names such a branch covers its job on that branch alone; a row of `dev` or `test` and the flake list cover it there as well.
 
+It reads the failed runs of the workflow "Pin updates" too, on any branch: it runs once a week on its own, so nobody watches it.
+
 A job is named when:
 
 - a row of docs/ci-failures.md has its name in the column Job and no fix yet: the row covers the job in every later run;
@@ -50,6 +52,8 @@ SOURCES = (
     ("pull-request.yml", "dev", "push"),
     ("promotion.yml", "test", None),
 )
+# The workflow that looks for newer releases of the pinned downloads; its runs of every branch are read.
+PIN_UPDATES = "pin-updates.yml"
 FAILED_RUNS = {"failure", "timed_out", "startup_failure"}
 # A job a timeout stops shows as cancelled; in a failed run that is a failure too. A run cancelled as a whole is not read.
 FAILED_JOBS = {"failure", "timed_out", "cancelled"}
@@ -92,7 +96,8 @@ def named(failures_text, flakes_text):
 
 
 def runs(api, since):
-    """[(run, branch)] of the finished runs of SOURCES created at or after `since`, newest first within each source."""
+    """[(run, branch)] of the finished runs of SOURCES, of the dependency pull requests and of PIN_UPDATES created at or after `since`, newest
+    first within each source."""
     out = []
     for workflow, branch, event in SOURCES:
         query = f"actions/workflows/{workflow}/runs?branch={branch}&status=completed" + (f"&event={event}" if event else "")
@@ -103,6 +108,9 @@ def runs(api, since):
                       stop=lambda r: status_measures.parse_time(r["created_at"]) < since)
     out += [(r, r["head_branch"]) for r in items
             if is_dependency(r.get("head_branch")) and status_measures.parse_time(r["created_at"]) >= since]
+    items = api.pages(f"actions/workflows/{PIN_UPDATES}/runs?status=completed", "workflow_runs",
+                      stop=lambda r: status_measures.parse_time(r["created_at"]) < since)
+    out += [(r, r["head_branch"]) for r in items if status_measures.parse_time(r["created_at"]) >= since]
     return out
 
 
@@ -196,7 +204,7 @@ def main(argv=None, get=None, now=None, contains=None):
         detail = getattr(error, "stderr", "") or ""
         print(f"ci_failures: cannot read the runs or the lists: {error} {detail}".strip(), file=sys.stderr)
         return 2
-    print(f"Failed jobs of `dev` (push runs of Pull request), `test` (tier 5) and the dependency pull requests since "
+    print(f"Failed jobs of `dev` (push runs of Pull request), `test` (tier 5), the dependency pull requests and Pin updates since "
           f"{since.strftime('%Y-%m-%dT%H:%M:%SZ')} that "
           f"{check_ci_failures.DOC} and {FLAKES} do not name:")
     for line in lines(found):

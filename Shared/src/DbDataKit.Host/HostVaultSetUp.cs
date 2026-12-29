@@ -56,7 +56,8 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
 
     /// <summary>
     /// The policy of the sign-in that writes the cluster's rules (<c>dbdatakit-reconciler</c>): the ACL policies and the certificate roles of the
-    /// certificate sign-in, and the sign-in's one revocation list, and nothing else, so it reads no secret, mounts nothing and changes no other sign-in. The role takes a certificate of
+    /// certificate sign-in, the sign-in's one revocation list, and removing a node from the Raft cluster, and nothing else, so it reads no secret,
+    /// mounts nothing and changes no other sign-in. The role takes a certificate of
     /// its own kind, never a node's (<see cref="ReconcilerRoleSettings"/>).
     /// Design: docs/vaults.md#what-a-node-may-do-when-it-signs-in
     /// </summary>
@@ -82,6 +83,17 @@ public sealed class HostVaultSetUp(HostVaultSecrets secrets, Func<HostVaultNodeS
         # The list of revoked suite certificates, which the certificate sign-in refuses at every role; written from the signed policy's list.
         path "auth/{{DbDataKit.Trust.TrustZoneVault.CertificateMount}}/crls/{{DbDataKit.Trust.TrustZoneVault.RevocationList}}" {
           capabilities = ["create", "update"]
+        }
+
+        # The Raft cluster's servers and their health, to find and remove a node the signed policy no longer places in the zone.
+        path "sys/storage/raft/configuration" {
+          capabilities = ["read"]
+        }
+        path "sys/storage/raft/autopilot/state" {
+          capabilities = ["read"]
+        }
+        path "sys/storage/raft/remove-peer" {
+          capabilities = ["update"]
         }
 
         # The sign-in ends as soon as the work is done, rather than at the end of its hour.

@@ -21,8 +21,9 @@ public static class VaultChains
     }
 
     /// <summary>The options of a service that holds a suite trust folder: it signs in with its suite certificate and records each vault link in <paramref name="links"/>.</summary>
-    public static VaultProviderOptions Of(DbDataKit.Trust.SuiteTrustFolder folder, DbDataKit.Monitoring.LinkBook links) =>
-        new() { Peer = VaultPeerTrust.Of(folder), Links = links };
+    public static VaultProviderOptions Of(DbDataKit.Trust.SuiteTrustFolder folder, DbDataKit.Monitoring.LinkBook links,
+        Microsoft.Extensions.Logging.ILogger? log = null) =>
+        new() { Peer = VaultPeerTrust.Of(folder), Links = links, Log = log };
 
     /// <summary>
     /// The options of a service that has its own encrypted store: the last value read of each secret is kept there with <see cref="VaultCacheLimits.Default"/> as its

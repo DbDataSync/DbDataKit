@@ -299,6 +299,9 @@ Each service's program only runs and configures its service. Everything else is 
 - **Planned.** Programs of the suite trust each other one way (`planning/TRUST.md`). The signer, a program with no web listener reached only
   from the console's container, holds the issuing and policy keys under an offline root; every call between them is mutual TLS checked by
   `DbDataKit.Trust`, and one signed policy, split by zone, says which kind and group may call which service, read which source and which secret.
+  The signer gains no certificate-authority features beyond that plan. Peers will be named as SPIFFE IDs
+  (`spiffe://<trust domain>/runner/eu/runner-1`), so the move to SPIRE for issuing and joining, expected when the suite runs on Kubernetes or
+  more than one console, changes who issues certificates and not how services and OpenBao read them.
 - **Planned.** Secrets live in a vault, never in a service's store, group state or configuration (`planning/OPENBAO.md`): an OpenBao cluster per
   zone, or the customer's HashiCorp Vault or Azure Key Vault. A service reads only what the policy grants and keeps its last value through an
   outage; the console never reads a value.

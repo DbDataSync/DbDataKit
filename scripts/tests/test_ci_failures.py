@@ -61,6 +61,7 @@ def recorded():
             run(302, "dev", "schedule", "failure", "2026-12-24T03:41:00Z"),   # the start on dev: not tier 5
         ]},
         bots + "1": {"workflow_runs": []},
+        f"repos/{REPO}/actions/workflows/pin-updates.yml/runs?status=completed&per_page=100&page=1": {"workflow_runs": []},
         f"repos/{REPO}/actions/runs/104/jobs?filter=latest&per_page=100&page=1": {"jobs": [
             job(104, 1041, "What the change affects", "success"),
             job(104, 1042, "shared / rest", "failure"),
@@ -119,6 +120,21 @@ class FailedJobsTheListsLack(unittest.TestCase):
         # the row covers its branch alone: the same job failing on dev is still printed
         self.assertIn((104, "dev", "shared / rest"), found(row))
         self.assertEqual([], check_ci_failures.problems(LIST + row))
+
+    def test_a_failed_run_of_pin_updates_is_printed_on_any_branch(self):
+        answers = recorded()
+        answers[f"repos/{REPO}/actions/workflows/pin-updates.yml/runs?status=completed&per_page=100&page=1"] = {"workflow_runs": [
+            run(501, "dev", "schedule", "failure", "2026-12-24T04:37:00Z"),
+            run(502, "backup/x-1", "workflow_dispatch", "failure", "2026-12-24T04:40:00Z"),
+            run(503, "dev", "schedule", "success", "2026-12-24T04:41:00Z"),
+            run(504, "dev", "schedule", "failure", "2026-12-23T04:37:00Z"),          # before --since
+        ]}
+        for ident in (501, 502):
+            answers[f"repos/{REPO}/actions/runs/{ident}/jobs?filter=latest&per_page=100&page=1"] = {"jobs": [job(ident, ident * 10, "Check the pins", "failure")]}
+        found, _ = self.found(answers=answers)
+        self.assertEqual([(501, "dev"), (502, "backup/x-1")], [(f[0], f[1]) for f in found if f[3] == "Check the pins"])
+        row = "| 2026-12-24, dev, run 501 | `Check the pins` | the secret is not set | unassigned | none yet |\n"
+        self.assertNotIn("Check the pins", [f[3] for f in self.found(failures=LIST + row, answers=answers)[0]])
 
     def test_with_every_failed_job_named_it_prints_nothing_new(self):
         rows = "".join(f"| 2026-12-24, dev, run 104 | `{name}` | not known yet | unassigned | none yet |\n"
