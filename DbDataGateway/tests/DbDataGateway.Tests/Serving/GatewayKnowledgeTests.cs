@@ -8,6 +8,7 @@ using DbDataKit.Knowledge.Onnx;
 using DbDataKit.Serving;
 using DbDataKit.State;
 using DbDataKit.Testing.State;
+using Microsoft.Extensions.AI;
 
 namespace DbDataGateway.Tests.Serving;
 
@@ -172,22 +173,162 @@ public sealed class GatewayKnowledgeTests : IDisposable
         Assert.Equal(new ServingHealth(ServingHealthState.Ok, "searched by words only: the engine holds no vectors"), words.Health());
     }
 
-    [Theory]
-    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
-    public void With_no_embedding_model_published_the_channel_has_none_and_no_problem(string engine)
+    // a model the test stands in for the built-in one: it counts the texts it embeds, can hold a call until the test lets it go, and says when it was released
+    private sealed class HeldModel : IEmbeddingGenerator<string, Embedding<float>>
     {
-        var state = GatewayState.Open(_directory, _databases.Add(engine, engine).ResolvedSettings);
-        var payloads = new PayloadStore(state);
-        using var embeddings = new GatewayEmbeddings(new DefinitionStore(state), new DefinitionPublisher(state, ServingKinds.All, payloads, ServingKinds.TargetType), payloads, Path.Combine(_directory, "models"));
-        Assert.Null(embeddings.Current());
-        Assert.Null(embeddings.Problem);
-        Assert.Equal(["serving", "runner"], ServingKinds.All.Require(ModelFiles.Kind).TargetTypes);
+        private readonly FakeEmbeddingGenerator _inner = new(32, "fake-1");
+
+        public TaskCompletionSource? Hold { get; set; }
+
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool Released { get; private set; }
+
+        public int Embedded => _inner.Embedded;
+
+        public async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(IEnumerable<string> values, EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            Assert.False(Released, "a released model is never called");
+            Entered.TrySetResult();
+            if (Hold is { } hold) await hold.Task.WaitAsync(cancellationToken);
+            return await _inner.GenerateAsync(values, options, cancellationToken);
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() => Released = true;
     }
 
-    /// <summary>The built-in model published to a channel binds it: its files are written from the group's state, checked and run here. Runs where the model's files are (<c>DBDATAKIT_TEST_ONNX_MODEL</c>).</summary>
+    private sealed record Bound(StateDatabase State, bool Vectors, string Config, DbDataGateway.Server.Management.GatewayDefinitionsManagement Api, GatewayEmbeddings Embeddings, HeldModel Model, GatewayKnowledge Knowledge, DefinitionFollower Follower)
+    {
+        public int Opened { get; set; }
+    }
+
+    // a group whose bindings are the configuration folder's gateway/bindings.yaml, with the management API that writes it and one instance of the module embedding with what the channel binds
+    private Bound OpenBound(string engine, bool publishFiles = true)
+    {
+        var settings = _databases.Add(engine, engine).ResolvedSettings;
+        var state = GatewayState.Open(_directory, settings);
+        var config = Path.Combine(_directory, "config");
+        Directory.CreateDirectory(config);
+        var copy = new DbDataKit.Config.Git.LocalConfigCopy(config, [""]);
+        DbDataGateway.Server.Management.GatewayDefinitionsManagement.UseBindings(state, copy);
+        var api = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(state, copy, hooks: [new DbDataGateway.Server.Management.EmbeddingModelKindHook()]);
+        var model = BuiltInEmbeddingModels.Find(BuiltInEmbeddingModels.MiniLm)!;
+        // the files stand in a version of their own: the real ones are 90 MB, and the publish's checks of their hashes are ModelFiles' tests
+        if (publishFiles) new DefinitionStore(state).Publish(ModelFiles.Kind, ModelFiles.NameOf(model), ModelFiles.Manifest(model), "ada");
+        var payloads = new PayloadStore(state);
+        var held = new HeldModel();
+        Bound? bound = null;
+        var embeddings = new GatewayEmbeddings(new DefinitionStore(state), new DefinitionPublisher(state, ServingKinds.All, payloads, ServingKinds.TargetType), payloads, Path.Combine(_directory, "models"),
+            load: (_, m) => { Assert.Equal(model, m); bound!.Opened++; return held; });
+        var (index, vectors, problem) = GatewayState.OpenKnowledge(_directory, settings);
+        var knowledge = new GatewayKnowledge(state, index, vectors, problem, () => "instance-a", () => ["instance-a"], embeddings.Current, () => embeddings.Problem);
+        var follower = new DefinitionFollower(new DefinitionStore(state), [knowledge], (kind, name, version, ex) => throw new InvalidOperationException($"{kind} {name} {version}", ex));
+        follower.Start();
+        bound = new Bound(state, vectors, config, api, embeddings, held, knowledge, follower);
+        return bound;
+    }
+
+    private static int PublishProject(StateDatabase state, params (string Path, string Text)[] files)
+    {
+        var payloads = new PayloadStore(state);
+        var publisher = new DefinitionPublisher(state, ServingKinds.All, payloads, ServingKinds.TargetType);
+        var artifacts = new PublishArtifacts(payloads, publisher, "ada");
+        var refs = files.Select(f => artifacts.Add(f.Path, Encoding.UTF8.GetBytes(f.Text), "text/markdown")).ToList();
+        return publisher.Publish(new PublishRequest(KnowledgeDefinitions.Kind, "sales", KnowledgeDefinitions.Manifest("sales"), "ada", Artifacts: refs)).Version.Version;
+    }
+
+    private static int Status(DbDataGateway.Server.Management.GatewayDefinitionsManagement api, string method, string route, string? body = null) =>
+        api.Handle(method, route, body, DbDataGateway.Server.Management.ManagementCaller.Local("root")).Status;
+
     [Theory]
     [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
-    public async Task The_built_in_model_published_to_the_channel_is_the_one_it_embeds_with(string engine)
+    public async Task A_channel_with_no_embeddings_binding_answers_by_words_binding_the_built_in_model_embeds_and_unbinding_returns_to_words(string engine)
+    {
+        var g = OpenBound(engine);
+        using var _ = g.Embeddings;
+        var route = $"/api/v1/bindings/prod/{ModelFiles.Kind}/{GatewayEmbeddings.Holder}";
+
+        // the model's files are published, and nothing binds them: the channel's index answers by words, and that is no problem
+        Assert.Null(g.Embeddings.Current());
+        Assert.Null(g.Embeddings.Problem);
+        Assert.Equal(1, PublishProject(g.State, Revenue, Margin));
+        var unbound = Assert.Single((await g.Knowledge.PassAsync()).Staged);
+        Assert.Equal(0, unbound.ChunksEmbedded);
+        g.Follower.Poll();
+        Assert.Equal(0, g.Model.Embedded);
+
+        // binding builtin/all-minilm-l6-v2 in the slot embeddings writes the configuration folder's bindings file, and the next pass embeds the served version with it
+        Assert.Equal(200, Status(g.Api, "PUT", route, $"{{\"slots\": {{\"{GatewayEmbeddings.Slot}\": \"{BuiltInEmbeddingModels.MiniLm}\"}}}}"));
+        Assert.Contains($"\"embeddings\": \"{BuiltInEmbeddingModels.MiniLm}\"", File.ReadAllText(Path.Combine(g.Config, DbDataGateway.Server.Management.GatewayDefinitionsManagement.BindingsFile)));
+        var binding = g.Embeddings.Current();
+        Assert.True(binding is not null, g.Embeddings.Problem);
+        Assert.Equal(BuiltInEmbeddingModels.MiniLm, binding.ModelId);
+        Assert.Same(binding, g.Embeddings.Current());                                          // opened once per version
+        Assert.Equal(1, g.Opened);
+        var embedded = await g.Knowledge.PassAsync();
+        if (g.Vectors) Assert.True(embedded.Embedded > 0, "the served version's chunks get vectors from the model bound now");
+        Assert.Equal(g.Vectors, g.Model.Embedded > 0);
+
+        // what a Gateway cannot run is refused when it is bound, naming why, and the file keeps the binding it had
+        Assert.Equal(400, Status(g.Api, "PUT", route, "{\"slots\": {\"embeddings\": \"ollama-eu/nomic-embed-text\"}}"));
+        Assert.Equal(400, Status(g.Api, "PUT", route, "{\"slots\": {\"embeddings\": \"builtin/no-such-model\"}}"));
+        Assert.Equal(400, Status(g.Api, "PUT", route, "{\"slots\": {\"chat\": \"builtin/all-minilm-l6-v2\"}}"));
+        Assert.Equal(400, Status(g.Api, "PUT", $"/api/v1/bindings/prod/{ModelFiles.Kind}/all-minilm-l6-v2", "{\"slots\": {\"embeddings\": \"builtin/all-minilm-l6-v2\"}}"));
+        Assert.Same(binding, g.Embeddings.Current());
+
+        // unbinding returns the channel to words: the model is released, and a new version is staged without vectors
+        Assert.Equal(200, Status(g.Api, "DELETE", route + "/" + GatewayEmbeddings.Slot));
+        Assert.Null(g.Embeddings.Current());
+        Assert.Null(g.Embeddings.Problem);
+        Assert.True(g.Model.Released);
+        Assert.Equal(2, PublishProject(g.State, RevenueWithVat, Margin));
+        var words = Assert.Single((await g.Knowledge.PassAsync()).Staged);
+        Assert.Equal(0, words.ChunksEmbedded);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
+    public void A_bound_model_whose_files_are_not_published_to_the_channel_leaves_it_to_words_and_says_what_to_publish(string engine)
+    {
+        var g = OpenBound(engine, publishFiles: false);
+        using var _ = g.Embeddings;
+        Assert.Equal(200, Status(g.Api, "PUT", $"/api/v1/bindings/prod/{ModelFiles.Kind}/{GatewayEmbeddings.Holder}", $"{{\"slots\": {{\"embeddings\": \"{BuiltInEmbeddingModels.MiniLm}\"}}}}"));
+        Assert.Null(g.Embeddings.Current());
+        Assert.Contains("its files are not published to prod", g.Embeddings.Problem);
+        Assert.Contains("all-minilm-l6-v2", g.Embeddings.Problem);
+        Assert.Equal(0, g.Opened);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
+    public async Task A_model_unbound_while_it_embeds_is_released_when_the_call_ends_and_is_not_called_again(string engine)
+    {
+        var g = OpenBound(engine);
+        using var _ = g.Embeddings;
+        Assert.Equal(200, Status(g.Api, "PUT", $"/api/v1/bindings/prod/{ModelFiles.Kind}/{GatewayEmbeddings.Holder}", $"{{\"slots\": {{\"embeddings\": \"{BuiltInEmbeddingModels.MiniLm}\"}}}}"));
+        var binding = g.Embeddings.Current()!;
+        g.Model.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var call = binding.Generator.GenerateAsync(["Revenue after returns."]);
+        await g.Model.Entered.Task;
+
+        // another thread unbinds the slot while the call embeds: the model stays until the call ends
+        Assert.Equal(200, Status(g.Api, "DELETE", $"/api/v1/bindings/prod/{ModelFiles.Kind}/{GatewayEmbeddings.Holder}/{GatewayEmbeddings.Slot}"));
+        Assert.Null(g.Embeddings.Current());
+        Assert.False(g.Model.Released);
+        g.Model.Hold.SetResult();
+        Assert.Single(await call);
+        Assert.True(g.Model.Released);
+
+        // a call that starts after the model is released is refused, and the embedder counts that as the model being away, not as the chunk's fault
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => binding.Generator.GenerateAsync(["Margin."]));
+    }
+
+    /// <summary>The built-in model bound in the channel's slot, with its files published there: its files are written from the group's state, checked and run here. Runs where the model's files are (<c>DBDATAKIT_TEST_ONNX_MODEL</c>).</summary>
+    [Theory]
+    [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
+    public async Task The_built_in_model_bound_in_the_channel_is_the_one_it_embeds_with(string engine)
     {
         var files = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_ONNX_MODEL");
         Assert.SkipWhen(string.IsNullOrEmpty(files), "set DBDATAKIT_TEST_ONNX_MODEL to a folder with the built-in model's files to run it");
@@ -195,8 +336,11 @@ public sealed class GatewayKnowledgeTests : IDisposable
         var payloads = new PayloadStore(state);
         var publisher = new DefinitionPublisher(state, ServingKinds.All, payloads, ServingKinds.TargetType);
         var model = BuiltInEmbeddingModels.Find(BuiltInEmbeddingModels.MiniLm)!;
+        Assert.Equal(["serving", "runner"], ServingKinds.All.Require(ModelFiles.Kind).TargetTypes);
         ModelFiles.Publish(publisher, new PublishArtifacts(payloads, publisher, "ada"), files!, model, "ada");
         using var embeddings = new GatewayEmbeddings(new DefinitionStore(state), publisher, payloads, Path.Combine(_directory, "models"));
+        Assert.Null(embeddings.Current());                                                    // published, not bound
+        publisher.BindSlots(DefinitionStore.Production, ModelFiles.Kind, GatewayEmbeddings.Holder, new Dictionary<string, string> { [GatewayEmbeddings.Slot] = model.Id }, new BindingChange("ada", "bind the built-in model"));
         var binding = embeddings.Current();
         Assert.NotNull(binding);
         Assert.Equal(model.Id, binding.ModelId);
@@ -206,5 +350,6 @@ public sealed class GatewayKnowledgeTests : IDisposable
 
         publisher.Retire(ModelFiles.Kind, ModelFiles.NameOf(model), "ada");
         Assert.Null(embeddings.Current());
+        Assert.Contains("not published", embeddings.Problem);
     }
 }

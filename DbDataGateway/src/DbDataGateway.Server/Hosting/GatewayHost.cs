@@ -269,7 +269,8 @@ public static class GatewayHost
                 var current = sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;
                 var state = sp.GetRequiredService<DbDataKit.State.StateDatabase>();
                 return new GatewayEmbeddings(new DbDataKit.State.DefinitionStore(state), new DbDataKit.State.DefinitionPublisher(state, ServingKinds.All, new DbDataKit.State.PayloadStore(state), ServingKinds.TargetType),
-                    new DbDataKit.State.PayloadStore(state), Path.Combine(ResolveDataDirectory(current), "knowledge", "models"), gate: KnowledgeGate(sp));
+                    new DbDataKit.State.PayloadStore(state), Path.Combine(ResolveDataDirectory(current), "knowledge", "models"), gate: KnowledgeGate(sp),
+                    log: sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Knowledge"));
             });
             services.AddSingleton(sp =>
             {
