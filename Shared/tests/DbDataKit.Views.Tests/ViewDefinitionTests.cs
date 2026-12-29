@@ -6,7 +6,7 @@ using DbDataKit.State;
 namespace DbDataKit.Views.Tests;
 
 /// <summary>
-/// The kinds <c>dashboard</c> and <c>report</c> in plan 30's registry (plan 32 DBR10). The validator, the format rule, the dependency check, the listing, promotion and rollback run on the state database of
+/// The kind <c>page</c> (a dashboard or a report) in plan 30's registry (plan 32 DBR10). The validator, the format rule, the dependency check, the listing, promotion and rollback run on the state database of
 /// every engine (SQLite, and SQL Server and PostgreSQL when <c>DBDATAKIT_TEST_SQLSERVER</c> / <c>DBDATAKIT_TEST_POSTGRES</c> name a server); the validator's refusals need no database and run once.
 /// </summary>
 public sealed class ViewDefinitionTests : IDisposable
@@ -44,7 +44,7 @@ public sealed class ViewDefinitionTests : IDisposable
         if (control is not null) Add("regions", $"    type: control\n    parameter: region\n    control: multiselect\n    values: {{attribute: {control}}}");
         if (image) Add("logo", $"    type: image\n    hash: sha256:{PngSha}\n    media_type: image/png\n    alt: Logo");
         if (saved is not null) Add("by_region", $"    type: table\n    encodings: {{columns: [{{field: region}}]}}\n    query: {{mode: explicit, saved: {saved}, outputs: [region]}}");
-        return $"schemaVersion: {schema}\nkind: dashboard\ntitle: Sales\nparameters:\n  - {{name: region, type: string, for: customers.region, many: true, default: []}}\nwidgets:\n{widgets}layouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {row}}}\n    tiles:\n{tiles}";
+        return $"schema: page/{schema}\nkind: dashboard\ntitle: Sales\nparameters:\n  - {{name: region, type: string, for: customers.region, many: true, default: []}}\nwidgets:\n{widgets}layouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {row}}}\n    tiles:\n{tiles}";
     }
 
     private static string Report(string measure = "orders.net_revenue", string model = Model) =>
@@ -66,44 +66,45 @@ public sealed class ViewDefinitionTests : IDisposable
     [Fact]
     public void A_good_dashboard_and_a_good_report_pass_the_validator()
     {
-        var said = Check("dashboard", Dashboard(saved: "revenue_by_region"));
+        var said = Check(ViewDefinitions.Page, Dashboard(saved: "revenue_by_region"));
         Assert.True(said is null, said);
-        said = Check("report", Report());
+        said = Check(ViewDefinitions.Page, Report());
         Assert.True(said is null, said);
     }
 
     [Fact]
-    public void The_registry_lists_both_kinds_with_the_one_format_and_serving_as_target()
+    public void The_registry_lists_the_kind_page_with_the_one_format_and_serving_as_target()
     {
         var kinds = ViewDefinitions.Kind(Sources());
-        Assert.Equal(["dashboard", "report"], kinds.All.Select(k => k.Name));
+        Assert.Equal([ViewDefinitions.Page], kinds.All.Select(k => k.Name));
         Assert.All(kinds.All, k =>
         {
             Assert.Equal(new DefinitionFormats(ViewsFormat.Previous, ViewsFormat.Current), k.Formats);
             Assert.Equal(["serving"], k.TargetTypes);
             Assert.Equal(PublishMode.Serve, k.DefaultMode);
         });
-        Assert.Equal("dashboard=1-1;report=1-1", kinds.FormatText);
+        Assert.Equal("page=1-1", kinds.FormatText);
     }
 
     [Fact]
-    public void The_format_is_the_documents_schema_version_in_yaml_and_in_json()
+    public void The_format_is_the_number_of_the_documents_schema_header_in_yaml_and_in_json()
     {
         Assert.Equal(1, ViewDefinitions.FormatOf(Dashboard()));
         Assert.Equal(2, ViewDefinitions.FormatOf(Dashboard(schema: 2)));
-        Assert.Equal(7, ViewDefinitions.FormatOf("""{"schemaVersion": 7, "kind": "report"}"""));
+        Assert.Equal(7, ViewDefinitions.FormatOf("""{"schema": "page/7", "kind": "report"}"""));
         Assert.Null(ViewDefinitions.FormatOf("kind: report"));
-        Assert.Null(ViewDefinitions.FormatOf("schemaVersion: \"2\""));
-        Assert.Equal("dashboard/sales.json", ViewDefinitions.FileName("dashboard", "sales", " {\"a\":1}"));
-        Assert.Equal("report/sales.yaml", ViewDefinitions.FileName("report", "sales", "a: 1"));
+        Assert.Null(ViewDefinitions.FormatOf("schema: \"2\""));
+        Assert.Null(ViewDefinitions.FormatOf("schemaVersion: 1\nkind: report"));
+        Assert.Equal("page/sales.json", ViewDefinitions.FileName(ViewDefinitions.Page, "sales", " {\"a\":1}"));
+        Assert.Equal("page/sales.yaml", ViewDefinitions.FileName(ViewDefinitions.Page, "sales", "a: 1"));
     }
 
     [Fact]
     public void The_dependencies_are_the_models_the_widgets_query_pinned_to_a_version()
     {
-        Assert.Equal(["semantic-model:sales_catalog@3"], ViewDefinitions.DependsOn("dashboard", "sales", Dashboard(), m => m == Model ? 3 : null));
-        Assert.Equal(["semantic-model:sales_catalog"], ViewDefinitions.DependsOn("report", "sales", Report(), _ => null));
-        Assert.Empty(ViewDefinitions.DependsOn("report", "sales", "not a document: [", _ => 1));
+        Assert.Equal(["semantic-model:sales_catalog@3"], ViewDefinitions.DependsOn(ViewDefinitions.Page, "sales", Dashboard(), m => m == Model ? 3 : null));
+        Assert.Equal(["semantic-model:sales_catalog"], ViewDefinitions.DependsOn(ViewDefinitions.Page, "sales", Report(), _ => null));
+        Assert.Empty(ViewDefinitions.DependsOn(ViewDefinitions.Page, "sales", "not a document: [", _ => 1));
         Assert.Equal(1, ViewDefinitions.PinnedModels(["semantic-model:Sales_Catalog@1", "data-source:x@2", "semantic-model:other"])["sales_catalog"]);
         Assert.Equal(0, ViewDefinitions.PinnedModels(["semantic-model:other"])["other"]);
     }
@@ -111,27 +112,27 @@ public sealed class ViewDefinitionTests : IDisposable
     [Fact]
     public void A_document_that_does_not_load_is_refused_with_file_line_and_code()
     {
-        var said = Check("dashboard", Dashboard().Replace("kind: dashboard", "kind: report"))!;
-        Assert.Contains("dashboard/sales.yaml", said);
-        Assert.Contains("DBD-VIEW-001", said);
-        Assert.Contains("DBD-VIEW-", Check("report", Dashboard())!);
+        var said = Check(ViewDefinitions.Page, Dashboard().Replace("schema: page/1", "schemaVersion: 1"))!;
+        Assert.Contains("page/sales.yaml", said);
+        Assert.Contains("DBD-VIEW-067", said);
+        Assert.Contains("DBD-VIEW-", Check(ViewDefinitions.Page, Report().Replace("type: flow", "type: reflow"))!);
     }
 
     [Fact]
     public void A_model_the_document_queries_and_does_not_depend_on_is_refused_naming_it()
     {
-        var said = Check("dashboard", Dashboard(), [])!;
+        var said = Check(ViewDefinitions.Page, Dashboard(), [])!;
         Assert.Contains("DBD-VIEW-060", said);
         Assert.Contains("`sales_catalog`", said);
         Assert.Contains("semantic-model:sales_catalog@<version>", said);
-        Assert.Contains("`other`", Check("dashboard", Dashboard(), ["semantic-model:other@1"])!);
+        Assert.Contains("`other`", Check(ViewDefinitions.Page, Dashboard(), ["semantic-model:other@1"])!);
     }
 
     [Fact]
     public void A_model_with_no_version_or_a_version_that_does_not_exist_is_refused_naming_it()
     {
-        Assert.Contains("`sales_catalog` with no version", Check("dashboard", Dashboard(), ["semantic-model:sales_catalog"])!);
-        var said = Check("report", Report(), Pin(9))!;
+        Assert.Contains("`sales_catalog` with no version", Check(ViewDefinitions.Page, Dashboard(), ["semantic-model:sales_catalog"])!);
+        var said = Check(ViewDefinitions.Page, Report(), Pin(9))!;
         Assert.Contains("DBD-VIEW-060", said);
         Assert.Contains("`sales_catalog` has no version 9", said);
     }
@@ -139,34 +140,34 @@ public sealed class ViewDefinitionTests : IDisposable
     [Fact]
     public void A_model_whose_catalog_does_not_load_is_refused_naming_it()
     {
-        var said = Check("report", Report(), Pin(), new ViewPublishingSources((_, _) => """{"catalog": "name: broken"}"""))!;
+        var said = Check(ViewDefinitions.Page, Report(), Pin(), new ViewPublishingSources((_, _) => """{"catalog": "name: broken"}"""))!;
         Assert.Contains("`sales_catalog` version 1 does not load", said);
     }
 
     [Fact]
     public void An_encoded_field_the_model_version_lacks_is_refused_with_the_engines_code_and_the_fields_place()
     {
-        foreach (var (kind, text) in new[] { ("dashboard", Dashboard("orders.nope")), ("report", Report("orders.nope")) })
+        foreach (var text in new[] { Dashboard("orders.nope"), Report("orders.nope") })
         {
-            var said = Check(kind, text)!;
+            var said = Check(ViewDefinitions.Page, text)!;
             Assert.Contains("unknown_member", said);
             Assert.Contains("orders.nope", said);
-            Assert.Contains($"{kind}/sales.yaml:", said);
+            Assert.Contains("page/sales.yaml:", said);
             Assert.Contains("widgets.revenue.encodings", said);
         }
         // a dimension in a measure well is the engine's other role error
-        Assert.Contains("wrong_member_kind", Check("report", Report("customers.region"))!);
+        Assert.Contains("wrong_member_kind", Check(ViewDefinitions.Page, Report("customers.region"))!);
     }
 
     [Fact]
     public void A_saved_query_no_model_has_and_a_control_attribute_no_model_has_are_refused()
     {
-        var said = Check("dashboard", Dashboard(saved: "revenue_by_region"), sources: Sources(withSaved: false))!;
+        var said = Check(ViewDefinitions.Page, Dashboard(saved: "revenue_by_region"), sources: Sources(withSaved: false))!;
         Assert.Contains("DBD-VIEW-061", said);
         Assert.Contains("`revenue_by_region`", said);
         Assert.Contains("widgets.by_region.query.saved", said);
 
-        var control = Check("dashboard", Dashboard(control: "customers.nope"))!;
+        var control = Check(ViewDefinitions.Page, Dashboard(control: "customers.nope"))!;
         Assert.Contains("DBD-VIEW-062", control);
         Assert.Contains("`customers.nope`", control);
     }
@@ -175,17 +176,17 @@ public sealed class ViewDefinitionTests : IDisposable
     public void An_image_must_be_a_file_of_the_version_a_raster_by_its_first_bytes_of_at_most_a_mebibyte()
     {
         var file = new ArtifactRef("logo.png", PngSha, Png.Length, "image/png");
-        Assert.Null(Check("dashboard", Dashboard(image: true), null, Sources(file: Png), file));
+        Assert.Null(Check(ViewDefinitions.Page, Dashboard(image: true), null, Sources(file: Png), file));
 
-        Assert.Contains("DBD-VIEW-063", Check("dashboard", Dashboard(image: true))!);
+        Assert.Contains("DBD-VIEW-063", Check(ViewDefinitions.Page, Dashboard(image: true))!);
         // the first bytes decide, never the name or the type the file was stored as
         var svg = Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
         var svgFile = new ArtifactRef("logo.png", PngSha, svg.Length, "image/png");
-        var refused = Check("dashboard", Dashboard(image: true), null, Sources(file: svg), svgFile)!;
+        var refused = Check(ViewDefinitions.Page, Dashboard(image: true), null, Sources(file: svg), svgFile)!;
         Assert.Contains("DBD-VIEW-003", refused);
         Assert.Contains("The bytes are not a image/png.", refused);
-        Assert.Contains("stored as `image/svg+xml`", Check("dashboard", Dashboard(image: true), null, Sources(file: Png), file with { MediaType = "image/svg+xml" })!);
-        var big = Check("dashboard", Dashboard(image: true), null, Sources(file: Png), file with { Size = ImageCheck.MaxBytes + 1 })!;
+        Assert.Contains("stored as `image/svg+xml`", Check(ViewDefinitions.Page, Dashboard(image: true), null, Sources(file: Png), file with { MediaType = "image/svg+xml" })!);
+        var big = Check(ViewDefinitions.Page, Dashboard(image: true), null, Sources(file: Png), file with { Size = ImageCheck.MaxBytes + 1 })!;
         Assert.Contains($"The image is {ImageCheck.MaxBytes + 1} bytes; a widget's image is at most {ImageCheck.MaxBytes}.", big);
     }
 
@@ -238,25 +239,24 @@ public sealed class ViewDefinitionTests : IDisposable
         var logo = new PublishArtifacts(s.Payloads, s.Publisher, "ada").Add("logo.png", Png, "image/png");
         Assert.Equal(1, s.Publisher.Publish(Model1()).Version.Version);
 
-        var dashboard = s.Publisher.Publish(Publish("dashboard", "sales", Dashboard(image: true, saved: "revenue_by_region"), Pin(), files: [logo]));
-        var report = s.Publisher.Publish(Publish("report", "summary", Report(), Pin()));
+        var dashboard = s.Publisher.Publish(Publish(ViewDefinitions.Page, "sales", Dashboard(image: true, saved: "revenue_by_region"), Pin(), files: [logo]));
+        var report = s.Publisher.Publish(Publish(ViewDefinitions.Page, "summary", Report(), Pin()));
 
         Assert.Equal((1, 1), (dashboard.Version.Version, dashboard.Version.Format));
         Assert.Equal(Pin(), dashboard.Version.DependsOn);
         Assert.Equal(Pin(), report.Version.DependsOn);
-        Assert.Equal(1, s.Publisher.Head("dashboard", "sales")!.Active);
-        Assert.Equal("logo.png", s.Publisher.Artifacts("dashboard", "sales", 1).Single().Path);
+        Assert.Equal(1, s.Publisher.Head(ViewDefinitions.Page, "sales")!.Active);
+        Assert.Equal("logo.png", s.Publisher.Artifacts(ViewDefinitions.Page, "sales", 1).Single().Path);
 
         // an instance reads them through the definition follower
-        var dashboards = new PublishedViews("dashboard", s.Store, s.Publisher, s.Payloads);
-        var reports = new PublishedViews("report", s.Store, s.Publisher, s.Payloads);
+        var pages = new PublishedViews(ViewDefinitions.Page, s.Store, s.Publisher, s.Payloads);
         var problems = new List<string>();
-        var follower = new DefinitionFollower(s.Store, [dashboards, reports], (kind, name, version, ex) => problems.Add($"{kind}/{name}@{version}: {ex.Message}"));
+        var follower = new DefinitionFollower(s.Store, [pages], (kind, name, version, ex) => problems.Add($"{kind}/{name}@{version}: {ex.Message}"));
         follower.Start();
         Assert.Empty(problems);
-        Assert.Equal("dashboard=1-1;report=1-1", follower.FormatText);
+        Assert.Equal("page=1-1", follower.FormatText);
 
-        var view = dashboards.Find("sales")!;
+        var view = pages.Find("sales")!;
         Assert.Equal((1, "Sales"), (view.Version, view.Document.Title));
         Assert.Equal([Model], view.Models.Select(m => m.Name));
         Assert.Equal(CatalogRole.Measure, view.Model(Model)!.Roles.Of("orders.net_revenue"));
@@ -265,8 +265,8 @@ public sealed class ViewDefinitionTests : IDisposable
         Assert.Null(view.SavedQueryModel("nope"));
         Assert.Equal(Png, view.ImageBytes($"sha256:{PngSha}"));
         Assert.Null(view.ImageBytes("sha256:" + new string('0', 64)));
-        Assert.Null(reports.Find("sales"));
-        Assert.Equal("Summary", reports.Find("summary")!.Document.Title);
+        Assert.Equal(ViewKind.Dashboard, view.Document.Kind);
+        Assert.Equal((ViewKind.Report, "Summary"), (pages.Find("summary")!.Document.Kind, pages.Find("summary")!.Document.Title));
 
         // the resolver it gives has the picture, so a widget of the document resolves with no host code
         var resolved = await view.Resolver(new RetailServing()).ResolveAsync(new DbDataKit.Serving.ServingContext(new DbDataKit.Serving.ServingCaller("ana", "ana", new HashSet<string>(), new Dictionary<string, string>())), view.Document, "desk", only: ["logo"]);
@@ -280,16 +280,16 @@ public sealed class ViewDefinitionTests : IDisposable
         var s = Open(engine);
         s.Publisher.Publish(Model1());
 
-        var noModel = Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish("dashboard", "sales", Dashboard(), [])));
+        var noModel = Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish(ViewDefinitions.Page, "sales", Dashboard(), [])));
         Assert.Equal(PublishRefusal.Invalid, noModel.Reason);
         Assert.Contains("`sales_catalog`", noModel.Message);
-        Assert.Contains("`sales_catalog` has no version 5", Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish("dashboard", "sales", Dashboard(), Pin(5)))).Message);
-        var lacks = Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish("report", "summary", Report("orders.nope"), Pin())));
+        Assert.Contains("`sales_catalog` has no version 5", Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish(ViewDefinitions.Page, "sales", Dashboard(), Pin(5)))).Message);
+        var lacks = Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish(ViewDefinitions.Page, "summary", Report("orders.nope"), Pin())));
         Assert.Contains("unknown_member", lacks.Message);
         Assert.Contains("orders.nope", lacks.Message);
-        Assert.Null(s.Publisher.Head("dashboard", "sales"));
-        Assert.Empty(s.Store.Versions("dashboard", "sales"));
-        Assert.Empty(s.Store.Versions("report", "summary"));
+        Assert.Null(s.Publisher.Head(ViewDefinitions.Page, "sales"));
+        Assert.Empty(s.Store.Versions(ViewDefinitions.Page, "sales"));
+        Assert.Empty(s.Store.Versions(ViewDefinitions.Page, "summary"));
     }
 
     [Theory]
@@ -298,34 +298,33 @@ public sealed class ViewDefinitionTests : IDisposable
     {
         var s = Open(engine);
         s.Publisher.Publish(Model1());
-        foreach (var (kind, name, text) in new[] { ("dashboard", "sales", Dashboard(schema: 2)), ("report", "summary", Report().Replace("schemaVersion: 1", "schemaVersion: 2")) })
+        foreach (var (name, text) in new[] { ("sales", Dashboard(schema: 2)), ("summary", Report().Replace("schema: page/1", "schema: page/2")) })
         {
-            var refused = Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish(kind, name, text, Pin())));
+            var refused = Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish(ViewDefinitions.Page, name, text, Pin())));
             Assert.Equal(PublishRefusal.Format, refused.Reason);
-            Assert.Contains($"the {kind} '{name}' is in format 2", refused.Message);
-            Assert.Contains("reads format 1 of " + kind, refused.Message);
+            Assert.Contains($"the page '{name}' is in format 2", refused.Message);
+            Assert.Contains("reads format 1 of page", refused.Message);
         }
         // the follower refuses a version stored newer than it reads the same way, and what it served stays
-        s.Publisher.Publish(Publish("report", "summary", Report(), Pin()));
-        var reports = new PublishedViews("report", s.Store, s.Publisher, s.Payloads);
-        Assert.Equal(DefinitionFormats.One, reports.Formats);
-        Assert.Contains("format 2", DefinitionFormat.Refusal("report", "summary", 2, 2, reports.Formats)!);
+        s.Publisher.Publish(Publish(ViewDefinitions.Page, "summary", Report(), Pin()));
+        var pages = new PublishedViews(ViewDefinitions.Page, s.Store, s.Publisher, s.Payloads);
+        Assert.Equal(DefinitionFormats.One, pages.Formats);
+        Assert.Contains("format 2", DefinitionFormat.Refusal(ViewDefinitions.Page, "summary", 2, 2, pages.Formats)!);
     }
 
     [Theory]
     [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
-    public void The_registry_lists_and_filters_by_kind(string engine)
+    public void The_registry_lists_every_page_under_the_one_kind(string engine)
     {
         var s = Open(engine);
         s.Publisher.Publish(Model1());
-        s.Publisher.Publish(Publish("dashboard", "sales", Dashboard(), Pin()));
-        s.Publisher.Publish(Publish("dashboard", "ops", Dashboard(), Pin()));
-        s.Publisher.Publish(Publish("report", "summary", Report(), Pin()));
+        s.Publisher.Publish(Publish(ViewDefinitions.Page, "sales", Dashboard(), Pin()));
+        s.Publisher.Publish(Publish(ViewDefinitions.Page, "ops", Dashboard(), Pin()));
+        s.Publisher.Publish(Publish(ViewDefinitions.Page, "summary", Report(), Pin()));
 
-        Assert.Equal(["ops", "sales"], ViewDefinitions.List(s.Publisher, "dashboard").Select(h => h.Name));
-        Assert.Equal(["summary"], ViewDefinitions.List(s.Publisher, "report").Select(h => h.Name));
-        Assert.Equal([("dashboard", "ops"), ("dashboard", "sales"), ("report", "summary")], ViewDefinitions.List(s.Publisher).Select(h => (h.Kind, h.Name)));
-        Assert.Empty(ViewDefinitions.List(s.Publisher, "dashboard", "test"));
+        Assert.Equal(["ops", "sales", "summary"], ViewDefinitions.List(s.Publisher, ViewDefinitions.Page).Select(h => h.Name));
+        Assert.Equal([(ViewDefinitions.Page, "ops"), (ViewDefinitions.Page, "sales"), (ViewDefinitions.Page, "summary")], ViewDefinitions.List(s.Publisher).Select(h => (h.Kind, h.Name)));
+        Assert.Empty(ViewDefinitions.List(s.Publisher, ViewDefinitions.Page, "test"));
         Assert.DoesNotContain(ViewDefinitions.List(s.Publisher), h => h.Kind == "semantic-model");
     }
 
@@ -336,30 +335,30 @@ public sealed class ViewDefinitionTests : IDisposable
         var s = Open(engine);
         // the model has two versions: the first serves in prod, the second was tried in test with the dashboard that needs it
         s.Publisher.Publish(Model1());
-        s.Publisher.Publish(Publish("dashboard", "sales", Dashboard(), Pin(1)));
+        s.Publisher.Publish(Publish(ViewDefinitions.Page, "sales", Dashboard(), Pin(1)));
         s.Publisher.Publish(Model1("test", ModelContent(withSaved: false)));
-        var two = s.Publisher.Publish(Publish("dashboard", "sales", Dashboard(), Pin(2), "test"));
+        var two = s.Publisher.Publish(Publish(ViewDefinitions.Page, "sales", Dashboard(), Pin(2), "test"));
         Assert.Equal(2, two.Version.Version);
         Assert.Equal(2, s.Publisher.Head("semantic-model", Model, "test")!.Active);
         Assert.Equal(1, s.Publisher.Head("semantic-model", Model)!.Active);
 
         // the dashboard alone cannot go: the model version it was published against is not what prod serves
-        var alone = Assert.Throws<PublishRefusedException>(() => s.Publisher.Switch("dashboard", "sales", 2, "ada"));
+        var alone = Assert.Throws<PublishRefusedException>(() => s.Publisher.Switch(ViewDefinitions.Page, "sales", 2, "ada"));
         Assert.Equal(PublishRefusal.DependencyNotActive, alone.Reason);
         Assert.Contains("semantic-model:sales_catalog@2", alone.Message);
-        Assert.Equal(1, s.Publisher.Head("dashboard", "sales")!.Active);
+        Assert.Equal(1, s.Publisher.Head(ViewDefinitions.Page, "sales")!.Active);
 
         // together they go, the model first, in one step
-        var moved = s.Publisher.PromoteWithDependencies("dashboard", "sales", 2, "ada");
-        Assert.Equal([("semantic-model", 2), ("dashboard", 2)], moved.Select(v => (v.Kind, v.Version)));
+        var moved = s.Publisher.PromoteWithDependencies(ViewDefinitions.Page, "sales", 2, "ada");
+        Assert.Equal([("semantic-model", 2), (ViewDefinitions.Page, 2)], moved.Select(v => (v.Kind, v.Version)));
         Assert.Equal(2, s.Publisher.Head("semantic-model", Model)!.Active);
-        Assert.Equal(2, s.Publisher.Head("dashboard", "sales")!.Active);
-        Assert.Empty(s.Publisher.PromoteWithDependencies("dashboard", "sales", 2, "ada"));
+        Assert.Equal(2, s.Publisher.Head(ViewDefinitions.Page, "sales")!.Active);
+        Assert.Empty(s.Publisher.PromoteWithDependencies(ViewDefinitions.Page, "sales", 2, "ada"));
 
         // rollback restores both
-        var back = s.Publisher.RollbackWithDependencies("dashboard", "sales", "ada");
-        Assert.Equal([("dashboard", 1), ("semantic-model", 1)], back.Select(v => (v.Kind, v.Version)));
-        Assert.Equal(1, s.Publisher.Head("dashboard", "sales")!.Active);
+        var back = s.Publisher.RollbackWithDependencies(ViewDefinitions.Page, "sales", "ada");
+        Assert.Equal([(ViewDefinitions.Page, 1), ("semantic-model", 1)], back.Select(v => (v.Kind, v.Version)));
+        Assert.Equal(1, s.Publisher.Head(ViewDefinitions.Page, "sales")!.Active);
         Assert.Equal(1, s.Publisher.Head("semantic-model", Model)!.Active);
     }
 
@@ -369,22 +368,22 @@ public sealed class ViewDefinitionTests : IDisposable
     {
         var s = Open(engine);
         s.Publisher.Publish(Model1());
-        s.Publisher.Publish(Publish("dashboard", "sales", Dashboard(), Pin(1)));
+        s.Publisher.Publish(Publish(ViewDefinitions.Page, "sales", Dashboard(), Pin(1)));
         s.Publisher.Publish(Model1("test", ModelContent(withSaved: false)));
-        s.Publisher.Publish(Publish("dashboard", "sales", Dashboard(), Pin(2), "test"));
-        s.Publisher.Publish(Publish("report", "summary", Report(), Pin(2), "test"));
-        s.Publisher.PromoteWithDependencies("dashboard", "sales", 2, "ada");
-        s.Publisher.PromoteWithDependencies("report", "summary", 1, "ada");
+        s.Publisher.Publish(Publish(ViewDefinitions.Page, "sales", Dashboard(), Pin(2), "test"));
+        s.Publisher.Publish(Publish(ViewDefinitions.Page, "summary", Report(), Pin(2), "test"));
+        s.Publisher.PromoteWithDependencies(ViewDefinitions.Page, "sales", 2, "ada");
+        s.Publisher.PromoteWithDependencies(ViewDefinitions.Page, "summary", 1, "ada");
         Assert.Equal(2, s.Publisher.Head("semantic-model", Model)!.Active);
 
-        var refused = Assert.Throws<PublishRefusedException>(() => s.Publisher.RollbackWithDependencies("dashboard", "sales", "ada"));
-        Assert.Contains("the report 'summary' needs that version", refused.Message);
+        var refused = Assert.Throws<PublishRefusedException>(() => s.Publisher.RollbackWithDependencies(ViewDefinitions.Page, "sales", "ada"));
+        Assert.Contains("the page 'summary' needs that version", refused.Message);
         // nothing moved
-        Assert.Equal(2, s.Publisher.Head("dashboard", "sales")!.Active);
+        Assert.Equal(2, s.Publisher.Head(ViewDefinitions.Page, "sales")!.Active);
         Assert.Equal(2, s.Publisher.Head("semantic-model", Model)!.Active);
 
         // the registry's plain rollback still returns the dashboard alone, as for any kind
-        Assert.Equal(1, s.Publisher.Rollback("dashboard", "sales", "ada").Version);
+        Assert.Equal(1, s.Publisher.Rollback(ViewDefinitions.Page, "sales", "ada").Version);
     }
 
     [Theory]
@@ -399,11 +398,11 @@ public sealed class ViewDefinitionTests : IDisposable
         var bad = files.Add("logo.png", svg, "image/png");
 
         // the widget names the hash of the PNG; the svg stored as a png has another hash, so its widget names it
-        Assert.True(s.Publisher.Publish(Publish("dashboard", "sales", Dashboard(image: true), Pin(), files: [good])).Changed);
+        Assert.True(s.Publisher.Publish(Publish(ViewDefinitions.Page, "sales", Dashboard(image: true), Pin(), files: [good])).Changed);
         var text = Dashboard(image: true).Replace(PngSha, bad.Sha256);
-        var refused = Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish("dashboard", "other", text, Pin(), files: [bad])));
+        var refused = Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish(ViewDefinitions.Page, "other", text, Pin(), files: [bad])));
         Assert.Contains("DBD-VIEW-003", refused.Message);
         Assert.Contains("The bytes are not a image/png.", refused.Message);
-        Assert.Contains("DBD-VIEW-063", Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish("dashboard", "third", Dashboard(image: true), Pin()))).Message);
+        Assert.Contains("DBD-VIEW-063", Assert.Throws<PublishRefusedException>(() => s.Publisher.Publish(Publish(ViewDefinitions.Page, "third", Dashboard(image: true), Pin()))).Message);
     }
 }

@@ -42,7 +42,7 @@ public class ResolveTests
     {
         var ids = Regex.Matches(widgets, @"^  ([a-z][a-z0-9_-]*):", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
         var tiles = string.Join("\n", ids.Select((id, i) => $"      - {{widget: {id}, x: 0, y: {i * 2}, w: 12, h: 2}}"));
-        var yaml = $"schemaVersion: 1\nkind: {kind}\ntitle: Test\nparameters: {parameters}\n{(links.Length > 0 ? "links:\n" + links + "\n" : "")}widgets:\n{widgets}\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {ids.Count * 2}}}\n    tiles:\n{tiles}\n";
+        var yaml = $"schema: page/1\nkind: {kind}\ntitle: Test\nparameters: {parameters}\n{(links.Length > 0 ? "links:\n" + links + "\n" : "")}widgets:\n{widgets}\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {{columns: 12, rows: {ids.Count * 2}}}\n    tiles:\n{tiles}\n";
         var loaded = ViewsLoader.Load(yaml, "test.yaml");
         Assert.True(loaded.Ok, Conformance.Describe(loaded.Diagnostics) + "\n" + yaml);
         return loaded.Document!;

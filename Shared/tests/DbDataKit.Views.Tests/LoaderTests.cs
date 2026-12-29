@@ -156,15 +156,31 @@ public class LoaderTests
     }
 
     [Fact]
-    public void A_newer_format_is_refused_naming_the_kind_the_file_and_both_numbers()
+    public void A_newer_format_is_refused_naming_the_file_and_both_numbers()
     {
         var result = ViewsLoader.Load(Conformance.Read("bad/newer-format.json"), "views/old.json");
         var d = Assert.Single(result.Diagnostics);
         Assert.Equal(ViewsCodes.FormatNewer, d.Code);
-        Assert.Contains("dashboard", d.Message);
         Assert.Contains("views/old.json", d.Message);
-        Assert.Contains("format 2", d.Message);
-        Assert.Contains("format 1", d.Message);
+        Assert.Contains("page/2", d.Message);
+        Assert.Contains("page/1", d.Message);
+    }
+
+    [Fact]
+    public void A_dashboard_1_or_report_1_file_is_refused_naming_the_file_and_what_to_write_instead()
+    {
+        var dashboard = Assert.Single(ViewsLoader.Load(Conformance.Read("bad/retired-dashboard-1.json"), "dashboards/sales.json").Diagnostics);
+        Assert.Equal((ViewsCodes.FormatRetired, ConfigSeverity.Error), (dashboard.Code, dashboard.Severity));
+        Assert.Contains("'dashboards/sales.json' is a dashboard/1 file", dashboard.Message);
+        Assert.Contains(ViewsFormat.Header(), dashboard.Message);
+        Assert.Equal(ViewsFormat.RetiredFix, dashboard.Fix);
+        Assert.Contains("`type: external`", dashboard.Fix);
+        var report = Assert.Single(ViewsLoader.Load("schemaVersion: 1\nkind: report\ntitle: Monthly\n", "reports/monthly.yaml").Diagnostics);
+        Assert.Equal(ViewsCodes.FormatRetired, report.Code);
+        Assert.Contains("'reports/monthly.yaml' is a report/1 file", report.Message);
+        // a file that says both is a page with a key it does not have
+        var both = Assert.Single(ViewsLoader.Load("schema: page/1\nschemaVersion: 1\nkind: report\n", "both.yaml").Diagnostics);
+        Assert.Equal(ViewsCodes.UnknownKey, both.Code);
     }
 
     [Fact]
