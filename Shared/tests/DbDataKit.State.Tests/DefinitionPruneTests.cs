@@ -52,7 +52,7 @@ public sealed class DefinitionPruneTests : IDisposable
     {
         var (publisher, _, store) = Open(engine);
         for (var i = 1; i <= 4; i++) publisher.Publish(Serve("semantic-model", "sales", "m" + i));
-        publisher.Publish(Serve("dashboard", "kpi", "d1", ["semantic-model:sales@4"]));
+        publisher.Publish(Serve(DefinitionKindNames.Page, "kpi", "d1", ["semantic-model:sales@4"]));
 
         // version 4 is active and pinned; ask to remove 1..4 by name
         var plan = publisher.Prune("semantic-model", "sales", "root", versions: [1, 2, 3, 4], dryRun: false);
@@ -63,11 +63,11 @@ public sealed class DefinitionPruneTests : IDisposable
         // the dashboard moves on; the pin goes with its version only when that is pruned
         publisher.Publish(Serve("semantic-model", "sales", "m5"));
         publisher.Publish(Serve("semantic-model", "sales", "m6"));
-        publisher.Publish(Serve("dashboard", "kpi", "d2", ["semantic-model:sales@6"]));
-        publisher.Publish(Serve("dashboard", "kpi", "d3", ["semantic-model:sales@6"]));
+        publisher.Publish(Serve(DefinitionKindNames.Page, "kpi", "d2", ["semantic-model:sales@6"]));
+        publisher.Publish(Serve(DefinitionKindNames.Page, "kpi", "d3", ["semantic-model:sales@6"]));
         var more = publisher.Prune("semantic-model", "sales", "root", versions: [4], dryRun: true);
-        Assert.Contains(more.Retained, r => r.Version == 4 && r.Reason.Contains("dashboard 'kpi' version 1", StringComparison.Ordinal));
-        publisher.Prune("dashboard", "kpi", "root", versions: [1], dryRun: false);
+        Assert.Contains(more.Retained, r => r.Version == 4 && r.Reason.Contains("page 'kpi' version 1", StringComparison.Ordinal));
+        publisher.Prune(DefinitionKindNames.Page, "kpi", "root", versions: [1], dryRun: false);
         Assert.Equal([4], publisher.Prune("semantic-model", "sales", "root", versions: [4], dryRun: true).Remove);
     }
 
