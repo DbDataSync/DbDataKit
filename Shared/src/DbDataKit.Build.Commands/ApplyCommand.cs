@@ -1,3 +1,4 @@
+using DbDataKit.Lineage;
 using DbDataKit.Build.State;
 using DbDataKit.Build.Apply;
 using DbDataKit.Build.Core;
@@ -266,6 +267,8 @@ internal static class ApplyCommand
         // plan 21 CH06: a column a published consumer reads is not dropped or retyped. The Gateways' lineage is asked when the run is given it (a dry run too, so it says what the apply would refuse); an allowance given by name is in the document
         if (!mode.Refresh)
         {
+            // what the plan takes away, recorded for the control service, which asks the linked Gateways before it starts the approved run
+            output.Payload(ApplyPlanContract.Property, ApplyPlanContract.Write(new ApplyPlanContractReport(dryRun, DbDataKit.Runner.RunnerProtocol.StatementsDigest(planText), BuildContractGuard.Changes(plan, config, env))));
             var guard = BuildContractGuard.CheckAsync(plan, config, env, mode.AllowConsumers ?? []).GetAwaiter().GetResult();
             if (guard.Note is { } guardNote) error.WriteLine("note: " + guardNote);
             if (guard.Refusals.Count > 0)

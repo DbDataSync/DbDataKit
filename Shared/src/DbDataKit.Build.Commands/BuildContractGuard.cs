@@ -19,15 +19,15 @@ internal static class BuildContractGuard
     internal static IReadOnlyList<(PlanStep Step, string Verb, string Column)> Steps(Plan plan) =>
         [.. plan.Steps.Where(s => s.Type == StepType.Ddl).Select(s => (Step: s, Change: ContractSteps.Of(s.Description, s.Reasons))).Where(x => x.Change is not null).Select(x => (x.Step, x.Change!.Value.Verb, x.Change.Value.Column))];
 
-    /// <summary>The refusals (DDB-444) for the plan's drops and retypes; empty when none is read by a consumer (or the check was allowed). <paramref name="allowed"/> are the <c>--allow-consumer</c> values.</summary>
-    public static async Task<(IReadOnlyList<Diagnostic> Refusals, IReadOnlyList<string> AllowancesUsed, string? Note)> CheckAsync(Plan plan, ProjectConfig config, Func<string, string?> env, IReadOnlyCollection<string> allowed, Func<string, IGatewayLineage?>? clientFor = null, CancellationToken ct = default)
+    /// <summary>
+    /// Each column the plan takes away, named as the lineage graph names it (<see cref="BuildLineage.IdentityOf"/>, which reads the connection's address): what a dry run on a Runner records, so the control service can ask the
+    /// linked Gateways before it starts the approved run (<see cref="ApplyPlanContract"/>).
+    /// </summary>
+    public static IReadOnlyList<ContractedColumn> Changes(Plan plan, ProjectConfig config, Func<string, string?> env)
     {
         var steps = Steps(plan);
-        if (steps.Count == 0) return ([], [], null);
-        if (clientFor?.Invoke(plan.Connection) is not { } client)
-            return ([], [], $"The plan drops or retypes {steps.Count} column(s) and nothing was asked which published consumers read them: this run has no Gateway lineage to ask.");
-        var identityOf = BuildLineage.IdentityOf(config, env);
-        var connection = identityOf(plan.Connection);
+        if (steps.Count == 0) return [];
+        var connection = BuildLineage.IdentityOf(config, env)(plan.Connection);
         var changes = new List<ContractedColumn>();
         foreach (var (step, verb, column) in steps)
         {
@@ -36,7 +36,17 @@ internal static class BuildContractGuard
             var what = verb switch { "drop" => "drop", "rename" => "rename away", _ => "retype" };
             changes.Add(new ContractedColumn($"{what} the column '{column}' of '{step.Object}' (step {step.Id}, connection {plan.Connection})", LineageIdentity.Column(connection, dataset, column), dataset.ToString()));
         }
+        return changes;
+    }
 
+    /// <summary>The refusals (DDB-444) for the plan's drops and retypes; empty when none is read by a consumer (or the check was allowed). <paramref name="allowed"/> are the <c>--allow-consumer</c> values.</summary>
+    public static async Task<(IReadOnlyList<Diagnostic> Refusals, IReadOnlyList<string> AllowancesUsed, string? Note)> CheckAsync(Plan plan, ProjectConfig config, Func<string, string?> env, IReadOnlyCollection<string> allowed, Func<string, IGatewayLineage?>? clientFor = null, CancellationToken ct = default)
+    {
+        var steps = Steps(plan);
+        if (steps.Count == 0) return ([], [], null);
+        if (clientFor?.Invoke(plan.Connection) is not { } client)
+            return ([], [], $"The plan drops or retypes {steps.Count} column(s) and nothing was asked which published consumers read them: this run has no Gateway lineage to ask.");
+        var changes = Changes(plan, config, env);
         var fetched = await client.FetchAsync(ct).ConfigureAwait(false);
         var verdict = ContractGuard.Check(changes, fetched.Graphs, fetched.Unreachable, allowed, "--allow-consumer");
         var refusals = verdict.Refusals.Select(r => new Diagnostic(DiagnosticCatalog.ConsumerReadsColumn, new($"plan:{plan.Id}", 0, 0), r)).ToList();

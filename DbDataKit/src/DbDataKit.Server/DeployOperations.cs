@@ -48,7 +48,8 @@ public sealed record DeployRunStartInput(
     [property: Description("Run the version the deploy's channel serves now, not the version the deploy staged.")] bool Served = false,
     [property: Description("Wait up to 10 seconds for the run's answer (the rows of a preview, a strategy's candidates), passed on and kept nowhere.")] bool Answer = false,
     [property: Description("A dry run of the staged version: it reads and changes nothing it keeps. Only a task that declares one takes it.")] bool DryRun = false,
-    [property: Description("For a task that creates, alters or drops tables: the exact statements the person read and approved, which the console signs with the run.")] string? Statements = null);
+    [property: Description("For a task that creates, alters or drops tables: the exact statements the person read and approved, which the console signs with the run.")] string? Statements = null,
+    [property: Description("For Build's apply_plan with statements: the dry run of the same plan, whose columns the console asks the linked Gateways about before the run starts.")] string? CheckedRun = null);
 
 /// <summary>The input of <c>deploy-run show</c>.</summary>
 public sealed record DeployRunShowInput(
@@ -340,7 +341,8 @@ public sealed class DeployOperations(ConsoleDeploys deploys, ConsoleDeployRuns r
     {
         var task = TaskName(input.Task);
         var person = Person(caller);
-        var done = await runs.StartAsync(input.Deploy, task, input.Inputs ?? new Dictionary<string, string>(), input.Served, person, ct, false, input.DryRun, input.Statements, caller);
+        Guid? checkedRun = string.IsNullOrWhiteSpace(input.CheckedRun) ? null : RunId(input.CheckedRun.Trim());
+        var done = await runs.StartAsync(input.Deploy, task, input.Inputs ?? new Dictionary<string, string>(), input.Served, person, ct, false, input.DryRun, input.Statements, caller, checkedRun);
         var body = Answered(done);
         var run = body["run"] as JsonObject ?? [];
         var answered = input.Answer && Guid.TryParse(Str(run, "run_id"), out var started)

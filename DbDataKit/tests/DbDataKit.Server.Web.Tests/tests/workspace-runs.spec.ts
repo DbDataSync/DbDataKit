@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { signInNewAdmin } from './people'
-import { RUNNER, SERVER, mockWorkspace } from './workspace-fake'
+import { RUNNER, SERVER, mockWorkspace, provisionStatement } from './workspace-fake'
 
 // A Sync build published through the console is run through the console (docs/publishing.md, "Runs of a deployed build"): the Provisioning tab applies the setup of a
 // replication's table with the set's task provision of the version the deploy staged, and the Runs tab runs a replication now and tests a connection's login, each
@@ -50,10 +50,16 @@ test('a Sync build published through the console has its setup applied, a replic
   const target = page.locator('[data-testid="wsp-prov-side"][data-side="target"]')
   await expect(target).toHaveAttribute('data-state', 'missing')
   await target.getByTestId('wsp-prov-apply').click()
+  // Apply runs provision's dry run first: its statements are shown, and the run waits for the person's approval
+  await expect(page.getByTestId('wsp-prov-statements')).toHaveText(provisionStatement('orders'))
+  expect(fake.runs.at(-1)).toMatchObject({ task: 'provision', dryRun: true })
+  await expect(page.getByTestId('wsp-prov-apply-approved')).toBeDisabled()
+  await page.getByTestId('wsp-prov-approve').check()
+  await page.getByTestId('wsp-prov-apply-approved').click()
   const applied = page.getByTestId('wsp-prov-run-result')
   await expect(applied).toHaveAttribute('data-outcome', 'succeeded')
   await expect(applied.getByTestId('wsp-prov-run-step')).toHaveText('Done: Create the table of orders')
-  expect(fake.runs.at(-1)).toMatchObject({ task: 'provision', served: false, inputs: { replication: 'orders', mapping: 'orders', action: 'createTargetTable' } })
+  expect(fake.runs.at(-1)).toMatchObject({ task: 'provision', served: false, dryRun: false, statements: provisionStatement('orders'), inputs: { replication: 'orders', mapping: 'orders', action: 'createTargetTable' } })
 
   // Runs: the replication runs now as the channel serves it, its pass comes back, and the run links to the Runner's screens in the console
   await page.getByTestId('wsp-tab-runs').click()

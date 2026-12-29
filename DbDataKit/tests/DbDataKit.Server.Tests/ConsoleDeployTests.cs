@@ -35,7 +35,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     /// <summary>
     /// The stand-in of <c>dbdatabuild</c> for the verbs the Workspace runs to check and package a project: a draft with a file named <c>broken</c> is refused in the program's way (the file, on the error output, exit
     /// 1); otherwise the package is a <c>package/1</c> manifest whose manual tasks <c>load</c>, <c>provision</c> and <c>preview</c> read the connection slot <c>source</c>, with the project's files under <c>files/</c>. A draft with a file named <c>read-only</c> declares the slot <c>access: read</c>. A draft with a file named
-/// <c>preflight</c> also has the manual task <c>preflight</c>, and a draft with a file named <c>native</c> carries a 4 MB native library, <c>bin/libduckdb.so</c>, the same in every build. The operations package
+/// <c>preflight</c> also has the manual task <c>preflight</c>, a draft with a file named <c>apply-plan</c> the manual task <c>apply_plan</c> that declares a dry run and <c>ddl</c>, and a draft with a file named <c>native</c> carries a 4 MB native library, <c>bin/libduckdb.so</c>, the same in every build. The operations package
     /// (<c>--operations</c>) is the same manifest under the name it is given, without the native library.
     /// </summary>
     private const string Tool = """
@@ -50,6 +50,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
           if [ -e "$root/native" ] && [ "$ops" = "0" ]; then head -c 4194304 /dev/zero | tr '\0' 'n' > "$out/files/bin/libduckdb.so"; fi
           printf 'schema: package/1\nname: %s\nlaunch: { kind: assembly, assembly: bin/Orders.dll }\nbuilt_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: load\n    entry: { type: Orders.Load }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: provision\n    entry: { type: Orders.Provision }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n  - name: preview\n    entry: { type: Orders.Preview }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' "$pkg" > "$out/package.yaml"
           if [ -e "$root/preflight" ]; then printf '  - name: preflight\n    entry: { type: Orders.Preflight }\n    triggers:\n      - manual: true\n    connections:\n      - { name: source, kind: sqlserver }\n' >> "$out/package.yaml"; fi
+          if [ -e "$root/apply-plan" ]; then printf '  - name: apply_plan\n    entry: { type: Orders.ApplyPlan }\n    triggers:\n      - manual: true\n    capabilities: [dry-run, ddl]\n    connections:\n      - { name: source, kind: sqlserver }\n' >> "$out/package.yaml"; fi
           if [ -e "$root/read-only" ]; then sed -i 's/kind: sqlserver }/kind: sqlserver, access: read }/' "$out/package.yaml"; fi
         fi
         if [ "$verb" = "project publish" ]; then echo "{\"data\":{\"package\":\"$pkg\",\"files\":1,\"tasks\":[{\"name\":\"load\",\"plan\":\"refresh\"}]}}"; exit 0; fi
@@ -488,7 +489,17 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     /// <summary>What each task records while it runs on the runner, as the real ones do: provision its report of statements, load a pass of a mapping, contract its plan (dropping one column) or, approved, what it ran.</summary>
     private static IReadOnlyList<(string Step, string Result)> StepsOf(DbDataKit.Runner.Execution.TaskRunRequest request) => request.Task.Task switch
     {
+        // provision's dry run reports the statements it would run, its approved run what it ran
+        "provision" when request.Inputs.ContainsKey(DbDataKit.Runner.RunnerProtocol.DryRunInput) =>
+            [("provision-statements", new JsonObject { ["mapping"] = request.Inputs.GetValueOrDefault("mapping"), ["statementText"] = ProvisionStatements }.ToJsonString())],
         "provision" => [("provision-applied", new JsonObject { ["steps"] = new JsonArray(new JsonObject { ["title"] = $"Create the table of {request.Inputs.GetValueOrDefault("mapping")}", ["succeeded"] = true }) }.ToJsonString())],
+        // apply_plan records the columns its plan takes away, read with the plan it was given, as Build's does
+        "apply_plan" => [(DbDataKit.Lineage.ApplyPlanContract.ResultStep, new JsonObject
+        {
+            ["ok"] = true, [DbDataKit.Lineage.ApplyPlanContract.Property] = DbDataKit.Lineage.ApplyPlanContract.Write(new DbDataKit.Lineage.ApplyPlanContractReport(
+                request.Inputs.ContainsKey(DbDataKit.Runner.RunnerProtocol.DryRunInput), DbDataKit.Runner.RunnerProtocol.StatementsDigest(request.Inputs.GetValueOrDefault("plan_text") ?? ""),
+                [new DbDataKit.Lineage.ContractedColumn("drop the column 'region' of 'sales.orders' (step 1, connection wh)", WarehouseOrders + "#region", WarehouseOrders)])),
+        }.ToJsonString())],
         // the package risky finds an error on its database, any other a warning
         "preflight" => [(DbDataKit.Runner.Preflight.StepName, DbDataKit.Runner.Preflight.Document("status", request.Task.Package == "risky"
             ? [new DbDataKit.Runner.PreflightFinding(DbDataKit.Runner.Preflight.Error, "The deployed structure differs from the project: the table orders has no column region.", "source")]
@@ -503,6 +514,12 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         }.ToJsonString())],
         _ => [],
     };
+
+    /// <summary>The statements the stand-in provision's dry run reports.</summary>
+    private const string ProvisionStatements = "CREATE TABLE orders (id int)";
+
+    /// <summary>The table the stand-in apply_plan's plan drops a column of, as the lineage graph names it.</summary>
+    private const string WarehouseOrders = "postgres://pg01/dwh.sales.orders";
 
     /// <summary>The statements of the contract plan the stand-in task reports.</summary>
     private const string ContractStatements = "ALTER TABLE territory DROP COLUMN region";
@@ -544,15 +561,30 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         var deploy = (string)record["id"]!;
         Assert.Equal(["load", "preview", "provision"], record["tasks"]!.AsArray().Select(t => (string?)t).Order());
 
-        // Apply on the Provisioning tab: the manual task provision of the staged version, run for the person, its report read back through the console
-        var applied = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "provision", ["inputs"] = new JsonObject { ["replication"] = "orders", ["mapping"] = "orders", ["action"] = "create" } });
+        // provision creates tables: the run route refuses it without statements a person approved
+        JsonObject ProvisionInputs() => new() { ["replication"] = "orders", ["mapping"] = "orders", ["action"] = "create" };
+        var unapproved = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "provision", ["inputs"] = ProvisionInputs() });
+        Assert.Equal(HttpStatusCode.Forbidden, unapproved.Status);
+        Assert.Contains("only from the console after a person approves its statements", (string?)unapproved.Body!["error"]);
+        Assert.DoesNotContain(tasks.Requests, r => r.Task.Task == "provision");
+
+        // Apply on the Provisioning tab: first the dry run, whose statements the person reads
+        var planned = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "provision", ["dryRun"] = true, ["inputs"] = ProvisionInputs() });
+        Assert.True(planned.Status == HttpStatusCode.Accepted, planned.Body?.ToJsonString());
+        var plan = await RunThroughConsoleAsync(deploy, (string)planned.Body!["run"]!["run_id"]!, "provision-statements");
+        Assert.Equal(ProvisionStatements, (string?)plan["steps"]![0]!["result"]!["statementText"]);
+
+        // then the run of the statements the person approved: the manual task provision of the staged version, run for the person, its report read back through the console
+        var applied = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "provision", ["inputs"] = ProvisionInputs(), ["statements"] = ProvisionStatements });
         Assert.True(applied.Status == HttpStatusCode.Accepted, applied.Body?.ToJsonString());
         Assert.Equal(("provision", "orders", "dev", "1", runnerId), ((string?)applied.Body!["run"]!["task"], (string?)applied.Body["run"]!["package"], (string?)applied.Body["run"]!["channel"], (string?)applied.Body["run"]!["version"], (string?)applied.Body["run"]!["instance"]));
         var provision = await RunThroughConsoleAsync(deploy, (string)applied.Body["run"]!["run_id"]!, "provision-applied");
         Assert.Equal("succeeded", (string?)provision["outcome"]);
         Assert.Equal("Create the table of orders", (string?)provision["steps"]![0]!["result"]!["steps"]![0]!["title"]);
-        var asked = tasks.Requests.Single(r => r.Task.Task == "provision");
+        var asked = tasks.Requests.Single(r => r.Task.Task == "provision" && !r.Inputs.ContainsKey(DbDataKit.Runner.RunnerProtocol.DryRunInput));
         Assert.Equal(("1", "orders", "create"), (asked.PackageVersion, asked.Inputs["mapping"], asked.Inputs["action"]));
+        // the runner gave the task the digest of the statements the person approved, which it checks before it changes anything
+        Assert.Equal(DbDataKit.Runner.RunnerProtocol.StatementsDigest(ProvisionStatements), asked.Inputs[DbDataKit.Runner.RunnerProtocol.ApprovedStatementsInput]);
         Assert.Contains("Ada Admin", asked.RequestedBy);
 
         // Run now on the Runs tab runs the version the channel serves: the build is published served, then the replication's task runs and its pass comes back
@@ -574,7 +606,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         // each is audited under the person, on the runner
         var audited = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: ConsoleDeployRuns.RunVerb));
-        Assert.Equal(2, audited.Count(a => a.Entry.ActorId == personId && a.Entry.Outcome == AuditEvent.Ok && a.Entry.TargetId == runnerId));
+        Assert.Equal(3, audited.Count(a => a.Entry.ActorId == personId && a.Entry.Outcome == AuditEvent.Ok && a.Entry.TargetId == runnerId));
         Assert.NotEmpty(console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: ConsoleDeployRuns.BindingTestVerb)));
 
         // the Workspace server knows nothing of where the build went: it lists no target and runs no task (the relay passes neither call)
@@ -821,6 +853,67 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Equal(DbDataKit.Runner.RunnerProtocol.StatementsDigest(ContractStatements), asked.Inputs[DbDataKit.Runner.RunnerProtocol.ApprovedStatementsInput]);
         var allowances = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: ConsoleDeployRuns.AllowConsumerVerb));
         Assert.Contains(allowances, a => a.Entry.ActorId == personId && a.Entry.Detail!.Contains("gateway:Gateway gone"));
+    }
+
+    [Fact]
+    public async Task A_plan_that_drops_a_column_a_linked_gateway_serves_is_refused_before_it_is_queued_naming_the_consumer_and_runs_once_allowed_by_name()
+    {
+        // a Gateway of the Runner's group's partner group, whose graph shows the dashboard 'sales' in channel 'test' reading the column the plan drops
+        var consumer = new DbDataKit.Lineage.LineageNode("suite://gateway-1/dashboard/sales~test", DbDataKit.Lineage.NodeKind.Consumer, "sales", false, new Dictionary<string, string> { ["consumer"] = "dashboard", ["channel"] = "test" });
+        var graph = new DbDataKit.Lineage.LineageGraph(
+            [new(WarehouseOrders, DbDataKit.Lineage.NodeKind.Dataset, "sales.orders"), new(WarehouseOrders + "#region", DbDataKit.Lineage.NodeKind.Column, "region"), new("suite://gateway-1/semantic/sales", DbDataKit.Lineage.NodeKind.Serving, "sales"), consumer],
+            [new(WarehouseOrders + "#region", "suite://gateway-1/semantic/sales", DbDataKit.Lineage.EdgeKind.Binds, DbDataKit.Lineage.Granularity.Column, DbDataKit.Lineage.Confidence.Derived),
+                new("suite://gateway-1/semantic/sales", consumer.Id, DbDataKit.Lineage.EdgeKind.Reads, DbDataKit.Lineage.Granularity.Table, DbDataKit.Lineage.Confidence.Declared)]);
+        await using var gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1",
+            map: server => server.MapGet("/api/v1/lineage", () => Microsoft.AspNetCore.Http.Results.Json(DbDataKit.Lineage.LineageJson.Write(graph))));
+        var joined = await gateway.JoinAsync(console, ServerRole.Viewer, "Edge gateway");
+        console.Services.GetRequiredService<ConsoleGroupLinks>().LinkJoined(joined);
+
+        var (draft, build) = await BuildAsync("warehouse", "build", new Dictionary<string, string> { ["apply-plan"] = "" });
+        var staged = await DeployAsync("warehouse", draft, build, new JsonObject { ["channel"] = "dev", ["bind"] = new JsonObject { ["source"] = "wh" } });
+        Assert.True(staged.Status == HttpStatusCode.OK, staged.Body?.ToJsonString());
+        var deploy = (string)staged.Body!["deploy"]!["id"]!;
+        const string PlanText = "steps:\n  - {id: 1, kind: drop_column, object: sales.orders, column: region}\n";
+        JsonObject Inputs(string? allow = null)
+        {
+            var inputs = new JsonObject { ["connection"] = "wh", ["plan"] = "drop-region", ["plan_text"] = PlanText };
+            if (allow is not null) inputs[DbDataKit.Lineage.ApplyPlanContract.AllowInput] = allow;
+            return inputs;
+        }
+
+        // an approved apply with no dry run of the plan is refused: the console has nothing to ask the Gateways about
+        var unread = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "apply_plan", ["inputs"] = Inputs(), ["statements"] = PlanText });
+        Assert.Equal(HttpStatusCode.Conflict, unread.Status);
+        Assert.Contains("Run a dry run of this plan first", (string?)unread.Body!["error"]);
+
+        // the dry run records the column the plan drops
+        var planned = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "apply_plan", ["dryRun"] = true, ["inputs"] = Inputs() });
+        Assert.True(planned.Status == HttpStatusCode.Accepted, planned.Body?.ToJsonString());
+        var checkedRun = (string)planned.Body!["run"]!["run_id"]!;
+        await RunThroughConsoleAsync(deploy, checkedRun, DbDataKit.Lineage.ApplyPlanContract.ResultStep);
+
+        // statements of another plan than the dry run read are refused
+        var other = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "apply_plan", ["inputs"] = Inputs(), ["statements"] = "steps: []\n", ["checkedRun"] = checkedRun });
+        Assert.Equal(HttpStatusCode.Conflict, other.Status);
+        Assert.Contains("not a dry run that read the plan you approved", (string?)other.Body!["error"]);
+
+        // the approved apply is refused before it is queued, naming the consumer and its Gateway, with the allowance that lets it go on
+        var refused = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "apply_plan", ["inputs"] = Inputs(), ["statements"] = PlanText, ["checkedRun"] = checkedRun });
+        Assert.True(refused.Status == HttpStatusCode.Conflict, refused.Body?.ToJsonString());
+        Assert.Contains("the dashboard 'sales' published in channel 'test' on 'Edge gateway'", (string?)refused.Body!["error"]);
+        var named = Assert.Single(refused.Body["consumers"]!.AsArray())!;
+        Assert.Equal(("sales@test", "sales", "dashboard", "test", "Edge gateway"), ((string?)named["allow"], (string?)named["name"], (string?)named["kind"], (string?)named["channel"], (string?)named["gateways"]![0]));
+        Assert.DoesNotContain(tasks.Requests, r => r.Task.Task == "apply_plan" && !r.Inputs.ContainsKey(DbDataKit.Runner.RunnerProtocol.DryRunInput));
+        var audit = console.Services.GetRequiredService<AuditLog>();
+        Assert.Contains(audit.Read(new AuditQuery(Verb: ConsoleDeployRuns.RunVerb)), a => a.Entry.Outcome == AuditEvent.Refused && a.Entry.Detail!.Contains("sales"));
+
+        // allowed by name, it runs, and the allowance is audited under the person
+        var ran = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "apply_plan", ["inputs"] = Inputs("sales@test"), ["statements"] = PlanText, ["checkedRun"] = checkedRun });
+        Assert.True(ran.Status == HttpStatusCode.Accepted, ran.Body?.ToJsonString());
+        await RunThroughConsoleAsync(deploy, (string)ran.Body!["run"]!["run_id"]!, DbDataKit.Lineage.ApplyPlanContract.ResultStep);
+        var asked = tasks.Requests.Single(r => r.Task.Task == "apply_plan" && !r.Inputs.ContainsKey(DbDataKit.Runner.RunnerProtocol.DryRunInput));
+        Assert.Equal("sales@test", asked.Inputs[DbDataKit.Lineage.ApplyPlanContract.AllowInput]);
+        Assert.Contains(audit.Read(new AuditQuery(Verb: ConsoleDeployRuns.AllowConsumerVerb)), a => a.Entry.ActorId == personId && a.Entry.Detail!.Contains("sales@test"));
     }
 
     [Fact]

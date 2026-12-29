@@ -68,8 +68,59 @@ public class MappingProvisioner(
         }
     }
 
-    public async Task<ApplyResult> ApplyAsync(
+    /// <summary>
+    /// The statements <see cref="ApplyAsync"/> of <paramref name="action"/> would run now, planned against the live databases with the read login: what a person reads and approves before the apply runs.
+    /// Nothing is changed. The apply plans again and runs its statements only when <c>approve</c> accepts them, so a database that changed in between stops it before a statement runs.
+    /// Design: docs/publishing.md#runs-of-a-deployed-build
+    /// </summary>
+    public async Task<IReadOnlyList<ProvisioningStep>> PlanApplyAsync(
         string replicationName, string mappingName, string action, CancellationToken cancellationToken)
+    {
+        var (task, mapping, source, target) = LoadMapping(replicationName, mappingName);
+        if (action is not (ProvisioningActions.EnableSourceChangeCapture or ProvisioningActions.CreateTargetTable or ProvisioningActions.AlterTargetTable))
+            throw new ConfigValidationException($"Unknown provisioning action '{action}'.");
+
+        var (sourceConnection, sourceDriver) = await connections.OpenAsync(source.ConnectionName, CredentialRole.Read, cancellationToken);
+        try
+        {
+            if (action == ProvisioningActions.EnableSourceChangeCapture)
+                return (await PlanEnableSourceChangeCaptureAsync(task, mapping, source, sourceConnection, sourceDriver, cancellationToken)).Steps;
+
+            var (targetConnection, targetDriver) = await connections.OpenAsync(target.ConnectionName, CredentialRole.Read, cancellationToken);
+            try
+            {
+                return (await PlanTargetAsync(task, mapping, source, target, sourceConnection, sourceDriver, targetConnection, targetDriver, cancellationToken)).Steps;
+            }
+            finally
+            {
+                await targetConnection.DisposeAsync();
+            }
+        }
+        finally
+        {
+            await sourceConnection.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// The statements <see cref="ApplyReplicationPlanAsync"/> of <paramref name="stepIds"/> would run now, in the order it runs them, planned with the read login. A selected id the fresh plan no longer has runs nothing.
+    /// </summary>
+    public async Task<IReadOnlyList<ReplicationProvisioningStep>> PlanReplicationApplyAsync(
+        string replicationName, IReadOnlyList<string> stepIds, CancellationToken cancellationToken) =>
+        SelectedSteps(await GetReplicationPlanAsync(replicationName, cancellationToken), stepIds);
+
+    /// <summary>The steps of <paramref name="plan"/> that <paramref name="stepIds"/> select, group by group, in the order an apply runs them.</summary>
+    private static IReadOnlyList<ReplicationProvisioningStep> SelectedSteps(ReplicationProvisioningPlan plan, IReadOnlyList<string> stepIds)
+    {
+        var selected = new HashSet<string>(stepIds);
+        return [.. plan.Groups.SelectMany(g => g.Steps).Where(s => selected.Contains(s.Id))];
+    }
+
+    /// <param name="approve">
+    /// Given the statements the apply is about to run, before it runs any; it throws to stop the apply with nothing changed (a run on a Runner checks them against the statements the person approved).
+    /// </param>
+    public async Task<ApplyResult> ApplyAsync(
+        string replicationName, string mappingName, string action, CancellationToken cancellationToken, Action<IReadOnlyList<string>>? approve = null)
     {
         var (task, mapping, source, target) = LoadMapping(replicationName, mappingName);
 
@@ -80,6 +131,7 @@ public class MappingProvisioner(
             {
                 var plan = await PlanEnableSourceChangeCaptureAsync(
                     task, mapping, source, sourceConnection, sourceDriver, cancellationToken);
+                approve?.Invoke([.. plan.Steps.Select(s => s.CommandText)]);
                 var (results, finalState) = await RunStepsAsync(sourceConnection, plan, cancellationToken);
 
                 if (finalState == ProvisioningState.Satisfied)
@@ -105,6 +157,7 @@ public class MappingProvisioner(
                     var plan = await PlanTargetAsync(
                         task, mapping, source, target, sourceConnection, sourceDriver, targetConnection, targetDriver,
                         cancellationToken);
+                    approve?.Invoke([.. plan.Steps.Select(s => s.CommandText)]);
                     var (results, finalState) = await RunStepsAsync(targetConnection, plan, cancellationToken);
 
                     if (finalState == ProvisioningState.Satisfied)
@@ -276,10 +329,12 @@ public class MappingProvisioner(
     /// cascade of consequences it caused.
     /// </para>
     /// </summary>
+    /// <param name="approve">Given the statements of the selected steps the fresh plan has, in the order they run, before any runs; it throws to stop the apply with nothing changed.</param>
     public async Task<ReplicationProvisioningApplyResult> ApplyReplicationPlanAsync(
-        string replicationName, IReadOnlyList<string> stepIds, CancellationToken cancellationToken)
+        string replicationName, IReadOnlyList<string> stepIds, CancellationToken cancellationToken, Action<IReadOnlyList<string>>? approve = null)
     {
         var plan = await GetReplicationPlanAsync(replicationName, cancellationToken);
+        approve?.Invoke([.. SelectedSteps(plan, stepIds).Select(s => s.CommandText)]);
         var selected = new HashSet<string>(stepIds);
         var matched = new HashSet<string>();
         var results = new List<ReplicationProvisioningStepResult>();
