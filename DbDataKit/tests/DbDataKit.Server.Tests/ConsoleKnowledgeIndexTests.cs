@@ -108,6 +108,23 @@ public sealed class ConsoleKnowledgeIndexTests : IAsyncLifetime
     }
 
     [Theory, MemberData(nameof(Engines))]
+    public async Task A_built_in_model_connection_binds_in_the_console_but_is_not_usable_there_and_says_where_it_runs(string engine)
+    {
+        await Start(engine);
+        const string builtin = "schema: connection/2\nkind: model-provider\nname: builtin\nmodel_provider:\n  provider: builtin\n  purpose: embeddings\n  models: [ { id: all-minilm-l6-v2 } ]\n";
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/builtin", admin, new YamlBody(builtin))).Status);
+        var (_, tested) = await Call(HttpMethod.Post, "/api/agents/models/providers/builtin/test", admin, new TestModelBody("all-minilm-l6-v2"));
+        Assert.False((bool)tested!["ok"]!);
+        Assert.Contains("built-in model connection", (string)tested["message"]!);
+
+        var (status, _) = await Call(HttpMethod.Put, "/api/knowledge/index/embedding", admin, new EmbeddingBody("builtin", "all-minilm-l6-v2"));
+        Assert.Equal(HttpStatusCode.OK, status);
+        var bound = (await State())["embedding"]!;
+        Assert.Equal(("builtin/all-minilm-l6-v2", false), ((string)bound["modelId"]!, (bool)bound["usable"]!));
+        Assert.Contains("Gateway", (string)bound["problem"]!);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
     public async Task The_index_is_built_over_the_files_searched_by_words_and_meaning_and_follows_an_edit_and_a_model_change(string engine)
     {
         await Start(engine);

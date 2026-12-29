@@ -27,6 +27,9 @@ public sealed record ModelProviderDefinition(string Name, string Kind, string En
     /// <summary>True for an external model connection: the model runs in an outside agent, which connects through an MCP client registered through this connection; the console never calls it.</summary>
     public bool IsExternal => Kind == ModelProviderSpec.External;
 
+    /// <summary>True for a built-in model connection: the model runs in the process of a server that holds its files (a Gateway with them published to its channel); no outside provider is called.</summary>
+    public bool IsBuiltIn => Kind == ModelProviderSpec.BuiltIn;
+
     public ModelEntry? Model(string id) => Models.FirstOrDefault(m => m.Id == id);
 }
 
@@ -45,7 +48,7 @@ public sealed class ModelProviderResult(ModelProviderDefinition? definition, IRe
 /// </summary>
 public static class ModelProviderConnection
 {
-    public static readonly string[] Kinds = ["anthropic", "openai", "foundry", "ollama", "openai-compatible", ModelProviderSpec.External];
+    public static readonly string[] Kinds = ["anthropic", "openai", "foundry", "ollama", "openai-compatible", ModelProviderSpec.External, ModelProviderSpec.BuiltIn];
 
     public static readonly string[] Purposes = ["chat", "embeddings"];
 
@@ -66,7 +69,7 @@ public static class ModelProviderConnection
         var m = d.ModelProvider ?? throw new ArgumentException("The connection has no model_provider section.", nameof(d));
         var endpoint = (d.Endpoint ?? ModelProviderSpec.DefaultEndpoint(m.Provider) ?? "").TrimEnd('/');
         // an external connection says its locality (the loader requires it); a provider that does not is cloud, except a local server
-        var cloud = m.Locality is { } locality ? locality == "cloud" : m.Provider != "ollama";
+        var cloud = m.Locality is { } locality ? locality == "cloud" : m.Provider is not ("ollama" or ModelProviderSpec.BuiltIn);
         var key = d.SignIn?.Method == "api_key" ? d.SignIn.KeySecret : null;
         // a provider with no key takes none; one with a key sends it the way its provider does unless the file says how
         var auth = key is null ? "none" : m.AuthStyle ?? (m.Provider is "anthropic" or "foundry" ? "api-key" : "bearer");

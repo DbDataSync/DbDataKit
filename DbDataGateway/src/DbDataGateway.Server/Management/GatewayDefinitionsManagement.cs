@@ -19,11 +19,11 @@ public sealed class GatewayDefinitionsManagement
 
     private readonly DefinitionsApi _api;
 
-    /// <summary>The hooks of the kinds whose publish does more than the registry's checks (plan 30 PB02): the Gateway's semantic models and data sources, with what the per-kind routes check and do.</summary>
+    /// <summary>The hooks of the kinds whose publish does more than the registry's checks (plan 30 PB02): the Gateway's semantic models and data sources, with what the per-kind routes check and do, and the embedding models, whose binding chooses a channel's model.</summary>
     public static IReadOnlyList<IDefinitionKindHook> HooksOf(DbDataKit.Config.Git.LocalConfigCopy copy, GatewaySemanticModels semanticModels, PublishedSemanticModels models, GatewayDataSources dataSources, GatewayEntityModels? entityModels = null)
     {
         var policy = new SignaturePolicy(new GatewaySignatures(copy));
-        return [new SemanticModelKindHook(semanticModels, models, policy), new DataSourceKindHook(dataSources, policy), .. entityModels is null ? (IEnumerable<IDefinitionKindHook>)[] : [new EntityModelKindHook(entityModels, policy)]];
+        return [new SemanticModelKindHook(semanticModels, models, policy), new DataSourceKindHook(dataSources, policy), new EmbeddingModelKindHook(), .. entityModels is null ? (IEnumerable<IDefinitionKindHook>)[] : [new EntityModelKindHook(entityModels, policy)]];
     }
 
     /// <summary>The file of the Gateway's configuration folder that holds the bindings of its definitions' slots in each channel (<c>definition-bindings/1</c>).</summary>
