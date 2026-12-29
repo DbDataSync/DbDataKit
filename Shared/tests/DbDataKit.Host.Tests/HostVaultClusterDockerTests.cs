@@ -249,6 +249,81 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         }
     }
 
+    [Fact(Timeout = TestTimeout)]
+    public async Task The_first_node_s_host_rewrites_roles_that_name_a_replaced_key_while_its_node_is_a_standby_and_leaves_no_token_behind()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        engine.Need();
+        using var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        var authority = X509CertificateLoader.LoadCertificate(suite.Authority.Root.RawData);
+        using var authorityCertificate = authority;
+        string[] machines = ["n1.test", "n2.test", "n3.test"];
+        var (hosts, _, token) = await ClusterAsync(machines, suite, authority);
+        var mount = DbDataKit.Trust.TrustZoneVault.CertificateMount;
+        string[] roles = [DbDataKit.Trust.TrustZoneVault.NodesRole, DbDataKit.Trust.TrustZoneVault.ReconcilerRole];
+
+        // the cluster's own roles name another issuing key, as a snapshot from before `replace-keys` brings back
+        using var replaced = new DbDataKit.Trust.LocalSuiteIssuer();
+        var old = replaced.Authority.Issuing.ExportCertificatePem() + "\n";
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            (await http.PostAsJsonAsync($"v1/auth/{mount}/certs/{roles[0]}", HostVaultSetUp.NodesRoleSettings(old, "work"), Cancel)).EnsureSuccessStatusCode();
+            (await http.PostAsJsonAsync($"v1/auth/{mount}/certs/{roles[1]}", HostVaultSetUp.ReconcilerRoleSettings(old, "work"), Cancel)).EnsureSuccessStatusCode();
+        }
+
+        // the first node gives up leading: another node leads, and the first answers as a standby
+        await WaitAsync(async () =>
+        {
+            var health = await HealthAsync(hosts[0], authority);
+            if (health == HttpStatusCode.OK)
+                using (var http = await ClientAsync(hosts[0], authority, token))
+                    await http.PutAsync("v1/sys/step-down", null, Cancel);
+            return health == HttpStatusCode.TooManyRequests && await LeaderAsync(hosts, authority, token) > 0;
+        }, "the first node to be a standby");
+
+        // the host of the first node rewrites both roles through its standby node, which passes the calls on to the leader
+        var listed = suite.Authority.Issuing.ExportCertificatePem() + "\n";
+        Assert.True(await hosts[0].SetUp.RepinClusterRolesAsync(hosts[0].Placed, listed, Cancel), hosts[0].Said.Text);
+        using (var http = await ClientAsync(hosts[0], authority, token))
+            foreach (var role in roles)
+            {
+                var held = (await http.GetFromJsonAsync<JsonObject>($"v1/auth/{mount}/certs/{role}", Cancel))!["data"]!["certificate"]!.GetValue<string>();
+                Assert.Equal(suite.Authority.Issuing.Thumbprint, X509Certificate2.CreateFromPem(held).Thumbprint);
+            }
+
+        // the roles take the listed key now: a second call writes nothing and says the refusal has another cause
+        Assert.False(await hosts[0].SetUp.RepinClusterRolesAsync(hosts[0].Placed, listed, Cancel));
+        Assert.Contains("the refusal has another cause", hosts[0].Said.Text);
+
+        // neither the root tokens the host made from the recovery key nor the short tokens it wrote with are left: the test's own is the one root token
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            var own = (string)(await http.GetFromJsonAsync<JsonObject>("v1/auth/token/lookup-self", Cancel))!["data"]!["accessor"]!;
+            var left = await TokensAsync(http);
+            Assert.DoesNotContain(left, t => t.Policies.Contains(HostVaultSetUp.RepinPolicyName));
+            Assert.Equal([own], left.Where(t => t.Policies.Contains("root")).Select(t => t.Accessor));
+        }
+
+        // the reconciler signs in with its certificate of the listed key and writes the zone's rules
+        Assert.NotNull(await Reconciler(hosts, suite, authority, () => machines).LookAsync(hosts[0].Placed, Cancel, now: true));
+    }
+
+    // every token the cluster holds, by its accessor, with its policies
+    private static async Task<IReadOnlyList<(string Accessor, string[] Policies)>> TokensAsync(HttpClient http)
+    {
+        using var listed = await http.SendAsync(new HttpRequestMessage(new HttpMethod("LIST"), "v1/auth/token/accessors"), Cancel);
+        listed.EnsureSuccessStatusCode();
+        var tokens = new List<(string, string[])>();
+        foreach (var accessor in JsonNode.Parse(await listed.Content.ReadAsStringAsync(Cancel))!["data"]!["keys"]!.AsArray().Select(k => (string)k!))
+        {
+            using var looked = await http.PostAsJsonAsync("v1/auth/token/lookup-accessor", new { accessor }, Cancel);
+            looked.EnsureSuccessStatusCode();
+            var policies = JsonNode.Parse(await looked.Content.ReadAsStringAsync(Cancel))!["data"]!["policies"]!.AsArray().Select(p => (string)p!).ToArray();
+            tokens.Add((accessor, policies));
+        }
+        return tokens;
+    }
+
     // three nodes, each started by its host, set up by the first node's host, with a secret written; the hosts, their containers and a root token
     // the nodes' certificates are the suite's, made with its issuing key, as the reconciler writes the cluster's own roles with that key
     private async Task<(List<NodeHost> Hosts, List<string> Ids, string Token)> ClusterAsync(string[] machines, DbDataKit.Trust.LocalSuiteIssuer suite, X509Certificate2 authority)

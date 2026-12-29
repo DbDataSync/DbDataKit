@@ -169,8 +169,9 @@ public sealed record HostVaultRulesApplied(IReadOnlyList<string> Written, IReadO
 /// <param name="links">The host's link health, which hears of each pass; null records none.</param>
 /// <param name="refusal">Why the host does not use the zone's cluster yet, or null when it does (<see cref="HostVaultSetUp.RefusalAsync"/>): while it
 /// says why, the pass writes nothing and fails the link, at once as an error when someone else initialised the cluster. Null writes into any cluster.</param>
-/// <param name="repin">Rewrites the cluster's own roles with an issuing key, with a root token from the recovery key
-/// (<see cref="HostVaultSetUp.RepinClusterRolesAsync"/>), when the reconciler's listed, unrevoked certificate is refused at its role; null never does.</param>
+/// <param name="repin">Rewrites the cluster's own roles with an issuing key when they name another, with a token made from the recovery key
+/// (<see cref="HostVaultSetUp.RepinClusterRolesAsync"/>), when the reconciler's listed, unrevoked certificate is refused at its role: once per key
+/// list until a sign-in succeeds; null never does.</param>
 public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<SuiteCredential, CancellationToken, Task<PublishedPolicy>> part,
     Func<HostVaultNodeSettings, System.Security.Cryptography.X509Certificates.X509Certificate2, System.Security.Cryptography.X509Certificates.X509Certificate2Collection, HttpClient> client,
     TimeProvider? clock = null, ILogger? log = null, DbDataKit.Monitoring.LinkBook? links = null,
@@ -201,6 +202,8 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
     public bool Replaced { get; private set; }
     // the revocation list this process last wrote, so an unchanged one is not reported again; every pass writes it
     private string? listWritten;
+    // the number of the key list the reconciler last asked the cluster's roles to be rewritten under, until a sign-in at its role succeeds
+    private long? repinAsked;
 
     /// <summary>
     /// One pass, when <see cref="Interval"/> has passed since the last or <paramref name="now"/> asks for one; what it changed, or null when it did not run
@@ -268,11 +271,17 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
         // set before the sign-in: a certificate another host's pass already moved the roles away from signs in no more, and is renewed all the same
         Replaced = policy?.Keys is { } keys && !keys.ListsIssuing(credential.Issuing);
         var old = policy?.Expired(clock.GetUtcNow());
-        // a certificate of the listed issuing key, not revoked, refused at the reconciler's own role: the roles name a replaced key (a snapshot from
-        // before the keys were replaced), and the host that keeps the recovery key rewrites the two roles and signs in again
-        Func<CancellationToken, Task<bool>>? repinned = repin is null || policy is null || old is not null || Replaced
+        // a certificate of the listed issuing key, not revoked, refused at the reconciler's own role: the roles may name a replaced key (a snapshot
+        // from before the keys were replaced), and the host that keeps the recovery key rewrites the two roles when they do, and signs in again.
+        // Asked once per key list until a sign-in succeeds, so a refusal with another cause does not use the recovery key at every pass
+        Func<CancellationToken, Task<bool>>? repinned = repin is null || policy?.Keys is not { } listed || old is not null || Replaced
+            || repinAsked == listed.Number
             || policy.Revoked.Any(r => string.Equals(r.Serial, credential.Certificate.SerialNumber, StringComparison.OrdinalIgnoreCase))
-            ? null : c => repin(node, HostVaultRules.IssuingPem(policy), c);
+            ? null : c =>
+            {
+                repinAsked = listed.Number;
+                return repin(node, HostVaultRules.IssuingPem(policy), c);
+            };
         return await SignedInAsync(node, credential, async (http, token) =>
         {
             if (policy is not null && old is null) return await WriteAsync(node, credential, policy, http, token, cancel);
@@ -332,6 +341,7 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
             login = await HostVaultSetUp.SendAsync(http, HttpMethod.Post, $"v1/auth/{TrustZoneVault.CertificateMount}/login", request.DeepClone().AsObject(), null, cancel);
         }
         var token = (string?)login["auth"]?["client_token"] ?? throw new OpenBaoCallException("the certificate sign-in answered no token");
+        repinAsked = null;
         try
         {
             return await work(http, token);
