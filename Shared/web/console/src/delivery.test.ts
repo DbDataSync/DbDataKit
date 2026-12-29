@@ -4,22 +4,21 @@ import { alertFormFrom, alertSummary, buildAlertRule, cooldownWords, bindingLine
 const form = (over: Partial<SubscriptionForm> = {}): SubscriptionForm => ({ ...emptyForm('mail'), name: 'Weekly sales', view: 'sales', ...over })
 
 const subscription = (over: Partial<Subscription> = {}): Subscription => ({
-  id: 'id-1', name: 'Weekly sales', kind: 'dashboard', view: 'sales', parameters: { region: ['east'] }, layout: 'print', format: 'pdf', widget: null, channel: 'mail', recipient: null, schedule: { cron: '0 7 * * 1', timeZone: 'Europe/Berlin' },
+  id: 'id-1', name: 'Weekly sales', kind: 'page', view: 'sales', parameters: { region: ['east'] }, layout: 'print', format: 'pdf', widget: null, channel: 'mail', recipient: null, schedule: { cron: '0 7 * * 1', timeZone: 'Europe/Berlin' },
   person: 'u1', personName: 'Ana', owner: 'u1', status: 'active', statusDetail: null, nextRunAt: 't', lastRunAt: null, lastOutcome: null, lastDetail: null, version: 1, channelProblem: null, ...over,
 })
 
 describe('the subscribe form', () => {
   it('builds the strict request the API reads, with a PDF taking a layout and a CSV a widget', () => {
     const pdf = buildRequest(form({ layout: ' print ', parameters: '{"region": ["east"], "year": 2026}', recipient: 'ana@example.com' }))
-    expect(pdf).toEqual({ body: { name: 'Weekly sales', kind: 'dashboard', view: 'sales', format: 'pdf', channel: 'mail', layout: 'print', recipient: 'ana@example.com', parameters: { region: ['east'], year: 2026 }, schedule: { cron: '0 7 * * 1', time_zone: 'UTC' } } })
+    expect(pdf).toEqual({ body: { name: 'Weekly sales', kind: 'page', view: 'sales', format: 'pdf', channel: 'mail', layout: 'print', recipient: 'ana@example.com', parameters: { region: ['east'], year: 2026 }, schedule: { cron: '0 7 * * 1', time_zone: 'UTC' } } })
     const csv = buildRequest(form({ format: 'csv', widget: 'by_region', layout: 'print' }))
-    expect(csv).toEqual({ body: { name: 'Weekly sales', kind: 'dashboard', view: 'sales', format: 'csv', channel: 'mail', widget: 'by_region', schedule: { cron: '0 7 * * 1', time_zone: 'UTC' } } })   // a layout is a PDF's: it is left out
+    expect(csv).toEqual({ body: { name: 'Weekly sales', kind: 'page', view: 'sales', format: 'csv', channel: 'mail', widget: 'by_region', schedule: { cron: '0 7 * * 1', time_zone: 'UTC' } } })   // a layout is a PDF's: it is left out
   })
 
   it('says what is missing in words before asking the server', () => {
     expect(buildRequest(form({ name: ' ' }))).toEqual({ error: 'Give the subscription a name.' })
-    expect(buildRequest(form({ view: '' }))).toEqual({ error: 'Name the dashboard to subscribe to.' })
-    expect(buildRequest(form({ kind: 'report', view: '' }))).toEqual({ error: 'Name the report to subscribe to.' })
+    expect(buildRequest(form({ view: '' }))).toEqual({ error: 'Name the dashboard or report to subscribe to.' })
     expect(buildRequest(form({ channel: '' }))).toEqual({ error: 'Choose a delivery channel.' })
     expect(buildRequest(form({ format: 'csv' }))).toEqual({ error: 'A CSV is one widget’s rows: name the widget.' })
     expect(buildRequest(form({ parameters: '{nope' }))).toMatchObject({ error: expect.stringContaining('not valid JSON') })
@@ -110,11 +109,11 @@ describe('the alert rules', () => {
 
 describe('a subscription to a custom page (plan 32 DBR34)', () => {
   it('is named instance.page, is a PDF and has no layout or widget', () => {
-    const built = buildRequest(form({ kind: 'page', view: 'sales-portal.regional-detail', layout: 'print', widget: 'w' }))
-    expect(built).toEqual({ body: expect.objectContaining({ kind: 'page', view: 'sales-portal.regional-detail', format: 'pdf' }) })
+    const built = buildRequest(form({ kind: 'app-page', view: 'sales-portal.regional-detail', layout: 'print', widget: 'w' }))
+    expect(built).toEqual({ body: expect.objectContaining({ kind: 'app-page', view: 'sales-portal.regional-detail', format: 'pdf' }) })
     expect('body' in built && 'layout' in built.body).toBe(false)
-    expect(buildRequest(form({ kind: 'page', view: 'regional-detail' }))).toEqual({ error: expect.stringContaining('<app instance>.<page name>') })
-    expect(buildRequest(form({ kind: 'page', view: 'a.b', format: 'xlsx' }))).toEqual({ error: expect.stringContaining('PDF') })
-    expect(buildRequest(form({ kind: 'page', view: '' }))).toEqual({ error: expect.stringContaining('Name the page') })
+    expect(buildRequest(form({ kind: 'app-page', view: 'regional-detail' }))).toEqual({ error: expect.stringContaining('<app instance>.<page name>') })
+    expect(buildRequest(form({ kind: 'app-page', view: 'a.b', format: 'xlsx' }))).toEqual({ error: expect.stringContaining('PDF') })
+    expect(buildRequest(form({ kind: 'app-page', view: '' }))).toEqual({ error: expect.stringContaining('Name the app page') })
   })
 })

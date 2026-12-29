@@ -129,7 +129,7 @@ export async function editorWellsStory(page: Page) {
   await expect(by(page, 'ed-server-net')).toHaveCount(0)
   await by(page, 'ed-tab-yaml').click()
   const yaml = by(page, 'ed-yaml')
-  await expect(yaml.locator('.view-line').filter({ hasText: 'schemaVersion' })).toBeVisible()
+  await expect(yaml.locator('.view-line').filter({ hasText: 'schema: page/1' })).toBeVisible()
   await yaml.locator('.view-line').filter({ hasText: 'operator: equals' }).first().click()
   await page.keyboard.press('End')
   await page.keyboard.press('Shift+Home')

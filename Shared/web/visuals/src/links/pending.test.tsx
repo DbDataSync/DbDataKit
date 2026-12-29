@@ -15,7 +15,7 @@ import { createPendingStore, groupLines, stageChange, stagedFrom, type StagedCha
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const text = `
-schemaVersion: 1
+schema: page/1
 kind: dashboard
 title: Board
 links:

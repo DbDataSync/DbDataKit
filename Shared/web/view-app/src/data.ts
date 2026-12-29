@@ -121,12 +121,12 @@ export function appSemanticClient(host: Pick<Host, 'base' | 'token'>, fetchImpl?
 }
 
 /**
- * The views client of an app (plan 32 DBR13): the shared `moduleClient` over the app's data route, with the shell's token. The route reads a dashboard or a report of the app by its file (`<base>/api/v1/data/dashboards/<file>`, the file the manifest
+ * The views client of an app (plan 32 DBR13): the shared `moduleClient` over the app's data route, with the shell's token. The route reads a dashboard or a report of the app by its file (`<base>/api/v1/data/pages/<file>`, the file the manifest
  * lists under `views`) and renders its widgets as the signed-in person (`.../render`), so `DashboardView` draws an app's document as it draws a published one. An action link runs on the same route (`.../actions/<link>`), narrowed to what the manifest lists; a staged set, exports, versions and the editor's calls are not on the app's route and answer `unavailable`.
  */
 export function appViewsClient(host: Pick<Host, 'base' | 'token'>, fetchImpl: typeof fetch = (...a) => fetch(...a)): ViewsClient {
   return moduleClient({
-    // the client names the module's paths (`/api/v1/dashboards/...`); on the app's route they are under the data route (`<base>/api/v1/data/dashboards/...`)
+    // the client names the module's paths (`/api/v1/pages/...`); on the app's route they are under the data route (`<base>/api/v1/data/pages/...`)
     baseUrl: '',
     fetch: (input, init) => fetchImpl(`${dataRoute(host)}${String(input).replace(/^\/api\/v1(?=\/)/, '')}`, init),
     trusted: true,   // the host loaded and checked the document; this page may not compile a schema (its policy has no `unsafe-eval`)

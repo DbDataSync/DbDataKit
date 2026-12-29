@@ -379,7 +379,7 @@ public sealed class AccessExplainTests : IDisposable
         // an administrator's explain and coverage are audited, a person's own is not an administrator's act
         f.Get(admin, GatewayAccessManagement.ExplainRoute, ("subject", "Ann"), ("model", "orders_model"));
         f.Get(admin, GatewayAccessManagement.CoverageRoute, ("model", "orders_model"));
-        Assert.Equal(["access explain", "access coverage"], f.Audit.Entries.Select(e => e.Command));
+        Assert.Equal(["access.explain-any", "access.coverage"], f.Audit.Entries.Select(e => e.Command));
     }
 
     /// <summary>The command line over the local channel: a channel server that answers as the host's does (the operating-system user holds every role), the real command, its JSON checked against the output schema.</summary>

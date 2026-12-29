@@ -8,6 +8,8 @@ workspace_commit  reads-definitions,writes-definitions
 workspace_merge  reads-definitions,writes-definitions
 workspace_check  reads-definitions
 test_run  reads-definitions
+conversation_run  reads-definitions
+knowledge_preview  reads-definitions
 matrix_show  reads-definitions
 model_columns  reads-definitions
 script_test  reads-definitions

@@ -79,7 +79,7 @@ public sealed class GatewayAccessManagement(GroupMaskKey key, GatewayCache cache
     {
         key.Rotate();
         var cleared = cache.Invalidator.ClearByHand(null, caller.Token?.SubjectName ?? "local");
-        audit?.Append(caller.Audit("access mask-key rotate", GroupMaskKey.SecretName, $"the key for hash masks was replaced; {cleared} cache entries cleared", _time.GetUtcNow()));
+        audit?.Append(caller.Audit("mask-key.rotate", GroupMaskKey.SecretName, $"the key for hash masks was replaced; {cleared} cache entries cleared", _time.GetUtcNow()));
         return cleared;
     }
 
@@ -102,14 +102,14 @@ public sealed class GatewayAccessManagement(GroupMaskKey key, GatewayCache cache
     internal JsonObject ExplainOf(ManagementCaller caller, string subject, string? kind, string model, string? dataset, IReadOnlyList<string>? row, bool audited) => Asked(() =>
     {
         var explanation = Inspector().Explain(subject, string.IsNullOrWhiteSpace(kind) ? null : kind, model, Optional(dataset), GatewayAccessInspector.ParseRow(row ?? []));
-        if (audited) Audit(caller, "access explain", $"{subject} on {model}{(Optional(dataset) is null ? "" : "/" + dataset)}");
+        if (audited) Audit(caller, "access.explain-any", $"{subject} on {model}{(Optional(dataset) is null ? "" : "/" + dataset)}");
         return explanation;
     });
 
     internal JsonObject CoverageOf(ManagementCaller caller, string model, string? dataset) => Asked(() =>
     {
         var coverage = Inspector().Coverage(model, Optional(dataset));
-        Audit(caller, "access coverage", $"{model}{(Optional(dataset) is null ? "" : "/" + dataset)}");
+        Audit(caller, "access.coverage", $"{model}{(Optional(dataset) is null ? "" : "/" + dataset)}");
         return coverage;
     });
 

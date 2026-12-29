@@ -59,7 +59,7 @@ public sealed class GatewayExportManagement(ExportInstaller installer, Func<Gate
             _restartNeeded = false;
             _running = Task.Run(() => RunAsync(request, caller), CancellationToken.None);
         }
-        Record(caller, "export.install", "started" + (request.Version is null ? "" : " " + request.Version));
+        Record(caller, "views-export.install", "started" + (request.Version is null ? "" : " " + request.Version));
         return Body();
     }
 
@@ -73,22 +73,22 @@ public sealed class GatewayExportManagement(ExportInstaller installer, Func<Gate
             if (written.Status != 200)
             {
                 var why = written.Body["error"]?.GetValue<string>() ?? "server.yaml was refused";
-                Record(caller, "export.install", "failed: views.export not set: " + why);
+                Record(caller, "views-export.install", "failed: views.export not set: " + why);
                 Finish("failed", $"The component is installed in {result.Directory}, but views.export could not be set: {why}", false);
                 return;
             }
             var restart = written.Body["restart_needed"]?.GetValue<bool>() ?? true;
-            Record(caller, "export.install", (result.AlreadyInstalled ? "already installed " : "installed ") + result.Version + (result.Pins.Verified ? " (" + result.Pins.Note.TrimEnd('.') + ")" : ": " + result.Pins.Note));
+            Record(caller, "views-export.install", (result.AlreadyInstalled ? "already installed " : "installed ") + result.Version + (result.Pins.Verified ? " (" + result.Pins.Note.TrimEnd('.') + ")" : ": " + result.Pins.Note));
             Finish("done", (result.AlreadyInstalled ? $"Release {result.Version} was already installed; views.export points at it." : $"Release {result.Version} is installed (Chromium {result.Chromium}). Restart the gateway to use it.") + " " + result.Pins.Sentence, restart);
         }
         catch (ExportInstallException ex)
         {
-            Record(caller, "export.install", "failed: " + ex.Message.Split('\n')[0].Trim());
+            Record(caller, "views-export.install", "failed: " + ex.Message.Split('\n')[0].Trim());
             Finish("failed", ex.Message, false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Record(caller, "export.install", "failed: " + ex.Message);
+            Record(caller, "views-export.install", "failed: " + ex.Message);
             Finish("failed", "The install failed: " + ex.Message, false);
         }
     }

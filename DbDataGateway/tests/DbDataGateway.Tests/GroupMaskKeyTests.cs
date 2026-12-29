@@ -176,7 +176,7 @@ public sealed class GroupMaskKeyTests : IDisposable
         Assert.True((bool)rotated.Body["rotated"]!);
         Assert.NotEqual(before, key.Current());
         var entry = Assert.Single(audit.Entries);
-        Assert.Equal("access mask-key rotate", entry.Command);
+        Assert.Equal("mask-key.rotate", entry.Command);
         Assert.Equal("ada", entry.UserId);
         Assert.DoesNotContain(Convert.ToBase64String(key.Current()), rotated.Body.ToJsonString(), StringComparison.Ordinal);
         Assert.True((bool)Call("GET", GatewayAccessManagement.Route, ServerRole.Admin).Body["exists"]!);

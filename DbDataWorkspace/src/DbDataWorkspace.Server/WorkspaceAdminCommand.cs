@@ -1,3 +1,4 @@
+using DbDataKit.Authoring;
 using DbDataKit.Authoring.Server;
 using DbDataKit.Cli;
 using DbDataKit.Config.Git;
@@ -58,7 +59,7 @@ public static class WorkspaceAdminCommand
         try
         {
             var (_, projects) = Open(directory, environment);
-            var made = projects.Create(parsed.Words[0], parsed.Get("kind") ?? "app", parsed.Get("title"), new GitAuthor(Environment.UserName, $"{Environment.UserName}@dbdatakit-workspace.local"), Operator, parsed.Get("template"));
+            var made = projects.Create(parsed.Words[0], parsed.Get("kind") ?? ProjectKindNames.App, parsed.Get("title"), new GitAuthor(Environment.UserName, $"{Environment.UserName}@dbdatakit-workspace.local"), Operator, parsed.Get("template"));
             await context.Out.WriteLineAsync($"Made the {made.Kind} project {made.Id} in {projects.RootOf(made)}.");
             context.Data["id"] = made.Id;
             context.Data["kind"] = made.Kind;
@@ -82,7 +83,7 @@ public static class WorkspaceAdminCommand
         try
         {
             var (_, projects) = Open(DirectoryOf(parsed, environment), environment);
-            var added = projects.Add(parsed.Words[0], parsed.Get("kind") ?? "app", parsed.Get("title"), path, Operator);
+            var added = projects.Add(parsed.Words[0], parsed.Get("kind") ?? ProjectKindNames.App, parsed.Get("title"), path, Operator);
             await context.Out.WriteLineAsync($"Hosting {added.Path} as the {added.Kind} project {added.Id}.");
             context.Data["id"] = added.Id;
             context.Data["kind"] = added.Kind;

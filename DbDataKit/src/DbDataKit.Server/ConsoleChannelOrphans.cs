@@ -21,7 +21,7 @@ public static class ChannelOrphanKinds
     public const string Binding = "binding";
 
     /// <summary>An app instance on a Gateway whose <c>channel</c> names the channel.</summary>
-    public const string AppInstance = "app-instance";
+    public const string AppInstance = DefinitionKindNames.AppInstance;
 
     /// <summary>A channel a Runner group serves (the <c>channels</c> of its <c>runner.yaml</c>).</summary>
     public const string RunnerChannel = "runner-channel";

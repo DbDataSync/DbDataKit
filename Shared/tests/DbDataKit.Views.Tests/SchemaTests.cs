@@ -113,7 +113,7 @@ public class SchemaTests
             refs[kind] = list;
             Assert.NotEmpty(list);
             Assert.All(list, r => Assert.StartsWith(coreId + "#/$defs/", r));
-            Assert.Equal(ViewsFormat.Current, At(Load(kind), "properties/schemaVersion")["const"]!.GetValue<int>());
+            Assert.Equal(ViewsFormat.Header(), At(Load(kind), $"properties/{ViewsFormat.HeaderKey}")["const"]!.GetValue<string>());
         }
         // what the kinds share is the same definition in both: the title, the parameters, the theme, the widgets and the layouts
         foreach (var shared in new[] { "title", "parameters", "theme", "locale", "links", "groups", "widgets", "layouts" })
@@ -132,7 +132,7 @@ public class SchemaTests
         foreach (var name in new[] { "core", "dashboard", "report" })
             Assert.True(Hash(name) == lockFile["sha256"]![name]!.GetValue<string>(),
                 $"{name}.schema.json changed (now {Hash(name)}). While the format is open (unreleased) edit the lock in the same commit; once it is frozen (the first release that holds it) a change is the next number of BOTH kinds: " +
-                "raise ViewsFormat.Current, the two schemaVersion constants and the lock's format together (plan 32 section 3.1, plan 24a rule 3).");
+                "raise ViewsFormat.Current, the two `schema` constants and the lock's format together (plan 32 section 3.1, plan 24a rule 3).");
     }
 
     private static string Hash(string name)

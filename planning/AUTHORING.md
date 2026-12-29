@@ -43,7 +43,6 @@ with the release it came from. Today a group with `require_signatures` on refuse
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| AUTHORING-38 | **A project follows a git remote.** On the Workspace's screens a person creates a project from a git remote (cloned through the outbound list, the remote's login a `vault:` reference), or gives an existing project a remote. The Workspace fetches the remote and shows when it has moved; a draft is updated from it (a pull, with conflicting files shown to resolve). A merge pushes the draft's branch and gives the pull-request link, through the push path already built for a project's remote (`WorkspaceApi`), which nothing sets today (`WorkspaceProjects.Find` passes none). BACKUPRESTORE-1 leaves a project with a git remote out of the Workspace's snapshot; BACKUPRESTORE-4 pushes the console's repository with `GitRemotePusher`. Merge refuses a remote project today (`WorkspaceOperations.cs`, `WorkspaceApi.cs`, `DbDataWorkspace/README.md`); the merge operation becomes the push. The Workspace reads the remote's login through `VaultChains`, as the Runner and the Gateway do | none | L | a test creates a project from a test remote; a commit made on the remote shows in the Workspace and pulls into a draft; a merge pushes a branch and returns its link; a remote not on the outbound list is refused, naming it |
 
 ## Needs from other subjects
 

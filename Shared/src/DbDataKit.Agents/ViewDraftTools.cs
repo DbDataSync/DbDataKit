@@ -57,7 +57,7 @@ public static class ViewDraftTools
     private static ToolOutcome? Refusal(ViewDraftOutcome o) => o.Ok ? null : Outcome(o);
 
     private static AgentTool ValidateTool(IViewDraftHost host) => new(Validate,
-        "Check a dashboard or report document you wrote (`dashboard/1` or `report/1`: `schemaVersion`, `kind`, `title`, `widgets`, `layouts`) without storing it. The same checks a person's file gets run; every problem comes back with its code, its path and its line. Check, fix, check again, then draft.",
+        "Check a dashboard or report you wrote (a `page/1` document: `schema: page/1`, `kind`, `title`, `widgets`, `layouts`) without storing it. The same checks a person's file gets run; every problem comes back with its code, its path and its line. Check, fix, check again, then draft.",
         Traits.ReadsDefinitions, Schema(new JsonObject
         {
             ["kind"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("dashboard", "report"), ["description"] = "The kind you mean it to be; leave out to accept either." },
@@ -66,7 +66,7 @@ public static class ViewDraftTools
     { DeclaredPrompting = Prompting.DoNotAsk };
 
     private static AgentTool DraftTool(IViewDraftHost host, string kind, string tool) => new(tool,
-        $"Save a {kind} you wrote as a draft of the person's own: a `{kind}/1` document as data (widgets with `encodings` naming the fields, their layouts; no URLs, no code, no raw HTML). Check it with {Validate} first. The person is asked before it is saved; a draft is only ever theirs and is published through the publishing of the suite.",
+        $"Save a {kind} you wrote as a draft of the person's own: a `page/1` document of the kind `{kind}` as data (widgets with `encodings` naming the fields, their layouts; no URLs, no code, no raw HTML). Check it with {Validate} first. The person is asked before it is saved; a draft is only ever theirs and is published through the publishing of the suite.",
         Traits.WritesDefinitions, Schema(new JsonObject { ["name"] = Name($"The {kind}'s name: lower case letters, digits, '_' and '-'."), ["document"] = Object($"The {kind} as JSON.") }, "name", "document"),
         $"views {kind} draft", (arguments, _) => Task.FromResult(Outcome(host.Draft(kind, arguments["name"]!.GetValue<string>(), (JsonObject)arguments["document"]!, true))))
     {

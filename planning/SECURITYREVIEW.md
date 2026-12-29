@@ -47,6 +47,7 @@ BACKUPRESTORE, OPENBAO and TRUST. Items already found that the review must cover
 - Whoever controls the console sets `vault-audit.yaml`. Every node's host then sends its audit lines (paths, certificate names, operations, caller
   addresses; no values) to any `tcp://` or `tls://` address with any CA the console names, from the machine's own network and so also to its loopback
   ports. It can also stop the off-machine copy and cut what is kept to 7 days (`docs/vaults.md`, "The settings"; `HostVaultAudit.CopyAsync`).
+- The Gateway's views export install (`views-export install`, which an agent can now start and a person approves each time) checks the archive only against the `SHA256SUMS` file from the same release address, never against the release trust in `dist/release-trust.json`, and it takes any release the caller names, an older one included (`DbDataGateway/src/DbDataGateway.Server/Export/ExportInstaller.cs`).
 - The console's Roll back still returns a machine to the release before its last upgrade, which may have a known flaw.
 - `dbdatakit-reconciler` also grants `sys/storage/raft/remove-peer`: a holder of a reconciler's certificate can remove voters.
 - `dbdatakit-rules-until` is written by any reconciler, and a host never overwrites a record with a higher policy number

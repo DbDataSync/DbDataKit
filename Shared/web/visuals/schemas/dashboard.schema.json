@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dbdatakit.invalid/visuals/dashboard.schema.json",
-  "title": "Dashboard document (dashboard/1)",
+  "title": "Page document of kind dashboard (page/1)",
   "description": "A dashboard: the shared core (widgets, parameters, layouts, theme) plus refresh and kiosk. Its default layout is a fit layout (reflow or canvas); it may carry a flow print layout. The loader (DbDataKit.Views) is the authority; a test keeps the two equal.",
   "type": "object",
-  "required": ["schemaVersion", "kind", "title", "widgets", "layouts"],
+  "required": ["schema", "kind", "title", "widgets", "layouts"],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schema": { "const": "page/1" },
     "kind": { "const": "dashboard" },
     "title": { "$ref": "https://dbdatakit.invalid/visuals/core.schema.json#/$defs/title" },
     "parameters": { "$ref": "https://dbdatakit.invalid/visuals/core.schema.json#/$defs/parameters" },

@@ -98,7 +98,7 @@ public sealed partial class GatewayEntityModels
             response["slots_used"] = new JsonArray((JsonNode?)used);
         }
         if (!_adopting.TryGetValue(context, out var dataSource)) return;
-        adoptions?.Record(dataSource, Client(caller)!, Who(caller), name, "entity-model", _clock.GetUtcNow());
+        adoptions?.Record(dataSource, Client(caller)!, Who(caller), name, DefinitionKindNames.EntityModel, _clock.GetUtcNow());
         Record(caller, "data-source adopt", dataSource, $"adopted by {Client(caller)} ({Who(caller)}) for the model {name}");
         response["adopted"] = dataSource;
     }

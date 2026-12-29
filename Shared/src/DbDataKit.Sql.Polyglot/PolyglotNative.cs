@@ -28,7 +28,7 @@ internal static class PolyglotNative
 
     static PolyglotNative() => NativeLibrary.SetDllImportResolver(typeof(PolyglotNative).Assembly, Resolve);
 
-    /// <summary>Probe order: DBDATAKIT_BUILD_POLYGLOT_PATH, next to the application (the extraction directory of a single-file app), runtimes/&lt;rid&gt;/native, then the OS default.</summary>
+    /// <summary>Probe order: DBDATAKIT_BUILD_POLYGLOT_PATH, next to the application (the extraction directory of a single-file app), runtimes/&lt;rid&gt;/native, then the OS default. A library found nowhere is a <see cref="PolyglotLibraryMissingException"/>.</summary>
     private static IntPtr Resolve(string name, Assembly asm, DllImportSearchPath? path)
     {
         if (name != Library) return IntPtr.Zero;
@@ -44,7 +44,8 @@ internal static class PolyglotNative
         };
         foreach (var c in candidates)
             if (!string.IsNullOrEmpty(c) && File.Exists(c) && NativeLibrary.TryLoad(c, out var h)) return h;
-        return IntPtr.Zero;
+        // the OS default, asked here so a failure says what is missing and what to do instead of the runtime's list of probed paths
+        return NativeLibrary.TryLoad(name, asm, path, out var found) ? found : throw new PolyglotLibraryMissingException(file);
     }
 
     [DllImport(Library, EntryPoint = "polyglot_free_string")] public static extern void FreeString(IntPtr s);

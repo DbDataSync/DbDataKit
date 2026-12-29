@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Testing.Git</PackageId>
+    <Description>A git server for tests that requires a login: git http-backend behind a small listener, so a test of an authenticated clone, fetch or push needs no live remote.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="LibGit2Sharp" />
+    <ProjectReference Include="..\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
+  </ItemGroup>
+</Project>

@@ -16,7 +16,7 @@ public sealed record ServedEntityModel(DataModel Model, string DataSource, int V
 /// </summary>
 public sealed class PublishedEntityModels(DefinitionStore store, Action<string>? problem = null) : IDefinitionSubscriber
 {
-    public const string DefinitionKind = "entity-model";
+    public const string DefinitionKind = DbDataKit.State.DefinitionKindNames.EntityModel;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly ConcurrentDictionary<string, ServedEntityModel> _served = new(StringComparer.Ordinal);

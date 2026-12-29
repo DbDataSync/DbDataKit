@@ -1,5 +1,6 @@
 using LibGit2Sharp;
 using LibGit2Sharp.Handlers;
+using DbDataKit.Secrets;
 
 namespace DbDataKit.Config.Git;
 
@@ -26,6 +27,26 @@ public sealed record GitCredential(string Username, string Token, string Name)
         return colon > 0 && colon < text.Length - 1
             ? new GitCredential(text[..colon], text[(colon + 1)..], name)
             : new GitCredential(DefaultUsername, text, name);
+    }
+
+    /// <summary>
+    /// Reads the credential a secret reference names, with <paramref name="secrets"/> (the service's chain of providers). <paramref name="allowed"/>, when given, lists the kinds
+    /// of reference the service takes (a Workspace takes <c>vault:</c> only); another kind is refused naming the reference. A reference that does not read, or a secret that is not
+    /// there or is empty, is a <see cref="GitRemoteException"/> naming the reference and never its value.
+    /// </summary>
+    public static async Task<GitCredential> ResolveAsync(ISecretResolver secrets, string reference, IReadOnlyCollection<SecretRefKind>? allowed = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(secrets);
+        if (!SecretRef.TryParse(reference, out var parsed, out var error)) throw new GitRemoteException($"The git credential '{reference}' is not a secret reference: {error}");
+        if (allowed is not null && !allowed.Contains(parsed.Kind))
+            throw new GitRemoteException($"The git credential '{reference}' is a {parsed.Kind.ToString().ToLowerInvariant()}: reference; this service takes {string.Join(" or ", allowed.Select(k => k.ToString().ToLowerInvariant() + ":"))} references only.");
+        try
+        {
+            using var value = await secrets.ResolveAsync(parsed, ct).ConfigureAwait(false);
+            return Parse(value.RevealString(), reference);
+        }
+        catch (SecretNotFoundException ex) { throw new GitRemoteException($"The git credential '{reference}' could not be read: {ex.Detail ?? "no provider has it."}", ex); }
+        catch (FormatException ex) { throw new GitRemoteException(ex.Message, ex); }
     }
 
     public override string ToString() => $"git credential '{Name}' (user '{Username}')";

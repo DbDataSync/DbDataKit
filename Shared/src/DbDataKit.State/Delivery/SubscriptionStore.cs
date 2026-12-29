@@ -44,7 +44,7 @@ public sealed class SubscriptionStore(StateDatabase database)
         {
             using var connection = database.OpenConnection();
             using var insert = database.Command(Module, connection,
-                $"INSERT INTO {{table:subscription}} ({Columns}) VALUES ($id, $name, $person, $person_name, $owner, $kind, $view, CAST($parameters AS {{{{json}}}}), $layout, $format, $widget, $channel, $recipient, $cron, $zone, 'active', NULL, $next, NULL, NULL, NULL, $now, $now, 1, $preview, $channel_kind);");
+                $"INSERT INTO {{table:subscription}} ({Columns}) VALUES ($id, $name, $person, $person_name, $owner, $kind, $view, CAST($parameters AS {{{{json}}}}), $layout, $format, $widget, $channel, $recipient, $cron, $zone, '{SubscriptionStatus.Active}', NULL, $next, NULL, NULL, NULL, $now, $now, 1, $preview, $channel_kind);");
             BindFields(insert, fields).Bind(database, "id", id).Bind(database, "person", person).Bind(database, "person_name", personName, System.Data.DbType.String).Bind(database, "owner", owner).Bind(database, "next", nextRunAt).Bind(database, "now", now);
             insert.ExecuteNonQuery();
         });
@@ -63,7 +63,7 @@ public sealed class SubscriptionStore(StateDatabase database)
             using var connection = database.OpenConnection();
             return database.UpdateVersioned(Module, connection, null, "subscription",
                 "name = $name, kind = $kind, view_name = $view, parameters = CAST($parameters AS {{json}}), layout = $layout, export_format = $format, widget = $widget, channel = $channel, recipient = $recipient, cron = $cron, time_zone = $zone, inline_preview = $preview, channel_kind = $channel_kind, " +
-                "status = 'active', status_detail = NULL, next_run_at = $next, updated_at = $now", "id = $id", expectedVersion,
+                $"status = '{SubscriptionStatus.Active}', status_detail = NULL, next_run_at = $next, updated_at = $now", "id = $id", expectedVersion,
                 c => BindFields(c, fields).Bind(database, "next", nextRunAt).Bind(database, "now", database.Time.GetUtcNow()).Bind(database, "id", id));
         });
 
@@ -71,13 +71,13 @@ public sealed class SubscriptionStore(StateDatabase database)
     public bool SetStatus(Guid id, string status, string? detail, DateTimeOffset? nextRunAt)
     {
         if (!DeliveryModule.SubscriptionStatuses.Contains(status)) throw new ArgumentException($"'{status}' is not a status of a subscription ({string.Join(", ", DeliveryModule.SubscriptionStatuses)}).", nameof(status));
-        if (status == "active" && nextRunAt is null) throw new ArgumentException("An active subscription has a next time.", nameof(nextRunAt));
+        if (status == SubscriptionStatus.Active && nextRunAt is null) throw new ArgumentException("An active subscription has a next time.", nameof(nextRunAt));
         return database.Retry(() =>
         {
             using var connection = database.OpenConnection();
             using var update = database.Command(Module, connection,
                 "UPDATE {table:subscription} SET status = $status, status_detail = $detail, next_run_at = $next, updated_at = $now, row_version = row_version + 1 WHERE id = $id;");
-            update.Bind(database, "status", status).Bind(database, "detail", detail, System.Data.DbType.String).Bind(database, "next", status == "active" ? nextRunAt : null, System.Data.DbType.DateTimeOffset)
+            update.Bind(database, "status", status).Bind(database, "detail", detail, System.Data.DbType.String).Bind(database, "next", status == SubscriptionStatus.Active ? nextRunAt : null, System.Data.DbType.DateTimeOffset)
                 .Bind(database, "now", database.Time.GetUtcNow()).Bind(database, "id", id);
             return update.ExecuteNonQuery() == 1;
         });
@@ -117,7 +117,7 @@ public sealed class SubscriptionStore(StateDatabase database)
             using (var connection = database.OpenConnection())
             {
                 using var select = database.Command(Module, connection,
-                    $"SELECT {Columns} FROM {{table:subscription}} WHERE status = 'active' AND next_run_at <= $now ORDER BY next_run_at, id {database.Limit("limit")};");
+                    $"SELECT {Columns} FROM {{table:subscription}} WHERE status = '{SubscriptionStatus.Active}' AND next_run_at <= $now ORDER BY next_run_at, id {database.Limit("limit")};");
                 select.Bind(database, "now", now).Bind(database, "limit", (long)max);
                 using var reader = select.ExecuteReader();
                 while (reader.Read()) due.Add(Read(reader));
@@ -158,7 +158,7 @@ public sealed class SubscriptionStore(StateDatabase database)
             }
 
             using (var update = database.Command(Module, connection, transaction,
-                       "UPDATE {table:subscription} SET last_run_at = $started, last_outcome = $outcome, last_detail = $detail, status_detail = CASE WHEN status = 'active' THEN $problem ELSE status_detail END, updated_at = $now, row_version = row_version + 1 WHERE id = $id;"))
+                       $"UPDATE {{table:subscription}} SET last_run_at = $started, last_outcome = $outcome, last_detail = $detail, status_detail = CASE WHEN status = '{SubscriptionStatus.Active}' THEN $problem ELSE status_detail END, updated_at = $now, row_version = row_version + 1 WHERE id = $id;"))
             {
                 update.Bind(database, "started", startedAt).Bind(database, "outcome", outcome).Bind(database, "detail", text, System.Data.DbType.String).Bind(database, "problem", problem, System.Data.DbType.String)
                     .Bind(database, "now", now).Bind(database, "id", subscriptionId);

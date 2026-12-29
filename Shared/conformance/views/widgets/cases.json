@@ -345,8 +345,8 @@
       "schema": false
     },
     {
-      "name": "embed-url-not-https",
-      "file": "bad/embed-url-not-https.json",
+      "name": "external-url-not-https",
+      "file": "bad/external-url-not-https.json",
       "parameters": [
         "region",
         "quarter"
@@ -357,8 +357,8 @@
       "schema": true
     },
     {
-      "name": "embed-undeclared-parameter",
-      "file": "bad/embed-undeclared-parameter.json",
+      "name": "external-undeclared-parameter",
+      "file": "bad/external-undeclared-parameter.json",
       "parameters": [
         "region",
         "quarter"

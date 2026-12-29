@@ -30,13 +30,16 @@ export async function mockViews(page: Page, options: { module?: boolean; denied?
     const url = new URL(request.url())
     const tail = url.pathname.slice(`/relay/${SERVER}/api/v1/`.length)
     calls.other.push(`${request.method()} ${tail}`)
-    if (tail === 'views/status') return options.module === false ? json(route, { error: 'There is no such call.' }, 404) : json(route, { enabled: true, state: 'ok', dashboards: 1, reports: 0 })
-    if (tail === 'dashboards') return json(route, { items: [{ name: NAME, title: 'Retail sales today', version: '2' }] })
-    if (tail === 'reports') return json(route, { items: [] })
-    if (tail === `dashboards/${NAME}`) {
+    if (tail === 'views/status') return options.module === false ? json(route, { error: 'There is no such call.' }, 404) : json(route, { enabled: true, state: 'ok', pages: 1 })
+    if (tail === 'pages') {
+      const kind = url.searchParams.get('kind')
+      const items = [{ name: NAME, kind: 'dashboard', title: 'Retail sales today', version: '2' }]
+      return json(route, { items: items.filter((i) => !kind || i.kind === kind) })
+    }
+    if (tail === `pages/${NAME}`) {
       return json(route, { kind: 'dashboard', name: NAME, title: 'Retail sales today', version: '2', as_of: '2026-11-08T12:00:00Z', text: sample, document: {}, layouts: [{ name: 'desk', type: 'reflow', default: true }] })
     }
-    if (tail === `dashboards/${NAME}/render`) {
+    if (tail === `pages/${NAME}/render`) {
       const body = request.postDataJSON() as { layout?: string; only?: string[]; parameters?: Record<string, unknown> }
       calls.render.push(body)
       const all = ['regions', 'net', 'margin', 'note', 'by_region', 'top_products']
@@ -48,7 +51,7 @@ export async function mockViews(page: Page, options: { module?: boolean; denied?
       }
       return json(route, { kind: 'rendered_widgets', layout: body.layout ?? 'desk', as_of: '2026-11-08T12:00:00Z', widgets })
     }
-    if (tail === `dashboards/${NAME}/export`) {
+    if (tail === `pages/${NAME}/export`) {
       // the relay carries JSON only: the file travels as base64 beside the module's own headers (`GatewayViewsManagement`)
       calls.other.push(`EXPORT ${url.search}`)
       const format = url.searchParams.get('format') ?? 'pdf'

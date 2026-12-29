@@ -89,7 +89,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
         h.Payloads = new PayloadStore(database);
         h.Audit = new AuditLog(database, "views");
         h.UserViews = new UserViewStore(database);
-        var kinds = new DefinitionKinds().Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
+        var kinds = new DefinitionKinds().Register(new DefinitionKind(DefinitionKindNames.SemanticModel, ["serving"], PublishMode.Serve) { Formats = DefinitionFormats.Of(2) });
         ViewsPublications.Register(kinds, h.Store, h.Payloads);
         h.Publisher = new DefinitionPublisher(database, kinds, h.Payloads, "serving");
         h.Published = new ViewsPublications(h.Store, h.Publisher, h.Payloads);
@@ -114,12 +114,12 @@ internal sealed class ViewsHarness : IAsyncDisposable
     public void PublishAll()
     {
         Publisher.Publish(new PublishRequest("semantic-model", Model, ModelContent, "ada", "prod", PublishMode.Serve));
-        Publisher.Publish(new PublishRequest("dashboard", "sales", Dashboard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
-        Publisher.Publish(new PublishRequest("report", "summary", Report(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
+        Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "sales", Dashboard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
+        Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "summary", Report(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
     }
 
     public static string Dashboard(string title = "Sales") => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: {{title}}
         parameters:
@@ -162,7 +162,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
 
     /// <summary>A dashboard of rows to export (DBR17): a metric, a table whose first column's label is a formula, a table that cannot be answered (the test host refuses a request about the category alone), a matrix and a chart; the <c>kpi</c> layout places the metric only and the <c>notes</c> layout a text, which has no rows at all.</summary>
     public static string DataBoard() => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: dashboard
         title: Rows
         widgets:
@@ -224,12 +224,12 @@ internal sealed class ViewsHarness : IAsyncDisposable
     /// <summary>Publishes <see cref="DataBoard"/> as the dashboard <c>rows</c> and has the module serve it.</summary>
     public void PublishDataBoard()
     {
-        Publisher.Publish(new PublishRequest("dashboard", "rows", DataBoard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
+        Publisher.Publish(new PublishRequest(ViewDefinitions.Page, "rows", DataBoard(), "ada", "prod", PublishMode.Serve, [$"semantic-model:{Model}@1"]));
         Module.Refresh();
     }
 
     public static string Report() => $$"""
-        schemaVersion: 1
+        schema: page/1
         kind: report
         title: Summary
         widgets:
@@ -269,7 +269,7 @@ internal sealed class ViewsHarness : IAsyncDisposable
 
     public Task<Reply> GetAsync(string path, string? token) => SendAsync(HttpMethod.Get, path, token);
 
-    public Task<Reply> RenderAsync(string token, JsonNode? body = null, string kind = "dashboards", string name = "sales") =>
+    public Task<Reply> RenderAsync(string token, JsonNode? body = null, string kind = "pages", string name = "sales") =>
         SendAsync(HttpMethod.Post, $"/api/v1/{kind}/{name}/render", token, body ?? new JsonObject());
 
     public async ValueTask DisposeAsync()

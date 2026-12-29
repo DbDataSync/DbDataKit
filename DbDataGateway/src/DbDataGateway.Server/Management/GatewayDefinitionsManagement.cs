@@ -40,7 +40,7 @@ public sealed class GatewayDefinitionsManagement
     {
         var store = new DefinitionStore(state);
         var payloads = new PayloadStore(state);
-        var kinds = ServingKinds.Register(ViewDefinitions.Register(new DefinitionKinds(), ViewPublishingSources.From(store, payloads)));
+        var kinds = ServingKinds.Group(ViewPublishingSources.From(store, payloads));
         var time = clock ?? TimeProvider.System;
         var settings = new GroupSettings(state);
         _api = new DefinitionsApi(new DefinitionPublisher(state, kinds, payloads, ServingKinds.TargetType), store, kinds, payloads, settings, ServingKinds.TargetType,

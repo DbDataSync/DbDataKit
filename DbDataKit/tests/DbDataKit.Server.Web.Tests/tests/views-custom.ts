@@ -4,7 +4,7 @@ const by = (page: Page, id: string) => page.getByTestId(id)
 
 // JSON is YAML
 const DOCUMENT = JSON.stringify({
-  schemaVersion: 1, kind: 'dashboard', title: 'Custom board',
+  schema: 'page/1', kind: 'dashboard', title: 'Custom board',
   widgets: { export: { type: 'custom', component: 'sample/Export' } },
   layouts: [{ name: 'desk', type: 'reflow', default: true, grid: { columns: 12 }, tiles: [{ widget: 'export', x: 0, y: 0, w: 12, h: 2 }] }],
 })

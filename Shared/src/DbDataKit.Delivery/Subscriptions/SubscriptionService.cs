@@ -150,7 +150,7 @@ public sealed class SubscriptionService(SubscriptionStore store, DeliveryService
     {
         var f = row.Fields;
         var detail = $"Stopped: {reason}";
-        store.SetStatus(row.Id, "stopped", detail, null);
+        store.SetStatus(row.Id, SubscriptionStatus.Stopped, detail, null);
         var tell = new List<string> { row.Person };
         if (!string.Equals(row.Owner, row.Person, StringComparison.Ordinal)) tell.Add(row.Owner);
         await TellAsync(row, channel, tell, $"Subscription '{f.Name}' was stopped", $"The subscription '{f.Name}' to the {f.Kind} {f.ViewName} was stopped and nothing was sent: {reason} Ask for access again and set the subscription going from the subscriptions page.", ct).ConfigureAwait(false);

@@ -69,10 +69,6 @@ internal sealed class InProcessBuildEngine : IBuildEngine
         throw new InvalidOperationException($"{path}: `{TimeLimitKey}` (line {entry.Key.Line}) is a whole number of seconds from 5 to 3600, like `{TimeLimitKey}: 120`.");
     }
 
-    private static DbDataKit.Views.ViewKind ViewKindOf(string view) => view switch
-    {
-        "dashboard" => DbDataKit.Views.ViewKind.Dashboard,
-        "report" => DbDataKit.Views.ViewKind.Report,
-        _ => throw new ArgumentException($"'{view}' is not a kind of view: dashboard or report.", nameof(view)),
-    };
+    private static DbDataKit.Views.ViewKind ViewKindOf(string view) =>
+        DbDataKit.Views.PageKinds.Parse(view) ?? throw new ArgumentException($"'{view}' is not a kind of page: {string.Join(" or ", DbDataKit.Views.PageKinds.All)}.", nameof(view));
 }

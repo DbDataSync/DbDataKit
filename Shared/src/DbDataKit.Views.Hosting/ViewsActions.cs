@@ -165,7 +165,7 @@ public sealed partial class ViewsApi
     }
 
     /// <summary>
-    /// <b>What will happen</b> for an action, before the person confirms (<c>POST /api/v1/dashboards/{name}/actions/{link}/forecast</c>): the model's approval decides whether a change applies or waits, so the popup can say so.
+    /// <b>What will happen</b> for an action, before the person confirms (<c>POST /api/v1/pages/{name}/actions/{link}/forecast</c>): the model's approval decides whether a change applies or waits, so the popup can say so.
     /// The answer is <c>{will: apply|wait|run|refuse, note?}</c>; a host with no <see cref="IViewsActions"/> answers 501.
     /// </summary>
     public async Task<ViewsAnswer> ForecastActionAsync(ViewsPrincipal who, string kind, string name, string link, string? traceId = null, CancellationToken cancellationToken = default)
@@ -212,7 +212,7 @@ public sealed partial class ViewsApi
     }
 
     /// <summary>
-    /// <b>Runs an action as the viewer</b> (<c>POST /api/v1/dashboards/{name}/actions/{link}</c>, plan 32 DBR53). The body is <c>{widget, row, parameters?, answers?, idempotency_key}</c>: the page names the link and gives the row it
+    /// <b>Runs an action as the viewer</b> (<c>POST /api/v1/pages/{name}/actions/{link}</c>, plan 32 DBR53). The body is <c>{widget, row, parameters?, answers?, idempotency_key}</c>: the page names the link and gives the row it
     /// was clicked on, the parameters in force and what the person typed, **and nothing else**: the change or the task is derived from the published document, so a widget cannot make one request look like another, and
     /// a value the row does not give is refused. The answers are checked against the link's <c>ask</c>. An app's token must carry the write scope of the entity (<see cref="ViewsAppScope.Writes"/>). The key makes a double click one
     /// call (<see cref="IdempotentCalls{T}"/>). The answer is <c>{status, message?, request_id?, run_id?, violations?}</c>: 200 applied, 202 waiting for approval (the Store's change request) or started, 409 conflict (the row's version
@@ -321,7 +321,7 @@ public sealed partial class ViewsApi
     }
 
     /// <summary>
-    /// <b>Where a run that a task action started is now</b> (<c>GET /api/v1/dashboards/{name}/actions/{link}/runs/{run}</c>): the person who confirmed the action reads it again after the answer said the task was still
+    /// <b>Where a run that a task action started is now</b> (<c>GET /api/v1/pages/{name}/actions/{link}/runs/{run}</c>): the person who confirmed the action reads it again after the answer said the task was still
     /// running, or that the Runner group was away. The answer is the action's own (<c>{status, message?, run_id}</c>, 200): <c>started</c> while it waits or runs, <c>applied</c> when it finished well, <c>failed</c> with the Runner's
     /// words. 404 for a run this person did not start here. A read is not audited: the action that started the run was.
     /// </summary>

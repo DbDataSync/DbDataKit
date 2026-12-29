@@ -21,13 +21,13 @@ namespace DbDataKit.Deploy;
 /// </summary>
 public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, string consoleId, VersionSigner? signer, Action<string> step, CancellationToken ct = default, string? build = null)
 {
-    public const string ModelKind = "semantic-model";
+    public const string ModelKind = DbDataKit.State.DefinitionKindNames.SemanticModel;
 
     /// <summary>The folders of a Build project's views under its models folder, and the definition kind each holds.</summary>
     public static IReadOnlyList<(string Folder, string Kind)> ViewFolders => BuildContents.ViewFolders;
 
-    public const string EntityModelKind = "entity-model";
-    public const string DataSourceKind = "data-source";
+    public const string EntityModelKind = DbDataKit.State.DefinitionKindNames.EntityModel;
+    public const string DataSourceKind = DbDataKit.State.DefinitionKindNames.DataSource;
     private const string Channel = DefinitionStore.Production;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -123,14 +123,20 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, str
     }
 
     /// <summary>
-    /// The dashboards and reports of a Build project (<c>views/dashboards/</c> and <c>views/reports/</c> of the build's models folder) to the Gateway as <c>dashboard</c> and <c>report</c> definitions, after the models they query:
+    /// The dashboards and reports of a Build project (<c>views/dashboards/</c> and <c>views/reports/</c> of the build's models folder) to the Gateway as <c>page</c> definitions, after the models they query:
     /// each depends on the version of each model it queries that the Gateway serves now (<see cref="DbDataKit.Views.ViewDefinitions.DependsOn"/>), so the Gateway's validator checks every widget against that catalog and refuses in its words.
-    /// A document named as a definition is its file's name in lower case. Nothing is sent when the build has no views.
+    /// A document named as a definition is its file's name in lower case, so one name in both folders is refused before anything is sent. Nothing is sent when the build has no views.
     /// </summary>
     public async Task<JsonArray> PublishViewsAsync(string folder)
     {
         var published = new JsonArray();
         var versions = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
+        var twice = ViewFolders.SelectMany(f => Directory.Exists(Path.Combine(folder, "views", f.Folder))
+                ? Directory.EnumerateFiles(Path.Combine(folder, "views", f.Folder)).Where(p => Path.GetExtension(p) is ".yaml" or ".yml").Select(p => (Name: Path.GetFileNameWithoutExtension(p).ToLowerInvariant(), f.Folder))
+                : [])
+            .GroupBy(p => p.Name).FirstOrDefault(g => g.Count() > 1);
+        if (twice is not null)
+            throw new DeployException($"The page name '{twice.Key}' is used in {string.Join(" and ", twice.Select(p => p.Folder + "/"))}: a page's name is unique among a project's dashboards and reports. Rename one of the files.", 409);
         foreach (var (name, kind) in ViewFolders)
         {
             var directory = Path.Combine(folder, "views", name);

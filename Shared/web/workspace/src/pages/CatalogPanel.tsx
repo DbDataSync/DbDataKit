@@ -9,6 +9,7 @@ import { BuildImportPanel } from './BuildImportPanel'
 import { CatalogRefresh, RefreshDifference } from './CatalogRefresh'
 import { CATALOG_CACHE_FILE, readCatalogCache, readLine, tableLabel, type CacheRead, type CacheTable, type CatalogCache } from '../catalogCache'
 import { useDraftFile, useDraftOrNull } from '../draft'
+import { PROJECT_KIND } from '../projectKinds'
 
 /** The catalog cache without its query, so a test can draw it: what is cached per connection, or what is wrong with the file (the strict reader's words, with the key path). */
 /** A table's shape: its columns with their types and a few rows made from the types. Labelled as generated, because the cache holds no row (D20). */
@@ -217,7 +218,7 @@ export function CatalogPanel({ project, id, onOpen, canWrite = true, kind }: { p
       {unsaved !== undefined && <div className="hint" data-testid="wsp-catalog-unsaved">The cache below is an unsaved edit of the draft: save it to keep it.</div>}
       <ErrorBanner error={error} />
       <CatalogView read={read} present={present} onOpen={onOpen} preview={preview} onPreview={setPreview} />
-      {kind === 'build' && read?.cache && Object.keys(read.cache.connections).length > 0 && <BuildImportPanel project={project} id={id} connections={read.cache.connections} canWrite={canWrite} />}
+      {kind === PROJECT_KIND.build && read?.cache && Object.keys(read.cache.connections).length > 0 && <BuildImportPanel project={project} id={id} connections={read.cache.connections} canWrite={canWrite} />}
     </>
   )
 }
