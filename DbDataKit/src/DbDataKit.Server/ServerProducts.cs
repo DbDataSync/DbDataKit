@@ -283,6 +283,8 @@ public static class ServerProducts
         ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix", ServerRole.Viewer),   // the support matrix for the engines of a Build draft's connections
         ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns", ServerRole.Viewer),   // the column types of a native model's described query, written by the person's next save
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests", ServerRole.Author),   // an integration draft's tests, run in the Workspace's sandbox
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/conversations/test", ServerRole.Viewer),   // an agent draft's scripted conversations, run with no model, nothing changed
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/knowledge/preview", ServerRole.Viewer),   // which agents a knowledge file of an agent draft reaches, read only
         ("POST", "api/v1/projects/{p}/workspaces/{id}/compile", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/sample", ServerRole.Viewer),
@@ -356,6 +358,8 @@ public static class ServerProducts
         ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/conversations/test"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/knowledge/preview"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/scripts/{name}/test"),
     ];
 

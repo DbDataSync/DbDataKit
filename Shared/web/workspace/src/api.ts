@@ -59,6 +59,13 @@ export interface ProjectKindInfo {
   files?: SchemaAssociation[]; schemas?: Record<string, SchemaNode>
 }
 /** One finding of a kind's check of a draft: a code, a severity, and the file and line when the validator names a place. */
+/** An agent project's scripted conversations, run with the model's replies written in each file (no model is called). */
+export interface ConversationTurn { user: string; calls: { tool: string; arguments: string; result: string; isError: boolean }[]; answer: string; given: string[]; checks: { check: string; passed: boolean; message: string }[]; passed: boolean; problem: string | null }
+export interface ConversationRun { agent: string; file: string; title: string | null; passed: boolean; problem: string | null; turns: ConversationTurn[] }
+export interface ConversationRuns { ok: boolean; message: string; conversations: ConversationRun[]; diagnostics: CheckDiagnostic[] }
+/** What a knowledge file of an agent project is about and which of its agents it reaches. */
+export interface KnowledgeAgentReach { agent: string; reach: 'given' | 'in-play' | 'search' | 'none'; why: string }
+export interface KnowledgePreview { path: string; title: string | null; role: string | null; subjects: string[]; agents: KnowledgeAgentReach[]; diagnostics: CheckDiagnostic[] }
 export interface CheckDiagnostic { severity: 'error' | 'warning' | 'info'; code: string; message: string; file: string | null; line: number | null }
 export interface CheckResult { kind: string; ok: boolean; diagnostics: CheckDiagnostic[] }
 /** One test of a test run. */
@@ -194,6 +201,10 @@ export const workspaceApi = {
   seeds: (project: string, id: string, limit = 50) => request<SeedsResult>(`${ws(project, id)}/seeds`, json({ limit })),
   /** The scripts of a Sync draft with the slot each fills (read with Sync's own reader on the server). */
   scripts: (project: string, id: string) => request<ToolAnswer<{ scripts: ScriptEntry[] }>>(`${ws(project, id)}/scripts`),
+  /** Runs the scripted conversations of an agent draft's saved files. */
+  testConversations: (project: string, id: string) => request<ConversationRuns>(`${ws(project, id)}/conversations/test`, json({})),
+  /** What a knowledge file, as typed, is about and which agents of the agent draft it reaches. */
+  previewKnowledge: (project: string, id: string, path: string, content: string) => request<KnowledgePreview>(`${ws(project, id)}/knowledge/preview`, json({ path, content })),
   /** The libraries of a Sync draft, read with Sync's own code on the server; nothing is loaded. */
   syncLibraries: (project: string, id: string) => request<ToolAnswer<{ libraries: SyncLibrary[] }>>(`${ws(project, id)}/sync/libraries`),
   /** Installs a library into the draft (a catalog id such as `mysql-connector` stands for its package): `library.csx` and `library.lock` are written, the store is restored on the server. */
