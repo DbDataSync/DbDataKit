@@ -27,6 +27,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
     private readonly string root = Directory.CreateTempSubdirectory("host-vault-cluster-").FullName;
     private readonly string run = Guid.NewGuid().ToString("N")[..8];
     private readonly List<string> prefixes = [];
+    private readonly List<IDisposable> issuers = [];
     private string Network => $"dbdatakit-test-{run}";
 
     public async ValueTask InitializeAsync()
@@ -46,6 +47,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             }
             await docker.RemoveNetworkAsync(Network, timeout.Token);
         }
+        foreach (var issuer in issuers) issuer.Dispose();
         Directory.Delete(root, recursive: true);
     }
 
@@ -161,55 +163,25 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         engine.Need();
         var authority = Authority();
         using var authorityCertificate = authority;
-        var seal = RandomNumberGenerator.GetBytes(32);
         string[] machines = ["n1.test", "n2.test", "n3.test"];
-        var hosts = machines.Select((m, i) => Host("work", m, [.. machines.Where(o => o != m)], first: i == 0, seal, authority)).ToList();
-        var ids = new List<string>();
-        foreach (var host in hosts)
-        {
-            ids.Add((await host.Node.EnsureAsync(Cancel))!);
-            await ResolveAsync(host);
-        }
-        await WaitAsync(async () => await HealthAsync(hosts[0], authority) == HttpStatusCode.NotImplemented, "the first node to listen, not initialised");
-        Assert.True(await hosts[0].SetUp.EnsureAsync(hosts[0].Placed, Cancel), hosts[0].Said.Text);
-        var token = await RootAsync(hosts[0], authority);
-        using (var http = await ClientAsync(hosts[0], authority, token))
-        {
-            await WaitAsync(async () => await VotersAsync(http) == 3, "three voters in the cluster");
-            (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "one" } }, Cancel)).EnsureSuccessStatusCode();
-        }
-
-        // the reconciler on the first node's machine, with its certificate
-        var name = $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:work:n1.test";
-        var (reconcilerPem, reconcilerKey) = HostVaultNodePolicyDockerTests.Certificate(authority, "n1.test", name);
-        hosts[0].Secrets.StoreCertificate(reconcilerPem + "\n" + authority.ExportCertificatePem() + "\n", reconcilerKey, authority.ExportCertificatePem(), DbDataKit.Trust.SuiteKinds.Reconciler);
-        using var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        var (hosts, ids, token) = await ClusterAsync(machines, authority);
         var listed = machines;
-        var sequence = 0L;
-        DbDataKit.Trust.PublishedPolicy Part()
-        {
-            var text = "schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes:\n"
-                + string.Concat(listed.Select(m => $"        - machine: {m}\n"));
-            var key = $"{DbDataKit.Trust.SuiteKinds.Reconciler}/work";
-            var part = DbDataKit.Trust.PolicyParts.For(key, DbDataKit.Trust.TrustPolicy.Read(text, DbDataKit.Trust.TrustPolicy.FileName), [], [], []);
-            var signed = DbDataKit.Trust.PublishedPolicy.Sign(suite.Authority, ++sequence, DateTimeOffset.UtcNow, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, key);
-            return DbDataKit.Trust.PublishedPolicy.Verify(signed, suite.Authority.Root, "the test", DateTimeOffset.UtcNow);
-        }
-        var reconciler = new HostVaultReconciler(hosts[0].Secrets, (_, _) => Task.FromResult(Part()), (_, certificate, _) => Client(hosts[0], authority, certificate));
+        var reconciler = Reconciler(hosts, authority, () => listed);
 
         // every node is in the policy: none leaves
         Assert.Empty((await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true))!.Left!);
 
-        // the policy leaves the zone with the first node alone; the third machine's host has removed its node already, the second's not yet
+        // the policy leaves the zone with the first node alone; the third machine's host has removed its node already, the second's not yet. The
+        // third goes first: removing the second while the third is gone would leave one of the two voters answering, no majority to commit it
         listed = ["n1.test"];
         await engine.Docker!.RemoveAsync(ids[2], Cancel);
         var placed = hosts[0].Placed with { Peers = [] };
         var applied = await reconciler.LookAsync(placed, Cancel, now: true);
-        Assert.Equal(["n2.test", "n3.test"], applied!.Left!.Order(StringComparer.Ordinal));
+        Assert.NotNull(applied);
+        Assert.Equal(["n3.test", "n2.test"], applied.Left!);
         using (var http = await ClientAsync(hosts[0], authority, token))
         {
-            var configuration = (await http.GetFromJsonAsync<JsonObject>("v1/sys/storage/raft/configuration", Cancel))!;
-            Assert.Equal(["n1.test"], configuration["data"]!["config"]!["servers"]!.AsArray().Select(s => (string)s!["node_id"]!));
+            Assert.Equal(["n1.test"], await ServersAsync(http));
             // the cluster accepts writes with the removed nodes gone, and nothing more is removed
             await engine.Docker.RemoveAsync(ids[1], Cancel);
             (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "two" } }, Cancel)).EnsureSuccessStatusCode();
@@ -227,6 +199,100 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         }
         using (var http = await ClientAsync(hosts[0], authority, token))
             await WaitAsync(async () => await VotersAsync(http) == 3, "the removed nodes to rejoin the cluster");
+    }
+
+    [Fact(Timeout = TestTimeout)]
+    public async Task A_node_the_policy_no_longer_places_stays_while_its_removal_would_leave_no_majority_answering_and_a_placed_node_that_stopped_stays()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        engine.Need();
+        var authority = Authority();
+        using var authorityCertificate = authority;
+        string[] machines = ["n1.test", "n2.test", "n3.test"];
+        var (hosts, ids, token) = await ClusterAsync(machines, authority);
+        // the policy no longer places the third node, which still runs, and keeps the second as a node that does not vote (a zone has one, three or
+        // five voters); the second node stopped a moment ago. Its host has not made it a non-voter yet, so removing the third would leave the first and
+        // the second as the voters, one of them answering: nothing is removed, and the cluster keeps all three
+        string[] listed = ["n1.test", "n2.test"];
+        var reconciler = Reconciler(hosts, authority, () => listed, nonVoters: ["n2.test"]);
+        await engine.Docker!.StopAsync(ids[1], 10, Cancel);
+        var applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
+        Assert.NotNull(applied);
+        Assert.Empty(applied.Left!);
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            Assert.Equal(machines, await ServersAsync(http));
+            // the cluster still has its majority: the first and third nodes take a write, once they chose a leader if the second was it
+            await WaitAsync(async () =>
+            {
+                using var write = await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "two" } }, Cancel);
+                return write.IsSuccessStatusCode;
+            }, "a write with the second node stopped");
+        }
+
+        // the second node's host starts it again; once it is back, the next pass removes the third, and the second stays
+        await engine.Docker.StartAsync(ids[1], Cancel);
+        Assert.Equal(ids[1], await hosts[1].Node.EnsureAsync(Cancel));
+        await ResolveAsync(hosts[1]);
+        await WaitAsync(async () => await HealthAsync(hosts[1], authority) is HttpStatusCode.OK or HttpStatusCode.TooManyRequests, "the second node to unseal");
+        using (var http = await ClientAsync(hosts[0], authority, token))
+            await WaitAsync(async () => await HealthyAsync(http, "n2.test"), "the autopilot to call the second node healthy");
+        applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
+        Assert.NotNull(applied);
+        Assert.Equal(["n3.test"], applied.Left!);
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            Assert.Equal(["n1.test", "n2.test"], await ServersAsync(http));
+            (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "three" } }, Cancel)).EnsureSuccessStatusCode();
+        }
+    }
+
+    // three nodes, each started by its host, set up by the first node's host, with a secret written; the hosts, their containers and a root token
+    private async Task<(List<NodeHost> Hosts, List<string> Ids, string Token)> ClusterAsync(string[] machines, X509Certificate2 authority)
+    {
+        var seal = RandomNumberGenerator.GetBytes(32);
+        var hosts = machines.Select((m, i) => Host("work", m, [.. machines.Where(o => o != m)], first: i == 0, seal, authority)).ToList();
+        var ids = new List<string>();
+        foreach (var host in hosts)
+        {
+            ids.Add((await host.Node.EnsureAsync(Cancel))!);
+            await ResolveAsync(host);
+        }
+        await WaitAsync(async () => await HealthAsync(hosts[0], authority) == HttpStatusCode.NotImplemented, "the first node to listen, not initialised");
+        Assert.True(await hosts[0].SetUp.EnsureAsync(hosts[0].Placed, Cancel), hosts[0].Said.Text);
+        var token = await RootAsync(hosts[0], authority);
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            await WaitAsync(async () => await VotersAsync(http) == 3, "three voters in the cluster");
+            (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "one" } }, Cancel)).EnsureSuccessStatusCode();
+            // the reconciler counts a node as answering only once the leader's autopilot calls it healthy
+            foreach (var machine in machines)
+                await WaitAsync(async () => await HealthyAsync(http, machine), $"the autopilot to call {machine} healthy");
+        }
+        return (hosts, ids, token);
+    }
+
+    // the zone's reconciler on the first node's machine, with its certificate, fetching a part of the policy that places the machines listed now,
+    // those in nonVoters as nodes that do not vote; it reaches each node at the node's own address, as a host reaches the machines of its zone
+    private HostVaultReconciler Reconciler(List<NodeHost> hosts, X509Certificate2 authority, Func<string[]> listed, string[]? nonVoters = null)
+    {
+        var name = $"{DbDataKit.Trust.SuiteName.Scheme}:{DbDataKit.Trust.SuiteKinds.Reconciler}:work:{hosts[0].Placed.Node}";
+        var (reconcilerPem, reconcilerKey) = HostVaultNodePolicyDockerTests.Certificate(authority, hosts[0].Placed.Node, name);
+        hosts[0].Secrets.StoreCertificate(reconcilerPem + "\n" + authority.ExportCertificatePem() + "\n", reconcilerKey, authority.ExportCertificatePem(), DbDataKit.Trust.SuiteKinds.Reconciler);
+        var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        issuers.Add(suite);
+        var sequence = 0L;
+        DbDataKit.Trust.PublishedPolicy Part()
+        {
+            var text = "schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes:\n"
+                + string.Concat(listed().Select(m => $"        - machine: {m}\n" + (nonVoters?.Contains(m) == true ? "          voter: false\n" : "")));
+            var key = $"{DbDataKit.Trust.SuiteKinds.Reconciler}/work";
+            var part = DbDataKit.Trust.PolicyParts.For(key, DbDataKit.Trust.TrustPolicy.Read(text, DbDataKit.Trust.TrustPolicy.FileName), [], [], []);
+            var signed = DbDataKit.Trust.PublishedPolicy.Sign(suite.Authority, ++sequence, DateTimeOffset.UtcNow, part.Policy, part.Revoked, [], part.Certificates, part.Proxies, key);
+            return DbDataKit.Trust.PublishedPolicy.Verify(signed, suite.Authority.Root, "the test", DateTimeOffset.UtcNow);
+        }
+        return new HostVaultReconciler(hosts[0].Secrets, (_, _) => Task.FromResult(Part()),
+            (node, certificate, _) => Client(hosts.Single(h => h.Placed.Node == node.Node), authority, certificate));
     }
 
     [Fact(Timeout = TestTimeout)]
@@ -446,6 +512,21 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         if (!response.IsSuccessStatusCode) return 0;
         var answer = JsonNode.Parse(await response.Content.ReadAsStringAsync(Cancel))!;
         return answer["data"]!["config"]!["servers"]!.AsArray().Count(s => (bool?)s!["voter"] == true);
+    }
+
+    // the node ids of the cluster's Raft configuration, in ordinal order
+    private static async Task<IReadOnlyList<string>> ServersAsync(HttpClient http)
+    {
+        var configuration = (await http.GetFromJsonAsync<JsonObject>("v1/sys/storage/raft/configuration", Cancel))!;
+        return [.. configuration["data"]!["config"]!["servers"]!.AsArray().Select(s => (string)s!["node_id"]!).Order(StringComparer.Ordinal)];
+    }
+
+    // whether the leader's autopilot calls the server healthy
+    private static async Task<bool> HealthyAsync(HttpClient http, string server)
+    {
+        using var response = await http.GetAsync("v1/sys/storage/raft/autopilot/state", Cancel);
+        if (!response.IsSuccessStatusCode) return false;
+        return (bool?)JsonNode.Parse(await response.Content.ReadAsStringAsync(Cancel))!["data"]?["servers"]?[server]?["healthy"] == true;
     }
 
     private async Task<int> LeaderAsync(List<NodeHost> hosts, X509Certificate2 authority, string token)

@@ -335,7 +335,7 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
                 if (!removed.Contains(name)) removed.Add(name);
             }
         await KeepUntilAsync(node, policy, http, token, cancel);
-        var left = await RemoveDepartedAsync(node, policy, http, token, cancel);
+        var left = await RemoveDepartedAsync(node, credential, policy, http, token, cancel);
         if (written.Count > 0 || removed.Count > 0 || revoked is not null)
             log.LogInformation("The host wrote the OpenBao rules of the zone {Zone} from policy number {Sequence}: written {Written}; removed {Removed}; revoked serials {Revoked}.", node.Zone,
                 policy.Sequence, written.Count > 0 ? string.Join(", ", written) : "none", removed.Count > 0 ? string.Join(", ", removed) : "none",
@@ -382,28 +382,94 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
     }
 
     // removes from the Raft cluster each server the zone's part no longer places; nothing when the part does not say which machines the zone has, or
-    // does not place this one. The unreachable ones go first: each removal needs a majority of what is left
-    private async Task<IReadOnlyList<string>> RemoveDepartedAsync(HostVaultNodeSettings node, PublishedPolicy policy, HttpClient http, string token, CancellationToken cancel)
+    // does not place this one. Each removal is committed by a majority of the voters left after it, so a removal goes ahead only while the voters
+    // left that answer now are a majority of them; the servers that do not answer go first, and the pass stops at the first removal it holds back
+    // or that fails. Design: docs/vaults.md#a-node-that-leaves-the-zone
+    private async Task<IReadOnlyList<string>> RemoveDepartedAsync(HostVaultNodeSettings node, SuiteCredential credential, PublishedPolicy policy, HttpClient http, string token,
+        CancellationToken cancel)
     {
         if (policy.Policy.ZonesOrDefault.FirstOrDefault(z => z.Name == node.Zone) is not { Keeps.Provider: DbDataKit.Secrets.VaultKinds.OpenBao } zone) return [];
         // a zone that names no machine has one node on the console's machine; only that node's host, which sees no other in the policy either, knows its name
         IReadOnlyList<string> placed = zone.Keeps.Nodes.Count > 0 ? [.. zone.Keeps.Nodes.Select(n => n.Machine)]
             : node.First && node.Peers.Count == 0 ? [node.Node] : [];
         if (!placed.Contains(node.Node, StringComparer.OrdinalIgnoreCase)) return [];
-        var configuration = await HostVaultSetUp.SendAsync(http, HttpMethod.Get, "v1/sys/storage/raft/configuration", null, token, cancel);
-        var servers = (configuration["data"]?["config"]?["servers"] as JsonArray ?? []).Select(s => (string?)s?["node_id"]).OfType<string>().ToList();
-        var departed = servers.Where(s => !placed.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();
+        var servers = await RaftServersAsync(http, token, cancel);
+        var departed = servers.Keys.Where(s => !placed.Contains(s, StringComparer.OrdinalIgnoreCase)).ToList();
         if (departed.Count == 0) return [];
-        var state = await HostVaultSetUp.SendAsync(http, HttpMethod.Get, "v1/sys/storage/raft/autopilot/state", null, token, cancel);
-        var health = (state["data"] as JsonObject ?? state)["servers"] as JsonObject ?? [];
+        var answering = await AnsweringAsync(node, credential, servers.Keys, http, token, cancel);
         var removed = new List<string>();
-        foreach (var server in departed.OrderBy(s => (bool?)health[s]?["healthy"] == true))
+        foreach (var server in departed.OrderBy(s => answering.Contains(s)).ThenBy(s => s, StringComparer.Ordinal))
         {
+            // the configuration as the cluster has it now: the removal before this one is in it, and a server another host removed is skipped
+            if (removed.Count > 0) servers = await RaftServersAsync(http, token, cancel);
+            if (!servers.TryGetValue(server, out var voter)) continue;
+            if (voter)
+            {
+                var left = servers.Where(s => s.Value && s.Key != server).Select(s => s.Key).ToList();
+                var up = left.Count(answering.Contains);
+                if (up * 2 <= left.Count)
+                {
+                    log.LogWarning("The host keeps the node {Node} in the OpenBao cluster of the zone {Zone} for now: policy number {Sequence} no longer places it there, "
+                        + "but {Up} of the {Left} voters left after its removal answer ({Answering}), which is no majority. The next pass tries again.",
+                        server, node.Zone, policy.Sequence, up, left.Count, string.Join(", ", left.Where(answering.Contains)));
+                    break;
+                }
+            }
             await HostVaultSetUp.SendAsync(http, HttpMethod.Post, "v1/sys/storage/raft/remove-peer", new JsonObject { ["server_id"] = server }, token, cancel);
             removed.Add(server);
             log.LogWarning("The host removed the node {Node} from the OpenBao cluster of the zone {Zone}: policy number {Sequence} no longer places it there.", server, node.Zone, policy.Sequence);
         }
         return removed;
+    }
+
+    // each server of the Raft configuration by its node id, and whether it votes
+    private static async Task<Dictionary<string, bool>> RaftServersAsync(HttpClient http, string token, CancellationToken cancel)
+    {
+        var configuration = await HostVaultSetUp.SendAsync(http, HttpMethod.Get, "v1/sys/storage/raft/configuration", null, token, cancel);
+        var servers = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var server in configuration["data"]?["config"]?["servers"] as JsonArray ?? [])
+            if ((string?)server?["node_id"] is { } id) servers[id] = (bool?)server["voter"] ?? true;
+        return servers;
+    }
+
+    // how long a node of the zone has to answer the reconciler's look at its health before the pass counts it as not answering
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
+
+    // the servers that take part in the cluster now: the leader's autopilot calls each healthy, and each answers this host at its own address,
+    // unsealed, with its node certificate. The autopilot alone still calls a node healthy for seconds after it stopped, and this host alone can
+    // reach a node the leader cannot; this host's own node answered the calls just made
+    private async Task<HashSet<string>> AnsweringAsync(HostVaultNodeSettings node, SuiteCredential credential, IEnumerable<string> servers, HttpClient http, string token,
+        CancellationToken cancel)
+    {
+        var state = await HostVaultSetUp.SendAsync(http, HttpMethod.Get, "v1/sys/storage/raft/autopilot/state", null, token, cancel);
+        var health = (state["data"] as JsonObject ?? state)["servers"] as JsonObject ?? [];
+        var others = servers.Where(s => s != node.Node && (bool?)health[s]?["healthy"] == true).ToList();
+        var answers = await Task.WhenAll(others.Select(s => AnswersAsync(node with { Node = s, Address = s, Peers = [] }, credential, cancel)));
+        var answering = new HashSet<string>(StringComparer.Ordinal) { node.Node };
+        for (var i = 0; i < others.Count; i++)
+            if (answers[i]) answering.Add(others[i]);
+        return answering;
+    }
+
+    // true when the node answers its health unsealed and initialised, as the active node or a standby, within AnswerTimeout
+    private async Task<bool> AnswersAsync(HostVaultNodeSettings peer, SuiteCredential credential, CancellationToken cancel)
+    {
+        try
+        {
+            using var presented = credential.WithKey();
+            var intermediates = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(credential.Issuing.RawData));
+            using var http = client(peer, presented, intermediates);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timeout.CancelAfter(AnswerTimeout);
+            using var answer = await http.GetAsync("v1/sys/health?standbyok=true&perfstandbyok=true", timeout.Token);
+            return answer.StatusCode == System.Net.HttpStatusCode.OK;
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Security.Authentication.AuthenticationException || (e is OperationCanceledException && !cancel.IsCancellationRequested))
+        {
+            // recovery: a node that does not answer is counted as gone, which holds back any removal that would need its vote
+            log.LogDebug(e, "The vault node {Node} of the zone {Zone} did not answer the reconciler: {Problem}", peer.Node, peer.Zone, e.Message);
+            return false;
+        }
     }
 
     [GeneratedRegex(@"written from policy number (\d+), stand until (\S+?)\.\n")]
