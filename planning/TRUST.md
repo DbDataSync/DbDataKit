@@ -32,7 +32,7 @@ are a person's identity, not a peer's, and are IDENTITY's.
 
 ## The design
 
-- **We keep our own signer, and it stops growing** (owner, 2026-12-29). Two comparisons made with the owner on 2026-12-29 (SPIRE, OpenBao's PKI engine, step-ca, AD CS, Teleport; not kept)
+- **We keep our own signer, and it stops growing** (owner, 2026-12-29; pending a Fable review of this direction, which TRUST-8 waits for). Two comparisons made with the owner on 2026-12-29 (SPIRE, OpenBao's PKI engine, step-ca, AD CS, Teleport; not kept)
   found that a product could replace only issuing, joining and renewing certificates, about a third of the trust code; the policy each peer enforces
   while the console is down, one OpenBao cluster per zone with its reconciler, and the defences against a taken-over console stay ours under every
   option. So the signer gains no new certificate-authority features beyond the open work here and the security review's findings. The suite moves to
