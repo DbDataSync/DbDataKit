@@ -25,7 +25,7 @@ public sealed class SubscriptionSpecException(string message) : Exception(messag
 /// </summary>
 public sealed record SubscriptionSpec(SubscriptionFields Fields)
 {
-    public static IReadOnlyList<string> Kinds { get; } = ["dashboard", "report", "page"];
+    public static IReadOnlyList<string> Kinds { get; } = [DefinitionKindNames.Dashboard, DefinitionKindNames.Report, "page"];
 
     public static IReadOnlyList<string> Formats { get; } = ["pdf", "csv", "xlsx"];
 

@@ -13,6 +13,10 @@ export { COMPLETED_WITH_FAILURES, FAILED, INTERRUPTED, isBadOutcome, outcomeText
 export type { RunOutcome } from './runOutcomes'
 export { isManagedProduct, MANAGED_PRODUCTS, PRODUCT, PRODUCT_WORD } from './products'
 export type { ManagedProduct, Product } from './products'
+export { DEFINITION_KIND } from './definitionKinds'
+export type { DefinitionKind } from './definitionKinds'
+export { HOME_ROLE } from './homeRoles'
+export type { HomeRole } from './homeRoles'
 
 export { Shell } from './components/Shell'
 export type { Crumb, Nav, NavGroup, RailItem } from './components/Shell'

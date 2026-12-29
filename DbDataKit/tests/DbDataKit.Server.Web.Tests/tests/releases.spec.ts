@@ -21,6 +21,7 @@ test('a release is drafted with the kind picker, approved, started, stopped at a
     id, name, state: 'draft', createdBy: 'u1', createdByName: 'Releases Tester', createdAt: '2026-11-12T10:00:00Z', approvedBy: null, approvedByName: '', approvedAt: null, stoppedAt: null, stoppedReason: null, updatedAt: '2026-11-12T10:00:00Z',
     items: body.items.map((i: any, n: number) => ({ position: n + 1, product: i.product, target: i.target, source: i.source ?? null, kind: i.kind, name: i.name, version: i.version, fromChannel: i.fromChannel, toChannel: i.toChannel, state: 'pending', error: null, finishedAt: null })),
   })
+  await page.route('**/api/releases/kinds', (route) => json(route, ['semantic-model', 'data-source', 'dashboard']))
   await page.route('**/api/releases', async (route) => {
     if (route.request().method() === 'GET') return json(route, releases)
     const body = route.request().postDataJSON() as Record<string, any>

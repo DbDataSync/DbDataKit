@@ -11,7 +11,7 @@ namespace DbDataKit.Knowledge.Onnx;
 /// </summary>
 public static class ModelFiles
 {
-    public const string Kind = "embedding-model";
+    public const string Kind = DefinitionKindNames.EmbeddingModel;
     public const int Version = 1;
     public const string ManifestFile = "embedding-model.yml";
 

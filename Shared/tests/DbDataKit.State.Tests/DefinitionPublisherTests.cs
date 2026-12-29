@@ -11,18 +11,18 @@ public sealed class DefinitionPublisherTests : IDisposable
     public void Dispose() => _engines.Dispose();
 
     private static DefinitionKinds Kinds() => new DefinitionKinds()
-        .Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve)
+        .Register(new DefinitionKind(DefinitionKindNames.SemanticModel, ["serving"], PublishMode.Serve)
         {
             Validator = c => c.Manifest.Contains("broken", StringComparison.Ordinal) ? "the catalog does not load" : null,
             Slots = [new DefinitionSlot("warehouse")],
         })
-        .Register(new DefinitionKind("app", ["serving"], PublishMode.Serve))
-        .Register(new DefinitionKind("integration", ["runner"], PublishMode.Stage)
+        .Register(new DefinitionKind(DefinitionKindNames.App, ["serving"], PublishMode.Serve))
+        .Register(new DefinitionKind(DefinitionKindNames.Integration, ["runner"], PublishMode.Stage)
         {
             // a manifest line "slot <name>" declares a slot
             SlotsOf = manifest => [.. manifest.Split('\n').Where(l => l.StartsWith("slot ", StringComparison.Ordinal)).Select(l => l[5..].Trim().Split(' ')).Select(w => new DefinitionSlot(w[0], Access: w.Length > 1 && DefinitionSlot.TryParseAccess(w[1], out var access) ? access : SlotAccess.Write))],
         })
-        .Register(new DefinitionKind("agent", ["runner"], PublishMode.Stage, RequiresApproval: true));
+        .Register(new DefinitionKind(DefinitionKindNames.Agent, ["runner"], PublishMode.Stage, RequiresApproval: true));
 
     private (DefinitionPublisher Publisher, StateDatabase Database, StateTestClock Clock) Open(string engine, string? target = null)
     {

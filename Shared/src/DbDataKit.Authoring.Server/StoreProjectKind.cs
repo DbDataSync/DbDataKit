@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Text;
 using System.Text.RegularExpressions;
 using DbDataKit.Authoring;
@@ -16,7 +17,7 @@ public sealed partial class StoreProjectKind : IProjectKind
 {
     public const string Folder = "models";
 
-    public string Name => "store";
+    public string Name => ProjectKindNames.Store;
     public string Title => "Store models";
     public string Description => "Master data models (model files with entities, keys, references and rules) that the Store keeps validated rows of. Checked with the Store's own model reader; published to a Gateway that serves them.";
     public bool Buildable => false;

@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
-import { workspaceApi } from '../api'
+import { workspaceApi, type ProjectKindInfo } from '../api'
 
 const DEBOUNCE_MS = 400
 
 const REACH_WORDS = { given: 'given from the start', 'in-play': 'given once it is in play', search: 'found by search', none: 'does not reach' } as const
 
-/** Whether a file of an agent project is a knowledge item: a `.md` file under `knowledge/` or `agents/<name>/knowledge/`, other than a README or a `_` file (the Workspace server decides the same). */
-export function isKnowledgeFile(path: string): boolean {
-  return /^(?:agents\/[^/]+\/)?knowledge\/(?:[^/]+\/)*(?!_)[^/]+\.md$/.test(path) && !/(?:^|\/)readme\.md$/i.test(path)
+/** Whether a file is a knowledge item of its project: the kind says which paths are (`knowledge_files`); a kind that says none has no such files. */
+export function isKnowledgeFile(kind: ProjectKindInfo | undefined, path: string): boolean {
+  return !!kind?.knowledge_files && new RegExp(kind.knowledge_files).test(path)
 }
 
 /**

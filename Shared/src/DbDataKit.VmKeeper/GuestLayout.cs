@@ -1,4 +1,5 @@
 using DbDataKit.Host;
+using DbDataKit.Hosting.Startup;
 
 namespace DbDataKit.VmKeeper;
 
@@ -20,7 +21,7 @@ public static class GuestLayout
     public const string DataLabel = "dbdatakit-data";
 
     /// <summary>Where the data disk is mounted.</summary>
-    public const string DataMount = "/var/lib/dbdatakit";
+    public const string DataMount = SuiteServices.LinuxDataRoot;
 
     /// <summary>
     /// The folders of the data disk and where each is mounted: the container platform's containers and volumes, its images (in containerd's store
