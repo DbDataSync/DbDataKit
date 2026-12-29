@@ -69,6 +69,10 @@ Each name in `subagents:` is a tool `agent_<name>` taking a `task` and the `cont
 
 The kinds `agent`, `skill` and `agent-policy` for plan 30's registry: validators, the agent's model slot as a slot of the version (`model:<slot>`, so a promotion with it unbound in the channel is refused naming it), `skill:` and `agent:` dependencies, formats, target types. One version per publish, the instruction files by hash, the same content again changes nothing.
 
+## On a Runner (`ModelExchange`, `AgentPromotionGate`)
+
+A task on a Runner runs an agent with `DbDataKit.Agents.Runner`, and the Runner opens the model. `ModelExchange` writes a model call (the messages, the tools offered and the options) and its answer as JSON, so the call travels between the task's process and the Runner and reads back the same. `AgentPromotionGate.CheckAsync` is the evaluation check of a promotion between Runner groups: it reads the source group's latest evaluation of the version and refuses with `EvaluationGate.Refusal` when it is below the minimum set for the target channel. How it works: [docs/agent-tools.md](../../../docs/agent-tools.md#unattended-agents-on-a-runner).
+
 ## When a model is down (`FallbackChatClient`, `AgentPolicy.CloudFallback`)
 
 A slot's list is retried with back-off, then falls through to the next model the install policy allows; `fallback: { cloud: refuse }` (a tenant-only install) keeps a cloud provider out of every position after the first.
