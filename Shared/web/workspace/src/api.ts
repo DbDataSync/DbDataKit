@@ -1,7 +1,12 @@
 import { apiUrl, request, type OutboundState } from '@dbdatakit/shell'
 
-/** A project the server hosts (`GET /api/v1/projects`): its kind (an app today) and how many workspaces it has now. */
-export interface ProjectSummary { id: string; kind: string; title: string | null; workspaces: number; created: string }
+/** The git remote a project follows: its address (never with a login), its branch, the vault reference of its login, and the server's last fetch of it. */
+export interface ProjectRemote { url: string; branch: string | null; credential: string | null; fetched_at: string | null; head: string | null; moved: boolean; failure: string | null }
+/** A remote as a form sends it: the login is a vault reference, or left out for a remote that needs none. */
+export interface RemoteInput { url: string; branch?: string; credential?: string }
+
+/** A project the server hosts (`GET /api/v1/projects`): its kind, how many workspaces it has now, and the git remote it follows, if any. */
+export interface ProjectSummary { id: string; kind: string; title: string | null; workspaces: number; created: string; remote?: ProjectRemote | null }
 
 /** A workspace: one person's draft of a project. `mine` is whether the signed-in person owns it, and only they abandon it. */
 export interface WorkspaceSummary { id: string; name: string; owner: string; mine: boolean; branch: string; base: string; created: string }
@@ -15,10 +20,14 @@ export interface FileList { files: WorkspaceFile[]; truncated: boolean; max_file
 
 /** One file that differs from where the draft started (`GET .../changes`): both texts when `sides`, otherwise only the patch (a binary or very large file). */
 export interface Change { path: string; status: string; patch: string; before: string | null; after: string | null; sides: boolean }
-export interface Changes { changes: Change[]; uncommitted: boolean }
+/** A draft's changes. While an update from the project waits on the person, `updating` is the commit it takes in, `conflicts` the files it left to resolve and `unresolved` those still holding conflict markers. */
+export interface Changes { changes: Change[]; uncommitted: boolean; updating?: string | null; conflicts?: string[]; unresolved?: string[] }
+/** What an update of a draft from its project did (`POST .../pull`). */
+export interface Pulled { status: 'up-to-date' | 'fast-forward' | 'merged' | 'conflicts'; sha: string | null; conflicts: string[] }
 export interface Commit { sha: string; message: string; author: string; when: string }
 export interface Pushed { pushed: boolean; branch: string; pull_request_url: string | null }
-export interface Merged { merged: boolean; sha: string | null; fast_forward: boolean }
+/** What a merge did: merged inside the server, or, for a project that follows a git remote, the draft's branch pushed there with the page where its pull request is opened. */
+export interface Merged { merged: boolean; sha?: string | null; fast_forward?: boolean; pushed?: boolean; branch?: string; pull_request_url?: string | null }
 
 /** A build of a draft (`GET .../builds`): who asked, the commit it was made from, where it is and a sentence (why it failed, or what it made). */
 export interface BuildSummary { id: string; workspace: string; status: string; commit: string | null; requested_by: string; message: string | null; requested: string; started: string | null; finished: string | null }
@@ -163,7 +172,11 @@ export const workspaceApi = {
   /** Stores the list (an administrator's); `null` removes it. */
   setOutbound: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
   projects: () => request<{ projects: ProjectSummary[] }>('/api/v1/projects').then((r) => r.projects),
-  createProject: (id: string, title: string | null, kind?: string, template?: string) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== 'app' ? { kind } : {}), ...(template ? { template } : {}) })),
+  createProject: (id: string, title: string | null, kind?: string, template?: string, remote?: RemoteInput) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== 'app' ? { kind } : {}), ...(template ? { template } : {}), ...(remote ? { remote } : {}) })),
+  /** Gives a project a git remote, changes it, or takes it away (null). */
+  setRemote: (project: string, remote: RemoteInput | null) => request<{ id: string; remote: ProjectRemote | null; outcome: 'pushed' | 'updated' | 'same' | null }>(`/api/v1/projects/${enc(project)}/remote`, { method: 'PUT', body: JSON.stringify({ remote }) }),
+  /** Fetches a project's remote (a fetch in the last half minute is answered from the server's memory). */
+  fetchRemote: (project: string) => request<{ id: string; remote: ProjectRemote | null }>(`/api/v1/projects/${enc(project)}/fetch`, { method: 'POST' }).then((r) => r.remote),
   projectKinds: () => request<{ kinds: ProjectKindInfo[] }>('/api/v1/project-kinds').then((r) => r.kinds),
   check: (project: string, id: string) => request<CheckResult>(`${ws(project, id)}/check`),
   runTests: (project: string, id: string) => request<TestRun>(`${ws(project, id)}/tests`, { method: 'POST' }),
@@ -225,6 +238,10 @@ export const workspaceApi = {
   commit: (project: string, id: string, message: string) => request<{ committed: boolean; sha: string | null }>(`${ws(project, id)}/commit`, json({ message })),
   push: (project: string, id: string) => request<Pushed>(`${ws(project, id)}/push`, { method: 'POST' }),
   merge: (project: string, id: string) => request<Merged>(`${ws(project, id)}/merge`, { method: 'POST' }),
+  /** Updates the draft from its project (from the remote first, for a project that follows one). */
+  pull: (project: string, id: string) => request<Pulled>(`${ws(project, id)}/pull`, { method: 'POST' }),
+  /** Puts the draft back as it was before an update that left files to resolve. */
+  abortPull: (project: string, id: string) => request<{ aborted: boolean }>(`${ws(project, id)}/pull/abort`, { method: 'POST' }),
   readiness: () => request<BuildReadiness>('/api/v1/app-build'),
   builds: (project: string, id: string) => request<{ builds: BuildSummary[] }>(builds(project, id)).then((r) => r.builds),
   build: (project: string, id: string, build: string) => request<BuildDetail>(`${builds(project, id)}/${enc(build)}`),

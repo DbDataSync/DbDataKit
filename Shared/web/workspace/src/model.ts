@@ -35,7 +35,7 @@ export function abandonState(input: { mine: boolean; canWrite: boolean }): { ena
   return { enabled: true, why: null }
 }
 
-const WORDS: Record<string, string> = { created: 'made', committed: 'committed', pushed: 'pushed', merged: 'merged', abandoned: 'abandoned' }
+const WORDS: Record<string, string> = { created: 'made', committed: 'committed', pushed: 'pushed', merged: 'merged', abandoned: 'abandoned', updated: 'updated it from the project' }
 
 /** One line of a workspace's history: "Ada committed: Title the grid". */
 export function describeEvent(event: WorkspaceEvent): string {
@@ -117,6 +117,34 @@ export function mergeState(input: { commits: number; uncommitted: boolean; busy:
 export function conflictsOf(body: unknown): string[] {
   const conflicts = (body as { conflicts?: unknown } | null | undefined)?.conflicts
   return Array.isArray(conflicts) ? conflicts.filter((c): c is string => typeof c === 'string') : []
+}
+
+/** Why a git remote typed into a form would be refused, or null. The server says the same; a login is never typed into the address. */
+export function remoteProblem(input: { url: string; credential: string }): string | null {
+  const url = input.url.trim()
+  if (url !== '' && /^https?:\/\/[^/@]*@/.test(url)) return 'The address has a login in it. Remove it, and name the login as a vault reference instead.'
+  const credential = input.credential.trim()
+  if (credential !== '' && !/^vault:\S+$/.test(credential)) return 'The login is a vault reference (vault:<connection>/<path>#<field>); the token itself is never typed here.'
+  return null
+}
+
+/** The line that says where a project stands against its remote, from the server's last fetch. */
+export function remoteLine(remote: { url: string; branch: string | null; head: string | null; moved: boolean; failure: string | null; fetched_at: string | null }): { text: string; tone: 'ok' | 'moved' | 'failed' } {
+  const where = `${remote.url}${remote.branch ? ` (${remote.branch})` : ''}`
+  if (remote.failure) return { text: `Follows ${where}. ${remote.failure}`, tone: 'failed' }
+  if (remote.moved) return { text: `Follows ${where}. The remote has new commits${remote.head ? ` (now ${remote.head.slice(0, 8)})` : ''}: update your drafts from it.`, tone: 'moved' }
+  if (!remote.fetched_at) return { text: `Follows ${where}.`, tone: 'ok' }
+  return { text: `Follows ${where}, at ${remote.head?.slice(0, 8) ?? 'no commit'}.`, tone: 'ok' }
+}
+
+/** What an update of a draft did, in a sentence. */
+export function pulledLine(result: { status: string; sha: string | null; conflicts: readonly string[] }): string {
+  switch (result.status) {
+    case 'up-to-date': return 'The draft already has everything the project has.'
+    case 'fast-forward': return `The draft moved forward to ${result.sha?.slice(0, 8) ?? 'the project'}.`
+    case 'merged': return `The project's new commits were merged into the draft${result.sha ? ` as ${result.sha.slice(0, 8)}` : ''}.`
+    default: return `These files changed in the draft and in the project: ${result.conflicts.join(', ')}. Each now holds both texts between <<<<<<<, ======= and >>>>>>>. Keep the text you want, save, and commit to finish the update.`
+  }
 }
 
 /** A status the server reports for a change, as a word. */
