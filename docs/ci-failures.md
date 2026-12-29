@@ -80,3 +80,4 @@ asks:
 
 | First seen | Job | Likely cause | Who fixes it | Fix |
 | --- | --- | --- | --- | --- |
+| 2026-12-29, dependabot/npm_and_yarn/DbDataBuild/tests/DbDataBuild.Web.Tests/npm-minor-and-patch-bd8f77a53e, run 52448184092 | `console / web-tests`, `console / web-lint` | vega-view-transforms 5.2.5 includes the axis domain line in a chart's bounds, so the plot is 1px narrower than the visuals snapshots; oxlint 1.99 reports `MonacoEditor` writing a ref during render | `backup/ci-50` | none yet |

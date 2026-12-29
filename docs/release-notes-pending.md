@@ -2413,6 +2413,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: every OpenBao node records the requests it answers, and the console searches the log.** The node's configuration declares a file audit
   device on its volume, which OpenBao's API cannot turn off, so the host makes the node's container again once, on the same volume. The host
   renames the file daily, keeps 30 days unless an administrator chooses otherwise, and warns before the volume fills: a full volume makes the node
-  refuse every request. An administrator searches the log on the Monitoring page, under **Vault audit log**, and may name a syslog server there for
-  a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
+  refuse every request. An administrator searches the log of the node on the console's machine on the Monitoring page,
+  under **Vault audit log**; the other nodes' logs stay on their own machines and in the syslog copy. The administrator may name a syslog server
+  there for a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
   (`vault-audit/1`); the operations are `vault-audit show`, `set` and `search`. What to do: watch the free space of the machines that hold a node.

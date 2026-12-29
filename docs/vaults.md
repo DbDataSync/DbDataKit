@@ -650,7 +650,7 @@ it never signs in to Azure itself.
 
 ## The audit log
 
-Every node records every request it answers once it is unsealed: which certificate read or changed which path, when, and whether it was allowed.
+Every node records every request it answers after it is unsealed: which certificate read or changed which path, when, and whether it was allowed.
 The file is `/openbao/file/audit/audit.log` on the node's volume (`dbdatakit-vault`; on Windows, inside the keeper's VM). Secret values and tokens
 appear in it only as keyed hashes. A request signed in with a certificate carries the certificate's common name and the role that took it, so a
 Runner's read names `dbdatakit:runner:eu:rn1`.
@@ -660,15 +660,19 @@ token: `DELETE /v1/sys/audit/file` answers `cannot disable configuration-managed
 
 A node that cannot write its audit log refuses every request, and a full disk stops it writing. The services then run on the values they keep, for
 up to 24 hours, and the zone's reconciler cannot write the revocation list. The host checks the volume each minute and raises the link
-`vault-audit` as an error when the volume is 95% full or has less than 2 GiB free.
+`vault-audit` as an error when the volume is 95% full or has less than 2 GiB free. On the console's machine the link shows on Monitoring with the
+host's other links. The host of any other machine gives the console no links ([The cluster's health in Monitoring](#the-clusters-health-in-monitoring)),
+so its `vault-audit` and `vault-audit-copy` links show only in that machine's `dbdatakit status` and the host's log. Watch the free space of those
+machines yourself.
 
 The host of each node looks after its log:
 
 - Once a day it renames the file to `audit-<date>.log` and tells the node to start a new one. It compresses the renamed file.
 - It removes files older than the days the settings keep, 30 unless an administrator chose otherwise.
-- With a syslog server named, it sends that server a copy of each line, as RFC 5424 messages with RFC 6587 framing over TCP or TLS. The copy goes
-  from the host's own network, which the node's outbound list does not limit, because a node has none. A server that does not answer holds up the
-  copy and no request: the host goes on from the last line it sent once the server answers, and the link `vault-audit-copy` shows the failure.
+- With a syslog server named, it sends that server a copy of each line, as RFC 5424 messages with RFC 6587 framing over TCP or TLS. The host sends the
+  copy from its own process on the machine's network; the node's container has no outbound list. A server that does not answer delays only the copy;
+  the node goes on answering requests. The host goes on from the last line it sent once the server answers, and the link `vault-audit-copy` shows the
+  failure.
 
 ### The settings
 
@@ -684,15 +688,22 @@ log:
 ```
 
 `syslog_ca` is for a `tls://` server whose certificate the machine's own authorities did not sign. The host of each node asks the console for the
-settings each minute, over mutual TLS with its own certificate, and the console answers only a host on a machine the policy places a node on. The
+settings each minute (`POST /api/v1/trust/vault/audit-settings` on its listener for peers, with its certificate and no signed proof, since the
+settings hold no secret), and the console answers only a host on a machine the policy places a node on. The
 host keeps the last answer, so the settings stay in force while the console is down. At least 7 days are kept, so a person who takes over the
 console cannot remove last week's log by changing this setting.
+
+Whoever controls the console chooses where every node's copy goes. An administrator, or a person who has taken over the console, can name any
+`tcp://` or `tls://` address, including one on the node's own machine such as `127.0.0.1:514`, and a `syslog_ca` of their own. Within a minute every
+node's host connects to it from the machine's network. It sends the current file from its start, then each new line. The lines hold the paths read,
+certificate names, operations and the addresses calls came from. Secret values and tokens appear only as keyed hashes. Over `tcp://` the lines cross
+the network unencrypted. Whatever the console sets, each node keeps its own files for at least 7 days.
 
 ### Searching it
 
 The same screen searches the log by certificate and time (the operation `vault-audit search`, for an administrator). The certificate is part of
-its suite name or common name, such as `runner eu` or `dbdatakit:runner:eu:rn1`; without a time, the last 24 hours are searched, and 200 entries
-are answered, at most 500. Example: after a login leaked, an administrator searches `rn1` for the week and sees each path the Runner read.
+its suite name or common name, such as `runner:eu`, `runner rn1` or `dbdatakit:runner:eu:rn1`; without a time, the last 24 hours are searched, and 200
+entries are answered, at most 500. Example: after a login leaked, an administrator searches `rn1` for the week and sees each path the Runner read.
 
 A search reads the log of the node on the console's own machine, which that machine's host searches. The console has no way to call another
 machine's host, so it names the other nodes it did not search; their logs are on their own machines, and a syslog server holds a copy of every
@@ -801,6 +812,12 @@ The host's reconciler records a third link at each pass of [the zone's rules](#t
   ```
   vault-rules (https://runner-1.example.com:8200): failing for 2 hours (last failure: refused, POST v1/auth/cert/login answered 400: ["invalid certificate or no client certificate supplied"]); last worked at 2026-12-24 08:00:00Z.
   ```
+
+The host looks after the node's [audit log](#the-audit-log) each minute and records two more links:
+
+- `vault-audit`, to its node's address: the last time the volume had room for the log. A volume that is nearly full makes the link an error at once.
+  A log the host could not look after fails it with the reason `answer`.
+- `vault-audit-copy`, to the syslog server, when the settings name one: the last time the copy was sent, or why not.
 
 The host of the console's machine gives its links to the console with its health ([host-service.md](host-service.md#the-host-api)), and the
 console answers them in its own `GET /api/v1/links`, each peer marked `host:`, so Monitoring shows them on the console's rows. The hosts of

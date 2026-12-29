@@ -1795,10 +1795,10 @@ names. Both are links of the host, `raft` and `snapshot`, beside `vault-rules` f
 console's machine ([vaults.md](vaults.md#the-clusters-health-in-monitoring), [Snapshots of the cluster](vaults.md#snapshots-of-the-cluster)).
 The host's container mounts the snapshots' folder at the same path, as it mounts the signer's copies.
 
-The node's configuration also declares a file audit device, so the node records every request it answers on its volume. Each minute the host
-renames the file once a day, removes the files past the days the console's settings keep, warns before the volume fills and sends the copy to a
-syslog server when one is named ([vaults.md](vaults.md#the-audit-log)). It keeps those settings, the day of the last rotation and how far the
-copy has come in `vault-audit.json` in its folder.
+The node's configuration also declares a file audit device, so the node records every request it answers on its volume. The host looks at the log
+each minute. Once a day it renames the file; it removes files past the days the console's settings keep, warns before the volume fills, and sends
+the copy to a syslog server when one is named ([vaults.md](vaults.md#the-audit-log)). It keeps those settings, the day of the last rotation and how
+far the copy has come in `vault-audit.json` in its folder.
 
 ## The host of the console's machine
 
