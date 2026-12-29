@@ -1775,7 +1775,7 @@ checks the releases, prints the changes and writes nothing.
 major version, and security updates when they are published. `scripts/tests/test_dependabot.py` fails when a lockfile is added outside the listed
 folders.
 
-**A pull request of Dependabot or Pin updates** is merged by the person or session that looks after `dev` when its CI is green. When its CI fails,
+**A pull request of Dependabot or Pin updates** is merged like any other once its CI is green: the session starts a worker for it, or the owner merges it. When its CI fails,
 the failure is listed in [ci-failures.md](ci-failures.md) and a worker fixes it on a task branch that starts from the bot's branch, with a pull
 request of its own; the bot's pull request is then closed.
 
