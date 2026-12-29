@@ -28,7 +28,7 @@ public sealed class VaultAuditController(ConsoleVaultAuditOperations operations,
     [HttpPut]
     [Authorize(Policies.Admin)]
     public Task<IActionResult> Set([FromBody] VaultAuditSetInput body, CancellationToken ct) =>
-        RunAsync(operations.Set, new JsonObject { ["days"] = body.Days, ["syslog"] = body.Syslog, ["syslogCa"] = body.SyslogCa }, ct);
+        RunAsync(operations.Set, new JsonObject { ["days"] = body.Days, ["syslog"] = body.Syslog, ["syslog_ca"] = body.SyslogCa }, ct);
 
     [HttpPost("search")]
     [Authorize(Policies.Admin)]

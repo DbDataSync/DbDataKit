@@ -156,6 +156,8 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
             var unplaced = await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() => keeper.VaultCertificateAsync(key, node, ct));
             Assert.Contains("the trust policy places no zone's OpenBao node on the machine vault-1.example.com", unplaced.Message);
         }
+        Assert.Contains("places no zone's OpenBao node on the machine vault-1.example.com",
+            (await Assert.ThrowsAsync<DbDataKit.Trust.SuiteTrustException>(() => keeper.VaultAuditSettingsAsync(ct))).Message);
         var trust = app.Services.GetRequiredService<ConsoleSuiteTrust>();
         Assert.Null(trust.SavePolicy("""
             schema: trust-policy/1
@@ -180,6 +182,11 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
             Assert.Equal(["vault-1.example.com"], DbDataKit.Trust.SuiteCertificates.AddressesOf(chain.Certificate));
             Assert.True(System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions.GetECDsaPublicKey(chain.Certificate)!.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()));
         }
+
+        // the audit log's settings an administrator saved: given to the host of a machine that holds a node, and to it alone
+        app.Services.GetRequiredService<ConsoleVaultAudit>().Save(new DbDataKit.Trust.VaultAuditSettings(90, "tls://logs.example.com:6514"),
+            new DbDataKit.Config.Git.GitAuthor("Ada", "ada@example.com"));
+        Assert.Equal(new DbDataKit.Trust.VaultAuditSettings(90, "tls://logs.example.com:6514"), await keeper.VaultAuditSettingsAsync(ct));
 
         // the zone's reconciler on the same machine: its certificate, with which the host fetches the zone's part of the policy and no other
         var reconcilerName = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Reconciler, "work", "vault-1.example.com");
