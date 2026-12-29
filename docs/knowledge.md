@@ -57,7 +57,7 @@ A Gateway instance serves knowledge when `modules:` in its `server.yaml` lists `
 
 **A version is staged before the channel serves it.** A knowledge project is published staged by default. What happens next, on each instance of the group that serves the module:
 
-1. Every few seconds (`definitionPollSeconds`) the instance looks for staged versions it has not reported on. It checks every item of the version with the strict reader. It writes the words of every item into an index of that version's own (the channel `prod/<project>@<version>` of the `knowledge` and `knowledge_vectors` tables), takes over the vectors of chunks whose text the served version already has, and embeds the rest.
+1. Every few seconds (`definitionPollSeconds`) the instance looks for staged versions it has not reported on. It checks every item of the version with the strict reader (the subjects and owners were checked by the publish, `knowledge check`). It writes the words of every item into an index of that version's own (the channel `prod/<project>@<version>` of the `knowledge` and `knowledge_vectors` tables), takes over the vectors of chunks whose text the served version already has, and embeds the rest.
 2. It reports in the group's status of the definition: `preparing`, then `ready`, with a note of the counts (`3 items (2 unchanged); 2 vectors taken over, 1 embedded, 0 failed`), or `failed` with the reason. A file that does not check fails the version naming the file and line (`bad.md:5: ...`). The version served before keeps serving.
 3. The instance that finds every live instance of the module ready activates the version. Each instance's follower then switches its searches to the new index at once, so no search sees half of one version and half of another.
 

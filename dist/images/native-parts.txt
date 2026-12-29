@@ -16,4 +16,8 @@
 /opt/dbdatakit/*/libe_sqlite3.so              sqlitepclraw/LICENSE.TXT  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  Apache-2.0 AND blessing
 /opt/dbdatakit/*/libsodium.so                 libsodium/LICENSE         43964d976a6db3fb986af689d05f8ca0e9971878bccae709750dac8fdc4a99cf  ISC
 /opt/dbdatakit/*/libmsalruntime.so            msalruntime/LICENSE       dbb5f7e1f01ae94f958cc1bf6b5c0315e4d43f0684c4f8a0f44291774a17d1a2  MIT
+/opt/dbdatakit/*/libonnxruntime.so             onnxruntime/LICENSE       c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674  MIT
+/opt/dbdatakit/*/libonnxruntime.so             onnxruntime/ThirdPartyNotices.txt  4c5b864d8974c94b37461f38163facef79a1bb5dea461667ee9e5be6a8e73f83  MIT
+/opt/dbdatakit/*/libonnxruntime_providers_shared.so  onnxruntime/LICENSE  c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674  MIT
+/opt/dbdatakit/*/libonnxruntime_providers_shared.so  onnxruntime/ThirdPartyNotices.txt  4c5b864d8974c94b37461f38163facef79a1bb5dea461667ee9e5be6a8e73f83  MIT
 /opt/dbdatakit/*/dbdatakit-*                  DbDataKit/LICENSE         -                                                                 MIT
