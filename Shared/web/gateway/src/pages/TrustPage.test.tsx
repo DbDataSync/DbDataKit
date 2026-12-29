@@ -18,7 +18,7 @@ describe('the Publishers screen', () => {
   it('draws one card for every kind a publisher can send to the gateway', () => {
     const html = renderToStaticMarkup(TrustView(props()))
     for (const kind of TRUST_KINDS) expect(html).toContain(`data-kind="${kind}"`)
-    expect(TRUST_KINDS).toEqual(expect.arrayContaining(['semantic-model', 'data-source', 'entity-model', 'app', 'app-instance', 'app-nav', 'app-approval', 'dashboard', 'report']))
+    expect(TRUST_KINDS).toEqual(expect.arrayContaining(['semantic-model', 'data-source', 'entity-model', 'app', 'app-instance', 'app-nav', 'app-approval', 'page']))
   })
 
   it('says which mode the group is in and offers the other one to an administrator', () => {

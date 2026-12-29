@@ -2,15 +2,15 @@ using DbDataKit.Serving;
 
 namespace DbDataKit.Views;
 
-/// <summary>What an item of a report catalog is: a folder, one of our own documents, or a report of an external report server.</summary>
+/// <summary>What an item of a report catalog is: a folder, one of our own pages (its type is the page's own kind), an app's custom page, or a report of an external report server.</summary>
 public static class ReportItemTypes
 {
     public const string Folder = "folder";
-    public const string Dashboard = "dashboard";
-    public const string Report = "report";
+    public const string Dashboard = PageKinds.Dashboard;
+    public const string Report = PageKinds.Report;
 
     /// <summary>A custom page of an app (plan 32 DBR33): code in an app's document, opened at the apps host's address and exported by the views module.</summary>
-    public const string Page = "page";
+    public const string AppPage = "app-page";
 
     /// <summary>A report of an external report server (SSRS, Power BI Report Server): opened by address, in a frame or as a link.</summary>
     public const string External = "external-report";
@@ -35,7 +35,7 @@ public sealed record ReportCatalogViewer(ServingCaller Caller, string? App = nul
 }
 
 /// <summary>
-/// One entry of a catalog. <see cref="Id"/> is the provider's own and stable (ours: <c>dashboard/sales</c>); <see cref="Path"/> is where it sits (<c>/Dashboards/sales</c>); <see cref="Key"/> is the id across providers (<c>views:dashboard/sales</c>), which the
+/// One entry of a catalog. <see cref="Id"/> is the provider's own and stable (ours: <c>page/sales</c>); <see cref="Path"/> is where it sits (<c>/Dashboards/sales</c>); <see cref="Key"/> is the id across providers (<c>views:page/sales</c>), which the
 /// merged catalog fills in. A folder has <see cref="ReportItemTypes.Folder"/> for its type and the path its children are browsed under.
 /// </summary>
 public sealed record ReportCatalogItem(string Id, string Path, string Name, string Type, string Provider, string? Description = null, string? Owner = null, DateTimeOffset? Modified = null, string? Version = null)

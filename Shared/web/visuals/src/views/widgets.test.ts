@@ -45,7 +45,7 @@ describe('the widget vocabulary', () => {
     expect(refuse((w) => { w.by_region.transform = [] })).toEqual(['DBD-VIEW-004 widgets.by_region.transform'])
     expect(refuse((w) => { w.by_region.encodings.y.aggregate = 'sum' })).toEqual(['DBD-VIEW-004 widgets.by_region.encodings.y.aggregate'])
     expect(refuse((w) => { w.by_region.colour = 'red' })).toEqual(['DBD-104 widgets.by_region.colour'])
-    expect(refuse((w) => { w.x = { type: 'embed' } })).toEqual(['DBD-105 widgets.x.url'])
+    expect(refuse((w) => { w.x = { type: 'external' } })).toEqual(['DBD-105 widgets.x.url'])
   })
   it('refuses a missing required key by the shared code', () => {
     expect(refuse((w) => { delete w.logo.alt })).toEqual(['DBD-105 widgets.logo.alt'])

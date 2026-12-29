@@ -52,7 +52,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 44 | [LINEAGE](LINEAGE.md) | Lineage the suite cannot see on its own: declared entries, OpenLineage export, tracing a value back | queued | unassigned |
 | 45 | [SEEDS](SEEDS.md) | Reference data (real rows such as country codes) kept in a project and deployed with its version, built the same way as sample data | queued | unassigned |
 | 46 | [CONFIG](CONFIG.md) | One source of configuration in the console's repository with local copies on each DbDataKit service; secrets managed from the console and kept in OpenBao or the customer's vault | needs review | unassigned |
-| 47 | [IDENTITY](IDENTITY.md) | One directory of people, kept by the Gateway group's identity module; the console signs people in through it and keeps only break-glass administrators | needs review | unassigned |
+| 47 | [IDENTITY](IDENTITY.md) | The directory of people, kept by each Gateway group's identity module; the console signs people in through it and keeps only break-glass administrators | needs review | unassigned |
 | 48 | [CODEQUALITY](CODEQUALITY.md) | Guidelines for async work, threads and disposal with a written escape hatch; analyzers turned on only after a trial shows what they find | needs review | unassigned |
 | 49 | [DEADCODE](DEADCODE.md) | Code nothing uses but is tested and may be useful again, listed so it is neither mistaken for live code nor deleted as a chore | queued | unassigned |
 | 50 | [SECURITYREVIEW](SECURITYREVIEW.md) | Fresh reviews on the Fable model of the security design and its critical code: trust, the signer and OpenBao now; backups and recovery once the recovery key design is approved | queued | unassigned |

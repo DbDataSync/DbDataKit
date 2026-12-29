@@ -10,8 +10,8 @@ export const DEFINITION_KIND = {
   semanticModel: 'semantic-model',
   dataSource: 'data-source',
   entityModel: 'entity-model',
-  dashboard: 'dashboard',
-  report: 'report',
+  /** A dashboard or a report: a page, whose own `kind` says which. */
+  page: 'page',
   reportCatalog: 'report-catalog',
   app: 'app',
   appInstance: 'app-instance',

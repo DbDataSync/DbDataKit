@@ -51,7 +51,7 @@ describe('the matrix grid with rows that expand', () => {
 })
 
 const text = `
-schemaVersion: 1
+schema: page/1
 kind: dashboard
 title: Board
 groups:

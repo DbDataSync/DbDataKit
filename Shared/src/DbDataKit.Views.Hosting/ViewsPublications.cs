@@ -4,8 +4,8 @@ using DbDataKit.State;
 namespace DbDataKit.Views.Hosting;
 
 /// <summary>
-/// What a host sets up to serve published dashboards and reports (plan 32 DBR10 and DBR11): the two kinds registered in the group's registry (<see cref="Register"/>, for the publisher that validates a publish), and on every
-/// instance the two <see cref="PublishedViews"/> that a <see cref="DefinitionFollower"/> hands each served version to. A version an instance cannot load (a model version it does not have, a file that is gone) leaves the one
+/// What a host sets up to serve published pages (plan 32 DBR10 and DBR11): the kind <c>page</c> registered in the group's registry (<see cref="Register"/>, for the publisher that validates a publish), and on every
+/// instance the <see cref="PublishedViews"/> that a <see cref="DefinitionFollower"/> hands each served version to. A version an instance cannot load (a model version it does not have, a file that is gone) leaves the one
 /// served and is reported: <see cref="Unserved"/> names it, and the module's health says it.
 /// </summary>
 public sealed class ViewsPublications
@@ -19,13 +19,11 @@ public sealed class ViewsPublications
         this.store = store;
         this.channel = channel;
         this.payloads = payloads;
-        Dashboards = new PublishedViews(ViewDefinitions.Dashboard, store, publisher, payloads);
-        Reports = new PublishedViews(ViewDefinitions.Report, store, publisher, payloads);
+        Pages = new PublishedViews(ViewDefinitions.Page, store, publisher, payloads);
     }
 
-    public PublishedViews Dashboards { get; }
-
-    public PublishedViews Reports { get; }
+    /// <summary>The pages this instance serves.</summary>
+    public PublishedViews Pages { get; }
 
     /// <summary>
     /// A document an author is still writing, checked as a publish would check it and built as this channel would serve it (plan 32 DBR28), and **stored nowhere**: its models are pinned to the versions the channel serves now
@@ -35,7 +33,7 @@ public sealed class ViewsPublications
     public PublishedView? Draft(string kind, string name, string text, out string? refusal, out IReadOnlyList<ConfigDiagnostic> diagnostics, int version = 0)
     {
         var file = ViewDefinitions.FileName(kind, name, text);
-        var loaded = ViewsLoader.Load(text, file, ViewDefinitions.KindOf(kind));
+        var loaded = ViewsLoader.Load(text, file);
         diagnostics = [.. loaded.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error)];
         if (loaded.Document is null)
         {
@@ -51,18 +49,19 @@ public sealed class ViewsPublications
     }
 
     /// <summary>The subscribers a follower is given (alone, or beside the host's own).</summary>
-    public IReadOnlyList<IDefinitionSubscriber> Subscribers => [Dashboards, Reports];
+    public IReadOnlyList<IDefinitionSubscriber> Subscribers => [Pages];
 
-    public PublishedViews For(string kind) => kind == ViewDefinitions.Report ? Reports : Dashboards;
+    /// <summary>The published views of a registry kind; the one kind is <c>page</c>.</summary>
+    public PublishedViews For(string kind) => kind == ViewDefinitions.Page ? Pages : throw new ArgumentException($"'{kind}' is not a kind of published page.", nameof(kind));
 
     /// <summary>
-    /// Registers the kinds <c>dashboard</c> and <c>report</c> with the validator over the group's models and files, in the registry of the publisher a host builds (<c>new DefinitionPublisher(state, kinds, payloads, "serving")</c>).
-    /// The publisher a host publishes the Gateway's <c>semantic-model</c> through needs no change: a dashboard's <c>depends_on</c> is <c>semantic-model:name@version</c>, and a model's own (<c>data-source:name</c>) reads the same way.
+    /// Registers the kind <c>page</c> with the validator over the group's models and files, in the registry of the publisher a host builds (<c>new DefinitionPublisher(state, kinds, payloads, "serving")</c>).
+    /// The publisher a host publishes the Gateway's <c>semantic-model</c> through needs no change: a page's <c>depends_on</c> is <c>semantic-model:name@version</c>, and a model's own (<c>data-source:name</c>) reads the same way.
     /// </summary>
     public static DefinitionKinds Register(DefinitionKinds kinds, DefinitionStore store, PayloadStore? payloads = null) =>
         ViewDefinitions.Register(kinds, ViewPublishingSources.From(store, payloads));
 
-    /// <summary>A follower over both kinds; <paramref name="problem"/> is told when a version could not be used (the one served before keeps serving).</summary>
+    /// <summary>A follower over the kind; <paramref name="problem"/> is told when a version could not be used (the one served before keeps serving).</summary>
     public DefinitionFollower Follower(Action<string, string, int?, Exception> problem) => new(store, Subscribers, problem, channel);
 
     /// <summary>The definitions the channel serves that this instance does not (yet): kind, name, the version the channel serves and the one this instance serves (null for none).</summary>

@@ -1,9 +1,8 @@
-# IDENTITY: one directory of people, kept by the Gateway group
+# IDENTITY: the directory of people, kept by each Gateway group
 
 ## Goal
 
-An install has one directory of people, groups, role assignments, sign-in clients, access tokens and service accounts: the identity home, which is
-always the identity module of the install's Gateway group. Every sign-in goes through it: end users at the Gateway, people at the console, apps and
+Each Gateway group has one directory of people, groups, role assignments, sign-in clients, access tokens and service accounts: its identity home, the group's identity module. Every sign-in goes through it: end users at the Gateway, people at the console, apps and
 agents. The console keeps no people of its own except a few local break-glass administrators, who sign in when the home cannot be reached. Roles
 are one vocabulary of assignments, agents get one kind of token, and Windows and Entra sign-ins arrive at the home only.
 
@@ -49,6 +48,21 @@ when they ask what a person may read.
 Roles an administrator defines (AGENTTOOLS, the open design on a permissions model) and the principal an action runs as in each channel (ACTIONS-3)
 both need a home. With one directory the home is the natural place; to settle with those subjects: the shape of a user-defined role, and where the
 approval records of an action's grants are kept.
+
+### Several identity homes in one install
+
+Each Gateway group's identity module is a home of its own. A group whose apps serve people outside the network, such as a DMZ group, signs them in
+at its own home, because a person's browser must reach the home it signs in at. An app gets its tokens only from the home in its own Gateway group
+(`docs/apps.md`, "A home on another server"). Two homes keep separate people, role assignments, group mappings, service accounts, access tokens and
+sessions: an administrator manages each, and a person who uses both is two identities. To settle:
+
+- how one person is one identity across homes: an upstream provider both homes trust (Entra gives the same object id, address and groups at each),
+  a link an administrator records, or people copied from one home to another;
+- which names the Gateway's row rules and the audit match, so the same rule means the same person in every group;
+- whether roles and group mappings are copied between homes or set in each;
+- whether an app's data may come through a home in another group (the home asks the app's Gateway what the instance may do, over the suite's
+  certificates and a rule in the signed trust policy), when a real case needs it;
+- what the console shows: each group's home, and a person's identities across them.
 
 ## Needs from other subjects
 

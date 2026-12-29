@@ -6,10 +6,11 @@ using DbDataKit.State;
 namespace DbDataKit.Views.Hosting;
 
 /// <summary>
-/// Our own dashboards and reports as a provider of the report catalog (plan 32 DBR19, section 9e): the published documents of both kinds that this instance serves, under two folders (<c>/Dashboards</c> and <c>/Reports</c>), browsed and searched,
+/// Our own pages as a provider of the report catalog (plan 32 DBR19, section 9e): the published pages this instance serves, under a folder for each page kind (<c>/Dashboards</c> and <c>/Reports</c>) and the apps' custom pages under <c>/App pages</c>, browsed and searched,
 /// with their parameters, opened (the document to render, the layouts it has, the parameters checked against its own), the formats they can be taken in and what the catalog says about who may see them. It reads the same published versions the routes of
-/// <see cref="ViewsApi"/> serve and holds to the same rules: an app's token narrows it to the models the app's manifest names, a document the viewer may not open is not listed, and every browse and open is audited (<c>view.list</c> and <c>view.open</c>, with
-/// <c>catalog</c> in the detail; a search text and a parameter's value are never recorded). Ids are <c>dashboard/&lt;name&gt;</c> and <c>report/&lt;name&gt;</c>, folders <c>folder/dashboards</c> and <c>folder/reports</c>; the key across providers is <c>views:&lt;id&gt;</c>.
+/// <see cref="ViewsApi"/> serve and holds to the same rules: an app's token narrows it to the models the app's manifest names, a document the viewer may not open is not listed, and every browse and open is audited (<c>page.list</c> and <c>page.open</c>, with
+/// <c>catalog</c> in the detail; a search text and a parameter's value are never recorded). Ids are <c>page/&lt;name&gt;</c> and <c>app-page/&lt;instance&gt;.&lt;name&gt;</c>, folders <c>folder/dashboards</c>, <c>folder/reports</c> and <c>folder/app-pages</c>;
+/// an item's type is the page's own kind. The key across providers is <c>views:&lt;id&gt;</c>.
 /// <para>
 /// The catalog does not render: what a person sees of an opened document is the views module's own render, export and print as that person. <b>Owner</b> is empty (the published version does not carry who published it into the serving copy), and the
 /// permissions are stated as unknown, because who may see a document is decided when it is rendered, by the viewer's roles and attributes on every query.
@@ -21,29 +22,30 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
 
     private const string DashboardsFolder = "/Dashboards";
     private const string ReportsFolder = "/Reports";
-    private const string PagesFolder = "/Pages";
+    private const string AppPagesFolder = "/App pages";
 
     public string Provider => Name;
 
     /// <summary>The viewer a principal of the module is for the catalog (the person, and the app's narrowing).</summary>
     public static ReportCatalogViewer Viewer(ViewsPrincipal who) => new(who.Caller, who.App?.Instance, who.App?.Models);
 
-    private static string FolderPath(string kind) => kind == ViewDefinitions.Report ? ReportsFolder : kind == ViewsApi.PageKind ? PagesFolder : DashboardsFolder;
+    // a folder stands for a page kind (`dashboard`, `report`) or for the apps' custom pages (`app-page`)
+    private static string FolderPath(string kind) => kind == PageKinds.Report ? ReportsFolder : kind == ViewsApi.AppPageKind ? AppPagesFolder : DashboardsFolder;
 
-    private static string ItemType(string kind) => kind == ViewDefinitions.Report ? ReportItemTypes.Report : kind == ViewsApi.PageKind ? ReportItemTypes.Page : ReportItemTypes.Dashboard;
+    private static string ItemType(string kind) => kind == PageKinds.Report ? ReportItemTypes.Report : kind == ViewsApi.AppPageKind ? ReportItemTypes.AppPage : ReportItemTypes.Dashboard;
 
     private static ReportCatalogItem FolderItem(string kind) =>
-        kind == ViewsApi.PageKind
-            ? new("folder/pages", PagesFolder, "Pages", ReportItemTypes.Folder, Name, Description: "The custom pages of the apps this instance serves: code in an app's own document, opened at the apps host.")
-            : new($"folder/{(kind == ViewDefinitions.Report ? "reports" : "dashboards")}", FolderPath(kind), kind == ViewDefinitions.Report ? "Reports" : "Dashboards", ReportItemTypes.Folder, Name,
-                Description: kind == ViewDefinitions.Report ? "The reports published to this instance." : "The dashboards published to this instance.");
+        kind == ViewsApi.AppPageKind
+            ? new("folder/app-pages", AppPagesFolder, "App pages", ReportItemTypes.Folder, Name, Description: "The custom pages of the apps this instance serves: code in an app's own document, opened at the apps host.")
+            : new($"folder/{(kind == PageKinds.Report ? "reports" : "dashboards")}", FolderPath(kind), kind == PageKinds.Report ? "Reports" : "Dashboards", ReportItemTypes.Folder, Name,
+                Description: kind == PageKinds.Report ? "The reports published to this instance." : "The dashboards published to this instance.");
 
     // ---- custom pages (plan 32 DBR33): an app's `kind: page` views, listed by their manifest entries ----
 
-    private static string PageId(CustomPageApp p) => $"page/{p.Instance}.{p.View.Name}";
+    private static string PageId(CustomPageApp p) => $"{ViewsApi.AppPageKind}/{p.Instance}.{p.View.Name}";
 
     private static ReportCatalogItem PageItem(CustomPageApp p) =>
-        new(PageId(p), $"{PagesFolder}/{p.Instance}.{p.View.Name}", p.View.Title ?? p.View.Name, ReportItemTypes.Page, Name, Description: $"A page of the app '{p.Files.App}' at the instance '{p.Instance}'.");
+        new(PageId(p), $"{AppPagesFolder}/{p.Instance}.{p.View.Name}", p.View.Title ?? p.View.Name, ReportItemTypes.AppPage, Name, Description: $"A page of the app '{p.Files.App}' at the instance '{p.Instance}'.");
 
     /// <summary>The pages this viewer may see: those of instances they may open (an app's token only its own instance). Nothing when the host serves no apps.</summary>
     private IReadOnlyList<CustomPageApp> VisiblePages(ReportCatalogViewer viewer)
@@ -53,28 +55,28 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
         return [.. apps.Pages().Where(p => (viewer.App is null || string.Equals(viewer.App, p.Instance, StringComparison.Ordinal)) && apps.MayOpen(who, p.Instance))];
     }
 
-    private CustomPageApp? PageOf(ReportCatalogViewer viewer, string id) => id.StartsWith("page/", StringComparison.Ordinal) ? VisiblePages(viewer).FirstOrDefault(p => PageId(p) == id) : null;
+    private CustomPageApp? PageOf(ReportCatalogViewer viewer, string id) => id.StartsWith(ViewsApi.AppPageKind + "/", StringComparison.Ordinal) ? VisiblePages(viewer).FirstOrDefault(p => PageId(p) == id) : null;
 
     private static string PageFormatsReason(ViewsOptions o) =>
         o.Exporter is null ? "export unavailable: it is off on this host (the views.export setting is not set)" : o.Exporter.Availability.Available ? "" : o.Exporter.Availability.Reason ?? "";
 
     private static ReportCatalogItem ItemOf(PublishedView view) =>
-        new($"{view.Kind}/{view.Name}", $"{FolderPath(view.Kind)}/{view.Name}", view.Document.Title, ItemType(view.Kind), Name, Modified: view.PublishedAt, Version: view.Version.ToString(CultureInfo.InvariantCulture));
+        new($"{view.Kind}/{view.Name}", $"{FolderPath(PageKinds.Name(view.Document.Kind))}/{view.Name}", view.Document.Title, ItemType(PageKinds.Name(view.Document.Kind)), Name, Modified: view.PublishedAt, Version: view.Version.ToString(CultureInfo.InvariantCulture));
 
     private static bool Allowed(ReportCatalogViewer viewer, PublishedView view) =>
         viewer.App is null || ViewDefinitions.Models(view.Document).Concat(ViewDefinitions.PinnedModels(view.DependsOn).Keys).Distinct(StringComparer.OrdinalIgnoreCase).All(viewer.AllowsModel);
 
-    private IEnumerable<PublishedView> Visible(ReportCatalogViewer viewer, string kind) => published.For(kind).All.Where(v => Allowed(viewer, v));
+    private IEnumerable<PublishedView> Visible(ReportCatalogViewer viewer, string pageKind) => published.Pages.All.Where(v => PageKinds.Name(v.Document.Kind) == pageKind && Allowed(viewer, v));
 
-    /// <summary>The kind a folder path stands for (<c>/Dashboards</c>, <c>/Reports</c>, case ignored, a trailing slash allowed), or null for the root; a folder that is not there is a <c>not_found</c>.</summary>
+    /// <summary>The kind a folder path stands for (<c>/Dashboards</c>, <c>/Reports</c>, <c>/App pages</c>, case ignored, a trailing slash allowed), or null for the root; a folder that is not there is a <c>not_found</c>.</summary>
     private string? KindOfFolder(string? folder)
     {
         var path = (folder ?? "").Trim().TrimEnd('/');
         if (path.Length == 0) return null;
-        if (string.Equals(path, DashboardsFolder, StringComparison.OrdinalIgnoreCase)) return ViewDefinitions.Dashboard;
-        if (string.Equals(path, ReportsFolder, StringComparison.OrdinalIgnoreCase)) return ViewDefinitions.Report;
-        if (string.Equals(path, PagesFolder, StringComparison.OrdinalIgnoreCase)) return ViewsApi.PageKind;
-        throw new ReportCatalogException("not_found", $"There is no folder '{folder}' in the catalog 'views': its folders are '{DashboardsFolder}'{(options.CustomApps is null ? " and " : ", ")}'{ReportsFolder}'{(options.CustomApps is null ? "" : $" and '{PagesFolder}'")}.");
+        if (string.Equals(path, DashboardsFolder, StringComparison.OrdinalIgnoreCase)) return PageKinds.Dashboard;
+        if (string.Equals(path, ReportsFolder, StringComparison.OrdinalIgnoreCase)) return PageKinds.Report;
+        if (string.Equals(path, AppPagesFolder, StringComparison.OrdinalIgnoreCase)) return ViewsApi.AppPageKind;
+        throw new ReportCatalogException("not_found", $"There is no folder '{folder}' in the catalog 'views': its folders are '{DashboardsFolder}'{(options.CustomApps is null ? " and " : ", ")}'{ReportsFolder}'{(options.CustomApps is null ? "" : $" and '{AppPagesFolder}'")}.");
     }
 
     // ---- browse ----
@@ -86,14 +88,14 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
         var items = new List<ReportCatalogItem>();
         if (!searching && kind is null)
         {
-            // the root: the two folders
-            if (query.Wants(ReportItemTypes.Folder)) items.AddRange(ViewDefinitions.Kinds.Select(FolderItem));
-            if (query.Wants(ReportItemTypes.Folder) && VisiblePages(viewer).Count > 0) items.Add(FolderItem(ViewsApi.PageKind));
+            // the root: a folder for each page kind, and the apps' pages when there are any
+            if (query.Wants(ReportItemTypes.Folder)) items.AddRange(PageKinds.All.Select(FolderItem));
+            if (query.Wants(ReportItemTypes.Folder) && VisiblePages(viewer).Count > 0) items.Add(FolderItem(ViewsApi.AppPageKind));
         }
         else
         {
-            foreach (var each in kind is null ? [.. ViewDefinitions.Kinds, ViewsApi.PageKind] : new[] { kind })
-                foreach (var item in each == ViewsApi.PageKind ? VisiblePages(viewer).Select(PageItem) : Visible(viewer, each).Select(ItemOf))
+            foreach (var each in kind is null ? [.. PageKinds.All, ViewsApi.AppPageKind] : new[] { kind })
+                foreach (var item in each == ViewsApi.AppPageKind ? VisiblePages(viewer).Select(PageItem) : Visible(viewer, each).Select(ItemOf))
                 {
                     if (!query.Wants(item.Type)) continue;
                     if (searching && !Matches(item, query.Search!.Trim())) continue;
@@ -117,9 +119,9 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
         var head = id[..slash];
         var rest = id[(slash + 1)..];
         if (head == "folder")
-            return rest switch { "dashboards" => (ViewDefinitions.Dashboard, null), "reports" => (ViewDefinitions.Report, null), "pages" => (ViewsApi.PageKind, null), _ => null };
-        if (!ViewDefinitions.Kinds.Contains(head, StringComparer.Ordinal)) return null;
-        return published.For(head).Find(rest) is { } view && Allowed(viewer, view) ? (head, view) : null;
+            return rest switch { "dashboards" => (PageKinds.Dashboard, null), "reports" => (PageKinds.Report, null), "app-pages" => (ViewsApi.AppPageKind, null), _ => null };
+        if (head != ViewDefinitions.Page) return null;
+        return published.Pages.Find(rest) is { } view && Allowed(viewer, view) ? (PageKinds.Name(view.Document.Kind), view) : null;
     }
 
     private PublishedView Document(ReportCatalogViewer viewer, string id, string what)
@@ -149,20 +151,20 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
         var view = Document(viewer, id, "document");
         var layouts = view.Document.Layouts.Select(l => l.Name).ToList();
         if (layout is not null && !layouts.Contains(layout, StringComparer.Ordinal))
-            throw new ReportCatalogException("invalid", $"The {view.Kind} '{view.Name}' has no layout '{layout}': its layouts are {string.Join(", ", layouts.Select(l => $"'{l}'"))}.");
+            throw new ReportCatalogException("invalid", $"The page '{view.Name}' has no layout '{layout}': its layouts are {string.Join(", ", layouts.Select(l => $"'{l}'"))}.");
         var known = view.Document.Parameters.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         var unknown = (parameters?.Keys ?? []).Where(k => !known.Contains(k)).Order(StringComparer.Ordinal).ToList();
         if (unknown.Count > 0)
-            throw new ReportCatalogException("invalid", $"The {view.Kind} '{view.Name}' has no parameter {string.Join(", ", unknown.Select(u => $"'{u}'"))}: its parameters are {(known.Count == 0 ? "none" : string.Join(", ", known.Order(StringComparer.Ordinal).Select(k => $"'{k}'")))}.");
+            throw new ReportCatalogException("invalid", $"The page '{view.Name}' has no parameter {string.Join(", ", unknown.Select(u => $"'{u}'"))}: its parameters are {(known.Count == 0 ? "none" : string.Join(", ", known.Order(StringComparer.Ordinal).Select(k => $"'{k}'")))}.");
         Record(viewer, ViewsAuditVerbs.Open, view.Kind, view.Name, view.Version, AuditEvent.Ok, new JsonObject
         {
             ["catalog"] = true, ["layout"] = layout, ["parameters"] = new JsonArray((parameters?.Keys ?? []).Order(StringComparer.Ordinal).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()),
         });
-        var opening = new ReportCatalogOpening($"{Name}:{id}", ReportOpenModes.Document, view.Document.Title, view.Kind, view.Name, view.Version.ToString(CultureInfo.InvariantCulture), layouts, layout, Parameters: parameters);
+        var opening = new ReportCatalogOpening($"{Name}:{id}", ReportOpenModes.Document, view.Document.Title, PageKinds.Name(view.Document.Kind), view.Name, view.Version.ToString(CultureInfo.InvariantCulture), layouts, layout, Parameters: parameters);
         return Task.FromResult(opening);
     }
 
-    /// <summary>A page opens as a <b>link</b>: its address on the apps host with the parameters in the query string (a page has no layouts; the apps host asks the person to sign in as it does for the app).</summary>
+    /// <summary>An app's custom page opens as a <b>link</b>: its address on the apps host with the parameters in the query string (a page has no layouts; the apps host asks the person to sign in as it does for the app).</summary>
     private ReportCatalogOpening OpenPage(ReportCatalogViewer viewer, CustomPageApp page, string id, IReadOnlyDictionary<string, string?>? parameters, string? layout)
     {
         if (layout is not null) throw new ReportCatalogException("invalid", $"The page '{page.View.Name}' has no layouts: it is code in the app's own document.");
@@ -174,11 +176,11 @@ public sealed class ViewsCatalog(ViewsPublications published, ViewsOptions optio
             ?? throw new ReportCatalogException("unsupported", $"This host does not know where its apps are served, so the page '{page.View.Name}' cannot be opened from here: open it at the apps host, /-/apps/{page.Instance}/views/{page.View.Name}.");
         var query = string.Join('&', (parameters ?? new Dictionary<string, string?>()).Where(p => p.Value is not null).OrderBy(p => p.Key, StringComparer.Ordinal)
             .SelectMany(p => p.Value!.Split(',').Select(v => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(v)}")));
-        Record(viewer, ViewsAuditVerbs.Open, ViewsApi.PageKind, $"{page.Instance}.{page.View.Name}", null, AuditEvent.Ok, new JsonObject
+        Record(viewer, ViewsAuditVerbs.Open, ViewsApi.AppPageKind, $"{page.Instance}.{page.View.Name}", null, AuditEvent.Ok, new JsonObject
         {
             ["catalog"] = true, ["parameters"] = new JsonArray((parameters?.Keys ?? []).Order(StringComparer.Ordinal).Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()),
         });
-        return new ReportCatalogOpening($"{Name}:{id}", ReportOpenModes.Link, page.View.Title ?? page.View.Name, ViewsApi.PageKind, $"{page.Instance}.{page.View.Name}", Url: query.Length == 0 ? address : address + "?" + query, Parameters: parameters);
+        return new ReportCatalogOpening($"{Name}:{id}", ReportOpenModes.Link, page.View.Title ?? page.View.Name, ViewsApi.AppPageKind, $"{page.Instance}.{page.View.Name}", Url: query.Length == 0 ? address : address + "?" + query, Parameters: parameters);
     }
 
     public Task<IReadOnlyList<ReportCatalogExport>> ExportsAsync(ReportCatalogViewer viewer, string id, CancellationToken cancellationToken = default)

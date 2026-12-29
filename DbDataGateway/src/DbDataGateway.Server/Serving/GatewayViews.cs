@@ -20,7 +20,7 @@ public sealed record ViewsPublishOutcome(int Status, JsonObject Body);
 /// <summary>
 /// Publishing a dashboard or a report to the group (plan 32, DBR11b): the kinds <c>dashboard</c> and <c>report</c> in the registry of a <see cref="DefinitionPublisher"/> over the Gateway's state, the document's <c>depends_on</c> written from the
 /// versions of the published semantic models the channel serves (a model set up by hand in <c>server.yaml</c> is not a published definition, so a document cannot depend on one), and every refusal in the registry's own words. One class for the
-/// management API (<c>PUT /api/v1/dashboards/{name}</c>) and the command line (<c>dbdatakit-gateway views publish</c>), neither of which needs the module to be on: what is published is served by every instance that runs it.
+/// management API (<c>PUT /api/v1/pages/{name}</c>) and the command line (<c>dbdatakit-gateway views publish</c>), neither of which needs the module to be on: what is published is served by every instance that runs it.
 /// </summary>
 public sealed class GatewayViewsPublishing(DefinitionStore store, StateDatabase state)
 {
@@ -37,11 +37,11 @@ public sealed class GatewayViewsPublishing(DefinitionStore store, StateDatabase 
 
     public static bool ValidName(string name) => System.Text.RegularExpressions.Regex.IsMatch(name, "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$");
 
-    /// <summary>Publishes <paramref name="text"/> as the dashboard or report <paramref name="name"/> and serves it on the production channel.</summary>
+    /// <summary>Publishes <paramref name="text"/> as the page <paramref name="name"/> and serves it on the production channel.</summary>
     /// <param name="expectedVersion">The registry's highest version number the caller saw (0 for a first publish); null does not check.</param>
     public ViewsPublishOutcome Publish(string kind, string name, string text, string by, int? expectedVersion = null, string? note = null)
     {
-        if (!ViewDefinitions.Kinds.Contains(kind)) return Refused(404, $"There is no kind '{kind}'; the kinds are dashboard and report.");
+        if (!ViewDefinitions.Kinds.Contains(kind)) return Refused(404, $"There is no kind '{kind}'; the kind of a published page is `{ViewDefinitions.Page}`.");
         if (!ValidName(name)) return Refused(400, "A document's name is letters, digits, dots, dashes and underscores (up to 64), starting with a letter or digit.");
         if (string.IsNullOrWhiteSpace(text)) return Refused(400, "There is no document: the body is {\"text\": \"<the file's yaml or json>\", \"expected_version\": <number, or absent>}.");
         try

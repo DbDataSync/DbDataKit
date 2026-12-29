@@ -49,7 +49,7 @@
       "kind": "dashboard"
     },
     {
-      "file": "good/dashboard-embed.json",
+      "file": "good/dashboard-external.json",
       "kind": "dashboard"
     },
     {
@@ -472,6 +472,24 @@
       "file": "bad/newer-format.json",
       "as": "dashboard",
       "code": "DBD-110",
+      "path": "schema",
+      "line": 2,
+      "schema": true
+    },
+    {
+      "name": "retired-dashboard-1",
+      "file": "bad/retired-dashboard-1.json",
+      "as": null,
+      "code": "DBD-VIEW-067",
+      "path": "schemaVersion",
+      "line": 2,
+      "schema": true
+    },
+    {
+      "name": "retired-report-1",
+      "file": "bad/retired-report-1.json",
+      "as": "report",
+      "code": "DBD-VIEW-067",
       "path": "schemaVersion",
       "line": 2,
       "schema": true
@@ -481,7 +499,7 @@
       "file": "bad/format-not-a-number.json",
       "as": "dashboard",
       "code": "DBD-111",
-      "path": "schemaVersion",
+      "path": "schema",
       "line": 2,
       "schema": true
     },
@@ -648,8 +666,8 @@
       "schema": true
     },
     {
-      "name": "report-with-embed",
-      "file": "bad/report-with-embed.json",
+      "name": "report-with-external",
+      "file": "bad/report-with-external.json",
       "as": "report",
       "code": "DBD-VIEW-038",
       "path": "widgets.frame.type",
