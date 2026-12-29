@@ -69,6 +69,26 @@ Confirmed by the owner on 2026-11-03, who approves grants decided on 2026-11-04.
 **Open questions.** Where the approval records live if access grants move to the identity home; whether grants gain field and row conditions after the
 first version.
 
+## Proposed decisions
+
+### ACTIONS-P1: Sync's script manifest stays its own format beside `action/1` (awaiting the owner)
+
+The design above says `action/1` generalises Sync's script manifest, Sync's slots become kinds of it, and an old manifest is refused naming the
+file. `action/1` was built without that: a Sync script keeps its manifest (`sync-script-config`, `ScriptConfig` with `schemaVersion`, `kind`,
+`language`, `parameters`), and an action is a separate file. The two share the parameter types by name only (`text`, `number`, `bool`, `date`,
+`datetime`, `dropdown`): `ActionValueType` repeats Sync's `ParameterType`.
+
+What a person sees today: Ana writes a transform script in a sync project as before, with `script.yaml` and `transform.csx`; Bo writes
+`actions/submit-claim.yaml` in an action project. Neither file is read as the other.
+
+- **A. Keep two formats (recommended).** A Sync script runs inside a replication on the rows it is given and has no caller, no input or output schema
+  and no role; an action is a callable operation. Folding them makes every Sync script carry keys it cannot use, changes Sync's loader, its
+  Workspace screens and every sync project for no new behaviour. The parameter types move to one definition both read when Sync next changes its
+  manifest.
+- **B. Fold Sync's manifest into `action/1`, as the design says.** One format for author code: a `kind` key (`action`, or one of Sync's slots), the
+  sync project's files rewritten, and the old manifest refused naming the file. It touches Sync's loader, the Workspace's sync screens and the
+  Runner's sync task, a task larger than L.
+
 ## Shared areas touched
 
 - `DbDataKit.Actions`, the Gateway's serving modules, the Runner's path 1, `docs/formats.json` (`action/1`), `docs/ui-editors.md`.
