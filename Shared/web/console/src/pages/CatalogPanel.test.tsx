@@ -55,7 +55,7 @@ describe('an opened item', () => {
   })
 
   it('sends one of our documents to its board with the source and the values', () => {
-    const out = html(<Opened opening={{ key: 'views:dashboard/sales', mode: 'document', title: 'Sales', kind: 'dashboard', name: 'sales' }} source="gw1" values={{ region: ['West'] }} />)
+    const out = html(<Opened opening={{ key: 'views:page/sales', mode: 'document', title: 'Sales', kind: 'dashboard', name: 'sales' }} source="gw1" values={{ region: ['West'] }} />)
     expect(out).toContain('href="/views/dashboards/sales?source=gw1&amp;p.region=West"')
   })
 })

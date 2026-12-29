@@ -118,6 +118,13 @@ public sealed partial class ManagementTests
         var refused = await Assert.ThrowsAsync<DeployException>(() => publish.PublishViewsAsync(folder));
         Assert.Contains("The Gateway refused the page sales", refused.Message);
         Assert.Contains("no_such_measure", refused.Message);
+
+        // a dashboard and a report are both a page: one name in both folders is refused before anything is sent
+        File.WriteAllText(Path.Combine(folder, "views", "dashboards", "Sales.yaml"), SalesDashboard);
+        Directory.CreateDirectory(Path.Combine(folder, "views", "reports"));
+        File.WriteAllText(Path.Combine(folder, "views", "reports", "sales.yaml"), SalesDashboard);
+        var twice = await Assert.ThrowsAsync<DeployException>(() => publish.PublishViewsAsync(folder));
+        Assert.Contains("The page name 'sales' is used in dashboards/ and reports/", twice.Message);
     }
 
     [Fact]

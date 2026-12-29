@@ -63,9 +63,9 @@ Every path is under `/-/views`. The only HTML is the print page.
 
 | Path | What | Format |
 | --- | --- | --- |
-| `/-/views/api/v1/dashboards/{name}/print` and `/-/views/api/v1/reports/{name}/print` | the page the exporter prints | HTML |
+| `/-/views/api/v1/pages/{name}/print` | the page the exporter prints | HTML |
 | `/-/views/api/v1/views/print/{file}` | the print script, styles and fonts | assets |
-| `/-/views/api/v1/dashboards`, `/-/views/api/v1/reports`, and under each `/{name}`, `/{name}/export`, `/{name}/render`, `/{name}/actions/{link}`, `/{name}/batches` | published documents, their export and actions | JSON, file |
+| `/-/views/api/v1/pages`, and under it `/{name}`, `/{name}/export`, `/{name}/render`, `/{name}/actions/{link}`, `/{name}/batches` | published documents, their export and actions | JSON, file |
 | `/-/views/api/v1/catalog...`, `/-/views/api/v1/views/preview`, `/-/views/api/v1/my/views...`, `/-/views/api/v1/apps/{instance}/pages/{name}/export` | the catalog, a preview, a person's own views, the export of an app's page | JSON, file |
 
 The module has no viewer page. Dashboards and reports are viewed in the console at `/views/...`, a route of the console on its own host.

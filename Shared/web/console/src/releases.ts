@@ -34,7 +34,7 @@ export interface ReleaseView {
 
 /** The kind of a runner's item (a package), and the kinds of a Gateway's definitions a release promotes (the console checks the same list). */
 export const runnerKind = 'integration'
-export const gatewayKinds = ['semantic-model', 'data-source', 'entity-model', 'dashboard', 'report', 'report-catalog', 'app', 'app-nav'] as const
+export const gatewayKinds = ['semantic-model', 'data-source', 'entity-model', 'page', 'report-catalog', 'app', 'app-nav'] as const
 
 /** The product of the server an item of this kind goes to. */
 export function productOfKind(kind: string): 'runner' | 'gateway' { return kind === runnerKind ? 'runner' : 'gateway' }
