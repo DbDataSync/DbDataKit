@@ -102,6 +102,9 @@ public sealed class SecretsRuntime
 
     private bool Require => _options.CurrentValue.RequireReferencedSecrets;
 
+    /// <summary>The Gateway's chain of secret providers, for a part that resolves references itself, such as a delivery channel at the moment of a send.</summary>
+    public ISecretResolver Resolver => _resolver;
+
     /// <summary>
     /// Resolves a single-value secret (certificate password, signing key). A literal is returned as is after a one-time
     /// warning naming <paramref name="configKey"/>; with <c>RequireReferencedSecrets</c> it is refused instead.

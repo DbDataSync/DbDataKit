@@ -38,6 +38,9 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     /// <summary>The answers this process's runs handed over (<c>Answer</c>), held in memory for the console that started each run; null until the engine has started.</summary>
     public DbDataKit.Runner.Protocol.Server.RunAnswers? Answers => _host?.Answers;
 
+    /// <summary>What the secret references of this runner's connections and channels are resolved with; null until the engine has started.</summary>
+    public ISecretResolver? SecretResolver { get; private set; }
+
     /// <summary>The control over the tasks; null until the engine has started.</summary>
     public RunnerControl? Control => _control;
 
@@ -143,6 +146,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         var redactor = Redactor.Process;
         var catalog = settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state)));
         var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore, RunnerHostSettings.VaultConnections(settings.VaultsDirectory, new ConnectionCopies(state)), settings.Vault);
+        SecretResolver = secrets;
         var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn) { ReleaseChannels = settings.ReleaseChannels };
         Slots = slots;
         Resolver = slots;

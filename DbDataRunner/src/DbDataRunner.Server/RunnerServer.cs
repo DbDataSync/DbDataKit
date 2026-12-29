@@ -232,6 +232,9 @@ public static class RunnerServer
             DbDataKit.Secrets.Vault.VaultChains.Of(sp.GetRequiredService<SuiteTrustService>().Folder, sp.GetRequiredService<SuiteTrustService>().Links,
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Vaults")), sp.GetRequiredService<ILoggerFactory>()));
         builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<RunnerEngine>());
+        // failed runs and a stale link to the console are told from here, through the runner's own outbox, so they reach a person while the console is down
+        builder.Services.AddSingleton<IHostedService>(sp => RunnerAlerts.Create(settings, state, sp.GetRequiredService<SuiteTrustService>().Links, sp.GetRequiredService<RunnerEngine>(), outbound,
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Alerts")));
         // a change of the group's outbound list made on another instance or with `outbound set` is applied here within the interval
         builder.Services.AddSingleton<IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): state.housekeeping; the tasks' work on customer data is the engine's

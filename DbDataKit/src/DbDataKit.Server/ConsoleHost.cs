@@ -214,6 +214,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new ConsoleVaultAudit(settings.Volume, (path, message, author) => sp.GetRequiredService<ConsoleConfigRepository>().CommitAs([path], message, author)));
         builder.Services.AddSingleton(sp => new ConsoleVaultAuditOperations(sp.GetRequiredService<ConsoleVaultAudit>(), ConsoleVaultAuditOperations.AskFromEnvironment(),
             () => [.. (sp.GetRequiredService<ZoneOperations>().VaultNodes())]));
+        builder.Services.AddSingleton<ConsoleServerAlerts>();   // what each Runner and Gateway sends its own alerts with, copied into its configuration folder
         builder.Services.AddSingleton<ConsoleChannels>();   // the install's channels list, channels.yaml of the configuration repository, copied into every Gateway's and Runner's folder
         builder.Services.AddSingleton<ConsoleChannelOrphans>();
         builder.Services.AddSingleton(sp => new ConsoleChannelOperations(sp.GetRequiredService<ConsoleChannels>(), sp.GetRequiredService<ConsoleChannelOrphans>()));

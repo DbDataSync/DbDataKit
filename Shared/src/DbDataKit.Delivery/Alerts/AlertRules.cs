@@ -20,7 +20,10 @@ public static class AlertKinds
     /// <summary>A preview is about to expire.</summary>
     public const string ExpiringPreview = "expiring-preview";
 
-    public static IReadOnlyList<string> All { get; } = [FailedRun, LateData, ApprovalsWaiting, ExpiringPreview];
+    /// <summary>A server's link to the console is failing or near its deadline.</summary>
+    public const string StaleLink = "stale-link";
+
+    public static IReadOnlyList<string> All { get; } = [FailedRun, LateData, ApprovalsWaiting, ExpiringPreview, StaleLink];
 
     /// <summary>The words a person reads for a kind.</summary>
     public static string Title(string kind) => kind switch
@@ -29,6 +32,7 @@ public static class AlertKinds
         LateData => "Late data",
         ApprovalsWaiting => "Approvals waiting",
         ExpiringPreview => "Expiring previews",
+        StaleLink => "Stale links to the console",
         _ => kind,
     };
 }

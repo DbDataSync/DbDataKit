@@ -34,7 +34,7 @@ public sealed class HealthAlertSource(Func<CancellationToken, Task<IReadOnlyList
 
 /// <summary>
 /// The failed runs of the install's run history (the <c>runs</c> module, every service and package that wrote to it): the last run of each job within <paramref name="window"/> that failed, was interrupted or finished with failures is a reading of kind
-/// <see cref="AlertKinds.FailedRun"/>, source <c>failed:&lt;job&gt;</c>; a job whose last run succeeded is not failing, so a later good run is the recovery.
+/// <see cref="AlertKinds.FailedRun"/>, source <c>failed:&lt;job&gt;</c>; a job whose last run succeeded is not failing, so a later good run is the recovery. A run that is under way says nothing yet, so the last one that ended counts while it runs.
 /// </summary>
 public sealed class RunHistoryAlertSource(RunStore runs, TimeProvider? time = null, TimeSpan? window = null) : IAlertSource
 {
@@ -43,11 +43,26 @@ public sealed class RunHistoryAlertSource(RunStore runs, TimeProvider? time = nu
         var now = (time ?? TimeProvider.System).GetUtcNow();
         var evaluator = new HealthEvaluator(time);
         var since = now - (window ?? TimeSpan.FromDays(7));
-        var last = runs.Read(new RunQuery(StartedSince: since, Limit: 1000)).GroupBy(r => r.Run.JobId, StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.Run.Started).First());
+        var last = runs.Read(new RunQuery(StartedSince: since, Limit: 1000)).Where(r => r.Run.Outcome != RunOutcome.Running).GroupBy(r => r.Run.JobId, StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.Run.Started).First());
         var readings = new List<AlertReading>();
         foreach (var run in last)
             foreach (var f in evaluator.Evaluate(new JobExpectation(run.Run.JobId), run.Run).Findings.Where(f => f.Rule == HealthRule.Failed))
                 readings.Add(new AlertReading(AlertKinds.FailedRun, "failed:" + run.Run.JobId, f.Message, f.Severity));
+        return Task.FromResult<IReadOnlyList<AlertReading>>(readings);
+    }
+}
+
+/// <summary>
+/// A server's links to the console that are stale (kind <see cref="AlertKinds.StaleLink"/>): the <c>policy</c> and <c>renewal</c> links of its <see cref="LinkBook"/> that Monitoring would warn or
+/// err about (<see cref="LinkHealth.Evaluate"/>), source <c>link:&lt;link&gt;</c>. A link that works again with a new deadline is not read, so it is the recovery.
+/// </summary>
+public sealed class LinkAlertSource(LinkBook links, TimeProvider? time = null) : IAlertSource
+{
+    public Task<IReadOnlyList<AlertReading>> ReadAsync(CancellationToken cancellationToken)
+    {
+        var now = (time ?? TimeProvider.System).GetUtcNow();
+        var readings = links.All().Where(l => l.Link is LinkNames.Policy or LinkNames.Renewal).Select(l => l.Evaluate(now)).OfType<LinkFinding>()
+            .Select(f => new AlertReading(AlertKinds.StaleLink, "link:" + f.Link, f.Message, f.Severity)).ToList();
         return Task.FromResult<IReadOnlyList<AlertReading>>(readings);
     }
 }
@@ -86,8 +101,14 @@ public sealed record AlertRunResult(int Sent, int Recovered, int Quiet, int Feed
 /// The message goes through the delivery service (the outbox, the retries, the release-channel binding) with source <c>alert:&lt;kind&gt;</c>. A source that cannot be read ends the pass without telling anything as recovered.
 /// The rules are read from <paramref name="rules"/> at the start of each pass, so a saved or hand-edited <c>alerts.yml</c> applies from the next pass.
 /// </summary>
-public sealed class AlertService(IAlertRules rules, AlertStore store, DeliveryService delivery, IReadOnlyList<IAlertSource> sources, INotificationFeed? feed = null, TimeProvider? time = null, ILogger<AlertService>? log = null, IAlertCooldown? cooldown = null)
+public sealed class AlertService(IAlertRules rules, AlertStore store, DeliveryService delivery, IReadOnlyList<IAlertSource> sources, INotificationFeed? feed = null, TimeProvider? time = null, ILogger<AlertService>? log = null, IAlertCooldown? cooldown = null, string? scope = null)
 {
+    /// <summary>What the message source of an alert of a server begins with (<c>server-alert:failed-run</c>), and what its state's source begins with (<c>server:</c>).</summary>
+    public const string ServerMessageSource = "server-alert:";
+
+    /// <summary>What the state source of every server's alert begins with.</summary>
+    public const string ServerScope = "server:";
+
     /// <summary>The notification kinds an alert and a recovery are raised under.</summary>
     public const string FeedKind = "Alert";
 
@@ -121,7 +142,7 @@ public sealed class AlertService(IAlertRules rules, AlertStore store, DeliverySe
         var states = store.States().ToDictionary(s => (s.Source, s.Recipient));
         var failingNow = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var reading in readings.GroupBy(r => r.Source, StringComparer.Ordinal).Select(g => g.First()))
+        foreach (var reading in readings.Select(r => scope is null ? r : r with { Source = scope + r.Source }).GroupBy(r => r.Source, StringComparer.Ordinal).Select(g => g.First()))
         {
             if (!byKind.TryGetValue(reading.Kind, out var rule) || !rule.Enabled) continue;
             failingNow.Add(reading.Source);
@@ -146,7 +167,7 @@ public sealed class AlertService(IAlertRules rules, AlertStore store, DeliverySe
         }
 
         // what was failing and is not now: one "recovered" to each recipient that was told, then the row says ok
-        foreach (var state in states.Values.Where(s => s.Status == AlertStateRow.Failing && !failingNow.Contains(s.Source)))
+        foreach (var state in states.Values.Where(s => s.Status == AlertStateRow.Failing && Owns(s.Source) && !failingNow.Contains(s.Source)))
         {
             var rule = byKind.GetValueOrDefault(state.Kind);
             if (rule is { Enabled: true })
@@ -170,6 +191,9 @@ public sealed class AlertService(IAlertRules rules, AlertStore store, DeliverySe
         return new AlertRunResult(sent, recovered, quiet, feedOnly, problems);
     }
 
+    // a service tells a recovery only for what it reads: a state written under another scope belongs to that program, which may share the state database
+    private bool Owns(string source) => scope is null ? !source.StartsWith(ServerScope, StringComparison.Ordinal) : source.StartsWith(scope, StringComparison.Ordinal);
+
     /// <summary>The addresses a rule tells, or the channel's own address when it lists none (a webhook) or there is no channel (the feed).</summary>
     private static IReadOnlyList<string> Recipients(AlertRule rule) => rule.Channel is null || rule.Recipients.Count == 0 ? [AlertStateRow.ChannelRecipient] : rule.Recipients;
 
@@ -177,7 +201,7 @@ public sealed class AlertService(IAlertRules rules, AlertStore store, DeliverySe
     {
         try
         {
-            await delivery.SendAsync(new DeliveryRequest(rule.Channel!, subject, recipient == AlertStateRow.ChannelRecipient ? null : [recipient], Text: text, Source: "alert:" + kind, ReleaseChannel: rule.ReleaseChannel), ct).ConfigureAwait(false);
+            await delivery.SendAsync(new DeliveryRequest(rule.Channel!, subject, recipient == AlertStateRow.ChannelRecipient ? null : [recipient], Text: text, Source: (scope is null ? "alert:" : ServerMessageSource) + kind, ReleaseChannel: rule.ReleaseChannel), ct).ConfigureAwait(false);
             return true;
         }
         catch (Exception ex) when (ex is UnknownChannelException or ChannelNotBoundException)
