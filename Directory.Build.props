@@ -43,4 +43,9 @@
     <ProjectReference Include="$(DbDataKitFailureAnalyzerProject)" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" SetPlatform="$(DbDataKitFailureAnalyzerPlatform)" GlobalPropertiesToRemove="$(DbDataKitFailureAnalyzerPropertiesToRemove)" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)Shared/build/failure_edges_baseline.txt" />
   </ItemGroup>
+  <!-- Every test project gets a temp folder per test process, removed when the process ends (docs/testing-environment.md, "Temp files of a test run").
+       DbDataHost.Tests.Service is a program a test runs in a container, not a test project. -->
+  <ItemGroup Condition="$(MSBuildProjectDirectory.Replace('\','/').Contains('/tests/')) and ($(MSBuildProjectName.EndsWith('.Tests')) or $(MSBuildProjectName.Contains('.Tests.'))) and '$(MSBuildProjectName)'!='DbDataHost.Tests.Service'">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/testing/TestTempRoot.cs" Link="TestTempRoot.cs" />
+  </ItemGroup>
 </Project>
