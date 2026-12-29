@@ -174,15 +174,39 @@ public sealed class OutsideHttp : IDisposable
 
     private static readonly HashSet<string> Reads = new(StringComparer.OrdinalIgnoreCase) { "GET", "HEAD", "OPTIONS" };
 
+    /// <summary>
+    /// Refuses, before anything is sent, a request that would leave the connection: with a host list, one the list does not allow; without one (a client made elsewhere), one that is not on the client's own origin (scheme, host and port), since that
+    /// client's headers can carry a sign-in. A <c>Host</c> header that names another host than the address is refused too: it would send the request to another site behind the same server. The request is sent to the address that was checked.
+    /// </summary>
+    private void Check(HttpRequestMessage request)
+    {
+        var origin = _client.BaseAddress;
+        var target = request.RequestUri is null ? origin : request.RequestUri.IsAbsoluteUri || origin is null ? request.RequestUri : new Uri(origin, request.RequestUri);
+        if (target is not { IsAbsoluteUri: true }) return;   // no base address and a relative path: HttpClient refuses it itself
+        var endpoint = Hosts?.EndpointHost ?? origin?.Host;
+        var code = Hosts is not null ? HostListHandler.Code(Hosts.Check(target))
+            : origin is null || target.Scheme != origin.Scheme || target.Port != origin.Port || HttpHostList.Normal(target.IdnHost) != HttpHostList.Normal(origin.IdnHost) ? "address-outside-connection" : null;
+        // the list allows any scheme it lists; only http and https can be sent
+        if (code is null && target.Scheme != Uri.UriSchemeHttp && target.Scheme != Uri.UriSchemeHttps) code = "address-outside-connection";
+        if (code is not null) throw HostListHandler.Refused(code, _o.Connection, target, endpoint);
+        if (request.Headers.Host is { } named && !string.Equals(named, target.Authority, StringComparison.OrdinalIgnoreCase) && !string.Equals(named, $"{target.Host}:{target.Port}", StringComparison.OrdinalIgnoreCase))
+        {
+            var other = Uri.TryCreate($"{target.Scheme}://{named}", UriKind.Absolute, out var parsed) ? parsed : target;
+            throw HostListHandler.Refused("address-outside-connection", _o.Connection, other, null);
+        }
+        request.RequestUri = target;
+    }
+
     /// <summary>In a dry run, a request that is not a read is listed and not sent: the answer is 204 with no body.</summary>
     private async Task<ApiResponse?> RefuseWriteAsync(Func<HttpRequestMessage> make, CancellationToken ct)
     {
         using var request = make();
+        Check(request);
         if (Reads.Contains(request.Method.Method)) return null;
         var size = request.Content is null ? 0 : (await request.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false)).Length;
         var key = request.Headers.TryGetValues(_o.IdempotencyHeader, out var keys) ? $", {_o.IdempotencyHeader} {string.Join(",", keys)}" : "";
         // the address without its query: a query can carry a key, and the line goes to a log
-        var address = request.RequestUri is { IsAbsoluteUri: true } absolute ? absolute : _client.BaseAddress is { } baseAddress && request.RequestUri is { } relative ? new Uri(baseAddress, relative) : request.RequestUri;
+        var address = request.RequestUri;
         var shown = address is { IsAbsoluteUri: true } ? address.GetLeftPart(UriPartial.Path) : address?.OriginalString.Split('?')[0];
         var line = $"{request.Method.Method} {shown} ({size} byte(s){key})";
         lock (_wouldSend) _wouldSend.Add(line);
@@ -190,7 +214,7 @@ public sealed class OutsideHttp : IDisposable
         return new ApiResponse(HttpStatusCode.NoContent, new Dictionary<string, string[]>(), []);
     }
 
-    /// <summary>GET a path (relative to the connection's address), with a query.</summary>
+    /// <summary>GET a path (relative to the connection's address) or a full address the connection reaches, with a query.</summary>
     public Task<ApiResponse> GetAsync(string path, IEnumerable<KeyValuePair<string, string?>>? query = null, CancellationToken ct = default) =>
         SendAsync(() => new HttpRequestMessage(HttpMethod.Get, Url(path, query)), ct);
 
@@ -247,9 +271,11 @@ public sealed class OutsideHttp : IDisposable
             TimeSpan? retryAfter = null;
             var repeatable = true;
             HttpResponseMessage? failed = null;
+            Exception? error = null;
             try
             {
                 using var request = make();
+                Check(request);
                 repeatable = IsRepeatable(request);
                 var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode) return response;
@@ -259,7 +285,8 @@ public sealed class OutsideHttp : IDisposable
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                if (ex is ConnectionFailureException known) throw;
+                if (ex is ConnectionFailureException) throw;
+                error = ex;
                 failure = HttpFailures.Classify(ex, ct);
             }
 
@@ -270,7 +297,7 @@ public sealed class OutsideHttp : IDisposable
             // the caller that reads any status gets the last response itself; every other ends here with the classified failure
             if (last && anyStatus && failed is not null) return failed;
             failed?.Dispose();
-            if (last) throw new ConnectionFailureException(failure);
+            if (last) throw new ConnectionFailureException(failure, error);
             await _delay(wait, ct).ConfigureAwait(false);
         }
     }
@@ -296,9 +323,19 @@ public sealed class OutsideHttp : IDisposable
         return all;
     }
 
-    private static string Url(string path, IEnumerable<KeyValuePair<string, string?>>? query)
+    /// <summary>
+    /// A path and its query as one address. A path with one leading slash is under the connection's address; a scheme-relative address (<c>//other.example/x</c>, with slashes or backslashes) names a host, so it is resolved as one and then checked as a full address is.
+    /// </summary>
+    private string Url(string path, IEnumerable<KeyValuePair<string, string?>>? query)
     {
-        var text = path.TrimStart('/');
+        var slashed = path.TrimStart().Replace('\\', '/');
+        string text;
+        if (!slashed.StartsWith("//", StringComparison.Ordinal)) text = path.TrimStart('/');
+        else if (_client.BaseAddress is { } origin && Uri.TryCreate(origin, slashed, out var named)) text = named.AbsoluteUri;
+        else throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Permission, "address-outside-connection", HttpFailures.Engine)
+        {
+            Explanation = $"Nothing was sent: the address given to the connection '{_o.Connection}' starts with `//` and names no host it reaches.",
+        });
         if (query is null) return text;
         var sb = new StringBuilder(text);
         var first = !text.Contains('?', StringComparison.Ordinal);
