@@ -127,9 +127,9 @@ internal sealed partial class ParameterValues
         var raw = widget.Raw;
         if (raw["parameter"] is JsonValue pv && pv.TryGetValue<string>(out var control)) used.Add(control);
         if (raw["text"] is JsonValue tv && tv.TryGetValue<string>(out var text)) foreach (Match m in Placeholder().Matches(text)) used.Add(m.Groups[1].Value);
-        // an embed's `with` values: `$params.name` reads a parameter
-        if (raw["with"] is JsonObject embedWith && raw["url"] is not null)
-            foreach (var (_, v) in embedWith) if (v is JsonValue ev && ev.TryGetValue<string>(out var et) && et.StartsWith("$params.", StringComparison.Ordinal)) used.Add(et[8..]);
+        // an external widget's `with` values: `$params.name` reads a parameter
+        if (raw["with"] is JsonObject externalWith && raw["url"] is not null)
+            foreach (var (_, v) in externalWith) if (v is JsonValue ev && ev.TryGetValue<string>(out var et) && et.StartsWith("$params.", StringComparison.Ordinal)) used.Add(et[8..]);
         // a custom widget's `params`: `$params.name` reads a document parameter
         if (raw["component"] is not null && raw["params"] is JsonObject customParams)
             foreach (var (_, v) in customParams) if (v is JsonValue cv && cv.TryGetValue<string>(out var ct) && ct.StartsWith("$params.", StringComparison.Ordinal)) used.Add(ct[8..]);

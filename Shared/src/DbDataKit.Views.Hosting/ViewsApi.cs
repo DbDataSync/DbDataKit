@@ -47,18 +47,31 @@ public sealed partial class ViewsApi(ViewsPublications published, IServingServic
     /// <summary>Widgets that failed in a way nobody classified, as <c>id: kind</c> (the last ones): the entry shows only the kind and the host's log has the rest.</summary>
     public IReadOnlyCollection<string> Unexpected => [.. unexpected];
 
-    public static string Collection(string kind) => kind == ViewDefinitions.Report ? "reports" : "dashboards";
+    /// <summary>The segment of the module's routes for a registry kind: <c>/api/v1/pages/{name}</c>.</summary>
+    public const string PagesCollection = "pages";
+
+    public static string Collection(string kind) => kind == ViewDefinitions.Page ? PagesCollection : throw new ArgumentException($"'{kind}' is not a kind of published page.", nameof(kind));
 
     // ---- list ----
 
-    public ViewsAnswer List(ViewsPrincipal who, string kind, string? traceId = null)
+    /// <param name="who">The caller, narrowed when the token is an app's.</param>
+    /// <param name="kind">The registry kind, <c>page</c>.</param>
+    /// <param name="pageKind">The page kind to list (<c>dashboard</c>, <c>report</c>); null lists every page.</param>
+    /// <param name="traceId">The trace the call belongs to.</param>
+    public ViewsAnswer List(ViewsPrincipal who, string kind, string? traceId = null, string? pageKind = null)
     {
         if (Enter() is not { } work) return Draining();
         using (work)
         {
+            if (pageKind is not null && PageKinds.Parse(pageKind) is null)
+            {
+                Record(who, ViewsAuditVerbs.List, kind, null, null, AuditEvent.Refused, Detail(traceId, ("code", "invalid")));
+                Interlocked.Increment(ref refused);
+                return ViewsAnswer.Error(400, "invalid", $"`kind` is one of: {string.Join(", ", PageKinds.All)}.");
+            }
             var items = new JsonArray();
-            foreach (var view in published.For(kind).All.Where(v => Narrowing(who, v) is null))
-                items.Add(new JsonObject { ["name"] = view.Name, ["title"] = view.Document.Title, ["version"] = view.Version.ToString(CultureInfo.InvariantCulture) });
+            foreach (var view in published.For(kind).All.Where(v => Narrowing(who, v) is null && (pageKind is null || PageKinds.Name(v.Document.Kind) == pageKind)))
+                items.Add(new JsonObject { ["name"] = view.Name, ["kind"] = PageKinds.Name(view.Document.Kind), ["title"] = view.Document.Title, ["version"] = view.Version.ToString(CultureInfo.InvariantCulture) });
             return Finish(who, ViewsAuditVerbs.List, kind, null, null, AuditEvent.Ok, Detail(traceId, ("count", items.Count)), new ViewsAnswer(200, new JsonObject { ["items"] = items }));
         }
     }
@@ -77,7 +90,7 @@ public sealed partial class ViewsApi(ViewsPublications published, IServingServic
                 layouts.Add(new JsonObject { ["name"] = layout.Name, ["type"] = layout.Type.ToString().ToLowerInvariant(), ["default"] = layout.IsDefault });
             var body = new JsonObject
             {
-                ["kind"] = kind,
+                ["kind"] = PageKinds.Name(view.Document.Kind),
                 ["name"] = view.Name,
                 ["title"] = view.Document.Title,
                 ["version"] = view.Version.ToString(CultureInfo.InvariantCulture),
@@ -177,7 +190,8 @@ public sealed partial class ViewsApi(ViewsPublications published, IServingServic
         if (Enter() is not { } work) return Draining();
         using (work)
         {
-            var kind = ViewDefinitions.Dashboard;
+            const string kind = ViewDefinitions.Page;
+            var pageKind = PageKinds.Dashboard;
             string shape = "document", text;
             string? layout = null, widgetId = null;
             List<string>? only = null;
@@ -195,8 +209,8 @@ public sealed partial class ViewsApi(ViewsPublications published, IServingServic
                     JsonObject o => o,
                     _ => throw new ArgumentException("`document` must be the document as an object; send its text as `text`."),
                 };
-                if (body["kind"] is { } k) kind = k is JsonValue kv && kv.TryGetValue<string>(out var ks) && ViewDefinitions.Kinds.Contains(ks) ? ks : throw new ArgumentException("`kind` is `dashboard` or `report`.");
-                else if (baseDocument?["kind"] is JsonValue dk && dk.TryGetValue<string>(out var documentKind) && ViewDefinitions.Kinds.Contains(documentKind)) kind = documentKind;
+                if (body["kind"] is { } k) pageKind = k is JsonValue kv && kv.TryGetValue<string>(out var ks) && PageKinds.All.Contains(ks) ? ks : throw new ArgumentException($"`kind` is one of: {string.Join(", ", PageKinds.All)}.");
+                else if (baseDocument?["kind"] is JsonValue dk && dk.TryGetValue<string>(out var documentKind) && PageKinds.All.Contains(documentKind)) pageKind = documentKind;
                 if (body["parameters"] is { } p) parameters = (p as JsonObject ?? throw new ArgumentException("`parameters` must be an object of values by parameter name.")).ToDictionary(x => x.Key, x => x.Value?.DeepClone());
                 if (body["only"] is { } o2) only = (o2 as JsonArray ?? throw new ArgumentException("`only` must be a list of widget ids.")).Select(x => x is JsonValue v && v.TryGetValue<string>(out var s) ? s : throw new ArgumentException("`only` must be a list of widget ids.")).ToList();
                 if (body["layout"] is { } l) layout = l is JsonValue lv && lv.TryGetValue<string>(out var ls) ? ls : throw new ArgumentException("`layout` must be a layout's name.");
@@ -211,10 +225,10 @@ public sealed partial class ViewsApi(ViewsPublications published, IServingServic
                     if (w is not JsonObject widget) throw new ArgumentException("`widget` must be a widget as an object.");
                     widgetId = body["widget_id"] is null ? "preview" : body["widget_id"] is JsonValue wi && wi.TryGetValue<string>(out var wid) ? wid : throw new ArgumentException("`widget_id` must be a name.");
                     if (!WidgetIdPattern.IsMatch(widgetId)) throw new ArgumentException($"`{widgetId}` is not a name for a widget: use a letter, then letters, digits, `_` or `-`.");
-                    text = Synthetic(kind, widgetId, widget, baseDocument);
+                    text = Synthetic(pageKind, widgetId, widget, baseDocument);
                     only = null;
                     layout = null;
-                    viewport = new LayoutContext(null, null, kind == ViewDefinitions.Report ? "print" : "screen", null);
+                    viewport = new LayoutContext(null, null, pageKind == PageKinds.Report ? "print" : "screen", null);
                 }
                 else
                 {
@@ -279,10 +293,10 @@ public sealed partial class ViewsApi(ViewsPublications published, IServingServic
     /// <summary>A document of one widget: the widget on a layout of its own that places it, with the parameters of <paramref name="baseDocument"/> (the document it belongs to) so the widget may use them.</summary>
     private static string Synthetic(string kind, string id, JsonObject widget, JsonObject? baseDocument)
     {
-        var document = new JsonObject { ["schemaVersion"] = ViewsFormat.Current, ["kind"] = kind, ["title"] = "Preview" };
+        var document = new JsonObject { [ViewsFormat.HeaderKey] = ViewsFormat.Header(), ["kind"] = kind, ["title"] = "Preview" };
         if (baseDocument?["parameters"] is JsonArray parameters) document["parameters"] = parameters.DeepClone();
         document["widgets"] = new JsonObject { [id] = widget.DeepClone() };
-        document["layouts"] = new JsonArray(kind == ViewDefinitions.Report
+        document["layouts"] = new JsonArray(kind == PageKinds.Report
             ? new JsonObject { ["name"] = "preview", ["type"] = "flow", ["default"] = true, ["sections"] = new JsonArray(new JsonObject { ["blocks"] = new JsonArray(new JsonObject { ["widget"] = id }) }) }
             : new JsonObject { ["name"] = "preview", ["type"] = "reflow", ["default"] = true, ["grid"] = new JsonObject { ["columns"] = 12 }, ["tiles"] = new JsonArray(new JsonObject { ["widget"] = id, ["x"] = 0, ["y"] = 0, ["w"] = 12, ["h"] = 4 }) });
         return document.ToJsonString();
@@ -661,7 +675,7 @@ public sealed partial class ViewsApi(ViewsPublications published, IServingServic
         if (who.App is not { } app) return null;
         var models = ViewDefinitions.Models(view.Document).Concat(ViewDefinitions.PinnedModels(view.DependsOn).Keys).Distinct(StringComparer.OrdinalIgnoreCase);
         var outside = models.FirstOrDefault(m => !app.Allows(m));
-        return outside is null ? null : $"The app '{app.Instance}' may not read the model '{outside}' (its manifest's semantic models do not name it), so it may not use the {view.Kind} '{view.Name}'.";
+        return outside is null ? null : $"The app '{app.Instance}' may not read the model '{outside}' (its manifest's semantic models do not name it), so it may not use the page '{view.Name}'.";
     }
 
     private readonly record struct Found(PublishedView? View, ViewsAnswer? Refusal);
@@ -671,7 +685,7 @@ public sealed partial class ViewsApi(ViewsPublications published, IServingServic
         var view = published.For(kind).Find(name);
         if (view is null)
         {
-            var answer = ViewsAnswer.Error(404, "not_found", $"There is no {kind} named '{name}' served here.");
+            var answer = ViewsAnswer.Error(404, "not_found", $"There is no page named '{name}' served here.");
             Record(who, verb, kind, name, null, AuditEvent.Refused, Detail(traceId, ("reason", "not_found")));
             Interlocked.Increment(ref refused);
             return new(null, answer);

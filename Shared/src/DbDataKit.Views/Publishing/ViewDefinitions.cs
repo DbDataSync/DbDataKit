@@ -32,35 +32,34 @@ public sealed record ViewPublishingSources(Func<string, int, string?> Model, Fun
 }
 
 /// <summary>
-/// The kinds <c>dashboard</c> and <c>report</c> in plan 30's registry (plan 32 DBR10): one core, one format number (<see cref="ViewsFormat"/>), and for each kind
+/// The kind <c>page</c> in plan 30's registry: every page, whatever its own <c>kind</c> (<see cref="PageKinds"/>), is a definition of this one registry kind, so a page's name is unique among the
+/// pages of a group. Design: docs/views.md#publishing-the-kind-page
 /// <list type="bullet">
-/// <item><b>FormatOf</b>: the document's <c>schemaVersion</c>; a newer one is refused by the publisher naming kind, name and both numbers, and the follower refuses it the same way;</item>
+/// <item><b>FormatOf</b>: the number of the document's <c>schema: page/N</c>; a newer one is refused by the publisher naming kind, name and both numbers, and the follower refuses it the same way;</item>
 /// <item><b>the validator</b>: the loader (<see cref="ViewsLoader"/>), then the catalog check (<see cref="CatalogCheck"/>, the engine's validator over each model version the document depends on), the saved queries and the control
 /// attributes the models have, and the images the version holds (a raster by its first bytes, at most 1 MiB, named by hash among the version's files);</item>
 /// <item><b>DependsOn</b>: <c>semantic-model:name@version</c> for the models the widgets query (<see cref="DependsOn"/> pins them to what a channel serves, the publisher's checks keep them active); the registry's
 /// <see cref="DefinitionPublisher.PromoteWithDependencies"/> and <see cref="DefinitionPublisher.RollbackWithDependencies"/> move a document and its models together.</item>
 /// </list>
-/// Both kinds are accepted by <c>serving</c> targets and serve at once (a document is read, not code).
+/// The kind is accepted by <c>serving</c> targets and serves at once (a document is read, not code).
 /// </summary>
 public static partial class ViewDefinitions
 {
-    public const string Dashboard = "dashboard";
-    public const string Report = "report";
+    /// <summary>The registry kind of every page.</summary>
+    public const string Page = "page";
 
     /// <summary>The kind of the model versions a document depends on (the Gateway's published models).</summary>
     public const string ModelKind = "semantic-model";
 
-    public static IReadOnlyList<string> Kinds { get; } = [Dashboard, Report];
+    public static IReadOnlyList<string> Kinds { get; } = [Page];
 
-    /// <summary>What this program reads of both kinds: <see cref="ViewsFormat.Previous"/> to <see cref="ViewsFormat.Current"/>.</summary>
+    /// <summary>What this program reads of the kind: <see cref="ViewsFormat.Previous"/> to <see cref="ViewsFormat.Current"/>.</summary>
     public static DefinitionFormats Formats { get; } = new(ViewsFormat.Previous, ViewsFormat.Current);
-
-    public static ViewKind KindOf(string kind) => kind == Report ? ViewKind.Report : ViewKind.Dashboard;
 
     [GeneratedRegex("^semantic-model:([A-Za-z0-9][A-Za-z0-9_.-]{0,63})(?:@([0-9]+))?$")]
     private static partial Regex ModelDependency();
 
-    /// <summary>Registers the two kinds; the validator reads models and files through <paramref name="sources"/>.</summary>
+    /// <summary>Registers the kind; the validator reads models and files through <paramref name="sources"/>.</summary>
     public static DefinitionKinds Register(DefinitionKinds kinds, ViewPublishingSources sources)
     {
         foreach (var name in Kinds)
@@ -68,23 +67,22 @@ public static partial class ViewDefinitions
         return kinds;
     }
 
-    /// <summary>A registry of the two kinds alone.</summary>
+    /// <summary>A registry of the kind alone.</summary>
     public static DefinitionKinds Kind(ViewPublishingSources sources) => Register(new DefinitionKinds(), sources);
 
-    /// <summary>The documents of one kind (or both) a channel has, as the registry lists them: kind, name and what the channel has active, before it and staged.</summary>
+    /// <summary>The pages a channel has, as the registry lists them: kind, name and what the channel has active, before it and staged.</summary>
     public static IReadOnlyList<DefinitionHead> List(DefinitionPublisher publisher, string? kind = null, string channel = DefinitionStore.Production) =>
         [.. (kind is null ? Kinds : Kinds.Where(k => k == kind)).SelectMany(k => publisher.Heads(k, channel)).OrderBy(h => h.Name, StringComparer.Ordinal).ThenBy(h => h.Kind, StringComparer.Ordinal)];
 
-    /// <summary>The file name a diagnostic says: <c>dashboard/sales.yaml</c> (the extension follows the text: JSON when it starts with a brace).</summary>
+    /// <summary>The file name a diagnostic says: <c>page/sales.yaml</c> (the extension follows the text: JSON when it starts with a brace).</summary>
     public static string FileName(string kind, string name, string manifest) => $"{kind}/{name}.{(manifest.AsSpan().TrimStart().StartsWith("{") ? "json" : "yaml")}";
 
-    /// <summary>The document's <c>schemaVersion</c>, or null when the text does not say (the loader says why when the version is validated).</summary>
+    /// <summary>The number of the document's <c>schema: page/N</c>, or null when the text does not say (the loader says why when the version is validated, a retired file included).</summary>
     public static int? FormatOf(string manifest)
     {
         var diagnostics = new List<ConfigDiagnostic>();
         var root = JsonInput.ReadByExtension(manifest, manifest.AsSpan().TrimStart().StartsWith("{") ? "d.json" : "d.yaml", diagnostics);
-        return root is YamlMapping { } map && map.Get("schemaVersion") is YamlScalar { Quoted: false } s
-            && int.TryParse(s.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 ? number : null;
+        return root is YamlMapping { } map && map.Get(ViewsFormat.HeaderKey) is YamlScalar s ? ViewsFormat.NumberOf(s.Value) : null;
     }
 
     /// <summary>The models a document's widgets query, in document order, once each.</summary>
@@ -97,7 +95,7 @@ public static partial class ViewDefinitions
     /// </summary>
     public static IReadOnlyList<string> DependsOn(string kind, string name, string manifest, Func<string, int?> versionOf)
     {
-        var loaded = ViewsLoader.Load(manifest, FileName(kind, name, manifest), KindOf(kind));
+        var loaded = ViewsLoader.Load(manifest, FileName(kind, name, manifest));
         if (loaded.Document is not { } document) return [];
         return [.. Models(document).Select(m => versionOf(m) is { } v ? $"{ModelKind}:{m.ToLowerInvariant()}@{v}" : $"{ModelKind}:{m.ToLowerInvariant()}")];
     }
@@ -115,11 +113,11 @@ public static partial class ViewDefinitions
     private static string Say(IEnumerable<ConfigDiagnostic> diagnostics) =>
         string.Join(" | ", diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.KeyPath is null ? d.ToString() : $"{d} [{d.KeyPath}]"));
 
-    /// <summary>The validator of both kinds: what is wrong with the candidate in words, or null.</summary>
+    /// <summary>The validator of the kind: what is wrong with the candidate in words, or null.</summary>
     public static string? Validate(DefinitionCandidate candidate, ViewPublishingSources sources)
     {
         var file = FileName(candidate.Kind, candidate.Name, candidate.Manifest);
-        var loaded = ViewsLoader.Load(candidate.Manifest, file, KindOf(candidate.Kind));
+        var loaded = ViewsLoader.Load(candidate.Manifest, file);
         if (loaded.Document is not { } document) return Say(loaded.Diagnostics);
 
         // the models: each must be pinned to a version that exists and loads; a model a widget queries and the document does not depend on is the check's own refusal (DBD-VIEW-043)

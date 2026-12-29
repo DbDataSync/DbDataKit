@@ -47,8 +47,9 @@ public static class BuildContents
     /// <summary>The folder of the operations package under a build's <c>artifact/</c>.</summary>
     public const string OperationsFolder = "operations";
 
-    /// <summary>The folders of a Build project's views under its models folder, and the definition kind each holds: what a build copies and a deploy sends after the models.</summary>
-    public static readonly IReadOnlyList<(string Folder, string Kind)> ViewFolders = [("dashboards", "dashboard"), ("reports", "report")];
+    /// <summary>The folders of a Build project's pages under its models folder, and the definition kind each holds (<c>page</c> for both): what a build copies and a deploy sends after the models.</summary>
+    public static readonly IReadOnlyList<(string Folder, string Kind)> ViewFolders =
+        [(DbDataKit.Views.PageKinds.DashboardsFolder, DbDataKit.Views.ViewDefinitions.Page), (DbDataKit.Views.PageKinds.ReportsFolder, DbDataKit.Views.ViewDefinitions.Page)];
 
     /// <summary>The items of a build of a kind with <paramref name="routes"/>, whose folder is <paramref name="buildFolder"/> (it holds <c>artifact/</c>, or <c>app/</c> for an app).</summary>
     public static IReadOnlyList<BuildItem> Of(IReadOnlyList<ProjectPublishRoute> routes, string buildFolder)

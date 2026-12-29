@@ -80,13 +80,15 @@ public static class ViewSpecLoader
     }
 
     /// <summary>
-    /// Whether a file is a <c>dashboard/1</c> or <c>report/1</c> document and not a view spec (plan 32 DBR13): its <c>kind</c> is <c>report</c> (a view spec has no such kind), or <c>dashboard</c> with the
-    /// <c>layouts</c> a dashboard document has and the mini dashboard of a view spec has not. The checker of <see cref="IViewDocumentChecker"/> reads it.
+    /// Whether a file is a page (<c>schema: page/N</c>) and not a view spec. The checker of <see cref="IViewDocumentChecker"/> reads it. A file of the formats a page replaced (<c>dashboard/1</c>,
+    /// <c>report/1</c>: its <c>kind</c> is <c>report</c>, which a view spec does not have, or <c>dashboard</c> with the <c>layouts</c> the mini dashboard of a view spec has not) is a page too, so the
+    /// checker refuses it naming the file rather than this loader reading it as a view spec.
     /// </summary>
     public static bool IsDocument(string yaml)
     {
         var scratch = new List<ConfigDiagnostic>();
         if (StrictYamlReader.Read(yaml, "x", scratch) is not YamlMapping map) return false;
+        if (map.Get("schema") is YamlScalar { Value: var schema } && schema.StartsWith("page/", StringComparison.Ordinal)) return true;
         var kind = (map.Get("kind") as YamlScalar)?.Value;
         return kind == "report" || (kind == "dashboard" && map.Get("layouts") is not null);
     }

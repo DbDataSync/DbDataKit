@@ -72,17 +72,17 @@ public sealed partial class ViewsApi
         if (Enter() is not { } work) return Draining();
         using (work)
         {
-            if (Gate(who, ViewsAuditVerbs.MyList, kind ?? ViewDefinitions.Dashboard, null, traceId) is { } gated) return gated;
-            if (scope is not (null or "mine" or "shared" or "all")) return MyRefuse(who, ViewsAuditVerbs.MyList, kind ?? ViewDefinitions.Dashboard, null, null, 400, "invalid", "`scope` is `mine`, `shared` or `all`.", traceId);
-            if (kind is not (null or ViewDefinitions.Dashboard or ViewDefinitions.Report)) return MyRefuse(who, ViewsAuditVerbs.MyList, ViewDefinitions.Dashboard, null, null, 400, "invalid", "`kind` is `dashboard` or `report`.", traceId);
+            if (Gate(who, ViewsAuditVerbs.MyList, ViewDefinitions.Page, null, traceId) is { } gated) return gated;
+            if (scope is not (null or "mine" or "shared" or "all")) return MyRefuse(who, ViewsAuditVerbs.MyList, ViewDefinitions.Page, null, null, 400, "invalid", "`scope` is `mine`, `shared` or `all`.", traceId);
+            if (kind is not null && PageKinds.Parse(kind) is null) return MyRefuse(who, ViewsAuditVerbs.MyList, ViewDefinitions.Page, null, null, 400, "invalid", $"`kind` is one of: {string.Join(", ", PageKinds.All)}.", traceId);
             var items = new JsonArray();
             foreach (var v in options.UserViews!.List(Viewer(who), kind, own: scope is null or "mine" or "all", shared: scope is null or "shared" or "all"))
                 items.Add(new JsonObject
                 {
-                    ["kind"] = v.Kind, ["owner"] = v.Owner, ["owner_name"] = v.OwnerName, ["name"] = v.Name, ["title"] = v.Title, ["version"] = V(v.Version), ["updated_at"] = Stamp(v.UpdatedAt), ["own"] = v.Own,
+                    ["kind"] = v.PageKind, ["owner"] = v.Owner, ["owner_name"] = v.OwnerName, ["name"] = v.Name, ["title"] = v.Title, ["version"] = V(v.Version), ["updated_at"] = Stamp(v.UpdatedAt), ["own"] = v.Own,
                     ["shared_with"] = new JsonArray([.. v.SharedWith.Select(g => (JsonNode?)JsonValue.Create(g))]),
                 });
-            return Finish(who, ViewsAuditVerbs.MyList, kind ?? "any", null, null, AuditEvent.Ok, Detail(traceId, ("count", items.Count), ("scope", scope ?? "all")), new ViewsAnswer(200, new JsonObject { ["items"] = items }));
+            return Finish(who, ViewsAuditVerbs.MyList, ViewDefinitions.Page, null, null, AuditEvent.Ok, Detail(traceId, ("count", items.Count), ("scope", scope ?? "all")), new ViewsAnswer(200, new JsonObject { ["items"] = items }));
         }
     }
 
@@ -111,7 +111,7 @@ public sealed partial class ViewsApi
             }
             var body = new JsonObject
             {
-                ["kind"] = kind, ["owner"] = view.Owner, ["owner_name"] = view.OwnerName, ["name"] = view.Name, ["title"] = view.Title, ["version"] = V(view.Version), ["as_of"] = Stamp(view.UpdatedAt), ["updated_by"] = view.UpdatedBy,
+                ["kind"] = PageKinds.OfText(view.Text), ["owner"] = view.Owner, ["owner_name"] = view.OwnerName, ["name"] = view.Name, ["title"] = view.Title, ["version"] = V(view.Version), ["as_of"] = Stamp(view.UpdatedAt), ["updated_by"] = view.UpdatedBy,
                 ["own"] = own, ["text"] = view.Text, ["document"] = document, ["layouts"] = layouts,
             };
             // a document the checks refuse now (a model it names was changed) is still opened, with the words, so its owner can mend it

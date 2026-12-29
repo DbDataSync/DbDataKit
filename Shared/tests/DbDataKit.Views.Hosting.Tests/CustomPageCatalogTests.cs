@@ -76,9 +76,9 @@ public sealed class CustomPageCatalogTests : IDisposable
         Assert.Equal(["folder/dashboards", "folder/reports", "folder/pages"], root.Select(i => i.Id));
         var pages = await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery("/Pages"));
         var page = Assert.Single(pages);   // the widget has no address and is not listed
-        Assert.Equal(("page/acme.regional-detail", "/Pages/acme.regional-detail", "Regional detail", ReportItemTypes.Page, "views:page/acme.regional-detail"), (page.Id, page.Path, page.Name, page.Type, page.Key));
+        Assert.Equal(("page/acme.regional-detail", "/Pages/acme.regional-detail", "Regional detail", ReportItemTypes.AppPage, "views:page/acme.regional-detail"), (page.Id, page.Path, page.Name, page.Type, page.Key));
         Assert.Equal(["page/acme.regional-detail"], (await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery(Search: "regional"))).Select(i => i.Id));
-        Assert.Equal(ReportItemTypes.Page, (await catalog.FindAsync(Viewer(h, "all"), "page/acme.regional-detail"))!.Type);
+        Assert.Equal(ReportItemTypes.AppPage, (await catalog.FindAsync(Viewer(h, "all"), "page/acme.regional-detail"))!.Type);
 
         // a clerk may not open the instance: no folder, no page, and the id looks like any other that is not there
         var bob = Viewer(h, "bob");
@@ -123,7 +123,7 @@ public sealed class CustomPageCatalogTests : IDisposable
         Assert.Equal("unsupported", refused.Code);
         Assert.Contains("/apps/acme/views/regional-detail", refused.Message);
 
-        var audited = h.Audit.Read(new AuditQuery(TargetKind: ViewsApi.PageKind, Verb: ViewsAuditVerbs.Open, Limit: 20)).Select(a => a.Entry).ToList();
+        var audited = h.Audit.Read(new AuditQuery(TargetKind: ViewsApi.AppPageKind, Verb: ViewsAuditVerbs.Open, Limit: 20)).Select(a => a.Entry).ToList();
         Assert.Contains(audited, a => a.TargetId == "acme.regional-detail" && System.Text.Json.Nodes.JsonNode.Parse(a.Detail!)?["catalog"]?.GetValue<bool>() == true);
         Assert.DoesNotContain(audited, a => a.Detail!.Contains("West", StringComparison.Ordinal));   // a parameter's value is never recorded
     }
@@ -163,7 +163,7 @@ public sealed class CustomPageCatalogTests : IDisposable
         Assert.Equal(404, (await h.GetAsync("/api/v1/apps/globex/pages/regional-detail/export", "all")).Status);
         Assert.Equal(401, (await h.GetAsync(path + "?p.region=West", null)).Status);
 
-        var exported = h.Audit.Read(new AuditQuery(TargetKind: ViewsApi.PageKind, Verb: ViewsAuditVerbs.Export, Limit: 50)).Select(a => a.Entry).ToList();
+        var exported = h.Audit.Read(new AuditQuery(TargetKind: ViewsApi.AppPageKind, Verb: ViewsAuditVerbs.Export, Limit: 50)).Select(a => a.Entry).ToList();
         Assert.Contains(exported, a => a.TargetId == "acme.regional-detail" && a.Outcome == AuditEvent.Ok);
         Assert.Contains(exported, a => a.Outcome == AuditEvent.Refused);
         Assert.DoesNotContain(exported, a => a.Detail!.Contains("West", StringComparison.Ordinal));
