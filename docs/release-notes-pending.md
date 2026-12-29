@@ -2433,3 +2433,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Fixed: the Gateway no longer keeps a watcher on a configuration folder it only checked.** Each check of configuration files (a data source write
   or publish, a server setting, a folder the console sends), each `config check` and `config show`, and each refused start left one open. On Linux
   that is one of the 128 inotify instances a user has by default, so a long-running Gateway could stop seeing changes to its files.
+
+## A new kind of Workspace project is one class
+
+- **New: a kind of project declares the forms of its files and publishes Gateway definitions with no other code.** `GET /api/v1/project-kinds` answers, per kind, `files` (which files the Files area shows as forms) and `schemas` (the JSON schemas of those forms), and a publish route may name a `definition` kind: a build writes the definitions under `artifact/definitions/`, and the console publishes each to a Gateway as a version of that kind, signed over the build record. The Workspace's state keeps any kind's name, so `WorkspaceModule.ProjectKinds` is gone; the server's list of kinds is `StandardProjectKinds`, and `project create --kind` offers what it lists. What to do: nothing. A kind is added by the steps in `DbDataWorkspace/README.md`, "Adding a kind of project".
