@@ -300,6 +300,24 @@ that build and its publish panel.
 A Sync project's Designer links here: **Build and publish…** in the rail of a replication's page opens the Builds tab of the same draft, and the browser's
 Back returns to the replication (`DbDataWorkspace/README.md`, "A project's two areas").
 
+### A kind's Gateway definitions
+
+A kind of project whose published thing is a definition of the Gateway's registry (an agent, an action, a knowledge project) publishes it with the
+route `definition`, which names the definition's kind (`ProjectPublishRoute.GatewayDefinition` in `DbDataKit.Authoring`). The kind's build writes one
+folder per definition under `artifact/definitions/` (`ProjectDefinitionFolder`): `<name>/manifest` is the manifest's text, as the definition's kind
+reads it, and `<name>/files/` holds the version's files. The build's contents list them as one item, `definition`.
+
+A deploy to a Gateway publishes each definition of the build as a new version, in the order of their names: its files go up by SHA-256 (the ones the
+Gateway holds already are not sent again), and the version is signed by the suite's signer over the build record, like a Store model. The version
+expected is the newest the Gateway holds, so two people deploying at once do not overwrite each other without a refusal. The Gateway checks each
+version with the validator its registry has for the kind, and a refusal stops the deploy in the Gateway's words; the definitions sent before it stay
+published. The console needs no code for a new kind of definition: it reads the route from `GET /api/v1/project-kinds`.
+
+For example, a checklist project `opening` declares the route `definition` with the kind `checklist`. Its build holds
+`artifact/definitions/opening/manifest` and `artifact/definitions/opening/files/steps/lights.yaml`. Ana deploys the build to `edge`: the console
+uploads `steps/lights.yaml`, publishes `checklist/opening` version 1 with the manifest's text, and the answer's `deployed.definitions` lists it with
+its version and the Gateway's word on its signature. A Gateway whose registry has no kind `checklist` refuses the version, and the deploy says so.
+
 ### A Build project's deploy plan
 
 The **Models and plan** tab of a `build` draft makes a deploy plan: what has to change in the target for it to match the models. **Make a plan**
