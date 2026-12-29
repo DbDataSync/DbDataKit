@@ -72,6 +72,12 @@ database would share one set of records. The direction: an **identity group** is
   trust, such as Entra's object id, a link an administrator records, or people copied) is settled only if a case needs it, with which names the
   Gateway's row rules and the audit match.
 - **The console's identity group** is the one its setting names (IDENTITY-6).
+- **Who may be in an identity group.** Today any Windows or Entra sign-in that succeeds makes a person in the home, with no roles unless a
+  group mapping gives them some; Entra's tenant can limit it on its side ("assignment required" on the app registration), Windows has nothing.
+  An admission rule per identity group lists the upstream groups whose members may have an identity there (`corp\dbdatakit-admins` and
+  `corp\developers` for the console's, `corp\employees` for the one that serves users). A sign-in from anyone outside them is refused before a
+  person is made, and audited; a person whose groups no longer match is disabled at their next sign-in, not deleted. To settle: whether
+  invited people are held to it too, and how the rule is shown where groups are mapped to roles.
 
 ## Needs from other subjects
 
