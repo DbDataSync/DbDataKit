@@ -2407,3 +2407,20 @@ Each item below used to get a message of its own naming what replaced it. It now
   `/etc/dbdatakit/releases/<version>`, so the host knows which release it runs. What to do: nothing.
 - **Fixed: a release version whose time has a leading zero, such as `2026.12.20.0900`, is read as a version.** The update checks rejected it, so a
   release cut before 10:00 UTC was not offered. What to do: nothing.
+
+## Replaced keys are refused
+
+- **New: the suite's root signs a key list** naming the issuing key, the policy key and the publisher key in force (`key-list/1`), when the
+  signer makes its keys and at each `dbdatakit signer replace-keys`. Every policy carries it, the console's listener for peers gives it to anyone
+  (`GET /api/v1/trust/keys`), and each peer keeps the highest in `trust/keys.json`. A peer refuses a policy, a management key, a new version and a
+  certificate made with a key the list does not name, the console's certificate included, and refuses a list numbered below the one it holds, or
+  of the same number naming other keys. `dbdatakit signer status` shows the list's number.
+- **Changed, a clean break: a policy with no key list is refused**, naming where it came from, and a signer whose keys were made before this
+  release signs no policy and no management key. What to do: after upgrading, run `dbdatakit signer replace-keys <sealed root>` on the signer's
+  machine (or `dbdatakit-console trust replace-keys` with the signer in the console's process). Calls between peers stop until each has renewed
+  its certificate, up to ten minutes; a group that lives on imported policies needs the console to renew.
+- **Changed: each zone's OpenBao certificate roles take only the listed issuing key**, the read roles, `dbdatakit-nodes` and
+  `dbdatakit-reconciler` alike, and the reconciler rewrites them when the list changes. A certificate of a replaced issuing key no longer signs
+  in after the reconciler's next pass. When a restored snapshot brings back roles that name a replaced key, the host of the zone's first node
+  rewrites the two cluster roles with a root token from its recovery key. What to do: nothing; a cluster set up before this release has its
+  roles rewritten at the first pass after the upgrade.

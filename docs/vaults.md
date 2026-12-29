@@ -247,10 +247,13 @@ the first look after its node answers:
 3. With the root token, which stays in the host's memory and is never written, an argument or an environment variable, it mounts the key-value
    engine (version 2) that holds the zone's secrets at `secret`, and turns on OpenBao's certificate sign-in (`auth/cert`) with two roles, each with a policy of the same name
    ([What a node may do when it signs in](#what-a-node-may-do-when-it-signs-in)):
-   - `dbdatakit-nodes`: a client certificate issued under the suite's root whose suite name is a node of the zone (`dbdatakit:vault:work:*`) signs
-     in, for an hour at most.
-   - `dbdatakit-reconciler`: a client certificate issued under the suite's root whose suite name is a reconciler of the zone
+   - `dbdatakit-nodes`: a client certificate made with the suite's issuing key whose suite name is a node of the zone (`dbdatakit:vault:work:*`)
+     signs in, for an hour at most.
+   - `dbdatakit-reconciler`: a client certificate made with the suite's issuing key whose suite name is a reconciler of the zone
      (`dbdatakit:reconciler:work:*`) signs in, for an hour at most.
+
+   Each role names the issuing key the node's own certificate was made with, not the root, so a certificate made with an issuing key that was
+   replaced signs in at no role ([When the suite's keys are replaced](#when-the-suites-keys-are-replaced)).
 4. It revokes the root token (`auth/token/revoke-self`), and keeps the cluster's id, which `GET /v1/sys/seal-status` answers without a sign-in, in
    `vault-recovery.json` beside the recovery key.
 5. It tells the signer, through the console (`POST /api/v1/trust/vault/seal/set-up`), that the zone's cluster is set up, with the cluster's id,
@@ -460,6 +463,9 @@ rm /tmp/vault-work.snap
 The node opens the snapshot with the zone's seal key, which the host gives it, and comes back with the cluster's id, its secrets, its rules and
 its recovery key, which the host still keeps.
 
+A snapshot taken before the suite's keys were replaced holds roles that name the old issuing key; the host of the first node rewrites them at its
+reconciler's next pass ([When the suite's keys are replaced](#when-the-suites-keys-are-replaced)).
+
 ### What a node may do when it signs in
 
 A host signs in to its zone's cluster with its node's certificate only to look after the cluster. The policy `dbdatakit-nodes` grants exactly these
@@ -512,9 +518,44 @@ cluster's rules: for that they must also take the host, which is root on the mac
 Writing policies and certificate roles is as strong as the root token: a program that may write both can grant itself any path. The role is kept
 apart from the nodes' so that this right belongs to one certificate, of one kind, kept on the host. OpenBao does not limit it further: the grants
 above let the sign-in write any policy and any role, `dbdatakit-nodes` and `dbdatakit-reconciler` included. The host's code is what keeps it to
-the policies and roles whose names start with `dbdatakit-read-`, to `read` on the zone's secrets, and to certificates under the suite's root. Whoever
+the policies and roles whose names start with `dbdatakit-read-`, to `read` on the zone's secrets, to certificates made with the issuing key the
+key list names, and to the issuing key of the two cluster roles ([When the suite's keys are replaced](#when-the-suites-keys-are-replaced)). Whoever
 holds the reconciler's certificate and key can therefore do anything in the cluster until the certificate is revoked and a revocation list naming
 it is written.
+
+### When the suite's keys are replaced
+
+`dbdatakit signer replace-keys` makes a new issuing key, and the root signs a key list that names it
+([suite-trust.md](suite-trust.md#the-key-list)). Every certificate role of a zone's cluster names the issuing key the key list names, so a
+certificate made with the old one signs in at no role once the roles are rewritten:
+
+1. The zone's part of the next policy carries the new list. At its next pass, each machine's reconciler signs in with its certificate, still made
+   with the old key, and writes every role with the new issuing key: the read roles, then `dbdatakit-nodes`, then `dbdatakit-reconciler`.
+2. Its own certificate now signs in nowhere, so the host renews it at once and passes again with the new one. The host renews the node's
+   certificate too, as soon as it holds the new list, and gives it to the node.
+3. A Runner or Gateway of the zone signs in again once it has renewed its certificate, within ten minutes of the new list.
+
+On another machine of the zone whose reconciler comes later, the roles already name the new key: its sign-in is refused, it renews its
+certificate and passes again. Between the first pass and each service's renewal, a service of the zone cannot sign in, and its reads of
+secrets not in its cache fail.
+
+The node's listener still takes any certificate under the suite's root at the TLS handshake, the replaced key's included. The handshake is not
+what decides access: every suite certificate already passes it, the current Runners' and Gateways' of every zone included, and with one a caller
+reaches only what OpenBao answers without a sign-in ([Setting up the cluster](#setting-up-the-cluster)). Reading a secret or changing a rule
+needs a sign-in at a role, and every role names the listed issuing key. A listener that took only the listed key would also refuse the
+reconciler's old certificate, which moves the roles in step 1, and OpenBao reads its listener's authorities only when it starts, so each
+change of keys would restart every node.
+
+A snapshot restored after `replace-keys` brings back roles that name the old issuing key, and the reconciler's new certificate is refused at its
+role. When the reconciler's certificate is made with the listed key and not revoked, and its sign-in is still refused, the host of the zone's
+first node, which keeps the recovery key, makes a root token from it, rewrites only `dbdatakit-nodes` and `dbdatakit-reconciler` with the listed
+issuing key, revokes the token at once and signs in again. Its log says so:
+
+```
+warn: DbDataKit.Host.HostVaultSetUp[0] The certificate of the zone work's reconciler, made with the issuing key the key list names, was refused at its role: the cluster's roles named a key that was replaced (a snapshot from before the keys were replaced?). The host rewrote the roles dbdatakit-nodes and dbdatakit-reconciler with the listed issuing key, using a root token from the recovery key, and revoked that token.
+```
+
+The other hosts keep no recovery key; their reconcilers are refused until the first node's host has rewritten the roles, and then pass.
 
 ### The zone's rules
 
@@ -529,12 +570,14 @@ signed in with the zone's reconciler certificate:
    a console restored from an older backup cannot take back a revocation or a rule.
 2. For each group that reads secrets it makes an ACL policy and a certificate role, both named `dbdatakit-read-<kind>-<group>`
    (`dbdatakit-read-gateway` for a rule on every group of a kind, only in a policy that names no zones). The policy grants `read` on each path in the engine `secret`, and nothing else;
-   the role takes a client certificate under the suite's root whose suite name is of that group (`dbdatakit:runner:eu:*`), for an hour at most,
+   the role takes a client certificate made with the issuing key the part's key list names ([suite-trust.md](suite-trust.md#the-key-list)) whose
+   suite name is of that group (`dbdatakit:runner:eu:*`), for an hour at most,
    with no other policy, OpenBao's `default` included.
 3. It signs in under `dbdatakit-reconciler` and writes the sign-in's revocation list first (below). Then it writes each policy and role, removes
    each `dbdatakit-read-` policy and role the signed policy no longer names, records until when the rules stand, removes from the cluster each node
-   the policy no longer places ([A node that leaves the zone](#a-node-that-leaves-the-zone)) and revokes its sign-in. It never changes `dbdatakit-nodes` or
-   `dbdatakit-reconciler`.
+   the policy no longer places ([A node that leaves the zone](#a-node-that-leaves-the-zone)), writes `dbdatakit-nodes` and then
+   `dbdatakit-reconciler` with the listed issuing key and their own names and policies, and revokes its sign-in. It changes nothing else of the
+   two cluster roles.
 
 For example, with this rule a Runner of the group `eu` signs in at the role `dbdatakit-read-runner-eu` and reads `connections/erp/login`:
 
@@ -597,8 +640,7 @@ warn: DbDataKit.Host.HostVaultReconciler[0] The host could not write the OpenBao
 
 The suite runs OpenBao itself, one cluster per DbDataKit security zone. The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with
 `?version=<n>` for a pinned version), after signing in with its suite certificate through OpenBao's certificate method (`auth/cert/login`).
-The service presents the issuing certificate its own was issued under beside it, since the zone's roles trust only the suite's root and OpenBao
-finds no issuing certificate of its own. `vault.role` names the role when the method has several; `vault.auth_mount` names the method's mount when
+The service presents the issuing certificate its own was issued under beside it; the zone's roles trust that issuing key's certificate. `vault.role` names the role when the method has several; `vault.auth_mount` names the method's mount when
 it is not `cert`.
 
 Before it signs in, the service checks the node it reached with the suite's trust library: the node's certificate must chain to the suite's root,
@@ -706,8 +748,8 @@ whose vault `corp` stopped answering at 10:00 shows, after an hour, a warning th
 ## The cluster's health in Monitoring
 
 The host of each node looks at its zone's cluster every 10 minutes, as the node: it signs in with the node's certificate under the role
-`dbdatakit-nodes` ([Setting up the cluster](#setting-up-the-cluster)), presenting the issuing certificate it was issued under beside it, since the
-role trusts only the suite's root, reads what OpenBao's autopilot says of the cluster
+`dbdatakit-nodes` ([Setting up the cluster](#setting-up-the-cluster)), presenting the issuing certificate it was issued under beside it, which
+the role trusts, reads what OpenBao's autopilot says of the cluster
 (`GET /v1/sys/storage/raft/autopilot/state`), takes the day's snapshot when one is due, and revokes the sign-in. It records two links with its
 other links ([link health](suite-trust.md#link-health)):
 

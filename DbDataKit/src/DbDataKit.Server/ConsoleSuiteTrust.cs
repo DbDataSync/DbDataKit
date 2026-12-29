@@ -776,7 +776,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IConsoleKeys, IDisposable
 
     /// <summary>
     /// Makes a new issuing key and policy key with the root in <paramref name="sealedText"/> (an <see cref="ExportRootAsync"/> file): what a person does
-    /// when the keys were stolen. The peers renew at their next check, as their certificates chain through an issuing key the policy no longer lists.
+    /// when the keys were stolen. The root signs a key list naming the new keys, which the next policy carries; the peers renew at their next check,
+    /// as their certificates chain through an issuing key the list no longer names.
     /// Throws <see cref="InvalidDataException"/> when the file or the passphrase is not right, or the root is another suite's.
     /// </summary>
     public async Task ReplaceKeysAsync(string sealedText, string passphrase, CancellationToken ct = default)
