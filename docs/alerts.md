@@ -19,44 +19,60 @@ recovers.
 | `approvals-waiting` | A step of an agent has waited more than an hour for approval. | the console | |
 | `expiring-preview` | A preview is about to expire. | nothing raises it yet | |
 | `stale-link` | A link is failing for over an hour or is near its deadline, as Monitoring shows it. | the console, a Runner, a Gateway | |
-| `server-down` | A server has not answered the console for two minutes. A restart or an upgrade takes less. | the console | |
+| `server-down` | A server has not answered the console for two minutes, so that a quick restart is not told. | the console | |
 | `unlinked-group` | A Runner or Gateway group has no partner group. | the console | |
 | `certificate-expiry` | A certificate of the console or a server ends within the rule's days, or has ended. | the console | 7 |
-| `old-backup` | A state backup is older than the rule's days, did not succeed, or none was taken. A service with no backup folder is left out: Monitoring shows it. | the console | 2 |
+| `old-backup` | A state backup is older than the rule's days, did not succeed, or none was taken. A service with no backup folder is left out: Monitoring shows it. | the console | twice the backup interval |
 
-`days` is a setting of `certificate-expiry` and `old-backup`; the column shows what is used when the rule gives none. A suite certificate lives 30 days
-and renews itself with 9 left, so 7 days left means renewal has been failing.
+`days` is a setting of `certificate-expiry` and `old-backup`; the column shows what is used when the rule gives none.
+
+- A suite certificate lives 30 days and renews itself with 9 left, so the default of 7 days left means renewal has been failing. A certificate from
+  your own certificate authority is not renewed by the suite: give the rule as many days as your organisation needs to replace one.
+- A server writes a backup every `backup_every_hours` hours (24 unless it says otherwise), so by default a backup is old after two missed ones. A
+  number of days in the rule replaces that for every server.
 
 ## What the console checks
 
 Each minute the console asks every server it manages how it is, and for the kinds that are on, its certificate, its state backup and its links. A
-server that does not answer keeps what was already told of its certificate, backup and links: silence is not a recovery.
+server that does not answer keeps what was already told of its certificate, backup and links, as severe as it was: silence is not a recovery.
 
 A Runner and a Gateway raise their own `policy` and `renewal` links to the console, so the console does not raise those two for them. It raises every
 other link of theirs (a vault, a host), and all links of a Workspace, which has no outbox.
 
 ## What a Runner and a Gateway keep
 
-The console writes a folder `alerting/` into the configuration folder of each Runner and Gateway
-([the servers' configuration](../DbDataKit/README.md#the-servers-configuration)):
+An alert is raised as close to its source as possible: a Runner knows that its task failed, and it can say so while the console is down. Rules are
+still set in one place, the Delivery page, and every Runner and Gateway gets the same ones. The console gives each what it needs to send:
 
-| File | What it holds |
+| What | How it gets there |
 | --- | --- |
-| `alerting/alerts.yml` | The rules that are on and that the server raises: `failed-run` and `stale-link` for a Runner, `stale-link` for a Gateway. |
-| `alerting/bindings.yml` | The delivery channels those rules name. |
-| `alerting/connections/<name>.yml` | The connections of those channels. |
+| The rules that are on and that the server raises: `failed-run` and `stale-link` for a Runner, `stale-link` for a Gateway. | `alerting/alerts.yml` in the server's configuration folder ([the servers' configuration](../DbDataKit/README.md#the-servers-configuration)). |
+| The delivery channels those rules name, each with the entry of the release channel the rule is sent in. | `alerting/bindings.yml` in the same folder. |
+| The connections of those channels, and the vault connections they read. | The [connection hand-over](channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection), `connection-copies`, which the console runs itself. |
 
-While no rule of a server's kinds is on, it has no folder and sends nothing. A connection's file holds secret references and never a value, and the
-server resolves them:
+While no rule of a server's kinds is on, it has no folder and sends nothing.
 
-- A `vault:` or `env:` reference works when the server can read it.
-- A `secret:` reference to the console's own store does not resolve on a server. Put the secret in a vault, or set a secret of that name on the server.
+A channel that a Runner's or a Gateway's alert rule names holds `vault:` references only, in a zone those servers can read. A `secret:` or `env:`
+reference would read what that server keeps under the same name, which could be an unrelated credential. The server connects to the mail server or
+webhook itself, so its own outbound list must allow that address ([`runner.yaml`](../DbDataRunner/README.md#the-groups-settings), the Gateway's
+Settings page).
 
-The server connects to the mail server or webhook itself, so its own outbound list must allow that address
-([`runner.yaml`](../DbDataRunner/README.md), the Gateway's Settings page).
+A rule with a channel is left out of a server's copy, and so is not sent by that server, when:
+
+- the channel is not bound in the rule's release channel;
+- the server does not serve that release channel (a Runner group serves the channels its `runner.yaml` names, and every channel when it names none);
+- the channel's connection holds a reference that is not a `vault:` reference.
+
+The console sends a connection again when its file changes. A copy that a package slot also uses is left as it is, because a running package changes
+only when a person sends it: press **Send again** on the Bindings page. A copy stays on a server after its rule is turned off; `DELETE
+/api/v1/connection-copies/<name>` on the server removes it.
+
+The tab Alerts shows for each Runner and Gateway whether it can send its alerts, and if not why: a rule left out, a server that does not answer or
+holds an older configuration, a connection it lacks or holds an older copy of, a reference it cannot read, or an address its outbound list refuses.
 
 Example: an administrator turns `failed-run` on with the channel `ops-mail` and `ana@example.com`. The console writes `alerting/` into each Runner's
-folder. A task fails while the console is stopped, and the Runner's group sends Ana the message.
+folder and hands each Runner a copy of the mail connection, whose password is `vault:team/mail#password`. A task fails while the console is stopped,
+and the Runner's group sends Ana the message.
 
 Each Runner and Gateway instance raises its own links. The group's failed runs are raised by one instance, the running one that started first. The
 alert messages go through the group's outbox (the `delivery` module of its state), and the server's sender takes only those.

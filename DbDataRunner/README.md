@@ -685,3 +685,9 @@ A task that loads a dataset evaluates the dataset's data quality checks in its o
 an `IQualityResults` for `QualityRunService`). The runner records it in the group's `quality` module with the store's block rules (a failing `block` check blocks what reads the dataset), **under the run's own id whatever the task says**, and refuses
 a result whose status, severity or `on_error` the module does not know. A Build `refresh` does this for the models whose loads ended `done`, and reads the blocks back (`QualityBlocks`) so that a model that reads a blocked one waits
 (plan 23a FQ14). The results are served at `/api/v1/quality` (above). A package that declares the `check` task (plan 35 I3a; Build's refresh package does) evaluates them again on request, read only, with its own slots, and a block clears when they pass. The `checks:` of a Sync replication and of a Store model are not evaluated yet (plan 35, the I3 row).
+
+## Alerts
+
+A Runner tells people itself about failed runs of its tasks and a stale link to the console, by the rules and delivery channels the console gives it
+([docs/alerts.md](../docs/alerts.md#what-a-runner-and-a-gateway-keep)). The channel's connection is a copy the console hands it, whose `vault:`
+references the Runner reads itself. Its outbound list must allow the mail server or webhook.

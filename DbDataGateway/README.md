@@ -538,7 +538,7 @@ refused with "not a serving policy field". A source behind a 32-bit driver is re
 
 ## Alerts
 
-A Gateway tells people itself when its link to the console is stale, by the rule and delivery channel the console gives it ([docs/alerts.md](../docs/alerts.md#what-a-runner-and-a-gateway-keep)). Its outbound list must allow the mail server or webhook.
+A Gateway tells people itself when its link to the console is stale, by the rule and delivery channel the console gives it ([docs/alerts.md](../docs/alerts.md#what-a-runner-and-a-gateway-keep)). The channel's connection is a copy the console hands it (`/api/v1/connection-copies`), whose `vault:` references the Gateway reads itself. Its outbound list must allow the mail server or webhook.
 
 ## Run requests to the linked Runner group
 

@@ -19,41 +19,9 @@ decision, not settled.
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | ALERTING-3 | Resume quality alerts: the Runner raises them, as it raises failed runs (`docs/alerts.md`); the setup checklist's `quality-alerts` step comes back | none | M | a failing check on a joined Runner sends one alert, with the console down; the checklist step is offered again |
-| ALERTING-6 | The remaining alert sources: approvals waiting, expiring previews, late datasets | none | M | one test per source with a fake clock: each sends once per cool-down and names the object |
+| ALERTING-6 | The remaining alert sources: expiring previews, late datasets | none | M | one test per source with a fake clock: each sends once per cool-down and names the object |
 
 ## Proposed decisions
-
-### ALERTING-P1: where a Runner's and a Gateway's alert settings come from
-
-An administrator turns `failed-run` on with the channel `ops-mail`. The console is then stopped and a task of the Runner group `night` fails. For the
-Runner to send the message it must already hold the rule, the channel and the connection.
-
-- (a) Built: the console copies the rules that are on, their channels and connections into each server's configuration folder (`alerting/`), as it
-  copies the channels list. One place to set up alerts, the Delivery page. Every Runner and Gateway receives the connection's definition (addresses and
-  secret references, no values), each must be able to read the referenced secrets, and each needs the address on its outbound list. All server groups
-  get the same rules.
-- (b) Each server group has its own `alerts.yml` and delivery bindings, edited on a new card of the Runner's and the Gateway's screens. A group can
-  alert other people than another, and nothing is copied that the group did not choose. An administrator sets up the same alert once per group, and two
-  new editor screens are needed.
-
-Recommendation: (a). Alerts are set once, and nothing is sent or copied until an administrator turns a rule on.
-
-**Answered by the owner (2026-12-29): (a), with the review's fixes, built before this merges.** Alerts are raised as close to their source as
-possible. The fixes, from the review of this branch:
-- reuse the console's existing connection hand-over (`connection-copies`, `docs/channel-bindings.md`) instead of a second copy, and change
-  `docs/channel-bindings.md` (the hand-over is "the only way"; Gateway and console "share no connection") and `DbDataKit/README.md` ("copies no
-  connection") to say what is true;
-- a channel a server's rule names holds `vault:` references only; a `secret:` or `env:` reference is refused or flagged when copied (a Runner
-  resolving `secret:` against its own store could send an unrelated credential);
-- copy only the channels each group serves, not every release channel's connection;
-- the Alerts tab shows per server whether its copy is usable (a reference that does not resolve, a refused outbound address, an unbound channel)
-  and when a server runs on an old copy; a rule whose channel is not bound is not copied;
-- `old-backup` defaults to twice the server's `backup_every_hours`; `certificate-expiry` derives from `SuiteRenewBeforeDays`, and says what it
-  means for enterprise certificates; the "restart takes less than 2 minutes" claim is softened; a kept alert keeps its severity while its server
-  is silent;
-- `docs/alerts.md` and the release note: "A channel that a Runner's or a Gateway's alert rule names holds `vault:` references only, in a zone
-  those servers can read."; `DbDataKit/README.md` lists `alerting/` in each server's configuration folder; ALERTING-6 reads "The remaining alert
-  sources: expiring previews, late datasets".
 
 ## Open designs
 
