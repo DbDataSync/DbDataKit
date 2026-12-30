@@ -27,6 +27,12 @@ public interface IVersionSource
     /// </summary>
     Task<ResolvedRuntime> ResolveRuntimeAsync(RuntimeReference reference, string channel, string forPackage, string platform, CancellationToken ct = default) =>
         throw new RuntimeUnavailableException($"'{forPackage}' needs the runtime '{reference.Name}' in the range '{reference.Range}', and this runner has no runtime packages.");
+
+    /// <summary>
+    /// The agents a run of the version is given, with their skills and subagents, and the model each agent is bound to in <paramref name="channel"/> (<see cref="RunDefinitions"/>). Throws <see cref="RunDefinitionsException"/> naming what
+    /// cannot be given; the scheduler fails the run with it. A source with no definitions gives none.
+    /// </summary>
+    RunDefinitionSet DefinitionsFor(string package, string version, string channel, IReadOnlyDictionary<string, string>? inputs) => RunDefinitionSet.None;
 }
 
 /// <summary>Versions held in memory.</summary>
@@ -82,6 +88,12 @@ public sealed class DefinitionVersionSource(DefinitionStore store, DefinitionPub
 
     public Task<ResolvedRuntime> ResolveRuntimeAsync(RuntimeReference reference, string channel, string forPackage, string platform, CancellationToken ct = default) =>
         Task.FromResult(RuntimeResolution.Resolve(store, publisher, reference, channel, forPackage, platform));
+
+    public RunDefinitionSet DefinitionsFor(string package, string version, string channel, IReadOnlyDictionary<string, string>? inputs)
+    {
+        var dependsOn = RunDefinitions.Number(version) is { } number ? store.Get(Kind, package, number)?.DependsOn ?? [] : [];
+        return RunDefinitions.Resolve(store, publisher, channel, RunDefinitions.Roots(package, dependsOn, inputs));
+    }
 
     public Task<PackageVersionContent?> GetAsync(string package, string version, string channel, CancellationToken ct = default)
     {

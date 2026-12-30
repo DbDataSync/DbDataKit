@@ -24,6 +24,9 @@ internal sealed class FakeRunnerGroup
 
     public ConcurrentDictionary<string, JsonObject> Bindings { get; } = new();
 
+    /// <summary>The note of what was last published to each channel.</summary>
+    public ConcurrentDictionary<string, string?> Notes { get; } = new();
+
     /// <summary>The versions it holds for reading: number to (manifest, files).</summary>
     public Dictionary<int, (string Manifest, (string Path, byte[] Bytes)[] Files, string? Signature)> Versions { get; } = [];
 
@@ -36,6 +39,9 @@ internal sealed class FakeRunnerGroup
     /// <summary>The kinds it was asked for (a Gateway's group serves many; a runner's one), in the order of the calls.</summary>
     public ConcurrentQueue<string> Kinds { get; } = new();
 
+    /// <summary>The kept evaluations of its agents, newest first, as <c>GET agents/{name}/evaluations</c> answers them (each with <c>version</c>, <c>channel</c>, <c>score</c>, <c>passed</c>, <c>total</c>).</summary>
+    public List<JsonObject> Evaluations { get; } = [];
+
     public static string Sha(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     public void Map(WebApplication server)
@@ -47,6 +53,11 @@ internal sealed class FakeRunnerGroup
             return ManagementAuthorization.Authorize(c.ManagementToken(), role).Allowed ? then() : Results.Json(new { error = $"This needs the {role.ToString().ToLowerInvariant()} role." }, statusCode: 403);
         }
 
+        server.MapGet("/api/v1/agents/{name}/evaluations", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new JsonObject
+        {
+            ["agent"] = name,
+            ["runs"] = new JsonArray([.. Evaluations.Where(r => (string?)r["channel"] == c.Request.Query["channel"] && (string?)r["version"] == c.Request.Query["version"]).Select(r => (JsonNode)r.DeepClone())]),
+        })));
         server.MapGet("/api/v1/definitions/{kind}/{name}", (HttpContext c, string kind, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new
         {
             name, channels = Active.Select(a => new { channel = a.Key, active = a.Value, staged = (int?)null }),
@@ -90,6 +101,7 @@ internal sealed class FakeRunnerGroup
                 var same = Published.TryGetValue(channel, out var before) && before.Manifest == manifest;
                 var version = same ? before.Version : Published.Count + 1;
                 Published[channel] = (version, manifest, (string?)body["signature"], [.. body["artifacts"]!.AsArray().Select(a => (string)a!["path"]!)]);
+                Notes[channel] = (string?)body["note"];
                 return Results.Json(new { kind, name, channel, version, changed = !same, mode = (string?)body["mode"] ?? "stage", signature = (string?)body["signature"] ?? "none", tasks = Array.Empty<string>() });
             });
         });

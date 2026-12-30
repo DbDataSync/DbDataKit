@@ -31,6 +31,7 @@ A csx integration in the Workspace gets both namespaces without a `using`.
 | `IInbox<T>`, `IInboxItem<T>` | Takes the next item the Runner received for the task, parsed as `T`; completes or rejects it | `Inbox<T>()` |
 | `IWorkQueue` | Queues, claims, starts, finishes and releases the task's own items of work that outlive a process; reads the queue's state | `Work` |
 | `IRemoteTrackingCopy` | The Runner's copy of Build's tracking for the connections the run holds | `Tracking` |
+| `IRunAgents`, `IModelConnection` | The agents and skills the run was given (the active versions its package depends on in the channel) and their files; opens the model the Runner holds for an agent, whose calls the Runner makes and records; keeps an evaluation's result for the Runner's built-in package. `DbDataKit.Agents.Runner` runs an agent over it ([docs/agent-tools.md](../../../docs/agent-tools.md#unattended-agents-on-a-runner)) | `Agents` |
 | `IQualityResults` | Reads the baselines of data quality checks and records their results in the Runner's quality module, under the run's id | `Quality` |
 
 The records and enums these pass are in the package too:

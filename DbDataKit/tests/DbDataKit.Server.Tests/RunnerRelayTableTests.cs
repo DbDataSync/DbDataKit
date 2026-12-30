@@ -23,6 +23,8 @@ public sealed class RunnerRelayTableTests : IAsyncLifetime
         [("POST", "/api/v1/tasks/{package}/{channel}/{task}/work")] = "how a product hands an item to a run of its task that is up already",
         [("GET", "/api/v1/tasks/{package}/{channel}/{task}/steps/{name}/payloads/{id:guid}")] = "the console reads the answer of a database's shape itself, as the person (ConsoleCatalogRead), not through the relay",
         [("POST", "/api/v1/runs/{id:guid}/cancel")] = "no screen of the console stops a run",
+        [("GET", "/api/v1/trust/agent")] = "the same publisher keys as every kind; the Publishing card reads the integration kind",
+        [("GET", "/api/v1/trust/skill")] = "the same publisher keys as every kind; the Publishing card reads the integration kind",
         [("GET", "/api/v1/trust")] = "every kind with the publisher keys the policy names, the same for each; the Publishing card reads the integration kind",
         [("GET", "/api/v1/secrets")] = "the names in the runner's own store; the screens read secrets/overview, which never lists a value either",
         [("DELETE", "/api/v1/secrets/{name}")] = "no screen of the console removes a login from the runner's store",

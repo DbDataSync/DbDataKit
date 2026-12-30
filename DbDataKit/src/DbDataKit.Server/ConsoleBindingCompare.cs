@@ -220,7 +220,7 @@ public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConne
     private CompareOutcome AdoptBinding(CompareItem item, CompareDecision decision, RelayPerson person)
     {
         var (section, kind, slotName) = BindingCompare.ConsoleSlotOf(item.Slot!)!.Value;
-        var entries = BindingValueText.Decode(item.There, wantsModel: kind is SlotKind.ModelChat or SlotKind.ModelEmbeddings, kind == SlotKind.ModelChat ? 8 : 1, out var problem);
+        var entries = BindingValueText.Decode(item.There, wantsModel: kind is SlotKind.ModelChat or SlotKind.ModelEmbeddings, kind == SlotKind.ModelChat ? BindingValueText.MostModelChoices : 1, out var problem);
         if (entries is null) return Refused(422, $"The console cannot read {item.There} as a {SlotBinding.Describe(kind)} choice: {problem}");
         var current = bindings.Current.Find(kind, slotName);
         var perChannel = (current?.PerChannel ?? new Dictionary<string, IReadOnlyList<BindingEntry>>()).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);

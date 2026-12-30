@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
+using DbDataKit.Agents.Publishing;
 using DbDataKit.Connections.Bindings;
 using DbDataKit.Deploy;
 using DbDataKit.Dialect;
@@ -67,7 +68,8 @@ public sealed record ChannelOrphanInput(
     [property: Description("Its kind, as the list gives it.")] string? Kind = null,
     [property: Description("Its slot, as the list gives it.")] string? Slot = null,
     [property: Description("For move: the channel of the list it goes to.")] string? To = null,
-    [property: Description("For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation.")] bool ConfirmPreflight = false);
+    [property: Description("For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation.")] bool ConfirmPreflight = false,
+    [property: Description("For a move of an agent: move it although its evaluation is below the minimum set for the new channel, or it was never evaluated. The console keeps the confirmation in its audit and in the version's note.")] bool ConfirmEvaluation = false);
 
 /// <summary>What a move or a removal did.</summary>
 public sealed record ChannelOrphanDone([property: Description("What was done, in words.")] string Done)
@@ -328,7 +330,7 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
             {
                 if (intoProduction && await DeclaresPreflightAsync(server, person, item, active, ct))
                 {
-                    var staged = await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "stage", Note: note, Hold: ConsoleDeployPreflight.HoldReason(person)), person, ct);
+                    var (staged, _) = await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "stage", Note: note, Hold: ConsoleDeployPreflight.HoldReason(person)), person, ct, item.ConfirmEvaluation);
                     var link = promotions.LinkFor(server.InstanceId, person) ?? throw new OperationFailedException($"There is no Gateway or Runner '{server.Name}'.") { Reason = OperationFailures.NotFound };
                     var calls = new RunnerCalls(link, new DeployTarget(server.Name, server.Url.ToString().TrimEnd('/'), server.InstanceId, DeployProducts.Runner));
                     var steps = new List<string>();
@@ -343,19 +345,24 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
                 }
                 else
                 {
-                    await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "serve", Note: note), person, ct);
+                    await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "serve", Note: note), person, ct, item.ConfirmEvaluation);
                     if (intoProduction) said = $"The package declares no {DbDataKit.Runner.Preflight.TaskName} task, so nothing was checked before it was served in '{to}'.";
                 }
             }
             if ((int?)head["staged"] is { } stagedVersion)
-                await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, stagedVersion, "stage", Note: note, Hold: intoProduction ? ConsoleDeployPreflight.StagedHoldReason(person, to) : null), person, ct);
+                await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, stagedVersion, "stage", Note: note, Hold: intoProduction ? ConsoleDeployPreflight.StagedHoldReason(person, to) : null), person, ct, item.ConfirmEvaluation);
         }
         catch (DefinitionPromotionException ex)
         {
             // an app deployed through the Gateway's app call carries no signature, and a Gateway that requires signed apps refuses it here: the person deploys it again instead
             var instead = ex.Status == 403 && item.Kind == DbDataKit.Apps.AppInstanceStore.AppKind
                 ? $" Nothing was taken out of '{item.Channel}'. Deploy the app to '{to}' from its Workspace project, then remove this item." : "";
-            throw new OperationFailedException(ex.Message + instead, ex) { Reason = ex.Status switch { 409 => OperationFailures.Conflict, 403 => OperationFailures.Forbidden, _ => null } };
+            throw new OperationFailedException(ex.Message + instead, ex)
+            {
+                Reason = ex.Status switch { 409 => OperationFailures.Conflict, 403 => OperationFailures.Forbidden, _ => null },
+                // an agent below its evaluation minimum: the move again with ConfirmEvaluation goes on
+                Code = ex.Code == AgentPromotionGate.Code ? AgentPromotionGate.Code : null,
+            };
         }
         catch (DeployException ex)
         {

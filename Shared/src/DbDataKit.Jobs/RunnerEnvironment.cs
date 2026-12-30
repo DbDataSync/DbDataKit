@@ -26,6 +26,9 @@ public sealed class RunnerEnvironment(StateDatabase database, string package, st
     /// <summary>The most a unit loop may run at once, whatever the job asks (the task's and the connection's concurrency limit); null: the job's own value.</summary>
     public int? MaxParallelism { get; init; }
 
+    /// <summary>The agents an in-process run is given (a test's fake definitions and model); null: the run is given none, and a job that asks for an agent is refused.</summary>
+    public DbDataKit.Jobs.Api.IRunAgents? Agents { get; init; }
+
     /// <summary>Points where a test makes the process "die" (see <see cref="RunnerHooks"/>).</summary>
     public RunnerHooks? Hooks { get; init; }
 
