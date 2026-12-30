@@ -61,6 +61,9 @@ public abstract class RunnerJob<TInput, TProgress, TSlots> : RunnerJobBase
     /// <summary>The Runner's record of the data quality checks this run evaluates: baselines read and results written in the Runner's quality module, each under this run's id.</summary>
     protected IQualityResults Quality => new EngineQuality(Context);
 
+    /// <summary>The agents this run was given (the agent definitions its package depends on) and their models, which the Runner holds. <c>DbDataKit.Agents.Runner</c> runs an agent over it.</summary>
+    protected IRunAgents Agents => Context.Backend.Agents;
+
     private RunContext Context => _context ?? throw new InvalidOperationException("The job is not running: start it with JobRunner.RunAsync.");
 
     protected abstract Task RunAsync(CancellationToken ct);

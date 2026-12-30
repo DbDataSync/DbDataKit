@@ -41,7 +41,7 @@ key `dbdatakit signer replace-keys` replaced, when. Every Runner and Gateway gro
 A group with no policy yet names no key, so it refuses every signed version until the console pushes one. The console's deploy signs every
 version, and the group's own rule decides whether an unsigned one would do.
 
-**Promotion between groups** (plan 30 PB06). `DefinitionPromoter` (`DbDataKit.State`) moves a version from one group to another over their shared APIs, each reached through an `IDefinitionsLink` (a request relative to `/api/v1/`): it reads `GET definitions/{kind}/{name}/versions/{n}` (the manifest, format, `depends_on`, files by hash and the signature) from the source, asks the target `HEAD artifacts/{sha}` for each file, reads only the missing ones (`GET artifacts/{sha}`) and sends them (`PUT`), then publishes the same manifest in the channel asked (`mode` the kind's default unless `serve` or `stage` is asked) with the signature, which the target verifies against its own trust store. The target's checks decide: a slot its channel does not bind and a dependency that is not active there refuse the move naming it (nothing is stored; the files stay and are not sent again). `PromoteRequest.Bindings` writes the target channel's own bindings first (slot to the name of what it is bound to there). The groups number their versions on their own; the same content again changes nothing and sends nothing. The source is read as a viewer or an administrator (a publisher may not read a runner), the target is written as a publisher or an administrator. `RunnerPublishClient.PromoteToGroupAsync` is the client for two runner groups the console manages (`PromoteAsync` moves a version between channels of one group); no command line sends a version between groups; tests: `PromotionTests` (two in-process groups) and `PublishPromotionTests` (two runner servers). **The console's action:** `POST /api/promotions` of the console (`ConsolePromotions`) runs the promoter as the signed-in person over two links: a registered runner through `ConsoleRelay.SendAsAsync` (the relay's table and roles apply, the answer stays a stream); the Packages screen of a runner shown by a console has the **Promote** action. Tests: `ConsolePromotionTests`, `EmbeddedRunnerTests`. **Releases of Gateway definitions** (plan 21 CH02): a release item of product `gateway` promotes a Gateway's `semantic-model`, `data-source`, `entity-model`, `dashboard`, `report`, `report-catalog`, `app` or `app-nav` the same way, between two registered Gateways, as the person who starts the release; the relay passes a Gateway's publish routes with the role each needs (`ServerProducts.GatewayRoutes`, the Gateway's own roles: a viewer reads, an administrator or a publisher writes) and the approval permission of the item is the administrator role on the target Gateway.
+**Promotion between groups** (plan 30 PB06). `DefinitionPromoter` (`DbDataKit.State`) moves a version from one group to another over their shared APIs, each reached through an `IDefinitionsLink` (a request relative to `/api/v1/`): it reads `GET definitions/{kind}/{name}/versions/{n}` (the manifest, format, `depends_on`, files by hash and the signature) from the source, asks the target `HEAD artifacts/{sha}` for each file, reads only the missing ones (`GET artifacts/{sha}`) and sends them (`PUT`), then publishes the same manifest in the channel asked (`mode` the kind's default unless `serve` or `stage` is asked) with the signature, which the target verifies against its own trust store. The target's checks decide: a slot its channel does not bind and a dependency that is not active there refuse the move naming it (nothing is stored; the files stay and are not sent again). `PromoteRequest.Bindings` writes the target channel's own bindings first (slot to the name of what it is bound to there). The groups number their versions on their own; the same content again changes nothing and sends nothing. The source is read as a viewer or an administrator (a publisher may not read a runner), the target is written as a publisher or an administrator. `RunnerPublishClient.PromoteToGroupAsync` is the client for two runner groups the console manages (`PromoteAsync` moves a version between channels of one group); no command line sends a version between groups; tests: `PromotionTests` (two in-process groups) and `PublishPromotionTests` (two runner servers). **The console's action:** `POST /api/promotions` of the console (`ConsolePromotions`) runs the promoter as the signed-in person over two links: a registered runner through `ConsoleRelay.SendAsAsync` (the relay's table and roles apply, the answer stays a stream); the Packages screen of a runner shown by a console has the **Promote** action. The body's `kind` is `integration` (the default), `agent` or `skill`; an agent whose source group's latest evaluation of the version does not reach the minimum the console's agent policy sets for the target channel, or that was never evaluated, is held with a warning naming the score (409, code `evaluation`) and goes on when the body says `confirmEvaluation`, which the console keeps in its audit and in the version's note ([agent-tools.md](agent-tools.md#evaluation-on-a-runner)). Tests: `ConsolePromotionTests`, `EmbeddedRunnerTests`. **Releases of Gateway definitions** (plan 21 CH02): a release item of product `gateway` promotes a Gateway's `semantic-model`, `data-source`, `entity-model`, `dashboard`, `report`, `report-catalog`, `app` or `app-nav` the same way, between two registered Gateways, as the person who starts the release; the relay passes a Gateway's publish routes with the role each needs (`ServerProducts.GatewayRoutes`, the Gateway's own roles: a viewer reads, an administrator or a publisher writes) and the approval permission of the item is the administrator role on the target Gateway.
 
 A release promotes packages between Runner groups, and between Gateway groups every definition kind the Gateway's registry accepts except `app-instance` and `app-approval`, which each group keeps as its own (`GatewayDefinitionKinds` in `DbDataKit.State`). The console answers that list at `GET /api/releases/kinds`, and the Releases screen offers it.
 
@@ -357,12 +357,14 @@ of the open questions, what was blocked or skipped and the codes of the findings
 A version the console deployed to a Runner is run through the console too. The console's deploy record names the Runner, the package, the channel
 and the version, so the Workspace server is never asked where a build went and never calls the Runner. These tabs of a draft run it:
 
-- The **Provisioning** tab of a Sync project: **Apply on the Runner** runs the set's task `provision` of the deployed version.
+- The **Provisioning** tab of a Sync project, and the Provisioning tab of a replication in the Sync Designer: **Apply on the Runner** runs a dry run of
+  the set's task `provision` of the deployed version, shows the statements it reports, and runs them once the person ticks that they read and approve them.
 - The **Models and plan** tab of a Build project: **Make a plan** runs `deploy_plan` of the newest operations package ([A Build project's deploy plan](#a-build-projects-deploy-plan)).
 - The **Runs** tab of a Sync or Build project: **Run now** runs a task of the version the channel serves, and **Test** tries the login bound to a
   connection's slot. For a Build project it also offers `apply_plan`, `ack`, `sample_data` and `seeds` of the newest operations package
   ([A Build project's operations package](#a-build-projects-operations-package)), each with its inputs, **Dry run** and **Apply** (**Run** for
-  `ack`). `apply_plan` takes the plan's text, which is its statements: **Apply** stays off until the person ticks that they read and approve them.
+  `ack`). `apply_plan` takes the plan's text, which is its statements: **Apply** waits for a dry run of the plan and stays off until the person ticks
+  that they read and approve them ([A Build plan that drops a column a Gateway serves](#a-build-plan-that-drops-a-column-a-gateway-serves)).
 - The Sync Designer: **Preview rows** of a mapping and **Try** of a segmenting strategy run the set's tasks `preview` and `try-strategy` and show
   their answer.
 - The **Deploy** tab of a Store project: **Dry run** builds the draft, has the console stage the model's package (`POST /api/deploys` with the
@@ -382,7 +384,7 @@ person, and the Runner checks that person's roles there:
 
 | Call | Role on the Workspace server | Role on the Runner | What it does |
 | --- | --- | --- | --- |
-| `POST /api/deploys/{id}/runs` | viewer of the project | operator | Starts `task` with `inputs` (names and text values). Without `served`, it runs the version the deploy put on the Runner, and only a task with no schedule and no trigger other than `manual: true` runs that way. With `"served": true`, it runs the version the channel serves now. With `"answer": true`, it waits up to 10 seconds for the run's answer and passes it on ([Rows and trials are answered, never kept](authoring-metadata.md#rows-and-trials-are-answered-never-kept)). With `"dryRun": true`, it runs a dry run of the deployed version, for a task that declares one. With `"statements"`, the exact statements the person read and approved, it starts a task that creates, alters or drops tables (below). |
+| `POST /api/deploys/{id}/runs` | viewer of the project | operator | Starts `task` with `inputs` (names and text values). Without `served`, it runs the version the deploy put on the Runner, and only a task with no schedule and no trigger other than `manual: true` runs that way. With `"served": true`, it runs the version the channel serves now. With `"answer": true`, it waits up to 10 seconds for the run's answer and passes it on ([Rows and trials are answered, never kept](authoring-metadata.md#rows-and-trials-are-answered-never-kept)). With `"dryRun": true`, it runs a dry run of the deployed version, for a task that declares one. With `"statements"`, the exact statements the person read and approved, it starts a task that creates, alters or drops tables (below); for Build's `apply_plan` it also names `"checkedRun"`, the dry run of the same plan, and is refused before it is queued when a consumer on a linked Gateway reads a column the plan takes away. |
 | `GET /api/deploys/{id}/production-read-warning?task=<name>&served=<true or false>` | viewer of the project | viewer | The Runner's warning that a run of `task` reads production's data through a read slot the deploy's channel leaves unbound, or null. Without `served`, it is of the version the deploy put on the Runner; with `served=true`, of the version the channel serves, as `POST .../runs` chooses it ([Channel bindings](channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound)). The answer of `POST /api/deploys/{id}/runs` carries the warning of the run it queued as `warning` (in `run`, or beside the answer with `"answer": true`). |
 | `GET /api/deploys/{id}/runs/{run}/answer` | viewer of the project | operator | Takes the answer of a run the person started, once: `done` with the answer, `running`, `failed` with the reason, or `gone`. The console keeps nothing of it. |
 | `GET /api/deploys/{id}/runs/{run}?step=<name>` | viewer of the project | viewer | Reads the run, with the results of the steps named `step` it recorded. The answer is 404 while the run is queued and not started yet; the tabs read it again until it starts. |
@@ -391,8 +393,8 @@ person, and the Runner checks that person's roles there:
 | `POST /api/deploys/{id}/contract` | viewer of the project | operator | Runs a Store model's approved contract plan (below). |
 | `POST /api/deploys/{id}/activate` | viewer of the project | admin | Activates the version the deploy staged in `prod` for its preflight, once the run has ended; `"confirm": true` when the preflight found an error ([Preflight before activation](#preflight-before-activation)). |
 
-A task that creates, alters or drops tables declares the capability `ddl`: Build's `apply_plan`, `init`, `sample_data` and `seeds`, and a Store
-model's `deploy` and `contract`. The
+A task that creates, alters or drops tables declares the capability `ddl`: Build's `apply_plan`, `init`, `sample_data` and `seeds`, a Store
+model's `deploy` and `contract`, and a Sync set's `provision`. The
 Runner starts such a task only through its operation `task run` with the console's signature of the statements a person approved
 ([The Runner's tools](agent-tools.md#the-runners-tools)). A tab reads the statements from the task's dry run first and shows them; when the person
 approves them, it sends them as `statements`, and the console runs `task run` as the person with them. The Runner gives the task the statements'
@@ -409,6 +411,11 @@ script their command lists without applying, which connects to nothing; the run 
 exists there are none, and the person approves an empty list. On the Runs tab, **Apply** of `sample_data` and `seeds` waits for a dry run of the
 same deploy with the same inputs, shows its statements and starts the run with them once the person ticks that they read them.
 
+The statements of a Sync set's `provision` are those of one mapping's side (`mapping` and `action`), or of the plan's steps the run names (`steps`).
+Its dry run plans them on the Runner with the read login the channel binds, changes nothing, and records them as the step `provision-statements`
+(`statementText`, one statement per line). The approved run plans again with the write login and runs only when the plan's statements are the ones
+approved: a table created by someone in between gives other statements (or none), and the run fails before it changes anything.
+
 A Store model's contract step removes what the model no longer has. It runs in two steps:
 
 1. **Plan the contract** runs a dry run of the task `contract`. The run records the plan, its hash, its statements (`statementText`) and the
@@ -421,15 +428,44 @@ A Store model's contract step removes what the model no longer has. It runs in t
    the Runner runs exactly that plan or nothing.
 
 Example: Ana deployed build `4f1c...` of the Sync project `orders` to `jobs` in `dev` (deploy `01a2...`). On the Provisioning tab she applies the
-setup of the mapping `orders`:
+setup of the mapping `orders`. **Apply on the Runner** first starts the dry run:
 
 ```
 POST /api/deploys/01a2.../runs
-{"task": "provision", "inputs": {"replication": "orders", "mapping": "orders", "action": "createTargetTable"}}
+{"task": "provision", "dryRun": true, "inputs": {"replication": "orders", "mapping": "orders", "action": "createTargetTable"}}
 ```
 
-The answer (202) has the run's id. The tab then reads `GET /api/deploys/01a2.../runs/<run>?step=provision-applied` until the run ends, and shows
-each statement the run reports.
+The tab reads `GET /api/deploys/01a2.../runs/<run>?step=provision-statements` until the run ends and shows its `statementText`,
+`CREATE TABLE "dbo"."orders" (...)`. Ana ticks that she read it and clicks **Apply**, which sends the same inputs with
+`"statements": "CREATE TABLE \"dbo\".\"orders\" (...)"`. The tab then reads `...?step=provision-applied` until the run ends, and shows each
+statement the run reports. A run of `provision` without `statements` is refused by the Runner.
+
+### A Build plan that drops a column a Gateway serves
+
+Before Build's `apply_plan` is queued, the console asks the Gateways linked with the Runner's group who reads the columns the plan takes away. A
+drop, a rename away or a retype of a column a published consumer reads refuses the apply, naming the consumer, its channel and the Gateway that
+serves it, until the consumer is published without the column or the person allows it by name.
+
+1. **Dry run** of `apply_plan` reads the plan as the run would apply it. Its result (`operation-result`) holds `contract`: whether it was a dry run, the
+   plan's SHA-256 (`planDigest`, the digest of the statements a person approves) and `dropped`, each column the plan takes away named as the lineage
+   graph names it. Only the Runner can name them: the name holds the address of the connection the channel binds.
+2. **Apply** sends the plan's text as `statements` and the dry run as `checkedRun`. The console reads that run and refuses the apply (409) when it is
+   not a dry run of `apply_plan` of the deploy's package that read the same plan. When the plan drops a column, the console reads the lineage of
+   each Gateway group linked with the Runner's group ([A Runner group and a Gateway group](suite-trust.md#a-runner-group-and-a-gateway-group)), as the person, and checks each dropped column against it. The
+   check is the Store contract step's (`ContractGuard` in `DbDataKit.Lineage`), with the task input `allow_consumers` as the consumers allowed
+   (`<name>@<channel>`, comma separated, or `gateway:<name>` for a linked Gateway that did not answer).
+3. A refusal answers 409 with `consumers_refused` (the sentences) and `consumers`, one entry for each allowance that would let the apply go on:
+   `allow`, `change`, `gateways`, and the consumer's `name`, `kind` and `channel`. Nothing is queued. The Runs tab shows each with **Allow**, which
+   adds it to `allow_consumers`; allowing needs no new dry run. An allowance that let an apply go on is audited as `build.contract.allow_consumer`.
+
+A Runner whose group is linked with no Gateway group has nobody to ask: the apply goes on, and its steps say so. The Gateways the console manages
+but does not link with the Runner are not asked, as a Runner reaches only its linked Gateways.
+
+Example: Ana's plan for `wh` drops the column `region` of `sales.orders`. The Runner `jobs` is in the group `eu`, linked with the Gateway group
+`edge`, where the dashboard `sales` in channel `test` reads `region`. **Dry run** records the column; **Apply** is refused before it is queued with
+"Cannot drop the column 'region' of 'sales.orders' (step 1, connection wh): the lineage graph shows the dashboard 'sales' published in channel 'test'
+on 'Edge gateway' (...)", and the Runs tab offers **Allow sales@test**. Ana clicks it and **Apply** again: the console audits the allowance and starts
+the run.
 
 The console audits each call under the person, with the deploy and the Runner: `build.run`, `build.binding_test`, `build.contract` and
 `build.contract.allow_consumer`, refused calls included. An activation after a preflight is `build.activate`, and a confirmation of its errors
@@ -463,6 +499,8 @@ A version deployed from a build carries the record of that build (`build-record/
 | `dashboard`, `report` | serving | `serve` | `DbDataKit.Views/Publishing/ViewDefinitions.cs` |
 | `semantic-model`, `data-source`, `entity-model` | serving | `serve` | `DbDataGateway.Server/Serving/ServingKinds.cs` |
 | `app`, `app-instance`, `app-nav`, `app-approval` | serving | `serve` | `DbDataKit.Apps.Instances/AppDefinitions.cs` |
+| `knowledge-project` | serving | `stage`, activated when every instance of the `knowledge` module has its index ready | `DbDataKit.Knowledge.Cli/KnowledgeDefinitions.cs` |
+| `embedding-model` (the files of a built-in model; its slot `embeddings` under the name `knowledge` chooses a channel's model, [knowledge.md](knowledge.md#the-gateways-knowledge-module)) | serving, runner | `serve` | `DbDataKit.Knowledge.Onnx/ModelFiles.cs` |
 
 The Gateway's stores (`PublishedSemanticModels`, `PublishedDataSources`, `PublishedEntityModels`, `AppInstanceStore`) publish through `DefinitionStore.WithRegistry(ServingKinds.All, "serving")`: the kind's validator, its format and the dependencies being active in the channel are checked on every publish. A model names the data sources it needs as slots in its manifest (`slots`, a list of the data sources the version reads: `semantic-model` slots are read slots, `entity-model` slots are write slots; `ServingKinds.SlotsOfModel`), and a version that names one is refused, naming the slot, until the channel binds it (`PUT /api/v1/bindings/{channel}/{kind}/{name}`). **The binding replaces the per-publish `adopt`** (plan 33 SW01): it is the group's recorded consent that this definition uses that data source, a row of the bindings (who bound it and when are kept, and the shared API audits it as `definition.bind`; a publish that goes over a bound slot is in the audit as `data-source use` and in the data source's `adoptions` as kind `... (slot)`). The rules (`ServingSlots`, the hooks' `BeforeBind`): a slot is bound to the data source of the same name (the model serves the data source its source names, so another name would bind to something the model does not read); the data source is one of this Gateway's; a publishing client binds only a data source it made (so its own data sources need its own binding before the first publish, which also makes it the owner of the name); a data source made by hand or by an administrator is bound by an administrator; one another client made is bound by nobody (an administrator hands it over first, `POST definitions/data-source/{name}/adopt`). A slot must be a data source the version uses. A version that names no slot is published as before (an own data source, or `adopt` for one made by hand), so the per-kind routes and Build's publisher are unchanged. The shared HTTP API (`DefinitionsApi`, `DbDataKit.State.Api`) is mounted on the Gateway's management listener for these kinds and for dashboards and reports: artifacts by hash, publish, activate, switch, rollback, retire, prune, bindings and reads under `/api/v1/artifacts`, `/api/v1/definitions/{kind}/{name}` and `/api/v1/bindings`. The per-kind endpoints are still there and write the same rows (they go when Sync is operational on the runner, plan 30 PB02).
 

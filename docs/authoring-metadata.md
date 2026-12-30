@@ -94,7 +94,8 @@ A query that writes (`UPDATE crm.orders SET ...`) fails the `describe` run with 
 **Where it comes from.** Each Runner carries the package in `builtin/dbdatakit-metadata/` beside its program and puts it in a channel the first time a
 read is asked there, and again when its own files differ from what the channel serves. In a group whose members run different versions, the channel
 serves the version of the member that was asked last. The package runs in the task host, in a process of its own per read. It opens SQL Server,
-PostgreSQL, MySQL, MariaDB and Oracle.
+PostgreSQL, MySQL, MariaDB and Oracle. The name `dbdatakit-metadata` is the Runner's own: a publish of any other package under it is refused (403),
+so a run under that name, which runs as the suite's code, is always the Runner's install.
 
 A connection whose driver the built-in package cannot run is read by the project's own package instead, which needs a build staged or served in that
 channel. A Sync set has the tasks for it: [Sync's own drivers](#syncs-own-drivers-the-sets-discover-and-describe).

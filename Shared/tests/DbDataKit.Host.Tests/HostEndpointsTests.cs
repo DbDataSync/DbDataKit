@@ -148,19 +148,21 @@ public sealed class HostEndpointsTests : IDisposable
     }
 
     [Fact]
-    public void A_container_with_an_endpoint_gets_the_relay_folder_read_only_and_the_variable_that_names_it_and_nothing_else()
+    public void A_container_with_an_endpoint_gets_the_relay_folder_read_only_and_the_variables_that_name_it_and_the_machine_and_nothing_else()
     {
-        var spec = new ServiceContainerSpec("runner", "dbdatakit-runner", "sha256:1", "10103:10103", "/etc/dbdatakit/runner", "dbdatakit-runner", ["dbdatakit-runner"], [], "dbdatakit");
+        var spec = new ServiceContainerSpec("runner", "dbdatakit-runner", "sha256:1", "10103:10103", "/etc/dbdatakit/runner", "dbdatakit-runner", ["dbdatakit-runner"], [], "dbdatakit") { Machine = "db-01" };
 
         var without = DockerServiceContainers.Body(spec);
         Assert.Equal(2, without["HostConfig"]!["Binds"]!.AsArray().Count);
-        Assert.Empty(without["Env"]!.AsArray());
+        Assert.Equal(["DBDATAKIT_HOST_MACHINE=db-01"], without["Env"]!.AsArray().Select(b => b!.GetValue<string>()));
 
         var with = DockerServiceContainers.Body(spec with { RelayFolder = "/usr/lib/dbdatakit/relay" });
         Assert.Equal(["/etc/dbdatakit/runner:/data:rw,Z", "dbdatakit-runner:/volume:rw", "/usr/lib/dbdatakit/relay:/host/relay:ro,z"],
             with["HostConfig"]!["Binds"]!.AsArray().Select(b => b!.GetValue<string>()));
-        Assert.Equal(["DBDATAKIT_HOST_ENDPOINT=unix:/tmp/dbdatakit-host/host.sock"], with["Env"]!.AsArray().Select(b => b!.GetValue<string>()));
+        Assert.Equal(["DBDATAKIT_HOST_MACHINE=db-01", "DBDATAKIT_HOST_ENDPOINT=unix:/tmp/dbdatakit-host/host.sock"], with["Env"]!.AsArray().Select(b => b!.GetValue<string>()));
         Assert.NotEqual(spec.Fingerprint, (spec with { RelayFolder = "/usr/lib/dbdatakit/relay" }).Fingerprint);
+        // a container made on a machine of another name is replaced, so it is told the name the machine has now
+        Assert.NotEqual(spec.Fingerprint, (spec with { Machine = "db-02" }).Fingerprint);
     }
 
     private static async Task Until(Func<bool> condition)

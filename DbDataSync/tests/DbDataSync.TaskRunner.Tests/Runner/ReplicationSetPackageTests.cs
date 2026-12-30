@@ -134,8 +134,10 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.Equal(provision.Connections.Select(c => c.Name), preflight.Connections.Select(c => c.Name));
         Assert.Equal([("replication", ""), ("repo_dir", ReplicationSetPackage.RepoDir)], preflight.Inputs.Select(i => (i.Name, i.Default)));
         Assert.Equal([DbDataKit.Runner.Preflight.StepName], preflight.StepList.Select(s => s.Name));
-        // only the preflight takes the Runner's dry run: a drain or the provision would ignore it and run for real
-        Assert.Equal([ReplicationSetPackage.PreflightTask], built.Manifest.Tasks.Where(t => t.SupportsDryRun).Select(t => t.Name));
+        // only the provision and the preflight take the Runner's dry run: a drain would ignore it and run for real. The provision creates and alters tables, so a runner starts it only with the statements a person
+        // approved, which its dry run reads
+        Assert.Equal([ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask], built.Manifest.Tasks.Where(t => t.SupportsDryRun).Select(t => t.Name));
+        Assert.Equal([ReplicationSetPackage.ProvisionTask], built.Manifest.Tasks.Where(t => t.IsDdl).Select(t => t.Name));
 
         // what a person waits for on a screen: by hand only, one attempt, overlapping itself (two people preview at once), over the same connections, recording no step (the answer is kept nowhere)
         foreach (var name in new[] { PreviewTasks.Preview, PreviewTasks.TryStrategy })

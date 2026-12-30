@@ -54,16 +54,27 @@ public sealed class SuiteRoot : IDisposable
 
     /// <summary>
     /// A new issuing key and policy key, each with a certificate this root signs: the issuing key's may sign peers' certificates (a CA with no CA under
-    /// it), the policy key's may sign the published policy and nothing else (no CA). They end with the root.
+    /// it), the policy key's may sign the published policy and nothing else (no CA). They end with the root. The root also signs their key list,
+    /// numbered <paramref name="number"/>, which names <paramref name="publisher"/> as the publisher key (<see cref="SuiteKeyList"/>).
     /// </summary>
-    public SuiteAuthority MakeAuthority(DateTimeOffset now)
+    public SuiteAuthority MakeAuthority(DateTimeOffset now, long number = 1, string? publisher = null)
     {
         var issuingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var policyKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var issuing = Sign(issuingKey, "DbDataKit suite issuing key", ca: true, now);
         var policy = Sign(policyKey, "DbDataKit suite policy key", ca: false, now);
-        return new SuiteAuthority(X509CertificateLoader.LoadCertificate(Certificate.RawData), issuingKey, issuing, policyKey, policy);
+        return new SuiteAuthority(X509CertificateLoader.LoadCertificate(Certificate.RawData), issuingKey, issuing, policyKey, policy)
+        {
+            KeyList = SuiteKeyList.Sign(_key, Certificate, number, issuing, policy, publisher, now),
+        };
     }
+
+    /// <summary>
+    /// The key list of <paramref name="authority"/>'s keys signed again, numbered <paramref name="number"/>, naming <paramref name="publisher"/>: for an
+    /// issuer that changes its publisher key without replacing the other keys (a test's).
+    /// </summary>
+    public string SignKeyList(SuiteAuthority authority, long number, string? publisher, DateTimeOffset now) =>
+        SuiteKeyList.Sign(_key, Certificate, number, authority.Issuing, authority.Policy, publisher, now);
 
     private X509Certificate2 Sign(ECDsa key, string name, bool ca, DateTimeOffset now)
     {
@@ -172,11 +183,17 @@ public sealed class SuiteAuthority : IDisposable
     /// <summary>The SHA-256 of the root certificate, 64 lower-case hex digits.</summary>
     public string Fingerprint => CertificateFingerprint.Of(Root);
 
-    private sealed record Stored(string? Root, string? Issuing, string? IssuingKey, string? Policy, string? PolicyKey);
+    /// <summary>
+    /// The key list of these keys, as the root signed it when it made them (<see cref="SuiteKeyList"/>); null for keys stored before the signer kept
+    /// one, which sign no policy a peer takes.
+    /// </summary>
+    public string? KeyList { get; set; }
 
-    /// <summary>The two keys and three certificates, as the console's store keeps them (JSON of PEM texts).</summary>
+    private sealed record Stored(string? Root, string? Issuing, string? IssuingKey, string? Policy, string? PolicyKey, string? KeyList = null);
+
+    /// <summary>The two keys, three certificates and the key list, as the signer's store keeps them (JSON of PEM texts).</summary>
     public string Export() => JsonSerializer.Serialize(new Stored(Root.ExportCertificatePem(), Issuing.ExportCertificatePem(), _issuingKey.ExportPkcs8PrivateKeyPem(),
-        Policy.ExportCertificatePem(), _policyKey.ExportPkcs8PrivateKeyPem()));
+        Policy.ExportCertificatePem(), _policyKey.ExportPkcs8PrivateKeyPem(), KeyList));
 
     /// <summary>What <see cref="Export"/> wrote; throws <see cref="InvalidDataException"/> when it is not that.</summary>
     public static SuiteAuthority Load(string text)
@@ -194,7 +211,7 @@ public sealed class SuiteAuthority : IDisposable
             policyKey.ImportFromPem(stored.PolicyKey);
             SuiteCertificates.RequireKey(issuing, issuingKey, "The suite's issuing key does not belong to its certificate.");
             SuiteCertificates.RequireKey(policy, policyKey, "The suite's policy key does not belong to its certificate.");
-            return new SuiteAuthority(Copy(root), issuingKey, Copy(issuing), policyKey, Copy(policy));
+            return new SuiteAuthority(Copy(root), issuingKey, Copy(issuing), policyKey, Copy(policy)) { KeyList = stored.KeyList };
         }
         catch (Exception ex) when (ex is ArgumentException or CryptographicException or JsonException or InvalidDataException)
         {

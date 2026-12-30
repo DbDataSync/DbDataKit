@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schema": "page/2",
   "kind": "dashboard",
   "title": "Sales today",
   "parameters": [

@@ -161,6 +161,7 @@ public sealed class ConsoleModels : IAgentModels, IDisposable
     {
         if (!Definitions().TryGetValue(connection, out var provider)) return (false, $"There is no provider `{connection}` that reads.");
         if (provider.IsExternal) return (false, External(connection));
+        if (provider.IsBuiltIn) return (false, EmbeddingClients.BuiltInElsewhere(connection));
         if (model is null || provider.Model(model) is null) return (false, $"`{connection}` does not allow `{model}`.");
         var (_, problem) = Key(provider);
         return (problem is null, problem);
@@ -184,6 +185,7 @@ public sealed class ConsoleModels : IAgentModels, IDisposable
         var id = $"{choice.Connection}/{choice.Model}";
         if (!Definitions().TryGetValue(choice.Connection, out var provider)) return new(choice.Connection, choice.Model, id, false, $"There is no provider `{choice.Connection}` that reads.");
         if (provider.Purpose != "embeddings") return new(choice.Connection, choice.Model, id, false, $"`{choice.Connection}` is for {provider.Purpose}, not embeddings.");
+        if (provider.IsBuiltIn) return new(choice.Connection, choice.Model, id, false, EmbeddingClients.BuiltInElsewhere(choice.Connection));
         if (choice.Model is null || provider.Model(choice.Model) is null) return new(choice.Connection, choice.Model, id, false, $"`{choice.Connection}` does not allow `{choice.Model}`.");
         var (_, problem) = Key(provider);
         return new(choice.Connection, choice.Model, id, problem is null, problem);
@@ -217,7 +219,7 @@ public sealed class ConsoleModels : IAgentModels, IDisposable
     public IEmbeddingGenerator<string, Embedding<float>>? EmbeddingById(string modelId)
     {
         var slash = modelId.IndexOf('/', StringComparison.Ordinal);
-        if (slash <= 0 || !Definitions().TryGetValue(modelId[..slash], out var provider) || provider.Purpose != "embeddings" || provider.Model(modelId[(slash + 1)..]) is not { } model) return null;
+        if (slash <= 0 || !Definitions().TryGetValue(modelId[..slash], out var provider) || provider.Purpose != "embeddings" || provider.IsBuiltIn || provider.Model(modelId[(slash + 1)..]) is not { } model) return null;
         var (key, problem) = Key(provider);
         return problem is null ? EmbeddingClients.Create(provider, model, key, _http) : null;
     }
@@ -228,6 +230,7 @@ public sealed class ConsoleModels : IAgentModels, IDisposable
         var read = ReadProviders().FirstOrDefault(p => p.Name == name);
         if (read.Result?.Definition is not { } provider) return new ProviderTestResult(false, read.Result is null ? $"There is no provider named '{name}'." : $"The provider '{name}' has errors in its file; fix them first.", null, null, null, 0, false);
         if (provider.IsExternal) return new ProviderTestResult(false, External(name), null, null, null, 0, false);
+        if (provider.IsBuiltIn) return new ProviderTestResult(false, EmbeddingClients.BuiltInElsewhere(name), null, null, null, 0, false);
         if (provider.Model(modelId) is not { } model) return new ProviderTestResult(false, $"'{name}' does not allow the model '{modelId}'. It allows: {string.Join(", ", provider.Models.Select(m => m.Id))}.", null, null, null, 0, false);
         var (key, problem) = Key(provider);
         if (problem is not null) return new ProviderTestResult(false, problem, null, null, null, 0, false);

@@ -10,7 +10,7 @@ export interface EvalRunSummary {
 export interface EvalState {
   agent: string; version: string; channel: string; cases: EvalCase[]; diagnostics: Diagnostic[]; judgeBound: boolean
   running: { startedAt: string; total: number; done: number; trigger: string } | null
-  runs: EvalRunSummary[]; minimum: number | null; promotion: { version: string; refusal: string | null }
+  runs: EvalRunSummary[]; minimum: number | null; promotion: { version: string; warning: string | null }
 }
 export interface EvalCheck { kind: string; detail: string; method: 'suite' | 'judge'; score: number | null; message: string; judgement: string | null }
 export interface EvalCaseResult { name: string; task: string; score: number; passed: boolean; answer: string; checks: EvalCheck[]; inputTokens: number; outputTokens: number; cost: number; problem: string | null }
@@ -23,7 +23,7 @@ export const evaluationApi = {
   state: (agent: string) => request<EvalState>(base(agent)),
   run: (agent: string) => request<{ started: boolean }>(`${base(agent)}/run`, json('POST')),
   detail: (agent: string, id: string) => request<EvalRunDetail>(`${base(agent)}/runs/${encodeURIComponent(id)}`),
-  setMinimum: (agent: string, minimum: number | null) => request<{ minimum: number | null; promotion: { version: string; refusal: string | null } }>(`${base(agent)}/minimum`, json('PUT', { minimum })),
+  setMinimum: (agent: string, minimum: number | null) => request<{ minimum: number | null; promotion: { version: string; warning: string | null } }>(`${base(agent)}/minimum`, json('PUT', { minimum })),
 }
 
 /** A score as a whole percentage. */
@@ -50,10 +50,11 @@ export function runLine(r: Pick<EvalRunSummary, 'agentVersion' | 'model' | 'pass
 /** The scores over time, oldest first (the runs come newest first), for the line under the list. */
 export const scoresOverTime = (runs: Pick<EvalRunSummary, 'score'>[]): string => [...runs].reverse().map((r) => scoreWords(r.score)).join(' → ')
 
-/** What a minimum score does to a promotion, in words: nothing set, a promotion that would go on, or the refusal the server would give. */
+/** What a minimum score does to a promotion, in words: nothing set, a promotion that would go on, or the server's warning, which the person confirms before the promotion goes on. */
 export function promotionLine(state: Pick<EvalState, 'minimum' | 'promotion' | 'channel'>): string {
   if (state.minimum === null) return `No minimum score is set for ${state.channel}, so a promotion is not held up by the evaluation.`
-  return state.promotion.refusal ?? `Version ${state.promotion.version} reached the minimum of ${scoreWords(state.minimum)}: a promotion to ${state.channel} may go on.`
+  if (state.promotion.warning !== null) return `${state.promotion.warning} A promotion warns of this and goes on only when you confirm it.`
+  return `Version ${state.promotion.version} reached the minimum of ${scoreWords(state.minimum)}: a promotion to ${state.channel} goes on without a warning.`
 }
 
 /** A minimum typed as a percentage: whole numbers from 0 to 100, blank for none; null when it is not one. */

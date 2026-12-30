@@ -10,7 +10,7 @@ import type { ViewsDoc } from './spec'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const FILE = 'views/overview.yaml'
-const TEXT = `schemaVersion: 1
+const TEXT = `schema: page/1
 kind: dashboard
 title: Overview
 parameters:
@@ -75,7 +75,7 @@ describe('a dashboard of the app', () => {
   })
 
   it('says why a document that does not read is not drawn, with its place in the file', async () => {
-    const { views } = client('schemaVersion: 1\nkind: dashboard\ntitle: Broken\nwidgets:\n  a: {type: nonsense}\nlayouts: []\n')
+    const { views } = client('schema: page/1\nkind: dashboard\ntitle: Broken\nwidgets:\n  a: {type: nonsense}\nlayouts: []\n')
     await show(views)
     const problems = host.querySelector('[data-testid="va-document-problems"]')
     expect(problems?.textContent).toContain(`${FILE} does not read`)

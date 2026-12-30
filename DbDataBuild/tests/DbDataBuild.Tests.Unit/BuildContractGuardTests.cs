@@ -50,6 +50,26 @@ public sealed class BuildContractGuardTests
         Assert.Equal([("1", "drop", "price"), ("2", "rename", "qty"), ("3", "retype", "note")], BuildContractGuard.Steps(plan).Select(s => (s.Step.Id, s.Verb, s.Column)));
     }
 
+    [Fact]
+    public void The_columns_a_plan_takes_away_are_named_as_the_lineage_graph_names_them_and_read_back_from_what_a_dry_run_records()
+    {
+        // what apply_plan's dry run records, for the control service that asks the Gateways linked with the Runner before the approved run is queued
+        var config = Config();
+        var plan = PlanWith(Ddl("1", "marts.fct", "drop column price", "col.removed"), Ddl("6", "marts.fct", "add column extra", "col.added"));
+        var changes = BuildContractGuard.Changes(plan, config, name => Env.GetValueOrDefault(name));
+        var definition = BuildLineage.IdentityOf(config, name => Env.GetValueOrDefault(name))(EngineNames.SqlServer);
+        var dataset = LineageIdentity.Dataset(definition, "marts", "fct");
+        var change = Assert.Single(changes);
+        Assert.Equal((LineageIdentity.Column(definition, dataset, "price"), dataset.ToString()), (change.ColumnId, change.DatasetId));
+        Assert.StartsWith("drop the column 'price' of 'marts.fct' (step 1", change.Description, StringComparison.Ordinal);
+
+        var report = new ApplyPlanContractReport(true, DbDataKit.Runner.RunnerProtocol.StatementsDigest("plan text"), changes);
+        var read = ApplyPlanContract.Read(System.Text.Json.Nodes.JsonNode.Parse(ApplyPlanContract.Write(report).ToJsonString()));
+        Assert.Equal((true, report.PlanDigest), (read!.DryRun, read.PlanDigest));
+        Assert.Equal(changes, read.Dropped);
+        Assert.Null(ApplyPlanContract.Read(new System.Text.Json.Nodes.JsonObject { ["dropped"] = new System.Text.Json.Nodes.JsonArray() }));
+    }
+
     private sealed class Links(params GatewayLink[] all) : IGatewayLinks
     {
         public IReadOnlyList<GatewayLink> All() => all;

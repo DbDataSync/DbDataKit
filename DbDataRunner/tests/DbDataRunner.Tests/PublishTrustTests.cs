@@ -41,8 +41,9 @@ public sealed class PublishTrustTests
         Assert.Equal([key.Fingerprint], trust["keys"]!.AsArray().Select(k => Text(k, "key_id")));
         // every kind the runner takes, as one read
         var all = (await h.GetAsync("/api/v1/trust")).Body!;
-        Assert.Equal(["integration"], all["kinds"]!.AsArray().Select(k => Text(k, "kind")));
-        Assert.Equal([key.Fingerprint], all["kinds"]![0]!["keys"]!.AsArray().Select(k => Text(k, "key_id")));
+        // the agents and skills a package depends on are kinds of the runner too, with the same keys
+        Assert.Equal(["agent", "integration", "skill"], all["kinds"]!.AsArray().Select(k => Text(k, "kind")));
+        Assert.All(all["kinds"]!.AsArray(), k => Assert.Equal([key.Fingerprint], k!["keys"]!.AsArray().Select(x => Text(x, "key_id"))));
 
         // unsigned: refused in the runner's own words; forged (signed over another manifest) and unknown key: refused with the verifier's
         Assert.Equal(HttpStatusCode.Forbidden, (await publisher.JsonAsync(HttpMethod.Put, "/api/v1/definitions/integration/orders", package.Body("dev", "stage"))).Status);

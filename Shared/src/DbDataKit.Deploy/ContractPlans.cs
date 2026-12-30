@@ -36,8 +36,7 @@ public static class ContractPlans
             return new ContractPlanReading(null, $"The run {planRun} did not read a plan with the hash {approve}. Read the plan again and approve the hash it gives.");
         if (report["blocked"] is JsonArray { Count: > 0 } blocked)
             return new ContractPlanReading(null, "The plan has items a contract does not do, so it is not run: " + string.Join(" ", blocked.Select(b => (string?)b)), Blocked: true);
-        var dropped = (report["dropped"] as JsonArray ?? []).OfType<JsonObject>()
-            .Select(c => new ContractedColumn((string)c["description"]!, (string)c["columnId"]!, (string?)c["datasetId"])).ToList();
+        var dropped = ApplyPlanContract.ReadColumns(report["dropped"] as JsonArray);
         return new ContractPlanReading(new ContractPlan(dropped, (string?)report["schema"] ?? "", (string?)report["statementText"] ?? ""), null);
     }
 

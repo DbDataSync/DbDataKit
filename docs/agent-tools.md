@@ -239,7 +239,7 @@ the identity home gives that person. The same token signs the person in at the G
 - The console asks the home for a client's token as itself, with `admin` on the Gateway that holds the home, and only for the signed-in
   person's own client or for a service account an administrator named. A person cannot make a token through a console as herself: the home has
   no such call, so the console records which client a token is for before the token exists.
-- The same token signs its person in at the Gateway's modules, which check it against the home's store. The Runner and the Workspace accept only
+- The same token signs its person in at the modules of the Gateway group whose home made it, which check it against the home's store. The Runner and the Workspace accept only
   the console's own tokens: an agent reaches them through the console's `/mcp`, which calls them as the person with the rules and approvals of the
   client. One place decides an agent's data rules, and no server other than the Gateway calls the home. Example: Tess's `claude-desktop` token
   reads a model at the Gateway's `mcp` module directly, and runs a Runner task through `task_run_on_<runner>` at the console, where her client's
@@ -768,6 +768,34 @@ them; the Gateway's `mcp` module does not.
 | `data_source_adopt_on_edge_gateway` | hands a data source made by hand over to another client the console's tokens name | admin |
 | `lineage_show_on_edge_gateway` | shows the Gateway's lineage: its data sources, what is served from them and who reads it | viewer |
 
+An agent also asks about the Gateway's access rules and its PDF export component:
+
+| Tool | What it does | Role on the Gateway |
+| --- | --- | --- |
+| `access_rules_on_edge_gateway` | lists the semantic and entity models that have access rules, by name and kind | viewer |
+| `access_explain_on_edge_gateway` | says why you can or cannot read a model's rows and columns; it reads data | viewer |
+| `access_rules_all_on_edge_gateway` | shows the row and column rules of each model, the state of each rules table, the warnings and whether the key for hash masks exists | admin |
+| `access_explain_any_on_edge_gateway` | says the same about any person or group; it reads data | admin |
+| `access_coverage_on_edge_gateway` | lists the values of the filtered tables that no rule row covers; it reads data | admin |
+| `views_export_show_on_edge_gateway` | says whether PDF export is installed, which release it is and how the last install went | admin |
+| `views_export_install_on_edge_gateway` | installs PDF export from the Gateway's release address in the background | admin |
+
+A question about your own access and a question about someone else's are two tools. `access_explain` answers about you only: given another
+person's name, or a group, it is refused. Example: Ann, a viewer, asks her agent why she sees no West sales. The agent calls
+`access_explain_on_edge_gateway` with `{"model": "orders_model", "dataset": "dim_customer", "row": ["region=West"]}` and reads that no row of the
+rules table names her group `east` for West. Asked about Bob, the call is refused with `Only an administrator can explain the access of someone
+else; ask about yourself.` `views_export_install` asks you every time, since it puts a browser on the Gateway's machine; its answer says the
+install is running, and `views_export_show` says how it ended. The Access rules screen and the export card of the server settings run these
+operations.
+
+An agent is given what its person has on the Access rules screen, so that it can help with the questions the screen answers. Example: Dana, an
+administrator, asks her agent why Bob sees no West sales, and the agent calls `access_explain_any_on_edge_gateway` and reads the rows of the
+rules tables that name Bob and his groups. An administrator's agent can also ask about every person, one by one. `access_explain`,
+`access_explain_any` and `access_coverage` read data, so an agent data rule can refuse them. `access_coverage` shows the values of the columns the
+rules filter on, including values that no rule lets anyone query, the administrator included. An administrator who does not want those values sent
+to a model provider adds a rule under `data-rules:` in `agent-policy.yml` with `actions: { reads-data: refuse }`
+([Agent data rules](#agent-data-rules)).
+
 These tools run the same code as the Gateway's screens, so a publish is checked and recorded as the screen's is. A trusted app is served only once
 an approver approves its exact files on the Gateway's Apps screen. `mask_key_rotate` asks you every time, since every value masked before stops
 matching the same value masked after. Example: Ana's agent publishes `sales_catalog` with `{"name": "sales_catalog", "catalog": "<catalog.yaml>",
@@ -873,7 +901,8 @@ and of the console makes it (`DbDataKit.Operations`), and no route or screen che
   `file_write_on_workspace` needs `author` on the project its `project` input names. `project_list_on_workspace` needs `viewer` on the Workspace.
 - **Every need must hold.** Your roles for a need are your roles on the server plus your roles on the object. Nothing else adds roles.
 - **`admin` holds every other role where it is assigned.** An administrator of the Workspace may write files in every project. An administrator
-  of the project `sales` may write files in `sales` only.
+  of the project `sales` may write files in `sales` only. An operation that needs `publisher`, the role of a server that publishes into this one,
+  runs for an administrator too. An administrator is not limited to the objects one client created, as a publisher is.
 - **A call without the role reaches the operation.** The operation refuses it with a sentence that names each need you do not hold and the roles
   you hold there, and the server's audit records the refusal.
 - **The audit names the object.** The first object a call names is its target. The other objects, and the input that says what the call acts
@@ -1007,14 +1036,133 @@ saved only after a confirmation. The card **Agent data rules** on the policy tab
 of its `match` (left empty, it matches every value) and what a call that reads data gets. An administrator adds, changes and removes rules there,
 then reviews and saves the policy as any other change of it.
 
+## Unattended agents on a Runner
+
+A package's task can run an agent with no person in the conversation: a nightly integration that sorts support tickets asks the `triage` agent
+about each one. The agent runtime (`DbDataKit.Agents.Runner`) is a library in the task's own process. The agent's definition and its model
+connection stay on the Runner, and the Runner opens the model for the task.
+
+**The agent is a dependency of the package.** An agent version is published to the Runner as a definition of kind `agent`, and each skill it names
+as a definition of kind `skill`, through the same publish API as a package (`PUT /api/v1/definitions/agent/triage`). The Runner's
+`require_signatures` covers them as it covers packages: with it on, an unsigned agent or skill is refused. An agent version holds its
+`agent.yml` as the manifest and the files of its folder (`instructions.md`, `knowledge/...`, `tests/evaluation/...`) as its files. Knowledge the
+whole project shares goes under `project/` (`project/knowledge/naming.md`). The package names the agent in `depends_on`:
+
+```
+depends_on: [agent:triage]
+```
+
+**The model is a slot of the agent, bound per channel on the Runner.** The agent's `model: {slot: default}` is the slot `model:default` of the
+agent. A channel binds it to a model-provider connection the Runner holds, with a model, and to a fallback list of up to 8:
+
+```
+PUT /api/v1/bindings/prod/agent/triage
+{"slots": {"model:default": "claude/claude-sonnet, local-llm/qwen"}}
+```
+
+The connection's key is a secret reference (`vault:...`) that the Runner reads when it opens the model. The task never sees the key, the address or
+the connection's definition. Each call goes from the task to the Runner, the Runner checks the provider's address against its outbound list and
+calls the provider, and the answer goes back to the task. A provider that fails over to the next entry in the list does so on the Runner.
+
+**When a run starts**, the scheduler gives it the version of each agent and skill the package depends on that is active in the run's channel, with
+the skills and subagents each agent names, and the binding of each agent's model slot. A run whose channel lacks one fails before it starts, and its
+record says what is missing:
+
+```
+The run needs the agent 'triage', which is not active in channel 'prod'. Publish it to this runner and activate it in 'prod'.
+The agent 'triage' needs its slot 'model:default' bound to a model in channel 'prod': bind it to a model-provider connection and a model (connection/model).
+```
+
+A task reads only the definitions its run was given. Asking for another one is refused, naming it.
+
+**In the task**, the job loads the agent and puts a task to it with the tools the job gives:
+
+```csharp
+[RunnerTask("sort-tickets")]
+public sealed class SortTickets : RunnerJob<SortInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var agent = await RunnerAgent.LoadAsync(Agents, "triage", ct);
+        var answer = await agent.RunAsync("Ticket 4711: the parcel arrived broken.", [ticketShow], ct);
+        Console.WriteLine(answer.Text);
+    }
+}
+```
+
+The agent is offered the tools its definition names (`tools:` in `agent.yml`) from those the job gives, by name. A tool the definition names that the
+job does not give answers the model that the task has no tool of that name. Nothing asks a person for an approval, and nothing is remembered between
+runs. The answer says how the conversation stopped (`Completed`, or the limit it reached), the tokens and cost it used, each tool call and the model
+that answered last.
+
+**Each model call is recorded on the Runner** as a turn of a conversation in the group's `agents` module, with the origin `runner`, the agent and
+its version, the channel, the model that answered, the tokens, the cost at the connection's price, and what the turn was given (the instruction and
+knowledge files). The person of the conversation is the task (`task:<package>/<task>`).
+
+**Where the agent code runs.** The agent runtime runs inside the task's process, as the job's own code does. A task that runs in the sandbox has no
+network and holds no key, and its model calls go through the Runner. A task that runs outside the sandbox also reaches its model only through the
+Runner.
+
+### Evaluation on a Runner
+
+An agent's evaluation set (`tests/evaluation/*.yml` in its folder, in the format `evaluation/2`, as in [Evaluation sets](#evaluation-sets)) runs on a
+Runner, on the model the agent's slot is bound to in a channel. The Runner's built-in package `dbdatakit-agents` does it with its task `evaluate`.
+The Runner ships the package beside its program and installs it in a channel the first time an evaluation is asked there. The name
+`dbdatakit-agents` is the Runner's own, as `dbdatakit-metadata` is: a publish of any package under either name is refused (403), so no publisher
+can stand in for the built-in package.
+
+An operator starts a run:
+
+```
+POST /api/v1/agents/triage/evaluate
+{"channel": "test", "on_behalf_of": "Ana"}
+→ 202 {"run_id": "6f1c0f1e-...", "task": "dbdatakit-agents/test/evaluate", "agent": "triage", "channel": "test"}
+```
+
+The run is given the version of the agent active in `test` and its model binding there; with either missing it is refused at once (409) with the
+same words a run's record would have. Each case is one conversation: the agent's tool calls are answered from the case's fixtures, so a run changes
+nothing. A judge model is not bound on a Runner, so a rubric check is reported as not judged. The Runner keeps the result under the run's id: the
+agent version, the channel, the model, the score per case and the cost. Only a run of the built-in package, in a version the Runner installed
+itself, keeps an evaluation: a promotion trusts the score, so it comes only from the Runner's own code.
+
+**A group that requires signatures runs no evaluation.** The Runner installs the built-in package through its usual publish, and a group with
+`require_signatures` on refuses that publish because the package carries no signature. An evaluation there answers 409 with the signature's
+refusal, as a catalog read through `dbdatakit-metadata` does, so the group keeps no score, and a promotion of an agent from that group with a
+minimum set for the target channel always warns "never evaluated". The person confirms the warning to promote it, or evaluates the version on a
+group that does not require signatures. The built-in packages are part of the Runner's release, which the release signature covers, so a group's
+`require_signatures` is meant for published versions only; until the Runner installs its built-in packages past that setting, this is how such a
+group behaves.
+
+The scores are read with `GET /api/v1/agents/triage/evaluations?channel=test&version=3` (newest first; `?run=<id>` gives one run with its cases).
+
+**A promotion reads the score and warns.** The console's agent policy sets a minimum score per agent and channel (`evaluation.minimums` in
+`agent-policy.yml`). When the console promotes an agent from one Runner group to another, it reads the source group's latest evaluation of the
+version it promotes, in the channel it reads it from. When there is none, or its score is below the minimum set for the target channel, the
+promotion stops before any file is sent and answers 409 with the code `evaluation` and a warning that names the score:
+
+```
+triage version 3 of test on runner-test scored 0.50 in its last evaluation (1 of 2 cases passed), below the minimum of 0.80 set for prod.
+To promote it anyway, send the promotion again confirming the evaluation; the console keeps your confirmation in its audit and in the version's note.
+```
+
+A version never evaluated there is warned of as `triage version 3 of test on runner-test has never been evaluated, and a minimum evaluation score
+of 0.80 is set for prod.` The person reads the warning and sends the promotion again with `"confirmEvaluation": true` in the body of
+`POST /api/promotions` (`confirm_evaluation` on `channel-orphan move`, which moves an agent between channels the same way). The promotion goes
+on; the console records `evaluation.confirm` in its audit with the person, both groups and channels, both versions, the minimum
+and the warning, and the version the target publishes carries `evaluation warning confirmed by Ana: <the warning>` in its note. The answer gives
+the confirmed warning as `evaluationWarning`. The score warns and never refuses, because a group may be unable to evaluate at all (one that
+requires signatures, above), and a promotion is the person's choice once they have read what the score says.
+
+With no minimum set for the target channel, nothing is read and the promotion goes on with no warning. The console's own back-end agents get the
+same warning on their evaluation panel ([Evaluation sets](#evaluation-sets)): it shows what a promotion of the agent's version would warn of.
+
 ## Where agents run
 
 - **Back-end agents** run in the console, acting for the signed-in person on the Workspace's projects.
 - **Front-end agents** run in the Gateway's `mcp` module, acting as the signed-in person, so they reach only what that person may read.
-- **Unattended agents** run inside a Runner task: the agent runtime is a library in the task's own process, the agent definition is published with the
-  package as a dependency, and its model connection is a slot of the package bound per channel. Example: a nightly integration that classifies support
-  tickets calls the `triage` agent in its task; the model it uses is whatever the `prod` channel binds to the package's `model` slot. Evaluation sets run
-  the same way, as Runner tasks.
+- **Unattended agents** run inside a Runner task: the agent runtime is a library in the task's own process, the agent definition is a dependency of
+  the package, and the Runner opens the model its channel binds to the agent's model slot ([Unattended agents on a Runner](#unattended-agents-on-a-runner)).
+  Evaluation sets run the same way, as a task of the Runner's built-in package.
 
 ## What is not built
 

@@ -18,7 +18,7 @@ import coreSchema from '../../schemas/core.schema.json'
 /** The parameters of a document a drill may lead to. */
 export interface DrillTarget { name: string; required?: boolean; default?: unknown; type?: string; many?: boolean }
 
-const WIDGET_TYPES = ['metric', 'chart', 'matrix', 'table', 'text', 'image', 'control', 'embed', 'custom'] as const
+const WIDGET_TYPES = ['metric', 'chart', 'matrix', 'table', 'text', 'image', 'control', 'external', 'custom'] as const
 const noProperties = (...names: string[]) => (copy: Json) => { for (const n of names) (copy.properties as Json)[n] = {} }
 const widgetChecks: Record<string, ValidateFunction> = {
   metric: part(defs.widget_metric!, noProperties('query')),
@@ -28,7 +28,7 @@ const widgetChecks: Record<string, ValidateFunction> = {
   text: part(defs.widget_text!),
   image: part(defs.widget_image!),
   control: part(defs.widget_control!),
-  embed: part(defs.widget_embed!),
+  external: part(defs.widget_external!),
   custom: part(defs.widget_custom!, noProperties('params', 'links')),
 }
 const queryChecks: Record<string, ValidateFunction> = {
@@ -195,7 +195,7 @@ function checkWidget(id: string, raw: unknown, path: string, context: Context, i
       })
       break
     case 'text': text(raw, path, context, issues); break
-    case 'embed': embed(raw, path, context, issues); break
+    case 'external': external(raw, path, context, issues); break
     case 'custom': custom(raw, path, context, issues); break
     case 'control':
       if (typeof raw.parameter === 'string' && NAME.test(raw.parameter) && !context.declared.has(raw.parameter))
@@ -370,11 +370,11 @@ function nestedAxis(levels: unknown[], path: string, mark: unknown, encodings: J
 }
 
 /**
- * An `embed` widget (plan 32 DBR19), as `ViewsLoader.EmbedBody` reads it: dashboards only (a report is paged and exported, a frame is neither), an https address, and `with` values that are literals or
+ * An `external` widget (plan 32 DBR19), as `ViewsLoader.ExternalBody` reads it: dashboards only (a report is paged and exported, a frame is neither), an https address, and `with` values that are literals or
  * `$params.name` of a declared parameter.
  */
-function embed(raw: Json, path: string, context: Context, issues: Issues): void {
-  if (context.kind === 'report') issues.add(VIEW('038'), join(path, 'type'), 'A report has no `embed` widget: a report is paged and exported, and a frame is neither.')
+function external(raw: Json, path: string, context: Context, issues: Issues): void {
+  if (context.kind === 'report') issues.add(VIEW('038'), join(path, 'type'), 'A report has no `external` widget: a report is paged and exported, and a frame is neither.')
   if (isObject(raw.with))
     for (const [name, value] of Object.entries(raw.with))
       if (typeof value === 'string' && value.startsWith('$params.') && !context.declared.has(value.slice(8)))

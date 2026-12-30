@@ -135,6 +135,9 @@ internal interface IRunBackend
     // ---- the answer a person waits for (Answer): held by the runner in memory for the console that started the run, never stored
     Task AnswerAsync(string json, CancellationToken ct);
 
+    // ---- agents (ReadDefinition, OpenConnection with model/1, ModelChat, RecordEvaluation): the definitions the run was given and their models
+    IRunAgents Agents { get; }
+
     // ---- one-way (the protocol batches them): counts, the status line, lineage
     void Count(string name, long n);
 

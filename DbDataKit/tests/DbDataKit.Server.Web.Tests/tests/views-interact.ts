@@ -16,7 +16,7 @@ const drilling = sample
   .replace("      limit: 100\n", "      limit: 100\n    drill: {to: {dashboard: needs-year}, with: {product: $products.product}}\n")
   .replace("refresh: {every: 5m}\n", "refresh: {every: 5m}\nkiosk: {layout: wall}\n")
 
-const regionDetail = `schemaVersion: 1
+const regionDetail = `schema: page/1
 kind: dashboard
 title: Region detail
 parameters:
@@ -33,7 +33,7 @@ layouts:
       - {widget: who, x: 0, y: 0, w: 12, h: 1}
       - {widget: note, x: 0, y: 1, w: 12, h: 3}
 `
-const needsYear = `schemaVersion: 1
+const needsYear = `schema: page/1
 kind: dashboard
 title: Needs a year
 parameters:

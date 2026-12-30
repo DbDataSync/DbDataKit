@@ -55,6 +55,8 @@ public sealed class HostBindingsManagementTests : IDisposable
         var sign = Served(elsewhere).Handle("GET", null, ManagementCaller.Local("ada")).Body["sign_in"]!;
         Assert.Equal("https://identity.example.com/-/identity", (string)sign["home"]!);
         Assert.Equal("apps-host", (string)sign["client_id"]!);
+        Assert.False((bool)sign["other_group"]!);
+        Assert.True((bool)Served(elsewhere with { OtherGroup = true }).Handle("GET", null, ManagementCaller.Local("ada")).Body["sign_in"]!["other_group"]!);
         Assert.Equal(["sales.example.com https://sales.example.com:7820/-/apps/-/callback", "north.apps.example.com https://north.apps.example.com:7820/-/apps/-/callback"],
             sign["callbacks"]!.AsArray().Select(c => $"{c!["name"]} {c["url"]}"));
 

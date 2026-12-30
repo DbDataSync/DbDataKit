@@ -396,6 +396,8 @@ public sealed class PriceSpec
 /// The <c>model_provider:</c> section of a connection of kind <c>model-provider</c> (plan 27a AG05): which wire it speaks, cloud or local, what it is for and the models it allows. Its key is <c>sign_in.key_secret</c>.
 /// The provider <c>external</c> makes an <b>external model connection</b>: the model runs outside the product, in an outside agent that connects through an MCP client registered through this connection, so the
 /// connection has no endpoint, no key and no models, only its <see cref="Locality"/>, which the agent data rules match on. Design: docs/agent-tools.md#mcp-clients
+/// The provider <c>builtin</c> is a model the product runs in its own process from files it keeps (the built-in embedding models): no endpoint, no key, local, for embeddings only. A server that holds the files offers it as the connection
+/// named <c>builtin</c> without a file, so a slot binds <c>builtin/all-minilm-l6-v2</c> the way it binds a model of any other provider. Design: docs/knowledge.md#the-gateways-knowledge-module
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.SnakeCase, Description = "A model provider (connection kind model-provider).")]
 public sealed class ModelProviderSpec
@@ -403,11 +405,14 @@ public sealed class ModelProviderSpec
     /// <summary>The provider whose model runs outside the product: an outside agent's, through an MCP client.</summary>
     public const string External = "external";
 
-    /// <summary>anthropic | openai | foundry | ollama | openai-compatible | external.</summary>
-    [ConfigKey(Required = true, Pattern = "anthropic|openai|foundry|ollama|openai-compatible|external")]
+    /// <summary>The provider whose model runs in the product's own process, from files the product keeps; also the name of the connection a server that holds those files offers without a file.</summary>
+    public const string BuiltIn = "builtin";
+
+    /// <summary>anthropic | openai | foundry | ollama | openai-compatible | external | builtin.</summary>
+    [ConfigKey(Required = true, Pattern = "anthropic|openai|foundry|ollama|openai-compatible|external|builtin")]
     public string Provider { get; set; } = "";
 
-    /// <summary>cloud | local; required for openai-compatible and external, otherwise cloud (local for ollama).</summary>
+    /// <summary>cloud | local; required for openai-compatible and external, otherwise cloud (local for ollama and builtin).</summary>
     [ConfigKey(Pattern = "cloud|local")]
     public string? Locality { get; set; }
 

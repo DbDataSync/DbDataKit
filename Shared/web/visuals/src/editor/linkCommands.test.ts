@@ -37,7 +37,7 @@ describe('the canonical text of links', () => {
 
 describe('the link commands', () => {
   it('add a link, with a new document\'s first links map made as a block', () => {
-    let d = make(({ schemaVersion: 1, kind: 'dashboard', title: 'T', widgets: { w: { type: 'text', text: 'x' } }, layouts: [{ name: 'd', type: 'reflow', default: true, grid: { columns: 12 }, tiles: [{ widget: 'w', x: 0, y: 0, w: 12, h: 2 }] }] }))
+    let d = make(({ schema: 'page/1', kind: 'dashboard', title: 'T', widgets: { w: { type: 'text', text: 'x' } }, layouts: [{ name: 'd', type: 'reflow', default: true, grid: { columns: 12 }, tiles: [{ widget: 'w', x: 0, y: 0, w: 12, h: 2 }] }] }))
     d = ok(d, { type: 'addLink', name: 'go', link: { page: 'detail', with: { id: '$orders.id' } } })
     expect(value(d).links).toEqual({ go: { page: 'detail', with: { id: '$orders.id' } } })
     expect(d.text).toMatch(/\nlinks:\n {2}go: \{page: detail, with: \{id: \$orders\.id\}\}\n/)

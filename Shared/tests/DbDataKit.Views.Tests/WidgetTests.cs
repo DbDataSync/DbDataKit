@@ -100,10 +100,10 @@ public class WidgetTests
     [Fact]
     public void An_embed_widget_is_read_with_an_https_address_and_a_declared_parameter_and_an_unknown_type_is_refused_by_the_shared_code()
     {
-        var plain = Assert.Single(Load("bad/embed-url-not-https.json", ["region", "quarter"]).Diagnostics);
+        var plain = Assert.Single(Load("bad/external-url-not-https.json", ["region", "quarter"]).Diagnostics);
         Assert.Equal(ViewsCodes.InvalidValue, plain.Code);
         Assert.Equal("widgets.frame.url", plain.KeyPath);
-        var undeclared = Assert.Single(Load("bad/embed-undeclared-parameter.json", ["region", "quarter"]).Diagnostics);
+        var undeclared = Assert.Single(Load("bad/external-undeclared-parameter.json", ["region", "quarter"]).Diagnostics);
         Assert.Equal(ViewsCodes.UndeclaredParameter, undeclared.Code);
         Assert.Equal("DBD-107", Assert.Single(Load("bad/widget-type-unknown.json", ["region", "quarter"]).Diagnostics).Code);
     }

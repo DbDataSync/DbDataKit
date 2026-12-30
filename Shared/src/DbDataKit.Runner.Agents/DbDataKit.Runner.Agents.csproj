@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Runner.Agents</RootNamespace>
+    <PackageId>DbDataKit.Runner.Agents</PackageId>
+    <Description>The Runner's built-in package dbdatakit-agents: the task evaluate runs an agent's evaluation set on the model the run's channel binds for it, and the Runner keeps the scores a promotion of the agent reads. The runner ships it beside its program and runs it through the task host.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
+    <ProjectReference Include="..\DbDataKit.Agents.Runner\DbDataKit.Agents.Runner.csproj" />
+  </ItemGroup>
+</Project>

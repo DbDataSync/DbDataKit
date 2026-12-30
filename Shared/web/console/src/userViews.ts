@@ -1,5 +1,5 @@
 import {
-  ViewsClientError, draftFromOpened, editAll, errorsOf, moduleClient, newDocumentText, newDraft, validateText,
+  ViewsClientError, draftFromOpened, editAll, errorsOf, moduleClient, newDocumentText, PAGES_COLLECTION, newDraft, validateText,
   type ClientDiagnostic, type DocumentSummary, type EditCommand, type OpenedDocument, type ParameterDefinition, type SaveResult, type ViewKind, type ViewsClient, type ViewsDoc, type WidgetDoc,
 } from '@dbdatakit/visuals'
 import { nextTile } from '@dbdatakit/views-editor'
@@ -65,7 +65,6 @@ export interface PersonalClient extends ViewsClient {
   promote(kind: ViewKind, name: string): Promise<PromotedFile>
 }
 
-const collection = (kind: ViewKind) => (kind === 'dashboard' ? 'dashboards' : 'reports')
 const segment = (name: string) => encodeURIComponent(name)
 
 export interface PersonalClientOptions {
@@ -119,7 +118,7 @@ export function personalClient(options: PersonalClientOptions): PersonalClient {
   const mineOnly = (kind: ViewKind, name: string): string => {
     const { owner } = splitName(name)
     if (owner) throw own(kind, name)
-    return `/api/v1/my/${collection(kind)}/${segment(name)}`
+    return `/api/v1/my/${PAGES_COLLECTION}/${segment(name)}`
   }
 
   return {
@@ -133,7 +132,7 @@ export function personalClient(options: PersonalClientOptions): PersonalClient {
 
     async open(kind, name): Promise<OpenedDocument> {
       const { name: bare, owner } = splitName(name)
-      const body = await call<{ version: string; text: string }>('GET', `/api/v1/my/${collection(kind)}/${segment(bare)}${ownerQuery(owner)}`)
+      const body = await call<{ version: string; text: string }>('GET', `/api/v1/my/${PAGES_COLLECTION}/${segment(bare)}${ownerQuery(owner)}`)
       if (typeof body.text !== 'string' || typeof body.version !== 'string') throw new ViewsClientError('bad_response', 'The views module gave a document with no `text` or `version`.')
       const result = validateText(body.text, { kind, file: `${bare}.yaml` })
       return { name, kind, text: body.text, version: body.version, document: result.document, diagnostics: result.diagnostics }
@@ -141,13 +140,13 @@ export function personalClient(options: PersonalClientOptions): PersonalClient {
 
     resolve(ref, layout, parameters, resolveOptions = {}) {
       const { name, owner } = splitName(ref.name)
-      return call('POST', `/api/v1/my/${collection(ref.kind)}/${segment(name)}/render${ownerQuery(owner)}`, { parameters, layout, ...(resolveOptions.only ? { only: resolveOptions.only } : {}) }, resolveOptions.signal)
+      return call('POST', `/api/v1/my/${PAGES_COLLECTION}/${segment(name)}/render${ownerQuery(owner)}`, { parameters, layout, ...(resolveOptions.only ? { only: resolveOptions.only } : {}) }, resolveOptions.signal)
     },
 
     async save(kind, name, text, expectedVersion) {
       if (isShared(name)) throw own(kind, name)
       if (!MINE_NAME.test(name)) throw new ViewsClientError('invalid', `A name for your ${kind} is lower case letters, digits, \`_\` and \`-\`, starting with a letter (at most 64 characters); \`${name}\` is not.`)
-      const saved = await call<{ name: string; version: string }>('PUT', `/api/v1/my/${collection(kind)}/${segment(name)}`, { text, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) })
+      const saved = await call<{ name: string; version: string }>('PUT', `/api/v1/my/${PAGES_COLLECTION}/${segment(name)}`, { text, ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}) })
       return { name: saved.name, version: saved.version }
     },
 

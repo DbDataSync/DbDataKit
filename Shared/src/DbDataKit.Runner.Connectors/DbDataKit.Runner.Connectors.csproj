@@ -16,6 +16,7 @@
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner\DbDataKit.Runner.csproj" />
+    <ProjectReference Include="..\DbDataKit.Agents.Providers\DbDataKit.Agents.Providers.csproj" />   <!-- the model of an agent a run was given, opened with the key the runner holds -->
     <ProjectReference Include="..\DbDataKit.Runner.Protocol.Server\DbDataKit.Runner.Protocol.Server.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Runner.Connectors.Tests" />
   </ItemGroup>

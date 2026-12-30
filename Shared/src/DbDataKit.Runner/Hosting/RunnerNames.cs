@@ -28,5 +28,7 @@ public static class RunnerNames
         DbDataKit.Tracking.Build.BuildTrackingModule.Module, TrackingModule.Module,
         // the results of the data quality checks its tasks evaluate, the group's own (plan 35 I3; GET /api/v1/quality)
         QualityModule.GroupModule,
+        // the conversations and turns of the agents its tasks run, and the evaluation runs of its built-in package dbdatakit-agents, the group's own
+        AgentsModule.GroupModule,
     ];
 }

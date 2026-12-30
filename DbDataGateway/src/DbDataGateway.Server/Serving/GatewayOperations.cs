@@ -111,7 +111,7 @@ public sealed record SemanticMembersInput(
 
 /// <summary>The input of <c>view validate</c>.</summary>
 public sealed record ViewValidateInput(
-    [property: Description("The document as JSON (dashboard/1 or report/1).")] JsonObject Document,
+    [property: Description("The document as JSON (page/1).")] JsonObject Document,
     [property: Description("The kind you mean it to be, dashboard or report; leave out to accept either.")] string? Kind = null);
 
 /// <summary>The input of <c>dashboard draft</c> and <c>report draft</c>.</summary>
@@ -275,10 +275,10 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         DataSchema = QuerySchema,
     };
 
-    public Operation<GatewayNoInput, ViewList> ViewListing => new("view", "list", "Lists the dashboards and reports published to this group, with the version served", EffectClass.OfflineOnly,
+    public Operation<GatewayNoInput, ViewList> ViewListing => new("view", "list", "Lists the pages published to this group, with the version served", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new ViewList([.. (views()?.List() ?? []).OrderBy(h => h.Name, StringComparer.Ordinal).Select(h => new ViewLine(h.Kind, h.Name, h.Active))])))
     {
-        Text = list => list.Views.Count == 0 ? "No dashboard or report is published to this group." : string.Join('\n', list.Views.Select(v => $"{v.Kind} {v.Name} v{v.Version}")),
+        Text = list => list.Views.Count == 0 ? "No page is published to this group." : string.Join('\n', list.Views.Select(v => $"{v.Kind} {v.Name} v{v.Version}")),
     };
 
     public Operation<GatewayNoInput, EntityModelList> EntityModelListing => new("entity-model", "list", "Lists the master data models published to this group, with their entities",
@@ -431,9 +431,9 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
     public Operation<ViewValidateInput, ViewChecked> ViewValidate => new("view", "validate", "Checks a dashboard or report document you wrote, without saving it, against the semantic models you may read",
         EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).Validate(input.Kind, input.Document))));
 
-    public Operation<ViewDraftInput, ViewChecked> DashboardDraft => Draft("dashboard");
+    public Operation<ViewDraftInput, ViewChecked> DashboardDraft => Draft(PageKinds.Dashboard);
 
-    public Operation<ViewDraftInput, ViewChecked> ReportDraft => Draft("report");
+    public Operation<ViewDraftInput, ViewChecked> ReportDraft => Draft(PageKinds.Report);
 
     public Operation<LayoutAddInput, ViewChecked> LayoutAdd => new("layout", "add", "Adds a layout to a dashboard or report of yours (a print layout for a dashboard, a phone canvas for a report); it is never the default",
         EffectClass.RepoFilesOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).AddLayout(input.Kind, input.Name, input.Layout, true))))

@@ -49,10 +49,13 @@ internal sealed class GrpcRunBackend : IRunBackend, IAsyncDisposable
             _checkpoints[(checkpoint.Name, checkpoint.ItemKey)] = new Checkpoint(checkpoint.Name, checkpoint.ItemKey, checkpoint.Version, WireConvert.FromWire(checkpoint.Parts), DateTimeOffset.MinValue, null);
         foreach (var state in info.Progress?.States ?? [])
             _states[(state.Name, state.ItemKey)] = (WireConvert.FromWire(state.Value), state.Version);
+        Agents = new RemoteAgents(client, headers, info.Definitions.ToDictionary(d => d.Key, d => d.Value, StringComparer.Ordinal));
         _flusher = Task.Run(FlushLoopAsync);
     }
 
     public RunIdentity Identity { get; }
+
+    public IRunAgents Agents { get; }
 
     // ---- calls
 

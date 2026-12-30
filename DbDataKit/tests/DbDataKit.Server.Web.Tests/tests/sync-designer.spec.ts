@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import YAML from 'yaml'
 import { signInNewAdmin } from './people'
-import { RUNNER, SERVER, mockWorkspace } from './workspace-fake'
+import { RUNNER, SERVER, mockWorkspace, provisionStatement } from './workspace-fake'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // The two areas of a draft (Files and Designer, DbDataWorkspace/README.md) and the sync Designer, through the console against a Workspace server
@@ -866,9 +866,14 @@ test('the rest of a replication: error counts in the navigation, Unpublished cha
   await expect(page.getByTestId('provisioning-staged')).toHaveText('Apply runs the task provision of plant version 1, staged on dev of plant.')
   await shot(page, '33-provisioning-plan')
   await group.locator('[data-testid="provisioning-apply"][data-mapping="orders"]').click()
+  // the dry run on the Runner reports the statements; Apply runs them once the person approved them
+  await expect(page.getByTestId('provisioning-statements')).toHaveText(provisionStatement('orders'))
+  await page.getByTestId('provisioning-approve').check()
+  await page.getByTestId('provisioning-apply-approved').click()
   await expect(page.getByTestId('wsp-prov-run-result')).toHaveAttribute('data-outcome', 'succeeded', { timeout: 15_000 })
   await expect(page.getByTestId('wsp-prov-run-step')).toHaveText('Done: Create the table of orders')
-  expect(workspace.runs.map((r) => [r.task, r.inputs.replication, r.inputs.mapping, r.inputs.action])).toEqual([['provision', 'orders', 'orders', 'createTargetTable']])
+  expect(workspace.runs.map((r) => [r.task, r.inputs.replication, r.inputs.mapping, r.inputs.action, r.dryRun, r.statements])).toEqual([
+    ['provision', 'orders', 'orders', 'createTargetTable', true, undefined], ['provision', 'orders', 'orders', 'createTargetTable', false, provisionStatement('orders')]])
   expect(workspace.workspaceRuns).toEqual([])
 
   // Quality Checks: a freshness check added to the list is an unsaved edit of task.yaml that Files shows

@@ -106,6 +106,39 @@ public sealed class ModelProviderTests
         Assert.Contains(key.Split('.')[^1], d.Message + d.Fix + key);
     }
 
+    private const string BuiltIn = "schema: connection/2\nkind: model-provider\nname: builtin\nmodel_provider:\n  provider: builtin\n  purpose: embeddings\n  models: [ { id: all-minilm-l6-v2 } ]\n";
+
+    [Fact]
+    public void A_built_in_model_connection_reads_as_local_embeddings_with_no_address_or_key()
+    {
+        var p = ModelProviderConnection.Load(BuiltIn, "connections/builtin.yml").Definition!;
+
+        Assert.Equal(("builtin", ModelProviderSpec.BuiltIn, "", false, "local", "embeddings", "none"), (p.Name, p.Kind, p.Endpoint, p.Cloud, p.Location, p.Purpose, p.AuthStyle));
+        Assert.True(p.IsBuiltIn);
+        Assert.False(p.IsExternal);
+        Assert.Null(p.ApiKeySecret);
+        Assert.Equal(["all-minilm-l6-v2"], p.Models.Select(m => m.Id));
+        Assert.False(ModelProviderConnection.Load(Good, "p.yml").Definition!.IsBuiltIn);
+    }
+
+    [Theory]
+    [InlineData("  purpose: embeddings\n", "  purpose: chat\n", "model_provider.purpose", "for embeddings")]
+    [InlineData("  purpose: embeddings\n", "", "model_provider.purpose", "for embeddings")]
+    [InlineData("name: builtin\n", "name: builtin\nendpoint: https://models.example.com\n", "endpoint", "no `endpoint`")]
+    [InlineData("name: builtin\n", "name: builtin\nsign_in: { method: api_key, key_secret: env:K }\n", "sign_in", "no `sign_in`")]
+    [InlineData("  purpose: embeddings\n", "  purpose: embeddings\n  locality: cloud\n", "model_provider.locality", "`local`")]
+    [InlineData("  purpose: embeddings\n", "  purpose: embeddings\n  auth_style: bearer\n", "model_provider.auth_style", "no `auth_style`")]
+    [InlineData("  models: [ { id: all-minilm-l6-v2 } ]\n", "", "model_provider.models", "lists the built-in models")]
+    public void A_built_in_model_connection_with_an_address_a_key_chat_or_no_models_is_refused_naming_the_key(string from, string to, string key, string expected)
+    {
+        var result = ModelProviderConnection.Load(BuiltIn.Replace(from, to), "connections/builtin.yml");
+
+        Assert.False(result.Ok);
+        var d = Assert.Single(result.Diagnostics, x => x.Message.Contains(expected));
+        Assert.Equal("connections/builtin.yml", d.Path);
+        Assert.Contains(key.Split('.')[^1], d.Message + d.Fix + key);
+    }
+
     [Fact]
     public void A_connection_of_another_kind_is_not_a_provider()
     {

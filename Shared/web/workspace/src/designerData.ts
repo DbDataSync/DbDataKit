@@ -3,7 +3,7 @@
 // the console's relay, and the console's own deploy and run calls), so a Designer package needs no client of its own for them.
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ApiError } from '@dbdatakit/shell'
+import { ApiError, SUCCEEDED } from '@dbdatakit/shell'
 import { workspaceApi, type Commit, type StagedRun } from './api'
 import { deployApi, useRunnerVersion, type RunnerVersion } from './deploys'
 import { findingsKey } from './draft'
@@ -60,6 +60,9 @@ export function useDraftPublication(project: string, id: string): { data: DraftP
 /** The step the Sync task `provision` records its report as. */
 export const AppliedStep = 'provision-applied'
 
+/** The step a dry run of `provision` records the statements it would run as (`statementText`): what the person approves. */
+export const StatementsStep = 'provision-statements'
+
 /** The set's manual task that applies a plan. */
 export const PROVISION_TASK = 'provision'
 
@@ -108,24 +111,42 @@ export function useProvisioningPlan(project: string, id: string, replication: st
 /** What applying one mapping's side asks: the replication, the mapping and the side's action (`createTargetTable`, ...). */
 export interface ProvisioningApply { replication: string; mapping: string; action: string }
 
+/** The statements a dry run of `provision` reported for one mapping's side, on the version of `deploy`: what the person reads and approves. */
+export interface ProvisioningStatements { target: ProvisioningApply; deploy: string; statementText: string }
+
+/** The inputs of `provision` for one mapping's side. */
+const provisionInputs = ({ replication, mapping, action }: ProvisioningApply) => ({ replication, mapping, action, steps: '', repo_dir: 'repo' })
+
 /**
- * Applies one mapping's side of a plan: the set's manual task `provision` of the version the console's newest deploy of a build of this draft put
- * on a Runner, started through the console as the signed-in person and followed until it ends (Design: docs/publishing.md#runs-of-a-deployed-build).
- * The statements run there under the logins the Runner's channel binds; the Workspace server holds none.
+ * Applies one mapping's side of a plan in two steps, both the set's manual task `provision` of the version the console's newest deploy of a build of this draft put on a Runner, started through the console as the signed-in person
+ * (Design: docs/publishing.md#runs-of-a-deployed-build). `read` is its dry run: it plans on the Runner with the read login and reports the statements it would run, which the screen shows. `apply` runs the statements the person
+ * approved: the console signs them with the run, and the task runs nothing else. The statements run there under the logins the Runner's channel binds; the Workspace server holds none.
  */
 export function useProvisioningApply(project: string, id: string) {
   const staged = useRunnerVersion(project, id)
-  // what the Runner warned of when it queued the run, shown from then on: the run is waited for and may outlast the reading of it
+  // what the Runner warned of when it queued a run, shown from then on: the run is waited for and may outlast the reading of it
   const [warning, setWarning] = useState<string | null>(null)
-  const apply = useMutation({
-    mutationFn: async ({ replication, mapping, action }: ProvisioningApply) => {
+  const read = useMutation({
+    mutationFn: async (target: ProvisioningApply): Promise<ProvisioningStatements> => {
       const at = staged.data
       setWarning(null)
       if (!at) throw new Error('No build of this draft is staged on a Runner. Build it and publish it to a Runner (staged, not served); then apply.')
-      const started = await deployApi.run(at.deploy, PROVISION_TASK, { replication, mapping, action, steps: '', repo_dir: 'repo' })
+      const started = await deployApi.run(at.deploy, PROVISION_TASK, provisionInputs(target), false, { dryRun: true })
       setWarning(started.run.warning ?? null)
-      return followStagedRun(() => deployApi.runOf(at.deploy, started.run.run_id, AppliedStep))
+      const run = await followStagedRun(() => deployApi.runOf(at.deploy, started.run.run_id, StatementsStep))
+      if (run.outcome !== SUCCEEDED) throw new Error(`The dry run on the Runner ${run.finished ? run.outcome : 'did not end'}${run.failure ? `: ${run.failure.message}` : ''}.`)
+      const reported = (run.steps ?? []).map((s) => (s.result as { statementText?: unknown } | null)?.statementText).filter((t): t is string => typeof t === 'string').pop()
+      if (reported === undefined) throw new Error('The dry run on the Runner reported no statements.')
+      return { target, deploy: at.deploy, statementText: reported }
     },
   })
-  return { staged, apply, warning }
+  const apply = useMutation({
+    mutationFn: async (approved: ProvisioningStatements) => {
+      setWarning(null)
+      const started = await deployApi.run(approved.deploy, PROVISION_TASK, provisionInputs(approved.target), false, { statements: approved.statementText })
+      setWarning(started.run.warning ?? null)
+      return followStagedRun(() => deployApi.runOf(approved.deploy, started.run.run_id, AppliedStep))
+    },
+  })
+  return { staged, read, apply, warning }
 }

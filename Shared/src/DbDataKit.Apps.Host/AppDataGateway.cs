@@ -46,12 +46,12 @@ public interface IAppData
 }
 
 /// <summary>
-/// The way a sandboxed app reaches master data (plan 26 section 3; plan 20 O08c): <c>&lt;prefix&gt;/&lt;instance&gt;/api/v1/data/models/&lt;model&gt;/...</c> on the apps host (the path this class is given is <c>api/v1/models/...</c>). The app sends the token the shell brokered (audience
+/// The way a sandboxed app reaches master data: <c>&lt;prefix&gt;/&lt;instance&gt;/api/v1/data/models/&lt;model&gt;/...</c> on the apps host (the path this class is given is <c>api/v1/models/...</c>). The app sends the token the shell brokered (audience
 /// <c>app:&lt;instance&gt;</c>, made by the identity home); the host checks it and hands the call, with the person, the app and the scope of the manifest's <c>models</c>, to <see cref="IAppData"/>: the models published to the group, so an app goes on
 /// with the store's server stopped and a model in development is never what an app sees. The browser reaches nothing else, needs no CORS but this route's, and the app never holds a token anything else accepts. Only row reads
 /// and the changes endpoint are answered.
 /// </summary>
-public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, AppTokenValidator tokens, JwksTokenVerifier? keys = null, AppApprovalStore? approvals = null, IAppSemantic? semantic = null, IAppViews? views = null)
+public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, AppTokenValidator tokens, JwksTokenVerifier? keys = null, AppApprovalStore? approvals = null, IAppSemantic? semantic = null, IAppViews? views = null, Func<string?>? noAccess = null)
 {
     private static readonly Regex SemanticPath = new(@"^api/v1/semantic/models(/(?<model>[^/]+)/(?<kind>catalog|query))?$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
@@ -64,6 +64,8 @@ public sealed class AppDataGateway(AppInstanceStore instances, IAppData data, Ap
     public async Task<AppResponse> ForwardAsync(string instance, string path, string method, string query, string? authorization, byte[] body, CancellationToken ct)
     {
         if (instances.Resolve(instance) is not { } resolved) return Refuse(404, AppInstanceOldForm.NotFound(instance));
+        // a host that may give no app token answers no data call either, whoever made the token the app sends
+        if (noAccess?.Invoke() is { } why) return Refuse(503, why);
         // a token lives five minutes: an approval revoked in that time still stops the data
         // and the approval that stands goes with every call, for the servers' audit
         string? via = null;

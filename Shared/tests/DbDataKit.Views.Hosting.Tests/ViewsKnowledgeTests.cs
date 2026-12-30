@@ -53,9 +53,9 @@ public sealed class ViewsKnowledgeTests : IDisposable
         await using var h = await ViewsHarness.StartAsync(engines);
         var views = new ViewsCatalog(h.Published, new ViewsOptions(), new StateViewsAudit(h.Audit));
         var items = await ReportCatalogKnowledge.RenderProviderAsync(views, "1", "prod");
-        Assert.Equal(["generated:report-catalog:views/dashboard/sales", "generated:report-catalog:views/report/summary"], items.Select(i => i.Id).Order());
+        Assert.Equal(["generated:report-catalog:views/page/sales", "generated:report-catalog:views/page/summary"], items.Select(i => i.Id).Order());
         Assert.All(items, i => Assert.Contains("report catalog views", i.Body, StringComparison.Ordinal));
-        Assert.Equal("report-catalog:views/item:dashboard/sales", Assert.Single(items.Single(i => i.Id.EndsWith("dashboard/sales", StringComparison.Ordinal)).About).Key);
+        Assert.Equal("report-catalog:views/item:page/sales", Assert.Single(items.Single(i => i.Id.EndsWith("page/sales", StringComparison.Ordinal)).About).Key);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class ViewsKnowledgeTests : IDisposable
         foreach (var token in new[] { "all", "west", "app-sales" })
         {
             var hits = await KnowledgeSearch.SearchAsync(index, embeddings, Question, caller, Access(views, h, token), catalog);
-            Assert.Equal(["generated:report-catalog:views/dashboard/sales", "generated:report-catalog:views/report/summary"], hits.Select(x => x.ItemId).Order());
+            Assert.Equal(["generated:report-catalog:views/page/sales", "generated:report-catalog:views/page/summary"], hits.Select(x => x.ItemId).Order());
         }
         foreach (var token in new[] { "app-other", "app-none", null })
             Assert.Empty(await KnowledgeSearch.SearchAsync(index, embeddings, Question, caller, Access(views, h, token), catalog));
@@ -83,8 +83,8 @@ public sealed class ViewsKnowledgeTests : IDisposable
         await using var h = await ViewsHarness.StartAsync(engines);
         var views = new ViewsCatalog(h.Published, new ViewsOptions(), new StateViewsAudit(h.Audit));
         var access = Access(views, h, "all");
-        Assert.True(await access.MayReadAsync(new KnowledgeSubject("report-catalog", ["views"], "item", "dashboard/sales")));
-        Assert.False(await access.MayReadAsync(new KnowledgeSubject("report-catalog", ["views"], "item", "dashboard/missing")));
+        Assert.True(await access.MayReadAsync(new KnowledgeSubject("report-catalog", ["views"], "item", "page/sales")));
+        Assert.False(await access.MayReadAsync(new KnowledgeSubject("report-catalog", ["views"], "item", "page/missing")));
         Assert.False(await access.MayReadAsync(new KnowledgeSubject("report-catalog", ["views"], "item", "folder/dashboards")));
         Assert.False(await access.MayReadAsync(new KnowledgeSubject("report-catalog", ["views"])));
         Assert.False(access.Handles(new KnowledgeSubject("report-catalog", ["ssrs"], "item", "r1")));

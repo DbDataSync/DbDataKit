@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
 import { channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
+import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, evaluationWarning, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
 
 export interface ChannelsViewProps {
   list: ReleaseChannels | undefined
@@ -88,11 +88,11 @@ export interface OrphansViewProps {
   busy: boolean
   done: string | null
   failure: unknown
-  /** A move again with `confirmPreflight` activates a package whose preflight found errors. */
-  onMove: (item: ChannelOrphan, to: string, confirmPreflight?: boolean) => void
+  /** A move again with `confirmPreflight` activates a package whose preflight found errors; with `confirmEvaluation` it moves an agent whose evaluation is below the new channel's minimum. */
+  onMove: (item: ChannelOrphan, to: string, confirmPreflight?: boolean, confirmEvaluation?: boolean) => void
   onRemove: (item: ChannelOrphan) => void
-  /** The item and channel of the last move, so a preflight refusal can be confirmed. */
-  lastMove?: { item: ChannelOrphan; to: string } | null
+  /** The item and channel of the last move and what it confirmed, so a preflight refusal or an evaluation warning can be confirmed. */
+  lastMove?: { item: ChannelOrphan; to: string; confirmEvaluation?: boolean } | null
 }
 
 /**
@@ -104,6 +104,7 @@ export function OrphansView(p: OrphansViewProps) {
   const [to, setTo] = useState<Record<number, string>>({})
   if (!p.orphans) return null
   const refusal = preflightRefusal(p.failure)
+  const evaluation = evaluationWarning(p.failure)
   const grid = { gridTemplateColumns: '1.2fr 1fr 2.4fr 1.6fr 2.2fr', gap: 14 } as const
   return (
     <div data-testid="channels-orphans" style={{ marginTop: 18 }}>
@@ -144,7 +145,13 @@ export function OrphansView(p: OrphansViewProps) {
         <div className="banner warn" role="alert" data-testid="channels-orphan-preflight">
           <span className="mark">!</span>
           <span>{refusal}</span>
-          <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onMove(p.lastMove!.item, p.lastMove!.to, true)} data-testid="channels-orphan-confirm-preflight">Activate anyway</button>
+          <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onMove(p.lastMove!.item, p.lastMove!.to, true, p.lastMove!.confirmEvaluation)} data-testid="channels-orphan-confirm-preflight">Activate anyway</button>
+        </div>
+      ) : evaluation && p.lastMove ? (
+        <div className="banner warn" role="alert" data-testid="channels-orphan-evaluation">
+          <span className="mark">!</span>
+          <span>{evaluation}</span>
+          <button type="button" className="btn btn-sm" disabled={p.busy} onClick={() => p.onMove(p.lastMove!.item, p.lastMove!.to, false, true)} data-testid="channels-orphan-confirm-evaluation">Move anyway</button>
         </div>
       ) : <ErrorBanner error={p.failure} />}
     </div>
@@ -165,10 +172,11 @@ export function ChannelsPage() {
   })
   const orphans = useQuery({ queryKey: channelOrphansKey, queryFn: channelOrphansApi.list, enabled: isAdmin })
   const act = useMutation({
-    mutationFn: (a: { item: ChannelOrphan; to?: string; confirmPreflight?: boolean }) => (a.to ? channelOrphansApi.move(a.item, a.to, a.confirmPreflight) : channelOrphansApi.remove(a.item)),
+    mutationFn: (a: { item: ChannelOrphan; to?: string; confirmPreflight?: boolean; confirmEvaluation?: boolean }) =>
+      (a.to ? channelOrphansApi.move(a.item, a.to, a.confirmPreflight, a.confirmEvaluation) : channelOrphansApi.remove(a.item)),
     onSettled: () => { void client.invalidateQueries({ queryKey: channelOrphansKey }) },
   })
-  const lastMove = act.variables?.to ? { item: act.variables.item, to: act.variables.to } : null
+  const lastMove = act.variables?.to ? { item: act.variables.item, to: act.variables.to, confirmEvaluation: act.variables.confirmEvaluation } : null
   return (
     <ConsoleShell crumbs={[{ label: 'Channels', heading: true }]}>
       <div className="pane" data-testid="channels-page">
@@ -186,7 +194,7 @@ export function ChannelsPage() {
         {isAdmin && (
           <OrphansView
             orphans={orphans.data} channels={held.map((r) => r.name)} production={productionNames(held)} busy={act.isPending} done={act.data ? orphanDoneText(act.data) : null} failure={act.error ?? orphans.error}
-            onMove={(item, to, confirmPreflight) => act.mutate({ item, to, confirmPreflight })} onRemove={(item) => act.mutate({ item })} lastMove={lastMove}
+            onMove={(item, to, confirmPreflight, confirmEvaluation) => act.mutate({ item, to, confirmPreflight, confirmEvaluation })} onRemove={(item) => act.mutate({ item })} lastMove={lastMove}
           />
         )}
       </div>

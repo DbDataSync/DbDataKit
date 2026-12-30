@@ -68,7 +68,7 @@ public interface IAppSessionStore
 /// the session ends; when the home cannot be reached the last answer stands and the host asks again soon.
 /// </summary>
 public sealed class AppSessions(TimeProvider? clock = null, Func<string, CancellationToken, Task<(HomeIdentity Identity, HomeGrant Grant)>>? refresh = null, TimeSpan? refreshAfter = null, IAppSessionStore? store = null,
-    Func<string, string, CancellationToken, Task<(string AccessToken, int ExpiresInSeconds)>>? exchange = null)
+    Func<string, string, CancellationToken, Task<(string AccessToken, int ExpiresInSeconds)>>? exchange = null, Func<string?>? noTokens = null)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(8);
     public static readonly TimeSpan DefaultRefreshAfter = TimeSpan.FromMinutes(5);
@@ -175,12 +175,13 @@ public sealed class AppSessions(TimeProvider? clock = null, Func<string, Cancell
     }
 
     /// <summary>
-    /// The token an app of <paramref name="instance"/> uses for data (plan 26 AP19): the identity home's access token for that instance, got by trading this session's refresh token (the <c>exchange</c> the host was given; the home checks the person's
+    /// The token an app of <paramref name="instance"/> uses for data: the identity home's access token for that instance, got by trading this session's refresh token (the <c>exchange</c> the host was given; the home checks the person's
     /// role on the instance and narrows the approved manifest's scope to it, and the token's audience is <c>app:&lt;instance&gt;</c>). The host signs nothing. The refresh token is not used up by the trade, so it is done under the same lock
-    /// as the refresh itself, with the token that stands now; when the home says that token is no longer valid and another instance of the group has already replaced it, the replacement is tried once. The result says why when there is no token.
+    /// as the refresh itself, with the token that stands now; while <c>noTokens</c> says why this host may give no app token, that is the answer and the home is not asked; when the home says that token is no longer valid and another instance of the group has already replaced it, the replacement is tried once. The result says why when there is no token.
     /// </summary>
     public async Task<AppTokenOutcome> TokenAsync(AppSession session, string instance, CancellationToken ct)
     {
+        if (noTokens?.Invoke() is { } why) return AppTokenOutcome.Failed(503, why);
         if (exchange is null) return AppTokenOutcome.Failed(503, "This host has no way to ask the identity home for app tokens.");
         await session.Asking.WaitAsync(ct).ConfigureAwait(false);
         try

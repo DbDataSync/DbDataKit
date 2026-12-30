@@ -122,7 +122,7 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
 
     private static JsonObject Sub(string name = "Weekly sales", string channel = "hook", string? cron = null) => new()
     {
-        ["name"] = name, ["kind"] = "dashboard", ["view"] = "sales", ["channel"] = channel, ["format"] = "csv", ["widget"] = "by_region",
+        ["name"] = name, ["kind"] = "page", ["view"] = "sales", ["channel"] = channel, ["format"] = "csv", ["widget"] = "by_region",
         ["parameters"] = new JsonObject { ["region"] = new JsonArray("east") }, ["schedule"] = new JsonObject { ["cron"] = cron ?? "0 7 * * 1", ["time_zone"] = "Europe/Berlin" },
     };
 
@@ -411,7 +411,7 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
     public async Task A_subscription_whose_channel_was_removed_reports_the_problem_and_send_now_works_where_a_renderer_exists()
     {
         var delivery = app.Services.GetRequiredService<ConsoleDelivery>();
-        var orphan = delivery.Subscriptions.Create(new SubscriptionFields("Orphan", "report", "summary", null, null, "pdf", null, "removed-channel", null, "0 7 * * *", "UTC"), viewerId, "Vic Viewer", viewerId, DateTimeOffset.UtcNow.AddDays(1));
+        var orphan = delivery.Subscriptions.Create(new SubscriptionFields("Orphan", "page", "summary", null, null, "pdf", null, "removed-channel", null, "0 7 * * *", "UTC"), viewerId, "Vic Viewer", viewerId, DateTimeOffset.UtcNow.AddDays(1));
         var (_, list) = await Call(HttpMethod.Get, "/api/delivery/subscriptions", viewer);
         Assert.Equal("The channel 'removed-channel' is not configured.", (string)list!["subscriptions"]![0]!["channelProblem"]!);
         _ = orphan;

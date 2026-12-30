@@ -190,6 +190,9 @@ public sealed record SignerAnswer(string? Schema)
     /// <summary>Whether the signer still holds the root's key, waiting for it to be exported.</summary>
     public bool? RootHeld { get; init; }
 
+    /// <summary><see cref="SignerProtocol.Authority"/>: the key list of the signer's keys, as the root signed it (<c>key-list/1</c>); null when they have none.</summary>
+    public string? KeyList { get; init; }
+
     /// <summary>A certificate the signer issued, base64 DER.</summary>
     public string? Certificate { get; init; }
 

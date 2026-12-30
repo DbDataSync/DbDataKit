@@ -26,9 +26,13 @@ public sealed class GatewayCommandSurfaceTests
 
     private static IReadOnlyList<Operation> Publishing => new DbDataGateway.Server.Management.GatewayPublishOperations((_, _, _, _, _) => null!).All;
 
+    private static IReadOnlyList<Operation> Access => new DbDataGateway.Server.Management.GatewayAccessOperations(null!, () => null!).All;
+
+    private static IReadOnlyList<Operation> Export => new DbDataGateway.Server.Management.GatewayExportOperations(null!, () => null!).All;
+
     private static IReadOnlyList<Operation> Failures => new DbDataKit.Web.FailureOperations(null!).All;
 
-    private static IReadOnlyList<Operation> Operations => [.. Own, .. Administrators, .. Outbound, .. Publishing, .. Failures];
+    private static IReadOnlyList<Operation> Operations => [.. Own, .. Administrators, .. Outbound, .. Publishing, .. Access, .. Export, .. Failures];
 
     private static Task<int> Nothing(string[] args, CliContext context) => Task.FromResult(0);
 
@@ -86,7 +90,7 @@ public sealed class GatewayCommandSurfaceTests
         Assert.Empty(OperationSurface.Audit(Product, Operations));
         Assert.Empty(OperationSurface.RoleStoring(Operations));
         // the agent data rules act on the operations that read data: the query and the rows do, the lists and descriptions do not; a failure's detail and a log entry can quote a row
-        Assert.Equal(["semantic-model query", "semantic-model members", "entity-row list", "entity-row show", "entity-row history", "entity-row write", "entity-draft show", "entity-draft discard", "entity-draft submit", "change-request show", "failure show", "log search"],
+        Assert.Equal(["semantic-model query", "semantic-model members", "entity-row list", "entity-row show", "entity-row history", "entity-row write", "entity-draft show", "entity-draft discard", "entity-draft submit", "change-request show", "access explain", "access explain-any", "access coverage", "failure show", "log search"],
             Operations.Where(o => o.Traits.HasFlag(Traits.ReadsData)).Select(o => o.Name));
         Assert.Equal(("viewer", "author", "viewer"), (Find("semantic-model query").Needs.Single().Role, Find("entity-row write").Needs.Single().Role, Find("dashboard draft").Needs.Single().Role));
         // the data sources are an administrator's, and removing one says it deletes
@@ -97,6 +101,10 @@ public sealed class GatewayCommandSurfaceTests
         Assert.Equal(["app list", "app show", "app-instance list", "lineage show"], Publishing.Where(o => o.Needs.Single().Role == "viewer").Select(o => o.Name));
         Assert.All(Publishing.Where(o => o.Traits.HasFlag(Traits.WritesDefinitions)), o => Assert.Equal("admin", o.Needs.Single().Role));
         Assert.False(Find("data-source schema").Traits.HasFlag(Traits.ReadsData));
+
+        // a viewer is answered about themselves and the names of what has rules; anything about another person, the rules, coverage, the mask key and the export component are an administrator's
+        Assert.Equal(["access rules", "access explain"], Access.Where(o => o.Needs.Single().Role == "viewer").Select(o => o.Name));
+        Assert.All(Export, o => Assert.Equal("admin", o.Needs.Single().Role));
 
         static Operation Find(string name) => Operations.Single(o => o.Name == name);
     }

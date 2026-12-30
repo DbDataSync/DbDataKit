@@ -152,7 +152,7 @@ describe('the SDK frame runtime against the host controller', () => {
 // ---- the dashboard with a custom widget ----
 
 const text = `
-schemaVersion: 1
+schema: page/1
 kind: dashboard
 title: Board
 parameters:

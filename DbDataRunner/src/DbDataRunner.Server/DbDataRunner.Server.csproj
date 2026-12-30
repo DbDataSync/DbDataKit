@@ -58,6 +58,8 @@
     <ProjectReference Include="$(DbDataKitRoot)src\DbDataKit.Runner.TaskHost\DbDataKit.Runner.TaskHost.csproj" ReferenceOutputAssembly="false" Private="false" />
     <!-- The built-in package dbdatakit-metadata: built for its files only, published with its own dependencies to builtin/dbdatakit-metadata/ beside this program (see the targets below); the task host loads it like any package -->
     <ProjectReference Include="$(DbDataKitRoot)src\DbDataKit.Runner.Metadata\DbDataKit.Runner.Metadata.csproj" ReferenceOutputAssembly="false" Private="false" />
+    <!-- The built-in package dbdatakit-agents, the same way: published to builtin/dbdatakit-agents/ -->
+    <ProjectReference Include="$(DbDataKitRoot)src\DbDataKit.Runner.Agents\DbDataKit.Runner.Agents.csproj" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
 
   <!--
@@ -87,11 +89,15 @@
   <Target Name="CopyBuiltInPackages" AfterTargets="Build" Condition="'$(UseLocalDbDataKit)' == 'true'">
     <PropertyGroup>
       <_MetadataPackageDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'builtin', 'dbdatakit-metadata'))</_MetadataPackageDir>
+      <_AgentsPackageDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'builtin', 'dbdatakit-agents'))</_AgentsPackageDir>
     </PropertyGroup>
     <!-- The package is a portable library run by the task host, so it is published without the program's runtime and single-file properties: a library refuses PublishSingleFile (NETSDK1099), and its RID-free
          build output, which the publish takes with NoBuild, is where the program's reference built it -->
     <MSBuild Projects="$(DbDataKitRoot)src\DbDataKit.Runner.Metadata\DbDataKit.Runner.Metadata.csproj" Targets="Publish"
              Properties="NoBuild=true;PublishDir=$(_MetadataPackageDir);SelfContained=false"
+             RemoveProperties="RuntimeIdentifier;PublishSingleFile;PublishReadyToRun;PublishTrimmed;PublishAot;IncludeNativeLibrariesForSelfExtract;IncludeAllContentForSelfExtract;EnableCompressionInSingleFile" />
+    <MSBuild Projects="$(DbDataKitRoot)src\DbDataKit.Runner.Agents\DbDataKit.Runner.Agents.csproj" Targets="Publish"
+             Properties="NoBuild=true;PublishDir=$(_AgentsPackageDir);SelfContained=false"
              RemoveProperties="RuntimeIdentifier;PublishSingleFile;PublishReadyToRun;PublishTrimmed;PublishAot;IncludeNativeLibrariesForSelfExtract;IncludeAllContentForSelfExtract;EnableCompressionInSingleFile" />
   </Target>
   <!-- ExcludeFromSingleFile: under PublishSingleFile the SDK bundles every assembly of the list into the program's executable, and the package's assemblies must stay files in its folder, where the task host loads them from -->
@@ -99,6 +105,8 @@
     <ItemGroup>
       <_MetadataPackageFile Include="$(_MetadataPackageDir)**\*" />
       <ResolvedFileToPublish Include="@(_MetadataPackageFile)" RelativePath="builtin\dbdatakit-metadata\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+      <_AgentsPackageFile Include="$(_AgentsPackageDir)**\*" />
+      <ResolvedFileToPublish Include="@(_AgentsPackageFile)" RelativePath="builtin\dbdatakit-agents\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     </ItemGroup>
   </Target>
   <!-- dbdatakit-sandbox, the sandbox launcher's program, in sandbox/ beside this one -->

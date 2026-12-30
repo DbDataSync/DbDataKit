@@ -202,6 +202,9 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("HEAD", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.Publisher),
         ("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/trust/integration", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/definitions/agent", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/agent/{name}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/agent/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/definitions/skill", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/skill/{name}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/skill/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/agents/{name}/evaluations", ServerRole.Viewer, ServerRole.None), ("POST", "api/v1/agents/{name}/evaluate", ServerRole.Operator, ServerRole.None),
         ("GET", "api/v1/runs/{id}/units", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/runs/{id}/http-recordings", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/steps/{name}", ServerRole.Viewer, ServerRole.None),
@@ -213,8 +216,16 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("POST", "api/v1/tasks/{name}/{name}/{name}/dead-letters/{name}/discard", ServerRole.Operator, ServerRole.None), ("POST", "api/v1/tasks/{name}/{name}/{name}/checkpoints/{name}/rewind", ServerRole.Operator, ServerRole.None),
         ("POST", "api/v1/definitions/integration/{name}/activate", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/integration/{name}/switch", ServerRole.Admin, ServerRole.None),
         ("POST", "api/v1/definitions/integration/{name}/rollback", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/integration/{name}/retire", ServerRole.Admin, ServerRole.None),
+        ("POST", "api/v1/definitions/agent/{name}/activate", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/agent/{name}/switch", ServerRole.Admin, ServerRole.None),
+        ("POST", "api/v1/definitions/agent/{name}/rollback", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/agent/{name}/retire", ServerRole.Admin, ServerRole.None),
+        ("POST", "api/v1/definitions/skill/{name}/activate", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/skill/{name}/switch", ServerRole.Admin, ServerRole.None),
+        ("POST", "api/v1/definitions/skill/{name}/rollback", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/skill/{name}/retire", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/artifacts/{sha}", ServerRole.Admin, ServerRole.Publisher), ("PUT", "api/v1/definitions/integration/{name}", ServerRole.Admin, ServerRole.Publisher),
-        ("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher), ("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_signatures", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/channels", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/limits", ServerRole.Admin, ServerRole.None),
+        ("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),
+        ("PUT", "api/v1/definitions/agent/{name}", ServerRole.Admin, ServerRole.Publisher), ("PUT", "api/v1/definitions/skill/{name}", ServerRole.Admin, ServerRole.Publisher),
+        ("PUT", "api/v1/bindings/{name}/agent/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/agent/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),
+        ("PUT", "api/v1/bindings/{name}/skill/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/skill/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),
+        ("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_signatures", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/channels", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/limits", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/outbound", ServerRole.Viewer, ServerRole.None), ("POST", "api/v1/outbound/check", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/outbound", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/kerberos/accounts", ServerRole.Admin, ServerRole.None), ("GET", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None),
         ("DELETE", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/kerberos/accounts/{name}/check", ServerRole.Admin, ServerRole.None),
@@ -417,6 +428,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
     /// <summary>The management calls of a runner as the screens use them, with its role rules, and the calls a console must never reach (they record that they were reached).</summary>
     private void Map(WebApplication server)
     {
+        string[] kinds = ["integration", "agent", "skill"];   // the kinds a runner publishes, each under its own routes
         IResult Needs(HttpContext context, ServerRole role, Func<IResult> then)
         {
             Reached.Enqueue($"{context.Request.Method} {context.Request.Path} as {string.Join('+', ServerRoles.Names(context.ManagementToken().Roles))} by {context.ManagementToken().SubjectName}");
@@ -444,8 +456,10 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPost("/api/v1/tasks/{package}/{channel}/{task}/checkpoints/{name}/rewind", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { version = 1 })));
         server.MapGet("/api/v1/runs/{id}/logs", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run = id, lines = Array.Empty<object>() })));
         server.MapGet("/api/v1/definitions", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { channels = Array.Empty<object>() })));
-        server.MapGet("/api/v1/definitions/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", definitions = Array.Empty<object>() })));
-        server.MapGet("/api/v1/definitions/integration/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name })));
+        foreach (var kind in kinds) server.MapGet($"/api/v1/definitions/{kind}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind, definitions = Array.Empty<object>() })));
+        server.MapGet("/api/v1/agents/{name}/evaluations", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { agent = name, runs = Array.Empty<object>() })));
+        server.MapPost("/api/v1/agents/{name}/evaluate", (HttpContext c, string name) => Needs(c, ServerRole.Operator, () => Results.Json(new { agent = name, run_id = Guid.NewGuid().ToString() }, statusCode: 202)));
+        foreach (var kind in kinds) server.MapGet($"/api/v1/definitions/{kind}/{{name}}", (HttpContext c, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name })));
         // the Runner's operation task run, the one way a DDL task starts: the console lists it, and its call carries the console's signature of the statements a person approved
         // the listing is the console's own upkeep, asked whenever the console starts or wants it, so it is not one of the calls a test counts
         server.MapGet(ServerOperations.Route, () => Results.Json(DbDataKit.Operations.OperationDescriptions.Listing(
@@ -460,14 +474,14 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
             if (c.Request.Headers.TryGetValue(DbDataKit.Runner.Api.ControlRunApprovals.Header, out var approval)) Reached.Enqueue("approval " + approval);
             return Needs(c, ServerRole.Operator, () => Results.Json(new { act }, statusCode: act == "run" ? 202 : 200));
         });
-        server.MapPost("/api/v1/definitions/integration/{name}/{act}", async (HttpContext c, string act) =>
+        foreach (var kind in kinds) server.MapPost($"/api/v1/definitions/{kind}/{{name}}/{{act}}", async (HttpContext c, string act) =>
         {
             var body = await new StreamReader(c.Request.Body).ReadToEndAsync();
             return Needs(c, ServerRole.Admin, () => Results.Json(new { act, body }));
         });
         // the rest of the table (RunnerRoutes), each with the role the real runner asks for (RunnerRoleTests pins them to the real runner)
         server.MapGet("/api/v1/connections", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { connections = Array.Empty<object>() })));
-        server.MapDelete("/api/v1/bindings/{channel}/integration/{name}/{slot}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { unbound = true })));
+        foreach (var kind in kinds) server.MapDelete($"/api/v1/bindings/{{channel}}/{kind}/{{name}}/{{slot}}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { unbound = true })));
         server.MapGet("/api/v1/connection-copies", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { copies = Array.Empty<object>() })));
         server.MapPut("/api/v1/connection-copies/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name })));
         server.MapGet("/api/v1/settings", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { require_signatures = false })));
@@ -507,12 +521,12 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPut("/api/v1/kerberos/accounts/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name })));
         server.MapDelete("/api/v1/kerberos/accounts/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name, removed = true })));
         server.MapPost("/api/v1/kerberos/accounts/{name}/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { ok = true })));
-        server.MapGet("/api/v1/definitions/integration/{name}/versions/{n}", (HttpContext c, string name, string n) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name, version = n })));
+        foreach (var kind in kinds) server.MapGet($"/api/v1/definitions/{kind}/{{name}}/versions/{{n}}", (HttpContext c, string name, string n) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name, version = n })));
         server.MapPut("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { added = Array.Empty<string>() })));
         server.MapPut("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
-        server.MapPut("/api/v1/definitions/integration/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        foreach (var kind in kinds) server.MapPut($"/api/v1/definitions/{kind}/{{name}}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPost("/api/v1/bindings/{channel}/integration/{name}/test", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { ok = true })));
-        server.MapPut("/api/v1/bindings/{channel}/integration/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        foreach (var kind in kinds) server.MapPut($"/api/v1/bindings/{{channel}}/{kind}/{{name}}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPut("/api/v1/settings/require_signatures", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPut("/api/v1/settings/require_trial_run", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPut("/api/v1/settings/channels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));

@@ -27,12 +27,16 @@ async function mockGateway(page: Page) {
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/**`, async (route) => {
     const request = route.request()
-    const tail = new URL(request.url()).pathname.slice(`/relay/${SERVER}/api/v1/`.length)
+    const url = new URL(request.url())
+    const tail = url.pathname.slice(`/relay/${SERVER}/api/v1/`.length)
     calls.other.push(`${request.method()} ${tail}`)
-    if (tail === 'views/status') return json(route, { enabled: true, state: 'ok', dashboards: 0, reports: 1 })
-    if (tail === 'dashboards') return json(route, { items: [] })
-    if (tail === 'reports') return json(route, { items: [{ name: NAME, title: 'Retail sales by month', version: '3' }] })
-    if (tail === `reports/${NAME}`) return json(route, { kind: 'report', name: NAME, title: 'Retail sales by month', version: '3', as_of: '2026-11-08T12:00:00Z', text: sample, document: {}, layouts: [{ name: 'paged', type: 'flow', default: true }] })
+    if (tail === 'views/status') return json(route, { enabled: true, state: 'ok', pages: 1 })
+    if (tail === 'pages') {
+      const kind = url.searchParams.get('kind')
+      const items = [{ name: NAME, kind: 'report', title: 'Retail sales by month', version: '3' }]
+      return json(route, { items: items.filter((i) => !kind || i.kind === kind) })
+    }
+    if (tail === `pages/${NAME}`) return json(route, { kind: 'report', name: NAME, title: 'Retail sales by month', version: '3', as_of: '2026-11-08T12:00:00Z', text: sample, document: {}, layouts: [{ name: 'paged', type: 'flow', default: true }] })
     if (tail === 'views/preview' && request.method() === 'POST') {
       const body = request.postDataJSON() as PreviewBody
       calls.preview.push(body)

@@ -57,9 +57,9 @@ public sealed class PublishedPolicyException(string message, Exception? inner = 
 /// The policy as the console publishes it to every peer (<c>published-policy/1</c>): the rules and zones of <c>trust-policy.yaml</c>, a sequence number,
 /// the time it was made and the time of the next one, the revocation list, the list of every certificate the console issued, the publisher keys the
 /// groups take (<see cref="Publishers"/>), the issuing keys' certificates and the ODBC proxies that joined it (<see cref="Proxies"/>), signed with the
-/// policy key. A peer keeps the
-/// newest it was given in <c>trust/policy.json</c> and decides by it while the console is down. It takes one only when its signer's certificate was
-/// signed by the root it holds, and never one with a lower number than it holds.
+/// policy key, with the root's key list beside it (<see cref="SuiteKeyList"/>). A peer keeps the newest it was given in <c>trust/policy.json</c> and
+/// decides by it while the console is down. It takes one only when the policy key that signed it is the one the key list names, under the root it holds,
+/// and never one with a lower number than it holds.
 /// Design: docs/suite-trust.md#the-policy
 /// </summary>
 /// <param name="Sequence">The number the console gave it; it only grows, also across a restore of the console.</param>
@@ -76,6 +76,12 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
 {
     /// <summary>The ODBC proxies joined to the console: where a caller that names a proxy by its name finds it, also while the console is down.</summary>
     public IReadOnlyList<JoinedProxy> Proxies { get; init; } = [];
+
+    /// <summary>
+    /// The key list the policy was checked by: the one it carries, or a higher one the peer held. Its policy key signed the policy, its issuing key is
+    /// the one <see cref="Issuing"/> holds, and its publisher key is the only one in <see cref="Publishers"/> that signs a new version.
+    /// </summary>
+    public SuiteKeyList? Keys { get; init; }
 
     /// <summary>
     /// The peers this policy is the part for (<see cref="PolicyParts.KeyOf"/>: <c>runner/eu</c>, <c>host</c>); null for the whole policy, which only
@@ -102,7 +108,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
         RevokedCertificate[]? Revoked, IssuedCertificate[]? Certificates, PolicyPublisher[]? Publishers, string[]? Issuing, JoinedProxy[]? Proxies = null,
         Dictionary<string, int>? GroupStaleDays = null, string? For = null);
 
-    private sealed record Signed(string? Policy, string? Signature, string? Signer);
+    private sealed record Signed(string? Policy, string? Signature, string? Signer, string? Keys = null);
 
     /// <summary>Whether the policy is older than <see cref="StaleAfter"/> at <paramref name="now"/>: the peer serves and warns.</summary>
     public bool Stale(DateTimeOffset now) => now - Issued > StaleAfter + SuiteClock.Tolerance;
@@ -118,8 +124,9 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
             : null;
 
     /// <summary>
-    /// The policy signed by <paramref name="authority"/>'s policy key, as the console sends it and a peer keeps it. <paramref name="part"/> names the
-    /// peers a part is for (<see cref="PolicyParts"/>); null for the whole policy.
+    /// The policy signed by <paramref name="authority"/>'s policy key, with the authority's key list beside it, as the console sends it and a peer keeps
+    /// it. <paramref name="part"/> names the peers a part is for (<see cref="PolicyParts"/>); null for the whole policy. Throws
+    /// <see cref="InvalidOperationException"/> for an authority that holds no key list, whose policy no peer takes.
     /// </summary>
     public static string Sign(SuiteAuthority authority, long sequence, DateTimeOffset issued, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked,
         IReadOnlyList<PolicyPublisher>? publishers, IReadOnlyList<IssuedCertificate>? certificates = null, IReadOnlyList<JoinedProxy>? proxies = null, string? part = null)
@@ -127,14 +134,17 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
         var body = JsonSerializer.SerializeToUtf8Bytes(new Body(Schema, sequence, issued, issued + UpdateEvery, authority.Fingerprint, policy.StaleDays, [.. policy.Zones], [.. policy.Rules],
             [.. revoked], [.. certificates ?? []], [.. publishers ?? []], [Convert.ToBase64String(authority.Issuing.RawData)], [.. proxies ?? []],
             policy.GroupStaleDays.Count > 0 ? new Dictionary<string, int>(policy.GroupStaleDays) : null, part), Json);
-        return JsonSerializer.Serialize(new Signed(Convert.ToBase64String(body), Convert.ToBase64String(authority.SignPolicy(body)), Convert.ToBase64String(authority.Policy.RawData)), Json);
+        var keys = authority.KeyList ?? throw new InvalidOperationException("The suite's keys have no key list signed by the root, so no peer would take a policy they sign.");
+        return JsonSerializer.Serialize(new Signed(Convert.ToBase64String(body), Convert.ToBase64String(authority.SignPolicy(body)), Convert.ToBase64String(authority.Policy.RawData), keys), Json);
     }
 
     /// <summary>
-    /// The policy in <paramref name="text"/>, checked against <paramref name="root"/> at <paramref name="now"/>; throws <see cref="PublishedPolicyException"/>
-    /// naming <paramref name="source"/> (a file, or the console's answer) when it is not a policy of this schema signed by this suite's policy key.
+    /// The policy in <paramref name="text"/>, checked against <paramref name="root"/> at <paramref name="now"/> and the key list it carries, or
+    /// <paramref name="held"/> when that is higher; throws <see cref="PublishedPolicyException"/> naming <paramref name="source"/> (a file, or the
+    /// console's answer) when it is not a policy of this schema signed by the policy key of that list, carries no key list, or carries one numbered below
+    /// <paramref name="held"/>. Its issuing keys are only the listed one, and every publisher key but the listed one reads as replaced.
     /// </summary>
-    public static PublishedPolicy Verify(string text, X509Certificate2 root, string source, DateTimeOffset now)
+    public static PublishedPolicy Verify(string text, X509Certificate2 root, string source, DateTimeOffset now, SuiteKeyList? held = null)
     {
         Signed? signed;
         try { signed = JsonSerializer.Deserialize<Signed>(text, Json); }
@@ -148,9 +158,22 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
             signer = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(signed.Signer ?? throw new PublishedPolicyException($"The published policy {source} has no 'signer'.")));
         }
         catch (Exception ex) when (ex is FormatException or CryptographicException) { throw new PublishedPolicyException($"The published policy {source} is not base64 of what it should be.", ex); }
+        SuiteKeyList keys;
+        try
+        {
+            if (signed.Keys is null)
+                throw new PublishedPolicyException($"The published policy {source} carries no key list signed by the suite's root, so it is not used: its signer was set up before key lists, " +
+                    "and `dbdatakit signer replace-keys` on the signer's machine makes the keys again with one.");
+            keys = SuiteKeyList.Newest(held, SuiteKeyList.Verify(signed.Keys, root, $"of the published policy {source}"), $"of the published policy {source}");
+        }
+        catch (SuiteKeyListException ex) { throw new PublishedPolicyException(ex.Message, ex); }
         using (signer)
+        {
             if (!PolicyKeySignature.Holds(body, signature, signer, root, now))
                 throw new PublishedPolicyException($"The published policy {source} is not signed by this suite's policy key (the suite's root is {CertificateFingerprint.Of(root)}), so its rules and revocation list are not used.");
+            if (!keys.ListsPolicy(signer))
+                throw new PublishedPolicyException($"The published policy {source} is signed by the policy key {CertificateFingerprint.Of(signer)[..16]}, which {keys.Describe()} does not name: the key was replaced, so the policy is not used.");
+        }
         Body? read;
         try { read = JsonSerializer.Deserialize<Body>(body, Json); }
         catch (JsonException ex) { throw new PublishedPolicyException($"The published policy {source} is signed, but its contents are not a policy: {ex.Message}", ex); }
@@ -163,7 +186,9 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
             catch (Exception ex) when (ex is FormatException or CryptographicException) { throw new PublishedPolicyException($"The published policy {source} lists an issuing key that is not a certificate.", ex); }
             if (SuitePeers.Chain(certificate, root, [], now, length: 2) is not null || certificate.Extensions.OfType<X509BasicConstraintsExtension>().FirstOrDefault() is not { CertificateAuthority: true })
                 throw new PublishedPolicyException($"The published policy {source} lists an issuing key the suite's root did not sign.");
-            issuing.Add(certificate);
+            // an issuing key the key list does not name was replaced: a peer's certificate made with it is refused
+            if (keys.ListsIssuing(certificate)) issuing.Add(certificate);
+            else certificate.Dispose();
         }
         // a list made before it carried fingerprints matches no certificate: the policy is refused whole, naming where it came from
         foreach (var listed in read.Certificates ?? [])
@@ -176,8 +201,11 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
                 Zones = read.Zones ?? [], StaleDays = read.StaleDays is >= 1 and <= TrustPolicy.MaxStaleDays ? read.StaleDays : TrustPolicy.DefaultStaleDays,
                 GroupStaleDays = (read.GroupStaleDays ?? []).Where(g => g.Value is >= 1 and <= TrustPolicy.MaxStaleDays).ToDictionary(g => g.Key, g => g.Value, StringComparer.Ordinal),
             },
-            read.Revoked ?? [], [.. (read.Publishers ?? []).Where(p => p is { KeyId.Length: > 0, PublicKey.Length: > 0 })], issuing, read.NextUpdate, read.Certificates ?? [])
+            read.Revoked ?? [], [.. (read.Publishers ?? []).Where(p => p is { KeyId.Length: > 0, PublicKey.Length: > 0 })
+                // a publisher key the key list does not name was replaced: the versions it signed stay, and it signs no new one
+                .Select(p => p.KeyId == keys.Publisher || p.Retired ? p : p with { RetiredAt = read.Issued })], issuing, read.NextUpdate, read.Certificates ?? [])
         {
+            Keys = keys,
             Proxies = [.. (read.Proxies ?? []).Where(p => p is { Name.Length: > 0, Instance.Length: > 0, Group.Length: > 0, Address.Scheme: "https" })],
             For = read.For,
         };
@@ -187,20 +215,21 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
     public PolicyPublisher? Publisher(string keyId) => Publishers.FirstOrDefault(p => p.KeyId == keyId);
 
     /// <summary>The policy in the file at <paramref name="path"/>, checked as <see cref="Verify"/> does; null when there is none.</summary>
-    public static PublishedPolicy? ReadFile(string path, X509Certificate2 root, DateTimeOffset now)
+    public static PublishedPolicy? ReadFile(string path, X509Certificate2 root, DateTimeOffset now, SuiteKeyList? held = null)
     {
         if (!File.Exists(path)) return null;
         string text;
         try { text = File.ReadAllText(path, Encoding.UTF8); }
         catch (IOException ex) { throw new PublishedPolicyException($"The published policy '{path}' cannot be read: {ex.Message}", ex); }
-        return Verify(text, root, $"'{path}'", now);
+        return Verify(text, root, $"'{path}'", now, held);
     }
 }
 
 /// <summary>
 /// The check of what the suite's policy key signed: the signer's certificate is the policy key's (<see cref="SuiteCertificates.ForPolicy"/>), the
 /// suite's root signed it and it is valid now, and the signature holds over the bytes. The published policy and the console's management key are
-/// signed this way; each carries a schema of its own, so one is never read as the other.
+/// signed this way; each carries a schema of its own, so one is never read as the other. Each caller also checks that the key list it holds names
+/// the policy key.
 /// </summary>
 internal static class PolicyKeySignature
 {

@@ -5,7 +5,7 @@ import { checkLine, evaluationApi, moneyWords, parseMinimum, promotionLine, runL
 
 /**
  * The evaluation set of an agent (plan 27a AG24): its cases, a run started by hand, the score per case and over time, the judgement shown as a judgement, what a run cost and what the agent was given, and the minimum score before a promotion as a
- * recorded choice with the refusal a promotion would be given. A run is a record: it never gates a pull request.
+ * recorded choice with the warning a promotion would give before the person confirms it. A run is a record: it never gates a pull request.
  */
 export function EvaluationPanel({ name }: { name: string }) {
   const client = useQueryClient()
@@ -63,7 +63,7 @@ export function EvaluationPanel({ name }: { name: string }) {
           )}
 
           <h4>Before a promotion</h4>
-          <div data-testid="evaluation-promotion" data-refused={s.promotion.refusal !== null}>{promotionLine(s)}</div>
+          <div data-testid="evaluation-promotion" data-warned={s.promotion.warning !== null}>{promotionLine(s)}</div>
           {s.minimum !== null && <div className="hint" data-testid="evaluation-minimum">Minimum {scoreWords(s.minimum)} for {s.channel}, kept in the install's agent policy (<code>evaluation.minimums</code> of agent-policy.yml); its history is on the Configuration history page.</div>}
           {isAdmin && (
             <div style={{ marginTop: 6 }}>

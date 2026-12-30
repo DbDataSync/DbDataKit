@@ -20,14 +20,14 @@ internal static partial class ViewNewCommand
     {
         var quoted = System.Text.Json.JsonSerializer.Serialize(title, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         return kind == ViewKind.Report
-            ? $"schemaVersion: 1\nkind: report\ntitle: {quoted}\nwidgets:\n  note:\n    type: text\n    text: Write a note.\nlayouts:\n  - name: paged\n    type: flow\n    default: true\n    page:\n      size: A4\n      orientation: portrait\n      margins:\n        top: 15\n        right: 15\n        bottom: 15\n        left: 15\n    sections:\n      - title: Summary\n        blocks:\n          - {{widget: note}}\n"
-            : $"schemaVersion: 1\nkind: dashboard\ntitle: {quoted}\nwidgets:\n  note:\n    type: text\n    text: Write a note.\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid:\n      columns: 12\n    tiles:\n      - {{widget: note, x: 0, y: 0, w: 12, h: 1}}\n";
+            ? $"schema: page/1\nkind: report\ntitle: {quoted}\nwidgets:\n  note:\n    type: text\n    text: Write a note.\nlayouts:\n  - name: paged\n    type: flow\n    default: true\n    page:\n      size: A4\n      orientation: portrait\n      margins:\n        top: 15\n        right: 15\n        bottom: 15\n        left: 15\n    sections:\n      - title: Summary\n        blocks:\n          - {{widget: note}}\n"
+            : $"schema: page/1\nkind: dashboard\ntitle: {quoted}\nwidgets:\n  note:\n    type: text\n    text: Write a note.\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid:\n      columns: 12\n    tiles:\n      - {{widget: note, x: 0, y: 0, w: 12, h: 1}}\n";
     }
 
     public static int Run(CommandSpec spec, ViewKind kind, string root, string name, string? title, TextWriter output, TextWriter error)
     {
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: none");
-        var word = kind == ViewKind.Report ? "report" : "dashboard";
+        var word = PageKinds.Name(kind);
         if (!NamePattern().IsMatch(name))
         {
             error.WriteLine($"`{name}` is not a name for a {word}: it starts with a letter and has letters, digits, dashes and underscores.");
@@ -40,7 +40,11 @@ internal static partial class ViewNewCommand
             error.WriteLine($"The project has the {word} `{name}` already ({existing.Path}); it is not overwritten.");
             return CommandExit.Usage;
         }
-        var other = ProjectViews.Files(root).FirstOrDefault(f => f.Kind != kind && string.Equals(f.Name, name, StringComparison.Ordinal));
+        if (ProjectViews.Files(root).FirstOrDefault(f => f.Kind != kind && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) is { } other)
+        {
+            error.WriteLine($"The project has the {PageKinds.Name(other.Kind)} `{other.Name}` ({other.Path}): a page's name is unique among a project's dashboards and reports, because both publish as pages. Choose another name.");
+            return CommandExit.Usage;
+        }
         var text = Text(kind, string.IsNullOrWhiteSpace(title) ? name : title.Trim());
         var ctx = ProjectContext.Load(root);
         var findings = ProjectViews.CheckText(kind, path, text, ctx.Semantic, out _).Where(d => d.Severity == ConfigSeverity.Error).ToList();
@@ -53,7 +57,6 @@ internal static partial class ViewNewCommand
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
         File.WriteAllText(full, text);
         output.WriteLine($"  created {path}");
-        if (other is not null) output.WriteLine($"  note: the {(kind == ViewKind.Report ? "dashboard" : "report")} `{name}` ({other.Path}) has the same name; a link or a subscription names its kind.");
         output.Payload("path", path);
         output.Payload("name", name);
         output.Payload("kind", word);

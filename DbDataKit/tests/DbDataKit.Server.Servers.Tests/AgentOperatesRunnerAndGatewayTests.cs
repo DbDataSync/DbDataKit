@@ -15,8 +15,8 @@ namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
 /// An outside agent does a Runner's and a Gateway's own work through the console's MCP endpoint, as the person who connected it: the Runner's operations and the Gateway's data source operations
-/// are tools named after each server (<c>package_publish_on_plant</c>, <c>data_source_write_on_edge_gateway</c>). The agent publishes a package to <c>dev</c> and runs its task, and adds a data
-/// source; each change waits in the person's inbox on the console and runs on the server as the person once they approve it, and the reads (the run and its log) run at once.
+/// are tools named after each server (<c>package_publish_on_plant</c>, <c>data_source_write_on_edge_gateway</c>). The agent publishes a package to <c>dev</c>, runs its task, binds its slot, adds a data
+/// source and publishes a semantic model and an app; each change waits in the person's inbox on the console and runs on the server as the person once they approve it, and the reads (the run and its log) run at once.
 /// </summary>
 public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
 {
@@ -158,13 +158,19 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         var manifest = PackageManifestWriter.Write(new PackageManifest("sample", null, new PackageLaunch(LaunchKind.Assembly, Assembly: "DbDataKit.Runner.TestPackage.dll"),
             new BuiltAgainst("10.0", null, "dbdatakit.runner.v1"), [new PackageTask("ok", new TaskEntry("T"), new Schedule(), [], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], []),
                 // a task that changes table structure: it starts only with the console's signature of the statements the person approved
-                new PackageTask("ddl", new TaskEntry("T"), new Schedule(), [TaskTrigger.ByHand()], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], [TaskCapabilities.Ddl])]));
+                new PackageTask("ddl", new TaskEntry("T"), new Schedule(), [TaskTrigger.ByHand()], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], [TaskCapabilities.Ddl]),
+                // a task with a connection slot, which the agent binds in a channel; it is not run
+                new PackageTask("bound", new TaskEntry("T"), new Schedule(), [TaskTrigger.ByHand()], [], [new ConnectionSlot("warehouse", "sqlserver")], ProgressDeclaration.Empty, TaskLimits.None, [], [])]));
+
+        // the slot of the package's third task is bound in dev before it is served there (a slot that writes must be bound); the bind waits for Ana
+        await ApprovedAsync("binding_set_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["slots"] = new JsonObject { ["warehouse"] = "sales-db" } });
 
         // the publish waits for Ana; approved, the Runner serves version 1 in dev
         await ApprovedAsync("package_publish_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["manifest"] = manifest, ["files"] = files, ["mode"] = "serve" });
         var shown = await Call("package_show_on_plant", new JsonObject { ["package"] = "sample" });
         Assert.False((bool)shown["isError"]!, Text(shown));
         Assert.Contains(shown["structuredContent"]!["channels"]!.AsArray(), c => (string)c!["channel"]! == "dev" && (int?)c["active"] == 1);
+        Assert.Contains("sales-db", shown["structuredContent"]!.ToJsonString());
 
         // the version runs outside the sandbox only once an administrator allows it: Ana does, on the Runner, as the Packages screen does
         var (allowed, why) = await relay.CallAsAsync(plant, ana.Id, ana.DisplayName, HttpMethod.Put, "/api/v1/run-without-sandbox",
@@ -209,5 +215,45 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         var listed = await Call("data_source_list_on_edge_gateway", []);
         Assert.False((bool)listed["isError"]!, Text(listed));
         Assert.Contains(listed["structuredContent"]!["data_sources"]!.AsArray(), d => (string)d!["name"]! == "scratch");
+
+        // a semantic model over a data source that holds its table, then an app: each publish waits for Ana and is served once she approves it
+        var sales = Path.Combine(gatewayDirectory, "sales.duckdb");
+        using (var database = new DuckDB.NET.Data.DuckDBConnection("Data Source=" + sales))
+        {
+            database.Open();
+            using var create = database.CreateCommand();
+            create.CommandText = "CREATE TABLE fact_sales (order_id INTEGER)";
+            create.ExecuteNonQuery();
+        }
+        await ApprovedAsync("data_source_write_on_edge_gateway", new JsonObject { ["name"] = "sales", ["text"] = $"schema: connection/1\nname: sales\nengine: duckdb\nconnection_string: 'Data Source={sales}'\n" });
+        await ApprovedAsync("semantic_model_publish_on_edge_gateway", new JsonObject { ["name"] = "sales_catalog", ["catalog"] = SalesCatalog, ["sources"] = new JsonObject { ["sqlserver_sales"] = "sales" } });
+        var models = await Call("semantic_model_definitions_on_edge_gateway", []);
+        Assert.Contains(models["structuredContent"]!["models"]!.AsArray(), m => (string)m!["name"]! == "sales_catalog");
+        await ApprovedAsync("app_publish_on_edge_gateway", new JsonObject
+        {
+            ["name"] = "notes",
+            ["manifest"] = "schemaVersion: 1\nname: notes\nversion: 1.0.0\nentry: index.html\nroles: [viewer]\n",
+            ["files"] = new JsonObject { ["index.html"] = Convert.ToBase64String("<p>notes</p>"u8.ToArray()) },
+        });
+        var apps = await Call("app_list_on_edge_gateway", []);
+        Assert.Contains(apps["structuredContent"]!["apps"]!.AsArray(), a => (string)a!["name"]! == "notes");
+
     }
+
+    // a semantic model of one table, as small as one gets
+    private const string SalesCatalog = """
+        version: "0.3"
+        name: sales_catalog
+        sources:
+          sqlserver_sales: {kind: sqlserver, dialects: [TSQL, DUCKDB]}
+        tables:
+          - name: fact_sales
+            x_source: sqlserver_sales
+            source: fact_sales
+            primary_key: [order_id]
+            columns:
+              - {name: order_id, datatype: Integer, expression: {dialects: [{dialect: ANSI_SQL, expression: order_id}]}}
+        dimensions: {}
+        measures: {}
+        """;
 }

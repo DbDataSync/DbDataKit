@@ -80,13 +80,13 @@ async function signIn(context: BrowserContext, page: Page, name: string) {
 
 const salesManifest = ['schemaVersion: 1', 'name: sales', 'title: Sales', 'version: 1.0.0', 'roles: [viewer]', 'views: [views/reflow.yaml, views/scaled.yaml]', ''].join('\n')
 const reflow = [
-  'schemaVersion: 1', 'kind: dashboard', 'title: Reflow board',
+  'schema: page/1', 'kind: dashboard', 'title: Reflow board',
   'widgets:', '  one: {type: text, text: First tile}', '  two: {type: text, text: Second tile}',
   'layouts:',
   '  - {name: desk, type: reflow, default: true, grid: {columns: 12}, tiles: [{widget: one, x: 0, y: 0, w: 6, h: 2}, {widget: two, x: 6, y: 0, w: 6, h: 2}]}', '',
 ].join('\n')
 const scaled = [
-  'schemaVersion: 1', 'kind: dashboard', 'title: Scaled board',
+  'schema: page/1', 'kind: dashboard', 'title: Scaled board',
   'widgets:', '  big: {type: text, text: Canvas tile}',
   'layouts:',
   '  - {name: wall, type: canvas, default: true, canvas: {width: 800, height: 400}, overflow: scale, tiles: [{widget: big, x: 20, y: 20, w: 400, h: 100}]}', '',

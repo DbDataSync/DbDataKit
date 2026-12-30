@@ -23,7 +23,7 @@ public sealed partial class ViewsModuleTests
         var (cy, _) = HomeSeed.Person(state, "Cy", "cy@example.invalid", Analysts);
         var (bob, _) = HomeSeed.Person(state, "Bob", "bob@example.invalid", "visitors");
         PublishModel();
-        const string mine = "/api/v1/my/dashboards/board";
+        const string mine = "/api/v1/my/pages/board";
         var save = new JsonObject { ["text"] = Dashboard("Ada's board") };
 
         // Ada saves (a viewer role is all a person's own space needs); a second create and a stale save are conflicts; a bad document is refused in the publish's words and nothing is stored
@@ -77,10 +77,10 @@ public sealed partial class ViewsModuleTests
         Assert.Contains("Ada's board, edited", (string)promoted.Body["text"]!);
 
         // audited as the person, never the text
-        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(VerbPrefix: "view.my.", Limit: 200));
-        Assert.Contains(events, e => e.Entry.Verb == "view.my.save" && e.Entry.ActorId == ada.Id && e.Entry.Outcome == "ok");
-        Assert.Contains(events, e => e.Entry.Verb == "view.my.render" && e.Entry.ActorId == bob.Id && e.Entry.Outcome == "ok");
-        Assert.Contains(events, e => e.Entry.Verb == "view.my.render" && e.Entry.ActorId == bob.Id && e.Entry.Outcome == "refused");
+        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(VerbPrefix: "page.my.", Limit: 200));
+        Assert.Contains(events, e => e.Entry.Verb == "page.my.save" && e.Entry.ActorId == ada.Id && e.Entry.Outcome == "ok");
+        Assert.Contains(events, e => e.Entry.Verb == "page.my.render" && e.Entry.ActorId == bob.Id && e.Entry.Outcome == "ok");
+        Assert.Contains(events, e => e.Entry.Verb == "page.my.render" && e.Entry.ActorId == bob.Id && e.Entry.Outcome == "refused");
         Assert.DoesNotContain(events, e => (e.Entry.Detail ?? "").Contains("Ada's board", StringComparison.Ordinal));
     }
 

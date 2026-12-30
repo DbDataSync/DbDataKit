@@ -54,8 +54,10 @@ internal sealed partial class RunnerProtocolService
             "files/1" => FilesApi.Id,
             "database/1" => DatabaseApi.Id,
             "http/1" => HttpApi.Id,
-            _ => throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Unsupported, "unknown-api"), $"'{request.Api}' is not a connection API this runner serves (files/1, database/1, http/1)."),
+            DbDataKit.Jobs.ModelApi.Id => HostedModels.Id,
+            _ => throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Unsupported, "unknown-api"), $"'{request.Api}' is not a connection API this runner serves (files/1, database/1, http/1, {DbDataKit.Jobs.ModelApi.Id})."),
         };
+        if (api == HostedModels.Id) return await OpenModelAsync(session, handles, request.Slot, context.CancellationToken).ConfigureAwait(false);
         // only a slot the run was started with: the handles are the channel's bindings as they were when the run began
         if (!session.Grant.Start.ConnectionHandles.TryGetValue(request.Slot, out var connection))
             throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "slot-not-bound"),

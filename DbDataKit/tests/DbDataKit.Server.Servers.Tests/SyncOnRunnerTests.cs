@@ -100,11 +100,29 @@ public sealed class SyncOnRunnerTests : IAsyncLifetime
         // ---- 6. the set's provision task creates a target table that does not exist (a drain of prov that ran before it failed naming the missing table, as it should; a load that failed stays failed until a person forces a
         // fresh attempt, which is not this story's)
         Assert.False(await DwTableExistsAsync("prov_tgt"));
-        var started = await Ok(h.RunNow("provision", new Dictionary<string, string> { ["replication"] = SyncOnRunner.Provisioned, ["mapping"] = "main", ["action"] = "createTargetTable", ["steps"] = "", ["repo_dir"] = "repo" }),
-            "run provision", HttpStatusCode.Accepted);
-        var runId = Text(started, "run_id");
-        await h.WaitAsync(async () => (await RunnerRuns("provision")).FirstOrDefault(r => Text(r, "id") == runId) is { } run && Text(run, "outcome") is not ("queued" or "running"), "the provision run to end");
-        Assert.Equal("succeeded", Text((await RunnerRuns("provision")).First(r => Text(r, "id") == runId), "outcome"));
+        var inputs = new Dictionary<string, string> { ["replication"] = SyncOnRunner.Provisioned, ["mapping"] = "main", ["action"] = "createTargetTable", ["steps"] = "", ["repo_dir"] = "repo" };
+        // provision creates tables: Run now on the Runner's screens does not start it, only the console's run of statements a person approved does
+        var (refusedStatus, refused) = await h.RunNow("provision", inputs);
+        Assert.True(refusedStatus == HttpStatusCode.Forbidden, $"{refusedStatus} {refused}");
+        Assert.Contains("only from the console after a person approves its statements", refused?.ToJsonString() ?? "");
+        async Task<JsonNode> EndedAsync(Func<Task> start)
+        {
+            var before = (await RunnerRuns("provision")).Select(r => Text(r, "id")).ToHashSet();
+            await start();
+            JsonNode? ended = null;
+            await h.WaitAsync(async () => (ended = (await RunnerRuns("provision")).FirstOrDefault(r => !before.Contains(Text(r, "id")))) is { } run && Text(run, "outcome") is not ("queued" or "running"), "the provision run to end");
+            return ended!;
+        }
+        // its dry run plans with the read login, changes nothing and records the statements the person reads
+        var dry = await EndedAsync(() => Ok(h.Runner(HttpMethod.Post, $"/tasks/{SyncOnRunner.Package}/{SyncOnRunner.Channel}/provision/run", new { inputs, dry_run = true }), "dry run of provision", HttpStatusCode.Accepted));
+        Assert.Equal("succeeded", Text(dry, "outcome"));
+        Assert.False(await DwTableExistsAsync("prov_tgt"), "the dry run of provision created dbo.prov_tgt");
+        var statements = (string)JsonNode.Parse(Assert.Single(await h.StepsAsync("provision", "provision-statements")).Result!)!["statementText"]!;
+        Assert.Contains("prov_tgt", statements, StringComparison.OrdinalIgnoreCase);
+        // the run of the statements the person approved, through the console, which signs them
+        var run = await EndedAsync(() => Ok(h.ConsoleCall(HttpMethod.Post, $"/api/runner-runs/{Uri.EscapeDataString(h.RunnerId)}/{SyncOnRunner.Package}/{SyncOnRunner.Channel}/provision", new { approved = true, statements, inputs }),
+            "approved run of provision", HttpStatusCode.Accepted));
+        Assert.Equal("succeeded", Text(run, "outcome"));
         Assert.True(await DwTableExistsAsync("prov_tgt"), "the provision run succeeded and dbo.prov_tgt is not there");
         var applied = Assert.Single(await h.StepsAsync("provision", "provision-applied"));
         Assert.Contains("\"succeeded\":true", applied.Result, StringComparison.OrdinalIgnoreCase);

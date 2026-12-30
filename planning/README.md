@@ -39,7 +39,6 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 30 | [CLI](CLI.md) | Fewer programs for a person to run, each keeping only the commands that run and configure the services; Build, Sync and the Store are called as libraries | queued | unassigned |
 | 31 | [DOCSREVIEW](DOCSREVIEW.md) | Reference docs the owner approves, and every doc and plan checked against them | queued | unassigned |
 | 32 | [WORKSPACEISOLATION](WORKSPACEISOLATION.md) | The Workspace service calls no other service and holds no login to a data system; the control service deploys what it builds | queued | unassigned |
-| 33 | [ERRORDETAILS](ERRORDETAILS.md) | One code path for every error; logs kept, searchable and set to a level by an administrator | queued | unassigned |
 | 35 | [SANDBOX](SANDBOX.md) | Author code runs sandboxed and reaches outside systems only through hosted connections; testable on the Workspace with no live system | active | unassigned |
 | 36 | [CI](CI.md) | A pull request runs only what its change touches; everything runs weekly and on demand; a stable release needs a green full run; flakes are tracked to a fix (draft) | queued | unassigned |
 | 37 | [SYNC](SYNC.md) | Sync after the Designer: watching and operating runs, the replication and script pages, Preview SQL, MySQL and Oracle privileges, the installed-suite story | queued | unassigned |
@@ -52,7 +51,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 44 | [LINEAGE](LINEAGE.md) | Lineage the suite cannot see on its own: declared entries, OpenLineage export, tracing a value back | queued | unassigned |
 | 45 | [SEEDS](SEEDS.md) | Reference data (real rows such as country codes) kept in a project and deployed with its version, built the same way as sample data | queued | unassigned |
 | 46 | [CONFIG](CONFIG.md) | One source of configuration in the console's repository with local copies on each DbDataKit service; secrets managed from the console and kept in OpenBao or the customer's vault | needs review | unassigned |
-| 47 | [IDENTITY](IDENTITY.md) | One directory of people, kept by the Gateway group's identity module; the console signs people in through it and keeps only break-glass administrators | needs review | unassigned |
+| 47 | [IDENTITY](IDENTITY.md) | The directory of people, kept by each Gateway group's identity module; the console signs people in through it and keeps only break-glass administrators | needs review | unassigned |
 | 48 | [CODEQUALITY](CODEQUALITY.md) | Guidelines for async work, threads and disposal with a written escape hatch; analyzers turned on only after a trial shows what they find | needs review | unassigned |
 | 49 | [DEADCODE](DEADCODE.md) | Code nothing uses but is tested and may be useful again, listed so it is neither mistaken for live code nor deleted as a chore | queued | unassigned |
 | 50 | [SECURITYREVIEW](SECURITYREVIEW.md) | Fresh reviews on the Fable model of the security design and its critical code: trust, the signer and OpenBao now; backups and recovery once the recovery key design is approved | queued | unassigned |

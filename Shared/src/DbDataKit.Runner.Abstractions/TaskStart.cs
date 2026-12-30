@@ -62,6 +62,18 @@ public sealed record TaskStart(
     /// <summary>The slots of <see cref="ConnectionHandles"/> that read the binding of a production channel because the task's channel leaves them unbound: a task asking for one is given its read login only.</summary>
     public IReadOnlyCollection<string> ReadLoginOnlySlots { get; init; } = [];
 
+    /// <summary>
+    /// The definitions the run may read and use, as <c>kind:name</c> to the version active in the run's channel when the run started: the agents the package depends on and the skills and subagents those depend on
+    /// (the scheduler resolves them when it starts the run). A run reads only these, and opens the model of only these agents.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> Definitions { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>
+    /// The model each agent of <see cref="Definitions"/> is bound to in the run's channel when the run started: the agent's name to the binding's text (<c>connection/model</c>, then the models that take over, separated by
+    /// commas). Names only, never a key: the runner opens the model when the task asks for it, with the key it holds.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AgentModels { get; init; } = new Dictionary<string, string>();
+
     /// <summary>What is wrong with the start message, one line each; empty when it can be sent.</summary>
     public IReadOnlyList<string> Problems()
     {

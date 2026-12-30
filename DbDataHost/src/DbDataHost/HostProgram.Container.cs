@@ -92,7 +92,7 @@ public static partial class HostProgram
             // with --image, the script runs that image with the options the settings give the host's container until the host's record is there
             if (image is not null && settings is null)
             {
-                await error.WriteLineAsync($"dbdatakit: {path} is not there, and container wrapper --image runs the host's container with the options its settings give it; write the settings first (dbdatakit settings init).");
+                await error.WriteLineAsync($"dbdatakit: {HostSettingsFile.Describe(path)} is not there, and container wrapper --image runs the host's container with the options its settings give it; write the settings first (dbdatakit settings init).");
                 return 1;
             }
             var installed = image is null ? null
@@ -160,7 +160,7 @@ public static partial class HostProgram
         var spec = HostContainerSpec.For(settings, path, HostContainerSpec.FirstName(settings.Prefix), image);
         var id = await platform.CreateAsync(spec, stop);
         await platform.StartAsync(id, stop);
-        await output.WriteLineAsync($"Started the host service in the container {spec.Name} ({image}), from {path}; it starts the services and becomes ready, which takes some minutes at its first start.");
+        await output.WriteLineAsync($"Started the host service in the container {spec.Name} ({image}), from {HostSettingsFile.Describe(path)}; it starts the services and becomes ready, which takes some minutes at its first start.");
         if (wait == 0) return 0;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var said = TimeSpan.Zero;

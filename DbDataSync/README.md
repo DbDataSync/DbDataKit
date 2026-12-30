@@ -85,7 +85,9 @@ load. A segment of an initial load that finds its table gone gives the load up t
 
 ### A dry run on a Runner
 
-Of a set's tasks, only `preflight` takes the Runner's dry run (`sudo dbdatakit runner tasks run <package>/<channel>/preflight --dry-run`): it says what it would read and reads nothing. The Runner refuses a dry run of a drain or of `provision`, naming the task, because a drain would load the target and `provision` would create tables for real. To see what `provision` would do, read its plan on the Provisioning tab before **Apply on the Runner**.
+Of a set's tasks, `preflight` and `provision` take the Runner's dry run (`sudo dbdatakit runner tasks run <package>/<channel>/preflight --dry-run`). `preflight`'s says what it would read and reads nothing. `provision`'s plans with the read login, changes nothing and records the statements it would run (the step `provision-statements`). The Runner refuses a dry run of a drain, naming the task, because a drain would load the target.
+
+`provision` creates and alters tables, so it declares `ddl`: the Runner starts it only from the console, with the statements a person approved. **Apply on the Runner** runs its dry run, shows the statements, and runs them once the person approves them; the run plans again with the write login and fails before it changes anything when its statements are not the approved ones (`docs/publishing.md`, "Runs of a deployed build").
 
 ### A bulk load as a person asks it
 

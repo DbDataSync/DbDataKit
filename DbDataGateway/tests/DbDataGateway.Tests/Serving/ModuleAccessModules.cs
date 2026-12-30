@@ -193,7 +193,7 @@ internal sealed class ViewsModule(ModuleAccessRig rig) : RigModule(rig, "views (
     public override async Task<ModuleAnswer> AskAsync(string person, ConformanceQuestion question, CancellationToken cancellationToken = default)
     {
         using var http = ModuleAccessRig.Trusting();
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://127.0.0.1:{Rig.ViewsPort}/api/v1/dashboards/orders/render") { Content = new StringContent("""{"parameters":{},"layout":"desk"}""", Encoding.UTF8, "application/json") };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://127.0.0.1:{Rig.ViewsPort}/api/v1/pages/orders/render") { Content = new StringContent("""{"parameters":{},"layout":"desk"}""", Encoding.UTF8, "application/json") };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Person(person).Token);
         using var response = await http.SendAsync(request, cancellationToken);
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -219,7 +219,7 @@ internal sealed class SubscriptionModule(ModuleAccessRig rig) : RigModule(rig, "
         var p = Person(person);
         var state = Rig.Get<DbDataKit.State.StateDatabase>();
         var subscriptions = Rig.Get<DbDataGateway.Server.Hosting.GatewaySubscriptions>();
-        var id = subscriptions.Subscriptions.Create(new DbDataKit.State.SubscriptionFields($"conformance {Guid.NewGuid():N}", "dashboard", "orders", null, null, "pdf", null, "mail", null, "0 7 * * *", "UTC", false, "email"), p.UserId, p.Name, p.UserId, DateTimeOffset.UtcNow.AddMinutes(-1));
+        var id = subscriptions.Subscriptions.Create(new DbDataKit.State.SubscriptionFields($"conformance {Guid.NewGuid():N}", DbDataKit.Delivery.SubscriptionSpec.Page, "orders", null, null, "pdf", null, "mail", null, "0 7 * * *", "UTC", false, "email"), p.UserId, p.Name, p.UserId, DateTimeOffset.UtcNow.AddMinutes(-1));
         await subscriptions.RunPassAsync(cancellationToken);
         var message = new DbDataKit.State.DeliveryStore(state).List(source: $"subscription:{id:D}").SingleOrDefault(m => m.Attachments.Count > 0);
         if (message is null) return ModuleAnswer.Refusal("the subscription sent nothing: " + subscriptions.Subscriptions.Find(id)?.LastDetail);
