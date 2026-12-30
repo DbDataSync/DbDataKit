@@ -633,7 +633,7 @@ jobs:
     needs: [changes, vm-inputs]
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: .
