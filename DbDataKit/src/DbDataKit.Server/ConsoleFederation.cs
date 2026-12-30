@@ -16,7 +16,7 @@ public static class ConsoleFederation
 {
     public const string SignInPath = "/api/identity/sign-in", CallbackPath = "/api/identity/callback", HomePath = "/api/identity/home";
 
-    private const string NoHome = "This console has no identity home yet: it signs people in through the identity home of a Gateway that joins it. Join a Gateway to it, or sign in with a passkey of this console.";
+    private const string NoHome = "This console has no identity home yet: it signs people in through the identity home of a Gateway that joins it, or of the one settings.yaml names as identity.home. Join a Gateway to it, or sign in with a passkey of this console.";
 
     public static IEndpointRouteBuilder MapFederation(this IEndpointRouteBuilder app)
     {

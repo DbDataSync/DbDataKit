@@ -56,7 +56,7 @@ public sealed class HomeAccessTokens(IIdentityHomeCalls calls, ConsoleHome home,
     public static readonly TimeSpan AnswerKeptFor = TimeSpan.FromSeconds(60);
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly ConcurrentDictionary<string, (VerifiedAccessToken? Answer, UserRecord? Person, DateTimeOffset Until)> _answers = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (VerifiedAccessToken? Answer, UserRecord? Person, string? Home, DateTimeOffset Until)> _answers = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Who <paramref name="token"/> signs in as at the console: the token as the home describes it and the person, recorded as a person of the home. Null when the home does not vouch for it (unknown,
@@ -66,7 +66,9 @@ public sealed class HomeAccessTokens(IIdentityHomeCalls calls, ConsoleHome home,
     {
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
         var now = _clock.GetUtcNow();
-        if (_answers.TryGetValue(key, out var kept) && kept.Until > now) return kept is { Answer: { } a, Person: { } p } ? (a, p) : null;
+        // an answer of the home before is no answer of this one
+        var from = home.Record?.Server;
+        if (_answers.TryGetValue(key, out var kept) && kept.Until > now && kept.Home == from) return kept is { Answer: { } a, Person: { } p } ? (a, p) : null;
         if (calls.Home is not { } server) return null;
         (int Status, JsonNode? Body) answer;
         try { answer = await calls.CallAsync(ServerRole.Viewer, HttpMethod.Post, AccessTokenVerification.Path, new { token }, ct); }
@@ -90,7 +92,7 @@ public sealed class HomeAccessTokens(IIdentityHomeCalls calls, ConsoleHome home,
             return null;
         }
         var person = verified is null ? null : federated.SignIn(verified.Identity, home.Record?.AppId ?? HomeRecord.DefaultApp);
-        _answers[key] = (verified, person, now + AnswerKeptFor);
+        _answers[key] = (verified, person, from, now + AnswerKeptFor);
         return verified is not null && person is not null ? (verified, person) : null;
     }
 

@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "04d262dbd30c29665d3d057368ca6a32b625b405d9743a391a350ee4713ef277",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "5a2e3c1fb8fee48cbe7ce1805ddb52e35e2b384f34fd4b197fc540e1250ae9d3",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "1e76703af81d29340599e90fee97d88230f7a20ed14a13b7ae99deca9201f9d1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "7f12da2737760719350738c1f972dee7ee4f2c9139d12bbeb99342890b8c63b5",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
@@ -2852,7 +2852,7 @@
       "remote": "release_approve",
       "tool": {
         "name": "release_approve",
-        "description": "Approves a draft release; the approver needs the administrator role on every item's target server [Repo files only (no target connection)]",
+        "description": "Approves a draft release; the approver needs the administrator role on every item's target server, and approves each action version in it [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -5841,6 +5841,14 @@
               ],
               "default": null,
               "description": "For a task that creates, alters or drops tables: the exact statements the person read and approved, which the console signs with the run."
+            },
+            "checked_run": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "For Build's apply_plan with statements: the dry run of the same plan, whose columns the console asks the linked Gateways about before the run starts."
             }
           },
           "required": [
@@ -8973,7 +8981,7 @@
       "remote": "alert_list",
       "tool": {
         "name": "alert_list",
-        "description": "Lists the alert rules (every kind, off until set), what is failing now and has been told, and the channels a rule may name [Offline only]",
+        "description": "Lists the alert rules (every kind, off until set), what is failing now and has been told, the channels a rule may name, and whether each Runner and Gateway can send its own alerts [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -9018,6 +9026,17 @@
                   },
                   "version": {
                     "type": "integer"
+                  },
+                  "days": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "takes_days": {
+                    "type": "boolean",
+                    "default": false
                   }
                 },
                 "required": [
@@ -9088,6 +9107,40 @@
                 "string",
                 "null"
               ],
+              "default": null
+            },
+            "servers": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "server": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "ready": {
+                    "type": "boolean"
+                  },
+                  "problems": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "server",
+                  "name",
+                  "ready",
+                  "problems"
+                ],
+                "additionalProperties": false
+              },
               "default": null
             }
           },
@@ -9162,6 +9215,14 @@
               ],
               "default": null,
               "description": "The release channel whose connection it is sent through; prod when left out."
+            },
+            "days": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "For certificate-expiry, how many days before a certificate ends it is told (7 when left out); for old-backup, how old the last backup may be (twice the server's backup interval when left out)."
             }
           },
           "required": [
@@ -9209,6 +9270,17 @@
                 },
                 "version": {
                   "type": "integer"
+                },
+                "days": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "takes_days": {
+                  "type": "boolean",
+                  "default": false
                 }
               },
               "required": [
@@ -13040,6 +13112,148 @@
     },
     {
       "route": "console",
+      "remote": "identity_home_show",
+      "tool": {
+        "name": "identity_home_show",
+        "description": "Says which Gateway group's identity home people sign in to the console through, and which Gateways can be chosen [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "setting": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "issuer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "gateways": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "group"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "setting",
+            "server",
+            "name",
+            "issuer",
+            "problem",
+            "gateways"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "identity_home_set",
+      "tool": {
+        "name": "identity_home_set",
+        "description": "Signs people in to the console through another Gateway group's identity home: everyone signed in through the home before is signed out, and the break-glass administrators still sign in [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "gateway": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "gateway"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "issuer": {
+              "type": "string"
+            },
+            "warning": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "server",
+            "name",
+            "issuer",
+            "warning"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "service": "gateway",
       "operation": "semantic_model_list",
       "tool": {
@@ -13548,7 +13762,7 @@
       "operation": "view_list",
       "tool": {
         "name": "view_list_on_gateway",
-        "description": "Lists the dashboards and reports published to this group, with the version served, on the development gateway [Offline only]",
+        "description": "Lists the pages published to this group, with the version served, on the development gateway [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -13608,7 +13822,7 @@
           "properties": {
             "document": {
               "type": "object",
-              "description": "The document as JSON (dashboard/1 or report/1)."
+              "description": "The document as JSON (page/1)."
             },
             "kind": {
               "type": [
@@ -24762,7 +24976,7 @@
       "operation": "workspace_merge",
       "tool": {
         "name": "workspace_merge_on_workspace",
-        "description": "Merges a draft's commits into its project, in the caller's name, and ends the draft; a conflict changes nothing, on the development workspace [Repo files only (no target connection)]",
+        "description": "Merges a draft's commits into its project, in the caller's name, and ends the draft; a conflict changes nothing. A project that follows a git remote is merged there: its draft's branch is pushed, with the link where the pull request is opened, on the development workspace [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -24792,6 +25006,21 @@
             },
             "fast_forward": {
               "type": "boolean"
+            },
+            "pushed": {
+              "type": "boolean"
+            },
+            "branch": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "pull_request_url": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [

@@ -167,7 +167,8 @@ public static class ConsoleCli
                 // the state is opened when it is first asked for: ask here, so a state that cannot be opened is this step's failure
                 app.Services.GetRequiredService<StateDatabase>();
                 // with the state open, the channel answers `user invite` too, through the console's own pipeline and audit
-                local.Serve([.. new DbDataKit.Secrets.Cli.SecretOperations(() => SecretCliOf(settings.Directory, environment)).All, app.Services.GetRequiredService<UserOperations>().CreateInvite],
+                local.Serve([.. new DbDataKit.Secrets.Cli.SecretOperations(() => SecretCliOf(settings.Directory, environment)).All, app.Services.GetRequiredService<UserOperations>().CreateInvite,
+                    .. app.Services.GetRequiredService<ConsoleIdentityHomeOperations>().All],
                     app.Services.GetRequiredService<DbDataKit.Operations.OperationPipeline>());
             })
             .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, null, ct))
@@ -619,6 +620,10 @@ public static class ConsoleCli
 
     private static Noun SetupNoun(Func<string, string?>? environment) => new("setup", "First-run setup of this install",
     [
+        new Verb("identity-home", "Show or choose the Gateway group whose identity home people sign in to the console through (identity.home of settings.yaml)", EffectClass.RepoFilesOnly,
+            "[<group, id or name of a Gateway>] [--repo <console directory>] [--recovery]",
+            (args, context) => SetupIdentityHomeAsync(args, context, environment),
+            DataSchemas.Object([("setting", DataSchemas.String), ("server", DataSchemas.String), ("issuer", DataSchemas.String), ("warning", DataSchemas.String)])),
         new Verb("link", "Make a new setup link for the first administrator, on this machine, while the console has no user (the link works once and ends after setup.link_lifetime_hours, 24 by default)", EffectClass.RepoFilesOnly, "[--url <address>] [--repo <console directory>]",
             (args, context) => SetupLinkAsync(args, context, environment),
             DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String)], "url", "expires")),
@@ -629,6 +634,85 @@ public static class ConsoleCli
                 ("console", DataSchemas.String), ("suite_root", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList), ("machine", DataSchemas.String)],
                 "command", "product", "token_id", "expires", "role", "console", "suite_root")),
     ]);
+
+    /// <summary>
+    /// <c>setup identity-home</c>: the operations <c>identity-home show</c> and <c>identity-home set</c>, run by the console over its local channel. With <c>--recovery</c>, while it is stopped, the command
+    /// writes <c>identity.home</c> itself and the console registers at that Gateway's home when it starts.
+    /// Design: Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in
+    /// </summary>
+    private static async Task<int> SetupIdentityHomeAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string> { "recovery" }, new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 1) { await context.Error.WriteLineAsync("Usage: setup identity-home [<group, id or name of a Gateway>] [--repo <console directory>] [--recovery]"); return CliExit.Usage; }
+        var directory = DirectoryOf(parsed, environment);
+        var gateway = parsed.Words.Count == 1 ? parsed.Words[0] : null;
+        var running = new LocalOperationClient(LocalChannelOf(directory, environment), "console");
+        if (parsed.Has("recovery")) return await SetupIdentityHomeStoppedAsync(parsed, context, environment, running, gateway);
+
+        DbDataKit.Operations.OperationAnswer answer;
+        try
+        {
+            answer = gateway is null
+                ? await running.CallAsync("identity-home show", [], context.Cancellation)
+                : await running.CallAsync("identity-home set", new System.Text.Json.Nodes.JsonObject { ["gateway"] = gateway }, context.Cancellation);
+        }
+        // recovery: the command ends with what the channel said
+        catch (DbDataKit.Operations.OperationChannelUnavailableException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
+        if (answer.Error is { } error)
+        {
+            await context.Error.WriteLineAsync(error.Text);
+            return error.Kind == DbDataKit.Operations.OperationErrorKinds.Input ? CliExit.Usage : CliExit.Failure;
+        }
+
+        if (gateway is null)
+        {
+            var shown = System.Text.Json.JsonSerializer.Deserialize<IdentityHomeShown>(answer.Output!, DbDataKit.Operations.OperationJson.Options)!;
+            await context.Out.WriteLineAsync($"identity.home: {shown.Setting ?? "not set"}");
+            await context.Out.WriteLineAsync(shown.Server is null ? "Nobody signs in through an identity home yet." : $"People sign in through the identity home of {shown.Name} at {shown.Issuer}");
+            foreach (var each in shown.Gateways) await context.Out.WriteLineAsync($"  {each.Name}  group {each.Group ?? "none"}  id {each.Id}");
+            if (shown.Problem is { } problem) await context.Out.WriteLineAsync(problem);
+            if (shown.Setting is { } setting) context.Data["setting"] = setting;
+            if (shown.Server is { } server) context.Data["server"] = server;
+            if (shown.Issuer is { } issuer) context.Data["issuer"] = issuer;
+            return CliExit.Ok;
+        }
+
+        var chosen = System.Text.Json.JsonSerializer.Deserialize<IdentityHomeChosen>(answer.Output!, DbDataKit.Operations.OperationJson.Options)!;
+        await context.Out.WriteLineAsync($"People sign in through the identity home of {chosen.Name} at {chosen.Issuer}");
+        context.Data["server"] = chosen.Server;
+        context.Data["issuer"] = chosen.Issuer;
+        if (chosen.Warning is { } warning)
+        {
+            await context.Out.WriteLineAsync(warning);
+            context.Data["warning"] = warning;
+        }
+        return CliExit.Ok;
+    }
+
+    private static async Task<int> SetupIdentityHomeStoppedAsync(CliArgs parsed, CliContext context, Func<string, string?>? environment, LocalOperationClient running, string? gateway)
+    {
+        if (gateway is null) { await context.Error.WriteLineAsync("Name the Gateway: setup identity-home <group, id or name> --recovery."); return CliExit.Usage; }
+        if (await running.AnswersAsync(context.Cancellation))
+        {
+            await context.Error.WriteLineAsync("The console is running, so --recovery would change its settings under it: run `setup identity-home` without --recovery, and the running console makes the change.");
+            return CliExit.Failure;
+        }
+        var directory = DirectoryOf(parsed, environment);
+        var (_, registry) = OpenInstances(parsed, environment);
+        var servers = registry.All();
+        var (found, why) = ConsoleIdentitySettings.Resolve(gateway, servers);
+        if (found is null) { await context.Error.WriteLineAsync($"The identity home was not changed: {why}."); return CliExit.Failure; }
+        var name = ConsoleIdentitySettings.NameFor(found, servers);
+        try { ConsoleIdentitySettings.Write(ConsoleState.SettingsFileIn(directory), name); }
+        // recovery: the command ends with why the file was not written
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
+        new AuditLog(OpenState(parsed, environment), ConsoleState.ServiceId).Record(new AuditEvent("person", Environment.UserName, ConsoleHome.SetUpVerb, ViaKind: "command", TargetKind: "server", TargetId: found.InstanceId,
+            Detail: System.Text.Json.JsonSerializer.Serialize(new { server = found.Name, what = "chosen" })));
+        await context.Out.WriteLineAsync($"identity.home is {name}. The console registers at the identity home of {found.Name} when it starts.");
+        context.Data["setting"] = name;
+        context.Data["server"] = found.InstanceId;
+        return CliExit.Ok;
+    }
 
     /// <summary>
     /// <c>setup invite</c>: a join token in the console's state and the <c>pair</c> command that uses it, printed once. It opens the console's own state and

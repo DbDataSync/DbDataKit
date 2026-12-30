@@ -47,7 +47,7 @@ Everything above runs in CI with stand-ins (`UpstreamSignInTests` with a fake th
 
 ## How people sign in across the suite
 
-- **Each Gateway group has an identity home**: this package, hosted by the Gateway (on in every Gateway that serves https; `identity:` in its `server.yaml` sets its listener and path). In a container install the host service starts the Gateway with https and publishes its public listener, 7820, so people reach the home there ([install.md](../../../docs/install.md#ports)). A console signs people in through the home of the first Gateway that joins it ("How a console signs people in" below); it keeps a **ceiling** per server from its join, and its own accounts are break-glass administrators only. Within one home a person is one user on every server and app, so audit names agree, and roles are assigned once, at that home; a person of two homes is two users (`planning/IDENTITY.md`, "Several identity homes in one install").
+- **Each Gateway group has an identity home**: this package, hosted by the Gateway (on in every Gateway that serves https; `identity:` in its `server.yaml` sets its listener and path). In a container install the host service starts the Gateway with https and publishes its public listener, 7820, so people reach the home there ([install.md](../../../docs/install.md#ports)). A console signs people in through the home of one Gateway group, the first that joins it unless an administrator chooses another ("How a console signs people in" below); it keeps a **ceiling** per server from its join, and its own accounts are break-glass administrators only. Within one home a person is one user on every server and app, so audit names agree, and roles are assigned once, at that home; a person of two homes is two users (`planning/IDENTITY.md`, "Several identity homes in one install").
 - **App users are home users who administer nothing**: they hold app roles only. An app instance is an OpenID Connect client of the home; its access token's **audience is the instance** and its scopes come from the approved manifest (the models it names and the operations on each: read, write, change request), so the token is never wider than the person narrowed by the manifest. The serving layer's modules check audience and scopes. Sandboxed apps get the token from the shell, which gets it from the apps host, which trades the person's refresh token for it at the home (token exchange); the host signs nothing.
 - **One list of people per home.** The Gateway has no users of its own with passwords and no password-checked Windows accounts: a configuration that lists them is refused with a message naming the file. Pass-through database credentials work, and the database is the authority for them. Clients that cannot open a browser use **personal access tokens** (a revocable secret per person, used as the password; 90 days by default, at most a year, the maximum lowered per install) and **service accounts** for unattended work (a service account's token may last longer or not expire, and is always listed and revocable). Product servers keep no sign-in of their own: a person reaches a back-end server only through a console's token whose subject is the home's user.
 - **Excel, per path.** WebDAV: Office forms-based sign-in (MS-OFBA) with the home's own page, or a user name and personal access token. XMLA and MDX: HTTPS with Windows or user name and token; native TCP is not built. Power Query (feeds, saved queries, OData): Windows, user name and token, and where the install uses Entra, **Entra's own tokens accepted directly** on those endpoints, the person linked by UPN and given the home's roles (the one place a token the home did not issue is accepted). None of these has been tried in Office yet; the Excel VM recordings record each.
@@ -57,7 +57,14 @@ Everything above runs in CI with stand-ins (`UpstreamSignInTests` with a fake th
 
 ## How a console signs people in
 
-A console signs people in through the identity home of the first Gateway that joins it. Nobody sets this up by hand:
+A console signs people in through the identity home of one Gateway group. The setting `identity.home` in the console's `settings.yaml` names it:
+
+```yaml
+identity:
+  home: main
+```
+
+The value is the Gateway's group, or the server's id or name when it has no group. While the setting names none, the console chooses the Gateway that joined first and writes it there, so a Gateway that joins later never changes where people sign in. A Gateway that serves no https has no home and is passed over. While an earlier Gateway has not answered whether it serves one, the console waits for it. Nobody sets this up by hand:
 
 1. The Gateway joins the console (the host service does this for a container install).
 2. The console asks the Gateway where its home is (`GET /api/v1/identity/home` on the Gateway's management API, with the console's own token as `admin`). The answer is the home's issuer, its port and the fingerprint of the certificate it presents.
@@ -72,7 +79,23 @@ Where the console keeps the people who sign in through the home:
 - Their role on the console is what the home gives them in the app `console` (an assignment `app:console`, to them or to one of their groups, or a mapping of one of their Windows or Entra groups): `admin` or `viewer`. A person without such a role is refused, and the console forgets them.
 - Their roles on each server the console manages are what the home gives them on that server (`server:<id>`, and `server:<id>/<project>` for one project), lowered by the console's ceiling for that server. The role on the console gives nothing on a server. Example: Vic is a viewer of the console (`app:console`) and has no assignment on the Runner `runner-eu`; the Runner's screens refuse him until an administrator gives him a role there (`sudo dbdatakit gateway identity assign --user <id> --server runner-eu --roles viewer`, or the role assignments of the Gateway's Identity home screen).
 - The console asks the home again with the session's refresh token every 5 minutes. A role taken away at the home stops working at the console within that time. When the home cannot be reached, the last answer counts for 10 more minutes. After that the person holds no role on the servers the console manages until the home answers again.
-- When the console forgets the Gateway that holds its home (**Servers**, **Forget**), it forgets the home too, with its client secret and every session through it. The next Gateway that joins becomes the home.
+- When the console forgets the Gateway that holds its home (**Servers**, **Forget**), it forgets the home too, with its client secret and every session through it, and removes `identity.home` when it names that Gateway. The next Gateway that joins becomes the home, or, at the console's next start, the earliest-joined one left.
+
+### Choosing another Gateway group
+
+An administrator chooses another group in one of two ways:
+
+- The **Users** screen: **Sign in through**, then **Change**.
+- `sudo dbdatakit console setup identity-home <gateway>` on the console's machine; without a Gateway it shows the setting, the home in use and the Gateways to choose from. With the console stopped, `--recovery` writes the setting and records it in the audit, and the console sets the home up at its next start.
+
+The console registers itself at the new home before it changes anything, so a Gateway that does not answer or serves no home leaves the old home in use and the message says why. Then:
+
+- `identity.home` names the new group.
+- Every session through the old home ends, and the tokens of MCP clients signed in through it stop working.
+- The people of the old home keep their names in the console's audit and hold no role on the console or its servers. They stay as they are at the old home.
+- The console removes its client at the old home. When the old home does not answer, the change still happens and the screen says to remove the client there.
+
+The break-glass administrators sign in as before. A file edited by hand is read at the console's next start.
 
 The console's own accounts are its **break-glass administrators**. They sign in with a passkey of the console and hold the role `admin` on the console and on every server it manages, within the console's ceiling for that server, so an administrator can still sign in and work when the Gateway is stopped or cannot be reached. An account holds no other role and has no role setting: `sudo dbdatakit console user invite` makes an administrator, and everyone else is invited at the identity home. The settings `DbDataKit:Auth:Windows` and `DbDataKit:Auth:Network` are not read: a console whose configuration has either one stops at start with a message naming the setting.
 

@@ -20,6 +20,7 @@ public static class ConsoleSettingsFile
     [
         ListenPorts.SettingsKey, StateSettingsWriter.Section, SetupLinkSettingsFile.Section, SessionSettingsFile.Section, ConsoleDeliverySettings.Section,
         ConsoleQualitySettings.Section, UpgradeFeedSettings.Section, TelemetrySettings.Section, FolderPermissions.Section,
+        ConsoleIdentitySettings.Section,
     ];
 
     /// <summary>

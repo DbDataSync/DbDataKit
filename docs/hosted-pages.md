@@ -34,7 +34,7 @@ Pages are HTML. On the public listener the home is under `/-/identity`, and its 
 | `/-/identity/api/v1/auth/...`, `/-/identity/api/v1/invites...`, `/-/identity/api/v1/users...` | sign-in calls, invitations, users: the console's `/api/auth/...` controllers, under the module's versioned API path | JSON | the sign-in and invitation pages, administrators |
 | `/-/identity/api/v1/access-tokens` | personal access tokens | JSON | end user |
 
-`/-/identity/api/auth/...` without the version, the module's old paths under `/identity`, and `/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root of the public listener answer 404. An app or a script that stored an old issuer is set to the full issuer URL, `https://gateway:7820/-/identity` (an app host's `apps.home.authority`). A console reads the issuer from the Gateway that joins it. The console's own sign-in API stays at the console's `/api/auth/...`.
+`/-/identity/api/auth/...` without the version, the module's old paths under `/identity`, and `/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root of the public listener answer 404. An app or a script that stored an old issuer is set to the full issuer URL, `https://gateway:7820/-/identity` (an app host's `apps.home.authority`). A console reads the issuer from the Gateway whose home it signs people in through. The console's own sign-in API stays at the console's `/api/auth/...`.
 
 ## Apps
 
