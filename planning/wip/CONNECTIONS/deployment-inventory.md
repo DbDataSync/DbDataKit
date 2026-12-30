@@ -1,6 +1,6 @@
 # How connections, bindings and definitions reach a server today
 
-Read from the code and docs on `dev` at `25922aa71`. Nothing was run. This is a working note for a discussion, not a plan.
+Sections 1 to 6 were read from the code and docs on `dev` at `25922aa71`; sections 8 to 11 at `9804c109c`. Nothing was run. This is a working note for a discussion, not a plan.
 
 ## 1. What has to arrive
 
@@ -62,7 +62,7 @@ No subject I read covers deploying several definitions and their bindings as one
 
 ## 6. Not checked
 
-Sync's own connection files inside a package, app instance data bindings, subscriptions' delivery, how an agent's model connection is meant to reach a Runner (AGENTS-6), and whether a Runner refuses a binding to an unknown name.
+Sync's own connection files inside a package, subscriptions' delivery, how an agent's model connection is meant to reach a Runner (AGENTS-6), and whether a Runner refuses a binding to an unknown name.
 
 ## 7. What the options will have to settle
 
@@ -70,3 +70,53 @@ Sync's own connection files inside a package, app instance data bindings, subscr
 2. What is the unit of a deploy: one definition, or a named set with its bindings and connections?
 3. Does a connection change ever take effect without someone choosing to send it?
 4. During a cutover, what happens to runs in flight and to work that starts halfway?
+
+## 8. Deploys as they stand
+
+A **deploy** is one build of one Workspace project sent to one server (`ConsoleDeploys`, the `deploys` module).
+
+- **Record.** One row per item of the build: project, workspace, build, target, channel, version, mode, signature, build record, who, when, outcome. Refusals are kept too. There is no column for the bindings it set.
+- **Not a unit.** A Build project's refresh package and its operations package are two deploys. If the second is refused, the first stays.
+- **Preflight.** Only this path runs it: a package served in production is staged, checked, then activated.
+- **Runs hang off deploys.** The Workspace's Runs, Deploy and Provisioning tabs act on the newest deploy of the draft that a Runner took.
+- **Only builds.** Something published another way (a screen, a command line, a release) has no deploy record.
+
+## 9. Releases as they stand
+
+A **release** is an ordered list of promotions with one approval (`ConsoleReleases`, `Releases.cs`).
+
+- **An item** is: product, target server, kind, name, version, from channel, to channel, and optionally a source server.
+- **States:** draft, approved, running, stopped, succeeded, abandoned. Items run in order and the first failure stops it. **Resume** continues from there.
+- **No way back.** Finished items stay done. A release does not record what each channel served before.
+- **No bindings or connections.** The promotion it sends has none, so the target must already be bound.
+- **No preflight.** Neither the release nor the promotion code runs it, so a package a release serves in production is not checked first.
+- **No deploy record.** The Runs tabs don't see a version that a release promoted.
+- **Agents.** A version with an evaluation warning fails its item, since a release cannot confirm it.
+- **Trusted code.** Approving a release approves each action version. App approvals are not moved.
+- **Kinds.** Runner packages, and every Gateway kind except `app-instance` and `app-approval`.
+
+## 10. Apps and app instances
+
+An app has two parts that move differently.
+
+| | App version | App instance |
+| --- | --- | --- |
+| Holds | code, manifest | name, app, channel, version pin, settings, **data bindings**, preview of |
+| Scope | a Gateway group, published per channel | one Gateway group; its name is unique there |
+| Binding | declares the Store models it uses | model to **data copy** name (`default` if unset), or a preview binding |
+| History | numbered versions | saved as a definition; a save takes effect at once |
+| Moved by a release | yes | **no**: its host names and sign-in clients belong to the group |
+
+- **An instance follows its channel unless pinned.** Publishing or promoting an app version moves every unpinned instance of that channel at once.
+- **A deploy of an app goes straight to production** (`PUT /api/v1/apps/{name}`), whatever channel the request names. The exception is a preview, which goes to a non-production channel with an instance pinned to it. The app call takes no signature or build record.
+- **A trusted app also needs an approval** for its exact bytes, per group. A release does not carry it, so the target group approves separately.
+- **Instance bindings are not channel bindings.** They name a copy of data, not a connection, and the channel does not change what they write. An instance in `test` can write production's data, with a warning.
+- **Host names** are a separate file of the Gateway's configuration folder (`gateway/host-bindings.yaml`), naming instances.
+
+## 11. What this adds for the design
+
+1. **Three records of "what went where"** that don't know about each other: deploys, releases, and each target's own definition events.
+2. **Three meanings of "binding":** a Runner or Gateway slot per channel, a console delivery or model slot per channel, and an instance's model to data copy.
+3. **Two meanings of "instance of a thing in a channel":** an app instance is a named object with its own settings; a Runner package has exactly one per channel and group. A deployment design has to say whether packages get named instances too.
+4. **Apps are the furthest from the common path:** their own publish route, no staging on deploy, approvals and instances outside releases.
+5. **Releases are the closest thing to a deployment** but lack bindings, connections, a switch at one moment, and rollback.
