@@ -78,7 +78,7 @@ public sealed record ConnectorRuntimeOptions
 /// <item>Each call and each refusal is a span, a log line and an audit record (<see cref="HostedCall"/>).</item>
 /// </list>
 /// </summary>
-public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretResolver secrets, ISlotResolver slots, ConnectorRuntimeOptions? options = null) : IConnectorRuntime
+public sealed partial class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretResolver secrets, ISlotResolver slots, ConnectorRuntimeOptions? options = null) : IConnectorRuntime
 {
     /// <summary>The operation the outbound gate names when it refuses a hosted connection.</summary>
     public const string OutboundOperation = "connection.hosted";
@@ -96,6 +96,7 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
     public async Task<HostedConnection> OpenAsync(HostedOpenRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.Api == HostedModels.Id) return await OpenModelAsync(request, ct).ConfigureAwait(false);
         ConnectionDefinition? definition;
         try { definition = catalog.Find(request.Connection); }
         catch (InvalidDataException e) { throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Other, "connection-unreadable"), $"The connection '{request.Connection}' bound to the slot '{request.Slot}' cannot be read: {e.Message}", e); }

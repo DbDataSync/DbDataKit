@@ -176,8 +176,7 @@ DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConfig.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConfigDirectory.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConfigFile.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConnectionFile.cs: 4
-DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayModules.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayOptions.cs: 33
+DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayOptions.cs: 32
 DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayStateConfig.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Data/ActiveQueries.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Data/DataSourceCatalog.cs: 1
@@ -875,9 +874,9 @@ Shared/src/DbDataKit.Apps.Bundling/IAppBundler.cs: 3
 Shared/src/DbDataKit.Apps.Bundling/README.md: 5
 Shared/src/DbDataKit.Apps.Bundling/VendoredPackageStore.cs: 2
 Shared/src/DbDataKit.Apps.Host/AppAbout.cs: 2
-Shared/src/DbDataKit.Apps.Host/AppDataGateway.cs: 7
+Shared/src/DbDataKit.Apps.Host/AppDataGateway.cs: 5
 Shared/src/DbDataKit.Apps.Host/AppInstanceGrants.cs: 2
-Shared/src/DbDataKit.Apps.Host/AppSessions.cs: 3
+Shared/src/DbDataKit.Apps.Host/AppSessions.cs: 2
 Shared/src/DbDataKit.Apps.Host/AppShell.cs: 7
 Shared/src/DbDataKit.Apps.Host/AppSite.cs: 6
 Shared/src/DbDataKit.Apps.Host/AppStorageEndpoint.cs: 1
@@ -1426,7 +1425,7 @@ Shared/src/DbDataKit.State/Definitions/PublishArtifacts.cs: 1
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs: 12
 Shared/src/DbDataKit.State/Delivery/SubscriptionStore.cs: 1
 Shared/src/DbDataKit.State/EngineFeatures.cs: 3
-Shared/src/DbDataKit.State/Identity/IdentityModule.cs: 5
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs: 3
 Shared/src/DbDataKit.State/Identity/IdentityStores.cs: 1
 Shared/src/DbDataKit.State/InviteStore.cs: 1
 Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs: 9
@@ -2392,7 +2391,7 @@ docs/agents/context-window.md: 1
 docs/agents/context.md: 2
 docs/agents/order.txt: 1
 docs/apps-testing.md: 35
-docs/apps.md: 33
+docs/apps.md: 32
 docs/bi-tools-on-semantic-models.md: 10
 docs/channel-bindings.md: 6
 docs/code-comments.md: 1
@@ -2412,11 +2411,11 @@ docs/semantic/catalog.md: 4
 docs/semantic/models-and-semantic-models.md: 1
 docs/semantic/presentation.md: 1
 docs/semantic/semantic-sql.md: 1
-docs/serving-layer.md: 47
+docs/serving-layer.md: 45
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 130
-docs/ui-editors.md: 273
+docs/ui-editors.md: 267
 docs/views-testing.md: 11
 docs/views.md: 71
 duckdb.pin: 1

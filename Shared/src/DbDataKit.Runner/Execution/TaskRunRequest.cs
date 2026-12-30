@@ -57,6 +57,12 @@ public sealed record TaskRunRequest
     /// <summary>The read slots that use the binding of the production channel their channel reads from (<see cref="DbDataKit.Runner.Protocol.Server.ISlotResolver.ReadLoginOnly"/>): each is given its read login only.</summary>
     public IReadOnlyCollection<string> ReadLoginOnlySlots { get; init; } = [];
 
+    /// <summary>The definitions the run is given (<see cref="TaskStart.Definitions"/>): <c>kind:name</c> to the version active in the run's channel when it started.</summary>
+    public IReadOnlyDictionary<string, int> Definitions { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>The model each agent of <see cref="Definitions"/> is bound to in the run's channel (<see cref="TaskStart.AgentModels"/>).</summary>
+    public IReadOnlyDictionary<string, string> AgentModels { get; init; } = new Dictionary<string, string>();
+
     /// <summary>The task's connection slots as the manifest declares them: the ones that name an injection form (<see cref="ConnectionSlot.Env"/>) have their login put in the process's environment (plan 28c E02).</summary>
     public IReadOnlyList<ConnectionSlot> Slots { get; init; } = [];
 

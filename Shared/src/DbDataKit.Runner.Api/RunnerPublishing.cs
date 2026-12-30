@@ -125,7 +125,7 @@ public sealed partial class RunnerPublishing
     /// Its audit is the runner's (<c>runner.package.*</c>), its owner rules are <see cref="OwnerScope"/>'s, its upload cap and payload owner are this runner's.
     /// </summary>
     public DbDataKit.State.Api.DefinitionsApi Api => _api ??= new DbDataKit.State.Api.DefinitionsApi(Publisher, _store, RunnerPackages.Kinds(), _payloads, _settings, "runner", AuditShared, null, MaxArtifactBytes, _verifier, null, Publishers,
-        [new IntegrationKindHook(this)], PayloadOwner);
+        [new IntegrationKindHook(this), new AgentKindHook(this, DbDataKit.Agents.AgentDefinitions.Agent), new AgentKindHook(this, DbDataKit.Agents.AgentDefinitions.Skill)], PayloadOwner);
 
     /// <summary>
     /// A host's rule about the channels it serves (the console's embedded runner serves no production channel until an administrator chose it): says why a channel is refused, or null. Asked by every publish, activate, switch and
@@ -332,10 +332,15 @@ public sealed partial class RunnerPublishing
 
     // ---- publish
 
-    /// <summary>What a publish of <paramref name="manifest"/> checks before anything is stored: the names, the channel this host serves, and that the package's triggers make no loop across the channel's packages (plan 28a R13). Throws <see cref="RunnerPublishException"/>.</summary>
-    internal void CheckPublish(string name, string channel, string manifest)
+    /// <summary>
+    /// What a publish of <paramref name="manifest"/> checks before anything is stored: the names, the channel this host serves, and that the package's triggers make no loop across the channel's packages (plan 28a R13). A built-in package's
+    /// name is the runner's own (<see cref="BuiltInPackageNames"/>): only the runner's install of it (<paramref name="builtIn"/>) publishes under it, so no publisher can stand in for a built-in package. Throws <see cref="RunnerPublishException"/>.
+    /// </summary>
+    internal void CheckPublish(string name, string channel, string manifest, bool builtIn = false)
     {
         if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
+        if (!builtIn && BuiltInPackageNames.Contains(name))
+            throw new RunnerPublishException(403, $"'{name}' is the name of a package this runner ships with its program and installs itself, so nothing else is published under it. Publish the package under another name.");
         if (ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
         RequireChannelServed(channel);
         if (PackageManifestReader.Load(manifest, $"{Kind}/{name}") is { Ok: true, Manifest: { } candidate })
@@ -351,7 +356,7 @@ public sealed partial class RunnerPublishing
         var target = $"{input.Name}/{input.Channel}";
         try
         {
-            CheckPublish(input.Name, input.Channel, input.Manifest);
+            CheckPublish(input.Name, input.Channel, input.Manifest, builtIn: actor == BuiltInInstaller.Actor);
             var refs = new List<ArtifactRef>();
             foreach (var file in input.Files)
             {
@@ -384,9 +389,9 @@ public sealed partial class RunnerPublishing
     }
 
     /// <summary>The refusal of an unsigned version where <c>require_signatures</c> is on, without its closing full stop.</summary>
-    internal static string UnsignedMessage(string name, SignatureVerdict verdict) =>
-        $"This runner requires signed versions (require_signatures is on) and the {Kind} '{name}' has no valid signature: the signature of its manifest, which lists every file's path and SHA-256, is missing"
-        + (verdict.Message is null ? "" : $" ({verdict.Message})") + ". Publish it signed with a key an administrator trusts for integration, or have an administrator turn require_signatures off";
+    internal static string UnsignedMessage(string name, SignatureVerdict verdict, string kind = Kind) =>
+        $"This runner requires signed versions (require_signatures is on) and the {kind} '{name}' has no valid signature: the signature of its manifest, which lists every file's path and SHA-256, is missing"
+        + (verdict.Message is null ? "" : $" ({verdict.Message})") + $". Publish it signed with a key an administrator trusts for {kind}, or have an administrator turn require_signatures off";
 
     // ---- life cycle
 

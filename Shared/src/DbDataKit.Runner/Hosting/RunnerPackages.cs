@@ -1,3 +1,4 @@
+using DbDataKit.Agents;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Runner.Scheduler;
 using DbDataKit.State;
@@ -13,8 +14,16 @@ public static class RunnerPackages
 {
     public const string Kind = DefinitionVersionSource.Kind;
 
-    /// <summary>The registry a runner accepts: <c>integration</c>, staged by default (plan 30 section 3.1: runner kinds stage and activate by themselves once every runner is ready; <c>serve</c> stays selectable), checked by <see cref="Check"/>.</summary>
-    public static DefinitionKinds Kinds() => new DefinitionKinds().Register(new DefinitionKind(Kind, ["runner"], PublishMode.Stage) { Validator = candidate => Check(candidate), SlotsOf = SlotsOfManifest, Formats = DefinitionFormats.Of(PackageManifest.FormatVersion), FormatOf = FormatOfManifest });
+    /// <summary>
+    /// The registry a runner accepts: <c>integration</c>, staged by default (plan 30 section 3.1: runner kinds stage and activate by themselves once every runner is ready; <c>serve</c> stays selectable), checked by <see cref="Check"/>; and
+    /// the kinds <c>agent</c> and <c>skill</c>, which a package depends on to run an agent in its task (<see cref="AgentDefinitions"/>).
+    /// </summary>
+    public static DefinitionKinds Kinds() => AgentDefinitions.Register(
+        new DefinitionKinds().Register(new DefinitionKind(Kind, ["runner"], PublishMode.Stage) { Validator = candidate => Check(candidate), SlotsOf = SlotsOfManifest, Formats = DefinitionFormats.Of(PackageManifest.FormatVersion), FormatOf = FormatOfManifest }),
+        "runner");
+
+    /// <summary>The kinds a runner publishes, binds and serves, in the order its API lists them.</summary>
+    public static IReadOnlyList<string> KindNames { get; } = [Kind, AgentDefinitions.Agent, AgentDefinitions.Skill];
 
     /// <summary>The number of the manifest's <c>schema: package/&lt;n&gt;</c> line (24a UC01: the manifest's format); null when it has none or does not say a number, which the manifest reader then reports.</summary>
     public static int? FormatOfManifest(string manifest) =>

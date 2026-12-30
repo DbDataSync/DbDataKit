@@ -142,6 +142,7 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         };
         foreach (var (name, value) in start.Inputs) info.Inputs[name] = value;
         foreach (var (slot, handle) in start.ConnectionHandles) info.ConnectionHandles[slot] = handle;
+        foreach (var (definition, version) in start.Definitions) info.Definitions[definition] = version;
         return info;
     }
 

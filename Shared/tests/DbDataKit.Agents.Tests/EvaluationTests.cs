@@ -282,21 +282,16 @@ public sealed class EvaluationTests
     // ---- the gate ----
 
     [Theory]
-    [InlineData(null, 0.5, null)]                                                                            // no minimum: nothing is refused
+    [InlineData(null, 0.5, null)]                                                                            // no minimum: nothing is warned of
     [InlineData(0.8, 0.85, null)]
     [InlineData(0.8, 0.8, null)]
-    [InlineData(0.8, 0.62, "its last evaluation scored 0.62 (5 of 8 cases passed), below the minimum of 0.80 set for prod")]
-    [InlineData(0.8, null, "has not been evaluated there")]
-    public void A_promotion_below_the_minimum_is_refused_naming_the_score(double? minimum, double? score, string? words)
+    [InlineData(0.8, 0.62, "sales-helper 3 scored 0.62 in its last evaluation (5 of 8 cases passed), below the minimum of 0.80 set for prod.")]
+    [InlineData(0.8, null, "sales-helper 3 has never been evaluated, and a minimum evaluation score of 0.80 is set for prod.")]
+    public void A_promotion_below_the_minimum_warns_naming_the_score(double? minimum, double? score, string? words)
     {
-        var refusal = EvaluationGate.Refusal("sales-helper", "3", "prod", (decimal?)minimum, (decimal?)score, 5, 8);
+        var warning = EvaluationGate.Warning("sales-helper", "3", "prod", (decimal?)minimum, (decimal?)score, 5, 8);
 
-        if (words is null) Assert.Null(refusal);
-        else
-        {
-            Assert.StartsWith("sales-helper 3 cannot be promoted to prod", refusal, StringComparison.Ordinal);
-            Assert.Contains(words, refusal, StringComparison.Ordinal);
-        }
+        Assert.Equal(words, warning);
     }
 
     // ---- the host over the runner ----

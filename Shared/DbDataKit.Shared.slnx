@@ -81,6 +81,7 @@
     <Project Path="src/DbDataKit.Knowledge.Onnx/DbDataKit.Knowledge.Onnx.csproj" />
     <Project Path="src/DbDataKit.Agents/DbDataKit.Agents.csproj" />
     <Project Path="src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
+    <Project Path="src/DbDataKit.Agents.Runner/DbDataKit.Agents.Runner.csproj" />
     <Project Path="src/DbDataKit.Lineage/DbDataKit.Lineage.csproj" />
     <Project Path="src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
     <Project Path="src/DbDataKit.Testing.FileServers/DbDataKit.Testing.FileServers.csproj" />
@@ -128,6 +129,7 @@
     <Project Path="src/DbDataKit.Runner.FileConnections/DbDataKit.Runner.FileConnections.csproj" />
     <Project Path="src/DbDataKit.Runner.Limits/DbDataKit.Runner.Limits.csproj" />
     <Project Path="src/DbDataKit.Runner.Metadata/DbDataKit.Runner.Metadata.csproj" />
+    <Project Path="src/DbDataKit.Runner.Agents/DbDataKit.Runner.Agents.csproj" />
     <Project Path="src/DbDataKit.Jobs/DbDataKit.Jobs.csproj" />
     <Project Path="src/DbDataKit.Jobs.Api/DbDataKit.Jobs.Api.csproj" />
     <Project Path="src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj" />

@@ -242,6 +242,8 @@ internal sealed class InProcessRun : IRunBackend
     /// <summary>The run's answer, kept in this object only: an in-process run has no console to hand it to, so it is read back by whoever ran the job.</summary>
     public string? Answer { get; private set; }
 
+    public IRunAgents Agents => _env.Agents ?? NoAgents.Instance;
+
     public Task AnswerAsync(string json, CancellationToken ct)
     {
         Answer = json;

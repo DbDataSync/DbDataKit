@@ -48,8 +48,11 @@ public sealed class AgentStore(StateDatabase database)
 {
     private const string Module = AgentsModule.Name;
 
+    /// <summary>The origin of a conversation an agent had in a Runner task: its turns are the model calls of one model handle of a run, with no person in it.</summary>
+    public const string RunnerOrigin = "runner";
+
     /// <summary>Where a conversation came from.</summary>
-    public static IReadOnlyList<string> Origins { get; } = ["console", "mcp", "serving"];
+    public static IReadOnlyList<string> Origins { get; } = ["console", "mcp", "serving", RunnerOrigin];
 
     // ---- conversations ----
 
