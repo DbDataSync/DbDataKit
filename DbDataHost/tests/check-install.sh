@@ -12,6 +12,9 @@
 # and their logins in the Runner's secret store, never in a variable (DbDataHost/tests/check-build-package.sh). The Runner's store is then given
 # a password its login does not take, and `dbdatakit state reset runner` puts the two back in step (DbDataHost/tests/check-state-reset.sh). A
 # second install changes nothing, leaves the host's container running and prints the upgrade to the release.
+# Last, this machine stands for a second one: a console runs alone from the release's program (prefix ddk1), and `install.sh --system -- join` installs
+# the host with a token for the Runner of the group eu. A refused join leaves the host stopped with the console's message; then, with the token on
+# standard input, host.yaml names the Runner of group eu alone, no console container of this host runs, and the Runner joins the console.
 # Run as root, as the install and the host service are, from the root of the repository, with the images built, the host's zip packaged
 # (DbDataHost/scripts/package.sh <version> <release folder>; the release carries it, and the install on Linux does not use it) and the Build runtime
 # package written (DbDataBuild/scripts/publish-runtime.sh linux-x64 <folder>):
@@ -37,9 +40,16 @@ port=${DBDATAKIT_TEST_RELEASES_PORT:-8099}
 registry_port=${DBDATAKIT_TEST_REGISTRY_PORT:-5000}
 registry=localhost:$registry_port
 repo=dbdatakit-test/host
-server_pid=
+server_pid= console_pid=
 cleanup() {
   status=$?
+  if [[ -n $console_pid ]]; then
+    kill "$console_pid" 2> /dev/null || true
+    [[ $status == 0 ]] || { echo "--- the console of the second machine's join"; cat "$work/console.log" 2> /dev/null || true; }
+    docker rm -f $(docker ps -aq --filter label=dbdatakit.host=ddk1) > /dev/null 2>&1 || true
+    docker network rm $(docker network ls -q --filter label=dbdatakit.host=ddk1) > /dev/null 2>&1 || true
+    docker volume rm $(docker volume ls -q --filter label=dbdatakit.host=ddk1) > /dev/null 2>&1 || true
+  fi
   if [[ $status != 0 ]]; then
     for container in $(docker ps -aq --filter label=dbdatakit.host.self=dbdatakit) $(docker ps -aq --filter label=dbdatakit.host=dbdatakit); do
       echo "--- $(docker inspect -f '{{.Name}}' "$container")"; docker logs --tail 100 "$container" 2>&1 || true
@@ -227,3 +237,57 @@ grep -qF 'Kept `host.yaml` in the settings folder of the host service (`dbdataki
 grep -q "The install started nothing" "$work/install-second.txt" || { echo "the second install did not say it started nothing"; exit 1; }
 grep -qF "dbdatakit upgrade --images $releases/images.json" "$work/install-second.txt" || { echo "the second install did not print the upgrade to its release"; exit 1; }
 echo "the second install kept host.yaml and printed the upgrade, and the host's container ran on through it"
+
+echo "=== install.sh --system -- join: a second machine joins a console with one command and nothing to edit"
+docker rm -f $(docker ps -aq --filter label=dbdatakit.host.self=dbdatakit) > /dev/null
+docker rm -f $(docker ps -aq --filter label=dbdatakit.host=dbdatakit) > /dev/null
+docker network rm $(docker network ls -q --filter label=dbdatakit.host=dbdatakit) > /dev/null
+docker volume rm $(docker volume ls -q --filter label=dbdatakit.host=dbdatakit) > /dev/null
+rm -rf /etc/dbdatakit /usr/local/bin/dbdatakit
+# the console's machine: the release's program runs a console alone, as `serve` on a machine of its own would
+unzip -q "$packages/dbdatakit-v$version-linux-x64.zip" -d "$work/console-program"
+program=$work/console-program/dbdatakit
+chmod 0755 "$work" "$program"
+mkdir -m 0755 "$work/console-machine"
+cat > "$work/console.yaml" <<EOF
+schema: host/1
+prefix: ddk1
+folders: $work/console-machine
+watch_seconds: 2
+services:
+  console:
+    image: $(docker image inspect --format '{{.Id}}' "${images[console]}")
+state:
+  engine: postgres
+  image: $(docker image inspect --format '{{.Id}}' "${images[state]}")
+EOF
+"$program" serve --settings "$work/console.yaml" > "$work/console.log" 2>&1 &
+console_pid=$!
+# the address the two machines reach each other at
+machine=$(hostname -I | awk '{ print $1 }')
+for _ in $(seq 1 90); do curl --noproxy "*" -skf "https://$machine:7800/version" > /dev/null && break; sleep 2; done
+made=$("$program" setup invite host runner:eu --machine "$machine" --url "https://$machine:7800" --format json --settings "$work/console.yaml")
+token=$(jq -r .data.token <<< "$made")
+thumbprint=$(jq -r .data.suite_root <<< "$made")
+join_words=(join --console "https://$machine:7802" --token - --suite-root "$thumbprint")
+
+# refused: the token is for another machine, so it is not spent, the host is not started and the console's message says why
+if run_install refused -- "${join_words[@]}" --machine other.example.com <<< "$token"; then echo "a refused join ended the install well"; exit 1; fi
+grep -q "The join token was made for the machine $machine" "$work/install-refused.txt" || { echo "the refused join did not say why"; exit 1; }
+[[ -z $(host_container) && -z $(docker ps -aq --filter label=dbdatakit.host=dbdatakit) ]] || { echo "after a refused join a container of the host is there"; exit 1; }
+[[ -f /etc/dbdatakit/join-pending ]] || { echo "after a refused join the host does not have the join to make"; exit 1; }
+echo "a refused join ended the install with the console's message and no host container"
+
+run_install joined -- "${join_words[@]}" --machine "$machine" <<< "$token"
+[[ $(sed -n '/^services:/,/^[a-z]*:/p' /etc/dbdatakit/host.yaml | grep -E '^  [a-z]') == "  runner:" ]] && grep -qx "    group: eu" /etc/dbdatakit/host.yaml \
+  || { cat /etc/dbdatakit/host.yaml; echo "services: does not name the Runner of group eu alone"; exit 1; }
+[[ ! -e /etc/dbdatakit/join-pending && ! -e /etc/dbdatakit/console ]] || { echo "the join left its mark, or a console started"; exit 1; }
+[[ -z $(docker ps -aq --filter label=dbdatakit.host=dbdatakit --filter name=console) ]] || { echo "a console container of the joined machine is there"; exit 1; }
+for _ in $(seq 1 120); do
+  listed=$(docker exec ddk1-console dbdatakit-console instance list --format json 2> /dev/null || true)
+  if jq -e --arg u "https://$machine:7840" '.data.instances[]? | select((.url | startswith($u)) and .ready == true)' <<< "$listed" > /dev/null; then break; fi
+  sleep 2
+done
+jq -e --arg u "https://$machine:7840" '.data.instances[]? | select((.url | startswith($u)) and .ready == true)' <<< "$listed" > /dev/null \
+  || { echo "the runner of the second machine did not join the console: $listed"; exit 1; }
+echo "the second machine installed with one command: services: names the Runner of group eu alone, no console started, and the Runner joined the console"

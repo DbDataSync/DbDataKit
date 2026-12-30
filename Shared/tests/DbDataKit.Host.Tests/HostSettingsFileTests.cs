@@ -1,5 +1,6 @@
 using DbDataKit.Config.Yaml;
 using DbDataKit.Hosting.Startup;
+using DbDataKit.Web.Trust;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host.Tests;
@@ -162,6 +163,104 @@ public sealed class HostSettingsFileTests
         finally
         {
             Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // the settings as the install writes them: the four services of the suite, with the state database the host runs
+    private static string Installed(string folders) => $"""
+        schema: host/1
+        folders: {folders}
+        # the machine's services
+        services:
+          console:
+            image: {Digest}
+          gateway:
+            image: {Digest}
+            publish: [7821, 7820, 7822]
+          runner:
+            image: {Digest}
+          workspace:
+            image: {Digest}
+
+        # the services' state
+        state:
+          engine: postgres
+          image: {Digest}
+
+        """.Replace("\r\n", "\n");
+
+    private static readonly HostConsole Remote = new(new Uri("https://console.example.com:7800"), Thumbprint["sha256:".Length..], "m2.example.com");
+
+    [Fact]
+    public void A_join_on_a_machine_whose_host_started_no_service_writes_the_services_the_token_names_and_the_console()
+    {
+        var folders = Directory.CreateTempSubdirectory("host-settings-join-").FullName;
+        try
+        {
+            var path = Path.Combine(folders, "host.yaml");
+            File.WriteAllText(path, Installed(folders));
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            Assert.True(HostSettingsFile.TakesServicesFromToken(HostSettingsFile.Load(path)));
+            HostSettingsFile.CheckJoin(path, Remote);
+            Assert.Equal(Installed(folders), File.ReadAllText(path));
+
+            HostSettingsFile.WriteJoin(path, Remote, [new HostGrant("runner", "eu", ["runner"]), new HostGrant("gateway", null, [])]);
+
+            var written = File.ReadAllText(path);
+            Assert.StartsWith($"schema: host/1\nfolders: {folders}\n# the machine's services\nservices:\n  gateway:\n    image: {Digest}\n    publish: [7821, 7820, 7822]\n" +
+                $"  runner:\n    image: {Digest}\n    group: eu\n\n# the services' state\nstate:\n  engine: postgres\n  image: {Digest}\n", written);
+            var settings = HostSettingsFile.Load(path);
+            Assert.Equal(["gateway", "runner"], settings.Services.Select(s => s.Name).Order(StringComparer.Ordinal));
+            Assert.Equal("eu", settings.Services.Single(s => s.Name == "runner").Group);
+            Assert.Equal(Remote, settings.Console);
+            if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+        }
+        finally
+        {
+            Directory.Delete(folders, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Settings_an_administrator_narrowed_and_a_machine_that_ran_a_service_keep_their_services()
+    {
+        var folders = Directory.CreateTempSubdirectory("host-settings-join-").FullName;
+        try
+        {
+            var path = Path.Combine(folders, "host.yaml");
+            File.WriteAllText(path, $"schema: host/1\nfolders: {folders}\nservices:\n  runner:\n    image: {Digest}\n");
+            Assert.False(HostSettingsFile.TakesServicesFromToken(HostSettingsFile.Load(path)));
+            File.WriteAllText(path, Installed(folders));
+            // a service that has started has its host folder
+            Directory.CreateDirectory(Path.Combine(folders, "console"));
+            Assert.False(HostSettingsFile.TakesServicesFromToken(HostSettingsFile.Load(path)));
+        }
+        finally
+        {
+            Directory.Delete(folders, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_host_with_a_join_to_make_serves_no_service_until_the_mark_is_gone()
+    {
+        var folders = Directory.CreateTempSubdirectory("host-join-pending-").FullName;
+        try
+        {
+            var path = Path.Combine(folders, "host.yaml");
+            File.WriteAllText(path, Installed(folders));
+            var settings = HostSettingsFile.Load(path);
+            Assert.Same(settings, HostJoinPending.Apply(settings));
+            File.WriteAllText(HostJoinPending.PathIn(folders), "");
+            Assert.Empty(HostJoinPending.Apply(settings).Services);
+            Assert.NotNull(HostJoinPending.Apply(settings).State);
+            HostJoinPending.Clear(folders);
+            HostJoinPending.Clear(folders);
+            Assert.False(HostJoinPending.IsPending(settings));
+        }
+        finally
+        {
+            Directory.Delete(folders, recursive: true);
         }
     }
 
