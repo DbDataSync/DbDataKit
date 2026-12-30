@@ -1467,9 +1467,11 @@ the token names, here the Runner of group `eu` alone, and the install then start
 
 - The settings keep each service's image and its `publish` line, and a Runner gets the token's group. A token that names no service (a machine that
   only holds a zone's vault node) leaves no `services:` line.
-- Until the join succeeds, the host starts no service, whoever starts it: the install puts a mark (`join-pending`) in the host's folders, which the
-  join removes, and `dbdatakit status` says the machine has a join to make. A state
-  container the settings name runs meanwhile, on no network, as it does on a machine whose token names no service. Delete the file to run the listed services with no join.
+- When the install writes `host.yaml`, the host starts no service until the join succeeds, whoever starts it: the install puts a mark
+  (`join-pending`) in the host's folders, which the join removes, and `dbdatakit status` says the machine has a join to make. A state
+  container the settings name runs meanwhile, on no network, as it does on a machine whose token names no service. To run the listed services
+  with no join, delete the file and restart the host's container (`docker restart dbdatakit`): the host reads the mark when it starts.
+  When `host.yaml` was there before the install, no mark is written, and a host started after a refused join runs the services the file lists.
 - A refused join ends the install with the console's message and no host container. Make a new command on the console and run the install again
   with it after `--`.
 - The words after `--` go to the host as they are. The install refuses any command but `join`, and refuses them over a host that runs already: a
@@ -1477,8 +1479,10 @@ the token names, here the Runner of group `eu` alone, and the install then start
 
 On Windows, `dbdatakit service install ... -- join ...` does the same, for a new VM: it marks the VM's host as having a join to make, starts the
 VM, waits for the host in it and runs the command there. A refused join shuts the VM down and leaves the Windows service registered and not
-started; run `Start-Service DbDataKit` and `dbdatakit join` with a new command. `dbdatakit vm create ... -- join ...` does the same on Linux
-([vm-keeper.md](vm-keeper.md#a-machine-that-joins-a-console)).
+started; run `Start-Service DbDataKit` and `dbdatakit join` with a new command. When the host in the VM is not ready in time, `service install`
+ends before it registers the service and leaves the VM running, and it refuses `-- join` for a VM that is there already: run
+`dbdatakit service install` again with no `-- join` and none of the options of a new VM, then `dbdatakit join` with a new command.
+`dbdatakit vm create ... -- join ...` does the same as the install on Linux ([vm-keeper.md](vm-keeper.md#a-machine-that-joins-a-console)).
 
 ### The host's suite key
 

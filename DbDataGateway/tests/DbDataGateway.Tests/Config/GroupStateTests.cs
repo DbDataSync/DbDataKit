@@ -58,12 +58,15 @@ public sealed class GroupStateTests : IAsyncLifetime
     private static readonly string[] Sqlite = ["--Gateway:State:Engine=sqlite"];
 
     /// <summary>An instance in a data directory of its own (or a shared one), on the state the arguments name.</summary>
+    // what a test changes in the services of the instances it starts next
+    private Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? _services;
+
     private WebApplication Instance(string dataDirectory, params string[] state)
     {
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(dataDirectory));
         var serverYaml = Path.Combine(GatewayConfigFile.DirectoryIn(dataDirectory), "server.yaml");
         if (!File.Exists(serverYaml)) File.WriteAllText(serverYaml, "schemaVersion: 2\ntls: { mode: selfSigned }\n");
-        var app = TestGateway.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", .. state]);
+        var app = TestGateway.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", .. state], overrideServices: _services);
         _apps.Add(app);
         return app;
     }
@@ -269,7 +272,9 @@ public sealed class GroupStateTests : IAsyncLifetime
             });
             await tenant.StartAsync();
             authority = tenant.Urls.Single() + "/t/v2.0";
-            string[] entra = [$"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=tenant-secret"];
+            await using var entraSecret = await VaultedEntraSecret.StartAsync("tenant-secret", Path.Combine(_root, "a"), Path.Combine(_root, "b"));
+            _services = entraSecret.Services;
+            string[] entra = [$"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", $"--Gateway:Identity:Entra:ClientSecret={VaultedEntraSecret.Reference}"];
 
             // the first instance makes the group's keys and joins a console; the second is given copies of the keys, as an operator would, and joins too
             var (dirA, dirB) = (Path.Combine(_root, "a"), Path.Combine(_root, "b"));

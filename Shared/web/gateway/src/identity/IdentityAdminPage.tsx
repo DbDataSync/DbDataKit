@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, useIsAdmin, type Crumb } from '@dbdatakit/shell'
 import { identityApi, type Place } from './api'
 import { AttributeMappingsCard } from './AttributeMappings'
+import { UpstreamSignInCard } from './UpstreamSignIn'
 
 /** The frame a host draws around the page: the Gateway's rail, or the identity home's own. */
 export type Frame = (props: { crumbs: Crumb[]; children: ReactNode }) => ReactNode
@@ -56,6 +57,9 @@ export function IdentityAdminPage({ Frame }: { Frame: Frame }) {
       <div className="pane" data-testid="identity-admin">
         <div className="page-head"><h1 className="page-title">Identity home</h1><span className="page-note">Who people are and what they may do, for this Gateway group, and for the console if it signs people in here.</span></div>
         <ErrorBanner error={error} />
+
+        <h2 className="card-title">Signing in from outside</h2>
+        <UpstreamSignInCard />
 
         <h2 className="card-title">People</h2>
         <div className="card flush" data-testid="identity-people">

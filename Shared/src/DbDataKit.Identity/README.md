@@ -79,13 +79,13 @@ Where the console keeps the people who sign in through the home:
 - Their role on the console is what the home gives them in the app `console` (an assignment `app:console`, to them or to one of their groups, or a mapping of one of their Windows or Entra groups): `admin` or `viewer`. A person without such a role is refused, and the console forgets them.
 - Their roles on each server the console manages are what the home gives them on that server (`server:<id>`, and `server:<id>/<project>` for one project), lowered by the console's ceiling for that server. The role on the console gives nothing on a server. Example: Vic is a viewer of the console (`app:console`) and has no assignment on the Runner `runner-eu`; the Runner's screens refuse him until an administrator gives him a role there (`sudo dbdatakit gateway identity assign --user <id> --server runner-eu --roles viewer`, or the role assignments of the Gateway's Identity home screen).
 - The console asks the home again with the session's refresh token every 5 minutes. A role taken away at the home stops working at the console within that time. When the home cannot be reached, the last answer counts for 10 more minutes. After that the person holds no role on the servers the console manages until the home answers again.
-- When the console forgets the Gateway that holds its home (**Servers**, **Forget**), it forgets the home too, with its client secret and every session through it, and removes `identity.home` when it names that Gateway. The next Gateway that joins becomes the home, or, at the console's next start, the earliest-joined one left.
+- When the console forgets the Gateway that holds its home (**Servers**, **Forget**), it forgets the home too, with its client secret and every session through it. Its people hold no role on the console or its servers from then on. The console also removes `identity.home` when it names that Gateway. The next Gateway that joins becomes the home, or, at the console's next start, the earliest-joined one left.
 
 ### Choosing another Gateway group
 
 An administrator chooses another group in one of two ways:
 
-- The **Users** screen: **Sign in through**, then **Change**.
+- The **Users** screen: on the card **Identity home**, choose the Gateway, then **Change the identity home**.
 - `sudo dbdatakit console setup identity-home <gateway>` on the console's machine; without a Gateway it shows the setting, the home in use and the Gateways to choose from. With the console stopped, `--recovery` writes the setting and records it in the audit, and the console sets the home up at its next start.
 
 The console registers itself at the new home before it changes anything, so a Gateway that does not answer or serves no home leaves the old home in use and the message says why. Then:
@@ -95,7 +95,7 @@ The console registers itself at the new home before it changes anything, so a Ga
 - The people of the old home keep their names in the console's audit and hold no role on the console or its servers. They stay as they are at the old home.
 - The console removes its client at the old home. When the old home does not answer, the change still happens and the screen says to remove the client there.
 
-The break-glass administrators sign in as before. A file edited by hand is read at the console's next start.
+The break-glass administrators sign in as before. A file edited by hand is read each time the **Users** screen loads, and the screen says when the console does not sign people in through the named Gateway yet. The console moves there when it next sets that Gateway up: at its next start, or when the Gateway joins again.
 
 The console's own accounts are its **break-glass administrators**. They sign in with a passkey of the console and hold the role `admin` on the console and on every server it manages, within the console's ceiling for that server, so an administrator can still sign in and work when the Gateway is stopped or cannot be reached. An account holds no other role and has no role setting: `sudo dbdatakit console user invite` makes an administrator, and everyone else is invited at the identity home. The settings `DbDataKit:Auth:Windows` and `DbDataKit:Auth:Network` are not read: a console whose configuration has either one stops at start with a message naming the setting.
 

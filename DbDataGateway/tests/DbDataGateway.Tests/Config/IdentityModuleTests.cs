@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Buffers.Text;
 using System.Net;
 using System.Net.Sockets;
@@ -50,7 +51,9 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    private async Task StartAsync(params string[] more)
+    private Task StartAsync(params string[] more) => StartAsync(null, more);
+
+    private async Task StartAsync(Action<IServiceCollection>? services, params string[] more)
     {
         // a free port is looked up and released before the server binds it, so another process can take it in between: that is answered by looking up others
         for (var attempt = 1; ; attempt++)
@@ -60,7 +63,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
                 $"--Gateway:DataDirectory={dataDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{flightPort}",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}",
                 $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", .. more,
-            ]);
+            ], overrideServices: services);
             try
             {
                 await app.StartAsync();
@@ -111,12 +114,21 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         Assert.DoesNotContain(Load("identity: { accessTokenMaxDays: 30 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
 
         // Entra (O06b): the tenant over https, with the app's id and secret; no half a section
-        Assert.Contains(Load("identity: { entra: { authority: 'http://login.example/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
-        Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.ClientId");
+        Assert.Contains(Load("identity: { entra: { authority: 'http://login.example/t/v2.0', clientId: a, clientSecret: 'vault:corp/entra' } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
+        Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientSecret: 'vault:corp/entra' } }\n"), d => d.KeyPath == "Identity.Entra.ClientId");
         Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.ClientSecret");
         Assert.Contains(Load("identity: { entra: { clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
-        Assert.DoesNotContain(Load($"identity: {{ windows: {{ enabled: true{WindowsAccount} }}, entra: {{ authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'secret:x:y' }} }}\n"),
+        Assert.DoesNotContain(Load($"identity: {{ windows: {{ enabled: true{WindowsAccount} }}, entra: {{ authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'vault:corp/entra' }} }}\n"),
             d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+
+        // the app's secret is a vault reference: the Gateway's own store, any other reference and the secret itself are refused, naming the file and the setting
+        foreach (var held in new[] { "secret:dbdatakit:gateway:identity:entra", "env:ENTRA_SECRET", "file:/run/secrets/entra", "the-secret-itself", "vault:corp" })
+        {
+            var refused = Assert.Single(Load($"identity: {{ entra: {{ authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: '{held}' }} }}\n"), d => d.KeyPath == "Identity.Entra.ClientSecret");
+            Assert.Contains("`identity.entra.clientSecret` in server.yaml must be a `vault:` reference", refused.Message, StringComparison.Ordinal);
+            Assert.EndsWith("server.yaml", refused.Path, StringComparison.Ordinal);
+            Assert.DoesNotContain("the-secret-itself", refused.Message, StringComparison.Ordinal);
+        }
 
         // Windows sign-in: on Linux with one of the Gateway's Kerberos accounts, which Windows does not take
         if (OperatingSystem.IsWindows())
@@ -362,7 +374,8 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         await tenant.StartAsync();
         authority = tenant.Urls.Single() + "/t/v2.0";
 
-        await StartAsync($"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=tenant-secret", "--Gateway:Identity:Windows:Enabled=true",
+        await using var secret = await VaultedEntraSecret.StartAsync("tenant-secret", dataDirectory);
+        await StartAsync(secret.Services, $"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", $"--Gateway:Identity:Entra:ClientSecret={VaultedEntraSecret.Reference}", "--Gateway:Identity:Windows:Enabled=true",
             OperatingSystem.IsWindows() ? "--Gateway:Identity:Windows:Enabled=true" : "--Gateway:Identity:Windows:KerberosAccount=web");
         var state = app!.Services.GetRequiredService<StateDatabase>();
         new HomeDirectory(state).MapExternalGroup(ExternalSources.Entra, "g-operators", "build-1", ServerRole.Operator);
@@ -396,6 +409,55 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         var ada = Assert.Single(new IdentityUserStore(state).List());
         Assert.Equal("Ada Lovelace", ada.DisplayName);
         Assert.True(new HomeDirectory(state).RolesOn(ada.Id, "build-1").Roles.HasFlag(ServerRole.Operator));
+    }
+
+    [Fact]
+    public async Task Windows_sign_in_is_offered_and_challenged_where_the_home_is_under_the_public_listener()
+    {
+        var publicPort = 0;
+        // the home has no listener of its own here: it is mounted under /-/identity on the public one
+        app = await TestPorts.StartAsync(() =>
+        {
+            publicPort = FreePort();
+            return TestGateway.Build([
+                $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false",
+                $"--Gateway:Public:Listen=https://127.0.0.1:{publicPort}", "--Gateway:Identity:Windows:Enabled=true",
+                OperatingSystem.IsWindows() ? "--Gateway:Identity:Windows:Enabled=true" : "--Gateway:Identity:Windows:KerberosAccount=web",
+            ]);
+        });
+        using var browser = Trusting(new Uri($"https://localhost:{publicPort}"));
+
+        var page = await browser.GetStringAsync("/-/identity/sign-in");
+        Assert.Contains("identity-sign-in-windows", page);
+
+        var challenged = await browser.GetAsync("/-/identity/upstream/windows");
+        Assert.Equal(HttpStatusCode.Unauthorized, challenged.StatusCode);
+        Assert.Contains(challenged.Headers.WwwAuthenticate, h => h.Scheme == "Negotiate");
+    }
+
+    [Fact]
+    public async Task A_vault_reference_that_names_nothing_leaves_the_gateway_running_and_refuses_the_entra_sign_in()
+    {
+        var authority = "";
+        var tenantBuilder = WebApplication.CreateSlimBuilder();
+        tenantBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var tenant = tenantBuilder.Build();
+        tenant.MapGet("/t/v2.0/.well-known/openid-configuration", () => Results.Json(new { issuer = authority, authorization_endpoint = authority + "/authorize", token_endpoint = authority + "/token", jwks_uri = authority + "/keys" }));
+        await tenant.StartAsync();
+        authority = tenant.Urls.Single() + "/t/v2.0";
+
+        await using var secret = await VaultedEntraSecret.StartAsync("tenant-secret", dataDirectory);
+        await StartAsync(secret.Services, $"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=vault:corp/no-such-secret");
+        using var browser = Trusting(new Uri(IdentityUrl));
+
+        var start = await browser.GetAsync(UpstreamSignIn.EntraPath);
+        var state = System.Web.HttpUtility.ParseQueryString(start.Headers.Location!.Query)["state"]!;
+        var back = await browser.GetAsync($"{UpstreamSignIn.EntraCallbackPath}?state={Uri.EscapeDataString(state)}&code=from-tenant");
+
+        Assert.Equal(HttpStatusCode.Forbidden, back.StatusCode);
+        var page = await back.Content.ReadAsStringAsync();
+        Assert.Contains("could not read its Entra app", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("no-such-secret", page, StringComparison.Ordinal);   // the reference is for the log, not for who is signing in
     }
 
     [Fact]

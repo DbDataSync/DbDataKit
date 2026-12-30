@@ -278,6 +278,7 @@ The Gateway's machine needs MIT Kerberos, OpenLDAP's library and Cyrus SASL's GS
 
 On Windows, `kerberosAccount` and `ldap` are refused, because the Gateway takes tickets as the account it runs as and reads groups from Windows.
 On Linux, `identity.windows.enabled` without `kerberosAccount` is refused, and the message names the setting.
+The card **Signing in from outside** of the Gateway's **Identity home** page sets all three.
 
 ### What happens at a sign-in
 
