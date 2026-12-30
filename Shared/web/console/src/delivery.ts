@@ -216,9 +216,10 @@ export const deliveryApi = {
 
 // ---- alerts (plan 22a GP16) ----
 
-export interface AlertRule { kind: string; title: string; enabled: boolean; channel: string | null; recipients: string[]; cooldownMinutes: number; releaseChannel: string | null; version: number; days?: number | null }
+export interface AlertRule { kind: string; title: string; enabled: boolean; channel: string | null; recipients: string[]; cooldownMinutes: number; releaseChannel: string | null; version: number; days?: number | null; takesDays?: boolean }
 export interface FailingAlert { source: string; kind: string; recipient: string | null; lastSentAt: string; message: string | null }
-export interface AlertOverview { rules: AlertRule[]; failing: FailingAlert[]; channels: string[]; releaseChannels: string[]; problem?: string | null }
+export interface AlertServer { server: string; name: string; ready: boolean; problems: string[] }
+export interface AlertOverview { rules: AlertRule[]; failing: FailingAlert[]; channels: string[]; releaseChannels: string[]; problem?: string | null; servers?: AlertServer[] | null }
 
 /** What the alert editor holds: the recipients as the person typed them (commas, semicolons or lines), the cool-down as text. */
 export interface AlertForm { enabled: boolean; channel: string; recipients: string; cooldownMinutes: string; releaseChannel: string; days: string }
@@ -242,7 +243,7 @@ export function buildAlertRule(form: AlertForm, version: number): { body: Record
 export function alertSummary(r: AlertRule): string {
   if (!r.enabled) return 'Off.'
   const where = r.channel === null ? 'shown in the notification feed only' : `sent through ${r.channel}${r.recipients.length > 0 ? ` to ${r.recipients.join(', ')}` : ''}${r.releaseChannel ? ` (release channel ${r.releaseChannel})` : ''}`
-  return `On: ${where}; a source that keeps failing is told again after ${cooldownWords(r.cooldownMinutes)}.${r.days == null ? '' : ` It tells at ${r.days} ${r.days === 1 ? 'day' : 'days'}.`}`
+  return `On: ${where}; a source that keeps failing is told again after ${cooldownWords(r.cooldownMinutes)}.${r.days == null ? (r.takesDays ? ' It tells when a backup is older than twice the backup interval.' : '') : ` It tells at ${r.days} ${r.days === 1 ? 'day' : 'days'}.`}`
 }
 
 export function cooldownWords(minutes: number): string {

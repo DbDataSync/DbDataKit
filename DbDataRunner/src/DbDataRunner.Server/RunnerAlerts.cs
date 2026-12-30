@@ -21,11 +21,16 @@ public sealed class RunnerAlerts(ServerAlerter alerter) : BackgroundService
     /// <summary>The Runner's alerts over its state, its links and its engine.</summary>
     public static RunnerAlerts Create(RunnerSettings settings, StateDatabase state, LinkBook links, RunnerHost engine, DbDataKit.Outbound.OutboundGate? outbound, ILogger? log, TimeProvider? time = null) =>
         new(new ServerAlerter(settings.Volume, state, "runner", Environment.MachineName, ServerAlertFolder.RunnerKinds, links, new EngineSecrets(engine),
+            connections: name => Held(state, engine.ConnectionsDirectory, name),
             runs: new RunHistoryAlertSource(new RunStore(state, RunnerNames.EngineService), time),
             leads: () => Leads(state, engine),
             feed: new NotificationFeedStore(state, RunnerNames.ServiceId),
             outbound: outbound is null ? null : (host, port) => outbound.Check(DeliveryService.OutboundOperation, host, port),
             releaseChannels: () => settings.ReleaseChannelsNow(), time: time, log: log));
+
+    // the runner's own file of the name answers before the copy the console handed over, as for a run
+    private static string? Held(StateDatabase state, string directory, string name) =>
+        new[] { ".yaml", ".yml" }.Select(e => Path.Combine(directory, name + e)).FirstOrDefault(File.Exists) is { } file ? File.ReadAllText(file) : new ConnectionCopies(state).Get(name)?.Definition;
 
     // the running instance of the group that started first; before the engine has registered itself, none
     private static bool Leads(StateDatabase state, RunnerHost engine) =>

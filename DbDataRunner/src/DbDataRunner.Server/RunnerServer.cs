@@ -327,7 +327,13 @@ public static class RunnerServer
                 try { outbound.Check(RunnerOutbound.ConnectionCopyOperation, destination); return null; }
                 catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
             },
-            changed: connectionChecks.Run);
+            changed: connectionChecks.Run,
+            reach: async (definition, ct) =>
+            {
+                if (app.Services.GetRequiredService<RunnerEngine>().SecretResolver is not { } secrets) return null;
+                if (await DbDataKit.Delivery.DeliveryDestinations.OfAsync(definition, secrets, ct) is not { } destination || outbound.IsAllowed(destination)) return null;
+                return $"The outbound list of this runner group does not allow {destination}. Add it to `outbound` of the group's runner.yaml.";
+            });
         // the connections/ folder of the volume is the runner's local copy of its configuration folder in the console's configuration repository: the console reads it and puts its folder in place
         // every instance of a group follows the configuration folder the console put in place at one of them, through the group's state
         // after a new copy is put in place: the connections are checked again and the log takes the group's logs: section, without a restart

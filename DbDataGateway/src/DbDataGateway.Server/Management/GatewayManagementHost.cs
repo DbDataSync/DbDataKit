@@ -347,6 +347,9 @@ public static class GatewayManagementHost
                 app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadRecorder>(), app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadStore>(), instanceId, () => ReleaseChannels(app)),
             audit: audit,
             outbound: new GatewayOutboundManagement(outboundOperations, audit),
+            connectionCopies: new GatewayConnectionCopies(GatewayConnectionCopies.In(state),
+                app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolverWith(GatewayConnectionCopies.Vaults(GatewayConnectionCopies.In(state))),
+                app.Services.GetRequiredService<GatewayOutboundParts>().Gate.IsAllowed, audit),
             cache: cacheApi,
             accessKeys: accessKeys = new GatewayAccessManagement(app.Services.GetRequiredService<DbDataGateway.Server.State.GroupMaskKey>(), servingCache, audit, inspector: new Serving.GatewayAccessInspector(
                 app.Services.GetRequiredService<Serving.GatewayAccess>(), () => app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(), app.Services.GetRequiredService<Serving.PublishedEntityModels>(), state,

@@ -37,13 +37,14 @@ public static class AlertKinds
 
     public static IReadOnlyList<string> All { get; } = [FailedRun, LateData, ApprovalsWaiting, ExpiringPreview, StaleLink, ServerDown, UnlinkedGroup, CertificateExpiry, OldBackup];
 
-    /// <summary>The kinds whose rule takes a number of days, each with the number used when the rule gives none; null for a kind that takes none.</summary>
-    public static int? DefaultDays(string kind) => kind switch
-    {
-        CertificateExpiry => 7,   // a suite certificate lives 30 days and renews with 9 left, so 7 means renewal has been failing
-        OldBackup => 2,           // twice the daily snapshot's interval
-        _ => null,
-    };
+    /// <summary>Whether a kind's rule takes a number of days.</summary>
+    public static bool TakesDays(string kind) => kind is CertificateExpiry or OldBackup;
+
+    /// <summary>
+    /// The number of days a rule uses when it gives none; null for a kind that takes none, and for <see cref="OldBackup"/>, whose limit is twice the backup interval of each server.
+    /// A suite certificate is late for renewal with <see cref="DbDataKit.Trust.SuiteCredential.RenewBeforeDays"/> days left, so two days less means renewal has been failing.
+    /// </summary>
+    public static int? DefaultDays(string kind) => kind == CertificateExpiry ? DbDataKit.Trust.SuiteCredential.RenewBeforeDays - 2 : null;
 
     /// <summary>The words a person reads for a kind.</summary>
     public static string Title(string kind) => kind switch
@@ -73,10 +74,10 @@ public sealed record AlertRule(string Kind, bool Enabled, string? Channel, IRead
 
     public const int MaximumDays = 365;
 
-    /// <summary>For a kind that takes a number of days (<see cref="AlertKinds.DefaultDays"/>): the rule's own; null uses the kind's default.</summary>
+    /// <summary>For a kind that takes a number of days (<see cref="AlertKinds.TakesDays"/>): the rule's own; null uses the kind's default.</summary>
     public int? Days { get; init; }
 
-    /// <summary>The number of days the rule works with; null for a kind that takes none.</summary>
+    /// <summary>The number of days the rule works with; null when it has none of its own and its kind has no fixed default.</summary>
     public int? EffectiveDays => Days ?? AlertKinds.DefaultDays(Kind);
 
     /// <summary>Whether the file has an entry for this kind.</summary>
@@ -208,7 +209,7 @@ public static class AlertRulesFile
                         return (null, $"{line}: cooldown_minutes is a whole number of minutes, from {AlertRule.MinimumCooldownMinutes} to {AlertRule.MaximumCooldownMinutes} (7 days).");
                     break;
                 case "days":
-                    if (AlertKinds.DefaultDays(kind) is null) return (null, $"{line}: days is a setting of {string.Join(" and ", AlertKinds.All.Where(k => AlertKinds.DefaultDays(k) is not null))}.");
+                    if (!AlertKinds.TakesDays(kind)) return (null, $"{line}: days is a setting of {string.Join(" and ", AlertKinds.All.Where(AlertKinds.TakesDays))}.");
                     if (e.Value is not YamlScalar { Value: var count } || !int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed is < 1 or > AlertRule.MaximumDays)
                         return (null, $"{line}: days is a whole number of days, from 1 to {AlertRule.MaximumDays}.");
                     days = parsed;
@@ -260,8 +261,8 @@ public static class AlertRulesFile
         if (!AlertKinds.All.Contains(rule.Kind)) throw new ArgumentException($"'{rule.Kind}' is not a kind of alert ({string.Join(", ", AlertKinds.All)}).", nameof(rule));
         if (rule.CooldownMinutes is < AlertRule.MinimumCooldownMinutes or > AlertRule.MaximumCooldownMinutes)
             throw new ArgumentException($"The cool-down is from {AlertRule.MinimumCooldownMinutes} minute to 7 days.", nameof(rule));
-        if (rule.Days is not null && (AlertKinds.DefaultDays(rule.Kind) is null || rule.Days is < 1 or > AlertRule.MaximumDays))
-            throw new ArgumentException($"A number of days, from 1 to {AlertRule.MaximumDays}, is a setting of {string.Join(" and ", AlertKinds.All.Where(k => AlertKinds.DefaultDays(k) is not null))}.", nameof(rule));
+        if (rule.Days is not null && (!AlertKinds.TakesDays(rule.Kind) || rule.Days is < 1 or > AlertRule.MaximumDays))
+            throw new ArgumentException($"A number of days, from 1 to {AlertRule.MaximumDays}, is a setting of {string.Join(" and ", AlertKinds.All.Where(AlertKinds.TakesDays))}.", nameof(rule));
         var written = rule with { Written = true };
         var before = Load(text, file);
         if (!before.Ok) throw new InvalidOperationException(before.Problem);

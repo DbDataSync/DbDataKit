@@ -433,7 +433,7 @@ public static class GatewayHost
 
         // a stale link to the console is told from the Gateway itself, through its own outbox (GatewayAlerts)
         services.AddSingleton(sp => GatewayAlerts.Create(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.State.StateDatabase>(),
-            sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Links, sp.GetRequiredService<SecretsRuntime>().Resolver, sp.GetRequiredService<GatewayOutboundParts>().Gate,
+            sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Links, sp.GetRequiredService<SecretsRuntime>().ResolverWith(Management.GatewayConnectionCopies.Vaults(Management.GatewayConnectionCopies.In(sp.GetRequiredService<DbDataKit.State.StateDatabase>()))), sp.GetRequiredService<GatewayOutboundParts>().Gate,
             () => sp.GetRequiredService<DbDataKit.Connections.Bindings.ReleaseChannelsSource>().Current, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Alerts")));
         services.AddHostedService(sp => sp.GetRequiredService<GatewayAlerts>());
 

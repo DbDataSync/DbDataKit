@@ -118,7 +118,19 @@ public static class ServingModule
             """
             ALTER TABLE {table:saved_query} {{addcolumn}} owner_name {{text}} NULL;
             """,
+            // the console's connections handed to the Gateway as definitions with secret references (never a value), which its own alerts are sent through
+            """
+            CREATE TABLE {table:connection_copy} (
+                name        {{key}} NOT NULL,
+                version     {{key}} NOT NULL,
+                kind        {{key}} NOT NULL,
+                definition  {{text}} NOT NULL,
+                sent_by     {{key}} NOT NULL,
+                sent_at     {{time}} NOT NULL,
+                PRIMARY KEY (name)
+            );
+            """,
         ],
-        // the third to seventh migrations only add nullable columns or a table, which the code of the version before never reads or writes: an instance of the previous version still works with them
+        // the third to eighth migrations only add nullable columns or a table, which the code of the version before never reads or writes: an instance of the previous version still works with them
         compatibleWithPrevious: 1);
 }

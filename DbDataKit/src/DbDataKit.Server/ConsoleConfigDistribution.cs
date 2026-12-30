@@ -134,8 +134,12 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         channels?.KeepCopies();
         alerts?.KeepCopies();
         await _gate.WaitAsync(ct);
-        try { return await SyncLockedAsync(instance, ct); }
+        ServerConfigCopy result;
+        try { result = await SyncLockedAsync(instance, ct); }
         finally { _gate.Release(); }
+        // the connections the server's alert channels use go with its folder
+        if (alerts is not null && result.Reachable) await alerts.HandOverAsync(instance, ct);
+        return result;
     }
 
     /// <summary>

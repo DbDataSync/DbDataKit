@@ -14,7 +14,7 @@ namespace DbDataKit.Server;
 
 /// <summary>
 /// What is wrong across the suite, asked of every server the console manages: a server that has not answered for <see cref="Grace"/>, a Runner or Gateway group with no partner, a
-/// certificate that ends within the rule's days, a state backup older than the rule's days or one that did not succeed, and a link Monitoring would warn or err about. A Runner and a
+/// certificate that ends within the rule's days, a state backup older than the rule's days (twice the server's backup interval when the rule gives none) or one that did not succeed, and a link Monitoring would warn or err about. A Runner and a
 /// Gateway raise their own links to the console (<see cref="LinkAlertSource"/>), so their <c>policy</c> and <c>renewal</c> links are not raised here. Only the kinds whose rule is on are
 /// asked about. What cannot be asked now, because a server does not answer, keeps what was last told: it is not read as recovered.
 /// Design: docs/alerts.md#what-the-console-checks
@@ -24,12 +24,16 @@ namespace DbDataKit.Server;
 public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, ConsoleRelay relay, ConsoleGroupLinks groups, LinkBook links, IAlertRules rules, AlertStore alerts,
     Func<X509Certificate2?> ownCertificate, Func<CancellationToken, Task<RecoveryState?>> ownState, TimeProvider? time = null) : IAlertSource
 {
-    /// <summary>How long a server does not answer before it is told: a restart or an upgrade takes less.</summary>
+    /// <summary>How long a server does not answer before it is told, so that a quick restart is not.</summary>
     public static readonly TimeSpan Grace = TimeSpan.FromMinutes(2);
 
     private const string Console = "console";
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _silentSince = new(StringComparer.Ordinal);
+    // how severe each source was when it was last read, so what is kept while a server is silent stays as severe
+    private readonly ConcurrentDictionary<string, Severity> _severities = new(StringComparer.Ordinal);
+    // the limit of a backup whose service reports no interval: twice the standard one
+    private static readonly TimeSpan BackupLimitWhenNoneReported = 2 * DbDataKit.State.StateHousekeepingSettings.Defaults.BackupEvery;
 
     public async Task<IReadOnlyList<AlertReading>> ReadAsync(CancellationToken cancellationToken)
     {
@@ -51,7 +55,7 @@ public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, Console
         }
 
         if (on.TryGetValue(AlertKinds.OldBackup, out var backups) && await ownState(cancellationToken) is { BackupDirectory: not null } own)
-            Backup(readings, Console, "The console", own.LastBackup, own.LastBackupOutcome, backups.EffectiveDays!.Value, now);
+            Backup(readings, Console, "The console", own.LastBackup, own.LastBackupOutcome, BackupLimit(backups, own.BackupEveryHours), now);
         if (on.ContainsKey(AlertKinds.StaleLink))
             readings.AddRange(links.All().Select(l => l.Evaluate(now)).OfType<LinkFinding>()
                 .Select(f => new AlertReading(AlertKinds.StaleLink, $"link:{Console}:{f.Link}:{f.Peer}", "The console: " + f.Message, f.Severity)));
@@ -60,6 +64,7 @@ public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, Console
         var statuses = await instances.StatusOfAllAsync(cancellationToken);
         foreach (var gone in _silentSince.Keys.Where(id => servers.All(s => s.InstanceId != id)).ToList()) _silentSince.TryRemove(gone, out _);
         foreach (var each in await Task.WhenAll(statuses.Select(s => ServerAsync(s, on, held, now, cancellationToken)))) readings.AddRange(each);
+        foreach (var reading in readings) _severities[reading.Source] = reading.Severity;
         return readings;
     }
 
@@ -73,7 +78,7 @@ public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, Console
 
         // what was told of this server's certificate, backup and links stays as it is while it cannot be asked
         void Keep(string key) => readings.AddRange(held.Values.Where(s => s.Source.StartsWith(key, StringComparison.Ordinal))
-            .Select(s => new AlertReading(s.Kind, s.Source, s.LastMessage ?? s.Source, Severity.Warning)));
+            .Select(s => new AlertReading(s.Kind, s.Source, s.LastMessage ?? s.Source, _severities.GetValueOrDefault(s.Source, Severity.Warning))));
 
         if (!status.Reachable)
         {
@@ -96,7 +101,7 @@ public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, Console
             if (await AskAsync(instance, RecoveryEndpoint.Path, ct) is not { } report) Keep(keys[1]);
             else if (report["state"]?["backup"] is JsonObject backup && backup["directory"]?.GetValue<string>() is not null)
                 Backup(readings, id, name, backup["last"]?.GetValue<string>() is { } last ? DateTimeOffset.Parse(last, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) : null,
-                    backup["last_outcome"]?.GetValue<string>(), backups.EffectiveDays!.Value, now);
+                    backup["last_outcome"]?.GetValue<string>(), BackupLimit(backups, backup["every_hours"]?.GetValue<double>()), now);
         }
 
         if (on.ContainsKey(AlertKinds.StaleLink))
@@ -141,11 +146,14 @@ public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, Console
             ends <= now ? Severity.Error : Severity.Warning));
     }
 
-    private static void Backup(List<AlertReading> readings, string id, string name, DateTimeOffset? last, string? outcome, int days, DateTimeOffset now)
+    private static TimeSpan BackupLimit(AlertRule rule, double? everyHours) =>
+        rule.Days is { } days ? TimeSpan.FromDays(days) : everyHours is > 0 ? TimeSpan.FromHours(2 * everyHours.Value) : BackupLimitWhenNoneReported;
+
+    private static void Backup(List<AlertReading> readings, string id, string name, DateTimeOffset? last, string? outcome, TimeSpan limit, DateTimeOffset now)
     {
         var message = last is not { } at ? $"{name} has no backup of its state yet."
             : outcome is not null && outcome != RunOutcomeNames.Succeeded && outcome != RunOutcomeNames.Running ? $"The last backup of {name}'s state ({at:yyyy-MM-dd HH:mm} UTC) did not succeed."
-            : now - at > TimeSpan.FromDays(days) ? $"The last backup of {name}'s state is from {at:yyyy-MM-dd HH:mm} UTC, more than {days} {(days == 1 ? "day" : "days")} ago."
+            : now - at > limit ? $"The last backup of {name}'s state is from {at:yyyy-MM-dd HH:mm} UTC, more than {HealthEvaluator.Span(limit)} ago."
             : null;
         if (message is not null) readings.Add(new AlertReading(AlertKinds.OldBackup, "backup:" + id, message, Severity.Warning));
     }

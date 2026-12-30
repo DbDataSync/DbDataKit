@@ -109,6 +109,19 @@ function AlertsTab() {
           </tbody>
         </table>
       )}
+      {data?.servers && data.servers.length > 0 && (
+        <table className="table" data-testid="alert-servers">
+          <thead><tr><th>Runner or Gateway</th><th>Sends its own alerts</th></tr></thead>
+          <tbody>
+            {data.servers.map((s) => (
+              <tr key={s.server} data-testid={`alert-server-${s.name}`} data-ready={s.ready}>
+                <td><strong>{s.name}</strong></td>
+                <td>{s.ready ? 'Ready.' : <ul>{s.problems.map((p) => <li key={p} className="error">{p}</li>)}</ul>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {editing && data && (
         <div className="card" data-testid="alert-editor">
           <h3>{editing.rule.title}</h3>
@@ -125,8 +138,8 @@ function AlertsTab() {
           <label>Cool-down in minutes
             <input value={editing.form.cooldownMinutes} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, cooldownMinutes: e.target.value } })} data-testid="alert-cooldown" />
           </label>
-          {editing.rule.days != null && (
-            <label>Days (a certificate that ends within this many, or a backup older than this many)
+          {editing.rule.takesDays && (
+            <label>Days (a certificate that ends within this many, or a backup older than this many; a backup rule left empty uses twice the backup interval)
               <input value={editing.form.days} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, days: e.target.value } })} data-testid="alert-days" />
             </label>
           )}

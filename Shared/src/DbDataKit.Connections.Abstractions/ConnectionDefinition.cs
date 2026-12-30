@@ -348,6 +348,9 @@ public sealed class SmtpSpec
     [ConfigKey(Min = 1, Max = 65535)]
     public int? Port { get; set; }
 
+    /// <summary>The port a mail server is reached on when the connection names none, for a value of <c>tls</c>.</summary>
+    public static int DefaultPort(string tls) => tls switch { "implicit" => 465, "none" => 25, _ => 587 };
+
     [ConfigKey(Pattern = "starttls|implicit|none")]
     public string Tls { get; set; } = "starttls";
 

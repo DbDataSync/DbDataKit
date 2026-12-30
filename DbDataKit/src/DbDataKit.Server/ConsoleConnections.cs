@@ -59,7 +59,7 @@ public sealed partial class ConsoleConnections
         d.ObjectStore is { } store && d.Endpoint is { } storeEndpoint ? $"{d.KindName}://{store.Bucket}/{store.Prefix} at {EndpointTemplate.Display(storeEndpoint)}"
         : d.FileServer is { Share: { } share } smbServer ? $"smb://{smbServer.Host}/{share}{(smbServer.Root == "/" ? "" : smbServer.Root)}"
         : d.FileServer is { } fs ? $"{d.KindName}://{fs.Host}:{fs.Port ?? (d.KindName == ConnectionKinds.Ftps ? (fs.FtpsMode == "implicit" ? 990 : 21) : 22)}{(fs.Root == "/" ? "" : fs.Root)}"
-        : d.Smtp is { } smtp ? $"{smtp.Host}:{smtp.Port ?? (smtp.Tls switch { "implicit" => 465, "none" => 25, _ => 587 })} ({smtp.Tls})"
+        : d.Smtp is { } smtp ? $"{smtp.Host}:{smtp.Port ?? SmtpSpec.DefaultPort(smtp.Tls)} ({smtp.Tls})"
         : d.Endpoint is { } endpoint ? EndpointTemplate.Display(endpoint)
         : d.ModelProvider is { } m ? ModelProviderSpec.DefaultEndpoint(m.Provider)
         : !d.IsOutside ? DatabaseTargetOf(d) : null;
@@ -211,6 +211,15 @@ public sealed partial class ConsoleConnections
         if (d.SignIn is not { } s) yield break;
         foreach (var (field, key, of) in SignInSecrets)
             if (of(s) is { } reference) yield return (field, "sign_in." + key, reference);
+    }
+
+    /// <summary>The console's vault connections that the references of the connection <paramref name="name"/> read from (a vault connection names none: its sign-in is never read from a vault).</summary>
+    public IEnumerable<string> VaultsNamedBy(string name)
+    {
+        if (Find(name) is not { } definition || ConnectionKinds.IsVault(definition.KindName)) return [];
+        return ReferencesOf(definition)
+            .Select(r => DbDataKit.Secrets.SecretRef.TryParse(r.Reference, out var parsed) && parsed.Kind == DbDataKit.Secrets.SecretRefKind.Vault ? DbDataKit.Secrets.VaultReference.Parse(parsed.Target).Connection : null)
+            .OfType<string>().Where(v => v != name && Find(v) is { } d && ConnectionKinds.IsVault(d.KindName)).Distinct(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>The secrets a sign-in can name: the field a typed value is kept under, the key that holds its reference under <c>sign_in</c>, and where the definition holds it.</summary>

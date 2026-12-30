@@ -26,14 +26,15 @@ public sealed class EmailChannel : IDeliveryChannel
         _context = context;
         var config = context.Config;
         _from = MailMessageBuilder.Address(config.Text("from") ?? throw new DeliverySettingsException($"delivery.channels.{config.Name}.from is required."));
-        var tls = (config.Text("tls") ?? "starttls") switch
+        var tlsName = config.Text("tls") ?? "starttls";
+        var tls = tlsName switch
         {
             "starttls" => SmtpTls.StartTls,
             "implicit" => SmtpTls.Implicit,
             "none" => SmtpTls.None,
             var other => throw new DeliverySettingsException($"delivery.channels.{config.Name}.tls is `starttls`, `implicit` or `none`, not `{other}`."),
         };
-        var port = config.Whole("port") ?? tls switch { SmtpTls.Implicit => 465, SmtpTls.StartTls => 587, _ => 25 };
+        var port = config.Whole("port") ?? DbDataKit.Connections.SmtpSpec.DefaultPort(tlsName);
         X509Certificate2? trusted = null;
         if (config.Text("trusted_certificate") is { } file)
         {
