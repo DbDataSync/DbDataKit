@@ -142,7 +142,7 @@ var text = ex.Message;
 ```
 
 `scripts/check_message_matching.py` fails on product code that searches a message (`Contains`, `StartsWith`, a regular expression, a comparison
-with a literal) and has no such comment.
+with a literal), and on product TypeScript that searches an error's `.message`, where there is no such comment.
 
 ## A message names a file by its service
 
@@ -200,8 +200,8 @@ with an absolute path in it. It finds these:
 A string with no space (`"/etc/dbdatakit"` as a constant) is a value, and the check does not read it. A raw string literal (`"""..."""`) holds a
 file or a script the code writes, and the check skips it too. It does not count a string constant whose declaration is marked as below.
 
-A message passes when its words, the paths left out, say where the path is: the machine (`host`, `machine` or `server`), the `VM` and the
-`container`. Example: `$"/etc/dbdatakit/host.yaml (Host {machine}, VM {vm}, container {container}) cannot be read."` passes.
+A message passes when its words, the paths left out, include `host`, `machine` or `server`, and `VM`, and `container`. The check looks only
+for those words: it does not see whether they say where the path is. Example: `$"/etc/dbdatakit/host.yaml (Host {machine}, VM {vm}, container {container}) cannot be read."` passes.
 
 Other text that names an absolute path on purpose says why in a comment with the words
 `absolute path`, on its line or one of the three lines above it. A shell command that a container runs, or a file of the operating system as in

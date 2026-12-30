@@ -155,7 +155,7 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
 
     /// <summary>
     /// Records the home, replacing the one before. Another home, or another client at it, ends every session the earlier one signed in; the same home at a new address or with a new certificate
-    /// keeps them, as its refresh tokens still hold.
+    /// keeps them, as its refresh tokens still hold. A home at another Gateway also takes away the roles the earlier one gave its people, who are kept by name for the audit.
     /// </summary>
     public void SetHome(HomeRecord home)
     {
@@ -170,6 +170,7 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
                 cmd.ExecuteNonQuery();
             }
             if (another) Run("DELETE FROM {table:home_session};");
+            if (before is not null && before.Server != home.Server) Run(NoRoles);
             Run("DELETE FROM {table:identity_home};");
             using var insert = database.Command(Module, connection,
                 "INSERT INTO {table:identity_home} (slot, server, issuer, address, certificate, client, app, created_at) VALUES ('home', $server, $issuer, $address, $certificate, $client, $app, $at);");
@@ -179,11 +180,13 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
         });
     }
 
-    /// <summary>Forgets the home: the console signs nobody in through it any more, and every session it signed in ends.</summary>
+    private const string NoRoles = "UPDATE {table:federated_person} SET roles = CAST('{}' AS {{json}});";
+
+    /// <summary>Forgets the home: the console signs nobody in through it any more, every session it signed in ends and its people hold no role here.</summary>
     public void ClearHome() => database.Retry(() =>
     {
         using var connection = database.OpenConnection();
-        foreach (var sql in new[] { "DELETE FROM {table:home_session};", "DELETE FROM {table:identity_home};" })
+        foreach (var sql in new[] { "DELETE FROM {table:home_session};", "DELETE FROM {table:identity_home};", NoRoles })
         {
             using var cmd = database.Command(Module, connection, sql);
             cmd.ExecuteNonQuery();

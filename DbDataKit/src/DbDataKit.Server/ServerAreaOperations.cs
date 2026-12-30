@@ -155,7 +155,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
         if (!await instances.RemoveAsync(found.InstanceId, ct)) throw NotFound("No such server is registered.");
         // a forgotten group's links go with it: its partner's settings drop its address and the policy its rules
         services.GetRequiredService<ConsoleGroupLinks>().Forgotten(found, before);
-        if (services.GetService(typeof(ConsoleHome)) is ConsoleHome home) await home.ForgetAsync(found.InstanceId, ct);
+        if (services.GetService(typeof(ConsoleHome)) is ConsoleHome home) await home.ForgetAsync(found.InstanceId, ct, found);
         return new ServerDone(id);
     }
 
