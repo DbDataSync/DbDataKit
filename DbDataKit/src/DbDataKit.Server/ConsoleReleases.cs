@@ -70,7 +70,7 @@ public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instan
                 var source = item.Source ?? item.Target;
                 bool held;
                 try { held = await promotions.HasVersionAsync(source, item.Kind, item.Name, item.Version, PersonOf(approver), ct); }
-                catch (DefinitionPromotionException ex) { throw new ReleaseRefusedException($"{item.Describe()} cannot be read to be approved: {ex.Message}"); }
+                catch (DefinitionPromotionException ex) { throw new ReleaseRefusedException($"{item.Describe()} cannot be read to be approved: {ex.Message}", ex); }
                 if (!held) throw new ReleaseRefusedException($"{item.Describe()}: '{source}' has no version {item.Version} of the {item.Kind} '{item.Name}'. Approving a release approves each {item.Kind} version in it, so it is approved once the version exists.");
             }
         }
