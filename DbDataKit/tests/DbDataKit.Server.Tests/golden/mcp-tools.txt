@@ -85,3 +85,5 @@ log_level_show  reads-definitions
 log_level_set  writes-data
 log_level_clear  writes-data
 approval_status  reads-definitions
+identity_home_show  reads-definitions
+identity_home_set  reads-definitions,writes-definitions

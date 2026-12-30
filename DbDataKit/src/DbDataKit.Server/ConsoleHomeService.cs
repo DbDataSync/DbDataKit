@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// Runs <see cref="ConsoleHome"/> over the servers the console manages, which sets the console's identity home up at the first Gateway: every registered server
+/// Runs <see cref="ConsoleHome"/> over the servers the console manages, which sets the console's identity home up at its Gateway: every registered server
 /// once after the console starts, a server that joined at once (<see cref="Request"/>), and a server that could not be reached again later, waiting longer each time up to
 /// <see cref="LongestWait"/>. A server whose pass finished is not asked again until it joins again, or the console restarts.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed class ConsoleHomeService(InstanceRegistry registry, ConsoleHome ho
     private readonly ConcurrentDictionary<string, bool> _done = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _wake = new(0);
 
-    /// <summary>Asks for a pass over this server now: it joined, and may be the console's first Gateway.</summary>
+    /// <summary>Asks for a pass over this server now: it joined, and may be the Gateway of the console's identity home.</summary>
     public void Request(string instanceId)
     {
         _done.TryRemove(instanceId, out _);

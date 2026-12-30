@@ -94,7 +94,7 @@ publisher adds the publishing role on management.
 | Gateway | the databases | the data source's connection (mapped account, pass-through, integrated, token) with secrets resolved through `secret:` references |
 | Runner | the databases and outside systems its tasks use | each slot's binding to a connection, with the login resolved from the Runner's own store; a Gateway as an Arrow Flight SQL source with the Flight handshake |
 | Console | every joined server | its suite certificate, and a token signed with its management key, which the signer signs for an hour and the token carries ([suite-trust.md](suite-trust.md#the-consoles-management-key)); the server's peer name is recorded in `instances.yaml` ([configuration.md](configuration.md#what-a-join-records)) |
-| Console | the identity home of the first Gateway that joined it | the client id and secret of its OpenID client, which the console registered there itself; the secret is in the console's secret store (`dbdatakit:server:identity-home:client-secret`), and the home's certificate is pinned to the fingerprint the Gateway reported |
+| Console | the identity home of the Gateway group `identity.home` names, the first Gateway that joined unless one is named | the client id and secret of its OpenID client, which the console registered there itself; the secret is in the console's secret store (`dbdatakit:server:identity-home:client-secret`), and the home's certificate is pinned to the fingerprint the Gateway reported |
 
 ## 3. Planned
 

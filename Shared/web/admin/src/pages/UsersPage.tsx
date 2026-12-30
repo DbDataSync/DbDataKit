@@ -12,6 +12,11 @@ const homeKey = ['identity-home'] as const
 
 /** The identity home the console signs people in through: the Gateway that serves it, its address, and the app the console's roles are given in. */
 type Home = { server: string; issuer: string; app: string }
+/** The setting that names the home, with the Gateways a person can choose (`GET /api/identity/home/choice`). */
+type Choice = { setting: string | null; server: string | null; name: string | null; issuer: string | null; problem: string | null; gateways: { id: string; name: string; group: string | null }[] }
+/** What choosing another home answered. */
+type Chosen = { name: string; warning: string | null }
+const choiceKey = ['identity-home', 'choice'] as const
 type HomePerson = { id: string; name: string; email: string | null; email_verified: boolean; enabled: boolean }
 type HomeAssignment = { id: string; subject_kind: 'user' | 'group'; subject: string; scope: 'server' | 'project' | 'app'; target: string; roles: string[] }
 
@@ -36,7 +41,7 @@ async function homeOf(): Promise<Home | null> {
 }
 
 /**
- * Who signs in to the console. People are kept at the identity home of the Gateway that joined first: they are listed, invited and disabled there, through the relay, and sign in through the home.
+ * Who signs in to the console. People are kept at the identity home of the Gateway group the console's settings name: they are listed, invited and disabled there, through the relay, and sign in through the home.
  * The console's own accounts are its break-glass administrators, who sign in with a passkey here when the home cannot be reached. Administrators only: the API enforces it, and this screen says so.
  * An invitation's link is shown once, because the code is hashed the moment it is made.
  */
@@ -58,7 +63,7 @@ export function UsersPage() {
       <div className="pane" data-testid="users-page">
         <div className="page-head">
           <h1 className="page-title">Users</h1>
-          <span className="page-note">People sign in through the identity home of the Gateway this console joined. The break-glass administrators below sign in with a passkey of this console when the home cannot be reached.</span>
+          <span className="page-note">People sign in through the identity home of one Gateway group. The break-glass administrators below sign in with a passkey of this console when the home cannot be reached.</span>
         </div>
         <ErrorBanner error={home.error} />
         {home.isLoading && <div className="empty">Loading…</div>}
@@ -69,10 +74,49 @@ export function UsersPage() {
             </div>
           </div>
         )}
-        {home.data && <HomePeople home={home.data} />}
+        <HomeChoice />
+        {home.data && <HomePeople key={home.data.server} home={home.data} />}
         <BreakGlass />
       </div>
     </Frame>
+  )
+}
+
+/** Which Gateway group's home people sign in through, and the choice of another. Shown once a Gateway has joined. */
+function HomeChoice() {
+  const queryClient = useQueryClient()
+  const choice = useQuery({ queryKey: choiceKey, queryFn: () => request<Choice>('/api/identity/home/choice') })
+  const [picked, setPicked] = useState('')
+  const choose = useMutation({
+    mutationFn: (gateway: string) => request<Chosen>('/api/identity/home/choice', { method: 'PUT', body: JSON.stringify({ gateway }) }),
+    onSuccess: () => { setPicked(''); return queryClient.invalidateQueries({ queryKey: homeKey }) },
+  })
+  const data = choice.data
+  if (!data || data.gateways.length === 0) return <ErrorBanner error={choice.error} />
+  const gateway = data.gateways.find((g) => g.id === picked)
+  return (
+    <div className="card" style={{ marginBottom: 20 }} data-testid="identity-home-card">
+      <div className="card-head"><span className="card-title">Identity home</span></div>
+      <div className="card-body">
+        <ErrorBanner error={choose.error} />
+        <div data-testid="identity-home-current">{data.name ? `People sign in through ${data.name} at ${data.issuer}.` : 'Nobody signs in through an identity home yet.'}</div>
+        {data.problem && <div className="hint" data-testid="identity-home-problem">{data.problem}</div>}
+        {choose.data?.warning && <div className="hint" data-testid="identity-home-warning">{choose.data.warning}</div>}
+        <div className="row" style={{ gap: 10, marginTop: 12 }}>
+          <select className="input" value={picked} onChange={(e) => setPicked(e.target.value)} data-testid="identity-home-select">
+            <option value="">Choose a Gateway</option>
+            {data.gateways.filter((g) => g.id !== data.server).map((g) => (
+              <option key={g.id} value={g.id}>{g.group ? `${g.name} (group ${g.group})` : g.name}</option>
+            ))}
+          </select>
+          <button type="button" className="btn" disabled={!gateway || choose.isPending} data-testid="identity-home-change-button" onClick={() => {
+            if (window.confirm(`Sign people in through ${gateway!.name}? Everyone signed in through the current identity home is signed out, you too if you signed in that way, and needs an account at ${gateway!.name}. Its MCP clients' tokens stop working. The break-glass administrators still sign in with their passkeys.`)) choose.mutate(gateway!.id)
+          }}>
+            Change the identity home
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
