@@ -39,6 +39,12 @@ public static partial class HostProgram
         var words = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
+            // what follows -- is the command of the host in the VM, passed on as it is
+            if (args[i] == "--")
+            {
+                words.AddRange(args[i..]);
+                break;
+            }
             if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
             else words.Add(args[i]);
         }
@@ -68,7 +74,7 @@ public static partial class HostProgram
             switch (words[0])
             {
                 case "service":
-                    return await WindowsServiceCommandAsync(words, settings, path, keeper, output, error, stop, trust);
+                    return await WindowsServiceCommandAsync(words, settings, path, keeper, input, output, error, stop, trust);
                 case "check":
                     keeper.Read();
                     await output.WriteLineAsync($"The settings in {HostSettingsFile.Describe(path)} are right, and the VM keeper's VM is in {settings.Describe(settings.VmFolder)}.");
@@ -526,9 +532,9 @@ public static partial class HostProgram
     /// rules and certificate bindings, and keeps the VM with its data.
     /// </summary>
     [SupportedOSPlatform("windows")]
-    private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
+    private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
     {
-        const string usage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>]\n" +
+        const string usage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>] [-- join <the console's join command>]\n" +
             "       (without --release, the release beside this program: the Scoop package carries its Linux zip, SHA256SUMS, release.sigstore.json and images.json;\n" +
             "        without --gvisor, gVisor's archive beside this program, which the Scoop package downloads from gVisor's own address)\n       dbdatakit service uninstall [--settings <file>]";
         if (words.Count < 2 || words[1] is not ("install" or "uninstall"))
@@ -548,8 +554,19 @@ public static partial class HostProgram
         }
         var single = new Dictionary<string, string>(StringComparer.Ordinal);
         var many = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var join = new List<string>();
         for (var i = 2; i < words.Count; i++)
         {
+            if (words[i] == "--")
+            {
+                join = words[(i + 1)..];
+                if (join.Count == 0 || join[0] != "join")
+                {
+                    await error.WriteLineAsync($"dbdatakit: {JoinAfterDashes}\n" + usage);
+                    return 2;
+                }
+                break;
+            }
             if (i + 1 < words.Count && VmCreateSingles.Contains(words[i]) && !single.ContainsKey(words[i])) single[words[i]] = words[++i];
             else if (i + 1 < words.Count && VmCreateRepeated.Contains(words[i])) (many.TryGetValue(words[i], out var list) ? list : many[words[i]] = []).Add(words[++i]);
             else
@@ -561,8 +578,11 @@ public static partial class HostProgram
         Directory.CreateDirectory(settings.Folders);
         // the host's folder holds the VM's disks and the key of its channel: only SYSTEM and the administrators reach it
         DbDataKit.Security.Acl.AclHelper.Restrict(settings.Folders, ["SYSTEM", "Administrators"]);
+        var joined = 0;
         if (File.Exists(Path.Combine(settings.VmFolder, VmKeeper.RecordFileName)))
         {
+            if (join.Count > 0)
+                throw new VmKeeperException($"The VM in {settings.Describe(settings.VmFolder)} is there already, so the command after -- is for a new one. A host that runs joins a console with `dbdatakit join`.");
             if (single.Count + many.Count > 0)
                 throw new VmKeeperException($"The VM in {settings.Describe(settings.VmFolder)} is there already, and the install was given the options of a new one ({string.Join(", ", single.Keys.Concat(many.Keys))}). " +
                     "Install without them to keep the VM, or upgrade its system with `dbdatakit vm upgrade`.");
@@ -571,14 +591,25 @@ public static partial class HostProgram
         else
         {
             UseReleaseBesideProgram(AppContext.BaseDirectory, single, many);
-            var record = await keeper.CreateAsync(VmCreateOf("service install", single, many, trust), stop);
+            var made = VmCreateOf("service install", single, many, trust) with { JoinPending = join.Count > 0 };
+            // a token asked for is asked before the VM is made, so the person types once and waits
+            var (piped, asked) = join.Count == 0 ? (null, true) : await InputForAsync(join, input, error, stop);
+            if (!asked) return 1;
+            var record = await keeper.CreateAsync(made, stop);
             await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}.");
+            if (join.Count > 0) joined = await JoinInVmAsync(keeper, join, piped, output, error, stop);
         }
         // under `dotnet dbdatakit.dll` (a build for another system has no .exe) the service starts it the same way
         var program = Environment.ProcessPath ?? throw new VmKeeperException("The program's own path is not known, so the service cannot be registered.");
         var underDotnet = string.Equals(Path.GetFileName(program), "dotnet.exe", StringComparison.OrdinalIgnoreCase);
         string[] serve = ["serve", "--settings", Path.GetFullPath(path)];
         new ServiceProvisioner(scm).Install(KeeperServiceSpec(program, underDotnet, serve));
+        if (joined != 0)
+        {
+            await error.WriteLineAsync($"dbdatakit: the machine did not join (above). The service {WindowsServiceName} is registered and not started, and the VM is shut down with no service started: " +
+                "run `Start-Service DbDataKit`, then `dbdatakit join ...` with a new command from the console.");
+            return joined;
+        }
         scm.Start(WindowsServiceName);
         await output.WriteLineAsync($"Registered and started the service {WindowsServiceName}, writing to the Application event log as {WindowsServiceName}. `dbdatakit status` shows the services once they run.");
         return 0;

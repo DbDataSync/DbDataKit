@@ -14,7 +14,7 @@ public static partial class HostProgram
     private const string VmUsage =
         "Usage: dbdatakit vm create --folder <dir> --os fedora-coreos --os-version <version> --image <file> --release <zip> --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json [--trust-release-commit <commit>]...\n" +
         "                           [--host-settings <host.yaml>] [--load-images <archive>]... [--gvisor <gVisor's archive>] [--ignition <file>] [--name <name>] [--cpus <n>] [--memory-mib <n>]\n" +
-        "                           [--data-gib <n>] [--publish [<address>:]<port>[:<guest port>]]... [--accel kvm|tcg]\n" +
+        "                           [--data-gib <n>] [--publish [<address>:]<port>[:<guest port>]]... [--accel kvm|tcg] [-- join <the console's join command>]\n" +
         "       dbdatakit vm start|status --folder <dir> [--accel kvm|tcg]\n" +
         "       dbdatakit vm stop --folder <dir> [--force] [--accel kvm|tcg]\n" +
         "       dbdatakit vm upgrade --folder <dir> --os-version <version> --image <file> [--accel kvm|tcg]\n" +
@@ -49,7 +49,7 @@ public static partial class HostProgram
         var force = false;
         for (var i = 2; i < args.Length; i++)
         {
-            if (args[i] == "--" && action == "run")
+            if (args[i] == "--" && action is "run" or "create")
             {
                 words = args[(i + 1)..];
                 break;
@@ -66,6 +66,11 @@ public static partial class HostProgram
                 await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of vm {action}, or it is given twice or without its value.\n{VmUsage}");
                 return 2;
             }
+        }
+        if (action == "create" && words.Length == 0 && args.Contains("--") || action == "create" && words.Length > 0 && words[0] != "join")
+        {
+            await error.WriteLineAsync($"dbdatakit: {JoinAfterDashes}\n{VmUsage}");
+            return 2;
         }
         if (!single.TryGetValue("--folder", out var folder))
         {
@@ -87,9 +92,20 @@ public static partial class HostProgram
             {
                 case "create":
                 {
-                    var record = await keeper.CreateAsync(VmCreateOf("vm create", single, many, trust), stop);
-                    await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}. Start it with `dbdatakit vm start --folder {folder}`.");
-                    return 0;
+                    var made = VmCreateOf("vm create", single, many, trust) with { JoinPending = words.Length > 0 };
+                    // a token asked for is asked before the VM is made, so the person types once and waits
+                    var (piped, asked) = words.Length == 0 ? (null, true) : await InputForAsync(words, input: null, error, stop);
+                    if (!asked) return 1;
+                    var record = await keeper.CreateAsync(made, stop);
+                    await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}." +
+                        (words.Length == 0 ? $" Start it with `dbdatakit vm start --folder {folder}`." : " Starting it to join the console."));
+                    if (words.Length == 0) return 0;
+                    var joined = await JoinInVmAsync(keeper, words, piped, output, error, stop);
+                    if (joined != 0)
+                        await error.WriteLineAsync($"dbdatakit: the machine did not join (above), and the VM is shut down with no service started. Start it with `dbdatakit vm start --folder {folder}`, then run `dbdatakit vm run --folder {folder} --wait 300 -- join ...` with a new command from the console.");
+                    else
+                        await output.WriteLineAsync("The VM runs, and its services join the console.");
+                    return joined;
                 }
                 case "start":
                     await keeper.StartAsync(stop);
@@ -150,6 +166,25 @@ public static partial class HostProgram
         {
             await error.WriteLineAsync(e.Message);
             return 1;
+        }
+    }
+
+    private const string JoinAfterDashes = "after -- comes the join command the console printed, from `join` on: -- join --console <address> --token <token|-> --suite-root sha256:<hex> --machine <name>.";
+
+    // has the host of a new VM join a console, with the command after `--` and what it reads on standard input
+    private static async Task<int> JoinInVmAsync(VmKeeper keeper, IReadOnlyList<string> words, Stream? piped, TextWriter output, TextWriter error, CancellationToken stop)
+    {
+        await output.FlushAsync(stop);
+        await error.FlushAsync(stop);
+        await using var standardOutput = new WriterStream(output);
+        await using var standardError = new WriterStream(error);
+        try
+        {
+            return await keeper.JoinAsync(words, piped, standardOutput, standardError, ShutdownGrace, stop);
+        }
+        finally
+        {
+            if (piped is not null) await piped.DisposeAsync();
         }
     }
 

@@ -1,3 +1,4 @@
+using DbDataKit.Hosting.Startup;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -242,7 +243,7 @@ public static class Ignition
     /// settings, or from the release's <c>images.json</c> with <c>dbdatakit settings init</c> in a one-off container of the host image, adds the
     /// keeper's channel (<paramref name="channelFrom"/>, vsock when null) when the settings name none, adds the commits the seed lists to the settings'
     /// <c>trusted_release_commits</c> (<c>dbdatakit settings trust</c>), writes the machine's command
-    /// (<c>dbdatakit container wrapper</c>) and creates the host's container (<c>dbdatakit container install</c>), which the platform then starts at
+    /// (<c>dbdatakit container wrapper</c>), marks a machine that is to join a console elsewhere, when the seed says so, and creates the host's container (<c>dbdatakit container install</c>), which the platform then starts at
     /// each boot. Over an installed release it leaves the release for the host, which applies it at its start by an upgrade and a handover
     /// (<see cref="GuestSeed.Pending"/>). A seed whose release is the one the host runs changes nothing. The script writes how the seed ended and its
     /// own output into the seed's folder, where <c>dbdatakit seed show</c> reads them. A first argument names a folder the script takes as the root of
@@ -373,6 +374,10 @@ public static class Ignition
         mv "$command.new" "$command"
         put_command
         if [[ ! -f $installed ]]; then
+          # a machine that is to join a console elsewhere: the host starts no service until the keeper has it join
+          if [[ -f $work/{{HostFolderNames.JoinPendingFile}} ]]; then
+            : > "$root{{HostSettingsFile.DefaultFolders}}/{{HostFolderNames.JoinPendingFile}}"
+          fi
           echo "creating the host's container from $image"
           if ! "$command" container install --wait 0; then
             echo "failed $version" > "$state/outcome"

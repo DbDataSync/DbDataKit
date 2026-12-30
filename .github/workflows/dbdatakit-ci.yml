@@ -625,7 +625,8 @@ jobs:
   # system under a qcow2 overlay, with a data disk, a seed disk that carries the host's release and the images of vm-inputs, and the Ignition config
   # it writes. The Linux host service inside starts the console, the Gateway and the Runner on its state container and joins them, and runs the zone
   # main's vault node from the release's OpenBao image; the Runner runs a task of the sample package in the sandbox; the keeper upgrades the system
-  # to the next pinned release with the services' data kept, and rolls back (DbDataHost/tests/check-vm.sh). The host's commands reach the guest over the keeper's channel on vsock. The runner's /dev/kvm and
+  # to the next pinned release with the services' data kept, and rolls back, and a second VM made with `vm create ... -- join` joins a console the
+  # runner runs (DbDataHost/tests/check-vm.sh). The host's commands reach the guest over the keeper's channel on vsock. The runner's /dev/kvm and
   # /dev/vhost-vsock are opened to the job's user by udev rules. The pinned images are kept in the Actions cache as their vendors publish them,
   # keyed on their pins. The leg boots Fedora CoreOS, the keeper's system on Linux and on Windows.
   vm:
@@ -669,7 +670,7 @@ jobs:
           rm "$RUNNER_TEMP/vm-inputs/host-image.tar" "$RUNNER_TEMP/vm-inputs/images-second.tar" "$RUNNER_TEMP/vm-inputs/images-podman.tar"
           echo "HOST_RELEASE=$(ls "$RUNNER_TEMP"/vm-inputs/release/dbdatakit-v*-linux-x64.zip)" >> "$GITHUB_ENV"
           dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host" "-p:ReleaseTrustFile=$RUNNER_TEMP/vm-inputs/release-trust.json"
-      - name: The suite runs in the VM, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
+      - name: The suite runs in the VM, runs a sandboxed task, keeps its data through an upgrade and a rollback, and a second VM joins a console
         run: |
           DbDataHost/tests/check-vm.sh "$RUNNER_TEMP/host/dbdatakit" "$HOST_RELEASE" "$RUNNER_TEMP/os-images" "$RUNNER_TEMP/vm-inputs/sample" \
             "$RUNNER_TEMP/vm-inputs/images.tar" "$RUNNER_TEMP/vm-inputs/gvisor/gvisor.tar.bz2" console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \

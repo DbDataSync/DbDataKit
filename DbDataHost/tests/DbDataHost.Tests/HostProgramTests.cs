@@ -732,6 +732,37 @@ public sealed class HostProgramTests : IDisposable
     private const string ConsoleThumbprint = "sha256:3f0c4b1e2d5a6978877665544332211000ffeeddccbbaa998877665544332211";
 
     [Fact]
+    public async Task Join_on_the_installs_own_settings_does_not_refuse_their_console_and_a_console_that_ran_is_refused()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var services = string.Join("", new[] { "console", "gateway", "runner", "workspace" }.Select(n => $"  {n}:\n    image: {Digest}\n"));
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n{services}");
+        var before = File.ReadAllText(path);
+        string[] join = ["join", "--console", "https://127.0.0.1:1", "--suite-root", ConsoleThumbprint, "--settings", path, "--token", "-", "--machine", "m1.example.com"];
+
+        var (code, _, error) = await RunWith(DbDataKit.Web.Trust.JoinTokenText.New() + "\n", join);
+        Assert.Equal(1, code);
+        Assert.Contains("https://127.0.0.1:1 could not be reached", error);
+        Assert.Equal(before, File.ReadAllText(path));
+
+        Directory.CreateDirectory(Path.Combine(root, "console"));
+        (code, _, error) = await RunWith(DbDataKit.Web.Trust.JoinTokenText.New() + "\n", join);
+        Assert.Equal(1, code);
+        Assert.Contains("`services.console` runs a console on this machine", error);
+    }
+
+    [Theory]
+    [InlineData("vm", "create", "--folder", "/nowhere", "--")]
+    [InlineData("vm", "create", "--folder", "/nowhere", "--", "upgrade")]
+    public async Task Vm_create_takes_only_a_join_after_the_two_dashes(params string[] args)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var (code, _, error) = await RunWith("", args);
+        Assert.Equal(2, code);
+        Assert.Contains("after -- comes the join command", error);
+    }
+
+    [Fact]
     public async Task Join_takes_its_token_after_the_option_or_from_standard_input_and_refuses_what_it_cannot_use_before_anything_is_sent()
     {
         var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");

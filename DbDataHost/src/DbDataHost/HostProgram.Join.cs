@@ -11,8 +11,9 @@ public static partial class HostProgram
     /// <summary>
     /// <c>join</c>: spends the machine's single-use token on the console's listener for peers at <c>--console</c>, whose certificate must chain to the
     /// suite's root <c>--suite-root</c>, for every service the settings name; keeps the host's suite certificate in its key folder and the console in
-    /// the settings' <c>console:</c> section; and starts the host service again when systemd runs it on those
-    /// settings. The token
+    /// the settings' <c>console:</c> section; and has the running host read its settings again. Settings as the install wrote them, on a machine whose
+    /// host has started no service, get their <c>services:</c> from the services the token names
+    /// (<see cref="HostSettingsFile.TakesServicesFromToken"/>). The token
     /// is the value of <c>--token</c>, as the console prints the command, or, with <c>--token -</c>, asked for without echo at a terminal or read
     /// from the first line of standard input.
     /// Design: docs/host-service.md#joining-a-console-on-another-machine
@@ -65,19 +66,23 @@ public static partial class HostProgram
             return 2;
         }
 
+        var remote = new HostConsole(new Uri(new Uri(console).GetLeftPart(UriPartial.Authority)), thumbprint, machine);
         HostSettings settings;
+        bool fromToken;
         try
         {
             settings = HostSettingsFile.Load(path);
-            if (settings.Services.Any(s => s.Service == SuiteServices.Console))
+            fromToken = HostSettingsFile.TakesServicesFromToken(settings);
+            if (!fromToken && settings.Services.Any(s => s.Service == SuiteServices.Console))
                 throw new HostSettingsException($"{path}: `services.console` runs a console on this machine, and its services join it with no command. Remove `services.console` to join the console at {console} instead.");
+            // settings the host could not read once the services are written are refused before the token is spent
+            if (fromToken) HostSettingsFile.CheckJoin(path, remote);
         }
         catch (HostSettingsException e)
         {
             await error.WriteLineAsync(e.Message);
             return 1;
         }
-        var remote = new HostConsole(new Uri(new Uri(console).GetLeftPart(UriPartial.Authority)), thumbprint, machine);
         if (settings.Console is { } named && (named.Address != remote.Address || named.SuiteRoot != thumbprint || named.Machine != machine))
         {
             // the same refusal the settings writer gives, before the token is spent
@@ -123,7 +128,8 @@ public static partial class HostProgram
             await error.WriteLineAsync($"The machine's key in {settings.Describe(settings.KeyFolder)} cannot be used: {e.Message}");
             return 1;
         }
-        var services = settings.Services.Select(s => new HostJoinService(s.Name, s.Group)).ToList();
+        // settings that take their services from the token name none: the console's answer says which the machine may join
+        var services = fromToken ? [] : settings.Services.Select(s => new HostJoinService(s.Name, s.Group)).ToList();
         HostJoinAnswer answer;
         // the key of the host's suite certificate is made here and never leaves the machine; only its request is sent
         using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
@@ -140,7 +146,9 @@ public static partial class HostProgram
         {
             if (answer.Suite is not { } issued) throw new InvalidDataException("the console's answer holds no suite certificate for this machine");
             await settings.SuiteTrust(master).KeepIssuedAsync(suiteKey, issued, "from the console's answer to the join", remote.Address, stop);
-            HostSettingsFile.WriteConsole(path, remote);
+            if (fromToken) HostSettingsFile.WriteJoin(path, remote, answer.Grants);
+            else HostSettingsFile.WriteConsole(path, remote);
+            HostJoinPending.Clear(settings.Folders);
         }
         catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException or InvalidDataException or DbDataKit.Trust.PublishedPolicyException)
         {
@@ -149,12 +157,13 @@ public static partial class HostProgram
             return 1;
         }
         await output.WriteLineAsync($"This machine joined the console {answer.ConsoleName} at {remote.Address.GetLeftPart(UriPartial.Authority)} as {answer.Machine}; it may join " +
-            $"{string.Join(", ", answer.Grants.Select(g => g.Group is { } group ? $"{g.Service} (group {group})" : g.Service))}. {path} names the console now.");
+            $"{string.Join(", ", answer.Grants.Select(g => g.Group is { } group ? $"{g.Service} (group {group})" : g.Service))}. " +
+            (fromToken ? $"{path} names the console now, and its services are those." : $"{path} names the console now."));
         // in the host's container, the running host reads the settings again and each service joins at its start; settings of another host (other
         // folders, which hold no record of this container) are left to that host's next start
         if (HostContainerSelf.Name is { } self && File.Exists(HostContainerSelf.ControlSocket) && HostContainerRecord.Read(settings.Folders)?.Name == self)
             return await AskHostAsync(new System.Text.Json.Nodes.JsonObject { ["reload"] = new System.Text.Json.Nodes.JsonObject() }, output, error, stop);
-        await output.WriteLineAsync("Start the host again (`dbdatakit serve`): each service joins the console at its start, and a service added to `services` later joins with no command.");
+        await output.WriteLineAsync("Each service joins the console at the host's next start, and a service added to `services` later joins with no command.");
         return 0;
     }
 }

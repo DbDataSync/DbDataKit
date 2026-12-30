@@ -143,6 +143,7 @@ It holds, in this order:
 - `host-image`: the host image the release's `images.json` names;
 - `release/`: the files `--release-file` names: `images.json`, `SHA256SUMS` and `release.sigstore.json`;
 - `host.yaml`: the settings `--host-settings` names, when given;
+- `join-pending`: an empty entry, when the machine is to join a console on another machine ([below](#a-machine-that-joins-a-console));
 - `trusted-commits`: the commits `--trust-release-commit` names, one a line, when given;
 - `gvisor/`: gVisor's own archive of the pinned release, `gvisor.tar.bz2`, with `SHA512SUMS` and `runtime-args`, when the keeper is given the
   archive ([gVisor](#gvisor));
@@ -160,7 +161,7 @@ id, the seed was applied at an earlier boot and the service stops there. Otherwi
   `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's `images.json` when the seed has none,
   in a one-off container of the host image), adds the keeper's channel to the settings, adds the seed's `trusted-commits` to
   `trusted_release_commits` of that file (`dbdatakit settings trust`), writes the machine's `dbdatakit` command
-  (`dbdatakit container wrapper`), and creates the host's container (`dbdatakit container install --wait 0`). Docker starts that container at
+  (`dbdatakit container wrapper`), marks the host as having a join to make when the seed has `join-pending`, and creates the host's container (`dbdatakit container install --wait 0`). Docker starts that container at
   each boot from then on.
 - The release installed already: nothing changes.
 - Another release over an installed one: it loads the image archives first, puts gVisor's files from the seed in place of those of before and
@@ -247,6 +248,15 @@ address fails for longer than an outage, these are the ways to go on, none of wh
 - publish a second Scoop manifest of the host service without gVisor, which installs a VM whose runs run on `runc`;
 - host our own copy of the pinned archive and point the manifest's address at it, with the same pinned hash;
 - have the host service on Windows download the archive itself, from the pin's address, before it makes the VM.
+
+## A machine that joins a console
+
+`vm create ... -- join <the console's command, from join on>` makes a VM for a machine that joins a console on another machine, with nothing to
+edit: the seed disk tells the new VM's host that it has a join to make ([host-service.md](host-service.md#installing-a-machine-that-joins-a-console)),
+so it starts no service; the keeper then starts the VM, waits until the host in its container is ready, and runs the command in it through the
+channel. The token is read before the VM is made (`--token -` reads standard input or asks without echo) and never goes onto the seed disk, which the
+guest keeps. A refused join shuts the VM down with nothing started and prints the console's message; the host still has the join to make, so after
+`vm start`, `vm run --wait 300 -- join ...` with a new command completes it.
 
 ## The channel
 
@@ -425,7 +435,7 @@ import it in the VM on the new machine before its services start ([backup-and-re
 
 | Command | What it does |
 | --- | --- |
-| `dbdatakit vm create --folder <dir> --os <os> --os-version <version> --image <file> --release <zip> ...` | makes the VM: checks and keeps the image, writes the key, the Ignition configuration and the seed disk, and makes the system and data disks. It does not start the VM |
+| `dbdatakit vm create --folder <dir> --os <os> --os-version <version> --image <file> --release <zip> ...` | makes the VM: checks and keeps the image, writes the key, the Ignition configuration and the seed disk, and makes the system and data disks. It does not start the VM, unless `-- join ...` follows ([above](#a-machine-that-joins-a-console)) |
 | `dbdatakit vm start --folder <dir>` | starts the VM |
 | `dbdatakit vm stop --folder <dir>` | shuts the VM down |
 | `dbdatakit vm status --folder <dir>` | prints whether the VM runs, its address under Hyper-V, where its serial console is, its system and version, the version it can roll back to, and the host's release |
