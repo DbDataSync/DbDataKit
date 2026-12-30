@@ -186,6 +186,9 @@ public static partial class HostProgram
             await error.WriteLineAsync(e.Message);
             return 1;
         }
+        // a machine that has a join to make runs no service (docs/host-service.md, "Installing a machine that joins a console")
+        var joinPending = HostJoinPending.IsPending(settings);
+        if (command == "serve") settings = HostJoinPending.Apply(settings);
         if (keyFile is not null) return await KeyAsync(command, keyFile, settings, path, input, output, error, stop);
         if (command == "front show") return await FrontShowAsync(settings, path, output, error);
         using var docker = new DockerApi(settings.Platform);
@@ -253,6 +256,8 @@ public static partial class HostProgram
             if (HostContainerRecord.Read(settings.Folders) is { } own)
                 await output.WriteLineAsync($"{"host",-10} {own.Name}, from the host image {own.Image}");
             await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
+            if (joinPending)
+                await output.WriteLineAsync($"{"join",-10} this machine has a join to make, so the host starts no service: run `dbdatakit join` with a command from the console (to run these services with no join, delete {settings.Describe(HostJoinPending.PathIn(settings.Folders))})");
             if (settings.Runtime is not null) await output.WriteLineAsync(RunsLine(HostRuns.RuntimeOf(await docker.RuntimesAsync(stop)), settings.Platform));
             await output.WriteLineAsync(MasterKeyLine(settings, path));
             foreach (var line in LinkLines(DbDataKit.Monitoring.LinkBook.ReadFile(settings.LinksPath), DateTimeOffset.UtcNow)) await output.WriteLineAsync(line);
@@ -503,6 +508,7 @@ public static partial class HostProgram
                     await error.WriteLineAsync($"After the upgrade the host cannot read its settings again, so it stops: {e.Message}");
                     return 1;
                 }
+                settings = HostJoinPending.Apply(settings);
                 upgrades.Settings = settings;
             }
         }

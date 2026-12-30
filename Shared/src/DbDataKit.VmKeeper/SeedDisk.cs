@@ -8,7 +8,8 @@ namespace DbDataKit.VmKeeper;
 /// release's version), <c>id</c> (new for each seed the keeper writes, so the guest applies a seed once), <c>action</c> (<see cref="Install"/>) and
 /// <c>host-image</c> (the host image the host's container runs). Then come the release's files in <c>release/</c> (<c>images.json</c>,
 /// <c>SHA256SUMS</c>, <c>release.sigstore.json</c>), <c>host.yaml</c> (the first settings, when given), <c>trusted-commits</c> (commits to trust a
-/// release of, when given), <c>gvisor/</c> (gVisor's own archive with the list of the files the VM keeps and runsc's options, when given:
+/// release of, when given), <see cref="DbDataKit.Hosting.Startup.HostFolderNames.JoinPendingFile"/> (when the machine is to join a console on
+/// another machine), <c>gvisor/</c> (gVisor's own archive with the list of the files the VM keeps and runsc's options, when given:
 /// <see cref="GvisorFiles"/>) and <c>images/*.tar</c> (images to load, when given): images, settings and gVisor, and no program of the suite, since
 /// the host runs from its image. A disk needs whole sectors, so the archive is padded with zeros to a whole MiB, which tar reads as the end of the
 /// archive.
@@ -30,8 +31,9 @@ public static class SeedDisk
     /// <paramref name="hostSettings"/>, the image archives <paramref name="imageArchives"/> and the commits <paramref name="trustedCommits"/> the host in
     /// the VM trusts a release of, and gVisor's archive <paramref name="gvisor"/> with what its pin says of it (<see cref="GvisorFiles"/>), when given.
     /// </summary>
+    /// With <paramref name="joinPending"/>, a new VM's host starts no service until it has joined a console (<see cref="DbDataKit.Host.HostJoinPending"/>).
     /// <returns>The seed's id.</returns>
-    public static string Write(string path, string version, string hostImage, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives, IReadOnlyList<string>? trustedCommits = null, (string Archive, GvisorPin Pin)? gvisor = null)
+    public static string Write(string path, string version, string hostImage, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives, IReadOnlyList<string>? trustedCommits = null, (string Archive, GvisorPin Pin)? gvisor = null, bool joinPending = false)
     {
         CheckVersion(version);
         if (string.IsNullOrWhiteSpace(hostImage) || hostImage.Any(char.IsWhiteSpace)) throw new VmKeeperException($"'{hostImage}' is not an image.");
@@ -56,6 +58,7 @@ public static class SeedDisk
                     using var content = File.OpenRead(file);
                     AddFile(tar, "release/" + Path.GetFileName(file), content, content.Length, 0x1A4);
                 }
+                if (joinPending) AddText(tar, DbDataKit.Hosting.Startup.HostFolderNames.JoinPendingFile, "");
                 if (hostSettings is not null)
                 {
                     using var content = File.OpenRead(hostSettings);

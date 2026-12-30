@@ -10,6 +10,12 @@ public static class HostFolderNames
     /// <summary>The host's settings file.</summary>
     public const string SettingsFile = "host.yaml";
 
+    /// <summary>
+    /// The mark of a machine that is to join a console on another machine and has not: the host starts no service while it is there. The install
+    /// writes it, and <c>dbdatakit join</c> removes it once the machine joined.
+    /// </summary>
+    public const string JoinPendingFile = "join-pending";
+
     /// <summary>The folder of the host's keys, which only root reaches and no container mounts.</summary>
     public const string KeyFolder = "host-keys";
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Dialect;
@@ -279,10 +280,81 @@ public static partial class HostSettingsFile
                 $"(`dbdatakit-console host forget {named.Machine}`), remove the `{ConsoleKey}:` section, and run the command again.");
         }
         var text = File.ReadAllText(path);
-        var section = $"{(text.Length == 0 || text.EndsWith('\n') ? "" : "\n")}{ConsoleKey}:                                # written by `dbdatakit join`\n" +
-            $"  address: {address}\n  suite_root: {Thumbprints.Format(console.SuiteRoot)}\n  machine: {console.Machine}\n";
+        Replace(path, text + ConsoleSection(text, console));
+    }
+
+    /// <summary>
+    /// Whether <c>dbdatakit join</c> writes the settings' <c>services:</c> from the services the machine's token names: the settings list every service
+    /// of the suite, as the install writes them, name no console on another machine, and the host has started none of them (no service has its host
+    /// folder). A machine whose console has run keeps its settings, and the join refuses them.
+    /// Design: docs/host-service.md#joining-a-console-on-another-machine
+    /// </summary>
+    public static bool TakesServicesFromToken(HostSettings settings) =>
+        settings.Console is null
+        && SuiteServices.All.All(service => settings.Services.Any(s => s.Service == service))
+        && !settings.Services.Any(s => Directory.Exists(ServiceHost.HostFolderOf(settings, s)));
+
+    /// <summary>
+    /// Writes <c>services:</c> as <paramref name="grants"/> name them, and the section <c>console:</c> naming <paramref name="console"/>, in one write
+    /// that keeps every other line and the file's mode (<see cref="TakesServicesFromToken"/>). Each service keeps its <c>image</c> and its
+    /// <c>publish</c> line, and a Runner gets the group the token names. A token that names no service leaves no <c>services:</c> line. A file the
+    /// host would refuse is not written.
+    /// </summary>
+    public static void WriteJoin(string path, HostConsole console, IReadOnlyList<HostGrant> grants)
+    {
+        var text = JoinedText(path, console, grants);
+        Replace(path, text);
+    }
+
+    /// <summary>
+    /// The refusal <see cref="WriteJoin"/> would give whatever services the token names, checked before the token is spent: the settings written with
+    /// every service a token can name must be ones the host reads.
+    /// </summary>
+    public static void CheckJoin(string path, HostConsole console) =>
+        JoinedText(path, console, [.. SuiteServices.All.Where(s => s != SuiteServices.Console).Select(s => new HostGrant(HostedService.NameOf(s), null, []))]);
+
+    private static string JoinedText(string path, HostConsole console, IReadOnlyList<HostGrant> grants)
+    {
+        var diagnostics = new List<ConfigDiagnostic>();
+        var written = File.ReadAllText(path);
+        if (StrictYamlReader.Read(written, path, diagnostics) is not YamlMapping root || root.GetEntry("services") is not { } services || services.Value is not YamlMapping entries)
+            throw new HostSettingsException($"{path}: `services` is not a mapping of the machine's services, so it cannot be written from the token.");
+        var settings = Load(path);
+
+        var block = new StringBuilder();
+        foreach (var service in SuiteServices.All)
+        {
+            var name = HostedService.NameOf(service);
+            if (grants.FirstOrDefault(g => g.Service == name) is not { } grant || settings.Services.FirstOrDefault(s => s.Service == service) is not { } kept) continue;
+            block.Append("  ").Append(name).Append(":\n    image: ").Append(kept.Image).Append('\n');
+            if (entries.Get(name) is YamlMapping entry && entry.Get("publish") is not null)
+                block.Append("    publish: [").Append(string.Join(", ", kept.Publish)).Append("]\n");
+            if (service == SuiteServices.Runner && grant.Group is { } group) block.Append("    ").Append(ServerGroup.SettingsKey).Append(": ").Append(group).Append('\n');
+        }
+
+        // the section runs from its key to the line before the next top-level key, without the comments and blank lines that lead that key
+        var lines = written.Split('\n').ToList();
+        var start = services.Key.Line - 1;
+        var end = root.Entries.Select(e => e.Key.Line - 1).Where(line => line > start).DefaultIfEmpty(lines.Count).Min();
+        while (end > start + 1 && (lines[end - 1].Trim().Length == 0 || lines[end - 1].StartsWith('#'))) end--;
+        lines.RemoveRange(start, end - start);
+        if (block.Length > 0) lines.InsertRange(start, ("services:\n" + block.ToString().TrimEnd('\n')).Split('\n'));
+        var text = string.Join('\n', lines);
+        if (!text.EndsWith('\n')) text += "\n";
+        text += ConsoleSection(text, console);
+        Read(StrictYamlReader.Read(text, path, diagnostics), Describe(path));
+        return text;
+    }
+
+    private static string ConsoleSection(string before, HostConsole console) =>
+        $"{(before.Length == 0 || before.EndsWith('\n') ? "" : "\n")}{ConsoleKey}:                                # written by `dbdatakit join`\n" +
+        $"  address: {console.Address.GetLeftPart(UriPartial.Authority)}\n  suite_root: {Thumbprints.Format(console.SuiteRoot)}\n  machine: {console.Machine}\n";
+
+    // through a file beside it, keeping the file's mode, so the settings are never half written
+    private static void Replace(string path, string text)
+    {
         var temporary = path + ".new";
-        File.WriteAllText(temporary, text + section);
+        File.WriteAllText(temporary, text);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
         File.Move(temporary, path, overwrite: true);
     }
