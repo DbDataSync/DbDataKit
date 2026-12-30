@@ -47,6 +47,23 @@ public sealed class ConsolePromotions(ConsoleInstances instances, ConsoleRelay r
         return new ConsolePromotion(done, warning);
     }
 
+    /// <summary>
+    /// Approves a version of trusted code that a promotion staged on <paramref name="server"/> and makes it active in <paramref name="channel"/>, as <paramref name="approver"/>, whose roles on that server
+    /// the server checks and whose name it records.
+    /// </summary>
+    public async Task ApproveAndActivateAsync(string server, string kind, string name, int version, string channel, RelayPerson approver, CancellationToken ct)
+    {
+        var target = LinkFor(server, approver) ?? throw new DefinitionPromotionException($"No server '{server}' is registered.", 404, "not_found");
+        await new DefinitionPromoter().ApproveAndActivateAsync(target, kind, name, version, channel, ct);
+    }
+
+    /// <summary>Whether <paramref name="server"/> holds the version, read as <paramref name="person"/>.</summary>
+    public async Task<bool> HasVersionAsync(string server, string kind, string name, int version, RelayPerson person, CancellationToken ct)
+    {
+        var source = LinkFor(server, person) ?? throw new DefinitionPromotionException($"No server '{server}' is registered.", 404, "not_found");
+        return await new DefinitionPromoter().HasVersionAsync(source, kind, name, version, ct);
+    }
+
     private sealed class RegisteredLink(ConsoleRelay relay, RegisteredInstance instance, RelayPerson person) : IDefinitionsLink
     {
         public string Name => instance.Name;

@@ -30,6 +30,7 @@ public delegate void DefinitionsAuditor(string verb, DefinitionsCaller caller, s
 /// PUT  definitions/{kind}/{name}      {manifest, artifacts[], depends_on[], channel, mode, expected_version, note, format}   (publisher: own definitions; admin)
 /// GET  definitions/{kind}/{name}/versions/{n}                                   one version whole: manifest, files, depends_on, signature       (viewer; what a promotion to another group reads, PB06)
 /// POST definitions/{kind}/{name}/activate|switch|rollback|retire|prune          {channel, expected_version, version | keep | versions, dry_run}  (admin)
+/// POST definitions/{kind}/{name}/approve   {version}                          (admin; a kind of trusted code: only an approved version can become active)
 /// POST definitions/{kind}/{name}/adopt   {client, adopt}                       (admin; a kind whose hook does it: the Gateway's data-source)
 /// PUT  bindings/{channel}/{kind}/{name}  {slots: {slot: boundTo}, expected_revision}  |  DELETE bindings/{channel}/{kind}/{name}/{slot}   (publisher: own; admin)
 /// GET  trust                                                                    every kind this host takes, each with the publisher keys the policy names   (viewer)
@@ -270,13 +271,20 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         if (HookOf(kind)?.Describe(name) is { } described) return new(200, described);
         var versions = store.Versions(kind, name);
         if (versions.Count == 0) return Error(404, $"There is no {kind} '{name}'.");
+        var trusted = kinds.Find(kind) is { RequiresApproval: true };
         return new(200, new JsonObject
         {
             ["kind"] = kind, ["name"] = name, ["owner"] = Owner(kind, name), ["latest_version"] = versions.Max(v => v.Version),
-            ["versions"] = new JsonArray([.. versions.OrderByDescending(v => v.Version).Select(v => (JsonNode)new JsonObject
+            ["versions"] = new JsonArray([.. versions.OrderByDescending(v => v.Version).Select(v =>
             {
-                ["version"] = v.Version, ["hash"] = v.Hash, ["published_by"] = v.PublishedBy, ["published_at"] = v.PublishedAt.UtcDateTime.ToString("O"), ["note"] = v.Note, ["format"] = v.Format, ["signer"] = v.Signer, ["build"] = v.Build,
-                ["depends_on"] = new JsonArray([.. v.DependsOn.Select(d => (JsonNode)JsonValue.Create(d)!)]), ["files"] = publisher.Artifacts(kind, name, v.Version).Count,
+                var row = new JsonObject
+                {
+                    ["version"] = v.Version, ["hash"] = v.Hash, ["published_by"] = v.PublishedBy, ["published_at"] = v.PublishedAt.UtcDateTime.ToString("O"), ["note"] = v.Note, ["format"] = v.Format, ["signer"] = v.Signer, ["build"] = v.Build,
+                    ["depends_on"] = new JsonArray([.. v.DependsOn.Select(d => (JsonNode)JsonValue.Create(d)!)]), ["files"] = publisher.Artifacts(kind, name, v.Version).Count,
+                };
+                // a version of trusted code says whether an administrator approved it, so a screen can offer the approval
+                if (trusted) row["approved"] = publisher.IsApproved(kind, name, v.Version);
+                return (JsonNode)row;
             })]),
             ["channels"] = Heads(kind, name),
             ["bindings"] = new JsonArray([.. publisher.HeadsOf(kind, name).SelectMany(h => publisher.Bindings(h.Channel, kind, name)).Select(b => (JsonNode)new JsonObject { ["channel"] = b.Channel, ["slot"] = b.Slot, ["bound_to"] = b.BoundTo, ["revision"] = b.Revision, ["bound_by"] = b.BoundBy, ["bound_at"] = b.BoundAt.UtcDateTime.ToString("O") })]),
@@ -399,7 +407,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
     private async Task<DefinitionsResult> Act(string kind, string name, string act, string? body, DefinitionsCaller caller, CancellationToken ct)
     {
         if (CheckKind(kind) is { } badKind) return badKind;
-        if (act is not ("activate" or "switch" or "rollback" or "retire" or "prune" or "adopt")) return Error(404, $"There is no call '{act}'; the life cycle is activate, switch, rollback, retire and prune, and a kind that can be handed to a publisher has adopt.");
+        if (act is not ("activate" or "switch" or "rollback" or "retire" or "prune" or "adopt" or "approve")) return Error(404, $"There is no call '{act}'; the life cycle is activate, switch, rollback, retire and prune, a kind of trusted code has approve, and a kind that can be handed to a publisher has adopt.");
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;
         var channel = Text(json, "channel") ?? DefinitionStore.Production;
@@ -407,6 +415,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         if (!caller.Admin) return Refuse("definition." + act, caller, kind, name, channel, "this needs the admin role");
         if (!Int(json, "expected_version", out var expected) || !Int(json, "version", out var version) || !Int(json, "keep", out var keep)) return Error(400, "expected_version, version and keep are numbers.");
         var by = caller.Actor;
+        if (act == "approve") return Approve(kind, name, version, caller);
         if (act != "prune" && HookOf(kind) is { } hook)
         {
             var context = new LifecycleHookContext(kind, name, channel, act, expected, version, json, caller);
@@ -470,6 +479,20 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
                     ["files"] = new JsonArray([.. plan.Artifacts.Select(a => (JsonNode)JsonValue.Create(a)!)]),
                 });
         }
+    }
+
+    /// <summary>
+    /// An administrator's approval of one exact version of a kind of trusted code (<see cref="DefinitionKind.RequiresApproval"/>): recorded on the version with who approved it and in the events, and audited.
+    /// The approval is the group's, for every channel; activating the version in a channel is a call of its own. A kind that is not trusted code has nothing to approve.
+    /// Design: docs/publishing.md#approving-a-version-of-trusted-code
+    /// </summary>
+    private DefinitionsResult Approve(string kind, string name, int? version, DefinitionsCaller caller)
+    {
+        if (version is null) return Error(400, "approve names the version: {\"version\": 3}.");
+        if (kinds.Find(kind) is not { RequiresApproval: true }) return Error(409, $"The kind '{kind}' is not trusted code: its versions need no approval.", "refused");
+        publisher.Approve(kind, name, version.Value, caller.Actor);
+        audit?.Invoke("definition.approve", caller, kind, name, "-", "ok", new { version });
+        return new(200, new JsonObject { ["kind"] = kind, ["name"] = name, ["version"] = version, ["approved"] = true, ["approved_by"] = caller.Actor });
     }
 
     private void Done(string act, DefinitionsCaller caller, string kind, string name, string channel, object detail)

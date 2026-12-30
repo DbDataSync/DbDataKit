@@ -1,3 +1,5 @@
+using DbDataKit.Scripting.Abstractions;
+
 namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
@@ -40,5 +42,5 @@ internal static class ConfigPaths
     /// extension follows <see cref="ScriptLanguage"/> — a SQL hook is the same artifact with
     /// <c>.sql</c> beside the manifest instead of <c>.csx</c>.</summary>
     public static string ScriptCodeFile(string configRoot, string name, ScriptLanguage language = ScriptLanguage.CSharp) =>
-        Path.Combine(ScriptsDir(configRoot), $"{name}{(language == ScriptLanguage.Sql ? ".sql" : ".csx")}");
+        Path.Combine(ScriptsDir(configRoot), $"{name}{ScriptFiles.ExtensionOf(language)}");
 }

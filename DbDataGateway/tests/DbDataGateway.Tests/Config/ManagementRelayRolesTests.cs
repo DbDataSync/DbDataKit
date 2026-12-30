@@ -18,6 +18,7 @@ public sealed partial class ManagementTests
         { "GET", "/api/v1/definitions/app-nav/menu", ServerRole.Viewer },
         { "GET", "/api/v1/definitions/app-nav/menu/versions/1", ServerRole.Viewer },
         { "PUT", "/api/v1/definitions/app-nav/menu", ServerRole.Admin },
+        { "POST", "/api/v1/definitions/app-nav/menu/approve", ServerRole.Admin },
         { "POST", "/api/v1/definitions/app-nav/menu/activate", ServerRole.Admin },
         { "POST", "/api/v1/definitions/app-nav/menu/switch", ServerRole.Admin },
         { "POST", "/api/v1/definitions/app-nav/menu/rollback", ServerRole.Admin },

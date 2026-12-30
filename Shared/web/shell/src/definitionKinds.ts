@@ -20,6 +20,8 @@ export const DEFINITION_KIND = {
   knowledgeProject: 'knowledge-project',
   buildMetadata: 'build-metadata',
   embeddingModel: 'embedding-model',
+  /** An action: trusted code, approved version by version. */
+  action: 'action',
 } as const
 
 export type DefinitionKind = (typeof DEFINITION_KIND)[keyof typeof DEFINITION_KIND]

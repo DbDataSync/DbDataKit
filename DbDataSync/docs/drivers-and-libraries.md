@@ -273,7 +273,8 @@ reads and writes them through the same table as the PostgreSQL driver: a `bytea`
 
 **What a script or a `driver.csx` sees.** A lifecycle hook, a `driver.csx` provisioner and a `driver.csx` dialect see a column type as the shared
 `DbDataKit.Dialect.CanonicalType`; the namespace `DbDataKit.Dialect` is imported for every script and `driver.csx`. So are Sync's own:
-`DbDataKit.Sync.Core.Config` and `DbDataKit.Sync.Drivers.Abstractions` for both, and `DbDataKit.Sync.Scripting.Abstractions` for a script. A
+`DbDataKit.Sync.Core.Config`, `DbDataKit.Sync.Drivers.Abstractions` and `DbDataKit.Scripting.Abstractions` (the parameter types and script
+languages) for both, and `DbDataKit.Sync.Scripting.Abstractions` for a script. A
 script or a `driver.csx` that still has a `using` of the names those namespaces had before (`using DbDataSync.Scripting.Abstractions;`) does not
 compile. The set's check, the script's Test and the driver's load name each such line and the namespace that replaces it. Its kind is `CanonicalKind`; a string or binary with no length bound has a
 null `Length`; a zoned timestamp is `Timestamp` with `TimeZone` true; an unsigned integer has `Unsigned` true; a fixed-length binary has `Fixed`

@@ -171,6 +171,7 @@ public static class ServerProducts
         new("GET", "api/v1/definitions/{name}/{name}", ServerRole.Viewer),
         new("GET", "api/v1/definitions/{name}/{name}/versions/{name}", ServerRole.Viewer),                  // what a promotion reads: one version whole
         new("PUT", "api/v1/definitions/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),             // what a promotion publishes in the target group
+        new("POST", "api/v1/definitions/{name}/{name}/approve", ServerRole.Admin),                       // an administrator approves one version of trusted code (an action)
         new("POST", "api/v1/definitions/{name}/{name}/activate", ServerRole.Admin),
         new("POST", "api/v1/definitions/{name}/{name}/switch", ServerRole.Admin),
         new("POST", "api/v1/definitions/{name}/{name}/rollback", ServerRole.Admin),

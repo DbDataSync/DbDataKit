@@ -79,6 +79,7 @@
     <Project Path="src/DbDataKit.Knowledge.Index/DbDataKit.Knowledge.Index.csproj" />
     <Project Path="src/DbDataKit.Knowledge.Cli/DbDataKit.Knowledge.Cli.csproj" />
     <Project Path="src/DbDataKit.Knowledge.Onnx/DbDataKit.Knowledge.Onnx.csproj" />
+    <Project Path="src/DbDataKit.Actions/DbDataKit.Actions.csproj" />
     <Project Path="src/DbDataKit.Agents/DbDataKit.Agents.csproj" />
     <Project Path="src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
     <Project Path="src/DbDataKit.Agents.Runner/DbDataKit.Agents.Runner.csproj" />
@@ -153,6 +154,7 @@
     <Project Path="src/DbDataKit.Delivery.Runner/DbDataKit.Delivery.Runner.csproj" />
     <Project Path="src/DbDataKit.Deploy/DbDataKit.Deploy.csproj" />
     <Project Path="src/DbDataKit.Telemetry/DbDataKit.Telemetry.csproj" />
+    <Project Path="src/DbDataKit.Scripting.Abstractions/DbDataKit.Scripting.Abstractions.csproj" />
     <Project Path="src/DbDataKit.Scripting/DbDataKit.Scripting.csproj" />
     <Project Path="src/DbDataKit.State/DbDataKit.State.csproj" />
     <Project Path="src/DbDataKit.State.Engines/DbDataKit.State.Engines.csproj" />
@@ -275,6 +277,7 @@
     <Project Path="tests/DbDataKit.Knowledge.Tests/DbDataKit.Knowledge.Tests.csproj" />
     <Project Path="tests/DbDataKit.Knowledge.Cli.Tests/DbDataKit.Knowledge.Cli.Tests.csproj" />
     <Project Path="tests/DbDataKit.Knowledge.Onnx.Tests/DbDataKit.Knowledge.Onnx.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Actions.Tests/DbDataKit.Actions.Tests.csproj" />
     <Project Path="tests/DbDataKit.Agents.Tests/DbDataKit.Agents.Tests.csproj" />
     <Project Path="tests/DbDataKit.Agents.Providers.Tests/DbDataKit.Agents.Providers.Tests.csproj" />
     <Project Path="tests/DbDataKit.Lineage.Tests/DbDataKit.Lineage.Tests.csproj" />

@@ -33,6 +33,12 @@ internal sealed class FakeRunnerGroup
     /// <summary>The version each channel serves.</summary>
     public Dictionary<string, int> Active { get; } = [];
 
+    /// <summary>The version each channel has staged (a version published staged, not made active yet).</summary>
+    public Dictionary<string, int> Staged { get; } = [];
+
+    /// <summary>The versions an administrator approved (a kind of trusted code), with who.</summary>
+    public ConcurrentDictionary<int, string> Approved { get; } = new();
+
     /// <summary>When set, a publish is refused with this words and status 409 (an unbound slot, a dependency that is not active).</summary>
     public string? Refuse { get; set; }
 
@@ -60,7 +66,7 @@ internal sealed class FakeRunnerGroup
         })));
         server.MapGet("/api/v1/definitions/{kind}/{name}", (HttpContext c, string kind, string name) => Needs(c, ServerRole.Viewer, () => Results.Json(new
         {
-            name, channels = Active.Select(a => new { channel = a.Key, active = a.Value, staged = (int?)null }),
+            name, channels = Active.Keys.Union(Staged.Keys).Select(c2 => new { channel = c2, active = Active.GetValueOrDefault(c2), staged = Staged.TryGetValue(c2, out var s) ? (int?)s : null }),
         })));
         server.MapGet("/api/v1/definitions/{kind}/{name}/versions/{n:int}", (HttpContext c, string kind, string name, int n) => Needs(c, ServerRole.Viewer, () =>
             Versions.TryGetValue(n, out var v)
@@ -90,6 +96,28 @@ internal sealed class FakeRunnerGroup
             var body = JsonNode.Parse(await new StreamReader(c.Request.Body).ReadToEndAsync())!.AsObject();
             return Needs(c, ServerRole.Admin, () => { Bindings[channel] = body; return Results.Json(new { name, channel }); });
         });
+        server.MapPost("/api/v1/definitions/{kind}/{name}/approve", async (HttpContext c, string kind, string name) =>
+        {
+            var body = JsonNode.Parse(await new StreamReader(c.Request.Body).ReadToEndAsync())!.AsObject();
+            return Needs(c, ServerRole.Admin, () =>
+            {
+                var version = (int)body["version"]!;
+                Approved.TryAdd(version, c.ManagementToken().SubjectName!);
+                return Results.Json(new { kind, name, version, approved = true });
+            });
+        });
+        server.MapPost("/api/v1/definitions/{kind}/{name}/activate", async (HttpContext c, string kind, string name) =>
+        {
+            var body = JsonNode.Parse(await new StreamReader(c.Request.Body).ReadToEndAsync())!.AsObject();
+            return Needs(c, ServerRole.Admin, () =>
+            {
+                var channel = (string)body["channel"]!;
+                if (!Staged.Remove(channel, out var staged)) return Results.Json(new { error = "Nothing is staged." }, statusCode: 404);
+                if (!Approved.ContainsKey(staged)) return Results.Json(new { error = $"Version {staged} has not been approved." }, statusCode: 409);
+                Active[channel] = staged;
+                return Results.Json(new { kind, name, channel, active = staged });
+            });
+        });
         server.MapPut("/api/v1/definitions/{kind}/{name}", async (HttpContext c, string kind, string name) =>
         {
             var body = JsonNode.Parse(await new StreamReader(c.Request.Body).ReadToEndAsync())!.AsObject();
@@ -102,6 +130,7 @@ internal sealed class FakeRunnerGroup
                 var version = same ? before.Version : Published.Count + 1;
                 Published[channel] = (version, manifest, (string?)body["signature"], [.. body["artifacts"]!.AsArray().Select(a => (string)a!["path"]!)]);
                 Notes[channel] = (string?)body["note"];
+                if ((string?)body["mode"] == "stage" && !same) Staged[channel] = version;
                 return Results.Json(new { kind, name, channel, version, changed = !same, mode = (string?)body["mode"] ?? "stage", signature = (string?)body["signature"] ?? "none", tasks = Array.Empty<string>() });
             });
         });

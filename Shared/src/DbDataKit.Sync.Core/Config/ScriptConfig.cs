@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
+using DbDataKit.Scripting.Abstractions;
 
 namespace DbDataKit.Sync.Core.Config;
 
@@ -20,16 +21,6 @@ public sealed class ScriptBinding
     public Dictionary<string, string> Parameters { get; set; } = new();
 }
 
-/// <summary>Which language a script's code file is written in. Reusable hooks live in
-/// the editor area". A SQL hook is the same artifact as a C# script, one field different: it has no
-/// entry point to compile, and its code file sits beside the manifest as <c>.sql</c> instead of
-/// <c>.csx</c>.</summary>
-public enum ScriptLanguage
-{
-    CSharp,
-    Sql,
-}
-
 /// <summary>
 /// Persisted as config/scripts/&lt;name&gt;.yaml, beside config/scripts/&lt;name&gt;.csx (or, for a
 /// <see cref="ScriptLanguage.Sql"/> hook, config/scripts/&lt;name&gt;.sql) which holds the code. Two
@@ -38,8 +29,8 @@ public enum ScriptLanguage
 /// </summary>
 public sealed class ScriptConfig
 {
-    /// <summary>The hashes of the packages a <c>.csx</c> script names are in <c>scripts/&lt;name&gt;.lock</c>, committed beside it (S12).</summary>
-    public const string LockExtension = ".lock";
+    /// <summary>The hashes of the packages a <c>.csx</c> script names are in <c>scripts/&lt;name&gt;.lock</c>, committed beside it (<see cref="ScriptFiles.LockExtension"/>).</summary>
+    public const string LockExtension = ScriptFiles.LockExtension;
 
     /// <summary>The version of this file's format (plan 13, A03). Required: a file without it, or from an older format, is refused with a message rather than read as if it were current.</summary>
     public int SchemaVersion { get; set; } = ConfigSchema.ScriptCurrent;

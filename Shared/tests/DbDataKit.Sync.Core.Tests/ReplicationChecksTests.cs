@@ -1,6 +1,7 @@
 using DbDataKit.Config.Git;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Quality;
+using DbDataKit.Scripting.Abstractions;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;
 using LibGit2Sharp;

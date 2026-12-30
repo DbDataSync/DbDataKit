@@ -100,6 +100,7 @@
     <Project Path="Shared/src/DbDataKit.Knowledge.Cli/DbDataKit.Knowledge.Cli.csproj" />
     <Project Path="Shared/src/DbDataKit.Knowledge.Onnx/DbDataKit.Knowledge.Onnx.csproj" />
     <Project Path="Shared/src/DbDataKit.Access/DbDataKit.Access.csproj" />
+    <Project Path="Shared/src/DbDataKit.Actions/DbDataKit.Actions.csproj" />
     <Project Path="Shared/src/DbDataKit.Agents/DbDataKit.Agents.csproj" />
     <Project Path="Shared/src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
     <Project Path="Shared/src/DbDataKit.Agents.Runner/DbDataKit.Agents.Runner.csproj" />
@@ -169,6 +170,7 @@
     <Project Path="Shared/src/DbDataKit.Delivery.Runner/DbDataKit.Delivery.Runner.csproj" />
     <Project Path="Shared/src/DbDataKit.Deploy/DbDataKit.Deploy.csproj" />
     <Project Path="Shared/src/DbDataKit.Telemetry/DbDataKit.Telemetry.csproj" />
+    <Project Path="Shared/src/DbDataKit.Scripting.Abstractions/DbDataKit.Scripting.Abstractions.csproj" />
     <Project Path="Shared/src/DbDataKit.Scripting/DbDataKit.Scripting.csproj" />
     <Project Path="Shared/src/DbDataKit.Join/DbDataKit.Join.csproj" />
     <Project Path="Shared/src/DbDataKit.Trust/DbDataKit.Trust.csproj" />
@@ -298,6 +300,7 @@
     <Project Path="Shared/tests/DbDataKit.Knowledge.Tests/DbDataKit.Knowledge.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Knowledge.Cli.Tests/DbDataKit.Knowledge.Cli.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Knowledge.Onnx.Tests/DbDataKit.Knowledge.Onnx.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Actions.Tests/DbDataKit.Actions.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Agents.Tests/DbDataKit.Agents.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Agents.Providers.Tests/DbDataKit.Agents.Providers.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Lineage.Tests/DbDataKit.Lineage.Tests.csproj" />

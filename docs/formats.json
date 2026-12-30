@@ -864,6 +864,16 @@
       "note": "read by AnswerFileLoader (DbDataKit.Build.Models), which the `answers` input of the Runner's `deploy_plan` task use; `answers` is a list of {id, choice, value, note} or {id, accept: inferred, note}. Written by AnswerSerializer (DbDataKit.Schema) and by the Workspace's Models and plan tab (withAnswers of Shared/web/workspace/src/deployPlan.ts), which DbDataBuild/tests/DbDataBuild.Tests.Unit/Golden/answers/workspace-written.yml holds to the loader. Where a project keeps the file is answers-file.json of DbDataKit.Build.Models, imported by the web app, and offered by AnswerFileLoader.PathOf. No version key in the file: while open it changes in place, and a file the loader does not know is refused by its shape, naming the file and the key (DDB-104, DDB-105, DDB-106); the next number is a new entry and adds a `version` key that the loader reads first",
       "version_source": { "file": "Shared/src/DbDataKit.Build.Models/AnswerFileLoader.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "DbDataBuild/schemas/answers.schema.json", "sha256": null }, { "path": "Shared/src/DbDataKit.Build.Models/answers-file.json", "sha256": null } ]
+    },
+    {
+      "id": "action",
+      "title": "Action (actions/<name>.yaml of an action project, action: N; published as the definition kind action)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "new with ACTIONS-1: name, title, description, parameters and output (name, type text|number|bool|date|datetime|dropdown, required, description, options), role, and one body: code (language csharp|sql with the body <name>.csx or <name>.sql beside the file, effect class, added traits, the connection slot) or declarative (model, entity, key, where, state, from_state, to_state, fields). Read by ActionDefinitionLoader (strict: an unknown key is refused naming it, a newer number naming the file and both numbers); a declarative action is checked against its Store model by DeclarativeCheck. Shared/src/DbDataKit.Actions/README.md",
+      "version_source": { "file": "Shared/src/DbDataKit.Actions/ActionDefinition.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Actions/ActionDefinitionLoader.cs", "sha256": null }, { "path": "Shared/src/DbDataKit.Actions/schemas/action.schema.json", "sha256": null } ]
     }
   ]
 }

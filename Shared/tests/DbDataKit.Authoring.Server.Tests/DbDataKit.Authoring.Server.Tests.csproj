@@ -6,6 +6,8 @@
     <Using Include="Xunit" />
     <!-- the smallest Linux library that needs another, which a test of the loader's path loads -->
     <Compile Include="..\DbDataKit.Runner.Execution.Tests\TinyElf.cs" Link="TinyElf.cs" />
+    <!-- a folder feed of packages made in the test -->
+    <Compile Include="..\DbDataKit.Scripting.Tests\Feed.cs" Link="Feed.cs" />
   </ItemGroup>
   <Import Project="..\..\build\TestHost.targets" />
   <Import Project="..\..\build\DuckDb.Native.targets" />

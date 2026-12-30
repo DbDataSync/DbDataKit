@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Scripting.Abstractions</PackageId>
+    <Description>What every format of author code agrees on: the languages a body is written in (C# or SQL), the files it is kept in (.csx, .sql and the .lock of a script's packages) and the types a parameter takes. Sync scripts and actions read them from here. It compiles and runs nothing.</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+</Project>

@@ -9,6 +9,8 @@ namespace DbDataKit.Server;
 /// The releases of the console (plan 21 CH02): a release spans the products of one install, so the console hosts the <c>releases</c> state module and runs its items. An item promotes a package (<c>integration</c> of a <c>runner</c>) or a Gateway's definition (<see cref="GatewayKinds"/>) on its target server from one
 /// channel to the next, reading it from the item's source server (the target itself when none is named), through <see cref="ConsolePromotions"/> as the person who started or resumed the release.
 /// <b>The approval permission of an item is the administrator role on its target server</b> (owner default, 2026-11-12): what the promotion itself needs there, as the person holds it (the identity home's roles, or the console's own, within what the server lets this console grant).
+/// An item of trusted code (<see cref="GatewayDefinitionKinds.Trusted"/>) is approved on the target by the release's approver when it runs, so the version must exist when the release is approved (a version never changes, so
+/// that approval covers exactly what was there).
 /// </summary>
 public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, IUserAccounts users)
 {
@@ -58,24 +60,48 @@ public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instan
         }
     }
 
-    public ReleaseRecord Approve(string id, string approver) => Store.Approve(id, approver, new Permissions(users, instances, relay));
+    public async Task<ReleaseRecord> ApproveAsync(string id, string approver, CancellationToken ct)
+    {
+        var permissions = new Permissions(users, instances, relay);
+        if (Store.Get(id) is { State: ReleaseStates.Draft } release && release.Items.All(i => permissions.Holds(approver, i)))
+        {
+            foreach (var item in release.Items.Where(IsTrusted))
+            {
+                var source = item.Source ?? item.Target;
+                bool held;
+                try { held = await promotions.HasVersionAsync(source, item.Kind, item.Name, item.Version, PersonOf(approver), ct); }
+                catch (DefinitionPromotionException ex) { throw new ReleaseRefusedException($"{item.Describe()} cannot be read to be approved: {ex.Message}", ex); }
+                if (!held) throw new ReleaseRefusedException($"{item.Describe()}: '{source}' has no version {item.Version} of the {item.Kind} '{item.Name}'. Approving a release approves each {item.Kind} version in it, so it is approved once the version exists.");
+            }
+        }
+
+        return Store.Approve(id, approver, permissions);
+    }
+
+    private static bool IsTrusted(ReleaseItem item) => item.Product == GatewayProduct && GatewayDefinitionKinds.Trusted.Contains(item.Kind);
+
+    private RelayPerson PersonOf(string id) => new(id, users.Get(id)?.DisplayName ?? id);
 
     /// <summary>Runs (or resumes) the release as <paramref name="person"/>: each item is a promotion made with that person's roles.</summary>
     public Task<ReleaseRecord> StartAsync(string id, RelayPerson person, bool resume, CancellationToken ct)
     {
-        var runner = new ReleaseRunner(Store, new ItemRunner(promotions, person));
+        var runner = new ReleaseRunner(Store, new ItemRunner(promotions, person, PersonOf));
         return resume ? runner.ResumeAsync(id, ct) : runner.StartAsync(id, ct);
     }
 
     /// <summary>Promotes one item through <see cref="ConsolePromotions"/>; a refusal of either group is the item's failure, in the group's words.</summary>
-    public sealed class ItemRunner(ConsolePromotions promotions, RelayPerson person) : IReleaseItemRunner
+    /// <remarks>An item of trusted code is promoted staged, then approved and made active as the release's approver.</remarks>
+    public sealed class ItemRunner(ConsolePromotions promotions, RelayPerson person, Func<string, RelayPerson> approver) : IReleaseItemRunner
     {
         public async Task<ReleaseItemResult> RunAsync(ReleaseRecord release, ReleaseItem item, CancellationToken cancellationToken)
         {
             try
             {
+                var trusted = IsTrusted(item);
                 var done = await promotions.PromoteAsync(item.Source ?? item.Target, item.Target,
-                    new PromoteRequest(item.Kind, item.Name, item.FromChannel, item.ToChannel, item.Version, Note: $"release '{release.Name}', item {item.Position}"), person, cancellationToken);
+                    new PromoteRequest(item.Kind, item.Name, item.FromChannel, item.ToChannel, item.Version, Mode: trusted ? "stage" : null, Note: $"release '{release.Name}', item {item.Position}"), person, cancellationToken);
+                if (trusted)
+                    await promotions.ApproveAndActivateAsync(item.Target, item.Kind, item.Name, done.Done.TargetVersion, item.ToChannel, approver(release.ApprovedBy!), cancellationToken);
                 return ReleaseItemResult.Success;
             }
             catch (DefinitionPromotionException ex) { return ReleaseItemResult.Failure(ex.Message); }

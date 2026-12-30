@@ -1,3 +1,5 @@
+using DbDataKit.Scripting.Abstractions;
+
 namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>The four points around one unit of work's staging and loading. A list per
