@@ -1,4 +1,4 @@
-namespace DbDataKit.Jobs.Api;
+namespace DbDataKit.Jobs;
 
 /// <summary>The names of the items a run's log lines are written under that something other than a reader looks for.</summary>
 public static class RunLogItems

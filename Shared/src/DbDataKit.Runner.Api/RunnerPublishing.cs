@@ -243,7 +243,7 @@ public sealed partial class RunnerPublishing
         {
             if (run.PackageVersion != text || run.Channel is null || ReleaseChannelNames.IsProduction(channels, run.Channel)) continue;
             // only a dry run writes lines under this item
-            if (runs.Logs(run.Id, null, 20).Any(l => l.Item == DbDataKit.Jobs.Api.RunLogItems.DryRun)) continue;
+            if (runs.Logs(run.Id, null, 20).Any(l => l.Item == DbDataKit.Jobs.RunLogItems.DryRun)) continue;
             return true;
         }
 

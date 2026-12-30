@@ -45,7 +45,7 @@ public sealed class StateOpenerTests : IDisposable
 
     [Fact]
     public void An_unknown_engine_is_refused_with_the_names_that_are_accepted() =>
-        Assert.Contains("sqlite, sqlserver or postgres", Assert.Throws<InvalidOperationException>(() => new StateSettings(EngineNames.Oracle).EngineId).Message);
+        Assert.Contains("sqlite, sqlserver or postgres", Assert.Throws<UnknownStateEngineException>(() => new StateSettings(EngineNames.Oracle).EngineId).Message);
 
     [Fact]
     public void Nothing_named_is_a_file_in_the_products_own_directory_and_the_connection_string_is_ignored()

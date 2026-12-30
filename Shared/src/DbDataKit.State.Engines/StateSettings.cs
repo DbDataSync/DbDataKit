@@ -42,4 +42,4 @@ public sealed record StateSettings(string? Engine = null, string? ConnectionStri
 }
 
 /// <summary>The name given for a state engine is none of the engines a state can be kept in.</summary>
-public sealed class UnknownStateEngineException(string message) : InvalidOperationException(message);
+public sealed class UnknownStateEngineException(string message, Exception? inner = null) : InvalidOperationException(message, inner);

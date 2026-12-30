@@ -133,7 +133,8 @@ catch (DeployException ex) when (ex.Code == RunnerRefusalCodes.NotReadyEverywher
 
 Some libraries say what went wrong in words only: DuckDB for an error found while a statement is prepared, unixODBC for a driver it cannot open,
 Analysis Services, libgit2 for an HTTP status, Kestrel for the port it could not bind. Code that has to read those words says why in a comment
-that starts `message text:`, and the error it was read from is passed on with its own message.
+that starts `message text:`. Where the code throws its own error after
+reading them, the original is the inner exception, so its words can still be read.
 
 ```csharp
 // message text: libgit2 names the server's HTTP status in its words only
