@@ -111,8 +111,11 @@ public sealed record HomeIdentity(string UserId, string? Name, string? Email, IR
 }
 
 /// <summary>A sign-in that cannot be completed; the message is ours and never holds a token or a code.</summary>
-public sealed class OpenIdClientException(string message, bool homeRefused = false, string? error = null, Exception? inner = null) : Exception(message, inner)
+public sealed class OpenIdClientException(string message, bool homeRefused = false, string? error = null, Exception? inner = null, bool secretUnread = false) : Exception(message, inner)
 {
+    /// <summary>True when this program could not read its own client secret, so the home was not asked and refused nothing.</summary>
+    public bool SecretUnread { get; } = secretUnread;
+
     /// <summary>The error the home answered with (RFC 6749 section 5.2: <c>invalid_grant</c>, <c>access_denied</c>, <c>unauthorized_client</c>, <c>invalid_target</c> ...), or null when it gave none or was not reached.</summary>
     public string? Error { get; } = error;
 

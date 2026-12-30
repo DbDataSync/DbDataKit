@@ -126,7 +126,7 @@ The host's container runs `dbdatakit serve` as root, with the platform's socket 
 
 When the host does not become ready, the install stops with `the host service did not become ready; 'dbdatakit journal --boot' says why`. The
 container stays, and the platform keeps it running: fix what the journal names, and the host becomes ready at its next start
-(`docker restart dbdatakit`).
+(`docker restart dbdatakit`, or `podman restart dbdatakit` on Podman).
 
 ### Your own database server
 
@@ -976,8 +976,8 @@ Kerberos accounts, whose keytabs the containers use for connections, take no par
 
 #### Turn it on
 
-The Gateway offers Windows sign-in when its `server.yaml` says so. Set it in the Gateway's Server settings screen in the console (the YAML tab),
-or in `/etc/dbdatakit/gateway/config/server.yaml` in the VM:
+The Gateway offers Windows sign-in when its `server.yaml` says so. Set it in the console, on the Gateway's **Identity home** page (the card **Signing in from
+outside**) or in its Server settings screen (the YAML tab), or in `/etc/dbdatakit/gateway/config/server.yaml` in the VM:
 
 ```yaml
 identity:
@@ -1470,7 +1470,7 @@ the token names, here the Runner of group `eu` alone, and the install then start
 - When the install writes `host.yaml`, the host starts no service until the join succeeds, whoever starts it: the install puts a mark
   (`join-pending`) in the host's folders, which the join removes, and `dbdatakit status` says the machine has a join to make. A state
   container the settings name runs meanwhile, on no network, as it does on a machine whose token names no service. To run the listed services
-  with no join, delete the file and restart the host's container (`docker restart dbdatakit`): the host reads the mark when it starts.
+  with no join, delete the file and restart the host's container (`docker restart dbdatakit`, or `podman restart dbdatakit` on Podman): the host reads the mark when it starts.
   When `host.yaml` was there before the install, no mark is written, and a host started after a refused join runs the services the file lists.
 - A refused join ends the install with the console's message and no host container. Make a new command on the console and run the install again
   with it after `--`.

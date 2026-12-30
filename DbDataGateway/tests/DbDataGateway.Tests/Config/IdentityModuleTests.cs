@@ -457,6 +457,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, back.StatusCode);
         var page = await back.Content.ReadAsStringAsync();
         Assert.Contains("could not read its Entra app", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("did not sign you in", page, StringComparison.Ordinal);   // the tenant refused nothing
         Assert.DoesNotContain("no-such-secret", page, StringComparison.Ordinal);   // the reference is for the log, not for who is signing in
     }
 

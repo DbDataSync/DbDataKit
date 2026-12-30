@@ -2562,7 +2562,7 @@ Each item below used to get a message of its own naming what replaced it. It now
   Restart the Gateway (every instance of its group) after a save.
 - **Changed: `identity.entra.clientSecret` is a `vault:` reference.** A Gateway whose file holds a `secret:`, `env:` or `file:` reference, or the
   secret itself, does not start: the message names `server.yaml` and the setting. Put the app's secret in a vault the Gateway has a connection to
-  (`vaults/`, `docs/vaults.md`) and write `clientSecret: vault:<connection>/<path>#<field>`.
+  (a file in `vaults/` of its data directory, on every instance of a group; `docs/vaults.md`) and write `clientSecret: vault:<connection>/<path>#<field>`.
 - **Fixed: Windows sign-in on a home under `/-/identity`, on the public listener.** Turning it on there made the home answer no request.
 
 ## A second machine joins a console at its install

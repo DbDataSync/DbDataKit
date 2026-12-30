@@ -108,7 +108,7 @@ public static class UpstreamSignIn
             {
                 HomeSignIn signedIn;
                 try { signedIn = await client.CompleteAsync(state, code, error, context.RequestAborted); }
-                catch (OpenIdClientException ex) { return Refused(options, log, $"Microsoft Entra ID did not sign you in. {ex.Message}"); }
+                catch (OpenIdClientException ex) { return Refused(options, log, ex.SecretUnread ? ex.Message : $"Microsoft Entra ID did not sign you in. {ex.Message}"); }
                 if (signedIn.Identity.GroupsOmitted)
                     log.LogWarning("{Name} signed in through Microsoft Entra ID with a token that lists no groups because the person is in too many (group overage), so no Entra group gives them a role. Limit the groups the app registration sends (groupMembershipClaims).", signedIn.Identity.Name ?? signedIn.Identity.UserId);
                 return Finish(context, options, log, ExternalSignIns.FromOpenId(ExternalSources.Entra, signedIn.Identity, entra.TrustEmail), SafeReturn(signedIn.ReturnUrl, options));
