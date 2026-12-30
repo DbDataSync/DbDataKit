@@ -70,6 +70,20 @@ public sealed class SecretReferenceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_vault_read_that_fails_says_why_in_the_error_and_the_log()
+    {
+        await using var vault = await DbDataKit.Testing.Vault.FakeVault.StartAsync();
+        Directory.CreateDirectory(Path.Combine(_dir, "vaults"));
+        File.WriteAllText(Path.Combine(_dir, "vaults", "corp.yaml"), $"schema: connection/2\nkind: azure-key-vault\nname: corp\nendpoint: {vault.Address}\nsign_in:\n  method: integrated\n");
+        var (runtime, _) = Runtime(vault: new() { ManagedIdentityEndpoint = new Uri(vault.Address + "/metadata/identity/oauth2/token") });
+
+        var refused = Assert.Throws<SecretConfigurationException>(() => runtime.ResolveSecret("k", "vault:corp/no-such-secret"));
+
+        var why = Assert.IsType<DbDataKit.Secrets.Vault.VaultReadException>(refused.InnerException);
+        Assert.Contains(why.Message, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Vault_reference_as_the_password_part_reads_a_vault_connection_in_the_data_directory()
     {
         await using var vault = await DbDataKit.Testing.Vault.FakeVault.StartAsync();

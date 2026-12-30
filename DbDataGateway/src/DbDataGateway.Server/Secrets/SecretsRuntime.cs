@@ -171,6 +171,11 @@ public sealed class SecretsRuntime
             using var value = _resolver.ResolveAsync(reference).AsTask().GetAwaiter().GetResult();
             return value.RevealString();
         }
+        catch (DbDataKit.Secrets.Vault.VaultReadException ex)
+        {
+            // the vault's answer says why (not reached, refused, no such secret) and never holds a value
+            throw Fail(new SecretConfigurationException(configKey, $"The secret reference {reference.ToAuditString()} in {configKey} could not be resolved: {ex.Message}", ex));
+        }
         catch (SecretNotFoundException)
         {
             throw Fail(Unresolvable(configKey, reference.ToAuditString()));

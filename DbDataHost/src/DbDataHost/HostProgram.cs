@@ -257,7 +257,7 @@ public static partial class HostProgram
                 await output.WriteLineAsync($"{"host",-10} {own.Name}, from the host image {own.Image}");
             await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
             if (joinPending)
-                await output.WriteLineAsync($"{"join",-10} this machine has a join to make, so the host starts no service: run `dbdatakit join` with a command from the console (to run these services with no join, delete {settings.Describe(HostJoinPending.PathIn(settings.Folders))} and restart the host's container (`docker restart {HostContainerSelf.Name ?? settings.Prefix}`))");
+                await output.WriteLineAsync($"{"join",-10} this machine has a join to make, so the host starts no service: run `dbdatakit join` with a command from the console (to run these services with no join, delete {settings.Describe(HostJoinPending.PathIn(settings.Folders))} and restart the host's container (`{(DockerApi.IsPodman(await docker.VersionAsync(stop)) ? "podman" : "docker")} restart {HostContainerSelf.Name ?? settings.Prefix}`))");
             if (settings.Runtime is not null) await output.WriteLineAsync(RunsLine(HostRuns.RuntimeOf(await docker.RuntimesAsync(stop)), settings.Platform));
             await output.WriteLineAsync(MasterKeyLine(settings, path));
             foreach (var line in LinkLines(DbDataKit.Monitoring.LinkBook.ReadFile(settings.LinksPath), DateTimeOffset.UtcNow)) await output.WriteLineAsync(line);

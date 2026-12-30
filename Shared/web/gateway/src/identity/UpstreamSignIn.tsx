@@ -30,11 +30,11 @@ export function UpstreamSignInView(p: UpstreamSignInViewProps) {
         <>
           <label style={field}>Kerberos account
             <input className="input" value={p.form.kerberosAccount} onChange={(e) => put({ kerberosAccount: e.target.value })} data-testid="identity-windows-account" />
-            <span className="hint">On Linux, the account under Secrets whose keytab holds the home&apos;s service principal. Leave empty on Windows.</span>
+            <span className="hint">On Linux, the account under Secrets whose keytab holds the home&apos;s service principal. Leave empty when the Gateway runs on Windows, or under the host service on a Windows machine.</span>
           </label>
           <label style={field}>Domain controllers
             <input className="input" value={p.form.controllers} onChange={(e) => put({ controllers: e.target.value })} data-testid="identity-windows-ldap" />
-            <span className="hint">On Linux, where the groups of a signed-in person are read over LDAPS, for example dc1.corp.example.com. Leave empty on Windows.</span>
+            <span className="hint">On Linux, where the groups of a signed-in person are read over LDAPS, for example dc1.corp.example.com. Leave empty when the Gateway runs on Windows, or under the host service on a Windows machine.</span>
           </label>
         </>
       )}

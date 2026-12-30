@@ -120,7 +120,7 @@ public sealed class GatewayIdentityModule(
         catch (SecretConfigurationException ex)
         {
             // the reference is named in the log, not to whoever is signing in
-            throw new OpenIdClientException("This identity home could not read its Entra app's client secret. An administrator finds why in the Gateway's log.", inner: ex);
+            throw new OpenIdClientException("This identity home could not read its Entra app's client secret. An administrator finds why in the Gateway's log.", inner: ex, secretUnread: true);
         }
     }
 
