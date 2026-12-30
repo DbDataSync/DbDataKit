@@ -206,7 +206,7 @@ A gateway serves **modules** (plan 20, O01), listed in `server.yaml` as `modules
 
 ### The identity home
 
-Every Gateway that serves https serves its group's **identity home**: who people are and what they may do, for the console that joined it first and for the group's apps, so people sign in without reaching the private console. It is the shared
+Every Gateway that serves https serves its group's **identity home**: who people are and what they may do, for a console that signs people in through it and for the group's apps, so people sign in without reaching the private console. It is the shared
 `DbDataKit.Identity` home; a Gateway with `tls.mode: none` does not serve it. `identity:` in `server.yaml` sets where the home listens:
 
 * **Its listener:** the public listener (`public.listen`, every address, a free port of the block unless one is written), or https on `identity.listen` when that is set; HTTP/1.1 and HTTP/2 for browsers, with the gateway's certificate; never the Flight or management port (the
