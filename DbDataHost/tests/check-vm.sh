@@ -24,7 +24,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/dbdatakit-vm-check.XXXXXX")
 vm=$work/vm
-second= console_pid=
+second= console_pid= relay_pid=
 cleanup() {
   status=$?
   if [[ $status != 0 && -d $vm ]]; then
@@ -52,6 +52,7 @@ cleanup() {
     fi
     [[ ! -f $second/vm.json ]] || "$program" vm stop --folder "$second" > /dev/null 2>&1 || true
   fi
+  [[ -z $relay_pid ]] || kill "$relay_pid" 2>/dev/null || true
   if [[ -n $console_pid ]]; then
     [[ $status == 0 ]] || { echo "--- the console of the second VM's join"; cat "$work/console.log" 2>/dev/null || true; }
     sudo kill "$console_pid" 2>/dev/null || true
@@ -293,11 +294,37 @@ console_pid=$!
 for _ in $(seq 1 90); do curl --noproxy "*" -skf "https://$machine:7800/version" > /dev/null && break; sleep 2; done
 made=$(as_root "$program" setup invite host runner:eu --machine "$machine" --url "https://$machine:7800" --format json --settings "$work/console.yaml")
 second=$work/vm-second
+# The console's container calls the Runner from a Docker address of this machine, which QEMU's user network would give the guest as the source, and
+# the guest answers such an address into its own Docker networks. A console on another machine calls from that machine's address, so the call goes
+# through a relay here: the guest sees it come from QEMU's gateway.
+cat > "$work/relay.py" <<'PY'
+import asyncio, sys
+
+async def copy(reader, writer):
+    try:
+        while data := await reader.read(65536):
+            writer.write(data)
+            await writer.drain()
+    finally:
+        writer.close()
+
+async def serve(reader, writer):
+    inner_reader, inner_writer = await asyncio.open_connection("127.0.0.1", int(sys.argv[2]))
+    await asyncio.gather(copy(reader, inner_writer), copy(inner_reader, writer), return_exceptions=True)
+
+async def main():
+    async with await asyncio.start_server(serve, sys.argv[1], 7840) as server:
+        await server.serve_forever()
+
+asyncio.run(main())
+PY
+python3 -I "$work/relay.py" "$machine" 7841 &
+relay_pid=$!
 mark=$(clock)
 # the keeper waits longer for a host than this job may run, so the check stops it first and shows the guest's logs
 jq -r .data.token <<< "$made" | timeout 420 "$program" vm create --folder "$second" --os "$os" --os-version "$from" --image "$from_image" --release "$release" \
   --release-file "$(dirname "$release")/images.json" --release-file "$(dirname "$release")/SHA256SUMS" --release-file "$(dirname "$release")/release.sigstore.json" \
-  --load-images "$archive" --gvisor "$gvisor" --ignition "$work/extra.ign" --publish 2223:22 --publish "$machine:7840" --cpus 2 --memory-mib 4096 --data-gib 20 \
+  --load-images "$archive" --gvisor "$gvisor" --ignition "$work/extra.ign" --publish 2223:22 --publish 127.0.0.1:7841:7840 --cpus 2 --memory-mib 4096 --data-gib 20 \
   -- join --console "https://$machine:7802" --token - --suite-root "$(jq -r .data.suite_root <<< "$made")" --machine "$machine"
 guest_port=2223
 settings=$(guest sudo cat /etc/dbdatakit/host.yaml)
