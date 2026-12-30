@@ -419,7 +419,8 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
 
     /// <summary>
     /// The body of <c>POST /containers/create</c> for the state database: the image's own entrypoint running <see cref="StateContainerSpec.InitScript"/>,
-    /// as the image's account, with the same fixed options as a service container and no port published. The server writes its socket into an
+    /// as the image's account, with the same fixed options as a service container and no port published. With no service to reach it, it is on no
+    /// network. The server writes its socket into an
     /// in-memory folder, and its files only into its volume.
     /// </summary>
     internal static JsonObject StateBody(StateContainerSpec spec)
@@ -450,7 +451,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
                 ["SecurityOpt"] = new JsonArray("no-new-privileges"),
                 ["IpcMode"] = "private",
                 ["PortBindings"] = new JsonObject(),
-                ["NetworkMode"] = spec.Networks[0],
+                ["NetworkMode"] = spec.Networks.Count > 0 ? spec.Networks[0] : "none",
                 ["RestartPolicy"] = new JsonObject { ["Name"] = "no" },
             },
             ["NetworkingConfig"] = new JsonObject { ["EndpointsConfig"] = endpoints },

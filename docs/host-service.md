@@ -1083,7 +1083,8 @@ The package puts the program `dbdatakit` on the machine's path, with the relay b
 with the command to use. The package registers no service, since the install needs the options of the VM and the images, which you choose.
 
 `dbdatakit service install` makes the VM from the options of [`dbdatakit vm create`](vm-keeper.md#its-commands), without `--folder`, registers the
-Windows service and starts it. Without `--release` it takes the release zip beside the program and `SHA256SUMS`, `release.sigstore.json` and
+Windows service and starts it. With `-- join ...` at the end, a new VM joins a console on another machine before any service starts
+([Installing a machine that joins a console](#installing-a-machine-that-joins-a-console)). Without `--release` it takes the release zip beside the program and `SHA256SUMS`, `release.sigstore.json` and
 `images.json` with it, and checks them against the release's attestation before it makes anything. Without `--gvisor` it takes gVisor's archive
 beside the program, and checks it against the pinned hash. `--release` names a zip of your own, with `--release-file` for each of its files:
 
@@ -1357,7 +1358,8 @@ services.
 ## Joining a console on another machine
 
 A machine whose host service runs a Gateway, a Runner or a Workspace, and no console, joins a console on another machine once, with one command.
-After that the host joins each service at its start, and a service added to `services` later joins at the host's next start with no command.
+After that the host joins each service at its start, and a service added to `services` later joins at the host's next start with no command. A new
+machine needs no other step: [the install runs the command](#installing-a-machine-that-joins-a-console) before the host's first start.
 
 1. On the console's machine, an administrator makes one single-use token for the machine's services, on the Servers page (Add a server, "A
    machine's services") or on the command line. The token names the machine (`--machine`: the name or address the console calls its services
@@ -1372,7 +1374,9 @@ After that the host joins each service at its start, and a service added to `ser
    The console's own container runs it as `dbdatakit-console setup invite host`. `--role` sets the ceiling (admin by default) and `--minutes` how long
    the token works (15 by default). A machine that runs no service and holds only a zone's vault node joins with a token that names no service,
    `setup invite host --machine <name>` with no service: its host gets its suite certificate and the policy, and runs the node the policy places there.
-2. On the other machine, with `services` naming what it runs, root runs the command. Once the command has run, the token is spent, so a shell
+2. On the other machine, root runs the command. It joins the services that `services` names, or, on a machine whose host has started no service
+   and whose settings are the install's (all four services, no `console:` section), the services the token names, which it writes into `services`
+   ([below](#installing-a-machine-that-joins-a-console)). Once the command has run, the token is spent, so a shell
    history that keeps it keeps nothing of use. To keep it out of the history anyway, give `--token -`: the command asks for the token without
    echo, or reads the first line piped in:
 
@@ -1422,8 +1426,9 @@ A console that runs on Windows, in the VM keeper's VM, is reached through [the W
 listener for trusted suite peers (7802) through unopened, as it passes 7822, 7840 and 7860, so a joining machine sees the console's own suite certificate. The
 join pins the suite's root, so a renewed certificate of the front or of the console never breaks a machine's join.
 
-The join refuses before it sends anything when the settings run a console themselves (`services.console`), or name another console in their
-`console:` section; to move a machine to another console, forget it on the first one, remove the section and run the new command.
+The join refuses before it sends anything when the settings run a console themselves (`services.console`, on a machine whose host has started a
+service or whose list you changed), or name another console in their `console:` section; to move a machine to another console, forget it on the
+first one, remove the section and run the new command.
 
 A machine's token for a service is also refused when the service is not one the machine's token named, when the machine was forgotten, and when
 the machine's clock is more than 5 minutes from the console's. The host then logs the console's answer and asks again every `watch_seconds`.
@@ -1442,6 +1447,38 @@ The console's audit records each machine's join as `host.join`, each refused req
 forgotten as `host.forget`; the token's value is never in it.
 
 With `network: gateway`, the console's address and port are on the list of every service that joins it, beside the service's own outbound list.
+
+### Installing a machine that joins a console
+
+The install runs the join itself, once the host's image is in place and before the host's first start. Give the command the console printed
+after `--`, from `join` on. A token given as `--token -` is read from the install's standard input, or typed at the terminal when the script itself
+came on standard input (`curl ... | sudo bash -s --`):
+
+```
+$ sudo dbdatakit setup invite host runner:eu --machine runner-1.example.com --url https://console.example.com:7800
+    sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c… --machine runner-1.example.com
+
+$ echo k7d2mq4x5vbn6r3ta2wq4zj7pa | sudo ./install.sh --system -- join --console https://console.example.com:7802 --token - \
+      --suite-root sha256:3f0c… --machine runner-1.example.com
+```
+
+Nothing is edited on the new machine. The install writes `host.yaml` with all four services, the join replaces the `services:` block with the services
+the token names, here the Runner of group `eu` alone, and the install then starts the host. No console starts on the machine.
+
+- The settings keep each service's image and its `publish` line, and a Runner gets the token's group. A token that names no service (a machine that
+  only holds a zone's vault node) leaves no `services:` line.
+- Until the join succeeds, the host starts no service, whoever starts it: the install puts a mark (`join-pending`) in the host's folders, which the
+  join removes, and `dbdatakit status` says the machine has a join to make. A state
+  container the settings name runs meanwhile, on no network, as it does on a machine whose token names no service. Delete the file to run the listed services with no join.
+- A refused join ends the install with the console's message and no host container. Make a new command on the console and run the install again
+  with it after `--`.
+- The words after `--` go to the host as they are. The install refuses any command but `join`, and refuses them over a host that runs already: a
+  running machine joins with `dbdatakit join`.
+
+On Windows, `dbdatakit service install ... -- join ...` does the same, for a new VM: it marks the VM's host as having a join to make, starts the
+VM, waits for the host in it and runs the command there. A refused join shuts the VM down and leaves the Windows service registered and not
+started; run `Start-Service DbDataKit` and `dbdatakit join` with a new command. `dbdatakit vm create ... -- join ...` does the same on Linux
+([vm-keeper.md](vm-keeper.md#a-machine-that-joins-a-console)).
 
 ### The host's suite key
 

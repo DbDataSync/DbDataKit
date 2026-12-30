@@ -66,6 +66,18 @@ public sealed class SeedDiskTests : IDisposable
     }
 
     [Fact]
+    public void The_seed_of_a_machine_that_is_to_join_a_console_says_so()
+    {
+        var seed = Path.Combine(root, "join.img");
+        SeedDisk.Write(seed, "1.2.3", HostImage, [], null, [], joinPending: true);
+        using var stream = File.OpenRead(seed);
+        using var reader = new TarReader(stream);
+        var names = new List<string>();
+        while (reader.GetNextEntry() is { } entry) names.Add(entry.Name);
+        Assert.Contains("join-pending", names);
+    }
+
+    [Fact]
     public void Each_seed_has_an_id_of_its_own_so_the_guest_applies_it_once() =>
         Assert.NotEqual(SeedDisk.Write(Path.Combine(root, "a.img"), "1.2.3", HostImage, [], null, []), SeedDisk.Write(Path.Combine(root, "b.img"), "1.2.3", HostImage, [], null, []));
 

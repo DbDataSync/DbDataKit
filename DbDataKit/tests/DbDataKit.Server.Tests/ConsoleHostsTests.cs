@@ -66,6 +66,17 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_host_that_names_no_service_joins_and_is_told_what_the_token_names()
+    {
+        var made = await MakeAsync("""["runner:eu"]""", "runner-2.example.com");
+        using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
+        var joined = await HostJoinClient.JoinAsync(console, fingerprint, (string)made["token"]!, "runner-2.example.com", ConsoleSigningKey.Generate(), [],
+            TestContext.Current.CancellationToken, certificateRequest: DbDataKit.Trust.SuiteCredential.Request(suiteKey));
+        var grant = Assert.Single(joined.Grants);
+        Assert.Equal(("runner", "eu"), (grant.Service, grant.Group));
+    }
+
+    [Fact]
     public async Task A_machine_joins_once_with_its_token_and_then_gets_a_token_for_each_service_the_token_names_and_no_other()
     {
         var made = await MakeAsync("""["runner:eu","gateway"]""", "runner-1.example.com");

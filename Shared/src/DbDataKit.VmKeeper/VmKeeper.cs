@@ -25,6 +25,12 @@ public sealed record VmCreate(
 
     /// <summary>gVisor's own archive of the pinned release (<see cref="GvisorPin"/>), which the seed installs in the VM, or null for a VM whose sandboxed runs run on <c>runc</c>.</summary>
     public string? GvisorArchive { get; init; }
+
+    /// <summary>
+    /// Whether the machine is to join a console on another machine: the new VM's host starts no service until <see cref="VmKeeper.JoinAsync"/> has had
+    /// it join.
+    /// </summary>
+    public bool JoinPending { get; init; }
 }
 
 /// <summary>
@@ -121,9 +127,9 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     private string ImagesFolder => Path.Combine(Folder, "images");
 
     // the seed disk of a release, with gVisor's archive when one is given (checked against the pin before anything changed)
-    private string WriteSeed(HostRelease release, string hostImage, string? hostSettings, IReadOnlyList<string> imageArchives, string? gvisorArchive) =>
+    private string WriteSeed(HostRelease release, string hostImage, string? hostSettings, IReadOnlyList<string> imageArchives, string? gvisorArchive, bool joinPending = false) =>
         SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, hostSettings, imageArchives, release.TrustedCommits,
-            gvisorArchive is null ? null : (gvisorArchive, gvisor));
+            gvisorArchive is null ? null : (gvisorArchive, gvisor), joinPending);
 
     /// <summary>
     /// Makes the VM: checks the image against its pin and keeps a read-only copy, makes the system disk on it, an empty data disk, the seed disk and the
@@ -161,7 +167,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         var guest = platform.Guest(Machine(record));
         WriteOwnerOnly(IgnitionFile, Encoding.UTF8.GetBytes(Ignition.Write(create.Name, create.Os, key, extra, guest)));
         if (extra is not null) WriteOwnerOnly(Path.Combine(Folder, "ignition-extra.json"), Encoding.UTF8.GetBytes(extra));
-        WriteSeed(create.Release, create.Release.HostImage(), create.HostSettings, create.ImageArchives, create.GvisorArchive);
+        WriteSeed(create.Release, create.Release.HostImage(), create.HostSettings, create.ImageArchives, create.GvisorArchive, create.JoinPending);
         platform.MakeSeedDisk(SeedArchive);
 
         await platform.CreateOverlayAsync(baseImage, Path.Combine(Folder, system.Disk), ct);
@@ -366,6 +372,47 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
                 "Make the VM again with this release: export the master key from the host in it (`dbdatakit key export <file>`), move the folder aside, make the VM " +
                 "(`dbdatakit service install` on Windows, `dbdatakit vm create` on Linux) and import the key (`dbdatakit key import <file>`). The services' state stays in the old VM.");
         return record;
+    }
+
+    /// <summary>
+    /// Has the host of a new VM join a console on another machine, with <paramref name="words"/> (<c>join ...</c>) and <paramref name="input"/> as its
+    /// standard input: starts the VM, waits until the host in its container is ready (it starts no service while the join is to make,
+    /// <see cref="VmCreate.JoinPending"/>), and runs the command in it. Returns the command's exit code. A join that fails shuts the VM down again, so
+    /// no service runs; the host still has the join to make, and takes it at the VM's next start.
+    /// Design: docs/vm-keeper.md#a-machine-that-joins-a-console
+    /// </summary>
+    public async Task<int> JoinAsync(IReadOnlyList<string> words, Stream? input, Stream output, Stream error, TimeSpan grace, CancellationToken ct)
+    {
+        await StartAsync(ct);
+        await HostReadyAsync(ct);
+        var code = await RunAsync(words, input, output, error, TimeSpan.Zero, ct);
+        if (code != 0) await StopAsync(grace, force: false, ct);
+        return code;
+    }
+
+    // `container health` answers 0 once the host in its container is ready, which its first start makes some minutes after the VM's
+    private async Task HostReadyAsync(CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow + SeedWait;
+        while (true)
+        {
+            using var said = new MemoryStream();
+            using var problem = new MemoryStream();
+            var code = -1;
+            try
+            {
+                code = await RunAsync(["container", "health"], null, said, problem, SeedWait, ct);
+            }
+            catch (VmKeeperException) when (DateTime.UtcNow < deadline)
+            {
+                // recovery: the channel is not up yet, or closed while the host starts; asked again
+            }
+            if (code == 0) return;
+            if (DateTime.UtcNow >= deadline)
+                throw new VmKeeperException($"The host in the VM {Read().Name} is not ready after {SeedWait.TotalMinutes:0} minutes, so it was not asked to join: " +
+                    $"{Encoding.UTF8.GetString(problem.ToArray()).Trim()}");
+            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+        }
     }
 
     /// <summary>
