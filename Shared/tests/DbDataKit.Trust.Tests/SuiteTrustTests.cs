@@ -16,6 +16,9 @@ public sealed class SuiteTrustTests : IDisposable
     private readonly SuiteAuthority _authority;
     private readonly List<string> _folders = [];
 
+    // the key list of the test's keys, as a peer holds it from the policy
+    private SuiteKeyList Keys => SuiteKeyList.Verify(_authority.KeyList!, _authority.Root, "the test");
+
     public SuiteTrustTests()
     {
         _root = SuiteRoot.Create("console-test", Now.AddDays(-1));
@@ -45,25 +48,25 @@ public sealed class SuiteTrustTests : IDisposable
         var key = new byte[32];
         RandomNumberGenerator.Fill(key);
         var signed = ManagementKey.Sign(_authority, "console-1", key, Now);
-        var read = ManagementKey.Verify(signed, _authority.Root, Now.AddMinutes(59));
+        var read = ManagementKey.Verify(signed, _authority.Root, Keys, Now.AddMinutes(59));
         Assert.Equal("console-1", read.Console);
         Assert.Equal(key, read.PublicKey);
         Assert.Equal(Now + ManagementKey.Lifetime, read.NotAfter);
 
         // after its hour (and the clock tolerance), before it began, from another suite, or not a key at all
-        Assert.Contains("ended at", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(signed, _authority.Root, Now.AddHours(1) + SuiteClock.Tolerance + TimeSpan.FromSeconds(1))).Message);
-        Assert.Contains("begins at", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(signed, _authority.Root, Now - SuiteClock.Tolerance - TimeSpan.FromSeconds(1))).Message);
+        Assert.Contains("ended at", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(signed, _authority.Root, Keys, Now.AddHours(1) + SuiteClock.Tolerance + TimeSpan.FromSeconds(1))).Message);
+        Assert.Contains("begins at", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(signed, _authority.Root, Keys, Now - SuiteClock.Tolerance - TimeSpan.FromSeconds(1))).Message);
         using var otherRoot = SuiteRoot.Create("console-other", Now.AddDays(-1));
         using var other = otherRoot.MakeAuthority(Now.AddDays(-1));
-        Assert.Contains("not signed by this suite's policy key", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(ManagementKey.Sign(other, "console-1", key, Now), _authority.Root, Now)).Message);
-        Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify("bm90IGEga2V5", _authority.Root, Now));
-        Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(null, _authority.Root, Now));
+        Assert.Contains("not signed by this suite's policy key", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(ManagementKey.Sign(other, "console-1", key, Now), _authority.Root, Keys, Now)).Message);
+        Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify("bm90IGEga2V5", _authority.Root, Keys, Now));
+        Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(null, _authority.Root, Keys, Now));
 
         // a published policy's body, signed with the same key and carried as a key, is read as a policy and refused
         var policy = System.Text.Json.Nodes.JsonNode.Parse(PublishedPolicy.Sign(_authority, 1, Now, TrustPolicy.Empty, [], []))!;
         var asKey = System.Buffers.Text.Base64Url.EncodeToString(System.Text.Encoding.UTF8.GetBytes(
             new System.Text.Json.Nodes.JsonObject { ["key"] = (string?)policy["policy"], ["signature"] = (string?)policy["signature"], ["signer"] = (string?)policy["signer"] }.ToJsonString()));
-        Assert.Contains("this program reads management-key/1", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(asKey, _authority.Root, Now)).Message);
+        Assert.Contains("this program reads management-key/1", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(asKey, _authority.Root, Keys, Now)).Message);
     }
 
     private sealed class Fixed(DateTimeOffset now) : TimeProvider
@@ -355,6 +358,8 @@ public sealed class SuiteTrustTests : IDisposable
         var policy = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: runner\n    call: gateway\n", "p.yaml");
 
         PolicyPublisher[] publishers = [new("0123456789abcdef", "cHVibGlzaGVy", Now), new("fedcba9876543210", "b2xk", Now.AddDays(-9), Now.AddDays(-1))];
+        // the key list names the publisher key that is not retired, as the signer's names its current one
+        _authority.KeyList = _root.SignKeyList(_authority, 1, "0123456789abcdef", Now.AddDays(-1));
         var kept = trust.KeepPolicy(PublishedPolicy.Sign(_authority, 7, Now, policy, [], publishers), "from the console");
         Assert.True(kept.Policy.MayCall(runner.Name, SuiteName.Of("gateway", "x", "g")));
         Assert.Equal(_authority.Fingerprint, kept.Authority);
@@ -366,7 +371,8 @@ public sealed class SuiteTrustTests : IDisposable
         using var otherRoot = SuiteRoot.Create("console-other", Now);
         using var other = otherRoot.MakeAuthority(Now);
         var forged = PublishedPolicy.Sign(other, 8, Now, TrustPolicy.Empty, [], null);
-        Assert.Contains("is not signed by this suite's policy key", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(forged, "from the console")).Message);
+        // another suite's policy carries its own root's key list, which this suite's root did not sign
+        Assert.Contains("is not signed by this suite's root", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(forged, "from the console")).Message);
         Assert.Contains("older than number 7", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(PublishedPolicy.Sign(_authority, 6, Now.AddMinutes(1), TrustPolicy.Empty, [], null), "from the console")).Message);
         // the same number made later is the hourly publication again, and is kept
         trust.KeepPolicy(PublishedPolicy.Sign(_authority, 7, Now.AddHours(1), policy, [], publishers), "from the console");
@@ -466,11 +472,145 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Contains("with no SHA-256 fingerprint", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(unprinted, "from the console")).Message);
 
         // the issuing key is replaced from the root: the old key's certificates are refused, the new one's taken
-        using var replaced = _root.MakeAuthority(Now);
+        using var replaced = _root.MakeAuthority(Now, 2);
         using var renewed = Issue(SuiteName.Of("runner", "eu", "r1"), Now, replaced);
         trust.KeepPolicy(PublishedPolicy.Sign(replaced, 3, Now, TrustPolicy.Empty, [], null, [Listed(runner), Listed(renewed)]), "from the console");
-        Assert.Contains("issued by a key the console no longer uses", trust.Peers()!.Check(runner.Certificate).Problem);
+        Assert.Contains("which key list 2", trust.Peers()!.Check(runner.Certificate).Problem);
         Assert.True(trust.Peers()!.Check(renewed.Certificate).Ok);
+    }
+
+    [Fact]
+    public void After_the_keys_are_replaced_a_peer_refuses_a_policy_a_management_key_a_version_s_publisher_and_a_console_certificate_of_the_old_keys()
+    {
+        var folder = NewFolder();
+        var trust = new SuiteTrustFolder(folder, new MemoryKeys(), ClockAt(Now));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        PolicyPublisher oldPublisher = new("0123456789abcdef", "b2xk", Now.AddDays(-9));
+        _authority.KeyList = _root.SignKeyList(_authority, 1, oldPublisher.KeyId, Now.AddDays(-1));
+        var oldList = _authority.KeyList;
+        using var console = Issue(SuiteName.Of(SuiteKinds.Console, null, "console-1"));
+        using var runner = Issue(SuiteName.Of("runner", "eu", "r1"));
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 1, Now, TrustPolicy.Empty, [], [oldPublisher], [Listed(console), Listed(runner)]), "from the console");
+        Assert.Equal(1, trust.Keys()!.Number);
+        Assert.True(trust.Peers()!.Check(console.Certificate).Ok);
+
+        // `replace-keys`: the root signs key list 2, naming the new issuing key, policy key and publisher key
+        PolicyPublisher newPublisher = new("fedcba9876543210", "bmV3", Now);
+        using var replaced = _root.MakeAuthority(Now, 2, newPublisher.KeyId);
+        using var renewedConsole = Issue(SuiteName.Of(SuiteKinds.Console, null, "console-1"), Now, replaced);
+        var kept = trust.KeepPolicy(PublishedPolicy.Sign(replaced, 2, Now, TrustPolicy.Empty, [], [newPublisher, oldPublisher with { RetiredAt = Now }],
+            [Listed(console), Listed(runner), Listed(renewedConsole)]), "from the console");
+        Assert.Equal(2, trust.Keys()!.Number);
+        Assert.Equal(2, new SuiteTrustFolder(folder, new MemoryKeys(), ClockAt(Now)).Keys()!.Number);
+
+        // a policy signed with the old policy key, even under a higher number and naming the old publisher as current, is refused: it carries the old
+        // key list, and with the new list beside it the old policy key is named by none
+        var oldPolicy = PublishedPolicy.Sign(_authority, 9, Now.AddMinutes(1), TrustPolicy.Empty, [], [oldPublisher], [Listed(console)]);
+        Assert.Contains("older than key list 2", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(oldPolicy, "from the console")).Message);
+        _authority.KeyList = replaced.KeyList;
+        var withNewList = PublishedPolicy.Sign(_authority, 9, Now.AddMinutes(1), TrustPolicy.Empty, [], [oldPublisher], [Listed(console)]);
+        Assert.Contains("which key list 2", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(withNewList, "from the console")).Message);
+        Assert.Equal(2, trust.Policy()!.Sequence);
+
+        // a management key signed with the old policy key is refused; one signed with the new one is taken
+        var managementKey = new byte[32];
+        RandomNumberGenerator.Fill(managementKey);
+        Assert.Contains("does not name", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(ManagementKey.Sign(_authority, "console-1", managementKey, Now), _authority.Root, trust.Keys(), Now)).Message);
+        Assert.Equal("console-1", ManagementKey.Verify(ManagementKey.Sign(replaced, "console-1", managementKey, Now), _authority.Root, trust.Keys(), Now).Console);
+
+        // the old publisher key is retired in every policy the peer keeps, so a version it signs is refused (a version signed before stays)
+        Assert.True(kept.Publisher(oldPublisher.KeyId)!.Retired);
+        Assert.False(kept.Publisher(newPublisher.KeyId)!.Retired);
+
+        // the console's certificate made with the old issuing key, presented with that key's certificate as a TLS handshake presents it, is refused
+        // like any other peer's; the renewed one is taken
+        Assert.Contains("which key list 2", trust.Peers()!.Check(console.Certificate, sent: [_authority.Issuing]).Problem);
+        Assert.Contains("which key list 2", trust.Peers()!.Check(runner.Certificate, sent: [_authority.Issuing]).Problem);
+        Assert.True(trust.Peers()!.Check(renewedConsole.Certificate).Ok);
+
+        // a key list numbered lower than the one held is refused, from the console's route or carried by a policy
+        Assert.Contains("older than key list 2", Assert.Throws<SuiteKeyListException>(() => trust.KeepKeys(oldList, "from the console")).Message);
+        Assert.Equal(2, trust.Keys()!.Number);
+        Assert.Contains("older than key list 2", Assert.Throws<PublishedPolicyException>(() => PublishedPolicy.Verify(oldPolicy, _authority.Root, "from the console", Now, trust.Keys())).Message);
+        // a list another root signed is refused
+        using var otherRoot = SuiteRoot.Create("console-other", Now);
+        using var other = otherRoot.MakeAuthority(Now, 5);
+        Assert.Throws<SuiteKeyListException>(() => trust.KeepKeys(other.KeyList!, "from the console"));
+        Assert.Equal(2, trust.Keys()!.Number);
+    }
+
+    [Fact]
+    public void A_key_list_with_the_number_held_and_other_keys_is_refused_naming_both_and_lists_are_numbered_by_the_time()
+    {
+        var folder = NewFolder();
+        var trust = new SuiteTrustFolder(folder, new MemoryKeys(), ClockAt(Now));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        var number = SuiteKeyList.NumberAt(Now, null);
+        Assert.Equal(Now.ToUnixTimeSeconds(), number);
+        // keys replaced twice in one second, or replaced again after keys were restored from an older copy, get a higher number all the same
+        Assert.Equal(number + 1, SuiteKeyList.NumberAt(Now, number));
+        Assert.Equal(number + 100, SuiteKeyList.NumberAt(Now.AddSeconds(100), number));
+
+        using var first = _root.MakeAuthority(Now, number);
+        Assert.Equal(number, trust.KeepKeys(first.KeyList!, "from the console").Number);
+        // the same list signed again is the same list
+        Assert.Equal(number, trust.KeepKeys(_root.SignKeyList(first, number, null, Now), "from the console").Number);
+        using var other = _root.MakeAuthority(Now, number);
+        var refused = Assert.Throws<SuiteKeyListException>(() => trust.KeepKeys(other.KeyList!, "from the console")).Message;
+        Assert.Contains("two lists of one number name different keys", refused);
+        Assert.Contains(first.Issuing is var held ? CertificateFingerprint.Of(held)[..16] : "", refused);
+        Assert.Contains(CertificateFingerprint.Of(other.Issuing)[..16], refused);
+        Assert.Contains("dbdatakit signer replace-keys", refused);
+        Assert.True(trust.Keys()!.ListsIssuing(first.Issuing));
+    }
+
+    [Fact]
+    public void A_key_list_file_that_does_not_read_refuses_a_policy_a_management_key_and_a_peer_with_one_message()
+    {
+        var folder = NewFolder();
+        var trust = new SuiteTrustFolder(folder, new MemoryKeys(), ClockAt(Now));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        using var runner = Issue(SuiteName.Of("runner", "eu", "r1"));
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 1, Now, TrustPolicy.Empty, [], null, [Listed(runner)]), "from the console");
+        Assert.True(trust.Peers()!.Check(runner.Certificate).Ok);
+
+        File.WriteAllText(trust.KeysPath, "{\"key_list\":\"e30=\",\"signature\":\"AAAA\"}");
+        var expected = Assert.Throws<SuiteKeyListException>(() => new SuiteTrustFolder(folder, new MemoryKeys(), ClockAt(Now)).Keys()).Message;
+        Assert.StartsWith($"This peer's key list '{trust.KeysPath}' does not read", expected);
+        var reader = new SuiteTrustFolder(folder, new MemoryKeys(), ClockAt(Now));
+        // the peer presents its chain, as a TLS handshake does: the issuing certificates a policy that does not read would give are not there
+        Assert.Equal(expected, reader.Peers()!.Check(runner.Certificate, sent: [_authority.Issuing]).Problem);
+        Assert.Equal(expected, Assert.Throws<PublishedPolicyException>(() => reader.Policy()).Message);
+        Assert.Equal(expected, Assert.Throws<PublishedPolicyException>(() => reader.KeepPolicy(PublishedPolicy.Sign(_authority, 2, Now, TrustPolicy.Empty, [], null), "from the console")).Message);
+        // the console's management key is checked with the list Keys gives (PolicyConsoles), which refuses it with the same message
+        Assert.Equal(expected, Assert.Throws<SuiteKeyListException>(() => reader.Keys()).Message);
+        // a list the root signed, as the console's listener gives it, takes the place of the file, and the checks decide again
+        reader.KeepKeys(_authority.KeyList!, "from the console");
+        Assert.True(reader.Peers()!.Check(runner.Certificate).Ok);
+    }
+
+    [Fact]
+    public void A_policy_with_no_key_list_is_refused_naming_its_source_and_the_command_that_makes_one()
+    {
+        var folder = NewFolder();
+        var trust = new SuiteTrustFolder(folder, new MemoryKeys(), ClockAt(Now));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        var signed = System.Text.Json.Nodes.JsonNode.Parse(PublishedPolicy.Sign(_authority, 1, Now, TrustPolicy.Empty, [], null))!.AsObject();
+        signed.Remove("keys");
+        var refused = Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(signed.ToJsonString(), "from the console at https://console.example.com:7802"));
+        Assert.Contains("from the console at https://console.example.com:7802", refused.Message);
+        Assert.Contains("carries no key list", refused.Message);
+        Assert.Contains("dbdatakit signer replace-keys", refused.Message);
+        // a signer whose keys have none signs nothing
+        using var bare = _root.MakeAuthority(Now);
+        bare.KeyList = null;
+        Assert.Throws<InvalidOperationException>(() => PublishedPolicy.Sign(bare, 1, Now, TrustPolicy.Empty, [], null));
+        // a management key needs the key list the peer holds
+        Assert.Contains("holds no key list", Assert.Throws<ManagementKeyException>(() => ManagementKey.Verify(ManagementKey.Sign(_authority, "console-1", new byte[32], Now), _authority.Root, null, Now)).Message);
     }
 
     [Fact]
@@ -666,6 +806,36 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
+    public async Task After_the_keys_are_replaced_the_keeper_reads_the_new_key_list_from_the_console_fetches_the_policy_and_renews_at_once()
+    {
+        var folder = NewFolder();
+        var clock = ClockAt(Now);
+        var trust = new SuiteTrustFolder(folder, new MemoryKeys(), clock);
+        var key = SuiteCredential.NewKey();
+        using (var first = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of("runner", "eu", "r1"), ["srv-1"], ["admin"], Now))
+            await trust.KeepAsync(key, first, _authority.Issuing, _authority.Root);
+        var console = new FakeConsole(_authority, clock);
+        var keeper = new SuiteTrustKeeper(trust, () => new Uri("https://console:7802"), c => { console.Caller = X509CertificateLoader.LoadCertificate(c.Certificate.RawData); return console.Shared(); }, clock);
+        await keeper.RunOnceAsync(default);
+        Assert.Equal(1, trust.Keys()!.Number);
+
+        // `replace-keys` on the signer: the console signs with the new keys, and its key list is 2
+        using var replaced = _root.MakeAuthority(Now, 2);
+        console.Authority = replaced;
+        console.Calls.Clear();
+        clock.Now = Now.AddMinutes(5);
+        await keeper.RunOnceAsync(default);
+        Assert.Equal(2, trust.Keys()!.Number);
+        // the policy held carries the replaced list, so it is fetched again within the hour; the certificate is renewed at once
+        Assert.Equal([TrustPaths.Policy, TrustPaths.Renew], console.Calls);
+        using var renewed = await trust.CredentialAsync();
+        Assert.Equal(replaced.Issuing.RawData, renewed!.Issuing.RawData);
+        // its chain and key list pass; the test's console publishes no list of issued certificates, which is checked after them
+        Assert.Contains("is not on the console's published list", trust.Peers()!.Check(renewed.Certificate).Problem);
+        Assert.Null(keeper.Problem);
+    }
+
+    [Fact]
     public async Task The_zone_s_part_is_refused_when_its_number_is_lower_than_the_policy_the_host_holds()
     {
         var clock = ClockAt(Now);
@@ -716,11 +886,17 @@ public sealed class SuiteTrustTests : IDisposable
         }
     }
 
-    // the console's two trust routes, as the console answers them: the caller's certificate checked as its TLS handshake would be, a renewal issued
-    // for the same name, addresses and ceiling
+    // the console's trust routes, as the console answers them: the key list to anyone, and for the others the caller's certificate checked as its TLS
+    // handshake would be, a renewal issued for the same name, addresses and ceiling
     private sealed class FakeConsole(SuiteAuthority authority, TimeProvider clock) : HttpMessageHandler
     {
         public List<string> Calls { get; } = [];
+
+        // the keys the console issues and signs with: a test that replaces them sets the new ones
+        public SuiteAuthority Authority { get; set; } = authority;
+
+        // the authority whose issued certificates the renewal route takes, as the console's takes those the signer issued, the replaced key's included
+        private readonly SuiteAuthority _first = authority;
 
         public List<RevokedCertificate> Revoked { get; } = [];
 
@@ -735,10 +911,12 @@ public sealed class SuiteTrustTests : IDisposable
         {
             var path = request.RequestUri!.AbsolutePath;
             if (Unreachable) throw new HttpRequestException("Connection refused (console:7802)", new System.Net.Sockets.SocketException(111));
+            var authority = Authority;
+            if (path == TrustPaths.Keys) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(authority.KeyList!) };
             Calls.Add(path);
             var call = (await request.Content!.ReadFromJsonAsync<TrustCall>(cancellationToken))!;
             var now = clock.GetUtcNow();
-            var check = new SuitePeers(authority.Root, () => [authority.Issuing], () => Revoked, clock).Check(Caller);
+            var check = new SuitePeers(authority.Root, () => [authority.Issuing, _first.Issuing], () => Revoked, clock).Check(Caller);
             if (!check.Ok) return new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = JsonContent.Create(new { error = check.Problem }) };
             var policy = PublishedPolicy.Sign(authority, 1, now, TrustPolicy.Empty, Revoked, null);
             if (path == TrustPaths.Policy) return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new TrustAnswer(null, null, null, policy)) };

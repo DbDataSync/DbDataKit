@@ -35,8 +35,9 @@ export type { DevelopmentLoginAnswer, DevelopmentLoginRequest } from './developm
 // what a kind's Designer reads through the frame: the draft's check, where it stands against its newest deploy to a Runner, a replication's provisioning plan and its apply
 export { commitsAfter, errorsUnder, provisioningPlanKey, useDraftCheck, useDraftPublication, PROVISION_TASK, useProvisioningApply, useProvisioningPlan } from './designerData'
 export { ReadsProduction, RunnerWarning } from './pages/ProductionReadWarning'
-export type { DraftPublication, PlanEdits, ProvisioningApply } from './designerData'
+export type { DraftPublication, PlanEdits, ProvisioningApply, ProvisioningStatements } from './designerData'
 export { RunResult as ProvisioningRunResult } from './pages/SyncProvisioningPanel'
+export { ProvisioningApproval } from './pages/SyncProvisioningPanel'
 export type { RunnerVersion } from './deploys'
 // the secrets overview of a draft's connections, read from the Runners through the console, and the choices of a `Secret` parameter
 export { SecretReferenceList, SecretRowsView, SecretsPanel } from './pages/SecretsPanel'

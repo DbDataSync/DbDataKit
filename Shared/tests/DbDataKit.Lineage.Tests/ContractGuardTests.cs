@@ -74,6 +74,21 @@ public class ContractGuardTests
     }
 
     [Fact]
+    public void Check_names_the_server_each_consumer_is_published_on_and_lists_what_refused_it_with_its_allowance()
+    {
+        var graph = Graph(out _, out _, out _);
+        var drop = new ContractedColumn("drop the column 'price' of 'sales.orders'", Price, Table);
+        var verdict = ContractGuard.Check([drop], [("Edge gateway", graph), ("Second gateway", graph)], [("Gone gateway", "it could not be reached")], ["sales@prod"], "allow_consumers");
+        Assert.Contains("the dashboard 'sales' published in channel 'test' on 'Edge gateway' and 'Second gateway'", verdict.Refusals[0]);
+        Assert.Equal(["sales@test", "sales: revenue@prod", "table-only@prod", "gateway:Gone gateway"], verdict.Refused.Select(r => r.Allow));
+        var test = verdict.Refused.Single(r => r.Allow == "sales@test");
+        Assert.Equal(("dashboard", "test", drop.Description), (test.Consumer!.Kind, test.Consumer.Channel, test.Change));
+        Assert.Equal(["Edge gateway", "Second gateway"], test.Servers);
+        Assert.Null(verdict.Refused.Single(r => r.Allow == "gateway:Gone gateway").Consumer);
+        Assert.Equal(["sales@prod"], verdict.AllowancesUsed);
+    }
+
+    [Fact]
     public void An_allowance_by_name_and_channel_lets_only_that_consumer_through_and_is_reported()
     {
         var graph = Graph(out _, out _, out _);

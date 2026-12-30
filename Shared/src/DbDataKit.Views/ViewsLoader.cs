@@ -5,9 +5,9 @@ using DbDataKit.Config.Yaml;
 namespace DbDataKit.Views;
 
 /// <summary>
-/// The strict reader of <c>dashboard/1</c> and <c>report/1</c> (plan 32 sections 2 and 3): one core (widgets, parameters, layouts, selectors) and the rules of each kind on top of it. A YAML or JSON file goes in,
+/// The strict reader of a page, <c>page/1</c> (<see cref="ViewsFormat"/>): one core (widgets, parameters, layouts, selectors) and the rules of each kind on top of it. A YAML or JSON file goes in,
 /// a <see cref="ViewDocument"/> or diagnostics with the file, line and column come out; nothing throws on a damaged file. <see cref="DashboardLoader"/> and <see cref="ReportLoader"/> are this loader with the
-/// kind fixed, so a file of the other kind is refused saying what it is. The JSON Schemas in <c>web/visuals/schemas</c> (<c>core</c>, <c>dashboard</c>, <c>report</c>) are embedded; this loader is the
+/// kind fixed, so a page of the other kind is refused saying what it is. The JSON Schemas in <c>web/visuals/schemas</c> (<c>core</c>, <c>dashboard</c>, <c>report</c>) are embedded; this loader is the
 /// authority and a test keeps the keys, choices and limits of both equal. The checks that need the catalog (an encoded field the model lacks, an invalid request) are made at publish, not here.
 /// </summary>
 public static partial class ViewsLoader
@@ -23,11 +23,14 @@ public static partial class ViewsLoader
     public const double DefaultMinScale = 0.5;
     public const double DefaultMaxScale = 4;
 
+    /// <summary>The widget that frames a page of another server (formerly <c>embed</c>). Design: docs/pages.md#widgets-and-layouts</summary>
+    public const string ExternalWidget = "external";
+
     /// <summary>The keys each part accepts, by part name. The JSON Schema files have the same keys; a test keeps them equal.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> Keys = new Dictionary<string, string[]>
     {
-        ["dashboard"] = ["schemaVersion", "kind", "title", "parameters", "theme", "locale", "refresh", "kiosk", "links", "groups", "widgets", "layouts"],
-        ["report"] = ["schemaVersion", "kind", "title", "parameters", "theme", "locale", "strict", "limits", "cover", "links", "groups", "widgets", "layouts"],
+        ["dashboard"] = ["schema", "kind", "title", "parameters", "theme", "locale", "refresh", "kiosk", "links", "groups", "widgets", "layouts"],
+        ["report"] = ["schema", "kind", "title", "parameters", "theme", "locale", "strict", "limits", "cover", "links", "groups", "widgets", "layouts"],
         ["parameter"] = ["name", "type", "for", "many", "required", "default", "label"],
         ["theme"] = ["font"],
         ["widget.metric"] = ["type", "title", "label", "format", "encodings", "query"],
@@ -37,7 +40,7 @@ public static partial class ViewsLoader
         ["widget.text"] = ["type", "title", "text"],
         ["widget.image"] = ["type", "title", "hash", "media_type", "alt", "fit"],
         ["widget.control"] = ["type", "title", "parameter", "control", "label", "values"],
-        ["widget.embed"] = ["type", "title", "url", "with", "link_text"],
+        ["widget.external"] = ["type", "title", "url", "with", "link_text"],
         ["widget.custom"] = ["type", "title", "component", "params", "links"],
         ["encodings.metric"] = ["value", "compare"],
         ["encodings.chart"] = ["x", "y", "color", "column", "row", "tooltip"],
@@ -93,11 +96,11 @@ public static partial class ViewsLoader
     /// <summary>The values of each choice, by name.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> Choices = new Dictionary<string, string[]>
     {
-        ["kind"] = ["dashboard", "report"],
+        ["kind"] = [.. PageKinds.All],
         ["parameterType"] = ["string", "integer", "number", "boolean"],
         ["font"] = ["sans", "serif", "mono"],
         ["locale"] = ["en", "de", "fr", "es", "it", "pt", "nl"],
-        ["widgetType"] = ["metric", "chart", "matrix", "table", "text", "image", "control", "embed", "custom"],
+        ["widgetType"] = ["metric", "chart", "matrix", "table", "text", "image", "control", "external", "custom"],
         ["format"] = ["catalog", "full", "compact", "percent"],
         ["align"] = ["left", "right", "center"],
         ["show"] = ["always", "drill"],
@@ -130,7 +133,7 @@ public static partial class ViewsLoader
     /// <summary>The smallest a tile of a widget type may be at scale 1, in CSS pixels (plan 32 section 3.3); a type that is not listed has none.</summary>
     public static readonly IReadOnlyDictionary<string, (int W, int H)> Minimums = new Dictionary<string, (int, int)>
     {
-        ["metric"] = (160, 88), ["text"] = (160, 56), ["control"] = (180, 56), ["chart"] = (280, 180), ["table"] = (320, 200), ["matrix"] = (360, 220), ["embed"] = (280, 180), ["custom"] = (200, 120),
+        ["metric"] = (160, 88), ["text"] = (160, 56), ["control"] = (180, 56), ["chart"] = (280, 180), ["table"] = (320, 200), ["matrix"] = (360, 220), ["external"] = (280, 180), ["custom"] = (200, 120),
     };
 
     /// <summary>The names a header or footer may put in braces, besides <c>params.name</c>.</summary>
@@ -168,7 +171,7 @@ public static partial class ViewsLoader
     }
 
     /// <summary>
-    /// Reads a dashboard or a report.
+    /// Reads a page.
     /// </summary>
     /// <param name="text">The file's text (YAML, or JSON when the file name ends in <c>.json</c>).</param>
     /// <param name="file">The file's path, which diagnostics name.</param>
@@ -178,7 +181,7 @@ public static partial class ViewsLoader
     {
         var diags = new List<ConfigDiagnostic>();
         var root = JsonInput.ReadByExtension(text, file, diags);
-        if (root is null && !diags.HasErrors()) diags.Add(DefaultDiagnosticCatalog.Instance.Create(ViewsCodes.InvalidValue, file, 1, 1, "The file is empty.", "Write `schemaVersion: 1`, a `kind`, `title`, `widgets` and `layouts`."));
+        if (root is null && !diags.HasErrors()) diags.Add(DefaultDiagnosticCatalog.Instance.Create(ViewsCodes.InvalidValue, file, 1, 1, "The file is empty.", "Write `schema: page/1`, a `kind`, `title`, `widgets` and `layouts`."));
         if (root is null || diags.HasErrors()) return new(null, diags);
         var reader = new Reader(file, diags, targets) { Expected = expected };
         var document = reader.Read(root);
@@ -228,13 +231,13 @@ public static partial class ViewsLoader
     }
 }
 
-/// <summary>The loader of <c>dashboard/1</c>: <see cref="ViewsLoader"/> with the kind fixed, so a report is refused saying it is a report.</summary>
+/// <summary>The loader of a page of kind <c>dashboard</c>: <see cref="ViewsLoader"/> with the kind fixed, so a report is refused saying it is a report.</summary>
 public static class DashboardLoader
 {
     public static ViewsLoadResult Load(string text, string file, IReadOnlyDictionary<string, IReadOnlyList<ViewParameter>>? targets = null) => ViewsLoader.Load(text, file, ViewKind.Dashboard, targets);
 }
 
-/// <summary>The loader of <c>report/1</c>: <see cref="ViewsLoader"/> with the kind fixed, so a dashboard is refused saying it is a dashboard.</summary>
+/// <summary>The loader of a page of kind <c>report</c>: <see cref="ViewsLoader"/> with the kind fixed, so a dashboard is refused saying it is a dashboard.</summary>
 public static class ReportLoader
 {
     public static ViewsLoadResult Load(string text, string file, IReadOnlyDictionary<string, IReadOnlyList<ViewParameter>>? targets = null) => ViewsLoader.Load(text, file, ViewKind.Report, targets);

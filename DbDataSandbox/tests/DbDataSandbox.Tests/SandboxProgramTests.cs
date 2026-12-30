@@ -75,7 +75,7 @@ public sealed class SandboxProgramTests : IDisposable
         var code = await SandboxProgram.RunAsync(["serve", "--settings", file], new StringWriter(), error, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, code);
-        Assert.StartsWith($"{file}: `network` (line 3) is not a setting of the launcher", error.ToString(), StringComparison.Ordinal);
+        Assert.StartsWith($"`{file}`: `network` (line 3) is not a setting of the launcher", error.ToString(), StringComparison.Ordinal);
     }
 
     private string WriteSettings(string runtime)

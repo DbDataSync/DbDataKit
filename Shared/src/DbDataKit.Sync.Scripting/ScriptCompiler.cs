@@ -1,3 +1,4 @@
+using DbDataKit.Scripting.Abstractions;
 using DbDataKit.Scripting;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Scripting.Abstractions;
@@ -32,7 +33,7 @@ public sealed class ScriptCompiler(ScriptCacheDirectory cache, string? scriptsDi
     private static readonly string[] Imports =
     [
         "System", "System.Linq", "System.Collections.Generic", "System.Threading", "System.Threading.Tasks",
-        "DbDataKit.Sync.Core.Config", "DbDataKit.Sync.Scripting.Abstractions", "DbDataKit.Sync.Drivers.Abstractions", "DbDataKit.Dialect",
+        "DbDataKit.Scripting.Abstractions", "DbDataKit.Sync.Core.Config", "DbDataKit.Sync.Scripting.Abstractions", "DbDataKit.Sync.Drivers.Abstractions", "DbDataKit.Dialect",
     ];
 
     public ScriptCompilation Compile(ScriptDefinition script)
@@ -67,12 +68,13 @@ public sealed class ScriptCompiler(ScriptCacheDirectory cache, string? scriptsDi
             CacheDirectory = Path.Combine(cache.Root, "csx"),
             LoadRoot = scriptsDirectory,
             HostReferences = [typeof(ISqlColumnExpression).Assembly.Location, typeof(DbDataKit.Sync.Drivers.Abstractions.ColumnMetadata).Assembly.Location, typeof(ColumnMapping).Assembly.Location,
-                typeof(DbDataKit.Dialect.CanonicalType).Assembly.Location],
+                typeof(DbDataKit.Dialect.CanonicalType).Assembly.Location, typeof(ScriptLanguage).Assembly.Location],
             Imports = Imports,
             AllowedFrameworkAssembly = name => AllowedAssemblies.Contains(name, StringComparer.OrdinalIgnoreCase),
         });
         // Before Roslyn emits anything, because the reference set cannot express the namespace lint on its own — the guard runs inside the shared compiler.
-        var name = scriptsDirectory is null ? script.Manifest.Name + ".csx" : Path.Combine(scriptsDirectory, script.Manifest.Name + ".csx");
+        var file = script.Manifest.Name + ScriptFiles.CSharpExtension;
+        var name = scriptsDirectory is null ? file : Path.Combine(scriptsDirectory, file);
         var compiled = compiler.Compile(source, name, closure);
         if (!compiled.Success)
             return ScriptCompilation.Failed(compiled.Diagnostics.Where(d => d.IsError).Select(d => new ScriptDiagnostic(d.Line, d.Column, d.Message)).ToList());
@@ -116,27 +118,13 @@ public sealed class ScriptCompiler(ScriptCacheDirectory cache, string? scriptsDi
     }
 
     // exact versions that are in the package store need no network; a script's packages are fetched when it is first validated (saved or previewed), and a run finds them there.
-    // The hashes are pinned in scripts/<name>.lock beside the script (S12): a package whose bytes differ from an existing lock file is refused naming the file. Resolving only READS the lock file: what the pins
-    // should be after this resolution is returned as text (ScriptCompilation.PackageLock) and ConfigRepository.SaveScript writes it when the script is saved, so validating or previewing a script that is never saved
-    // leaves no file in the configuration repository's working tree. A compiler with no scripts folder (a test, a preview of an unsaved script with no repository) has no lock file to check and trusts the first download.
+    // The hashes are pinned in scripts/<name>.lock beside the script. A compiler with no scripts folder (a test, a preview of an unsaved script with no repository) has no lock file to check and trusts the first download.
     private (Closure Closure, string? PackageLock) ResolvePackages(string scriptName, IReadOnlyList<PackageRequest> requests)
     {
-        if (requests.Count == 0) return (new Closure(), null);
-        var lockPath = scriptsDirectory is null ? null : Path.Combine(scriptsDirectory, scriptName + ScriptConfig.LockExtension);
-        var pins = lockPath is null ? new LockFile() : LockFile.Read(lockPath, $"{Path.GetFileName(scriptsDirectory!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}/{scriptName}{ScriptConfig.LockExtension}");
-        var options = new PackageResolverOptions
-        {
-            Store = new PackageStore(Path.Combine(cache.Root, "packages")),
-            Sources = [new PackageSource(packageSource ?? "https://api.nuget.org/v3/index.json")],
-            HostProvides = n => Platform.FrameworkAssemblies().ContainsKey(n),
-            Lock = pins,
-            HttpHandler = httpHandler,
-            Offline = offline,
-        };
-        using var resolver = new PackageResolver(options);
-        var closure = resolver.ResolveAsync(requests).GetAwaiter().GetResult();
-        pins.Replace(closure.Packages);
-        return (closure, pins.ToJson());
+        var lockPath = scriptsDirectory is null ? null : Path.Combine(scriptsDirectory, scriptName + ScriptFiles.LockExtension);
+        var lockName = lockPath is null ? "" : $"{Path.GetFileName(scriptsDirectory!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}/{scriptName}{ScriptFiles.LockExtension}";
+        var pinned = PinnedPackages.Resolve(requests, lockPath, lockName, new PinnedPackageSettings(Path.Combine(cache.Root, "packages"), packageSource, httpHandler, offline));
+        return (pinned.Closure, pinned.Lock);
     }
 }
 

@@ -2420,6 +2420,30 @@ Each item below used to get a message of its own naming what replaced it. It now
   there for a copy, which each node's host sends from its own network. The settings are in `vault-audit.yaml` of the console's configuration repository
   (`vault-audit/1`); the operations are `vault-audit show`, `set` and `search`. What to do: watch the free space of the machines that hold a node.
 
+## A message names a file by its service and its server
+
+- **A message that points at a file of a program names the program, its folder and the machine, not an absolute path**, for example "`server.yaml`
+  in the data folder of the Runner (`dbdatakit-runner`) on `db-01`". A service's container is told the machine's name in the new variable
+  `DBDATAKIT_HOST_MACHINE`, so the host service replaces each service's container once at the upgrade. What to do: nothing; a script that matched a
+  path in a message matches the new wording.
+
+## Replaced keys are refused
+
+- **New: the suite's root signs a key list** naming the issuing key, the policy key and the publisher key in force (`key-list/1`), when the
+  signer makes its keys and at each `dbdatakit signer replace-keys`. Every policy carries it, the console's listener for peers gives it to anyone
+  (`GET /api/v1/trust/keys`), and each peer keeps the highest in `trust/key-list.json`. A peer refuses a policy, a management key, a new version and a
+  certificate made with a key the list does not name, the console's certificate included, and refuses a list numbered below the one it holds, or
+  of the same number naming other keys. `dbdatakit signer status` shows the list's number.
+- **Changed, a clean break: a policy with no key list is refused**, naming where it came from, and a signer whose keys were made before this
+  release signs no policy and no management key. What to do: after upgrading, run `dbdatakit signer replace-keys <sealed root>` on the signer's
+  machine (or `dbdatakit-console trust replace-keys` with the signer in the console's process). Calls between peers stop until each has renewed
+  its certificate, up to ten minutes; a group that lives on imported policies needs the console to renew.
+- **Changed: each zone's OpenBao certificate roles take only the listed issuing key**, the read roles, `dbdatakit-nodes` and
+  `dbdatakit-reconciler` alike, and the reconciler rewrites them when the list changes. A certificate of a replaced issuing key no longer signs
+  in after the reconciler's next pass. When a restored snapshot brings back roles that name a replaced key, the host of the zone's first node
+  rewrites the two cluster roles with a 60-second token made from its recovery key, once per key list and only when they name another key. What to do: nothing; a cluster set up before this release has its
+  roles rewritten at the first pass after the upgrade.
+
 ## Sign-in return addresses at an identity home on another server
 
 - **New: with `apps.home.authority` set, the Gateway's Apps screen lists the return address of each bound host name, warns while the home's client lacks one, and adds it there.** An identity home gets `POST /api/v1/identity/clients/{id}/redirect-uris`, the operation `app-client redirect-add` and `dbdatakit-gateway identity client-redirect-add`: they add https return addresses to a client and keep the ones it has. `GET /api/v1/host-bindings` answers `sign_in` for such a Gateway. What to do: nothing; open the Apps screen of a Gateway whose home is elsewhere to see whether an address is missing.
@@ -2428,9 +2452,91 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: the identity home logs a warning when a person signs in through Entra with a token that left their groups out** (more groups than a token carries), naming `groupMembershipClaims`. The person is signed in and no Entra group gives them a role, as before. What to do: nothing, unless the warning appears; then limit the groups the app registration sends.
 
+## Gateway: file watchers are let go
+
+- **Fixed: the Gateway no longer keeps a watcher on a configuration folder it only checked.** Each check of configuration files (a data source write
+  or publish, a server setting, a folder the console sends), each `config check` and `config show`, and each refused start left one open. On Linux
+  that is one of the 128 inotify instances a user has by default, so a long-running Gateway could stop seeing changes to its files.
+
+## A Workspace project follows a git remote
+
+- **New: a Workspace project can be made from a git remote, or given one, and follows it.** On the Workspaces page, **New project** has **From a git remote**, and a project's card has **Give it a git remote**; the routes are `POST /api/v1/projects` with `remote`, `PUT /api/v1/projects/{id}/remote` and `POST /api/v1/projects/{id}/fetch`. The card says when the remote has new commits, and a draft has **Update from the project** (`POST .../{id}/pull`, `.../pull/abort`), which lists the files both sides changed until they are resolved and committed. The remote's login is a `vault:` reference, read from the Workspace's vaults when it connects; every clone, fetch and push goes through the Workspace's outbound list. The `workspace` state module is at version 3 (the project's remote), added when the server starts. What to do: to follow a remote, add its host to the Workspace's outbound list and put its token in a vault the Workspace reads.
+- **Changed: merging a draft of a project that follows a git remote pushes the draft's branch and answers the pull request's page, where it answered 409.** The operation `workspace merge` does the same, and the draft stays until it is abandoned. What to do: nothing; abandon the draft once its pull request is merged.
+- **Changed: `AuthenticatedGitServer`, the git remote over HTTP that asks for a login, is in the test library `DbDataKit.Testing.Git`.** What to do: a test project that used it from `DbDataKit.Config.Git.Tests` references `Testing.Git`.
+
 ## A new kind of Workspace project is one class
 
 - **New: a kind of project declares the forms of its files and publishes Gateway definitions with no other code.** `GET /api/v1/project-kinds` answers, per kind, `files` (which files the Files area shows as forms) and `schemas` (the JSON schemas of those forms), and a publish route may name a `definition` kind: a build writes the definitions under `artifact/definitions/`, and the console publishes each to a Gateway as a version of that kind, signed over the build record. The Workspace's state keeps any kind's name, so `WorkspaceModule.ProjectKinds` is gone; the server's list of kinds is `StandardProjectKinds`, and `project create --kind` offers what it lists. What to do: nothing. A kind is added by the steps in `DbDataWorkspace/README.md`, "Adding a kind of project".
+
+## Releases offer the definition kinds a Gateway accepts
+
+- **Changed: the Releases screen no longer offers `report-catalog`.** No Gateway accepted it: a release with such an item stopped there with "the kind is not registered here". The screen now reads the kinds a release promotes from the console (`GET /api/releases/kinds`). Nothing to do.
+
+## Agents are authored in the Workspace
+
+- **New: a Workspace project of kind `agent` holds agent definitions, instructions, skills and knowledge, with scripted test conversations.** Make one on the Workspaces screen (**New project**, kind **Agents**) or with `dbdatakit-workspace project create <id> --kind agent`. The **Conversations** tab runs `agents/<name>/tests/conversations/*.yml` with the model's replies written in each file, so no model is called, and a knowledge file's editor lists the agents of the project it reaches. The Workspace has the operations `conversation run` and `knowledge preview` (`POST .../workspaces/{id}/conversations/test` and `.../knowledge/preview`), which an agent calls as `conversation_run_on_workspace` and `knowledge_preview_on_workspace`. The project publishes nothing yet. What to do: nothing.
+
+## Agents run in Runner tasks
+
+- **New: a package's task can run an agent, on a model the Runner holds.** Publish the agent to the Runner as a definition of kind `agent` (`PUT /api/v1/definitions/agent/<name>`; each skill it names as kind `skill`), bind its model slot in the channel (`PUT /api/v1/bindings/<channel>/agent/<name>` with `{"slots": {"model:default": "<connection>/<model>"}}`, the connection a model-provider connection the console handed the Runner), and name it in the package's `depends_on` (`agent:<name>`). The job runs it with `RunnerAgent.LoadAsync(Agents, "<name>", ct)` of `DbDataKit.Agents.Runner`. The Runner opens the model with the key it holds, checks the address against its outbound list, and records each model call as a turn in the group's `agents` module (origin `runner`). A run whose channel does not serve the agent or bind its model slot fails before it starts, naming what is missing. The Runner's protocol gains the calls `ReadDefinition`, `ModelChat` and `RecordEvaluation`, the hosted API `model/1` and the start field `definitions`; a task host and a job library of an earlier build keep working. What to do: nothing; the Runner's state gains the tables of the `agents` module (conversations, turns, evaluations) when it starts.
+- **New: an agent's evaluation set runs on a Runner, and a promotion of an agent reads its score.** The Runner ships the built-in package `dbdatakit-agents` in `builtin/dbdatakit-agents/` beside its program. `POST /api/v1/agents/<name>/evaluate` with `{"channel": "test"}` (operator) installs it in the channel the first time and runs the agent's set on the model the channel binds; `GET /api/v1/agents/<name>/evaluations` reads the scores. When the console promotes an agent between Runner groups and its agent policy sets a minimum score for the target channel, a version whose latest evaluation on the source group is below it or missing is held with a warning naming the score (409, code `evaluation`); `"confirmEvaluation": true` in `POST /api/promotions` (`confirm_evaluation` on `channel-orphan move`) promotes it, and the console keeps the confirmation in its audit (`evaluation.confirm`) and in the version's note. The console's evaluation panel shows the same warning (its answer's `promotion.refusal` is now `promotion.warning`). A Runner refuses a publish of any package named `dbdatakit-agents` or `dbdatakit-metadata`, and keeps a score only from a run of the built-in package it installed itself. What to do: a Runner installed from files must include `builtin/dbdatakit-agents/`, as the release's archive does. A package of yours named `dbdatakit-agents` or `dbdatakit-metadata` is refused: publish it under another name. In a Runner group with `require_signatures` on, the unsigned built-in package is refused, so an evaluation there answers 409 and every promotion of an agent from that group with a minimum set warns "never evaluated": confirm the warning, or evaluate the version on a group that does not require signatures.
+
+## Sync's provision runs only the statements a person approved
+
+- **Changed: a Sync set's task `provision` declares `ddl` and a dry run.** **Apply on the Runner** on a Sync project's Provisioning tab, and on a replication's Provisioning tab in the Sync Designer, first runs the dry run on the Runner: it plans with the read login, changes nothing and shows the statements it would run. Once the person ticks that they read and approve them, the run carries them, the console signs them, and the task runs only those: when the databases changed since the dry run, the run fails before it changes anything. A run of `provision` without approved statements is refused by the Runner (403), so a script or agent that started it directly now runs the dry run first, reads `statementText` from its step `provision-statements` and sends it as `statements`. What to do: publish the set again, so the Runner holds a version whose `provision` declares `ddl`.
+
+## A Build plan that drops a column a linked Gateway serves is refused before it runs
+
+- **New: the console checks an approved `apply_plan` with the Gateways linked with the Runner's group before it queues it.** The plan's dry run records the columns the plan drops, renames away or retypes; **Apply** names that dry run (`checkedRun`), and the console refuses the apply (409) when a published consumer on a linked Gateway reads one of them, naming the consumer, its channel and the Gateway. The Runs tab of the build project shows each refused consumer with **Allow**, which adds it to the task input `allow_consumers`; the allowance is audited as `build.contract.allow_consumer`. **Apply** of `apply_plan` now waits for a dry run of the same plan. What to do: run **Dry run** before **Apply**; a caller of `POST /api/deploys/{id}/runs` for `apply_plan` sends `checkedRun` with the dry run's id.
+
+## Alerts from the console and from each server
+
+- **New: alert kinds `stale-link`, `server-down`, `unlinked-group`, `certificate-expiry` and `old-backup`, and a `days` setting for the last two.** All are off. What to do: turn on the ones you want on the console's Delivery page, tab Alerts.
+- **New: a Runner and a Gateway send their own alerts (failed runs of a Runner's tasks, a stale link to the console), so they arrive while the console is down.** The console writes the rules that are on and their channels into an `alerting/` folder of each server's configuration folder and hands each server a copy of the channels' connections; secret values are not copied. A channel that a Runner's or a Gateway's alert rule names holds `vault:` references only, in a zone those servers can read. The tab Alerts says which server cannot send, and why. What to do: move the secrets of such a channel to a vault, and add the mail server or webhook to each server's outbound list. A Runner's state gains the `delivery` module when it starts, and a Gateway's the table `connection_copy`. A state backup is now told as old after twice the service's backup interval. Upgrade Runners and Gateways with the console: an older server refuses a configuration folder that has `alerting/`.
+- **Changed: the setup checklist has no step for alerts of failed quality checks, and the Quality page says they are paused.** What to do: nothing.
+
+## A job's HTTP client keeps to its connection
+
+- **Changed: `OutsideHttp` refuses more addresses before anything is sent, and says which.** A scheme-relative address (`//other.example/x`) used to be sent as a path under the connection's address; it is now read as the address of that host and refused unless the connection lists it. A `Host` header that names another host than the request's address is refused, for `OutsideHttp` and for a hosted `IHttpConnection`. A client made from an `HttpClient` of your own (`new OutsideHttp(client)`) sends only to the scheme, host and port of its base address. The message names the connection and the refused host, for example "Nothing was sent: the connection 'vendor' does not reach that address on the host 'other.example' ...". What to do: remove a doubled leading slash from a path, and list a host the job needs in `hosts.extra`.
+
+- **Fixed: a missing SQL library is named.** A Workspace that cannot load `polyglot_sql_ffi` used to answer a compile, lowered text or sample with "The service could not complete the request.". It now answers 409 with "The SQL library libpolyglot_sql_ffi.so is missing" and what puts it there (`scripts/fetch-polyglot.sh` in a checkout), and a build fails with the same words. What to do: nothing.
+## Dashboards and reports are pages (`page/1`)
+
+- **Changed: a dashboard or report file starts with `schema: page/1` in place of `schemaVersion: 1`; its `kind` stays `dashboard` or `report`.** A file that still says `schemaVersion: 1` is refused with `DBD-VIEW-067`, naming the file and what to write. Change the first line of each file under `dashboards/`, `reports/` and an app's `views/` that has `layouts` (a view spec, the grid, form and detail files and an app's mini dashboards, keeps `schemaVersion: 1`), and publish again.
+- **Changed: the widget type `embed` is `external`.** Write `type: external` in place of `type: embed`; the keys (`url`, `with`, `link_text`) and the rule that only a dashboard may have one are the same. An app's view spec keeps its own `kind: embed`.
+- **Changed: dashboards and reports are published, listed and served as one kind, `page`.** The Gateway's routes are `/api/v1/pages` (each item has its `kind`; `?kind=dashboard` or `report` narrows the list) and `/api/v1/pages/{name}/...` in place of `/api/v1/dashboards/...` and `/api/v1/reports/...`; a person's own documents are under `/api/v1/my/pages/{name}`, and an app's data route is `api/v1/data/pages/<file>`. The registry kind is `page`, so a release item, a trust kind and a lineage node of a dashboard or report say `page`. A name is one page whichever its kind: a Build project with the same name under `dashboards/` and `reports/` is refused at deploy naming both, and `dashboard new` or `report new` refuses a name the other folder has. What was published as a `dashboard` or `report` definition before is not served: publish it again from its file.
+- **Changed: the audit verbs `view.*` are `page.*`** (`page.list`, `page.open`, `page.render`, `page.export`, `page.preview`, `page.action`, `page.batch`, `page.my.*`). A search of the audit for the old verbs finds only entries from before.
+- **Changed: a subscription's kind is `page` for a dashboard or report and `app-page` for a custom page of an app.** A subscription of kind `dashboard` or `report` is refused when it is made, and one made before fails when it runs, saying to write `kind: page`: make it again from the Delivery page. The report catalog lists our pages with the id `page/<name>` (key `views:page/<name>`), and the custom pages of apps under the folder `/App pages` with the id `app-page/<instance>.<name>`.
+
+## Access rules and PDF export are operations
+
+- **New: an agent can ask about a Gateway's access rules and install its PDF export component.** The console's MCP endpoint and built-in agent offer `access rules`, `access explain` (about yourself), `access rules-all`, `access explain-any`, `access coverage`, `views-export show` and `views-export install`, with the Gateway's role checks; `explain`, `explain-any` and `coverage` read data, so an agent data rule may refuse them. The Access rules screen and the export card run the same operations. What to do: nothing; to keep agents from reading who sees what, add a rule under `data-rules:` in `agent-policy.yml` with `actions: { reads-data: refuse }`.
+- **Changed: the refusals of these calls and of the mask key are worded as the operations' are and are recorded in the audit.** A viewer who rotates the mask key reads `'mask-key rotate' needs the role 'admin', ... Nothing ran.` and the Gateway's audit has `mask-key.rotate` with the outcome `role: ...`. What to do: update a script that matched the old sentence.
+- **Changed: the audit entries of these calls name the operation, as their refusals do.** `access mask-key rotate` is `mask-key.rotate`, `access explain` is `access.explain-any`, `access coverage` is `access.coverage` and `export.install` is `views-export.install`. A search of the audit for the old names finds only entries from before. What to do: update a search or a report that names them.
+
+## App tokens come only from the identity home of the Gateway's own group
+
+- **Changed: when `apps.home.authority` names a home that is not the Gateway group's own, apps get no token and no data.** People still sign in there. The token and data calls answer 503 with the reason, the Gateway warns when it starts, and the console's **Apps** screen says so (`GET /api/v1/host-bindings` answers `sign_in.other_group`). What to do: remove `apps.home.authority` to use the group's own home.
+
+## The Gateway serves knowledge projects
+
+- **New: the Gateway module `knowledge` serves the knowledge projects published to its group.** List it in `modules:` of the Gateway's
+  `server.yaml`. A knowledge project published to the group (`PUT /api/v1/definitions/knowledge-project/<name>`) is staged: each instance of the
+  module checks its items, writes them into an index of that version's own, embeds the changed chunks and reports ready, and the last one ready
+  activates it. A rollback serves the previous version's index at once. The instance's state gains the tables of the `knowledge` module, and of
+  `knowledge_vectors` where the engine holds vectors (SQL Server 2025, PostgreSQL with pgvector), only when the module is listed. What to do:
+  nothing, unless you want a Gateway group to serve knowledge.
+- **New: a Gateway channel embeds its knowledge with the model its `embeddings` slot binds.** The slot is kept in `gateway/bindings.yaml` under
+  the kind `embedding-model` and the name `knowledge`; bind it with `PUT /api/v1/bindings/<channel>/embedding-model/knowledge` and
+  `{"slots": {"embeddings": "builtin/all-minilm-l6-v2"}}`. The model's files are published to the same channel as the definition
+  `embedding-model` (`PUT /api/v1/definitions/embedding-model/all-minilm-l6-v2`); each instance writes them into its volume, checks them against the
+  recorded hashes and runs the model in its own process. The Gateway's image is larger by the ONNX Runtime library. What to do: nothing; without a
+  binding, knowledge on the Gateway is searched by words.
+- **Changed: a release promotes knowledge projects and embedding models between Gateway groups.** The Releases screen offers the kinds
+  `knowledge-project` and `embedding-model`; the model a group's channel embeds with stays that group's own binding. What to do: nothing.
+- **New: a model connection may say `provider: builtin`**: the built-in embedding models, which run in the product's own process (no endpoint, no
+  key, `purpose: embeddings`). The console accepts such a connection and shows it as not usable, because it does not run the model itself. What to
+  do: nothing.
 
 ## Actions: a project kind and a published kind that waits for approval
 

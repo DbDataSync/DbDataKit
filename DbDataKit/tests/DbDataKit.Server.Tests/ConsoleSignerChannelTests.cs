@@ -153,7 +153,8 @@ public sealed class ConsoleSignerChannelTests : IDisposable
         Assert.Equal(await trust.IdAsync(Ct), identity.Id);
         using (var authority = await new SignerClient(new LocalSignerChannel(signer)).AuthorityAsync(Ct))
         {
-            var key = DbDataKit.Trust.ManagementKey.Verify(identity.ManagementKey!, authority.Root, DateTimeOffset.UtcNow);
+            var key = DbDataKit.Trust.ManagementKey.Verify(identity.ManagementKey!, authority.Root,
+                DbDataKit.Trust.SuiteKeyList.Verify(authority.KeyList, authority.Root, "the signer's answer"), DateTimeOffset.UtcNow);
             Assert.Equal((identity.Id, identity.Key.Fingerprint), (key.Console, DbDataKit.Web.Trust.Fingerprints.Of(key.PublicKey)));
         }
 

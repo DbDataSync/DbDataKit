@@ -16,21 +16,28 @@ namespace DbDataKit.Agents;
 /// </summary>
 public static class AgentDefinitions
 {
-    public const string Agent = "agent";
-    public const string Skill = "skill";
-    public const string Policy = "agent-policy";
+    public const string Agent = AgentDefinitionLoader.Kind;
+    public const string Skill = DefinitionKindNames.Skill;
+    public const string Policy = AgentPolicyLoader.Kind;
 
     public static IReadOnlyList<string> Kinds { get; } = [Agent, Skill, Policy];
 
     /// <summary>The name of the model slot's binding in a channel, as the registry lists the slot: <c>model:default</c>.</summary>
     public static string SlotName(string slot) => "model:" + slot;
 
+    /// <summary>The kinds of the three that a target type accepts (<c>runner</c>: agent and skill), registered in <paramref name="kinds"/>.</summary>
+    public static DefinitionKinds Register(DefinitionKinds kinds, string target)
+    {
+        foreach (var kind in Register(new DefinitionKinds()).All.Where(k => k.TargetTypes.Contains(target, StringComparer.Ordinal))) kinds.Register(kind);
+        return kinds;
+    }
+
     public static DefinitionKinds Register(DefinitionKinds kinds)
     {
         kinds.Register(new DefinitionKind(Agent, ["serving", "runner"], PublishMode.Serve)
         {
             Formats = new DefinitionFormats(AgentDefinitionLoader.Version, AgentDefinitionLoader.Version),
-            FormatOf = text => FormatNumber(text, "agent"),
+            FormatOf = text => FormatNumber(text, Agent),
             Validator = ValidateAgent,
             SlotsOf = ModelSlots,
         });
@@ -38,7 +45,7 @@ public static class AgentDefinitions
         kinds.Register(new DefinitionKind(Policy, ["serving"], PublishMode.Serve)
         {
             Formats = new DefinitionFormats(AgentPolicyLoader.Version, AgentPolicyLoader.Version),
-            FormatOf = text => FormatNumber(text, "agent-policy"),
+            FormatOf = text => FormatNumber(text, Policy),
             Validator = c => Say(AgentPolicyLoader.Load(c.Manifest, "agent-policy.yml").Diagnostics),
         });
         return kinds;

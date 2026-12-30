@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using DbDataKit.Cli;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Scripting.Abstractions;
 
 namespace DbDataKit.Actions;
 
@@ -26,11 +27,11 @@ public static partial class ActionDefinitionLoader
     public static readonly string[] CodeKeys = ["language", "effect", "traits", "connection"];
     public static readonly string[] DeclarativeKeys = ["model", "entity", "key", "where", "state", "from_state", "to_state", "fields"];
 
-    /// <summary>The names of <see cref="ActionValueType"/> as a file writes them.</summary>
-    public static readonly string[] TypeNames = ["text", "number", "bool", "date", "datetime", "dropdown"];
+    /// <summary>The names of <see cref="ParameterTypes.Values"/> as a file writes them.</summary>
+    public static readonly string[] TypeNames = [.. ParameterTypes.Values.Select(ParameterTypes.NameOf)];
 
-    /// <summary>The names of <see cref="ActionLanguage"/> as a file writes them.</summary>
-    public static readonly string[] LanguageNames = ["csharp", "sql"];
+    /// <summary>The names of <see cref="ScriptLanguage"/> as a file writes them.</summary>
+    public static readonly string[] LanguageNames = [.. Enum.GetNames<ScriptLanguage>().Select(n => n.ToLowerInvariant())];
 
     [GeneratedRegex("^[a-z][a-z0-9-]{0,62}$")]
     private static partial Regex ActionNameRule();
@@ -138,12 +139,12 @@ public static partial class ActionDefinitionLoader
                 if (name is not null && !ValueNameRule().IsMatch(name.Value)) { Bad(name, $"`{name.Value}` is not a value's name: lower-case letters, digits and '_', starting with a letter.", "Example: `claim_id`."); name = null; }
                 if (name is not null && values.Any(v => v.Name.Value == name.Value)) { Bad(name, $"`{name.Value}` is listed twice in `{key}`."); name = null; }
                 var typeNode = Scalar(m, "type", required: false, m);
-                var type = ActionValueType.Text;
+                var type = ParameterType.Text;
                 if (typeNode is not null)
                 {
                     var index = Array.IndexOf(TypeNames, typeNode.Value);
                     if (index < 0) { Bad(typeNode, $"`{typeNode.Value}` is not a type.", $"Use one of: {string.Join(", ", TypeNames)}."); continue; }
-                    type = (ActionValueType)index;
+                    type = ParameterTypes.Values[index];
                 }
                 var required = false;
                 if (m.Get("required") is { } r)
@@ -152,8 +153,8 @@ public static partial class ActionDefinitionLoader
                     else Bad(r, "`required` is true or false.");
                 }
                 var options = StringList(m, "options", required: false, allowEmpty: false, unique: true)?.Select(s => s.Value).ToList();
-                if (type == ActionValueType.Dropdown && options is null) Bad(typeNode ?? (YamlNode)m, "A dropdown names its choices in `options`.", "Example: `options: [Approved, Rejected]`.");
-                if (type != ActionValueType.Dropdown && options is not null) Bad(m.Get("options")!, "`options` are the choices of a dropdown; this value's type is not `dropdown`.");
+                if (type == ParameterType.Dropdown && options is null) Bad(typeNode ?? (YamlNode)m, "A dropdown names its choices in `options`.", "Example: `options: [Approved, Rejected]`.");
+                if (type != ParameterType.Dropdown && options is not null) Bad(m.Get("options")!, "`options` are the choices of a dropdown; this value's type is not `dropdown`.");
                 var description = Text(m, "description");
                 if (name is not null) values.Add(new ActionValue(Named(name), type, required, description, options));
             }
@@ -182,10 +183,10 @@ public static partial class ActionDefinitionLoader
             }
             var connection = Scalar(m, "connection", required: false, m);
             if (connection is not null && !WordRule().IsMatch(connection.Value)) { Bad(connection, $"`{connection.Value}` is not a slot's name: letters, digits and '_'."); connection = null; }
-            if (languageIndex == (int)ActionLanguage.Sql && connection is null && m.Get("connection") is null)
+            if (languageIndex == (int)ScriptLanguage.Sql && connection is null && m.Get("connection") is null)
                 Add(SharedCodes.MissingKey, m, "A SQL action names the connection slot it runs on in `connection`.", "Add `connection: <slot>`; each channel binds the slot to a connection.");
             if (languageIndex < 0 || effect is null) return null;
-            return new ActionCode((ActionLanguage)languageIndex, effect.Value, traits, connection is null ? null : Named(connection));
+            return new ActionCode((ScriptLanguage)languageIndex, effect.Value, traits, connection is null ? null : Named(connection));
         }
 
         private ActionDeclarative? Declarative(YamlNode node, IReadOnlyList<ActionValue> parameters)

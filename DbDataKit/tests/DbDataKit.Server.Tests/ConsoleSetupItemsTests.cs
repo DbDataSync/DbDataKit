@@ -51,6 +51,8 @@ public sealed class ConsoleSetupItemsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal(SetupItems.Known, body!["items"]!.AsArray().Select(i => (string)i!["item"]!));
         Assert.All(body["items"]!.AsArray(), i => Assert.False((bool)i!["skipped"]!));
+        // the step for alerts of failed checks is not offered while those alerts are paused
+        Assert.DoesNotContain("quality-alerts", SetupItems.Known);
     }
 
     [Fact]

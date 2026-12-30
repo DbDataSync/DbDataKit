@@ -117,7 +117,9 @@ public sealed class ConfigStartupTests
         string dir = NewDataDirectory(FileSettings);
         await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"]);
         Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);
-        Assert.Empty(GatewayHost.CreateBuilder([$"--Gateway:DataDirectory={dir}"]).Configuration.Sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>());
+        var builder = GatewayHost.CreateBuilder([$"--Gateway:DataDirectory={dir}"]);
+        using var _ = (IDisposable)builder.Configuration;
+        Assert.Empty(builder.Configuration.Sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>());
     }
 
     [Fact]
@@ -276,7 +278,8 @@ public sealed class ConfigStartupTests
         Assert.Contains("Account: ", text);
         Assert.Contains($"Data folder: {dir}", text);
         Assert.Contains("Exception chain:", text);
-        Assert.Contains(file, error.ToString());
+        // the message names the failure file by its path in the Gateway's logs folder
+        Assert.Contains(StartupFailureFile.Name(file, SuiteServices.LogsRootFor(SuiteServices.Gateway, dir), SuiteServices.Gateway), error.ToString());
         TryDelete(dir);
     }
 
@@ -393,7 +396,7 @@ public sealed class ConfigStartupTests
         Assert.Equal(1, await Cli.RunAsync(run, new DbDataKit.Cli.CliContext(TextWriter.Null, error, TextReader.Null)));
         var text = File.ReadAllText(file);
         Assert.Contains("failed at the folder step", text);
-        Assert.Contains($"--skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in {GatewayConfigFile.PathIn(dir)}", text);
+        Assert.Contains($"--skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in `config/server.yaml` in the data folder of the Gateway (`dbdatakit-gateway`) on `{DbDataKit.Hosting.Startup.ServicePaths.ThisMachine}`", text);
         Assert.Contains("--skip-folder-permissions-check", error.ToString());
         Assert.False(Directory.Exists(GatewayConfigFile.DirectoryIn(dir)));            // nothing was made in the folder
 
@@ -428,7 +431,7 @@ public sealed class ConfigStartupTests
         await Task.Delay(500);
         lock (errors) said = warned.ToString();
         Assert.False(running.IsCompleted, "the gateway stopped instead of serving: " + (File.Exists(file) ? File.ReadAllText(file) : "") + said);
-        Assert.Contains($"(startup.skip_folder_permissions_check: true in {GatewayConfigFile.PathIn(dir)})", said);
+        Assert.Contains($"(startup.skip_folder_permissions_check: true in `config/server.yaml` in the data folder of the Gateway (`dbdatakit-gateway`) on `{DbDataKit.Hosting.Startup.ServicePaths.ThisMachine}`)", said);
         stop2.Cancel();
         Assert.Equal(0, await running);
         TryDelete(dir);
@@ -629,7 +632,8 @@ public sealed class ConfigReloadTests
     public void An_invalid_reload_keeps_serving_the_last_good_configuration()
     {
         using var config = TempConfig.Create(("server.yaml", Server(9001)));
-        var (_, provider, monitor, capture, loggers) = Open(config);
+        var (root, provider, monitor, capture, loggers) = Open(config);
+        using var _r = root;
         using var _l = loggers;
         using var _m = monitor;
         int changes = 0;
@@ -680,7 +684,8 @@ public sealed class ConfigReloadTests
     public void A_disposed_provider_ignores_a_reload_a_late_timer_asks_for()
     {
         using var config = TempConfig.Create(("server.yaml", Server(9001)));
-        var (_, provider, monitor, _, loggers) = Open(config);
+        var (root, provider, monitor, _, loggers) = Open(config);
+        using var _r = root;
         using var _l = loggers;
         using var _m = monitor;
 
@@ -699,7 +704,8 @@ public sealed class ConfigReloadTests
     public void A_reload_that_only_adds_warnings_is_applied_and_a_new_data_source_needs_no_restart()
     {
         using var config = TempConfig.Create(("server.yaml", Server(9001)));
-        var (_, provider, monitor, _, loggers) = Open(config);
+        var (root, provider, monitor, _, loggers) = Open(config);
+        using var _r = root;
         using var _l = loggers;
         using var _m = monitor;
 

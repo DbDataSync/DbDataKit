@@ -20,11 +20,15 @@ public static class RunnerNames
     [
         RunnerModule.Module, RunsModule.Module, ProgressModule.Module, SchedulingModule.Module, DefinitionsModule.Module,
         PayloadStore.Module, AuditModule.Module, NotificationsModule.Module,
+        // the outbox the runner sends its own alerts through, and what each alert last sent
+        DeliveryModule.Module,
         // the HTTP exchanges a recorded run kept, for its page
         HttpRecordingsModule.Module,
         // Build's tracking copy: the runner hosts it for the tasks that read a target's tracking tables (plan 28c E16)
         DbDataKit.Tracking.Build.BuildTrackingModule.Module, TrackingModule.Module,
         // the results of the data quality checks its tasks evaluate, the group's own (plan 35 I3; GET /api/v1/quality)
         QualityModule.GroupModule,
+        // the conversations and turns of the agents its tasks run, and the evaluation runs of its built-in package dbdatakit-agents, the group's own
+        AgentsModule.GroupModule,
     ];
 }

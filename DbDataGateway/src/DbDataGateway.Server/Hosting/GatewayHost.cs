@@ -37,7 +37,8 @@ public static class GatewayHost
         {
             builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
-                Args = args,
+                // the framework would watch its JSON settings files, which are removed below, with a watcher only a built host closes: a refused start would leave it open
+                Args = ["--hostBuilder:reloadConfigOnChange=false", .. args],
                 // A Windows service starts in System32; the settings are found relative to the executable.
                 ContentRootPath = AppContext.BaseDirectory,
             });
@@ -71,6 +72,22 @@ public static class GatewayHost
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null, Action<IServiceCollection>? overrideServices = null, Func<GatewayOptions, ListenerChoice>? chooseListeners = null, Action<string>? log = null)
     {
         var builder = CreateBuilder(args);
+        try
+        {
+            return Build(builder, args, configure, overrideServices, chooseListeners, log);
+        }
+        catch
+        {
+            // a refused start has no host to dispose the configuration, whose provider watches the folder
+            try { ((IDisposable)builder.Configuration).Dispose(); }
+            // recovery: the refusal is the error to report; a watcher that would not close is only logged
+            catch (Exception ex) { (log ?? Console.Error.WriteLine)($"The configuration's file watcher could not be closed: {ex}"); }
+            throw;
+        }
+    }
+
+    private static WebApplication Build(WebApplicationBuilder builder, string[] args, Action<WebApplicationBuilder>? configure, Action<IServiceCollection>? overrideServices, Func<GatewayOptions, ListenerChoice>? chooseListeners, Action<string>? log)
+    {
         // one line for each entry on the error stream, as every service of the suite writes it; the Gateway's levels decide which (docs/error-handling.md)
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new DbDataKit.Hosting.LineLoggerProvider(log ?? (line => Console.Error.WriteLine(line))));
@@ -261,11 +278,44 @@ public static class GatewayHost
         // dashboards and reports (plan 32, DBR11b): published through the same state; the module is told of a version this instance could not use, so its health says so
         services.AddSingleton(sp => new GatewayViewsPublishing(sp.GetRequiredService<DbDataKit.State.DefinitionStore>(), sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
         if (GatewayModules.Has(options, GatewayModules.Views)) services.AddSingleton<GatewayViews>();
+        // the knowledge module: the knowledge projects published to the group, each version staged into an index of its own before the channel moves to it
+        if (GatewayModules.Has(options, GatewayModules.Knowledge))
+        {
+            services.AddSingleton(sp =>
+            {
+                var current = sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;
+                var state = sp.GetRequiredService<DbDataKit.State.StateDatabase>();
+                return new GatewayEmbeddings(new DbDataKit.State.DefinitionStore(state), new DbDataKit.State.DefinitionPublisher(state, ServingKinds.All, new DbDataKit.State.PayloadStore(state), ServingKinds.TargetType),
+                    new DbDataKit.State.PayloadStore(state), Path.Combine(ResolveDataDirectory(current), "knowledge", "models"), gate: KnowledgeGate(sp),
+                    log: sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Knowledge"));
+            });
+            services.AddSingleton(sp =>
+            {
+                var current = sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;
+                var secrets = sp.GetRequiredService<SecretsRuntime>();
+                var (index, vectors, vectorsProblem) = DbDataGateway.Server.State.GatewayState.OpenKnowledge(ResolveDataDirectory(current), current.State.ToSettings(),
+                    text => secrets.ResolveConnectionString("Gateway:State:Connection", text, "state"), time: sp.GetRequiredService<TimeProvider>());
+                var embeddings = sp.GetRequiredService<GatewayEmbeddings>();
+                var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Knowledge");
+                if (vectorsProblem is not null) log.LogInformation("Knowledge is searched by words only on this state database: {Reason}", vectorsProblem);
+                // the lease is asked at each pass, not now: it follows the definitions, and the follower is handed this module
+                return new GatewayKnowledge(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), index, vectors, vectorsProblem,
+                    () => sp.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>().InstanceKey,
+                    () => [.. sp.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>().Live().Where(i => i.DefinitionFormats?.ContainsKey(DbDataKit.Knowledge.Cli.KnowledgeDefinitions.Kind) == true).Select(i => i.Key)],
+                    embeddings.Current, () => embeddings.Problem, KnowledgeGate(sp), problem: problem => log.LogWarning("{Problem}", problem), time: sp.GetRequiredService<TimeProvider>());
+            });
+            services.AddHostedService<GatewayKnowledgeModule>();
+            // the module's own causes first; then the group's state database, without which nothing is staged or searched
+            services.AddSingleton<IReadinessProbe>(sp => new ServingModuleReadinessProbe(sp.GetRequiredService<GatewayKnowledge>(), () =>
+                sp.GetRequiredService<GatewayKnowledge>().Health() is { State: ServingHealthState.Ok } own && ServingModuleHealth.Of(true, false, sp.GetRequiredService<DbDataKit.State.StateDatabase>(), ServingHealthState.Down) is { State: not ServingHealthState.Ok } down
+                    ? down : sp.GetRequiredService<GatewayKnowledge>().Health()));
+        }
         services.AddSingleton(sp =>
         {
             var views = GatewayModules.Has(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, GatewayModules.Views) ? sp.GetRequiredService<GatewayViews>() : null;
+            var knowledge = GatewayModules.Has(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, GatewayModules.Knowledge) ? sp.GetRequiredService<GatewayKnowledge>() : null;
             return new DbDataKit.State.DefinitionFollower(sp.GetRequiredService<DbDataKit.State.DefinitionStore>(),
-                [sp.GetRequiredService<PublishedDataSources>(), sp.GetRequiredService<PublishedSemanticModels>(), sp.GetRequiredService<PublishedEntityModels>(), .. views?.Publications.Subscribers ?? []],
+                [sp.GetRequiredService<PublishedDataSources>(), sp.GetRequiredService<PublishedSemanticModels>(), sp.GetRequiredService<PublishedEntityModels>(), .. views?.Publications.Subscribers ?? [], .. knowledge is null ? [] : new[] { knowledge }],
                 (kind, name, version, ex) =>
                 {
                     sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Definitions").LogWarning("The published {Kind} '{Name}' version {Version} is not served here: {Message}", kind, name, version, ex.Message);
@@ -381,6 +431,12 @@ public static class GatewayHost
             services.AddHostedService(sp => sp.GetRequiredService<GatewaySubscriptions>());
         }
 
+        // a stale link to the console is told from the Gateway itself, through its own outbox (GatewayAlerts)
+        services.AddSingleton(sp => GatewayAlerts.Create(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.State.StateDatabase>(),
+            sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Links, sp.GetRequiredService<SecretsRuntime>().ResolverWith(Management.GatewayConnectionCopies.Vaults(Management.GatewayConnectionCopies.In(sp.GetRequiredService<DbDataKit.State.StateDatabase>()))), sp.GetRequiredService<GatewayOutboundParts>().Gate,
+            () => sp.GetRequiredService<DbDataKit.Connections.Bindings.ReleaseChannelsSource>().Current, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Alerts")));
+        services.AddHostedService(sp => sp.GetRequiredService<GatewayAlerts>());
+
         // The shared providers: one registry, one composer, one failure model per engine. A failed connection's driver text stays on the failure's
         // inner exception, which the data layer keeps as the failure's detail for an administrator.
         services.AddSingleton(_ => DbDataGateway.Server.Data.GatewaySources.Providers());
@@ -403,6 +459,11 @@ public static class GatewayHost
             })
             .AddFlightServer<ServingFlightServer>();
     }
+
+    // what an instance checks of a knowledge project or an embedding model before it uses it: the signature rules every published version meets here
+    private static Func<DbDataKit.State.DefinitionVersion, string?> KnowledgeGate(IServiceProvider sp) =>
+        GatewayVersionGate.Create(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>(),
+            new DbDataKit.State.Api.PolicyPublisherKeys(sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Folder));
 
     private static void ConfigureKestrel(WebApplicationBuilder builder, GatewayOptions options)
     {

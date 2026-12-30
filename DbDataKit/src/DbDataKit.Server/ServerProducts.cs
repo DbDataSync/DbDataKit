@@ -83,6 +83,15 @@ public static class ServerProducts
         new("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer),                                           // PB06: a file by hash, which the console reads from one group to send to another
         new("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer),             // PB06: one version whole (manifest, files, dependencies, signature), what a promotion publishes in another group
         new("GET", "api/v1/trust/integration", ServerRole.Viewer),                                       // the publisher keys the runner's policy names, for the Publishing card
+        // the agents and skills a package depends on, and an agent's evaluations: Design: docs/agent-tools.md#unattended-agents-on-a-runner
+        new("GET", "api/v1/definitions/agent", ServerRole.Viewer),
+        new("GET", "api/v1/definitions/agent/{name}", ServerRole.Viewer),
+        new("GET", "api/v1/definitions/agent/{name}/versions/{name}", ServerRole.Viewer),                   // what a promotion publishes in another group
+        new("GET", "api/v1/definitions/skill", ServerRole.Viewer),
+        new("GET", "api/v1/definitions/skill/{name}", ServerRole.Viewer),
+        new("GET", "api/v1/definitions/skill/{name}/versions/{name}", ServerRole.Viewer),
+        new("GET", "api/v1/agents/{name}/evaluations", ServerRole.Viewer),                                  // the scores a promotion of the agent reads
+        new("POST", "api/v1/agents/{name}/evaluate", ServerRole.Operator),                                  // run the agent's evaluation set (the built-in package dbdatakit-agents)
         new("GET", "api/v1/runs/{id}/units", ServerRole.Viewer),                                            // R25: the table of units of a run
         new("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer),                                            // R25: the steps of its attempt chain
         new("GET", "api/v1/runs/{id}/http-recordings", ServerRole.Viewer),                                  // the slots a recorded run kept, with their counts; Design: docs/integrations.md#recordings-of-a-run
@@ -108,11 +117,25 @@ public static class ServerProducts
         new("POST", "api/v1/definitions/integration/{name}/switch", ServerRole.Admin),
         new("POST", "api/v1/definitions/integration/{name}/rollback", ServerRole.Admin),
         new("POST", "api/v1/definitions/integration/{name}/retire", ServerRole.Admin),
+        new("POST", "api/v1/definitions/agent/{name}/activate", ServerRole.Admin),
+        new("POST", "api/v1/definitions/agent/{name}/switch", ServerRole.Admin),
+        new("POST", "api/v1/definitions/agent/{name}/rollback", ServerRole.Admin),
+        new("POST", "api/v1/definitions/agent/{name}/retire", ServerRole.Admin),
+        new("POST", "api/v1/definitions/skill/{name}/activate", ServerRole.Admin),
+        new("POST", "api/v1/definitions/skill/{name}/switch", ServerRole.Admin),
+        new("POST", "api/v1/definitions/skill/{name}/rollback", ServerRole.Admin),
+        new("POST", "api/v1/definitions/skill/{name}/retire", ServerRole.Admin),
         // publishing, binding, settings and labels (admin; a publisher may also upload and publish)
         new("PUT", "api/v1/artifacts/{sha}", ServerRole.Admin, ServerRole.Publisher),                      // UE10
         new("PUT", "api/v1/definitions/integration/{name}", ServerRole.Admin, ServerRole.Publisher),       // UE10
         new("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher),   // UE08
         new("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),   // IX23: empty a slot's channel
+        new("PUT", "api/v1/definitions/agent/{name}", ServerRole.Admin, ServerRole.Publisher),
+        new("PUT", "api/v1/definitions/skill/{name}", ServerRole.Admin, ServerRole.Publisher),
+        new("PUT", "api/v1/bindings/{name}/agent/{name}", ServerRole.Admin, ServerRole.Publisher),         // an agent's model slot in a channel
+        new("DELETE", "api/v1/bindings/{name}/agent/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),
+        new("PUT", "api/v1/bindings/{name}/skill/{name}", ServerRole.Admin, ServerRole.Publisher),
+        new("DELETE", "api/v1/bindings/{name}/skill/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),
         new("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin),                    // UI08: try a slot's binding (never a value in the answer)
         new("PUT", "api/v1/settings/require_signatures", ServerRole.Admin),                                // UE08
         new("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin),                                 // IX16
@@ -259,6 +282,8 @@ public static class ServerProducts
         ("POST", "api/v1/outbound/check", ServerRole.Admin),
         ("PUT", "api/v1/outbound", ServerRole.Admin),
         ("POST", "api/v1/projects", ServerRole.Admin),
+        ("PUT", "api/v1/projects/{p}/remote", ServerRole.Admin),   // a project's git remote: given, changed or taken away
+        ("POST", "api/v1/projects/{p}/fetch", ServerRole.Viewer),   // a fetch of a project's git remote: whether it has moved
         ("GET", "api/v1/projects/{p}/workspaces", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces", ServerRole.Author),
         ("DELETE", "api/v1/projects/{p}/workspaces/{id}", ServerRole.Author),
@@ -276,6 +301,8 @@ public static class ServerProducts
         ("GET", "api/v1/projects/{p}/workspaces/{id}/file-at/{sha}/{path}", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/commit", ServerRole.Author),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/push", ServerRole.Author),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/pull", ServerRole.Author),   // a draft updated from its project, from its remote first
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/pull/abort", ServerRole.Author),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/merge", ServerRole.Approver),
         // GP35b: what a server can build with (the package store and what is missing), the builds of a draft and each one's result, the preview of a build (read only, a sandbox with no network) and its publish to a Gateway
         // plan 33 SC20a: the kinds of project (what a new project can be and where each publishes) and the check of a draft by its kind's validators
@@ -284,6 +311,8 @@ public static class ServerProducts
         ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix", ServerRole.Viewer),   // the support matrix for the engines of a Build draft's connections
         ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns", ServerRole.Viewer),   // the column types of a native model's described query, written by the person's next save
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests", ServerRole.Author),   // an integration draft's tests, run in the Workspace's sandbox
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/conversations/test", ServerRole.Viewer),   // an agent draft's scripted conversations, run with no model, nothing changed
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/knowledge/preview", ServerRole.Viewer),   // which agents a knowledge file of an agent draft reaches, read only
         ("POST", "api/v1/projects/{p}/workspaces/{id}/compile", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/sample", ServerRole.Viewer),
@@ -357,6 +386,8 @@ public static class ServerProducts
         ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/tests"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/conversations/test"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/knowledge/preview"),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/scripts/{name}/test"),
     ];
 

@@ -35,7 +35,7 @@ public sealed class ServerStartTests : StartupTestBase
         Assert.Contains("Excluded port ranges: 50000-50059", text);
         Assert.Contains("SocketException", text);
         Assert.Contains("failed at the ports step", result.Summary());
-        Assert.Contains(FailureFile, result.Summary());
+        Assert.Contains(NamedFailureFile, result.Summary());
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class ServerStartTests : StartupTestBase
 
         Assert.IsType<InvalidOperationException>(result.Error);
         Assert.Contains("What to check: The server's services start together with its listeners", Read(FailureFile));
-        Assert.Equal("The start failed at the ports step: The task host is missing. The full reason is in " + FailureFile + ".", result.Summary());
+        Assert.Equal("The start failed at the ports step: The task host is missing. The full reason is in " + NamedFailureFile + ".", result.Summary());
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class ServerStartTests : StartupTestBase
 
         await Sequence().Step(StartupStep.State, _ => throw new IOException("The state database cannot be opened.")).RunAsync();
         var text = StartupFailureFile.DescribeLastStart(Logs, SuiteServices.Runner);
-        Assert.StartsWith($"Startup-failure file: {FailureFile} (the last start failed):", text);
+        Assert.StartsWith($"Startup-failure file: {NamedFailureFile} (the last start failed):", text);
         Assert.Contains("  Startup of dbdatakit-runner 1.2.3 failed at the state step", text);
         Assert.Contains("  The state database cannot be opened.", text);
 

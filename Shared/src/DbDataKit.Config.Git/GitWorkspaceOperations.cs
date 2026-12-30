@@ -14,6 +14,25 @@ public sealed record GitFileChange(string Path, string Status, string Patch, str
 /// <summary>What merging a branch did: the new tip when it merged, or the paths that conflicted when it did not (and nothing changed).</summary>
 public sealed record GitMergeResult(bool Merged, string? Sha, bool FastForward, IReadOnlyList<string> Conflicts);
 
+/// <summary>How an update of a draft from its project went.</summary>
+public enum GitPullStatus
+{
+    /// <summary>The draft held the commit already.</summary>
+    UpToDate,
+
+    /// <summary>The draft had no commit of its own and moved forward to it.</summary>
+    FastForward,
+
+    /// <summary>A merge commit took it in.</summary>
+    Merged,
+
+    /// <summary>Files conflict: the merge is left in progress for the person to resolve them and commit.</summary>
+    Conflicts,
+}
+
+/// <summary>What <see cref="GitWorkspaceOperations.Pull"/> did: the draft's commit after it (null while files are left to resolve), and the files that conflict.</summary>
+public sealed record GitPullResult(GitPullStatus Status, string? Sha, IReadOnlyList<string> Conflicts);
+
 /// <summary>
 /// What a person does with a draft in a worktree (plan 13, W08): see what changed since it started, commit it, read its history, push its branch, and merge it into the branch the repository's own checkout is on. A merge that conflicts changes
 /// nothing and names the files, so the conflict is shown and never resolved silently.
@@ -55,18 +74,90 @@ public static class GitWorkspaceOperations
         catch (LibGit2SharpException ex) { throw new GitOperationException($"The changes could not be read: {ex.Message}", ex); }
     }
 
-    /// <summary>Commits everything changed in the worktree. The new commit's sha, or null when nothing changed.</summary>
-    public static string? Commit(string worktree, string message, GitAuthor author)
+    /// <summary>
+    /// Commits everything changed in the worktree. The new commit's sha, or null when nothing changed. In the middle of an update (<see cref="Pull"/> left files to resolve), the commit
+    /// ends the update: it is the merge commit, with the project's commit as its second parent, and it is refused while a file of <paramref name="conflicts"/> still holds conflict markers.
+    /// </summary>
+    public static string? Commit(string worktree, string message, GitAuthor author, IReadOnlyCollection<string>? conflicts = null)
     {
         try
         {
             using var repo = new Repository(worktree);
+            var merging = repo.Info.CurrentOperation == CurrentOperation.Merge;
+            if (merging && conflicts is { Count: > 0 } && Unresolved(worktree, conflicts) is { Count: > 0 } left)
+                throw new GitOperationException($"These files still hold conflict markers (<<<<<<<, =======, >>>>>>>): {string.Join(", ", left)}. Keep the text you want in each, then commit.");
             Commands.Stage(repo, "*");
             var signature = new Signature(author.Name, author.Email, DateTimeOffset.Now);
-            try { return repo.Commit(message, signature, signature, new CommitOptions { AllowEmptyCommit = false }).Sha; }
+            // the commit that ends an update is made even when the person kept the draft's text everywhere: it records that the project's commit was taken in
+            try { return repo.Commit(message, signature, signature, new CommitOptions { AllowEmptyCommit = merging }).Sha; }
             catch (EmptyCommitException) { return null; }
         }
         catch (LibGit2SharpException ex) { throw new GitOperationException($"The commit failed: {ex.Message}", ex); }
+    }
+
+    /// <summary>
+    /// Updates a draft from a commit of its project (<paramref name="sha"/>, such as the remote's newest): the commit is merged into the branch the worktree has checked out. A draft that
+    /// holds it already is left as it is; one with no commit of its own moves forward to it; otherwise a merge commit is made in <paramref name="author"/>'s name. When files conflict, the
+    /// merge is left in progress: each conflicting file holds both texts between conflict markers for the person to resolve, and the commit that follows ends the update
+    /// (<see cref="Commit"/>), or <see cref="AbortPull"/> puts the draft back. The worktree must hold nothing that is not committed.
+    /// </summary>
+    public static GitPullResult Pull(string worktree, string sha, GitAuthor author)
+    {
+        try
+        {
+            using var repo = new Repository(worktree);
+            if (repo.Info.CurrentOperation != CurrentOperation.None)
+                throw new GitOperationException("The draft is in the middle of an update: resolve its files and commit, or undo the update, first.");
+            if (repo.RetrieveStatus(new StatusOptions { IncludeUntracked = true }).IsDirty)
+                throw new GitOperationException("The draft has changes that are not committed: commit them, then update the draft.");
+            var theirs = repo.Lookup<Commit>(sha) ?? throw new GitOperationException($"The commit {sha} is not in the repository.");
+            var signature = new Signature(author.Name, author.Email, DateTimeOffset.Now);
+            var result = repo.Merge(theirs, signature, new MergeOptions { FastForwardStrategy = FastForwardStrategy.Default, FileConflictStrategy = CheckoutFileConflictStrategy.Merge });
+            return result.Status switch
+            {
+                MergeStatus.UpToDate => new GitPullResult(GitPullStatus.UpToDate, repo.Head.Tip.Sha, []),
+                MergeStatus.FastForward => new GitPullResult(GitPullStatus.FastForward, repo.Head.Tip.Sha, []),
+                MergeStatus.NonFastForward => new GitPullResult(GitPullStatus.Merged, repo.Head.Tip.Sha, []),
+                _ => new GitPullResult(GitPullStatus.Conflicts, null,
+                    [.. repo.Index.Conflicts.Select(c => (c.Ours ?? c.Theirs ?? c.Ancestor).Path.Replace('\\', '/')).Distinct().Order(StringComparer.Ordinal)]),
+            };
+        }
+        catch (LibGit2SharpException ex) { throw new GitOperationException($"The draft could not be updated: {ex.Message}", ex); }
+    }
+
+    /// <summary>Whether the worktree is in the middle of an update that left files to resolve.</summary>
+    public static bool IsUpdating(string worktree)
+    {
+        using var repo = new Repository(worktree);
+        return repo.Info.CurrentOperation == CurrentOperation.Merge;
+    }
+
+    /// <summary>Puts a draft in the middle of an update back as it was before it: the files to resolve and what the update brought go, its own commits stay.</summary>
+    public static void AbortPull(string worktree)
+    {
+        try
+        {
+            using var repo = new Repository(worktree);
+            if (repo.Info.CurrentOperation != CurrentOperation.Merge) throw new GitOperationException("The draft is not in the middle of an update.");
+            repo.Reset(ResetMode.Hard, repo.Head.Tip);
+        }
+        catch (LibGit2SharpException ex) { throw new GitOperationException($"The update could not be undone: {ex.Message}", ex); }
+    }
+
+    /// <summary>The files of <paramref name="paths"/> that still hold a conflict marker line (<c>&lt;&lt;&lt;&lt;&lt;&lt;&lt; </c>, <c>=======</c> or <c>&gt;&gt;&gt;&gt;&gt;&gt;&gt; </c>), by path.</summary>
+    public static IReadOnlyList<string> Unresolved(string worktree, IEnumerable<string> paths) =>
+        [.. paths.Where(p =>
+        {
+            var file = Path.Combine(worktree, p.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(file) && File.ReadLines(file).Any(line => line.StartsWith("<<<<<<< ", StringComparison.Ordinal) || line == "=======" || line.StartsWith(">>>>>>> ", StringComparison.Ordinal));
+        }).Order(StringComparer.Ordinal)];
+
+    /// <summary>How many commits of <paramref name="sha"/> the worktree's branch does not hold yet: how far the project has moved on since the draft last took it in.</summary>
+    public static int Behind(string worktree, string sha)
+    {
+        using var repo = new Repository(worktree);
+        if (repo.Lookup<Commit>(sha) is not { } theirs || repo.Head.Tip is not { } tip) return 0;
+        return repo.Commits.QueryBy(new CommitFilter { IncludeReachableFrom = theirs, ExcludeReachableFrom = tip }).Count();
     }
 
     /// <summary>The commits made since <paramref name="baseSha"/>, newest first.</summary>

@@ -154,7 +154,7 @@
     }
   },
   "frame": {
-    "type": "embed",
+    "type": "external",
     "url": "http://reports.example.com/x"
   }
 }

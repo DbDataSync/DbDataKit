@@ -85,17 +85,13 @@ public sealed class ConsoleEvaluation(ConsoleAgents agents, TimeProvider? time =
         return (true, null);
     }
 
-    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    public static EvaluationRunRow Row(EvaluationRunResult run) => EvaluationRecords.Row(run);
 
-    public static EvaluationRunRow Row(EvaluationRunResult run) =>
-        new(run.Id, run.Agent, run.AgentVersion, run.Channel, run.Model, JsonSerializer.Serialize(run.KnowledgeVersions, Web), run.Trigger, (decimal)run.Score, run.Passed, run.Total, run.Cost, run.StartedAt, run.FinishedAt,
-            [.. run.Cases.Select(c => new EvaluationCaseRow(run.Id, c.Case, c.Task, (decimal)c.Score, c.Passed, c.Answer, JsonSerializer.Serialize(c.Checks.Select(k => new { k.Kind, k.Detail, k.Method, k.Score, k.Message, k.Judgement }), Web), c.InputTokens, c.OutputTokens, c.Cost, c.Problem))]);
-
-    /// <summary>The refusal of a promotion of this version of the agent to the channel, or null when it may go on (the minimum is the install policy's; with none, nothing is refused).</summary>
-    public string? PromotionRefusal(string agent, string version, string channel = Channel)
+    /// <summary>The warning a promotion of this version of the agent to the channel gives before it goes on, or null when there is none (the minimum is the install policy's; with none, nothing is warned of).</summary>
+    public string? PromotionWarning(string agent, string version, string channel = Channel)
     {
         var latest = agents.Evaluations.Latest(agent, version, channel);
-        return EvaluationGate.Refusal(agent, version, channel, agents.EvaluationMinimum(agent, channel), latest?.Score, latest?.Passed, latest?.Total);
+        return EvaluationGate.Warning(agent, version, channel, agents.EvaluationMinimum(agent, channel), latest?.Score, latest?.Passed, latest?.Total);
     }
 
     /// <summary>Runs a case as a conversation of the agent and gives what happened.</summary>

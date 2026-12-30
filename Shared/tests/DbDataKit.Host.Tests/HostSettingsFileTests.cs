@@ -337,7 +337,7 @@ public sealed class HostSettingsFileTests
 
         Assert.Contains("`services` (line 3) is a setting of the host in the VM, and `platform` is vm",
             Refusal($"schema: host/1\nplatform: vm\nservices:\n  runner:\n    image: {Digest}\n"));
-        Assert.Contains("`folders` must be an absolute Windows folder, like C:\\ProgramData\\DbDataKit",
+        Assert.Contains("`folders` must be an absolute folder of this Windows machine; leave it out for the host's own settings folder",
             Refusal("schema: host/1\nplatform: vm\nfolders: /etc/dbdatakit\n"));
     }
 }

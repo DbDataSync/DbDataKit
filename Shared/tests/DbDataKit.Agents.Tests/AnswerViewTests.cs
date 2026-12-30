@@ -44,7 +44,7 @@ public sealed class AnswerViewTests
     [InlineData("""{"type":"chart","mark":"bar","encodings":{"x":"region","y":"revenue"},"data":{"url":"x.csv"}}""", "address")]
     [InlineData("""{"type":"table","encodings":{"columns":[{"field":"nope"}]}}""", "nope")]
     [InlineData("""{"type":"table","encodings":{"columns":[{"field":"region"}]},"query":{"mode":"explicit","semantic":{"model":"m","sql":"select 1"}}}""", "query")]
-    [InlineData("""{"type":"embed","url":"x"}""", "address")]
+    [InlineData("""{"type":"external","url":"x"}""", "address")]
     [InlineData("""{"type":"image","hash":"sha256:00"}""", "not one an answer may show")]
     public void A_view_with_an_address_a_query_or_a_field_the_data_lacks_is_refused_in_words(string widget, string fragment)
     {

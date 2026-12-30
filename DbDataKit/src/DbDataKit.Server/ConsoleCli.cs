@@ -347,7 +347,7 @@ public static class ConsoleCli
         using var trust = OpenTrust(parsed, environment);
         try { await trust.ReplaceKeysAsync(await File.ReadAllTextAsync(parsed.Words[0], context.Cancellation), passphrase, context.Cancellation); }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
-        await context.Out.WriteLineAsync("The issuing key and the policy key are new. Start the console again: it publishes the policy, and each peer renews its certificate at its next check.");
+        await context.Out.WriteLineAsync("The issuing key and the policy key are new, with a key list the root signed. Start the console again: it publishes the policy with the new list, each peer refuses what the old keys sign once it holds the list, and renews its certificate at its next check; calls between peers stop until both ends have renewed, up to ten minutes.");
         context.Data["root"] = Thumbprints.Format(trust.RootFingerprint);
         return CliExit.Ok;
     }

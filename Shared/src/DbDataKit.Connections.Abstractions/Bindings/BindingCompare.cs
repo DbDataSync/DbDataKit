@@ -22,6 +22,9 @@ public enum CompareState
 /// </summary>
 public static class BindingValueText
 {
+    /// <summary>The most choices a chat model slot takes: the model and the ones that take over from it, in order.</summary>
+    public const int MostModelChoices = 8;
+
     /// <summary>The text of the choices; empty for none.</summary>
     public static string Encode(IReadOnlyList<BindingEntry> entries) =>
         string.Join(", ", entries.Select(e => string.IsNullOrEmpty(e.Model) ? e.Connection : $"{e.Connection}/{e.Model}"));

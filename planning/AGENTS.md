@@ -10,16 +10,23 @@ inside an integration. What an agent can do once it runs (the operations it call
 
 - The agent runtime and providers (`DbDataKit.Agents`), `agent/1`, `skill`, `agent-policy/1`, limits and cost, context assembly, the console's chat
   over agents whose tools only read (`docs/agents/`).
+- The Workspace's `agent` project kind: its check, scripted test conversations run with no model, and the preview of which agents a knowledge
+  file reaches (`docs/agent-tools.md`, "Agent projects"). It publishes nothing: no production server registers the agent definition kinds
+  (`AgentDefinitions.Register`).
+- Unattended agents on a Runner (`docs/agent-tools.md`, "Unattended agents on a Runner"): agents and skills are definitions a package depends on,
+  an agent's model slot is bound per channel on the Runner, the Runner opens the model and records each turn, and the runtime
+  (`DbDataKit.Agents.Runner`) runs in the task's process through the run service `IRunAgents` of `DbDataKit.Jobs.Api`. That service is versioned with
+  the rest of the job contract at SANDBOX-18. Evaluation sets run as the task `evaluate` of the Runner's built-in package `dbdatakit-agents`, and the
+  console's promotion of an agent between Runner groups reads the score and warns below the minimum until the person confirms ("Evaluation on a
+  Runner"). The API does all of it; no screen does yet (AGENTS-6).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| AGENTS-1 | The agent project editor's scripted test conversations, the knowledge file preview of the subjects and agents it reaches, on the recipe | none | M | Playwright: run a scripted conversation of an agent project; a knowledge file's preview lists the agents an instruction reaches |
 | AGENTS-2 | The chat over a real model, providers and usage per channel, fallback lists (the view-drafting tools are the Gateway's operations the console already relays; the unused `ViewDraftTools` is deleted) | none | M | a recorded provider conversation in the console's chat shows usage and falls back to the second connection when the first fails |
-| AGENTS-3 | Evaluation runs as a Runner task: an agent's evaluation set runs on a Runner with the agent's model slot bound there; the promotion check (`EvaluationGate`) asks for the score | none | M | a Runner task runs a set and records scores; a promotion below the minimum is refused naming the score |
-| AGENTS-4 | Front-end agents in the Gateway's `mcp` module acting as the signed-in person, with the Gateway's operations (`GatewayOperations`) and the agent data rules as their tools; an app's assistant panel; a published agent as one MCP tool; how outside agents reach it is AGENTTOOLS' open design "MCP connections: how outside agents get in, and what they are offered" (a connection bound to an agent's definition, `ask_<agent>` with the connection's before and after instructions) | KNOWLEDGE-2 | L | an MCP client calls a published agent through the module as a person and gets only what that person may read; Playwright of the assistant panel |
-| AGENTS-5 | Unattended agents in integrations: the agent runtime as a library in a task's process, the agent definition a dependency of the package, its model connection a slot | none | M | a Runner task runs an agent step with a recorded provider and records the turn |
+| AGENTS-6 | The agent project's Publish to a Runner (each agent and skill as a definition, knowledge under project/), the model binding, Evaluate and the scores on the Runner's Packages page, the minimum shown on a promotion. Why not now: a new feature to place in the order | none | M | vitest and Playwright: publish an agent from a project, bind its model, run Evaluate and read the score |
+| AGENTS-4 | Front-end agents in the Gateway's `mcp` module acting as the signed-in person, with the Gateway's operations (`GatewayOperations`) and the agent data rules as their tools; an app's assistant panel; a published agent as one MCP tool; how outside agents reach it is AGENTTOOLS' open design "MCP connections: how outside agents get in, and what they are offered" (a connection bound to an agent's definition, `ask_<agent>` with the connection's before and after instructions) | none | L | an MCP client calls a published agent through the module as a person and gets only what that person may read; Playwright of the assistant panel |
 
 ## Shared areas touched
 

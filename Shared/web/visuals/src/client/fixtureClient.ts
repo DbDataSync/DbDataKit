@@ -91,7 +91,7 @@ export function fixtureClient(bundle: FixtureBundle, options: FixtureClientOptio
     const recorded = bundle.results?.[key(kind, name)]?.[id]
     switch (widget.type) {
       case 'text': return { type: 'text' }
-      case 'embed': return { type: 'embed', url: widget.url, framed: false, ...(widget.link_text ? { link_text: widget.link_text } : {}) }
+      case 'external': return { type: 'external', url: widget.url, framed: false, ...(widget.link_text ? { link_text: widget.link_text } : {}) }
       case 'custom': return recorded?.type === 'custom' || recorded?.type === 'error' ? recorded : error('custom_not_drawn', `The widget \`${id}\` is code of an app (${widget.component}); only the app's own host draws it.`)
       case 'image': {
         const src = bundle.images?.[widget.hash] ?? (recorded?.type === 'image' ? recorded.src : undefined)

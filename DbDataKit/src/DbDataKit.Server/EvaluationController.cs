@@ -10,7 +10,7 @@ public sealed record MinimumBody(decimal? Minimum);
 
 /// <summary>
 /// The evaluation sets of the console's back-end agents (plan 27a AG23, AG24): the cases an agent has, the runs with the score per case, the cost and what the agent was given, a run started by an administrator, the minimum score before a promotion
-/// as a recorded choice, and what a promotion of the agent's version would be told. Anyone signed in reads; an administrator starts a run and sets the minimum.
+/// as a recorded choice, and the warning a promotion of the agent's version would give before the person confirms it. Anyone signed in reads; an administrator starts a run and sets the minimum.
 /// </summary>
 [ApiController]
 [Route("api/agents/{name}/evaluation")]
@@ -43,7 +43,7 @@ public sealed class EvaluationController(ConsoleAgents agents, ConsoleEvaluation
             running = evaluation.Running(name),
             runs = runs.Select(Summary).ToList(),
             minimum,
-            promotion = new { version, refusal = evaluation.PromotionRefusal(name, version) },
+            promotion = new { version, warning = evaluation.PromotionWarning(name, version) },
         });
     }
 
@@ -77,6 +77,6 @@ public sealed class EvaluationController(ConsoleAgents agents, ConsoleEvaluation
         try { agents.SetEvaluationMinimum(name, ConsoleEvaluation.Channel, body.Minimum, person); }
         catch (InvalidOperationException ex) { return Conflict(new { error = ex.Message }); }
         var version = evaluation.VersionOf(name)!;
-        return Ok(new { minimum = body.Minimum, promotion = new { version, refusal = evaluation.PromotionRefusal(name, version) } });
+        return Ok(new { minimum = body.Minimum, promotion = new { version, warning = evaluation.PromotionWarning(name, version) } });
     }
 }

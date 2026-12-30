@@ -16,7 +16,7 @@ import type { Visibility } from './refresh'
 
 // One board, two layouts over it: `desk` (a reflow grid, the default) and `wall` (a canvas). A matrix cross-filters (`on_select` sets `region`); a table drills; a metric and the table use `region`.
 const text = `
-schemaVersion: 1
+schema: page/1
 kind: dashboard
 title: Board
 parameters:

@@ -62,8 +62,8 @@ public sealed class ReleaseOperations(ConsoleReleases releases, IUserAccounts us
         async (caller, input, ct) => await CreateAsync(caller, input, ct))
     { Needs = [Need.OnServer(OperationRoles.Admin)], TargetInput = ["name"], Traits = Changes };
 
-    public Operation<ReleaseIdInput, ReleaseView> Approve => new("release", "approve", "Approves a draft release; the approver needs the administrator role on every item's target server", EffectClass.RepoFilesOnly,
-        (caller, input, _) => Task.FromResult(Refusable(() => View(releases.Approve(input.Id, caller.Person)))))
+    public Operation<ReleaseIdInput, ReleaseView> Approve => new("release", "approve", "Approves a draft release; the approver needs the administrator role on every item's target server, and approves each action version in it", EffectClass.RepoFilesOnly,
+        async (caller, input, ct) => await RefusableAsync(async () => View(await releases.ApproveAsync(input.Id, caller.Person, ct))))
     { Needs = [Need.OnServer(OperationRoles.Admin)], TargetInput = ["id"], AsksEveryTime = true, Traits = Changes };
 
     public Operation<ReleaseIdInput, ReleaseView> Start => new("release", "start", "Starts an approved release: promotes its items in order as the person, stopping at the first that fails", EffectClass.RepoFilesOnly,
@@ -106,6 +106,13 @@ public sealed class ReleaseOperations(ConsoleReleases releases, IUserAccounts us
     private static ReleaseView Refusable(Func<ReleaseView> act)
     {
         try { return act(); }
+        catch (ReleaseRefusedException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+        catch (ArgumentException ex) { throw new OperationFailedException(ex.Message, ex); }
+    }
+
+    private static async Task<ReleaseView> RefusableAsync(Func<Task<ReleaseView>> act)
+    {
+        try { return await act(); }
         catch (ReleaseRefusedException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
         catch (ArgumentException ex) { throw new OperationFailedException(ex.Message, ex); }
     }

@@ -6,6 +6,9 @@ namespace DbDataKit.Scripting;
 /// </summary>
 public sealed record PackageSource(string Location, IReadOnlyList<string>? Ids = null)
 {
+    /// <summary>The public feed a script's packages come from when no other is named.</summary>
+    public const string NuGetOrg = "https://api.nuget.org/v3/index.json";
+
     public static bool Matches(string pattern, string id) =>
         pattern.EndsWith('*') ? id.StartsWith(pattern[..^1], StringComparison.OrdinalIgnoreCase) : string.Equals(pattern, id, StringComparison.OrdinalIgnoreCase);
 

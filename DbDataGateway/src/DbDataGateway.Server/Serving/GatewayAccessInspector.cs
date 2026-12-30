@@ -84,7 +84,7 @@ public sealed class GatewayAccessInspector(GatewayAccess semantic, Func<Semantic
             {
                 ["reference"] = target.Reference,
                 ["name"] = target.Name,
-                ["kind"] = target.Model is not null ? "semantic-model" : "entity-model",
+                ["kind"] = target.Model is not null ? DefinitionKindNames.SemanticModel : DefinitionKindNames.EntityModel,
                 ["version"] = target.Model?.Version ?? target.Served?.Version,
                 ["has_row_rules"] = target.Section.Row.Count > 0,
                 ["has_column_rules"] = target.Section.Columns.Count > 0,

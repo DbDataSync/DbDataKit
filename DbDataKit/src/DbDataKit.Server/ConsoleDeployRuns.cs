@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Deploy;
+using DbDataKit.Lineage;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
 using DbDataKit.Web.Trust;
@@ -22,7 +23,9 @@ public sealed record DeployRunOutcome(int Status, JsonObject Body)
 /// </summary>
 /// A task that creates, alters or drops tables starts through the Runner's operation <c>task run</c> with the statements the person approved (<see cref="DdlApproval"/>), which the console signs; its dry run, which needs no approval, goes as
 /// any other run.
-public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, AuditLog audit, ConsoleServerOperations operations, DbDataKit.Operations.OperationPipeline pipeline)
+/// An approved run of Build's <c>apply_plan</c> is checked first with the Gateways linked with the Runner's group (<see cref="ApplyPlanConsumersAsync"/>), so a plan that drops a column a published consumer reads is refused before it is queued.
+public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, AuditLog audit, ConsoleServerOperations operations, DbDataKit.Operations.OperationPipeline pipeline,
+    ConsoleGroupLinks links)
 {
     /// <summary>The audit verbs (the words of the Workspace server's own run routes, in the form an audit verb takes).</summary>
     public const string RunVerb = "build.run";
@@ -69,8 +72,9 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
     /// version the deploy's channel serves now (a replication's drain, a refresh). An approved <c>contract</c> goes through <see cref="ContractAsync"/>, which asks the Gateways first. With <paramref name="dryRun"/> it is a dry run of the staged
     /// version (a task that declares one); with <paramref name="statements"/> the person approved those statements, and the run goes through the Runner's <c>task run</c> as <paramref name="caller"/>, signed by the console.
     /// </summary>
+    /// <param name="checkedRun">For an approved <c>apply_plan</c>: its dry run of the same plan, which says what columns the plan takes away (<see cref="ApplyPlanConsumersAsync"/>).</param>
     public async Task<DeployRunOutcome> StartAsync(string deployId, string task, IReadOnlyDictionary<string, string> inputs, bool served, RelayPerson person, CancellationToken ct, bool answer = false, bool dryRun = false,
-        string? statements = null, DbDataKit.Operations.OperationCaller? caller = null)
+        string? statements = null, DbDataKit.Operations.OperationCaller? caller = null, Guid? checkedRun = null)
     {
         if (served && dryRun) return DeployRunOutcome.Error(400, "A dry run is of the version the deploy staged; leave out \"served\".");
         if (dryRun && statements is not null) return DeployRunOutcome.Error(400, "A dry run changes nothing, so it has no statements to approve; leave out \"statements\".");
@@ -82,6 +86,8 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
         {
             deployed = await FindAsync(deployId, person, ct);
             var calls = CallsOf(deployed, person);
+            if (statements is not null && task == ApplyPlanContract.Task && await ApplyPlanConsumersAsync(deployed, calls, checkedRun, statements, inputs, person, steps, ct) is { } refused)
+                return refused;
             var run = statements is not null
                 ? await StartApprovedAsync(deployed, task, inputs, served, statements, caller, person, steps.Add, ct)
                 : served
@@ -124,6 +130,64 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
             ["instance"] = deployed.Target.InstanceId, ["on_behalf_of"] = Actor(person), ["warning"] = (string?)result.Output?["warning"],
         };
     }
+
+    /// <summary>
+    /// The check before an approved run of Build's <c>apply_plan</c> is queued. <paramref name="checkedRun"/> must be a dry run of <c>apply_plan</c> of the deploy's package and channel that read the plan whose text is
+    /// <paramref name="statements"/>; it recorded the columns the plan drops, renames away or retypes, named as the lineage graph names them. Those are checked against the lineage of each Gateway group linked with the Runner's
+    /// group, read as the person: a published consumer that reads one refuses the run, naming it and its Gateway, unless the task input <c>allow_consumers</c> names it (<c>&lt;name&gt;@&lt;channel&gt;</c>, recorded in the audit);
+    /// a linked Gateway that does not answer refuses it too (<c>gateway:&lt;name&gt;</c> allows that). Null when the run may start; the refusal otherwise.
+    /// Design: docs/publishing.md#a-build-plan-that-drops-a-column-a-gateway-serves
+    /// </summary>
+    private async Task<DeployRunOutcome?> ApplyPlanConsumersAsync(Deployed deployed, RunnerCalls calls, Guid? checkedRun, string statements, IReadOnlyDictionary<string, string> inputs, RelayPerson person, List<string> steps,
+        CancellationToken ct)
+    {
+        if (checkedRun is not { } runId)
+            throw new Refusal(409, $"Run a dry run of this plan first and send its run as \"checkedRun\": it says which columns the plan takes away, and the console asks the Gateways linked with {deployed.Runner.Name} who reads them before {ApplyPlanContract.Task} runs.");
+        var read = await calls.RunOfAsync(deployed.Package, deployed.Channel, runId, ApplyPlanContract.ResultStep, ct);
+        if (read is null || (string?)read["task"] != ApplyPlanContract.Task)
+            throw new Refusal(409, $"{deployed.Runner.Name} has no run {runId} of {ApplyPlanContract.Task} of {deployed.Package}. Run the dry run of the plan again.");
+        var report = (read["steps"] as JsonArray ?? []).Select(s => ApplyPlanContract.Read(s?["result"]?[ApplyPlanContract.Property])).LastOrDefault(r => r is not null);
+        if (report is null || !report.DryRun || !string.Equals(report.PlanDigest, DbDataKit.Runner.RunnerProtocol.StatementsDigest(statements), StringComparison.Ordinal))
+            throw new Refusal(409, $"The run {runId} is not a dry run that read the plan you approved. Run the dry run of this plan again, then apply it.");
+        if (report.Dropped.Count == 0)
+        {
+            steps.Add("The plan takes no column away, so no Gateway was asked who reads one.");
+            return null;
+        }
+
+        var gateways = LinkedGateways(deployed.Runner, person);
+        if (gateways.Count == 0)
+        {
+            steps.Add($"The plan takes {report.Dropped.Count} column(s) away, and {deployed.Runner.Name}'s group is linked with no Gateway group, so no published consumer was asked about them.");
+            return null;
+        }
+        var (graphs, unreachable) = await GatewayCalls.LineageAsync(gateways, ct);
+        var allowed = (inputs.GetValueOrDefault(ApplyPlanContract.AllowInput) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var verdict = ContractGuard.Check(report.Dropped, graphs, unreachable, allowed, ApplyPlanContract.AllowInput);
+        steps.Add($"Asked {string.Join(", ", gateways.Select(g => g.Server))} who reads the {report.Dropped.Count} column(s) the plan takes away.");
+        if (verdict.Refusals.Count > 0)
+        {
+            Audit(person, RunVerb, deployed, ApplyPlanContract.Task, false, AuditEvent.Refused, new { consumers = verdict.Refusals });
+            return new(409, new JsonObject
+            {
+                ["error"] = string.Join(" ", verdict.Refusals), ["consumers_refused"] = new JsonArray([.. verdict.Refusals.Select(r => (JsonNode?)r)]),
+                ["consumers"] = new JsonArray([.. verdict.Refused.Select(r => (JsonNode?)new JsonObject
+                {
+                    ["allow"] = r.Allow, ["change"] = r.Change, ["gateways"] = new JsonArray([.. r.Servers.Select(g => (JsonNode?)g)]),
+                    ["name"] = r.Consumer?.Name, ["kind"] = r.Consumer?.Kind, ["channel"] = r.Consumer?.Channel,
+                })]),
+                ["steps"] = Steps(steps),
+            });
+        }
+        foreach (var used in verdict.AllowancesUsed) Audit(person, AllowConsumerVerb, deployed, ApplyPlanContract.Task, false, AuditEvent.Ok, new { allowed = used });
+        return null;
+    }
+
+    /// <summary>The Gateway groups linked with <paramref name="runner"/>'s group, each read through a link as the person (one registered instance of each group).</summary>
+    private IReadOnlyList<GatewayLineageSource> LinkedGateways(RegisteredInstance runner, RelayPerson person) =>
+        [.. links.Read().Links.Where(l => runner.Group is { Length: > 0 } group && l.RunnerGroup == group && l.Gateway is not null).Select(l => l.Gateway!).DistinctBy(g => g.InstanceId)
+            .Select(g => new GatewayLineageSource(g.Name, g.Url.ToString().TrimEnd('/'), _ => Task.FromResult(promotions.LinkFor(g.InstanceId, person)
+                ?? throw new DeployException($"{g.Name} is not registered any more.", 404))))];
 
     /// <summary>How long a run started for its answer is waited for before the call answers that it is still going.</summary>
     public static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(10);

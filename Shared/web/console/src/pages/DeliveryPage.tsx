@@ -4,10 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ErrorBanner, useIsAdmin, useReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import { BindingsPanel } from './BindingsPage'
-import {
-  alertFormFrom, alertSummary, alertsApi, buildAlertRule, buildRequest, channelProblem, deliveryApi, describeSchedule, emptyForm, formFromSubscription, outboxLine, sendNowBlockedReason, statusWord, subscriptionProblem,
-  subscriptionStatusWord, type AlertForm, type AlertRule, type DeliveryMessage, type DeliveryOverview, type Subscription, type SubscriptionForm,
-} from '../delivery'
+import { alertFormFrom, alertSummary, alertsApi, buildAlertRule, buildRequest, channelProblem, deliveryApi, describeSchedule, emptyForm, formFromSubscription, outboxLine, sendNowBlockedReason, statusWord, subscriptionProblem, subscriptionStatusWord, type AlertForm, type AlertRule, type DeliveryMessage, type DeliveryOverview, type Subscription, type SubscriptionForm, SUBSCRIPTION_STATUS } from '../delivery'
 
 type Tab = 'channels' | 'subscriptions' | 'alerts' | 'history'
 const TABS: { id: Tab; label: string }[] = [{ id: 'channels', label: 'Channels' }, { id: 'subscriptions', label: 'Subscriptions' }, { id: 'alerts', label: 'Alerts' }, { id: 'history', label: 'History' }]
@@ -112,6 +109,19 @@ function AlertsTab() {
           </tbody>
         </table>
       )}
+      {data?.servers && data.servers.length > 0 && (
+        <table className="table" data-testid="alert-servers">
+          <thead><tr><th>Runner or Gateway</th><th>Sends its own alerts</th></tr></thead>
+          <tbody>
+            {data.servers.map((s) => (
+              <tr key={s.server} data-testid={`alert-server-${s.name}`} data-ready={s.ready}>
+                <td><strong>{s.name}</strong></td>
+                <td>{s.ready ? 'Ready.' : <ul>{s.problems.map((p) => <li key={p} className="error">{p}</li>)}</ul>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {editing && data && (
         <div className="card" data-testid="alert-editor">
           <h3>{editing.rule.title}</h3>
@@ -128,6 +138,11 @@ function AlertsTab() {
           <label>Cool-down in minutes
             <input value={editing.form.cooldownMinutes} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, cooldownMinutes: e.target.value } })} data-testid="alert-cooldown" />
           </label>
+          {editing.rule.takesDays && (
+            <label>Days (a certificate that ends within this many, or a backup older than this many; a backup rule left empty uses twice the backup interval)
+              <input value={editing.form.days} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, days: e.target.value } })} data-testid="alert-days" />
+            </label>
+          )}
           <label>Release channel{whenNone ? ` (empty: ${whenNone})` : ''}
             <select value={editing.form.releaseChannel} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, releaseChannel: e.target.value } })} data-testid="alert-release">
               <option value="">{whenNone ?? 'none named'}</option>
@@ -224,7 +239,7 @@ function SubscriptionRow(props: { s: Subscription; all: boolean; open: boolean; 
         <td data-testid={`subscription-state-${s.name}`}>{subscriptionStatusWord(s)}{problem && <div className="error" data-testid={`subscription-problem-${s.name}`}>{problem}</div>}</td>
         <td>
           <button type="button" className="btn btn-sm" onClick={props.onEdit} data-testid={`subscription-edit-${s.name}`}>Edit</button>{' '}
-          {s.status === 'active'
+          {s.status === SUBSCRIPTION_STATUS.active
             ? <button type="button" className="btn btn-sm" onClick={props.onPause} data-testid={`subscription-pause-${s.name}`}>Pause</button>
             : <button type="button" className="btn btn-sm" onClick={props.onResume} data-testid={`subscription-resume-${s.name}`}>Resume</button>}{' '}
           <button type="button" className="btn btn-sm" disabled={blocked !== null} title={blocked ?? undefined} onClick={props.onRun} data-testid={`subscription-run-${s.name}`}>Send now</button>{' '}
@@ -262,7 +277,7 @@ function SubscriptionEditor(props: { channels: string[]; editing: { id: string |
         <strong>{props.editing.id ? 'Edit the subscription' : 'Subscribe'}</strong>
         <div className="grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8, margin: '8px 0' }}>
           <label>Name<input className="input" value={form.name} onChange={(e) => set('name', e.target.value)} data-testid="subscription-name" /></label>
-          <label>Kind<select className="input" value={form.kind} onChange={(e) => set('kind', e.target.value as SubscriptionForm['kind'])} data-testid="subscription-kind"><option value="dashboard">dashboard</option><option value="report">report</option><option value="page">custom page</option></select></label>
+          <label>Kind<select className="input" value={form.kind} onChange={(e) => set('kind', e.target.value as SubscriptionForm['kind'])} data-testid="subscription-kind"><option value="page">dashboard or report</option><option value="app-page">app page</option></select></label>
           <label>Which one<input className="input" value={form.view} onChange={(e) => set('view', e.target.value)} placeholder="its name" data-testid="subscription-view" /></label>
           <label>Format<select className="input" value={form.format} onChange={(e) => set('format', e.target.value as SubscriptionForm['format'])} data-testid="subscription-format"><option value="pdf">PDF</option><option value="csv">CSV (one widget)</option><option value="xlsx">Excel workbook</option></select></label>
           {form.format !== 'pdf' && <label>Widget{form.format === 'csv' ? '' : ' (all tables when empty)'}<input className="input" value={form.widget} onChange={(e) => set('widget', e.target.value)} data-testid="subscription-widget" /></label>}

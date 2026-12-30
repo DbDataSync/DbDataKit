@@ -31,13 +31,19 @@ public sealed record AppViewsAction(string Link, bool Forecast = false, string? 
 }
 
 /// <summary>
-/// The views client's route of an app (plan 32 DBR13): <c>GET api/v1/dashboards/&lt;file&gt;</c> and <c>api/v1/reports/&lt;file&gt;</c> give the document's text and version, <c>POST .../render</c> its rendered widgets. <c>&lt;file&gt;</c> is a file
+/// The views client's route of an app (plan 32 DBR13): <c>GET api/v1/pages/&lt;file&gt;</c> gives the page's text, kind and version, <c>POST .../render</c> its rendered widgets. <c>&lt;file&gt;</c> is a file
 /// of the manifest's <c>views</c> list (percent-encoded, <c>views%2Fsales.yaml</c>, as the shared <c>moduleClient</c> writes a name), so the shared visuals draw an app's document through the client they use for a published one. Nothing here reads the
 /// document: the text is the package's, and what is drawn is the serving layer's (<see cref="IAppViews"/>), as the person.
 /// </summary>
 public static class AppViewsRoute
 {
-    /// <summary>Reads the path after <c>api/v1/</c>: the collection (<c>dashboards</c> or <c>reports</c>), the file, and whether it is the render call. Null when the path is not this route's.</summary>
+    /// <summary>The collection of the route, <c>pages</c>, and the registry kind it stands for.</summary>
+    public const string Collection = "pages";
+
+    /// <summary>The registry kind of every page, as the views module names it.</summary>
+    public const string PageKind = "page";
+
+    /// <summary>Reads the path after <c>api/v1/</c>: the collection (<c>pages</c>), the file, and whether it is the render call. Null when the path is not this route's.</summary>
     public static (string Kind, string File, bool Render)? Parse(string trimmedPath)
     {
         const string Prefix = "api/v1/";
@@ -45,7 +51,7 @@ public static class AppViewsRoute
         var rest = trimmedPath[Prefix.Length..];
         var slash = rest.IndexOf('/');
         if (slash < 0) return null;
-        var kind = rest[..slash] switch { "dashboards" => "dashboard", "reports" => "report", _ => null };
+        var kind = rest[..slash] == Collection ? PageKind : null;
         if (kind is null) return null;
         var tail = rest[(slash + 1)..];
         var render = tail.EndsWith("/render", StringComparison.Ordinal);
@@ -55,7 +61,7 @@ public static class AppViewsRoute
     }
 
     /// <summary>
-    /// Reads an action route after <c>api/v1/</c>: <c>dashboards/&lt;file&gt;/actions/&lt;link&gt;</c> (POST: run it), <c>.../forecast</c> (POST) and <c>.../runs/&lt;run&gt;</c> (GET: where a run it started is now), the same
+    /// Reads an action route after <c>api/v1/</c>: <c>pages/&lt;file&gt;/actions/&lt;link&gt;</c> (POST: run it), <c>.../forecast</c> (POST) and <c>.../runs/&lt;run&gt;</c> (GET: where a run it started is now), the same
     /// paths the views module answers for a published document. Null when the path is not an action's. The file is percent-encoded (<c>views%2Fsales.yaml</c>), so its own slashes are not read as the route's.
     /// </summary>
     public static (string Kind, string File, AppViewsAction Action)? ParseAction(string trimmedPath)
@@ -63,7 +69,7 @@ public static class AppViewsRoute
         const string Prefix = "api/v1/";
         if (!trimmedPath.StartsWith(Prefix, StringComparison.Ordinal)) return null;
         var parts = trimmedPath[Prefix.Length..].Split('/');
-        var kind = parts[0] switch { "dashboards" => "dashboard", "reports" => "report", _ => null };
+        var kind = parts[0] == Collection ? PageKind : null;
         var at = parts.Length > 2 ? Array.IndexOf(parts, "actions", 2) : -1;
         if (kind is null || at < 0) return null;
         var file = Uri.UnescapeDataString(string.Join('/', parts[1..at]));
@@ -90,10 +96,10 @@ public static class AppViewsRoute
         return ViewSpecLoader.IsDocument(text) ? text : null;
     }
 
-    /// <summary>The answer to a read of the document: <c>{kind, name, version, text}</c>, the version being the text's hash.</summary>
+    /// <summary>The answer to a read of the document: <c>{kind, name, version, text}</c>, the kind being the page's own (<c>dashboard</c>, <c>report</c>) and the version the text's hash.</summary>
     public static AppResponse Open(string kind, string file, string text) =>
         new(200, "application/json; charset=utf-8", AppDataGateway.Cors, Encoding.UTF8.GetBytes(new JsonObject
         {
-            ["kind"] = kind, ["name"] = file, ["version"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant(), ["text"] = text,
+            ["kind"] = ViewSpecLoader.DocumentKind(text) ?? kind, ["name"] = file, ["version"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant(), ["text"] = text,
         }.ToJsonString()));
 }

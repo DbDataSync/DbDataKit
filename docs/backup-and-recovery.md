@@ -101,8 +101,13 @@ secret key-restore D:\vault\dbdatakit-secret-key.yaml         # on the new machi
 
 The library `GitRemotePusher` (`DbDataKit.Config.Git`) pushes a configuration repository after each commit: the commit is made first and never
 waits for, or fails because of, the remote. A push that fails is recorded with the remote's words, the token taken out, and tried again every 30
-seconds. The credential is a secret reference read for each push and given to git only through its credential callback. No product reads a
-`git.remote` setting yet, so set the remote on the repository yourself (`git remote add origin ...`) and push from a schedule of your own.
+seconds. The credential is a secret reference read for each push and given to git only through its credential callback. While a push fails, the
+`git-remote` line of a service's `health` (`GitRemoteProbe`) is degraded with the remote's words; the commits stand. No product reads a
+`git.remote` setting for its configuration repository yet, so set the remote on the repository yourself (`git remote add origin ...`) and push
+from a schedule of your own.
+
+A Workspace project can follow a git remote: its drafts are pushed there and merged through pull requests, so the remote holds the project's
+history ([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#a-project-that-follows-a-git-remote)).
 
 ## Every file and folder and its backup
 
@@ -117,7 +122,8 @@ Restore page:
 - **Secrets**: a copy of the volume, taken while the service is stopped. The values are encrypted, and the keys that open them are backed up as keys.
 - **Configuration**: the console's configuration repository, in git in the console's volume. The files a service reads before it reaches the
   console (`settings.yaml`, `server.yaml`, `host.yaml`) are copied by hand.
-- **Content**: each repository's own git history. Push it to a remote of your own.
+- **Content**: each repository's own git history. A Workspace project that follows a git remote is in that remote; push any other to a remote
+  of your own.
 - **Copy of the volume**: only a copy of the service's volume, taken while the service is stopped. No product makes it, and these files are not
   in any git repository.
 - **State**: `state backup` of each service, and the database's own backups.
@@ -204,7 +210,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | console | volume | `knowledge-index.on` | Not backed up | The mark that the knowledge index was asked for. | The index is made again when it is asked for again. |
 | console | volume | `connection-health.json` | Not backed up | The last check of each connection. | The next check writes it again. |
 | console | volume | `links.json` | Not backed up | The console's links and each server's last fetch of the policy. | The next call over each link records it again. |
-| console | volume | `signer/signer-records.json` | Keys | The records of a signer that runs in the console's process: the join tokens, the certificates it issued and revoked, and the policy's number. Only a copy of the console's volume, taken while the console is stopped, keeps them. A signer in its own container keeps them in the host folder `/etc/dbdatakit/signer`. |  |
+| console | volume | `signer/signer-records.json` | Keys | The records of a signer that runs in the console's process: the join tokens, the certificates it issued and revoked, and the policy's number. Only a copy of the console's volume, taken while the console is stopped, keeps them. A signer in its own container keeps them in `signer/` in the settings folder of the host service (`dbdatakit`). |  |
 | console | volume | `signer/signer-records.lock` | Not backed up | The lock held while the signer changes its records. | A lock. |
 | gateway | data folder | `config/` | Configuration | The Gateway's settings (`server.yaml`) and its data sources: a local copy of its configuration folder `servers/<instance id>/` in the console's configuration repository, with `.config-copy.json`, the console's commit the files are. |  |
 | gateway | data folder | `group/` | Not backed up | The data sources the Gateway's group publishes. | Each instance writes them again from the group's state. |
@@ -249,7 +255,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | host | host folder | `host-keys/vault-reconciler.json` | Keys | The certificate and key with which the host writes its zone's OpenBao rules, wrapped under the master key. A host that loses it asks the signer for a new one. |  |
 | host | host folder | `host-keys/vault-recovery.json` | Keys | The cluster's recovery key, on the zone's first node, wrapped under the master key. Only a copy of the folder keeps it, and the copy opens only with the master key or its export. |  |
 | host | host folder | `host-keys/suite/` | Keys | The host's suite certificate and its key (`key.json`, wrapped under the master key), the suite's root, the policy, the host's links (`links.json`) and the parts of the policy imported from a file (`imported/`). Only a copy of the folder keeps them, and the key opens only with the master key; a host that loses them joins again and imports its parts again: forget the machine first (`sudo dbdatakit host forget <machine>` on the console's machine), which revokes its certificate; the host of the console's machine then joins by itself, and another machine runs a new join command. |  |
-| host | host folder | `suite-root.sealed` | Not backed up | The suite's root, sealed under a passphrase, as `dbdatakit signer export-root /etc/dbdatakit/suite-root.sealed` writes it. | It is the root's own backup: move it off the machine, and keep it apart from its passphrase. |
+| host | host folder | `suite-root.sealed` | Not backed up | The suite's root, sealed under a passphrase, as `dbdatakit signer export-root` writes it to `suite-root.sealed` in the settings folder of the host service (`dbdatakit`). | It is the root's own backup: move it off the machine, and keep it apart from its passphrase. |
 | host | host folder | `egress-lists.json` | Not backed up | Each service's outbound list as the console last gave it. | The console gives every list again after it starts. |
 | host | host folder | `vault-audit.json` | Not backed up | The audit log's settings as the console last gave them, and how far the host's rotation and copy have come. | The host asks the console for the settings again; the copy starts again at the beginning of the log's current file, so the syslog server gets that file's lines a second time. |
 | host | host folder | `rollback/` | Not backed up | An upgrade's way back: the old images, `host.yaml` and the services' host folders. | It lasts until the upgrade is finished. |

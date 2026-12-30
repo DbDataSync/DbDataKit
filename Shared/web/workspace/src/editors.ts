@@ -1,6 +1,7 @@
 import { schemaFor, type EditorDiagnostic, type SchemaAssociation } from '@dbdatakit/shell'
 import type { CheckDiagnostic } from './api'
 import { buildSchemaOf } from './buildSchemas'
+import { PROJECT_KIND } from './projectKinds'
 
 /** The structured editors a draft's file can have beside the plain text one (plan 33 SC21d, SC22d): a form made from a schema, over the same text as the YAML. */
 export type EditorKind = 'store-model' | 'sync-task' | 'sync-mapping' | 'sync-connection' | 'build-file' | 'integration-manifest' | 'downloaded-dependencies' | 'table-file' | 'kind-form'
@@ -19,10 +20,10 @@ export function editorKindOf(projectKind: string | undefined, path: string, form
 // the editors of the kinds whose forms are in this package or a web package of their own
 function builtInEditorOf(projectKind: string | undefined, path: string): EditorKind | null {
   if (tableFileOf(projectKind, path)) return 'table-file'
-  if (projectKind === 'build') return buildSchemaOf(path) ? 'build-file' : null
-  if (projectKind === 'store') return /^models\/(?:[^/]+\/)*[^/]+$/.test(path) ? 'store-model' : null
-  if (projectKind === 'integration') return path === 'package.yaml' ? 'integration-manifest' : path === 'downloaded-dependencies.yaml' ? 'downloaded-dependencies' : null
-  if (projectKind === 'sync') {
+  if (projectKind === PROJECT_KIND.build) return buildSchemaOf(path) ? 'build-file' : null
+  if (projectKind === PROJECT_KIND.store) return /^models\/(?:[^/]+\/)*[^/]+$/.test(path) ? 'store-model' : null
+  if (projectKind === PROJECT_KIND.integration) return path === 'package.yaml' ? 'integration-manifest' : path === 'downloaded-dependencies.yaml' ? 'downloaded-dependencies' : null
+  if (projectKind === PROJECT_KIND.sync) {
     if (/^config\/replications\/[^/]+\/task\.ya?ml$/i.test(path)) return 'sync-task'
     if (/^config\/replications\/[^/]+\/table-mappings\/[^/]+$/.test(path)) return 'sync-mapping'
     if (/^config\/connections\/[^/]+$/.test(path)) return 'sync-connection'
@@ -39,7 +40,7 @@ export function tableFileOf(projectKind: string | undefined, path: string): { fo
   const m = /^(samples|seeds)\/([^/]+)\/([^/]+)\.ya?ml$/i.exec(path)
   if (!m || m[2] === 'files') return null
   const folder = m[1]!.toLowerCase() as 'samples' | 'seeds'
-  const kinds = folder === 'samples' ? ['build', 'store', 'sync'] : ['build', 'store']
+  const kinds: string[] = folder === 'samples' ? [PROJECT_KIND.build, PROJECT_KIND.store, PROJECT_KIND.sync] : [PROJECT_KIND.build, PROJECT_KIND.store]
   return projectKind && kinds.includes(projectKind) ? { folder, table: `${m[2]}.${m[3]}` } : null
 }
 

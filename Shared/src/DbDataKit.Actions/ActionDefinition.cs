@@ -1,19 +1,8 @@
 using DbDataKit.Cli;
+using DbDataKit.Scripting.Abstractions;
+using DbDataKit.State;
 
 namespace DbDataKit.Actions;
-
-/// <summary>The kind of value a parameter or an output field takes; the names are those of a Sync script's parameters (<c>text</c>, <c>number</c>, <c>bool</c>, <c>date</c>, <c>datetime</c>, <c>dropdown</c>).</summary>
-public enum ActionValueType
-{
-    Text,
-    Number,
-    Bool,
-    Date,
-    DateTime,
-
-    /// <summary>One of <see cref="ActionValue.Options"/>.</summary>
-    Dropdown,
-}
 
 /// <summary>A name as the file wrote it, with where: what a finding about it points at.</summary>
 public sealed record ActionName(string Value, int Line, int Column)
@@ -22,23 +11,16 @@ public sealed record ActionName(string Value, int Line, int Column)
 }
 
 /// <summary>A parameter of an action, or a field of its output: its name (lower-case, digits and <c>_</c>), type, whether the caller must give it, what it is, and the choices of a dropdown.</summary>
-public sealed record ActionValue(ActionName Name, ActionValueType Type, bool Required = false, string? Description = null, IReadOnlyList<string>? Options = null);
-
-/// <summary>The language a code action's body is written in: a <c>.csx</c> script or a SQL statement, in the file beside the manifest.</summary>
-public enum ActionLanguage
-{
-    CSharp,
-    Sql,
-}
+public sealed record ActionValue(ActionName Name, ParameterType Type, bool Required = false, string? Description = null, IReadOnlyList<string>? Options = null);
 
 /// <summary>
 /// The body of a code action: its language (the file <c>&lt;name&gt;.csx</c> or <c>&lt;name&gt;.sql</c> beside the manifest), its effect class and the traits it adds, and the connection slot it reaches a database
 /// through (required for SQL), which a channel's binding fills. The body is given nothing else: no secret, no network and no file.
 /// </summary>
-public sealed record ActionCode(ActionLanguage Language, EffectClass Effect, Traits AddedTraits, ActionName? Connection)
+public sealed record ActionCode(ScriptLanguage Language, EffectClass Effect, Traits AddedTraits, ActionName? Connection)
 {
     /// <summary>The extension of the body's file: <c>.csx</c> or <c>.sql</c>.</summary>
-    public string Extension => Language == ActionLanguage.CSharp ? ".csx" : ".sql";
+    public string Extension => ScriptFiles.ExtensionOf(Language);
 }
 
 /// <summary>One comparison of a declarative action's <c>where</c>: an attribute of the row, <c>=</c> or <c>!=</c>, and what it is compared with (<c>caller.id</c>, <c>input.claim_id</c>, <c>'text'</c> or a number).</summary>
@@ -61,7 +43,7 @@ public sealed record ActionDefinition(string Name, string? Title, string? Descri
     public const int Version = 1;
 
     /// <summary>The key that says the format, and the published kind.</summary>
-    public const string Kind = "action";
+    public const string Kind = DefinitionKindNames.Action;
 
     public ActionValue? Parameter(string name) => Parameters.FirstOrDefault(p => p.Name.Value == name);
 

@@ -108,13 +108,21 @@ public static partial class HostSettingsFile
     /// <summary>The settings in the file.</summary>
     public static HostSettings Load(string path)
     {
-        if (!File.Exists(path)) throw new HostSettingsException($"{path}: the host service's settings file is not there.");
+        var source = Describe(path);
+        if (!File.Exists(path)) throw new HostSettingsException($"{source}: the host service's settings file is not there.");
         var diagnostics = new List<ConfigDiagnostic>();
         var node = StrictYamlReader.Read(File.ReadAllText(path), path, diagnostics);
         if (diagnostics.FirstOrDefault(d => d.Severity == ConfigSeverity.Error) is { } error)
-            throw new HostSettingsException($"{path}: the file is not valid YAML ({error.Message}, line {error.Line}).");
-        return Read(node, path);
+            throw new HostSettingsException($"{source}: the file is not valid YAML ({error.Message}, line {error.Line}).");
+        return Read(node, source);
     }
+
+    /// <summary>
+    /// The settings file at <paramref name="path"/> as a message names it: "`host.yaml` in the settings folder of the host service (`dbdatakit`) on
+    /// `db-01`", or the path as the person gave it when it is outside the host's settings folder.
+    /// </summary>
+    public static string Describe(string path) =>
+        ServicePaths.Describe(path, Path.GetDirectoryName(MachineDefaultPath)!, ServiceFolder.Settings, ServicePaths.HostService, ServicePaths.ThisMachine);
 
     /// <summary>Reads settings from a parsed file; <paramref name="source"/> names the file in every refusal.</summary>
     public static HostSettings Read(YamlNode? node, string source)
@@ -132,12 +140,12 @@ public static partial class HostSettingsFile
         {
             // a Windows folder: the file is read on Windows, and its tests read it on any machine
             var windowsFolders = Optional(root, "folders", source) ?? WindowsDefaultFolders;
-            if (!WindowsFolder().IsMatch(windowsFolders)) throw new HostSettingsException($"{source}: `folders` must be an absolute Windows folder, like {WindowsDefaultFolders}.");
+            if (!WindowsFolder().IsMatch(windowsFolders)) throw new HostSettingsException($"{source}: `folders` must be an absolute folder of this Windows machine; leave it out for the host's own settings folder.");
             return OnVm(root, source, windowsFolders);
         }
         var folders = Optional(root, "folders", source) ?? DefaultFolders;
-        if (!Path.IsPathRooted(folders)) throw new HostSettingsException($"{source}: `folders` must be an absolute folder, like {DefaultFolders}.");
-        if (!Path.IsPathRooted(platform)) throw new HostSettingsException($"{source}: `platform` must be the absolute path of the platform's socket, like {DockerApi.DockerSocket}, or {HostSettings.VmPlatform}.");
+        if (!Path.IsPathRooted(folders)) throw new HostSettingsException($"{source}: `folders` must be an absolute folder of this machine; leave it out for the host's own settings folder.");
+        if (!Path.IsPathRooted(platform)) throw new HostSettingsException($"{source}: `platform` must be the absolute path of the container platform's socket on this machine, or {HostSettings.VmPlatform}; leave it out for Docker's own socket.");
 
         // a machine that holds only a zone's vault node runs no service
         var servicesNode = root.Get("services") as YamlMapping;

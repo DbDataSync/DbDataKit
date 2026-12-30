@@ -1,3 +1,4 @@
+using DbDataKit.State;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -47,8 +48,9 @@ public static class BuildContents
     /// <summary>The folder of the operations package under a build's <c>artifact/</c>.</summary>
     public const string OperationsFolder = "operations";
 
-    /// <summary>The folders of a Build project's views under its models folder, and the definition kind each holds: what a build copies and a deploy sends after the models.</summary>
-    public static readonly IReadOnlyList<(string Folder, string Kind)> ViewFolders = [("dashboards", "dashboard"), ("reports", "report")];
+    /// <summary>The folders of a Build project's pages under its models folder, and the definition kind each holds (<c>page</c> for both): what a build copies and a deploy sends after the models.</summary>
+    public static readonly IReadOnlyList<(string Folder, string Kind)> ViewFolders =
+        [(DbDataKit.Views.PageKinds.DashboardsFolder, DbDataKit.Views.ViewDefinitions.Page), (DbDataKit.Views.PageKinds.ReportsFolder, DbDataKit.Views.ViewDefinitions.Page)];
 
     /// <summary>The items of a build of a kind with <paramref name="routes"/>, whose folder is <paramref name="buildFolder"/> (it holds <c>artifact/</c>, or <c>app/</c> for an app).</summary>
     public static IReadOnlyList<BuildItem> Of(IReadOnlyList<ProjectPublishRoute> routes, string buildFolder)
@@ -63,8 +65,8 @@ public static class BuildContents
                 case OperationsPackage:
                     Add(items, OperationsPackage, route, null, "artifact/" + OperationsFolder, buildFolder, ["package.yaml"], ["files"]);
                     break;
-                case "semantic-model":
-                    Add(items, "semantic-model", route, null, "artifact", buildFolder, [], ["gateway"]);
+                case DefinitionKindNames.SemanticModel:
+                    Add(items, DefinitionKindNames.SemanticModel, route, null, "artifact", buildFolder, [], ["gateway"]);
                     break;
                 case "model":
                     Add(items, "model", route, null, "artifact", buildFolder, [], ["models"]);
@@ -78,8 +80,8 @@ public static class BuildContents
                 case ProjectPublishRoute.DefinitionWhat:
                     Add(items, ProjectPublishRoute.DefinitionWhat, route, null, "artifact", buildFolder, [], [ProjectDefinitionFolder.Folder]);
                     break;
-                case "app":
-                    Add(items, "app", route, null, "app", buildFolder, [], [""]);
+                case DefinitionKindNames.App:
+                    Add(items, DefinitionKindNames.App, route, null, "app", buildFolder, [], [""]);
                     break;
             }
         return items;

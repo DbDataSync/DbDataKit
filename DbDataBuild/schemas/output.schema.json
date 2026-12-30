@@ -2611,6 +2611,29 @@
                 "type": "string"
               }
             },
+            "contract": {
+              "description": "The columns the plan takes away, for the control service that asks the linked Gateways before an approved apply runs: whether this run was a dry run, the SHA-256 of the plan's text, and each column dropped, renamed away or retyped, named as the lineage graph names it.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["dryRun", "planDigest", "dropped"],
+              "properties": {
+                "dryRun": { "type": "boolean" },
+                "planDigest": { "type": "string" },
+                "dropped": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["description", "columnId"],
+                    "properties": {
+                      "description": { "type": "string" },
+                      "columnId": { "type": "string" },
+                      "datasetId": { "type": ["string", "null"] }
+                    }
+                  }
+                }
+              }
+            },
             "metadata_stored": {
               "type": "array",
               "items": {

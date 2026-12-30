@@ -13,6 +13,7 @@
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.DataModel\DbDataKit.DataModel.csproj" />
     <ProjectReference Include="..\DbDataKit.Operations\DbDataKit.Operations.csproj" />
+    <ProjectReference Include="..\DbDataKit.Scripting.Abstractions\DbDataKit.Scripting.Abstractions.csproj" />
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
   </ItemGroup>
 </Project>

@@ -1,3 +1,4 @@
+using DbDataKit.Scripting.Abstractions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
@@ -34,10 +35,10 @@ public sealed class ActionDefinitionTests
         Assert.Equal(OperationRoles.Viewer, submit.CallerRole);
 
         var lookup = Load(ActionFiles.LookupOrder);
-        Assert.Equal((ActionLanguage.Sql, EffectClass.TargetReadOnly, "orders"), (lookup.Code!.Language, lookup.Code.Effect, lookup.Code.Connection!.Value));
+        Assert.Equal((ScriptLanguage.Sql, EffectClass.TargetReadOnly, "orders"), (lookup.Code!.Language, lookup.Code.Effect, lookup.Code.Connection!.Value));
         Assert.Equal("actions/lookup-order.sql", lookup.CodeFile);
         Assert.Equal(OperationRoles.Viewer, lookup.CallerRole);
-        Assert.Equal(ActionValueType.Text, lookup.Output!.Single().Type);
+        Assert.Equal(ParameterType.Text, lookup.Output!.Single().Type);
     }
 
     [Fact]

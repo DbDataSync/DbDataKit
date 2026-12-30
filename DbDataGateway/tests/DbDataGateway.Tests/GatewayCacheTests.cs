@@ -171,7 +171,7 @@ public sealed class GatewayCacheTests : IDisposable
         Assert.Null(PolicyOf(Options(("sqlserver_sales", Source(writes: true)), ("finance", Source())), models).PlanFor(new ServingContext(Person()), request));
         Assert.Null(PolicyOf(Options(("sqlserver_sales", Source()), ("finance", Source(everyone: false))), models).PlanFor(new ServingContext(Person()), request));
         Assert.Null(PolicyOf(Options(("sqlserver_sales", Source())), models).PlanFor(new ServingContext(Person()), request));   // finance is not served here
-        var setting = shared.Settings().Single(s => s.Kind == "semantic-model");
+        var setting = shared.Settings().Single(s => s.Kind == DefinitionKindNames.SemanticModel);
         Assert.Equal((SemanticModels.SourcePrefix + name, true, null), (setting.Name, setting.Enabled, setting.Note));
     }
 
@@ -181,7 +181,7 @@ public sealed class GatewayCacheTests : IDisposable
         var off = Models("", new Dictionary<string, string> { ["ssas_finance"] = "finance" });
         Assert.Null(PolicyOf(Options(("sqlserver_sales", Source()), ("finance", Source())), off).PlanFor(new ServingContext(Person()), new ServingRequest.SemanticSql(SemanticModels.SourcePrefix + off.All.Single().Name, "SELECT 1")));
         var ssas = Models("cache: {enabled: true}", ssas: new Dictionary<string, string> { ["ssas_finance"] = "env:x" });
-        Assert.Contains("Analysis Services", PolicyOf(Options(("sqlserver_sales", Source())), ssas).Settings().Single(s => s.Kind == "semantic-model").Note);
+        Assert.Contains("Analysis Services", PolicyOf(Options(("sqlserver_sales", Source())), ssas).Settings().Single(s => s.Kind == DefinitionKindNames.SemanticModel).Note);
     }
 
     private static LineageGraph Graph()

@@ -69,8 +69,10 @@ tasks:
     limits: { attempts: 1 }
     steps:
       - { name: provision-applied, input: ProvisionReport, result: ProvisionReport }
+      - { name: provision-statements, input: ProvisionStatementsReport, result: ProvisionStatementsReport }
       - { name: renames-applied, input: AppliedRenamesReport, result: AppliedRenamesReport }
       - { name: provisioned-columns, input: ProvisionedColumnsReport, result: ProvisionedColumnsReport }
+    capabilities: [dry-run, ddl]
   - name: preflight
     triggers:
       - manual: true

@@ -15,10 +15,9 @@ public static class ConnectionCopyVersion
     }
 }
 
-/// <summary>The copies of console connections a runner keeps (plan 27a IX23, <c>docs/channel-bindings.md</c>): put again by the console when a slot is bound or changed or when an administrator sends it again; never read from the console's folder.</summary>
-public sealed class ConnectionCopies(StateDatabase database)
+/// <summary>The copies of console connections a server keeps (<c>docs/channel-bindings.md</c>), in the state module <paramref name="module"/> (a Runner's, or the module a Gateway names): put by the console; never read from the console's folder.</summary>
+public sealed class ConnectionCopies(StateDatabase database, string module = RunnerModule.Name)
 {
-    private const string Module = RunnerModule.Name;
     private const string Columns = "name, version, kind, definition, sent_by, sent_at";
 
     public ConnectionCopy Put(string name, string kind, string definition, string sentBy)
@@ -30,7 +29,7 @@ public sealed class ConnectionCopies(StateDatabase database)
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, database.Dialect.Upsert("{table:connection_copy}", "name, version, kind, definition, sent_by, sent_at", "$name, $version, $kind, $definition, $by, $at", "name",
+            using var cmd = database.Command(module, connection, database.Dialect.Upsert("{table:connection_copy}", "name, version, kind, definition, sent_by, sent_at", "$name, $version, $kind, $definition, $by, $at", "name",
                 "version = EXCLUDED.version, kind = EXCLUDED.kind, definition = EXCLUDED.definition, sent_by = EXCLUDED.sent_by, sent_at = EXCLUDED.sent_at"));
             cmd.Bind(database, "name", name).Bind(database, "version", version).Bind(database, "kind", kind).Bind(database, "definition", definition).Bind(database, "by", sentBy).Bind(database, "at", now);
             cmd.ExecuteNonQuery();
@@ -46,7 +45,7 @@ public sealed class ConnectionCopies(StateDatabase database)
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, "DELETE FROM {table:connection_copy} WHERE name = $name;");
+            using var cmd = database.Command(module, connection, "DELETE FROM {table:connection_copy} WHERE name = $name;");
             cmd.Bind(database, "name", name);
             return cmd.ExecuteNonQuery() == 1;
         });
@@ -55,7 +54,7 @@ public sealed class ConnectionCopies(StateDatabase database)
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, $"SELECT {Columns} FROM {{table:connection_copy}} {where} ORDER BY name;");
+            using var cmd = database.Command(module, connection, $"SELECT {Columns} FROM {{table:connection_copy}} {where} ORDER BY name;");
             bind(cmd);
             using var reader = cmd.ExecuteReader();
             var list = new List<ConnectionCopy>();

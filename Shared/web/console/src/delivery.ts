@@ -61,10 +61,15 @@ export interface DeliveryMessage {
 
 export interface DeliveryAttempt { number: number; sender: string; outcome: string; detail: string | null; startedAt: string; finishedAt: string }
 
+/** What a delivery subscription is doing (`SubscriptionStatus` in DbDataKit.State spells the same words). */
+export const SUBSCRIPTION_STATUS = { active: 'active', paused: 'paused', stopped: 'stopped' } as const
+
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS)[keyof typeof SUBSCRIPTION_STATUS]
+
 export interface Subscription {
   id: string
   name: string
-  kind: 'dashboard' | 'report' | 'page'
+  kind: 'page' | 'app-page'
   view: string
   parameters: Record<string, unknown> | null
   layout: string | null
@@ -78,7 +83,7 @@ export interface Subscription {
   person: string
   personName: string
   owner: string
-  status: 'active' | 'paused' | 'stopped'
+  status: SubscriptionStatus
   statusDetail: string | null
   nextRunAt: string | null
   lastRunAt: string | null
@@ -93,7 +98,7 @@ export interface SubscriptionRun { outcome: string; detail: string | null; start
 /** What the subscribe form holds, as typed. */
 export interface SubscriptionForm {
   name: string
-  kind: 'dashboard' | 'report' | 'page'
+  kind: 'page' | 'app-page'
   view: string
   format: 'pdf' | 'csv' | 'xlsx'
   widget: string
@@ -107,19 +112,19 @@ export interface SubscriptionForm {
   parameters: string
 }
 
-export const emptyForm = (channel = ''): SubscriptionForm => ({ name: '', kind: 'dashboard', view: '', format: 'pdf', widget: '', layout: '', channel, recipient: '', cron: '0 7 * * 1', timeZone: 'UTC', parameters: '' })
+export const emptyForm = (channel = ''): SubscriptionForm => ({ name: '', kind: 'page', view: '', format: 'pdf', widget: '', layout: '', channel, recipient: '', cron: '0 7 * * 1', timeZone: 'UTC', parameters: '' })
 
 /** The request the API reads strictly, from the form; a problem the form can see for itself is returned as words (the server checks the rest, in its own). */
 export function buildRequest(form: SubscriptionForm): { body: Record<string, unknown> } | { error: string } {
   if (form.name.trim() === '') return { error: 'Give the subscription a name.' }
-  if (form.view.trim() === '') return { error: form.kind === 'page' ? 'Name the page to subscribe to: <app instance>.<page name>.' : `Name the ${form.kind} to subscribe to.` }
-  if (form.kind === 'page' && !/^[^.]+\.[^.]+/.test(form.view.trim())) return { error: 'A custom page is named <app instance>.<page name>, for example sales-portal.regional-detail.' }
-  if (form.kind === 'page' && form.format !== 'pdf') return { error: 'A custom page is delivered as a PDF (tick the preview to add its picture to an email).' }
+  if (form.view.trim() === '') return { error: form.kind === 'app-page' ? 'Name the app page to subscribe to: <app instance>.<page name>.' : 'Name the dashboard or report to subscribe to.' }
+  if (form.kind === 'app-page' && !/^[^.]+\.[^.]+/.test(form.view.trim())) return { error: 'An app page is named <app instance>.<page name>, for example sales-portal.regional-detail.' }
+  if (form.kind === 'app-page' && form.format !== 'pdf') return { error: 'An app page is delivered as a PDF (tick the preview to add its picture to an email).' }
   if (form.channel === '') return { error: 'Choose a delivery channel.' }
   if (form.format === 'csv' && form.widget.trim() === '') return { error: 'A CSV is one widget’s rows: name the widget.' }
   const body: Record<string, unknown> = { name: form.name.trim(), kind: form.kind, view: form.view.trim(), format: form.format, channel: form.channel, schedule: { cron: form.cron.trim(), time_zone: form.timeZone.trim() || 'UTC' } }
   if (form.widget.trim() !== '' && form.format !== 'pdf') body.widget = form.widget.trim()
-  if (form.layout.trim() !== '' && form.format === 'pdf' && form.kind !== 'page') body.layout = form.layout.trim()
+  if (form.layout.trim() !== '' && form.format === 'pdf' && form.kind !== 'app-page') body.layout = form.layout.trim()
   if (form.recipient.trim() !== '') body.recipient = form.recipient.trim()
   if (form.inlinePreview && form.format === 'pdf') body.inline_preview = true
   if (form.parameters.trim() !== '') {
@@ -142,7 +147,7 @@ export const formFromSubscription = (s: Subscription): SubscriptionForm => ({
 /** A word for a person, not the stored value. */
 export const statusWord = (status: DeliveryMessage['status']) => ({ pending: 'Waiting', sending: 'Sending', sent: 'Sent', dead: 'Failed' })[status]
 
-export const subscriptionStatusWord = (s: Pick<Subscription, 'status'>) => ({ active: 'Active', paused: 'Paused', stopped: 'Stopped' })[s.status]
+export const subscriptionStatusWord = (s: Pick<Subscription, 'status'>) => ({ [SUBSCRIPTION_STATUS.active]: 'Active', [SUBSCRIPTION_STATUS.paused]: 'Paused', [SUBSCRIPTION_STATUS.stopped]: 'Stopped' })[s.status]
 
 /** What the outbox holds as a line: "3 sent, 1 failed". Nothing for an empty one. */
 export function outboxLine(counts: Record<string, number>): string {
@@ -169,7 +174,7 @@ export function sendNowBlockedReason(canRender: boolean, renderNote: string | nu
 
 /** The problem a subscription shows, most important first: it stopped, its channel is gone, its last run failed. */
 export function subscriptionProblem(s: Pick<Subscription, 'status' | 'statusDetail' | 'channelProblem' | 'lastOutcome' | 'lastDetail'>): string | null {
-  if (s.status === 'stopped') return s.statusDetail ?? 'Stopped.'
+  if (s.status === SUBSCRIPTION_STATUS.stopped) return s.statusDetail ?? 'Stopped.'
   if (s.channelProblem) return s.channelProblem
   if (s.statusDetail) return s.statusDetail
   if (s.lastOutcome === 'failed') return s.lastDetail ?? 'The last run failed.'
@@ -211,14 +216,15 @@ export const deliveryApi = {
 
 // ---- alerts (plan 22a GP16) ----
 
-export interface AlertRule { kind: string; title: string; enabled: boolean; channel: string | null; recipients: string[]; cooldownMinutes: number; releaseChannel: string | null; version: number }
+export interface AlertRule { kind: string; title: string; enabled: boolean; channel: string | null; recipients: string[]; cooldownMinutes: number; releaseChannel: string | null; version: number; days?: number | null; takesDays?: boolean }
 export interface FailingAlert { source: string; kind: string; recipient: string | null; lastSentAt: string; message: string | null }
-export interface AlertOverview { rules: AlertRule[]; failing: FailingAlert[]; channels: string[]; releaseChannels: string[]; problem?: string | null }
+export interface AlertServer { server: string; name: string; ready: boolean; problems: string[] }
+export interface AlertOverview { rules: AlertRule[]; failing: FailingAlert[]; channels: string[]; releaseChannels: string[]; problem?: string | null; servers?: AlertServer[] | null }
 
 /** What the alert editor holds: the recipients as the person typed them (commas, semicolons or lines), the cool-down as text. */
-export interface AlertForm { enabled: boolean; channel: string; recipients: string; cooldownMinutes: string; releaseChannel: string }
+export interface AlertForm { enabled: boolean; channel: string; recipients: string; cooldownMinutes: string; releaseChannel: string; days: string }
 
-export const alertFormFrom = (r: AlertRule): AlertForm => ({ enabled: r.enabled, channel: r.channel ?? '', recipients: r.recipients.join(', '), cooldownMinutes: String(r.cooldownMinutes), releaseChannel: r.releaseChannel ?? '' })
+export const alertFormFrom = (r: AlertRule): AlertForm => ({ enabled: r.enabled, channel: r.channel ?? '', recipients: r.recipients.join(', '), cooldownMinutes: String(r.cooldownMinutes), releaseChannel: r.releaseChannel ?? '', days: r.days == null ? '' : String(r.days) })
 
 /** The body the API reads, or what is wrong in words before the server is asked. */
 export function buildAlertRule(form: AlertForm, version: number): { body: Record<string, unknown> } | { error: string } {
@@ -228,14 +234,16 @@ export function buildAlertRule(form: AlertForm, version: number): { body: Record
   if (recipients.length > 0 && form.channel.trim() === '') return { error: 'Recipients need a channel; with no channel the alert is shown in the notification feed only.' }
   const minutes = Number(form.cooldownMinutes)
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 7 * 24 * 60) return { error: 'The cool-down is a whole number of minutes, from 1 to 10080 (7 days).' }
-  return { body: { enabled: form.enabled, channel: form.channel.trim() === '' ? null : form.channel.trim(), recipients, cooldownMinutes: minutes, releaseChannel: form.releaseChannel.trim() === '' ? null : form.releaseChannel.trim(), version } }
+  const days = form.days.trim() === '' ? null : Number(form.days)
+  if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) return { error: 'The number of days is a whole number, from 1 to 365.' }
+  return { body: { enabled: form.enabled, channel: form.channel.trim() === '' ? null : form.channel.trim(), recipients, cooldownMinutes: minutes, releaseChannel: form.releaseChannel.trim() === '' ? null : form.releaseChannel.trim(), ...(days === null ? {} : { days }), version } }
 }
 
 /** One line for a rule: whether it is on, where it goes and how often one source may alert. */
 export function alertSummary(r: AlertRule): string {
   if (!r.enabled) return 'Off.'
   const where = r.channel === null ? 'shown in the notification feed only' : `sent through ${r.channel}${r.recipients.length > 0 ? ` to ${r.recipients.join(', ')}` : ''}${r.releaseChannel ? ` (release channel ${r.releaseChannel})` : ''}`
-  return `On: ${where}; a source that keeps failing is told again after ${cooldownWords(r.cooldownMinutes)}.`
+  return `On: ${where}; a source that keeps failing is told again after ${cooldownWords(r.cooldownMinutes)}.${r.days == null ? (r.takesDays ? ' It tells when a backup is older than twice the backup interval.' : '') : ` It tells at ${r.days} ${r.days === 1 ? 'day' : 'days'}.`}`
 }
 
 export function cooldownWords(minutes: number): string {

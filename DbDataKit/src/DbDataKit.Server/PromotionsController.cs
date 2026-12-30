@@ -10,18 +10,23 @@ namespace DbDataKit.Server;
 /// <param name="To">The server it is published to.</param>
 /// <param name="Version">The version to send; absent is the one <paramref name="FromChannel"/> serves in the source group.</param>
 /// <param name="Bindings">The target channel's own bindings (slot to the name of what it is bound to there, never a value), written before the version is published.</param>
-public sealed record PromotionBody(string From, string To, string Name, string FromChannel, string ToChannel, int? Version = null, string? Mode = null, Dictionary<string, string>? Bindings = null, int? ExpectedVersion = null, string? Note = null, string? Kind = null);
+/// <param name="ConfirmEvaluation">For an agent: promote it although its evaluation is below the target channel's minimum or it was never evaluated, after the person read the warning.</param>
+public sealed record PromotionBody(string From, string To, string Name, string FromChannel, string ToChannel, int? Version = null, string? Mode = null, Dictionary<string, string>? Bindings = null, int? ExpectedVersion = null, string? Note = null, string? Kind = null,
+    bool ConfirmEvaluation = false);
 
 /// <summary>
 /// The Promote action of the runner's Packages screen (plan 30 PB06): <c>POST api/promotions</c> sends a version of a package from one group to another as the signed-in person (<see cref="ConsolePromotions"/>): the files the target holds are not sent again,
-/// the signature travels and the target verifies it, a slot the channel does not bind and a dependency that is not active there refuse the move naming it. Administrators only (the target is written as an administrator); each group records the person.
+/// the signature travels and the target verifies it, a slot the channel does not bind and a dependency that is not active there refuse the move naming it. An agent below its evaluation minimum is held with a warning (409, code <c>evaluation</c>) until the body says <c>confirmEvaluation</c>. Administrators only (the target is written as an administrator); each group records the person.
 /// </summary>
 [ApiController]
 [Route("api/promotions")]
 public sealed class PromotionsController(ConsolePromotions promotions) : ControllerBase
 {
-    /// <summary>The one kind a console promotes today: the runner's packages (the rows of <see cref="ServerProducts.RunnerRoutes"/> name it).</summary>
+    /// <summary>The kind a promotion moves when the body names none: the runner's packages.</summary>
     public const string Kind = DbDataKit.Runner.PackageManifest.DefinitionKind;
+
+    /// <summary>The kinds a console promotes between runner groups (the rows of <see cref="ServerProducts.RunnerRoutes"/> name them): packages, and the agents and skills a package depends on.</summary>
+    public static readonly IReadOnlyList<string> Kinds = [Kind, DbDataKit.Agents.AgentDefinitions.Agent, DbDataKit.Agents.AgentDefinitions.Skill];
 
     private RelayPerson Person => new(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown", User.Identity?.Name);
 
@@ -31,15 +36,17 @@ public sealed class PromotionsController(ConsolePromotions promotions) : Control
     {
         if (string.IsNullOrWhiteSpace(body.From) || string.IsNullOrWhiteSpace(body.To) || string.IsNullOrWhiteSpace(body.Name) || string.IsNullOrWhiteSpace(body.FromChannel) || string.IsNullOrWhiteSpace(body.ToChannel))
             return BadRequest(new { error = "Name the package, the server and channel it is read from and the server and channel it goes to." });
-        if (body.Kind is not null && body.Kind != Kind) return BadRequest(new { error = $"The console promotes packages ('{Kind}'); '{body.Kind}' is not one." });
+        var kind = body.Kind ?? Kind;
+        if (!Kinds.Contains(kind)) return BadRequest(new { error = $"The console promotes {string.Join(", ", Kinds)} between runners; '{body.Kind}' is not one." });
         if (body.Mode is not (null or "serve" or "stage")) return BadRequest(new { error = "The mode is 'serve' or 'stage'." });
         try
         {
-            var done = await promotions.PromoteAsync(body.From, body.To, new PromoteRequest(Kind, body.Name, body.FromChannel, body.ToChannel, body.Version, body.Mode, body.Bindings, body.ExpectedVersion, body.Note), Person, ct);
+            var (done, warning) = await promotions.PromoteAsync(body.From, body.To, new PromoteRequest(kind, body.Name, body.FromChannel, body.ToChannel, body.Version, body.Mode, body.Bindings, body.ExpectedVersion, body.Note), Person, ct,
+                body.ConfirmEvaluation);
             return Ok(new
             {
                 kind = done.Kind, name = done.Name, fromChannel = done.FromChannel, toChannel = done.ToChannel, sourceVersion = done.SourceVersion, targetVersion = done.TargetVersion, changed = done.Changed,
-                mode = done.Mode, signature = done.Signature, sent = done.Sent, skipped = done.Skipped, bound = done.Bound,
+                mode = done.Mode, signature = done.Signature, sent = done.Sent, skipped = done.Skipped, bound = done.Bound, evaluationWarning = warning,
             });
         }
         catch (DefinitionPromotionException ex)

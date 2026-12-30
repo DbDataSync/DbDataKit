@@ -17,7 +17,7 @@ public sealed class PackageBuildOptions
     public required string CacheDirectory { get; init; }
 
     /// <summary>NuGet v3 index addresses or folders in the global-packages layout (an offline feed), with the id patterns of source mapping; nuget.org when none is given.</summary>
-    public IReadOnlyList<PackageSource> Sources { get; init; } = [new PackageSource("https://api.nuget.org/v3/index.json")];
+    public IReadOnlyList<PackageSource> Sources { get; init; } = [new PackageSource(PackageSource.NuGetOrg)];
 
     /// <summary>Use the cache only: a package that is not there is an error and no source is asked.</summary>
     public bool Offline { get; init; }
@@ -459,7 +459,8 @@ public static class CsxPackageBuilder
     private static IEnumerable<string> DotnetRoots()
     {
         if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } dotnetRoot) return [dotnetRoot];
-        return [.. (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries), "/usr/share/dotnet", "/usr/lib/dotnet", "/usr/local/share/dotnet", @"C:\Program Files\dotnet"];
+        return [.. (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries), "/usr/share/dotnet", "/usr/lib/dotnet", "/usr/local/share/dotnet",
+            .. OperatingSystem.IsWindows() ? [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet")] : Array.Empty<string>()];
     }
 
     /// <summary>The former name of <c>DbDataKit.Jobs</c>, written in two parts so the repository check that refuses the old name in new text passes over this line.</summary>

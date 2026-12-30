@@ -59,7 +59,7 @@ public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConne
     public const string ConnectionFamily = "connection";
 
     /// <summary>The kinds of definition whose binding rows a server is read for: the ones that declare slots named for a console slot (<c>agent</c>, whose model slot is <c>model:&lt;slot&gt;</c>) and a runner's packages.</summary>
-    private static IReadOnlyList<string> KindsOf(string product) => product == ServerProducts.Runner ? [DbDataKit.Runner.PackageManifest.DefinitionKind, "agent"] : ["agent"];
+    private static IReadOnlyList<string> KindsOf(string product) => product == ServerProducts.Runner ? [DbDataKit.Runner.PackageManifest.DefinitionKind, DbDataKit.Agents.AgentDefinitionLoader.Kind] : [DbDataKit.Agents.AgentDefinitionLoader.Kind];
 
     private static string StateName(CompareState state) => state switch { CompareState.Same => "same", CompareState.Differs => "differs", CompareState.OnlyHere => "only-here", _ => "only-there" };
 
@@ -220,7 +220,7 @@ public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConne
     private CompareOutcome AdoptBinding(CompareItem item, CompareDecision decision, RelayPerson person)
     {
         var (section, kind, slotName) = BindingCompare.ConsoleSlotOf(item.Slot!)!.Value;
-        var entries = BindingValueText.Decode(item.There, wantsModel: kind is SlotKind.ModelChat or SlotKind.ModelEmbeddings, kind == SlotKind.ModelChat ? 8 : 1, out var problem);
+        var entries = BindingValueText.Decode(item.There, wantsModel: kind is SlotKind.ModelChat or SlotKind.ModelEmbeddings, kind == SlotKind.ModelChat ? BindingValueText.MostModelChoices : 1, out var problem);
         if (entries is null) return Refused(422, $"The console cannot read {item.There} as a {SlotBinding.Describe(kind)} choice: {problem}");
         var current = bindings.Current.Find(kind, slotName);
         var perChannel = (current?.PerChannel ?? new Dictionary<string, IReadOnlyList<BindingEntry>>()).ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);

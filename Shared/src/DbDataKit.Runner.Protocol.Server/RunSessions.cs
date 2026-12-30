@@ -114,6 +114,9 @@ internal sealed class RunSession
 
     public ConcurrentDictionary<Guid, byte> TakenInbox { get; } = new();
 
+    /// <summary>The conversation each model handle of the run records its turns in, by handle.</summary>
+    public ConcurrentDictionary<string, RunConversation> Conversations { get; } = new(StringComparer.Ordinal);
+
     public TaskCompletionSource<string> CancelSignal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public TaskCompletionSource EndSignal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -71,6 +71,17 @@ describe('the Channels page', () => {
     expect(confirming).toContain('channels-orphan-confirm-preflight')
     expect(confirming).toContain('The preflight of version 4 found 1 error.')
   })
+  it('offers to confirm the evaluation warning of an agent moved below the new channel\'s minimum', () => {
+    const agent = { server: 'r1', server_name: 'Plant', channel: 'test', what: 'version', kind: 'agent', name: 'triage', slot: null, detail: 'version 3 served' }
+    const warning = 'triage version 3 of test on Plant has never been evaluated, and a minimum evaluation score of 0.80 is set for prod. To promote it anyway, send the promotion again confirming the evaluation.'
+    const held = new ApiError(409, warning, { error: warning, code: 'evaluation' })
+    const html = renderToStaticMarkup(
+      <OrphansView orphans={{ items: [agent], not_read: [] }} channels={['prod']} production={['prod']} busy={false} done={null} failure={held} onMove={() => {}} onRemove={() => {}} lastMove={{ item: agent, to: 'prod' }} />,
+    )
+    expect(html).toContain('channels-orphan-confirm-evaluation')
+    expect(html).toContain('has never been evaluated, and a minimum evaluation score of 0.80 is set for prod.')
+    expect(html).not.toContain('channels-orphan-confirm-preflight')
+  })
   it('says when nothing is left under a channel off the list', () => {
     const html = renderToStaticMarkup(<OrphansView orphans={{ items: [], not_read: [] }} channels={['prod']} busy={false} done={null} failure={null} onMove={() => {}} onRemove={() => {}} />)
     expect(html).toContain('channels-orphans-none')

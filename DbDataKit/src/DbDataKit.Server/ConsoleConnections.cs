@@ -59,7 +59,7 @@ public sealed partial class ConsoleConnections
         d.ObjectStore is { } store && d.Endpoint is { } storeEndpoint ? $"{d.KindName}://{store.Bucket}/{store.Prefix} at {EndpointTemplate.Display(storeEndpoint)}"
         : d.FileServer is { Share: { } share } smbServer ? $"smb://{smbServer.Host}/{share}{(smbServer.Root == "/" ? "" : smbServer.Root)}"
         : d.FileServer is { } fs ? $"{d.KindName}://{fs.Host}:{fs.Port ?? (d.KindName == ConnectionKinds.Ftps ? (fs.FtpsMode == "implicit" ? 990 : 21) : 22)}{(fs.Root == "/" ? "" : fs.Root)}"
-        : d.Smtp is { } smtp ? $"{smtp.Host}:{smtp.Port ?? (smtp.Tls switch { "implicit" => 465, "none" => 25, _ => 587 })} ({smtp.Tls})"
+        : d.Smtp is { } smtp ? $"{smtp.Host}:{smtp.Port ?? SmtpSpec.DefaultPort(smtp.Tls)} ({smtp.Tls})"
         : d.Endpoint is { } endpoint ? EndpointTemplate.Display(endpoint)
         : d.ModelProvider is { } m ? ModelProviderSpec.DefaultEndpoint(m.Provider)
         : !d.IsOutside ? DatabaseTargetOf(d) : null;
@@ -211,6 +211,15 @@ public sealed partial class ConsoleConnections
         if (d.SignIn is not { } s) yield break;
         foreach (var (field, key, of) in SignInSecrets)
             if (of(s) is { } reference) yield return (field, "sign_in." + key, reference);
+    }
+
+    /// <summary>The console's vault connections that the references of the connection <paramref name="name"/> read from (a vault connection names none: its sign-in is never read from a vault).</summary>
+    public IEnumerable<string> VaultsNamedBy(string name)
+    {
+        if (Find(name) is not { } definition || ConnectionKinds.IsVault(definition.KindName)) return [];
+        return ReferencesOf(definition)
+            .Select(r => DbDataKit.Secrets.SecretRef.TryParse(r.Reference, out var parsed) && parsed.Kind == DbDataKit.Secrets.SecretRefKind.Vault ? DbDataKit.Secrets.VaultReference.Parse(parsed.Target).Connection : null)
+            .OfType<string>().Where(v => v != name && Find(v) is { } d && ConnectionKinds.IsVault(d.KindName)).Distinct(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>The secrets a sign-in can name: the field a typed value is kept under, the key that holds its reference under <c>sign_in</c>, and where the definition holds it.</summary>
@@ -513,7 +522,7 @@ public sealed partial class ConsoleConnections
         ConnectionKinds.AzureBlob => $"schema: connection/2\nkind: azure-blob\nname: {name}\nendpoint: https://myaccount.blob.core.windows.net\nobject_store:\n  bucket: my-container\n  prefix: incoming/\nsign_in:\n  method: shared_key   # or sas_token (key_secret holds the token), or none for a public container\n  user: myaccount   # the storage account\n  key_secret: {ReferenceFor(name, "key")}   # the account key\n",
         ConnectionKinds.ReportCatalog => $"schema: connection/2\nkind: report-catalog\nname: {name}\nendpoint: https://reports.example.com/Reports   # the web portal of SSRS or Power BI Report Server\nreport_catalog:\n  provider: ssrs   # or pbirs\n  # name: sales-reports   # prefixes the keys of the items; the provider's name when left out\n  # report_server_address: https://reports.example.com/ReportServer   # when it is not the portal's address with Reports replaced by ReportServer\nsign_in:\n  method: windows   # NTLM or Negotiate (Windows authentication) as the service account the catalog is read with; or `basic`, `api_key`, `oauth2_client_credentials`, `client_certificate`, `none`\n  user: DOMAIN\\svc-reports   # or svc-reports@domain\n  password_secret: {ReferenceFor(name, "password")}\n  # method: integrated   # no user and no password in this file: the identity the console's service runs as (grant that account read access on the report server; on Linux it needs a Kerberos ticket and the GSSAPI packages)\n",
         ConnectionKinds.Smb => $"schema: connection/2\nkind: smb\nname: {name}\nfile_server:\n  host: fs01.corp.example.com   # the server's DNS name: an address makes Windows use NTLM, not Kerberos\n  share: data\n  root: /incoming\nsign_in:\n  method: kerberos   # the Windows identity of the process that runs this; no secret\n",
-        ConnectionKinds.Scp => $"schema: connection/2\nkind: scp\nname: {name}\nfile_server:\n  host: files.example.com\n  root: /home/robot\n  host_keys: []\ntls:\n  verify: false\nsign_in:\n  method: basic\n  user: robot\n  password_secret: {ReferenceFor(name, "password")}\n",
+        ConnectionKinds.Scp => $"schema: connection/2\nkind: scp\nname: {name}\nfile_server:\n  host: files.example.com\n  root: /upload\n  host_keys: []\ntls:\n  verify: false\nsign_in:\n  method: basic\n  user: robot\n  password_secret: {ReferenceFor(name, "password")}\n",
         ConnectionKinds.Ftps => $"schema: connection/2\nkind: ftps\nname: {name}\nfile_server:\n  host: files.example.com\n  ftps_mode: explicit\n  # certificate_sha256: [\"<64 hex digits: press Test, confirm with the server's administrator>\"]\nsign_in:\n  method: basic\n  user: robot\n  password_secret: {ReferenceFor(name, "password")}\n",
         ConnectionKinds.Smtp => $"schema: connection/2\nkind: smtp\nname: {name}\nsmtp:\n  host: smtp.example.com\n  tls: starttls\n  sender: \"DbData <noreply@example.com>\"\nsign_in:\n  method: basic\n  user: robot\n  password_secret: {ReferenceFor(name, "password")}\n",
         ConnectionKinds.Http when flavor == "slack" => $"schema: connection/2\nkind: http\nname: {name}\nendpoint: https://hooks.slack.com/services/{{token}}\nendpoint_secrets:\n  token: {ReferenceFor(name, "token")}\nwebhook:\n  format: slack\n",

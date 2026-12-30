@@ -82,10 +82,12 @@
     <Project Path="src/DbDataKit.Actions/DbDataKit.Actions.csproj" />
     <Project Path="src/DbDataKit.Agents/DbDataKit.Agents.csproj" />
     <Project Path="src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
+    <Project Path="src/DbDataKit.Agents.Runner/DbDataKit.Agents.Runner.csproj" />
     <Project Path="src/DbDataKit.Lineage/DbDataKit.Lineage.csproj" />
     <Project Path="src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
     <Project Path="src/DbDataKit.Testing.FileServers/DbDataKit.Testing.FileServers.csproj" />
     <Project Path="src/DbDataKit.Testing.Ports/DbDataKit.Testing.Ports.csproj" />
+    <Project Path="src/DbDataKit.Testing.Git/DbDataKit.Testing.Git.csproj" />
     <Project Path="src/DbDataKit.Testing.Suite/DbDataKit.Testing.Suite.csproj" />
     <Project Path="src/DbDataKit.Testing.Vault/DbDataKit.Testing.Vault.csproj" />
     <Project Path="src/DbDataKit.Testing.State/DbDataKit.Testing.State.csproj" />
@@ -128,6 +130,7 @@
     <Project Path="src/DbDataKit.Runner.FileConnections/DbDataKit.Runner.FileConnections.csproj" />
     <Project Path="src/DbDataKit.Runner.Limits/DbDataKit.Runner.Limits.csproj" />
     <Project Path="src/DbDataKit.Runner.Metadata/DbDataKit.Runner.Metadata.csproj" />
+    <Project Path="src/DbDataKit.Runner.Agents/DbDataKit.Runner.Agents.csproj" />
     <Project Path="src/DbDataKit.Jobs/DbDataKit.Jobs.csproj" />
     <Project Path="src/DbDataKit.Jobs.Api/DbDataKit.Jobs.Api.csproj" />
     <Project Path="src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj" />
@@ -151,6 +154,7 @@
     <Project Path="src/DbDataKit.Delivery.Runner/DbDataKit.Delivery.Runner.csproj" />
     <Project Path="src/DbDataKit.Deploy/DbDataKit.Deploy.csproj" />
     <Project Path="src/DbDataKit.Telemetry/DbDataKit.Telemetry.csproj" />
+    <Project Path="src/DbDataKit.Scripting.Abstractions/DbDataKit.Scripting.Abstractions.csproj" />
     <Project Path="src/DbDataKit.Scripting/DbDataKit.Scripting.csproj" />
     <Project Path="src/DbDataKit.State/DbDataKit.State.csproj" />
     <Project Path="src/DbDataKit.State.Engines/DbDataKit.State.Engines.csproj" />

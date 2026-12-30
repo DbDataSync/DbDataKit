@@ -16,6 +16,7 @@ public static class HostAppArmor
     public const string ProfileName = "dbdatakit-container";
 
     /// <summary>Where install.sh writes the profile; the system's AppArmor service loads every profile of the folder at each boot.</summary>
+    // the absolute path of the machine's own AppArmor folder, which the commands a person types on the machine name
     public const string ProfilePath = "/etc/apparmor.d/" + ProfileName;
 
     /// <summary>The security option of a container that runs under the profile.</summary>

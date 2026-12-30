@@ -8,7 +8,7 @@ namespace DbDataKit.Sync.Libraries;
 /// </summary>
 public static class LibraryResolution
 {
-    public const string DefaultSource = "https://api.nuget.org/v3/index.json";
+    public const string DefaultSource = PackageSource.NuGetOrg;
 
     public const string LockFileName = "library.lock";
 

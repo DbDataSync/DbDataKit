@@ -89,6 +89,12 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// </summary>
     public Func<string, string?>? Variables { get; init; }
 
+    /// <summary>
+    /// Reads the login of a project's git remote from its <c>vault:</c> reference, when something other than the server's own vaults answers (tests); null: the vault connections in
+    /// <c>vaults/</c> of the volume, signed in to with the server's suite certificate (<see cref="DbDataKit.Secrets.Vault.VaultChains"/>).
+    /// </summary>
+    public DbDataKit.Secrets.ISecretResolver? GitSecrets { get; init; }
+
     public const string Product = "dbdatakit-workspace";
     /// <summary>The address a first start listens on when no port is configured: the first port of the Workspace's sub-block, or the next free one (<see cref="DbDataKit.Hosting.Startup.ListenPorts"/>).</summary>
     public const string DefaultListen = "https://127.0.0.1:7860";

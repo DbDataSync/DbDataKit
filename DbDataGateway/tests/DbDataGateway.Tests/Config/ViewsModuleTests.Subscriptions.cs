@@ -54,7 +54,7 @@ public sealed partial class ViewsModuleTests
     }
 
     private static SubscriptionFields SalesSubscription(string name, bool preview = false, string? channelKind = null) =>
-        new(name, "dashboard", "sales", null, null, "pdf", null, "mail", null, "0 7 * * *", "UTC", preview, channelKind);
+        new(name, DbDataKit.Delivery.SubscriptionSpec.Page, "sales", null, null, "pdf", null, "mail", null, "0 7 * * *", "UTC", preview, channelKind);
 
     [Fact]
     public async Task A_subscription_that_is_due_is_drawn_by_the_gateway_as_its_subscriber_and_handed_to_delivery_with_the_exporter_faked()
@@ -74,7 +74,7 @@ public sealed partial class ViewsModuleTests
         var (ada, _) = HomeSeed.Person(state, "Ada", "ada@example.invalid", Analysts);
         var (bob, _) = HomeSeed.Person(state, "Bob", "bob@example.invalid", "visitors");
         PublishModel();
-        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard(), "test").Status);
+        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "sales", Dashboard(), "test").Status);
         Poll();
 
         var subscriptions = Get<GatewaySubscriptions>();
@@ -160,7 +160,7 @@ public sealed partial class ViewsModuleTests
         var state = Get<StateDatabase>();
         var (ada, _) = HomeSeed.Person(state, "Ada", "ada@example.invalid", Analysts);
         PublishModel();
-        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard(), "test").Status);
+        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "sales", Dashboard(), "test").Status);
         Poll();
         var subscriptions = Get<GatewaySubscriptions>();
         Assert.True(Get<GatewayViews>().CanExport);
@@ -233,7 +233,7 @@ public sealed partial class ViewsModuleTests
         var state = Get<StateDatabase>();
         var (ada, _) = HomeSeed.Person(state, "Ada", "ada@example.invalid", Analysts);
         PublishModel();
-        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish("dashboard", "sales", Dashboard(), "test").Status);
+        Assert.Equal(200, Get<GatewayViewsPublishing>().Publish(DbDataKit.Views.ViewDefinitions.Page, "sales", Dashboard(), "test").Status);
         Poll();
 
         var subscriptions = Get<GatewaySubscriptions>();
@@ -252,7 +252,7 @@ public sealed partial class ViewsModuleTests
         var text = string.Join(" ", pdf.GetPages().SelectMany(p => p.GetWords()).Select(w => w.Text));
         Assert.Contains("revenue metric", text);
         // the export of a subscription is audited as the subscriber, with the browser's version
-        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "view.export"));
+        var events = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(Verb: "page.export"));
         Assert.Contains(events, e => e.Entry.Outcome == "ok" && e.Entry.Detail!.Contains("Chrome/", StringComparison.Ordinal));
         Assert.Equal(SubscriptionOutcomes.Sent, subscriptions.Subscriptions.Find(id)!.LastOutcome);
     }

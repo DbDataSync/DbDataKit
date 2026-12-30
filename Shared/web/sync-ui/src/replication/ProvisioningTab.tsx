@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ErrorBanner, InheritableToggle } from '@dbdatakit/shell'
-import { PROVISION_TASK, ProvisioningRunResult, ReadsProduction, RunnerWarning, useDraft, useProvisioningApply, type RunnerVersion } from '@dbdatakit/workspace'
+import { PROVISION_TASK, ProvisioningApproval, ProvisioningRunResult, ReadsProduction, RunnerWarning, useDraft, useProvisioningApply, type RunnerVersion } from '@dbdatakit/workspace'
 import { useDraftProvisioningPlan } from '../api/hooks'
 import { isQuestionPath } from '../api/syncApi'
 import { NewestPreflight } from './NewestPreflight'
@@ -21,7 +21,7 @@ export function stagedLine(staged: RunnerVersion | null | undefined, loading: bo
  * The Overview's Provisioning tab: what every table mapping of the replication may do to its target unless the mapping says otherwise, and below it
  * what that amounts to: the replication's plan, made by the Workspace offline from the draft's files and catalog cache with the unsaved edits
  * over them, in the old tab's layout. **Apply** on a mapping's side runs the set's task `provision` of the version a build of this draft staged on a Runner, through the
- * console as the person, as the Files area's Provisioning tab does. Under the plan, the newest `preflight` of a channel the draft was published to says
+ * console as the person, as the Files area's Provisioning tab does: first its dry run, whose statements the person reads and approves, then the run of exactly those. Under the plan, the newest `preflight` of a channel the draft was published to says
  * what the live check found for each mapping.
  */
 export function ProvisioningTab({ project, id, replication, draft, setDraft, mappingLink, editable = true }: {
@@ -35,7 +35,9 @@ export function ProvisioningTab({ project, id, replication, draft, setDraft, map
 }) {
   const files = useDraft()
   const plan = useDraftProvisioningPlan(replication)
-  const { staged, apply, warning } = useProvisioningApply(project, id)
+  const { staged, read, apply, warning } = useProvisioningApply(project, id)
+  const busy = read.isPending || apply.isPending
+  const asked = read.data && !(apply.isSuccess && apply.variables === read.data) ? read.data : null
   const settings = provisioningOf(draft)
   const unsaved = files.dirtyPaths.filter(isQuestionPath).length
 
@@ -88,12 +90,14 @@ export function ProvisioningTab({ project, id, replication, draft, setDraft, map
           replication={replication}
           answer={plan.data}
           mappingLink={mappingLink}
-          onApply={staged.data && editable && !apply.isPending ? (target) => apply.mutate({ replication, ...target }) : undefined}
+          onApply={staged.data && editable && !busy ? (target) => { apply.reset(); read.mutate({ replication, ...target }) } : undefined}
         />
       )}
+      {read.isPending && <div className="hint" data-testid="provisioning-reading">Reading the statements on the Runner (a dry run)…</div>}
+      {asked && <ProvisioningApproval key={`${asked.target.mapping}/${asked.target.action}/${asked.statementText}`} read={asked} busy={busy} onApply={() => apply.mutate(asked)} onCancel={() => read.reset()} prefix="provisioning" />}
       {apply.isPending && <div className="hint" data-testid="provisioning-applying">Applying on the Runner…</div>}
       {warning && <RunnerWarning text={warning} testid="provisioning-warning" />}
-      <ErrorBanner error={apply.error} />
+      <ErrorBanner error={read.error ?? apply.error} />
       {apply.data && <ProvisioningRunResult run={apply.data} />}
       <NewestPreflight project={project} id={id} replication={replication} />
     </div>

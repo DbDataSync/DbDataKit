@@ -1,4 +1,5 @@
 import { ApiError, channelNameProblem, request, type ReleaseChannel, type ReleaseChannels } from '@dbdatakit/shell'
+import { DEFINITION_KIND } from '@dbdatakit/shell'
 
 /** One row of the Channels form, as typed. */
 export interface ChannelRow { name: string; production: boolean; readsFrom: string }
@@ -80,8 +81,11 @@ export function orphanLabel(item: ChannelOrphan): string {
   }
 }
 
-const orphanBody = (item: ChannelOrphan, to?: string, confirmPreflight?: boolean) =>
-  JSON.stringify({ server: item.server, channel: item.channel, what: item.what, name: item.name, kind: item.kind, slot: item.slot, ...(to ? { to } : {}), ...(confirmPreflight ? { confirm_preflight: true } : {}) })
+const orphanBody = (item: ChannelOrphan, to?: string, confirmPreflight?: boolean, confirmEvaluation?: boolean) =>
+  JSON.stringify({
+    server: item.server, channel: item.channel, what: item.what, name: item.name, kind: item.kind, slot: item.slot, ...(to ? { to } : {}), ...(confirmPreflight ? { confirm_preflight: true } : {}),
+    ...(confirmEvaluation ? { confirm_evaluation: true } : {}),
+  })
 
 /** What a move or a removal did, and for a move into a production channel the warning naming the channel, the server and the item. */
 export interface ChannelOrphanDone { done: string; warning?: string | null }
@@ -95,23 +99,32 @@ export const orphanDoneText = (answer: ChannelOrphanDone): string => (answer.war
  */
 export function orphanProductionWarning(item: ChannelOrphan, to: string, production: string[]): string | null {
   if (!production.includes(to)) return null
-  return `'${to}' is a production channel: moving ${orphanLabel(item)} on ${item.server_name} puts it in production.${item.what === 'version' && item.kind === 'integration' ? ' A package that declares a preflight is staged, checked by it and then activated.' : ''}`
+  return `'${to}' is a production channel: moving ${orphanLabel(item)} on ${item.server_name} puts it in production.${item.what === 'version' && item.kind === DEFINITION_KIND.integration ? ' A package that declares a preflight is staged, checked by it and then activated.' : ''}`
 }
 
 /** The code of a move refused because the preflight found errors; moving again with the confirmation activates it. */
 export const PREFLIGHT_CODE = 'preflight'
 
-/** The refusal of a move whose preflight found errors, which the person may confirm; null for any other failure. */
-export function preflightRefusal(failure: unknown): string | null {
+/** The code of a move of an agent held because its evaluation is below the new channel's minimum, or missing; moving again with the confirmation moves it. */
+export const EVALUATION_CODE = 'evaluation'
+
+const confirmable = (failure: unknown, code: string): string | null => {
   if (!(failure instanceof ApiError) || failure.status !== 409) return null
   const body = failure.body as { code?: unknown; error?: unknown } | null | undefined
-  return body?.code === PREFLIGHT_CODE && typeof body.error === 'string' ? body.error : null
+  return body?.code === code && typeof body.error === 'string' ? body.error : null
 }
+
+/** The refusal of a move whose preflight found errors, which the person may confirm; null for any other failure. */
+export const preflightRefusal = (failure: unknown): string | null => confirmable(failure, PREFLIGHT_CODE)
+
+/** The warning of a move of an agent whose evaluation is below the minimum or missing, which the person may confirm; null for any other failure. */
+export const evaluationWarning = (failure: unknown): string | null => confirmable(failure, EVALUATION_CODE)
 
 export const channelOrphansKey = ['channel-orphans'] as const
 
 export const channelOrphansApi = {
   list: () => request<ChannelOrphans>('/api/channels/orphans'),
-  move: (item: ChannelOrphan, to: string, confirmPreflight = false) => request<ChannelOrphanDone>('/api/channels/orphans/move', { method: 'POST', body: orphanBody(item, to, confirmPreflight) }),
+  move: (item: ChannelOrphan, to: string, confirmPreflight = false, confirmEvaluation = false) =>
+    request<ChannelOrphanDone>('/api/channels/orphans/move', { method: 'POST', body: orphanBody(item, to, confirmPreflight, confirmEvaluation) }),
   remove: (item: ChannelOrphan) => request<ChannelOrphanDone>('/api/channels/orphans/remove', { method: 'POST', body: orphanBody(item) }),
 }

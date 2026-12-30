@@ -151,7 +151,7 @@ export const KIND_FORMS: Partial<Record<OutsideKind, KindForm>> = {
     fields: [
       { path: ['file_server', 'host'], label: 'Host', type: 'text', placeholder: 'files.example.com' },
       { path: ['file_server', 'port'], label: 'Port', type: 'number', placeholder: '22' },
-      { path: ['file_server', 'root'], label: 'Folder', type: 'text', placeholder: '/home/robot' },
+      { path: ['file_server', 'root'], label: 'Folder', type: 'text', placeholder: '/upload' },
       USER, SSH_METHOD, PASSPHRASE, HOST_KEYS, ACCEPT_ANY,
     ],
     secrets: [

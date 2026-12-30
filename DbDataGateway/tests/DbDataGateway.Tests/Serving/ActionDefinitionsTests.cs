@@ -1,4 +1,7 @@
 using System.Text.Json;
+using DbDataGateway.Server.Management;
+using DbDataKit.Web;
+using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Serving;
 using DbDataKit.State;
 using DbDataKit.Testing.State;
@@ -23,6 +26,20 @@ public sealed class ActionDefinitionsTests : IDisposable
     {
         try { _config.Delete(recursive: true); } catch (IOException) { }
         _database?.Dispose();
+    }
+
+    private sealed class ListAudit : IAuditLog
+    {
+        public List<AuditEntry> Entries { get; } = [];
+        public void Append(AuditEntry entry) => Entries.Add(entry);
+        public IReadOnlyList<AuditEntry> Read(int limit = 100) => Entries;
+    }
+
+    private static ManagementCaller Holding(ServerRole roles, string name)
+    {
+        var client = new TrustedTokenIssuer("console-1", "Console", [], ServerRole.Admin);
+        var now = DateTimeOffset.UtcNow;
+        return new ManagementCaller(new ValidatedToken(client, name, name, false, roles, new Dictionary<string, ServerRole>(), "token-" + name, now, now.AddMinutes(5)));
     }
 
     private const string Model = """
@@ -61,8 +78,9 @@ public sealed class ActionDefinitionsTests : IDisposable
     {
         var database = Database.Open([DefinitionsModule.Module, PayloadStore.Module, DbDataKit.Web.Trust.TrustModule.Module], new StateScope(Group: "main"));
         ServingKinds.StoreOf(database).Publish("entity-model", "expenses", JsonSerializer.Serialize(new { model = Model, dataSource = "mdm" }), "ada", format: 2);
-        var api = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(database, Copy());
-        var root = DbDataGateway.Server.Management.ManagementCaller.Local("root");
+        var audit = new ListAudit();
+        var api = new GatewayDefinitionsManagement(database, Copy(), audit);
+        var root = ManagementCaller.Local("root");
         Assert.Equal(200, api.Handle("PUT", "/api/v1/settings/group", "{\"mode\":\"test\"}", root).Status);
 
         var published = api.Handle("PUT", "/api/v1/definitions/action/submit-claim", Body(SubmitClaim), root);
@@ -76,9 +94,19 @@ public sealed class ActionDefinitionsTests : IDisposable
 
         Assert.Equal(400, api.Handle("POST", "/api/v1/definitions/action/submit-claim/approve", "{}", root).Status);
         Assert.Equal(404, api.Handle("POST", "/api/v1/definitions/action/submit-claim/approve", "{\"version\": 2}", root).Status);
+        // an approval is an administrator's: a publisher is refused, and the refusal is in the audit
+        var publisher = api.Handle("POST", "/api/v1/definitions/action/submit-claim/approve", "{\"version\": 1}", Holding(ServerRole.Publisher | ServerRole.Viewer, "pat"));
+        Assert.Equal(403, publisher.Status);
+        Assert.False((bool)api.Handle("GET", "/api/v1/definitions/action/submit-claim", null, root).Body["versions"]![0]!["approved"]!);
+        var refusal = Assert.Single(audit.Entries, e => e.Command == "definition.approve");
+        Assert.StartsWith("action/submit-claim", refusal.Target);
+        Assert.Equal(("pat", "refused"), (refusal.UserName, refusal.Outcome));
+
         var approved = api.Handle("POST", "/api/v1/definitions/action/submit-claim/approve", "{\"version\": 1}", root);
         Assert.Equal(200, approved.Status);
         Assert.True((bool)approved.Body["approved"]!);
+        var recorded = audit.Entries.Last(e => e.Command == "definition.approve");
+        Assert.Equal(("ok", "action/submit-claim"), (recorded.Outcome, recorded.Target));
         Assert.True((bool)api.Handle("GET", "/api/v1/definitions/action/submit-claim", null, root).Body["versions"]![0]!["approved"]!);
         Assert.Equal(1, (int)api.Handle("POST", "/api/v1/definitions/action/submit-claim/activate", "{}", root).Body["active"]!);
 

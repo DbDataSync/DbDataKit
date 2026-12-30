@@ -43,11 +43,11 @@ internal sealed class PairableServer : IAsyncDisposable
         public Task WriteAsync(string pem, CancellationToken ct) { _pem = pem; return Task.CompletedTask; }
     }
 
-    public static async Task<PairableServer> StartAsync(int port = 0, string? directory = null, string product = "fake-server", string instanceId = InstanceId, Action<WebApplication>? map = null, IReadOnlyList<string>? loosened = null)
+    public static async Task<PairableServer> StartAsync(int port = 0, string? directory = null, string product = "fake-server", string instanceId = InstanceId, Action<WebApplication>? map = null, IReadOnlyList<string>? loosened = null, SuiteTrustFolder? kept = null)
     {
         directory ??= System.IO.Directory.CreateTempSubdirectory("ddk-pairable").FullName;
         var certificate = DirectoryCertificate.Load(directory, () => new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(directory), DbDataKit.Secrets.Store.SecretKeys.Open(directory)));
-        var trust = new SuiteTrustFolder(Path.Combine(directory, "trust"), new MemoryKeys());
+        var trust = kept ?? new SuiteTrustFolder(Path.Combine(directory, "trust"), new MemoryKeys());
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();

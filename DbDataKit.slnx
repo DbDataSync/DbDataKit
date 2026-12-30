@@ -103,6 +103,7 @@
     <Project Path="Shared/src/DbDataKit.Actions/DbDataKit.Actions.csproj" />
     <Project Path="Shared/src/DbDataKit.Agents/DbDataKit.Agents.csproj" />
     <Project Path="Shared/src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
+    <Project Path="Shared/src/DbDataKit.Agents.Runner/DbDataKit.Agents.Runner.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Apply/DbDataKit.Build.Apply.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Commands/DbDataKit.Build.Commands.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Runner/DbDataKit.Build.Runner.csproj" />
@@ -122,6 +123,7 @@
     <Project Path="Shared/src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.FileServers/DbDataKit.Testing.FileServers.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.Ports/DbDataKit.Testing.Ports.csproj" />
+    <Project Path="Shared/src/DbDataKit.Testing.Git/DbDataKit.Testing.Git.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.Suite/DbDataKit.Testing.Suite.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.Vault/DbDataKit.Testing.Vault.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.State/DbDataKit.Testing.State.csproj" />
@@ -146,6 +148,7 @@
     <Project Path="Shared/src/DbDataKit.Runner.FileConnections/DbDataKit.Runner.FileConnections.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Limits/DbDataKit.Runner.Limits.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Metadata/DbDataKit.Runner.Metadata.csproj" />
+    <Project Path="Shared/src/DbDataKit.Runner.Agents/DbDataKit.Runner.Agents.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs/DbDataKit.Jobs.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs.Api/DbDataKit.Jobs.Api.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Protocol/DbDataKit.Runner.Protocol.csproj" />
@@ -167,6 +170,7 @@
     <Project Path="Shared/src/DbDataKit.Delivery.Runner/DbDataKit.Delivery.Runner.csproj" />
     <Project Path="Shared/src/DbDataKit.Deploy/DbDataKit.Deploy.csproj" />
     <Project Path="Shared/src/DbDataKit.Telemetry/DbDataKit.Telemetry.csproj" />
+    <Project Path="Shared/src/DbDataKit.Scripting.Abstractions/DbDataKit.Scripting.Abstractions.csproj" />
     <Project Path="Shared/src/DbDataKit.Scripting/DbDataKit.Scripting.csproj" />
     <Project Path="Shared/src/DbDataKit.Join/DbDataKit.Join.csproj" />
     <Project Path="Shared/src/DbDataKit.Trust/DbDataKit.Trust.csproj" />

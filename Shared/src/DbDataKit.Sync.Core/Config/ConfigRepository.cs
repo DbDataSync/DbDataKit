@@ -1,5 +1,6 @@
 using DbDataKit.Quality;
 using DbDataKit.Config.Git;
+using DbDataKit.Scripting.Abstractions;
 using DbDataKit.Sync.Core.Secrets;
 
 namespace DbDataKit.Sync.Core.Config;

@@ -31,13 +31,12 @@ DbDataGateway/src/DbDataGateway.Server/Hosting/QueryCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/SecretCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/ServingModuleHealth.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/DataSourceAdoptions.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayAccessManagement.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayApps.cs: 11
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayCacheManagement.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayDataSources.cs: 10
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.Hook.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayEntityModels.cs: 2
-DbDataGateway/src/DbDataGateway.Server/Management/GatewayExportManagement.cs: 3
+DbDataGateway/src/DbDataGateway.Server/Management/GatewayExportManagement.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayHostNamesManagement.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayIdentities.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Management/GatewayLineage.cs: 3
@@ -652,7 +651,7 @@ Shared/src/DbDataKit.Transfer/Gate/AdoWriteExecutor.cs: 1
 Shared/src/DbDataKit.Transfer/Gate/WriteGate.cs: 2
 Shared/src/DbDataKit.Trust/SuiteAuthority.cs: 5
 Shared/src/DbDataKit.Trust/SuiteName.cs: 2
-Shared/src/DbDataKit.Trust/SuiteTrustFolder.cs: 8
+Shared/src/DbDataKit.Trust/SuiteTrustFolder.cs: 7
 Shared/src/DbDataKit.Trust/TrustCalls.cs: 3
 Shared/src/DbDataKit.Update.Service/UpdateHelper.cs: 9
 Shared/src/DbDataKit.Update.Tools/UpdateToolCli.cs: 3

@@ -547,6 +547,19 @@ public sealed partial class RunnerScheduler : IDisposable
             }
         }
 
+        // the agents the package depends on, as the channel serves them now, and the model each is bound to; one that cannot be given fails the run before anything starts, naming it
+        RunDefinitionSet definitions;
+        try
+        {
+            definitions = _versions.DefinitionsFor(taskRef.Package, version, taskRef.Channel, payload.Inputs);
+        }
+        catch (RunDefinitionsException ex)
+        {
+            // recovery: the run fails before it starts, and its record says what the channel lacks
+            FailWithoutRun(item, payload, taskRef, version, ex.Message, temporary: false, null);
+            return;
+        }
+
         var owner = OwnerOf(taskRef);
         var lockTaken = false;
         if (!task.AllowOverlap)
@@ -657,6 +670,8 @@ public sealed partial class RunnerScheduler : IDisposable
                     Inputs = WithDefaults(task.Inputs, payload.Inputs),
                     ConnectionHandles = handles,
                     ReadLoginOnlySlots = readLoginOnly,
+                    Definitions = definitions.Definitions,
+                    AgentModels = definitions.AgentModels,
                     Slots = task.Connections,
                     Limits = task.Limits,
                     CancellationGrace = _options.CancellationGrace,

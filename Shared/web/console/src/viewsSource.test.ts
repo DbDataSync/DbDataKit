@@ -71,7 +71,7 @@ describe('the sources of the Views page', () => {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       calls.push({ method: init?.method ?? 'GET', url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-      if (url.endsWith('/api/v1/dashboards')) return answer({ items: [{ name: 'sales', title: 'Sales', version: '3' }] })
+      if (url.endsWith('/api/v1/pages?kind=dashboard')) return answer({ items: [{ name: 'sales', kind: 'dashboard', title: 'Sales', version: '3' }] })
       if (url.endsWith('/render')) return answer({ kind: 'rendered_widgets', layout: 'desk', as_of: '2026-11-08T12:00:00Z', widgets: { net: { type: 'metric' } } })
       if (init?.method === 'PUT') return answer({ name: 'sales', version: '4' })
       return answer({ error: 'no' }, 404)
@@ -86,10 +86,10 @@ describe('the sources of the Views page', () => {
       expect(resolveLog.snapshot().at(-1)?.widgets).toEqual(['net'])
       expect(await client.save('dashboard', 'sales', 'kind: dashboard', '3')).toEqual({ name: 'sales', version: '4' })
       expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-        'GET /relay/gateway%201/api/v1/dashboards',
-        'POST /relay/gateway%201/api/v1/dashboards/sales/render',
-        'POST /relay/gateway%201/api/v1/dashboards/sales/render',
-        'PUT /relay/gateway%201/api/v1/dashboards/sales',
+        'GET /relay/gateway%201/api/v1/pages?kind=dashboard',
+        'POST /relay/gateway%201/api/v1/pages/sales/render',
+        'POST /relay/gateway%201/api/v1/pages/sales/render',
+        'PUT /relay/gateway%201/api/v1/pages/sales',
       ])
       expect(calls[3]!.body).toEqual({ text: 'kind: dashboard', expected_version: '3' })
       await expect(client.open('dashboard', 'missing')).rejects.toMatchObject({ code: 'not_found' })
@@ -106,7 +106,7 @@ describe('the sources of the Views page', () => {
       return answer({ code: 'invalid', message: 'The dashboard is refused: dashboard/draft.yaml:3:1: error DBD-VIEW-060: The model `gone` has no version.', diagnostics: [] }, 400)
     }) as typeof fetch
     try {
-      const text = 'schemaVersion: 1\nkind: dashboard\ntitle: Sales\nwidgets:\n  note: {type: text, text: Hello}\nlayouts:\n  - {name: desk, type: reflow, default: true, grid: {columns: 12, rows: 2}, tiles: [{widget: note, x: 0, y: 0, w: 12, h: 1}]}\n'
+      const text = 'schema: page/1\nkind: dashboard\ntitle: Sales\nwidgets:\n  note: {type: text, text: Hello}\nlayouts:\n  - {name: desk, type: reflow, default: true, grid: {columns: 12, rows: 2}, tiles: [{widget: note, x: 0, y: 0, w: 12, h: 1}]}\n'
       const checked = await viewsClient('gateway 2').validate(text, { kind: 'dashboard', file: 'draft.yaml' })
       expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /relay/gateway%202/api/v1/views/preview'])
       expect(calls[0]!.body).toMatchObject({ kind: 'dashboard', only: [] })

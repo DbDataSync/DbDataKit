@@ -21,11 +21,17 @@ public static class EmbeddingClients
     {
         if (provider.Purpose != "embeddings")
             throw new ModelProviderException($"{provider.Name} is a provider for {provider.Purpose}, not for embeddings. Add a model-provider connection with `purpose: embeddings` for the embedding model.", false);
+        if (provider.IsBuiltIn)
+            throw new ModelProviderException(BuiltInElsewhere(provider.Name), false);
         if (provider.Wire == ModelWire.Anthropic)
             throw new ModelProviderException($"{provider.Name} is an Anthropic provider, and Anthropic has no embeddings API. Use Ollama, OpenAI, Microsoft Foundry or an OpenAI-compatible server for embeddings.", false);
         var options = new ProviderClientOptions(provider.Name, provider.Endpoint, model.Id, apiKey, provider.AuthStyle);
         return provider.Kind == "ollama" ? new OllamaEmbeddingGenerator(http, options) : new OpenAiCompatibleEmbeddingGenerator(http, options);
     }
+
+    /// <summary>Why a built-in model connection gives no client here: its model runs in the process of a server that holds its files, not through an outside provider.</summary>
+    public static string BuiltInElsewhere(string name) =>
+        $"`{name}` is a built-in model connection: its model runs in the process of a Gateway whose channel has the model's files published and binds it in its `embeddings` slot; the console does not run it.";
 
     /// <summary>
     /// Embeds a sample sentence and reports how many dimensions the model gives, or why it could not (an unreachable server, a refused key, a model the server does not have), in words, with whether the failure is temporary. The key is in no part of the result.

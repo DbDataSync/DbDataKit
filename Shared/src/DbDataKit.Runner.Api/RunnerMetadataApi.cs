@@ -46,7 +46,7 @@ public static class RunnerMetadataApi
     {
         var root = prefix.TrimEnd('/');
         var audit = new AuditLog(state, serviceId);
-        var installs = new BuiltInInstaller(state, Path.Combine(builtinDirectory, MetadataPackage.Name));
+        var installs = new BuiltInInstaller(state, Path.Combine(builtinDirectory, MetadataPackage.Name), MetadataPackage.Name, MetadataPackage.Assembly, BuiltInPackages.Metadata());
 
         app.MapGet($"{root}/metadata/channels", (HttpContext context) =>
         {
@@ -162,45 +162,45 @@ public static class RunnerMetadataApi
 public sealed class BuiltInMissingException(string message) : InvalidOperationException(message);
 
 /// <summary>
-/// Puts the built-in metadata package in a channel: its files from the folder beside the program, its manifest from <see cref="BuiltInPackages.Metadata"/>, served at once. Nothing is published when the channel already serves exactly
-/// these files and this manifest, so a read costs one look at the state. A runner of a group whose members run other versions installs its own when it is asked, and the channel serves the last one installed.
+/// Puts a built-in package in a channel: its files from the folder beside the program, its manifest from <see cref="BuiltInPackages"/>, served at once. Nothing is published when the channel already serves exactly
+/// these files and this manifest, so a start costs one look at the state. A runner of a group whose members run other versions installs its own when it is asked, and the channel serves the last one installed.
 /// </summary>
-internal sealed class BuiltInInstaller(StateDatabase state, string directory)
+internal sealed class BuiltInInstaller(StateDatabase state, string directory, string name, string assembly, string manifest)
 {
-    private static readonly RunnerActor Actor = new("runner", "runner", "builtin");
-    private readonly Lazy<IReadOnlyList<(string Path, string File, string Sha256, long Size)>> _files = new(() => Scan(directory));
+    /// <summary>Who installs a built-in package: the runner itself. Only this actor may publish under a built-in package's name.</summary>
+    internal static readonly RunnerActor Actor = new(BuiltInPackageNames.Installer, "runner", "builtin");
+    private readonly Lazy<IReadOnlyList<(string Path, string File, string Sha256, long Size)>> _files = new(() => Scan(directory, name, assembly));
     private readonly ConcurrentDictionary<string, object> _gates = new(StringComparer.Ordinal);
 
     public void Ensure(string channel, RunnerPublishing publishing)
     {
         var files = _files.Value;
-        var manifest = BuiltInPackages.Metadata();
         lock (_gates.GetOrAdd(channel, _ => new object()))
         {
-            if (Serves(channel, publishing, manifest, files)) return;
+            if (Serves(channel, publishing, files)) return;
             foreach (var file in files.Where(f => !publishing.HasArtifact(f.Sha256)))
             {
                 using var stream = File.OpenRead(file.File);
                 publishing.StoreArtifactAsync(file.Sha256, stream, null, Actor, audit: false).GetAwaiter().GetResult();
             }
 
-            publishing.Publish(new PublishInput(MetadataPackage.Name, manifest, [.. files.Select(f => new PublishFile(f.Path, f.Sha256, f.Size, null))], channel, PublishMode.Serve,
+            publishing.Publish(new PublishInput(name, manifest, [.. files.Select(f => new PublishFile(f.Path, f.Sha256, f.Size, null))], channel, PublishMode.Serve,
                 Note: "the built-in package of this runner's program"), Actor, RunnerPublishing.InstallVerb);
         }
     }
 
-    private bool Serves(string channel, RunnerPublishing publishing, string manifest, IReadOnlyList<(string Path, string File, string Sha256, long Size)> files)
+    private bool Serves(string channel, RunnerPublishing publishing, IReadOnlyList<(string Path, string File, string Sha256, long Size)> files)
     {
-        var active = publishing.Publisher.HeadsOf(RunnerPublishing.Kind, MetadataPackage.Name).FirstOrDefault(h => h.Channel == channel)?.Active;
-        if (active is not { } version || new DefinitionStore(state).Get(RunnerPublishing.Kind, MetadataPackage.Name, version) is not { } stored || stored.Content != manifest) return false;
-        var have = publishing.Publisher.Artifacts(RunnerPublishing.Kind, MetadataPackage.Name, version).Select(a => (a.Path, a.Sha256)).ToHashSet();
+        var active = publishing.Publisher.HeadsOf(RunnerPublishing.Kind, name).FirstOrDefault(h => h.Channel == channel)?.Active;
+        if (active is not { } version || new DefinitionStore(state).Get(RunnerPublishing.Kind, name, version) is not { } stored || stored.Content != manifest) return false;
+        var have = publishing.Publisher.Artifacts(RunnerPublishing.Kind, name, version).Select(a => (a.Path, a.Sha256)).ToHashSet();
         return have.SetEquals(files.Select(f => (f.Path, f.Sha256)));
     }
 
-    private static List<(string Path, string File, string Sha256, long Size)> Scan(string directory)
+    private static List<(string Path, string File, string Sha256, long Size)> Scan(string directory, string name, string assembly)
     {
-        if (!File.Exists(Path.Combine(directory, MetadataPackage.Assembly)))
-            throw new BuiltInMissingException($"This runner has no built-in package {MetadataPackage.Name} beside its program (expected {Path.Combine(directory, MetadataPackage.Assembly)}); install the runner again.");
+        if (!File.Exists(Path.Combine(directory, assembly)))
+            throw new BuiltInMissingException($"This runner has no built-in package {name} beside its program (expected {Path.Combine(directory, assembly)}); install the runner again.");
         var files = new List<(string, string, string, long)>();
         foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {

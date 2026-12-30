@@ -29,11 +29,24 @@ public sealed record ProvisionReport(string Replication, string Mapping, List<Pr
 /// </summary>
 public sealed record ProvisionStepReport(string Title, bool Succeeded, string? Error, string? Id = null, string? Outcome = null);
 
+/// <summary>One statement a dry run of <c>provision</c> read: its title and its text, as the apply runs it.</summary>
+public sealed record ProvisionStatement(string Title, string Text);
+
+/// <summary>
+/// What a dry run of <c>provision</c> read against the live databases with the read login: the statements the apply would run, in order, and <see cref="StatementText"/>, their exact text, which a person approves and the run that
+/// applies them checks before it runs one.
+/// </summary>
+public sealed record ProvisionStatementsReport(string Replication, string Mapping, string Action, List<ProvisionStatement> Statements, string StatementText);
+
 public static class ProvisionSteps
 {
     /// <summary>The apply's own report, keyed by the mapping (or the replication, for the replication-wide plan).</summary>
     public static readonly ValueStep<ProvisionReport, ProvisionReport> Applied =
         Step.Value<ProvisionReport, ProvisionReport>("provision-applied", r => r.Mapping.Length > 0 ? r.Mapping : r.Replication);
+
+    /// <summary>The statements a dry run read, which a person approves before the run that applies them (<see cref="ProvisionStatementsReport"/>).</summary>
+    public static readonly ValueStep<ProvisionStatementsReport, ProvisionStatementsReport> Statements =
+        Step.Value<ProvisionStatementsReport, ProvisionStatementsReport>("provision-statements", r => r.Mapping.Length > 0 ? r.Mapping : r.Replication);
 
     /// <summary>The renames an apply caught the target up with (<see cref="RunOutputMappingAfterApply"/>).</summary>
     public static readonly ValueStep<AppliedRenamesReport, AppliedRenamesReport> RenamesApplied =
@@ -47,6 +60,7 @@ public static class ProvisionSteps
 /// A replication's database setup applied on the runner (plan 28c E21, Sync half step c): the manual-only task <c>provision</c> of the replication set's package. It runs the same
 /// <see cref="MappingProvisioner"/> the Sync server's Apply runs, over connections opened from the run's slots with the run login (E20), under the name of the person who asked
 /// (the run's <c>by</c>); the published definition is read, never written (ED8), so what the apply records about a mapping is reported as outputs of the run (step b).
+/// It declares <c>ddl</c>: its dry run reads the statements with the read login and records them (<see cref="ProvisionSteps.Statements"/>), and a run applies only the statements a person approved (<see cref="ProvisionRun"/>).
 /// </summary>
 [RunnerTask("provision")]
 [RunnerDeclarations(typeof(ProvisionSteps))]
@@ -70,23 +84,15 @@ public sealed class ProvisionJob : RunnerJob<ProvisionInput, NoProgress, NoSlots
         var provisioner = new MappingProvisioner(config, connections, outputs,
             new MappingColumnReader(new RunLoginColumnCatalog(connections, new ScriptedMetadata(engine.Scripts, config))), engine.Drivers);
 
-        ProvisionReport report;
-        if (Input.Mapping.Length > 0)
+        var done = await ProvisionRun.RunAsync(provisioner, Input, Run.DryRun, RequireApprovedStatements, ct).ConfigureAwait(false);
+        if (done.Planned is { } planned)
         {
-            if (Input.Action.Length == 0)
-                throw new TaskFailureException(TaskFailureKind.Permanent, $"The provisioning of '{Input.Replication}/{Input.Mapping}' names no action: one of the Setup card's actions is asked for.");
-            var result = await provisioner.ApplyAsync(Input.Replication, Input.Mapping, Input.Action, ct).ConfigureAwait(false);
-            report = new ProvisionReport(Input.Replication, Input.Mapping, [.. result.Steps.Select(s => new ProvisionStepReport(s.Title, s.Succeeded, s.Error))]);
-        }
-        else
-        {
-            var ids = Input.Steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (ids.Length == 0)
-                throw new TaskFailureException(TaskFailureKind.Permanent, $"The provisioning of '{Input.Replication}' chose no step of the replication's plan.");
-            var result = await provisioner.ApplyReplicationPlanAsync(Input.Replication, ids, ct).ConfigureAwait(false);
-            report = new ProvisionReport(Input.Replication, "", [.. result.Steps.Select(s => new ProvisionStepReport(s.Title, s.Outcome is ProvisioningStepOutcome.Applied or ProvisioningStepOutcome.NoLongerNeeded, s.Error, s.Id, s.Outcome.ToString()))]);
+            Record(ProvisionSteps.Statements, planned);
+            Run.WouldDo(planned.Statements.Count == 0 ? $"run no statement: the provisioning of '{Input.Replication}' needs none now" : $"run {planned.Statements.Count} statement(s), once a person approves them");
+            return;
         }
 
+        var report = done.Applied!;
         Record(ProvisionSteps.Applied, report);
         if (report.Steps.FirstOrDefault(s => !s.Succeeded) is { } failed)
             throw new TaskFailureException(TaskFailureKind.Permanent, $"The step '{failed.Title}' of the provisioning of '{Input.Replication}' failed: {failed.Error}", Input.Mapping.Length > 0 ? Input.Mapping : null);
@@ -94,4 +100,48 @@ public sealed class ProvisionJob : RunnerJob<ProvisionInput, NoProgress, NoSlots
 
     private void Record<T>(ValueStep<T, T> step, T value) =>
         Step(step, value).Repeatable().RunAsync(_ => Task.FromResult(value), CancellationToken.None).GetAwaiter().GetResult();
+}
+
+/// <summary>
+/// What a run of <c>provision</c> does, apart from the runner it runs on. A dry run plans against the live databases with the read login and returns the statements the apply would run (<see cref="Result.Planned"/>), changing
+/// nothing. A run plans again and gives <c>requireApproved</c> the text of the statements it is about to run (<c>RunnerProtocol.StatementsText</c>) before it runs one, so a run approved for other statements stops with
+/// nothing changed (<see cref="Result.Applied"/> otherwise).
+/// Design: docs/publishing.md#runs-of-a-deployed-build
+/// </summary>
+public static class ProvisionRun
+{
+    /// <summary>A dry run's statements, or an apply's report.</summary>
+    public sealed record Result(ProvisionStatementsReport? Planned, ProvisionReport? Applied);
+
+    public static async Task<Result> RunAsync(MappingProvisioner provisioner, ProvisionInput input, bool dryRun, Action<string> requireApproved, CancellationToken ct)
+    {
+        void Approve(IReadOnlyList<string> statements) => requireApproved(RunnerProtocol.StatementsText(statements));
+
+        if (input.Mapping.Length > 0)
+        {
+            if (input.Action.Length == 0)
+                throw new TaskFailureException(TaskFailureKind.Permanent, $"The provisioning of '{input.Replication}/{input.Mapping}' names no action: one of the Setup card's actions is asked for.");
+            if (dryRun)
+            {
+                var steps = await provisioner.PlanApplyAsync(input.Replication, input.Mapping, input.Action, ct).ConfigureAwait(false);
+                return new Result(Planned(input, [.. steps.Select(s => new ProvisionStatement(s.Title, s.CommandText))]), null);
+            }
+            var result = await provisioner.ApplyAsync(input.Replication, input.Mapping, input.Action, ct, Approve).ConfigureAwait(false);
+            return new Result(null, new ProvisionReport(input.Replication, input.Mapping, [.. result.Steps.Select(s => new ProvisionStepReport(s.Title, s.Succeeded, s.Error))]));
+        }
+
+        var ids = input.Steps.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (ids.Length == 0)
+            throw new TaskFailureException(TaskFailureKind.Permanent, $"The provisioning of '{input.Replication}' chose no step of the replication's plan.");
+        if (dryRun)
+        {
+            var steps = await provisioner.PlanReplicationApplyAsync(input.Replication, ids, ct).ConfigureAwait(false);
+            return new Result(Planned(input, [.. steps.Select(s => new ProvisionStatement(s.Title, s.CommandText))]), null);
+        }
+        var applied = await provisioner.ApplyReplicationPlanAsync(input.Replication, ids, ct, Approve).ConfigureAwait(false);
+        return new Result(null, new ProvisionReport(input.Replication, "", [.. applied.Steps.Select(s => new ProvisionStepReport(s.Title, s.Outcome is ProvisioningStepOutcome.Applied or ProvisioningStepOutcome.NoLongerNeeded, s.Error, s.Id, s.Outcome.ToString()))]));
+    }
+
+    private static ProvisionStatementsReport Planned(ProvisionInput input, List<ProvisionStatement> statements) =>
+        new(input.Replication, input.Mapping, input.Action, statements, RunnerProtocol.StatementsText(statements.Select(s => s.Text)));
 }

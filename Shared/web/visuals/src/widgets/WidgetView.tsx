@@ -108,7 +108,7 @@ export function WidgetView({ id, widget, result, loading = false, box, theme = '
     // text and a control draw from the document alone, so they have a body while the others wait
     if (widget.type === 'text') content = <TextBlock widget={widget} parameters={parameters} />
     else if (widget.type === 'control') content = control()
-    else if (widget.type === 'embed') content = <EmbedBlock widget={widget} />
+    else if (widget.type === 'external') content = <EmbedBlock widget={widget} />
     else if (widget.type === 'custom') content = loading ? <LoadingTile what={widget.title ?? widget.component} /> : <EmptyTile message={`Drawn by the app that owns it (${widget.component}).`} />
     else content = loading ? <LoadingTile what={widget.title} /> : <EmptyTile message="Nothing to show yet." />
   }
@@ -124,7 +124,7 @@ export function WidgetView({ id, widget, result, loading = false, box, theme = '
       case 'text': content = <TextBlock widget={widget} parameters={parameters} />; break
       case 'image': content = <ImageBlock widget={widget} result={result as never} />; break
       case 'control': content = control(result); break
-      case 'embed': content = <EmbedBlock widget={widget} result={result as never} />; break
+      case 'external': content = <EmbedBlock widget={widget} result={result as never} />; break
       case 'custom': content = <CustomWidgetFrame id={id} widget={widget} result={result as RenderedCustom} box={body} />; break
     }
   }

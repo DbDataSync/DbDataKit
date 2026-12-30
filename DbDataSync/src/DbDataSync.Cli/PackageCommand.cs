@@ -69,7 +69,7 @@ public static class PackageCommand
 
             ReplicationSetPackage.Write(built, Path.GetFullPath(output!));
             if (json) Console.WriteLine(Result(package, "out", built));
-            else Console.WriteLine($"Wrote the package {package} ({built.Replications.Count} task(s), {built.Files.Count} file(s), for {platform}) to {Path.GetFullPath(output!)}; nothing was sent.");
+            else Console.WriteLine($"Wrote the package {package} ({built.Replications.Count} task(s), {built.Files.Count} file(s), for {platform}) to {output}; nothing was sent.");
             return 0;
         }
         finally

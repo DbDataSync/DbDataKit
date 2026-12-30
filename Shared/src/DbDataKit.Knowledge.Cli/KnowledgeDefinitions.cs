@@ -18,7 +18,7 @@ public sealed class KnowledgePublishRefusedException(IReadOnlyList<ConfigDiagnos
 /// </summary>
 public static class KnowledgeDefinitions
 {
-    public const string Kind = "knowledge-project";
+    public const string Kind = DefinitionKindNames.KnowledgeProject;
     public const int Version = 1;
     public const string ManifestFile = "knowledge-project.yml";
 

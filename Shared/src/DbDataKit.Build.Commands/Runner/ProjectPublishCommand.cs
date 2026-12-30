@@ -41,7 +41,7 @@ internal static class ProjectPublishCommand
         output.Payload("tasks", tasks);
         RunnerProject.Write(built, Path.GetFullPath(o.Out));
         output.Payload("written_to", Path.GetFullPath(o.Out));
-        output.WriteLine($"Wrote the package {package} ({(o.Operations ? built.Manifest.Tasks.Count : built.Plans.Count)} task(s), {built.Files.Count} file(s)) to {Path.GetFullPath(o.Out)}; nothing was sent.");
+        output.WriteLine($"Wrote the package {package} ({(o.Operations ? built.Manifest.Tasks.Count : built.Plans.Count)} task(s), {built.Files.Count} file(s)) to {o.Out}; nothing was sent.");
         return CommandExit.Ok;
     }
 }

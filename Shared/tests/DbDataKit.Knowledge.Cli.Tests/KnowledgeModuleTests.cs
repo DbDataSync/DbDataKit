@@ -180,4 +180,22 @@ public sealed class KnowledgeModuleTests : IDisposable
         Assert.True(Assert.Single(w.Module.Health()).VectorsComplete);
         Assert.Equal(4 + Probe, w.Embedder.Embedded);                        // nothing was embedded again by going back
     }
+
+    [Theory]
+    [MemberData(nameof(VectorEngines))]
+    public async Task A_version_activated_without_a_stage_is_served_by_words_at_once_and_embedded_by_the_background_step(string engine)
+    {
+        var w = Open(engine, vectors: true);
+        Publish(w, Project(Revenue, Margin), mode: PublishMode.Serve);
+
+        // the follower hands over a version this instance never staged: the words are written, the model is not asked
+        w.Module.Apply("sales", Version(w, 1));
+        Assert.Equal(0, w.Embedder!.Embedded);
+        Assert.Equal(["revenue.md"], await Found(w, "returns discounts"));
+        Assert.False(Assert.Single(w.Module.Health()).VectorsComplete);
+
+        // the background step gives the served version its vectors
+        Assert.Equal(2, await w.Module.CompleteVectorsAsync());
+        Assert.True(Assert.Single(w.Module.Health()).VectorsComplete);
+    }
 }

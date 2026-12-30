@@ -7,7 +7,7 @@ namespace DbDataKit.State.Tests;
 /// </summary>
 public sealed class ActivationTransactionTests : IDisposable
 {
-    private const string Kind = "integration";
+    private const string Kind = DefinitionKindNames.Integration;
     private const string Name = "nightly";
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-06T12:00:00Z");
 

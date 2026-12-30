@@ -1,3 +1,5 @@
+using DbDataKit.Scripting.Abstractions;
+
 namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>

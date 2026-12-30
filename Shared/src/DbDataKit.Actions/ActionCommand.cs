@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
 using DbDataKit.Operations;
+using DbDataKit.Scripting.Abstractions;
 
 namespace DbDataKit.Actions;
 
@@ -53,7 +54,7 @@ public static class ActionCommand
         if (action.Output is { } output) return Closed(output);
         if (action.Declarative is not { } declarative) return Closed([]);
         var values = action.Parameters.Select(p => p with { Required = false }).ToList();
-        if (declarative is { State: { } state, ToState: not null } && values.All(v => v.Name.Value != state.Value)) values.Add(new ActionValue(state, ActionValueType.Text));
+        if (declarative is { State: { } state, ToState: not null } && values.All(v => v.Name.Value != state.Value)) values.Add(new ActionValue(state, ParameterType.Text));
         return Closed(values);
     }
 
@@ -71,12 +72,12 @@ public static class ActionCommand
     {
         var schema = value.Type switch
         {
-            ActionValueType.Number => new JsonObject { ["type"] = "number" },
-            ActionValueType.Bool => new JsonObject { ["type"] = "boolean" },
-            ActionValueType.Date => new JsonObject { ["type"] = "string", ["format"] = "date" },
-            ActionValueType.DateTime => new JsonObject { ["type"] = "string", ["format"] = "date-time" },
-            ActionValueType.Dropdown => new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. (value.Options ?? []).Select(o => (JsonNode)JsonValue.Create(o)!)]) },
-            ActionValueType.Text => new JsonObject { ["type"] = "string" },
+            ParameterType.Number => new JsonObject { ["type"] = "number" },
+            ParameterType.Bool => new JsonObject { ["type"] = "boolean" },
+            ParameterType.Date => new JsonObject { ["type"] = "string", ["format"] = "date" },
+            ParameterType.DateTime => new JsonObject { ["type"] = "string", ["format"] = "date-time" },
+            ParameterType.Dropdown => new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. (value.Options ?? []).Select(o => (JsonNode)JsonValue.Create(o)!)]) },
+            ParameterType.Text => new JsonObject { ["type"] = "string" },
             _ => throw new ArgumentOutOfRangeException(nameof(value), value.Type, "This value type has no JSON schema; add it to ActionCommand.SchemaOf."),
         };
         if (value.Description is { } description) schema["description"] = description;

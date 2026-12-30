@@ -39,7 +39,7 @@ public sealed class GroupAppViews(IServingServices serving, SemanticModels model
         var manifest = call.Instance.Manifest;
         var writes = manifest.Models.SelectMany(m => m.Entities.Where(e => e.Value.HasFlag(DataOperations.Write) || e.Value.HasFlag(DataOperations.ChangeRequest)).Select(e => $"{m.Model}/{e.Key}")).ToList();
         var who = new ViewsPrincipal(new GatewayCaller(principal), new ViewsAppScope(call.App, manifest.SemanticModels, writes, call.Via, manifest.RunnerTasks) { Stores = StoresOf(call.Instance) }, principal.HomeGroups);
-        var kind = document.Kind == DbDataKit.Views.ViewKind.Report ? ViewDefinitions.Report : ViewDefinitions.Dashboard;
+        const string kind = ViewDefinitions.Page;
         var trace = System.Diagnostics.Activity.Current?.TraceId.ToString();
         ViewsAnswer answer;
         if (action.RunId is { } run) answer = await api.AppTaskRunAsync(who, kind, call.File, document, action.Link, run, trace, cancellationToken).ConfigureAwait(false);

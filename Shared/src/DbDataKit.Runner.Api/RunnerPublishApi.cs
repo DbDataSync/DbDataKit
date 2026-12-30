@@ -83,7 +83,6 @@ public static partial class RunnerPublishApi
 
     private static string Esc(string part) => Uri.EscapeDataString(part);
 
-    private const string Integration = RunnerPublishing.Kind;
 
     /// <summary>
     /// The calls that upload, publish, bind and set (<c>HEAD</c> and <c>PUT artifacts</c>, <c>PUT definitions</c>, <c>PUT bindings</c>, the trust store's keys, <c>PUT settings/require_signatures</c>) under <paramref name="prefix"/>, for whoever <paramref name="callerOf"/> says is calling.
@@ -123,14 +122,18 @@ public static partial class RunnerPublishApi
             catch (Microsoft.AspNetCore.Http.BadHttpRequestException ex) when (ex.StatusCode == 413) { return Error(413, $"The file named {sha256} is larger than the cap of {publishing.MaxArtifactBytes} bytes."); }
         }).DisableRequestTimeout();
 
-        app.MapPut($"{root}/definitions/{Integration}/{{name}}", (string name, HttpContext context) =>
-            Forward(publishing, context, callerOf(context), "PUT", $"definitions/{Integration}/{Esc(name)}"));
+        // every kind the runner takes: packages, and the agents and skills a package depends on (an agent's model slot is bound like a package's slot)
+        foreach (var kind in RunnerPackages.KindNames)
+        {
+            app.MapPut($"{root}/definitions/{kind}/{{name}}", (string name, HttpContext context) =>
+                Forward(publishing, context, callerOf(context), "PUT", $"definitions/{kind}/{Esc(name)}"));
 
-        app.MapPut($"{root}/bindings/{{channel}}/{Integration}/{{name}}", (string channel, string name, HttpContext context) =>
-            Forward(publishing, context, callerOf(context), "PUT", $"bindings/{Esc(channel)}/{Integration}/{Esc(name)}"));
+            app.MapPut($"{root}/bindings/{{channel}}/{kind}/{{name}}", (string channel, string name, HttpContext context) =>
+                Forward(publishing, context, callerOf(context), "PUT", $"bindings/{Esc(channel)}/{kind}/{Esc(name)}"));
 
-        app.MapDelete($"{root}/bindings/{{channel}}/{Integration}/{{name}}/{{slot}}", (string channel, string name, string slot, HttpContext context) =>
-            Forward(publishing, context, callerOf(context), "DELETE", $"bindings/{Esc(channel)}/{Integration}/{Esc(name)}/{Esc(slot)}", hasBody: false));
+            app.MapDelete($"{root}/bindings/{{channel}}/{kind}/{{name}}/{{slot}}", (string channel, string name, string slot, HttpContext context) =>
+                Forward(publishing, context, callerOf(context), "DELETE", $"bindings/{Esc(channel)}/{kind}/{Esc(name)}/{Esc(slot)}", hasBody: false));
+        }
 
         app.MapPut($"{root}/settings/require_trial_run", async (HttpContext context) =>
         {
@@ -278,21 +281,25 @@ public static partial class RunnerPublishApi
         // every channel the group's state holds packages or bindings under, which the console compares with the channels list
         app.MapGet($"{root}/definitions", Handler(context => Forward(publishing, context, caller(context), "GET", "definitions", hasBody: false)));
 
-        app.MapGet($"{root}/definitions/{Integration}", Handler(context => Forward(publishing, context, caller(context), "GET", $"definitions/{Integration}", hasBody: false)));
+        foreach (var kind in RunnerPackages.KindNames)
+        {
+            app.MapGet($"{root}/definitions/{kind}", Handler(context => Forward(publishing, context, caller(context), "GET", $"definitions/{kind}", hasBody: false)));
 
-        app.MapGet($"{root}/definitions/{Integration}/{{name}}", (string name, HttpContext context) => Forward(publishing, context, caller(context), "GET", $"definitions/{Integration}/{Esc(name)}", hasBody: false));
+            app.MapGet($"{root}/definitions/{kind}/{{name}}", (string name, HttpContext context) => Forward(publishing, context, caller(context), "GET", $"definitions/{kind}/{Esc(name)}", hasBody: false));
 
-        // one version whole (manifest, files, signature), which a promotion to another group publishes there (plan 30 PB06)
-        app.MapGet($"{root}/definitions/{Integration}/{{name}}/versions/{{version}}", (string name, string version, HttpContext context) =>
-            Forward(publishing, context, caller(context), "GET", $"definitions/{Integration}/{Esc(name)}/versions/{Esc(version)}", hasBody: false));
+            // one version whole (manifest, files, signature), which a promotion to another group publishes there (plan 30 PB06)
+            app.MapGet($"{root}/definitions/{kind}/{{name}}/versions/{{version}}", (string name, string version, HttpContext context) =>
+                Forward(publishing, context, caller(context), "GET", $"definitions/{kind}/{Esc(name)}/versions/{Esc(version)}", hasBody: false));
 
-        app.MapGet($"{root}/trust/{Integration}", Handler(context => Forward(publishing, context, caller(context), "GET", $"trust/{Integration}", hasBody: false)));
+            app.MapGet($"{root}/trust/{kind}", Handler(context => Forward(publishing, context, caller(context), "GET", $"trust/{kind}", hasBody: false)));
+
+            app.MapPost($"{root}/definitions/{kind}/{{name}}/{{act}}", (string name, string act, HttpContext context) =>
+                Forward(publishing, context, caller(context), "POST", $"definitions/{kind}/{Esc(name)}/{Esc(act)}", optionalBody: true));
+        }
 
         // every kind the runner takes, with the publisher keys its policy names
         app.MapGet($"{root}/trust", Handler(context => Forward(publishing, context, caller(context), "GET", "trust", hasBody: false)));
 
-        app.MapPost($"{root}/definitions/{Integration}/{{name}}/{{act}}", (string name, string act, HttpContext context) =>
-            Forward(publishing, context, caller(context), "POST", $"definitions/{Integration}/{Esc(name)}/{Esc(act)}", optionalBody: true));
 
         app.MapGet($"{root}/settings", (HttpContext context) =>
             Deny(caller(context), ServerRole.Viewer) is { } denied ? denied

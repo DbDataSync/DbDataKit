@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Agents.Runner</RootNamespace>
+    <PackageId>DbDataKit.Agents.Runner</PackageId>
+    <Description>The agent runtime in a Runner task's process: an agent the package depends on, read from the definitions the run was given, run on the model the Runner holds for it with the tools the job gives; and an agent's evaluation set run the same way, its result kept by the Runner.</Description>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <ProjectReference Include="..\DbDataKit.Agents\DbDataKit.Agents.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs.Api\DbDataKit.Jobs.Api.csproj" />
+  </ItemGroup>
+</Project>

@@ -163,11 +163,11 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
     [Fact]
     public async Task A_release_of_gateway_definitions_runs_as_the_person_and_each_item_names_its_kind_to_both_gateways()
     {
-        var created = await Call(HttpMethod.Post, "/api/releases", admin, new { name = "gateway november", items = new[] { GatewayItem("data-source", "warehouse", 7), GatewayItem("dashboard", "sales", 3) } });
+        var created = await Call(HttpMethod.Post, "/api/releases", admin, new { name = "gateway november", items = new[] { GatewayItem("data-source", "warehouse", 7), GatewayItem("page", "sales", 3) } });
         Assert.Equal(HttpStatusCode.Created, created.Status);
         var id = (string)created.Body!["id"]!;
         Assert.Equal("gateway", (string)created.Body["items"]![0]!["product"]!);
-        Assert.Equal("dashboard", (string)created.Body["items"]![1]!["kind"]!);
+        Assert.Equal("page", (string)created.Body["items"]![1]!["kind"]!);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Post, $"/api/releases/{id}/approve", viewer)).Status);
         Assert.Equal("approved", (string)(await Call(HttpMethod.Post, $"/api/releases/{id}/approve", admin)).Body!["state"]!);
@@ -176,20 +176,20 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
 
         Assert.Equal("{\"title\":\"Sales\"}", gwProd.Published["prod"].Manifest);   // the last item; the first went before it
         Assert.Contains("data-source", gwTest.Kinds);
-        Assert.Contains("dashboard", gwProd.Kinds);
+        Assert.Contains("page", gwProd.Kinds);
         Assert.Contains("data-source", gwProd.Kinds);
         Assert.All(gwTest.Calls.Concat(gwProd.Calls), c => Assert.EndsWith("by Admin person", c));   // the person's own calls, not the console's
-        Assert.Contains(gwProd.Calls, c => c.StartsWith("PUT definitions/dashboard/sales", StringComparison.Ordinal));
+        Assert.Contains(gwProd.Calls, c => c.StartsWith("PUT definitions/page/sales", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task A_gateway_item_needs_the_administrator_role_on_its_target_gateway_to_be_approved_and_a_gateway_that_refuses_stops_the_release_at_its_item()
     {
-        var id = (string)(await Call(HttpMethod.Post, "/api/releases", admin, new { name = "gw", items = new[] { GatewayItem("report", "monthly", 7) } })).Body!["id"]!;
+        var id = (string)(await Call(HttpMethod.Post, "/api/releases", admin, new { name = "gw", items = new[] { GatewayItem("page", "monthly", 7) } })).Body!["id"]!;
         await gwProdServer.JoinAsync(app, ServerRole.Viewer, "Prod gateway");
         var refused = await Call(HttpMethod.Post, $"/api/releases/{id}/approve", admin);
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
-        Assert.Contains("does not hold the approval permission for item 1 (gateway gateway-prod: report 'monthly' version 7, test to prod)", (string)refused.Body!["error"]!);
+        Assert.Contains("does not hold the approval permission for item 1 (gateway gateway-prod: page 'monthly' version 7, test to prod)", (string)refused.Body!["error"]!);
 
         await gwProdServer.JoinAsync(app, ServerRole.Admin, "Prod gateway");
         Assert.Equal("approved", (string)(await Call(HttpMethod.Post, $"/api/releases/{id}/approve", admin)).Body!["state"]!);
@@ -206,10 +206,34 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, await Make(GatewayItem("app", "orders-app", 1)));
         Assert.Equal(HttpStatusCode.BadRequest, await Make(GatewayItem("integration", "orders", 1)));                                    // a runner's kind
         Assert.Equal(HttpStatusCode.BadRequest, await Make(GatewayItem("app-instance", "orders-app", 1)));                              // an instance belongs to one group
-        Assert.Equal(HttpStatusCode.BadRequest, await Make(new { product = "gateway", kind = "dashboard", target = "runner-prod", name = "sales", version = 1, fromChannel = "test", toChannel = "prod" }));
-        Assert.Equal(HttpStatusCode.BadRequest, await Make(new { product = "gateway", kind = "dashboard", target = "console-runner", name = "sales", version = 1, fromChannel = "test", toChannel = "prod" }));
+        Assert.Equal(HttpStatusCode.BadRequest, await Make(new { product = "gateway", kind = "page", target = "runner-prod", name = "sales", version = 1, fromChannel = "test", toChannel = "prod" }));
+        Assert.Equal(HttpStatusCode.BadRequest, await Make(new { product = "gateway", kind = "page", target = "console-runner", name = "sales", version = 1, fromChannel = "test", toChannel = "prod" }));
         Assert.Equal(HttpStatusCode.BadRequest, await Make(new { target = "gateway-prod", name = "orders", version = 1, fromChannel = "test", toChannel = "prod" }));   // a runner item to a Gateway
-        Assert.Equal(HttpStatusCode.BadRequest, await Make(new { product = "gateway", kind = "dashboard", target = "gateway-prod", name = "sales", version = 0, fromChannel = "test", toChannel = "prod" }));
+        Assert.Equal(HttpStatusCode.BadRequest, await Make(new { product = "gateway", kind = "page", target = "gateway-prod", name = "sales", version = 0, fromChannel = "test", toChannel = "prod" }));
+    }
+
+    [Fact]
+    public async Task Approving_a_release_approves_its_action_versions_on_the_target_as_the_approver_whoever_starts_it()
+    {
+        gwTest.Versions[2] = ("action: 1", [], null);
+
+        // an approval covers what exists: a release that names a version the source does not hold is not approved
+        var missing = (string)(await Call(HttpMethod.Post, "/api/releases", admin, new { name = "actions", items = new[] { GatewayItem("action", "submit-claim", 9) } })).Body!["id"]!;
+        var refused = await Call(HttpMethod.Post, $"/api/releases/{missing}/approve", admin);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Contains("has no version 9 of the action 'submit-claim'", (string)refused.Body!["error"]!);
+
+        var id = (string)(await Call(HttpMethod.Post, "/api/releases", admin, new { name = "actions", items = new[] { GatewayItem("action", "submit-claim", 2) } })).Body!["id"]!;
+        Assert.Equal("approved", (string)(await Call(HttpMethod.Post, $"/api/releases/{id}/approve", admin)).Body!["state"]!);
+        var starter = TestPeople.Session(app.Services, "Second administrator", ConsoleRole.Admin);
+        var done = await Call(HttpMethod.Post, $"/api/releases/{id}/start", starter);
+        Assert.Equal("succeeded", (string)done.Body!["state"]!);
+
+        Assert.Equal("Admin person", gwProd.Approved.Values.Single());
+        Assert.Equal(gwProd.Published["prod"].Version, gwProd.Active["prod"]);
+        Assert.Contains(gwProd.Calls, c => c == "PUT definitions/action/submit-claim by Second administrator");
+        Assert.Contains(gwProd.Calls, c => c == "POST definitions/action/submit-claim/approve by Admin person");
+        Assert.Contains(gwProd.Calls, c => c == "POST definitions/action/submit-claim/activate by Admin person");
     }
 
     [Fact]

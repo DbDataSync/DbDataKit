@@ -128,8 +128,14 @@ public sealed class ConsoleDelivery
         Users = users;
         AlertRules = new ConsoleAlertRules(settings.Volume) { Config = bindings.Config };
         Alerts = new AlertStore(state);
-        AlertRunner = new AlertService(AlertRules, Alerts, Service, [new RunHistoryAlertSource(new RunStore(state, "console"), Time), new ApprovalAlertSource(new AgentStore(state), Time)], notifications, Time);
+        _sources = [new RunHistoryAlertSource(new RunStore(state, "console"), Time), new ApprovalAlertSource(new AgentStore(state), Time)];
+        AlertRunner = new AlertService(AlertRules, Alerts, Service, _sources, notifications, Time);
     }
+
+    private readonly List<IAlertSource> _sources;
+
+    /// <summary>Adds what else the alerts read, such as the checks of the servers the console manages; before the first pass.</summary>
+    public void AddAlertSource(IAlertSource source) => _sources.Add(source);
 
     public ChannelKinds Kinds { get; }
 
@@ -308,8 +314,18 @@ public sealed class ConsoleDeliverySender(ConsoleDelivery delivery) : Background
 }
 
 /// <summary>Runs the alert service every minute (plan 22a GP16): what is failing is told once per rule's cool-down, a recovery once. It does nothing for a kind whose rule is off, so an install that set no rule sends and records nothing.</summary>
-public sealed class ConsoleAlertSender(ConsoleDelivery delivery, Microsoft.Extensions.Logging.ILogger<ConsoleAlertSender>? log = null) : BackgroundService
+public sealed class ConsoleAlertSender : BackgroundService
 {
+    private readonly ConsoleDelivery delivery;
+    private readonly Microsoft.Extensions.Logging.ILogger<ConsoleAlertSender>? log;
+
+    public ConsoleAlertSender(ConsoleDelivery delivery, Microsoft.Extensions.Logging.ILogger<ConsoleAlertSender>? log = null, ConsoleHealthAlertSource? health = null)
+    {
+        this.delivery = delivery;
+        this.log = log;
+        if (health is not null) delivery.AddAlertSource(health);
+    }
+
     [DbDataKit.Failures.FailureEdge("each pass of the delivery loop")]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

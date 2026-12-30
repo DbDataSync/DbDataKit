@@ -24,7 +24,7 @@ public sealed class ActionProjectTests : IDisposable
     [Fact]
     public async Task The_template_checks_clean_and_builds_into_a_definition_with_its_body()
     {
-        var kind = new ActionProject();
+        var kind = new ActionProject(new FakePackages());
         foreach (var file in kind.Template("orders", "Orders")) Write(file.Path, System.Text.Encoding.UTF8.GetString(file.Content));
         Write("actions/submit-claim.yaml", ActionFiles.SubmitClaim);
 
@@ -43,10 +43,59 @@ public sealed class ActionProjectTests : IDisposable
         Assert.Equal("actions/*.yaml", kind.FileSchemas.Single().Pattern);
     }
 
+    private const string CSharpAction = "action: 1\nname: ship\ncode:\n  language: csharp\n  effect: target-read-only\n";
+
+    // a package list stands in for the compiler: a body names packages when it says so
+    private sealed class FakePackages : IActionPackages
+    {
+        public (bool NamesPackages, string? Problem) Read(string code) => (code.Contains("#r"), code.Contains("range") ? "A range is not a version." : null);
+
+        public (string? Lock, string? Problem) Pin(string code, string lockFile, string lockName) =>
+            !code.Contains("#r") ? (null, null) : code.Contains("missing") ? (null, $"{lockName} could not be resolved.") : (File.Exists(lockFile) ? File.ReadAllText(lockFile) : "{\"packages\":{}}\n", null);
+    }
+
+    [Theory]
+    [InlineData("return 1;\n", null, new[] { "ship.csx" })]
+    [InlineData("#r \"nuget: A, 1.0.0\"\nreturn 1;\n", null, new[] { "ship.csx", "ship.lock" })]
+    [InlineData("#r \"nuget: A, 1.0.0\"\nreturn 1;\n", "{\"packages\":{\"a/1.0.0\":\"x\"}}", new[] { "ship.csx", "ship.lock" })]
+    public async Task A_csharp_action_holds_a_lock_file_only_when_it_names_packages(string body, string? lockText, string[] expected)
+    {
+        var kind = new ActionProject(new FakePackages());
+        Write("actions/ship.yaml", CSharpAction);
+        Write("actions/ship.csx", body);
+        if (lockText is not null) Write("actions/ship.lock", lockText);
+
+        Assert.Empty(await kind.CheckAsync(_root.FullName, default));
+        Assert.True((await kind.ProduceAsync(_root.FullName, "p", _out.FullName, default)).Succeeded);
+
+        var files = Path.Combine(_out.FullName, ProjectDefinitionFolder.Folder, "ship", ProjectDefinitionFolder.FilesFolder);
+        Assert.Equal(expected, Directory.EnumerateFiles(files).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        if (lockText is not null) Assert.Equal(lockText, File.ReadAllText(Path.Combine(files, "ship.lock")));
+    }
+
+    [Fact]
+    public async Task A_packages_problem_fails_the_build_and_a_lock_of_a_script_without_packages_is_a_stray()
+    {
+        var kind = new ActionProject(new FakePackages());
+        Write("actions/ship.yaml", CSharpAction);
+        Write("actions/ship.csx", "return 1;\n");
+        Write("actions/ship.lock", "{}");
+        Assert.Contains(await kind.CheckAsync(_root.FullName, default), d => d is { Code: ActionProject.StrayFile, File: "actions/ship.lock" });
+
+        Write("actions/ship.csx", "#r \"nuget: A, range\"\nreturn 1;\n");
+        Assert.Contains(await kind.CheckAsync(_root.FullName, default), d => d is { Code: ActionProject.PackagesProblem, File: "actions/ship.csx" });
+
+        Write("actions/ship.csx", "#r \"nuget: missing, 1.0.0\"\nreturn 1;\n");
+        var built = await kind.ProduceAsync(_root.FullName, "p", _out.FullName, default);
+        Assert.False(built.Succeeded);
+        Assert.Contains("actions/ship.lock could not be resolved", built.Message);
+        Assert.False(Directory.Exists(Path.Combine(_out.FullName, ProjectDefinitionFolder.Folder)));
+    }
+
     [Fact]
     public async Task The_check_names_a_missing_body_a_file_named_other_than_its_action_a_stray_body_and_a_bad_key()
     {
-        var kind = new ActionProject();
+        var kind = new ActionProject(new FakePackages());
         Assert.Contains(await kind.CheckAsync(_root.FullName, default), d => d.Code == ActionProject.NoAction);
 
         Write("actions/lookup-order.yaml", ActionFiles.LookupOrder);

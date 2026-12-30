@@ -1,22 +1,24 @@
 using System.Text;
 using DbDataKit.Authoring;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Scripting.Abstractions;
 
 namespace DbDataKit.Actions;
 
 /// <summary>
 /// The <c>action</c> kind of project in the Workspace: one file per action in <c>actions/</c> (<c>actions/&lt;name&gt;.yaml</c>, <c>action/1</c>), with a code action's body beside it (<c>&lt;name&gt;.csx</c> or
-/// <c>&lt;name&gt;.sql</c>, and a script's <c>&lt;name&gt;.lock</c>). The check reads each file with the reader a Gateway uses; the build writes each action as a Gateway definition of the kind <c>action</c>
+/// <c>&lt;name&gt;.sql</c>, and the <c>&lt;name&gt;.lock</c> of a script that names packages). The check reads each file with the reader a Gateway uses; the build writes each action as a Gateway definition of the kind <c>action</c>
 /// (its file as the manifest, its body as the version's files), which a deploy stages on a Gateway for an administrator to approve.
 /// Design: Shared/src/DbDataKit.Actions/README.md
 /// </summary>
-public sealed class ActionProject : IProjectKind
+public sealed class ActionProject(IActionPackages packages) : IProjectKind
 {
     public const string Folder = "actions";
     public const string KindName = "action";
     public const string MissingBody = "DBD-ACT-005";
     public const string NoAction = "DBD-ACT-006";
     public const string StrayFile = "DBD-ACT-007";
+    public const string PackagesProblem = "DBD-ACT-008";
 
     private const string SchemaId = "action.schema.json";
     private static readonly UTF8Encoding Utf8 = new(false);
@@ -35,12 +37,14 @@ public sealed class ActionProject : IProjectKind
 
     public IReadOnlyDictionary<string, string> Schemas { get; } = new Dictionary<string, string> { [SchemaId] = ActionDefinitionLoader.Schema() };
 
-    /// <summary>The files of a version of <paramref name="action"/>, as the version names them: the body and a script's lock file; none for a declarative action.</summary>
-    public static IEnumerable<string> FilesOf(ActionDefinition action)
+    /// <summary>
+    /// The files of a version of <paramref name="action"/>, as the version names them: the body, and the lock file of a C# body that names packages (<paramref name="namesPackages"/>); none for a declarative action.
+    /// </summary>
+    public static IEnumerable<string> FilesOf(ActionDefinition action, bool namesPackages)
     {
         if (action.Code is not { } code) yield break;
         yield return action.Name + code.Extension;
-        if (code.Language == ActionLanguage.CSharp) yield return action.Name + ".lock";
+        if (code.Language == ScriptLanguage.CSharp && namesPackages) yield return action.Name + ScriptFiles.LockExtension;
     }
 
     public IReadOnlyList<ProjectKindFile> Template(string id, string? title)
@@ -74,16 +78,36 @@ public sealed class ActionProject : IProjectKind
     {
         var read = Read(root);
         if (read.Diagnostics.Any(d => d.IsError)) return Task.FromResult(new ProjectArtifact(false, "The draft has errors; fix them before it is built.", [.. read.Diagnostics.Where(d => d.IsError)]));
+        var written = new List<(string Name, string Text, List<ProjectKindFile> Files)>();
         foreach (var (action, text) in read.Actions)
-            ProjectDefinitionFolder.Write(outputFolder, action.Name, text, [.. FilesOf(action).Where(f => File.Exists(Path.Combine(root, Folder, f))).Select(f => new ProjectKindFile(f, File.ReadAllBytes(Path.Combine(root, Folder, f))))]);
-        var names = read.Actions.Select(a => a.Action.Name).ToList();
+        {
+            var files = new List<ProjectKindFile>();
+            if (action.Code is { } code)
+            {
+                var body = File.ReadAllBytes(Path.Combine(root, Folder, action.Name + code.Extension));
+                files.Add(new(action.Name + code.Extension, body));
+                if (code.Language == ScriptLanguage.CSharp)
+                {
+                    var lockName = action.Name + ScriptFiles.LockExtension;
+                    var pins = packages.Pin(Utf8.GetString(body), Path.Combine(root, Folder, lockName), $"{Folder}/{lockName}");
+                    if (pins.Problem is { } problem)
+                        return Task.FromResult(new ProjectArtifact(false, problem, [new("error", PackagesProblem, problem, $"{Folder}/{action.Name}{code.Extension}")]));
+                    if (pins.Lock is { } lockText) files.Add(new(lockName, Utf8.GetBytes(lockText)));
+                }
+            }
+
+            written.Add((action.Name, text, files));
+        }
+
+        foreach (var (name, text, files) in written) ProjectDefinitionFolder.Write(outputFolder, name, text, files);
+        var names = written.Select(a => a.Name).ToList();
         return Task.FromResult(new ProjectArtifact(true, $"{names.Count} action(s): {string.Join(", ", names)}.", [], new Dictionary<string, string> { ["actions"] = string.Join(",", names) }));
     }
 
     private sealed record Draft(IReadOnlyList<(ActionDefinition Action, string Text)> Actions, IReadOnlyList<ProjectDiagnostic> Diagnostics);
 
     // every action of the draft read with the reader a Gateway uses, and what is wrong around them: a file named other than its action, a body that is missing, a body no action names
-    private static Draft Read(string root)
+    private Draft Read(string root)
     {
         var found = new List<ProjectDiagnostic>();
         var actions = new List<(ActionDefinition, string)>();
@@ -104,10 +128,14 @@ public sealed class ActionProject : IProjectKind
             if (loaded.Definition is not { } action) continue;
             var stem = name[..^".yaml".Length];
             if (action.Name != stem) { found.Add(new("error", ActionDefinitionLoader.BadAction, $"The action is called `{action.Name}` and its file `{name}`: name the file `{action.Name}.yaml`.", relative, 1)); continue; }
-            foreach (var file in FilesOf(action)) named.Add(file);
+            // the lock of a script that names no package is not part of the action, so it stays a stray
+            var bodyFile = action.Code is null ? null : Path.Combine(folder, action.Name + action.Code.Extension);
+            var read = action.Code?.Language == ScriptLanguage.CSharp && File.Exists(bodyFile) ? packages.Read(File.ReadAllText(bodyFile, Utf8)) : default;
+            if (read.Problem is { } wrong) found.Add(new("error", PackagesProblem, wrong, $"{Folder}/{action.Name}{action.Code!.Extension}"));
+            foreach (var file in FilesOf(action, read.NamesPackages)) named.Add(file);
             if (action.Code is { } code && !files.Contains(action.Name + code.Extension))
             {
-                found.Add(new("error", MissingBody, $"The action `{action.Name}` is written in {(code.Language == ActionLanguage.CSharp ? "C#" : "SQL")} and its body `{Folder}/{action.Name}{code.Extension}` is not in the draft.", relative, 1));
+                found.Add(new("error", MissingBody, $"The action `{action.Name}` is written in {(code.Language == ScriptLanguage.CSharp ? "C#" : "SQL")} and its body `{Folder}/{action.Name}{code.Extension}` is not in the draft.", relative, 1));
                 continue;
             }
             if (action.Code is not null && File.ReadAllText(Path.Combine(folder, action.Name + action.Code.Extension), Utf8).Trim().Length == 0)
@@ -117,7 +145,7 @@ public sealed class ActionProject : IProjectKind
             }
             actions.Add((action, text));
         }
-        foreach (var stray in files.Where(f => !f.EndsWith(".yaml", StringComparison.Ordinal) && !named.Contains(f) && (f.EndsWith(".csx", StringComparison.Ordinal) || f.EndsWith(".sql", StringComparison.Ordinal) || f.EndsWith(".lock", StringComparison.Ordinal))))
+        foreach (var stray in files.Where(f => !f.EndsWith(".yaml", StringComparison.Ordinal) && !named.Contains(f) && (f.EndsWith(ScriptFiles.CSharpExtension, StringComparison.Ordinal) || f.EndsWith(ScriptFiles.SqlExtension, StringComparison.Ordinal) || f.EndsWith(ScriptFiles.LockExtension, StringComparison.Ordinal))))
             found.Add(new("warning", StrayFile, $"No action names `{stray}`, so it is not published.", Folder + "/" + stray));
         return new(actions, found);
     }
