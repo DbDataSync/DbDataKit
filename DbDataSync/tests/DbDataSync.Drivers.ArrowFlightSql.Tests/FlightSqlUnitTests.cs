@@ -1,4 +1,5 @@
 using DbDataKit.Dialect;
+using DbDataKit.Scripting.Abstractions;
 using System.Data;
 using System.Reflection;
 using Apache.Arrow;

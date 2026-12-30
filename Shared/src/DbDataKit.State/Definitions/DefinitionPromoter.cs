@@ -110,6 +110,30 @@ public sealed class DefinitionPromoter
         return new Promotion(request.Kind, request.Name, request.FromChannel, request.ToChannel, version, (int)answer["version"]!, (bool)answer["changed"]!, (string?)answer["mode"] ?? "serve", (string?)answer["signature"] ?? "none", sent, skipped, bound, answer);
     }
 
+    /// <summary>
+    /// For a version of trusted code that a promotion staged in <paramref name="target"/>: approves that exact version and makes it active in <paramref name="channel"/>. <paramref name="target"/> is reached as an
+    /// administrator, whose approval the target records. A channel that already serves the version is left as it is; a channel where another version is staged is refused, since activating would take that one.
+    /// </summary>
+    public async Task ApproveAndActivateAsync(IDefinitionsLink target, string kind, string name, int version, string channel, CancellationToken ct = default)
+    {
+        var path = $"definitions/{Uri.EscapeDataString(kind)}/{Uri.EscapeDataString(name)}";
+        using (var approve = await target.SendAsync(HttpMethod.Post, path + "/approve", JsonContent.Create(new JsonObject { ["version"] = version }, options: Json), ct))
+            if (!approve.IsSuccessStatusCode) throw await RefusedAsync(target, approve, $"the approval of version {version} of {kind} '{name}'", ct);
+
+        var described = await ReadAsync(target, HttpMethod.Get, path, $"to describe {kind} '{name}'", ct)
+                        ?? throw new DefinitionPromotionException($"{target.Name} has no {kind} '{name}'.", 404, "not_found");
+        var head = (described["channels"] as JsonArray ?? []).FirstOrDefault(c => (string?)c!["channel"] == channel);
+        if (head?["active"]?.GetValue<int>() == version) return;
+        if (head?["staged"]?.GetValue<int>() != version)
+            throw new DefinitionPromotionException($"{target.Name} no longer has version {version} of {kind} '{name}' staged in channel '{channel}', so it was not made active: another version was published there. Promote it again.", 409, "refused");
+        using var activate = await target.SendAsync(HttpMethod.Post, path + "/activate", JsonContent.Create(new JsonObject { ["channel"] = channel }, options: Json), ct);
+        if (!activate.IsSuccessStatusCode) throw await RefusedAsync(target, activate, $"to make version {version} of {kind} '{name}' active in {channel}", ct);
+    }
+
+    /// <summary>Whether <paramref name="source"/> holds version <paramref name="version"/> of the definition.</summary>
+    public async Task<bool> HasVersionAsync(IDefinitionsLink source, string kind, string name, int version, CancellationToken ct = default) =>
+        await ReadAsync(source, HttpMethod.Get, $"definitions/{Uri.EscapeDataString(kind)}/{Uri.EscapeDataString(name)}/versions/{version}", $"to read version {version} of {kind} '{name}'", ct) is not null;
+
     private static async Task<int> ServedAsync(IDefinitionsLink source, PromoteRequest request, string kind, string name, CancellationToken ct)
     {
         var described = await ReadAsync(source, HttpMethod.Get, $"definitions/{kind}/{name}", $"to describe {request.Kind} '{request.Name}'", ct)

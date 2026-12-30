@@ -87,7 +87,7 @@ public static partial class LibraryValidation
 /// <summary>A NuGet feed that may be used: https only, no credentials in the URL, host on the allow-list.</summary>
 public sealed class NuGetSourcePolicy
 {
-    public static NuGetSourcePolicy NuGetOrgOnly { get; } = new(["https://api.nuget.org/v3/index.json"]);
+    public static NuGetSourcePolicy NuGetOrgOnly { get; } = new([PackageSource.NuGetOrg]);
 
     private readonly HashSet<string> _allowed;
 

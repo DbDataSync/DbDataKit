@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Actions</PackageId>
+    <Description>Actions: typed operations that apps, agents and people call to do something, such as submit an expense claim. The action/1 format (a code action in C# or SQL, or a declarative change of a Store row), its check against a Store model, the command spec an action is offered as, the published kind `action` that needs an administrator's approval of each version, and the Workspace's project kind.</Description>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <EmbeddedResource Include="schemas\*.schema.json" LogicalName="DbDataKit.Actions.schemas.%(Filename)%(Extension)" />
+    <ProjectReference Include="..\DbDataKit.Authoring\DbDataKit.Authoring.csproj" />
+    <ProjectReference Include="..\DbDataKit.Cli\DbDataKit.Cli.csproj" />
+    <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <ProjectReference Include="..\DbDataKit.DataModel\DbDataKit.DataModel.csproj" />
+    <ProjectReference Include="..\DbDataKit.Operations\DbDataKit.Operations.csproj" />
+    <ProjectReference Include="..\DbDataKit.Scripting.Abstractions\DbDataKit.Scripting.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
+  </ItemGroup>
+</Project>

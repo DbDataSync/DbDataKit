@@ -181,11 +181,13 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, str
             var held = await ServedAsync(kind, name, $"reading the {kind} {name}");
             var answer = await PublishAsync(new DefinitionPublishRequest(kind, name, File.ReadAllText(manifestPath), files, ExpectedVersion: held?.Latest ?? 0));
             if (!answer.Ok) throw Refused(answer, $"the {kind} {name}");
-            step($"Published the {kind} {name} to the Gateway.");
+            // a kind of trusted code (an action) is staged, and waits for an administrator's approval of the version before it can be made active
+            var staged = (string?)answer.Body["mode"] == "stage";
+            step(staged ? $"Staged the {kind} {name} on the Gateway as version {(int?)answer.Body["version"]}." : $"Published the {kind} {name} to the Gateway.");
             published.Add(new JsonObject
             {
                 ["kind"] = kind, ["name"] = name, ["version"] = (int?)answer.Body["version"], ["created"] = (bool?)answer.Body["created"], ["unchanged"] = (bool?)answer.Body["unchanged"],
-                ["files"] = files.Count, ["signature"] = (string?)answer.Body["signature"],
+                ["files"] = files.Count, ["signature"] = (string?)answer.Body["signature"], ["mode"] = staged ? "stage" : "serve",
             });
         }
         return published;

@@ -1,3 +1,4 @@
+using DbDataKit.Scripting.Abstractions;
 using System.Data.Common;
 using System.Diagnostics;
 using DbDataKit.Sync.Core.Config;

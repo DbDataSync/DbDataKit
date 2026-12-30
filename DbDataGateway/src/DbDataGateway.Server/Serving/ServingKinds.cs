@@ -31,7 +31,8 @@ public static class ServingKinds
     }
 
     /// <summary>The whole registry of a Gateway group's shared publish API: the serving kinds and the views' (<see cref="GatewayDefinitionKinds.All"/>).</summary>
-    public static DefinitionKinds Group(ViewPublishingSources sources) => Register(ViewDefinitions.Register(new DefinitionKinds(), sources));
+    /// <remarks><paramref name="entityModel"/> gives the text of a Store model the group holds by name, which a declarative action is checked against.</remarks>
+    public static DefinitionKinds Group(ViewPublishingSources sources, Func<string, string?> entityModel) => DbDataKit.Actions.ActionDefinitions.Register(Register(ViewDefinitions.Register(new DefinitionKinds(), sources)), entityModel);
 
     /// <summary>The registry of the serving kinds published through <see cref="DefinitionStore"/> (the views' two have their own publisher, with the validator's sources).</summary>
     public static DefinitionKinds All { get; } = Register(new DefinitionKinds());

@@ -26,4 +26,6 @@ public static class DefinitionKindNames
     public const string KnowledgeProject = "knowledge-project";
     public const string BuildMetadata = "build-metadata";
     public const string EmbeddingModel = "embedding-model";
+    /// <summary>An action an app, an agent or a person calls: trusted code, approved version by version.</summary>
+    public const string Action = "action";
 }

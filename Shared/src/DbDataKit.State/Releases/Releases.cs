@@ -79,7 +79,7 @@ public sealed record ReleaseItem(int Position, string Product, string Target, st
 public sealed record ReleaseRecord(string Id, string Name, string State, string CreatedBy, DateTimeOffset CreatedAt, string? ApprovedBy, DateTimeOffset? ApprovedAt, int? StoppedAt, string? StoppedReason, DateTimeOffset UpdatedAt, IReadOnlyList<ReleaseItem> Items);
 
 /// <summary>A release move that its state or its approval does not allow; the message says which and names the item when it is one.</summary>
-public sealed class ReleaseRefusedException(string message) : InvalidOperationException(message);
+public sealed class ReleaseRefusedException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
 
 /// <summary>Whether an approver holds the approval permission for an item (the host asks its identity home: the permission differs by product and kind).</summary>
 public interface IReleaseApprovalPermissions

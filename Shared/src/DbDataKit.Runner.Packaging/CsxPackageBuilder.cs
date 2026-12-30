@@ -17,7 +17,7 @@ public sealed class PackageBuildOptions
     public required string CacheDirectory { get; init; }
 
     /// <summary>NuGet v3 index addresses or folders in the global-packages layout (an offline feed), with the id patterns of source mapping; nuget.org when none is given.</summary>
-    public IReadOnlyList<PackageSource> Sources { get; init; } = [new PackageSource("https://api.nuget.org/v3/index.json")];
+    public IReadOnlyList<PackageSource> Sources { get; init; } = [new PackageSource(PackageSource.NuGetOrg)];
 
     /// <summary>Use the cache only: a package that is not there is an error and no source is asked.</summary>
     public bool Offline { get; init; }

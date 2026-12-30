@@ -213,6 +213,30 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Approving_a_release_approves_its_action_versions_on_the_target_as_the_approver_whoever_starts_it()
+    {
+        gwTest.Versions[2] = ("action: 1", [], null);
+
+        // an approval covers what exists: a release that names a version the source does not hold is not approved
+        var missing = (string)(await Call(HttpMethod.Post, "/api/releases", admin, new { name = "actions", items = new[] { GatewayItem("action", "submit-claim", 9) } })).Body!["id"]!;
+        var refused = await Call(HttpMethod.Post, $"/api/releases/{missing}/approve", admin);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Contains("has no version 9 of the action 'submit-claim'", (string)refused.Body!["error"]!);
+
+        var id = (string)(await Call(HttpMethod.Post, "/api/releases", admin, new { name = "actions", items = new[] { GatewayItem("action", "submit-claim", 2) } })).Body!["id"]!;
+        Assert.Equal("approved", (string)(await Call(HttpMethod.Post, $"/api/releases/{id}/approve", admin)).Body!["state"]!);
+        var starter = TestPeople.Session(app.Services, "Second administrator", ConsoleRole.Admin);
+        var done = await Call(HttpMethod.Post, $"/api/releases/{id}/start", starter);
+        Assert.Equal("succeeded", (string)done.Body!["state"]!);
+
+        Assert.Equal("Admin person", gwProd.Approved.Values.Single());
+        Assert.Equal(gwProd.Published["prod"].Version, gwProd.Active["prod"]);
+        Assert.Contains(gwProd.Calls, c => c == "PUT definitions/action/submit-claim by Second administrator");
+        Assert.Contains(gwProd.Calls, c => c == "POST definitions/action/submit-claim/approve by Admin person");
+        Assert.Contains(gwProd.Calls, c => c == "POST definitions/action/submit-claim/activate by Admin person");
+    }
+
+    [Fact]
     public async Task The_relay_checks_a_persons_role_for_a_gateways_publish_calls_before_it_forwards_them()
     {
         var before = gwProd.Calls.Count;

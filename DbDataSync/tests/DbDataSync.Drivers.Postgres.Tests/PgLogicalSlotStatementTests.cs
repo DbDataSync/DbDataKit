@@ -1,3 +1,4 @@
+using DbDataKit.Scripting.Abstractions;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;

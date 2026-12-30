@@ -402,7 +402,7 @@ through `/mcp`. Reading needs `viewer` on the console; every change needs `admin
 | --- | --- |
 | `release_list`, `release_show` | the releases with their items and each item's state |
 | `release_create` | a draft: packages on Runners and definitions on Gateways, each moved from one channel to the next, in order |
-| `release_approve` | the one approval of a draft; the approver needs `admin` on every item's target server, and a refusal names each item that lacks it |
+| `release_approve` | the one approval of a draft; the approver needs `admin` on every item's target server, and a refusal names each item that lacks it. It also approves each action version in the release ([publishing.md](publishing.md#approving-a-version-of-trusted-code)) |
 | `release_start`, `release_resume` | promote the items in order as the person, stopping at the first that fails; resume starts again at that item |
 | `release_abandon` | stop a release that has not finished; the items that ran stay promoted |
 
