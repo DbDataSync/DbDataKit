@@ -240,6 +240,15 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         using (var http = await ClientAsync(hosts[0], authority, token))
             await WaitAsync(async () => await HealthyAsync(http, "n2.test"), "the autopilot to call the second node healthy");
         applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
+        if (applied is null)
+            foreach (var host in hosts)
+            {
+                using var docker = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("docker", ["logs", "-t", $"{host.Prefix}-{VaultNodeContainerSpec.Service}"]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+                var errors = docker.StandardError.ReadToEndAsync(Cancel);
+                var output = await docker.StandardOutput.ReadToEndAsync(Cancel) + await errors;
+                Console.WriteLine($"=== {host.Placed.Node} {ids[hosts.IndexOf(host)]}\n" + string.Join("\n", output.Split('\n').Where(l => l.Contains("raft") || l.Contains("core:") || l.Contains("[ERROR]") || l.Contains("[WARN]"))));
+                hosts[0].Said.Log(Microsoft.Extensions.Logging.LogLevel.Error, default, $"=== {host.Placed.Node}\n" + string.Join("\n", output.Split('\n').Where(l => l.Contains("raft") || l.Contains("core:") || l.Contains("[ERROR]") || l.Contains("[WARN]"))), null, (t, _) => t);
+            }
         Assert.True(applied is not null, hosts[0].Said.Text);
         Assert.Equal(["n3.test"], applied!.Left!);
         using (var http = await ClientAsync(hosts[0], authority, token))
