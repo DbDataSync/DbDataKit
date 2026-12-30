@@ -2542,10 +2542,14 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: the Workspace has a kind of project `action`, whose actions are published to a Gateway as the definition kind `action`.** An action is a
   file `actions/<name>.yaml` (`action/1`): parameters, an output, a role, and either a code body in C# or SQL beside it or a declarative change of
-  one Store row (`where`, `from_state`, `to_state`, `fields`). The Workspace checks each file and shows it as a form; a deploy from the Builds tab
+  one Store row (`where`, `from_state`, `to_state`, `fields`). The body's language, files and parameter types are those of a Sync script, and a C# body's
+  packages are pinned in `<name>.lock` the same way. The Workspace checks each file and shows it as a form; a deploy from the Builds tab
   stages each action on the Gateway. The Gateway checks a declarative action against the Store model it holds and refuses an unknown attribute or
   state, naming it. Calling an action is not available yet. What to do: nothing.
 - **New: an administrator approves one exact version of trusted code, `POST /api/v1/definitions/{kind}/{name}/approve` `{"version": n}`, on a
   Gateway's or a Runner's shared publish API.** A version of an action cannot be made active in a channel until it is approved, and a publish of an
   action that asks to serve at once is refused. `GET /api/v1/definitions/{kind}/{name}` says for each version of such a kind whether it is approved.
   The console relays the call for an administrator of the Gateway. What to do: approve each version of an action before you activate it.
+- **New: a release promotes actions between Gateway groups.** The Releases screen offers the kind `action`. Approving a release approves the action
+  versions in it on their target, so a release is approved only once those versions exist on their source, and the approver's name is what each target
+  records. What to do: list the Store model an action changes before the action, when the target does not hold it yet.

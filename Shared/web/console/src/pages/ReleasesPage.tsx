@@ -35,7 +35,7 @@ export function ReleasesPage() {
   return (
     <ConsoleShell crumbs={[{ label: 'Releases', heading: true }]}>
       <div className="pane" data-testid="releases-page">
-        <div className="page-head"><h1 className="page-title">Releases</h1><span className="page-note">Packages and Gateway definitions promoted between groups in order, with one approval. A release is a sequence, not a transaction.</span></div>
+        <div className="page-head"><h1 className="page-title">Releases</h1><span className="page-note">Packages and Gateway definitions promoted between groups in order, with one approval, which also approves the action versions in it. A release is a sequence, not a transaction.</span></div>
         <ErrorBanner error={list.error ?? create.error ?? act.error} />
         {list.isSuccess && list.data.length === 0 && <div className="empty" data-testid="releases-empty">No release yet.</div>}
         {(list.data ?? []).map((r) => {

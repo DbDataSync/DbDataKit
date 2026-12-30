@@ -38,8 +38,8 @@ code:
 ```
 
 - **`parameters`** and **`output`** list values, each with a `name` (lower-case letters, digits and `_`), a `type` (`text`, `number`, `bool`,
-  `date`, `datetime` or `dropdown` with its `options`; `text` when none is given), `required` and a `description`. These are the types of a Sync
-  script's parameters. A caller receives the output's fields and nothing else.
+  `date`, `datetime` or `dropdown` with its `options`; `text` when none is given), `required` and a `description`. A caller receives the output's
+  fields and nothing else.
 - **`role`** is the role a caller holds to call the action. Without it, a declarative action needs `viewer`, because it writes through the Store as the
   person who calls it, so the Store's own rules decide what that person may change. A code action needs the role its effect class needs, as a command
   does: `viewer` to read, `operator` to write data, `approver` to change structure.
@@ -53,6 +53,11 @@ format is refused naming the file and both numbers.
 `code` gives the `language` (`csharp` or `sql`), the `effect` class (`target-read-only`, `target-data-writes`, `target-writes` and the others a
 command has), the `traits` it adds (`outward` for an action that sends mail) and the `connection` slot. The body is the file beside the action:
 `<name>.csx` for C#, with the script's `<name>.lock` when it names packages, or `<name>.sql` for SQL. A SQL body names a parameter as `@<name>`.
+
+A C# body names a package with `#r "nuget: Id, 1.2.3"`, an exact version. The hashes of its packages are kept in `<name>.lock` beside it. When
+the draft has that file, the build refuses a package whose bytes differ from it, naming the file; without it, the build records the hashes of what
+it downloaded in the published version, so the administrator's approval covers them. The build downloads packages through the Workspace's outbound
+list. An action whose body names no package has no lock file.
 
 The body is given nothing but its parameters and the connection slot it names: no secret, no network and no file. The slot is bound in each channel
 to a connection, and the suite opens the connection; the body never holds an address or a login. A SQL action must name its slot. An action runs as
@@ -103,6 +108,18 @@ declarative:
   fields: [status, comment]
 ```
 
+## What actions share with Sync scripts
+
+An action and a Sync script (`config/scripts/<name>.yaml`) have a manifest each, because a Sync script runs inside a replication on the rows it is
+given and has no caller, no output and no role, while an action is called by someone. What the two have in common is defined once, so they cannot
+drift apart:
+
+- the languages (`csharp`, `sql`), the files a body is kept in (`.csx`, `.sql`, `.lock`) and the parameter types, in
+  [`DbDataKit.Scripting.Abstractions`](../DbDataKit.Scripting.Abstractions). An action takes the types a caller can give a value of; a Sync script
+  also has the ones an operator fills in, such as a column or a secret;
+- how a `.csx` script's packages are pinned and compiled: `ScriptDirectives`, `PinnedPackages` and `CsxCompiler` of
+  [`DbDataKit.Scripting`](../DbDataKit.Scripting/README.md).
+
 ## An action is a command
 
 `ActionCommand.Describe` gives an action as an operation description, the form each service lists its operations in. An action is therefore offered
@@ -119,18 +136,24 @@ operation, which the decision point checks like any other.
 The Workspace's kind `action` keeps one file per action in `actions/`. Its template is the action `lookup-order` above with its SQL body. The Files
 area shows each action as a form drawn from `schemas/action.schema.json`, with the kind's check beside it. The check reads each file with the reader
 the Gateway uses, and names a body that is missing or empty, a file named other than its action, and a body no action names. The build writes each
-action as a Gateway definition: its file is the manifest, and its body and lock file are the version's files.
+action as a Gateway definition: its file is the manifest, and its body, with the lock file of a script that names packages, are the version's files.
 
 The kind `action` is trusted code. A deploy stages each action as a new version ("Staged the action submit-claim on the Gateway as version 3."), and
 a publish that asks to serve at once is refused. An administrator approves that exact version on the Gateway
 ([docs/publishing.md](../../../docs/publishing.md#approving-a-version-of-trusted-code)), and only then can the version be made active in a channel.
 A new version needs a new approval. The Gateway's validator reads the file, checks that its name is the one published, that a code action's body is
 among the version's files and that a declarative action has no files. It checks a declarative action against the newest version of the Store model
-the Gateway holds, in any channel, and refuses an action whose model the Gateway does not hold. A release does not move actions between Gateways:
-each group approves its own versions.
+the Gateway holds, in any channel, and refuses an action whose model the Gateway does not hold.
+
+A release moves actions between Gateway groups like every other Gateway definition. The release's approver holds the administrator role on every
+item's target server, so approving the release approves the action versions in it: when the release runs, each is published staged on the target,
+approved there in the approver's name and made active in the item's channel. A release is approved only once the versions of its actions exist on the
+server they are read from. A release that moves an action whose Store model the target does not hold lists the model's item before the action's.
 
 ## What is not built
 
+- Compiling a C# body before it runs: the Workspace's check and build read the file, the package directives and the lock, and no more. The body is
+  compiled with `DbDataKit.Scripting`, as a Sync script is, by what runs it.
 - Calling an action: a declarative action answered by the Gateway, and a code action run on a Runner with its result or its run's id. A code
   action is author code, so it is to run as a sandboxed task with the capability `hosted-connections`, its slot opened by the Runner's connector
   runtime ([docs/integrations.md](../../../docs/integrations.md), "How a package runs").

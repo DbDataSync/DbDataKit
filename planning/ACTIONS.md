@@ -10,16 +10,18 @@ than the caller, wait for the security model.
 
 - `action/1`, the Workspace's kind of project `action` and the published kind `action`, which an administrator approves version by version
   (`Shared/src/DbDataKit.Actions/README.md`; the approval call is in `docs/publishing.md`, "Approving a version of trusted code"). An action is
-  offered as a command spec (`ActionCommand`); nothing calls it yet.
+  offered as a command spec (`ActionCommand`); nothing calls it yet. A release promotes actions between Gateway groups and its approval approves them.
+- The languages, body files and parameter types of an action and a Sync script are one definition (`DbDataKit.Scripting.Abstractions`), and a C#
+  body's packages are pinned by one path (`PinnedPackages`). No C# body is compiled yet.
 - The action editor is the Workspace's generated form of `actions/*.yaml` (`docs/ui-editors.md`).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| ACTIONS-2 | The action host: declarative actions answered in Serving; code actions as a Runner run through path 1, reusing the Gateway's outbox of run requests (`RunRequestOutbox`, `DbDataKit.RunRequests`): the caller waits 10 seconds, then gets the run's id, which **Check again** reads (a page of its own for the run is this task's to build if it wants one); apps and agents call actions through it | none | L | an app's call of a code action returns its result within the wait or the run's id; a declarative action writes a Store row as the person |
+| ACTIONS-2 | The action host: declarative actions answered in Serving; code actions as a Runner run through path 1, the C# body compiled by the path a Sync script is (`CsxCompiler`, with the packages of `PinnedPackages` held to the version's lock), reusing the Gateway's outbox of run requests (`RunRequestOutbox`, `DbDataKit.RunRequests`): the caller waits 10 seconds, then gets the run's id, which **Check again** reads (a page of its own for the run is this task's to build if it wants one); apps and agents call actions through it | none | L | an app's call of a code action returns its result within the wait or the run's id; a declarative action writes a Store row as the person |
 | ACTIONS-3 | Elevated actions: an action principal per channel, grants to it approved by two people, run grants to people, audit and limits | ACTIONS-2 | L | a person with run but no data grant changes a row only through the action; the audit names the action, its version, the principal and the person |
-| ACTIONS-4 | The action editor's run with a sample input, and the console's approvals and grants of actions | ACTIONS-3 | M | Playwright: run an action with a sample; approve an exact version; grant run to a group |
+| ACTIONS-4 | The action editor's run with a sample input, and the console's approvals and grants of actions | ACTIONS-3 | M | Playwright: run an action with a sample; approve an exact version with the `deploy approve` operation; grant run to a group |
 
 ## Open designs
 
@@ -28,9 +30,9 @@ than the caller, wait for the security model.
 Confirmed by the owner on 2026-11-03, who approves grants decided on 2026-11-04.
 
 - **An action is one typed operation:** an input schema, an output schema, an effect class and a body; it may have side effects. Actions are agents'
-  custom tools and apps' custom server-side logic. One script format, `action/1`, generalises Sync's script manifest (a name, a kind, C# or SQL, declared
-  parameters, beside its code and lock file), adding the schemas, traits and the caller's context; Sync's slots stay kinds of it, and an old manifest is
-  refused naming the file. A body is a `.csx` script, SQL against a suite connection, a call to a command, or the declarative form
+  custom tools and apps' custom server-side logic. An action's file is `action/1`, a manifest of its own beside Sync's script manifest, which shares
+  its languages, body files, parameter types and package pinning (`Shared/src/DbDataKit.Actions/README.md`, "What actions share with Sync scripts").
+  A body is a `.csx` script, SQL against a suite connection, a call to a command, or the declarative form
   (plain or elevated). A callable action has a spec like a command, so it is an MCP tool, an agent tool and an endpoint apps call, under the same access rules. Python
   for actions is left out for now.
 - **Where it runs:** declarative actions in Serving, in process; code actions as a Runner run through path 1 (ACTIONS-2), sent through the Gateway's outbox of run requests (`docs/suite-trust.md`, "A Gateway group
@@ -69,39 +71,9 @@ Confirmed by the owner on 2026-11-03, who approves grants decided on 2026-11-04.
 **Open questions.** Where the approval records live if access grants move to the identity home; whether grants gain field and row conditions after the
 first version.
 
-## Proposed decisions
-
-### ACTIONS-P1: Sync's script manifest stays its own format beside `action/1`
-
-The design above says `action/1` generalises Sync's script manifest, Sync's slots become kinds of it, and an old manifest is refused naming the
-file. `action/1` was built without that: a Sync script keeps its manifest (`sync-script-config`, `ScriptConfig` with `schemaVersion`, `kind`,
-`language`, `parameters`), and an action is a separate file. The two share the parameter types by name only (`text`, `number`, `bool`, `date`,
-`datetime`, `dropdown`): `ActionValueType` repeats Sync's `ParameterType`.
-
-What a person sees today: Ana writes a transform script in a sync project as before, with `script.yaml` and `transform.csx`; Bo writes
-`actions/submit-claim.yaml` in an action project. Neither file is read as the other.
-
-- **A. Keep two formats (recommended).** A Sync script runs inside a replication on the rows it is given and has no caller, no input or output schema
-  and no role; an action is a callable operation. Folding them makes every Sync script carry keys it cannot use, changes Sync's loader, its
-  Workspace screens and every sync project for no new behaviour. The parameter types move to one definition both read when Sync next changes its
-  manifest.
-- **B. Fold Sync's manifest into `action/1`, as the design says.** One format for author code: a `kind` key (`action`, or one of Sync's slots), the
-  sync project's files rewritten, and the old manifest refused naming the file. It touches Sync's loader, the Workspace's sync screens and the
-  Runner's sync task, a task larger than L.
-
-**Answered by the owner (2026-12-29): C, with the code largely shared, and actions travel in releases.** Two manifests, one shared
-implementation, so actions and Sync scripts cannot drift: one definition of the parameter value types (`ActionValueType` copies Sync's
-`ParameterType`, ParameterDescriptor.cs), the language (`ActionLanguage` copies `ScriptLanguage`, ScriptConfig.cs), the body file names
-(`.csx`, `.sql`, `.lock`: ActionDefinition.cs, ActionProject.cs against `ScriptConfig.LockExtension` and ConfigPaths.cs), and one compile and
-lock path, used by both. If sharing that much moves most of Sync's script handling anyway, build B instead (one task: the format is open, so no
-migration, and the command line is not touched). Actions are promoted by releases like every other Gateway definition; the release's approver
-is the target's administrator, so approving the release approves those action versions. Also from the review: test that the approve route
-refuses a non-administrator (403) and writes its audit line; ACTIONS-4's "Done when" names a `deploy approve` operation; `FilesOf` lists
-`<name>.lock` for C# only when the action names packages, as the README says.
-
 ## Shared areas touched
 
-- `DbDataKit.Actions`, the Gateway's serving modules, the Runner's path 1, `docs/formats.json` (`action/1`), `docs/ui-editors.md`.
+- `DbDataKit.Actions`, `DbDataKit.Scripting` and `DbDataKit.Scripting.Abstractions`, the Gateway's serving modules, the Runner's path 1, `docs/formats.json` (`action/1`), `docs/ui-editors.md`.
 
 ## Sandbox
 
