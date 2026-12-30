@@ -22,7 +22,7 @@ namespace DbDataKit.Server;
 
 /// <summary>
 /// The dbdatakit console host: Kestrel over HTTPS serving the console's web app and the API behind it, with the shared sign-in (<see cref="SessionAuthRegistration"/>).
-/// People sign in through the identity home of the first Gateway that joined the console; the console's own accounts are its break-glass administrators, kept in its own
+/// People sign in through the identity home of the Gateway group <c>identity.home</c> names, the first Gateway that joins when it names none; the console's own accounts are its break-glass administrators, kept in its own
 /// state database, and the first of them is made by redeeming the invitation the console writes to <c>FIRST-RUN.txt</c> when it first starts.
 /// </summary>
 public static class ConsoleHost
@@ -194,7 +194,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new ConsoleStateConnections(settings.Volume, sp.GetRequiredService<EncryptedFileSecretStore>()));
         builder.Services.AddSingleton(RelayTimeouts.Default);
         builder.Services.AddSingleton<ConsoleRelay>();
-        builder.Services.AddSingleton<ConsoleHomeService>();   // the console's identity home, set up at the first Gateway that joins
+        builder.Services.AddSingleton<ConsoleHomeService>();   // the console's identity home, set up at the Gateway the settings name
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleHomeService>());
         builder.Services.AddSingleton<ConsoleConfigDistribution>();   // each server's configuration folder of the central repository, kept up to date on the server, and what the server changed taken in
         builder.Services.AddSingleton(sp => new ConsoleHostEgress(sp.GetRequiredService<ConsoleConfigDistribution>(), sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ILogger<ConsoleHostEgress>>(),
@@ -273,7 +273,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleQualityAlerts>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleQualityAlerts>());
         builder.Services.AddSingleton(sp => new SetupItems(sp.GetRequiredService<StateDatabase>()));
-        // People sign in through the identity home of the Gateway that joined first (ConsoleHome); the console's own accounts are its break-glass administrators, who sign in with a passkey
+        // People sign in through the identity home of the Gateway group settings.yaml names, the first Gateway that joins unless it names one (ConsoleHome); the console's own accounts are its break-glass administrators, who sign in with a passkey
         // when the home cannot be reached. Both kinds of session go through the same cookie and handler: the stores below answer for the console's accounts and then for the home's people.
         builder.Services.AddSingleton(sp =>
         {
@@ -281,7 +281,10 @@ public static class ConsoleHost
             var protector = sp.GetRequiredService<IDataProtectionProvider>().CreateProtector("dbdatakit-console.federated-session");
             return new FederatedUsers(sp.GetRequiredService<StateDatabase>(), FederationPolicy.With(protector.Protect, protector.Unprotect), sp.GetService<SessionSettings>(), sp.GetService<TimeProvider>());
         });
+        // the identity: section of settings.yaml names the Gateway group whose home people sign in through; one that does not read stops the console from starting
+        ConsoleIdentitySettings.Load(settings.SettingsPath);
         builder.Services.AddSingleton<ConsoleHome>();
+        builder.Services.AddSingleton(sp => new ConsoleIdentityHomeOperations(sp.GetRequiredService<ConsoleHome>()));
         builder.Services.AddSingleton(sp => new SignInMethod(SignInMethod.IdentityHome.Name) { Offered = () => sp.GetRequiredService<ConsoleHome>().Record is not null });
         builder.Services.AddSingleton<ISignOutHandler, FederationSignOut>();
         // what a person may do at the console: admin for its own accounts, the home's assignments in its app for everyone else
@@ -387,7 +390,7 @@ public static class ConsoleHost
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
                 // a further instance of a linked Gateway group: the linked Runner groups are given its address
                 app.Services.GetRequiredService<ConsoleGroupLinks>().InstancesChanged(server.InstanceId);
-                // the console's identity home is set up at its first Gateway
+                // the console's identity home is set up when its Gateway joins
                 app.Services.GetRequiredService<ConsoleHomeService>().Request(server.InstanceId);
                 // its configuration is taken into the central repository, its group linked with its partner group, and its folder sent back at once
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();

@@ -51,7 +51,7 @@ read the notification feed: losing them only shows the skipped items on the Home
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `session:`, `delivery:`, `quality:`, `upgrade:` (the release feed), `telemetry:` and `startup:` ("The console's settings file" below) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
+| `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `session:`, `delivery:`, `quality:`, `upgrade:` (the release feed), `telemetry:`, `startup:` and `identity:` ("The console's settings file" below) | data folder | the console writes `listen:` at its first start and `identity:` when it chooses or an administrator changes the identity home; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
 | The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), the install's channels list and which of them are production (`channels.yaml`, copied into each Gateway's and Runner's folder; [publishing.md](publishing.md#the-channels-list)), the console's `logs:` section (`logs.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's, Runner's and ODBC proxy's configuration folder (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, its kind and group, the ceiling of its roles and, for an ODBC proxy, its Flight listener | volume | the console, at each join | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): the key of its own suite certificate, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `sudo dbdatakit console secret set` for the state password | nothing |
@@ -79,12 +79,13 @@ read the notification feed: losing them only shows the skipped items on the Home
 | `upgrade` | the release feed |
 | `telemetry` | where the console sends its traces and metrics |
 | `startup` | whether the start skips the folder permissions check |
+| `identity` | `home`: the Gateway group whose identity home people sign in through ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)) |
 
 A section that is not in this list stops the console's start at the folder step. The message names the file, the line and the section, and the
 section it is closest to when there is one:
 
 ```
-/etc/dbdatakit/console/settings.yaml, line 4: 'sesion' is not a section of the console's settings. Did you mean 'session'? The sections are listen, state, setup, session, delivery, quality, upgrade, telemetry, startup.
+/etc/dbdatakit/console/settings.yaml, line 4: 'sesion' is not a section of the console's settings. Did you mean 'session'? The sections are listen, state, setup, session, delivery, quality, upgrade, telemetry, startup, identity.
 ```
 
 Remove the section or correct its name, then start the console again. A `runner:` section from a console that once ran packages itself is refused
@@ -316,7 +317,7 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 
 - **Protects:** the console's sign-in through the identity home. The console sends it to the home when it trades a person's sign-in or refresh token.
 - **Kept:** in the console's secret store, `dbdatakit:server:identity-home:client-secret`. It is never in an environment variable or a settings file.
-- **Made:** by the console, when it registers itself at the home of the first Gateway that joins it ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).
+- **Made:** by the console, when it registers itself at its identity home ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).
 - **Lost:** at its next start the console registers itself at the same home again, as a new client with a new secret. Until then nobody signs in through the home, and the sessions through the old client end. The break-glass administrators sign in as before.
 
 ### The group keys

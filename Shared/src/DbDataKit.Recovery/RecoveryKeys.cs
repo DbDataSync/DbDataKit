@@ -72,7 +72,7 @@ public static class RecoveryKeys
         new(ConsoleIdentityClientSecret, "The console's client secret at the identity home",
             Protects: "the console's sign-in through the identity home. The console sends it to the home when it trades a person's sign-in or refresh token.",
             Kept: "in the console's secret store, `dbdatakit:server:identity-home:client-secret`. It is never in an environment variable or a settings file.",
-            Made: "by the console, when it registers itself at the home of the first Gateway that joins it ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).",
+            Made: "by the console, when it registers itself at its identity home ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).",
             Rotates: null,
             Expires: null,
             Lost: "at its next start the console registers itself at the same home again, as a new client with a new secret. Until then nobody signs in through the home, and the sessions through the old client end. The break-glass administrators sign in as before."),
