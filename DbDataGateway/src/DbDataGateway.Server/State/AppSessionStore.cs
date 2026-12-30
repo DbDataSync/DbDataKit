@@ -27,7 +27,7 @@ public sealed class AppSessionStore(StateDatabase state, GroupSessionKey key) : 
                 Bind(insert, hash, session, sealedToken);
                 insert.ExecuteNonQuery();
             }
-            catch (Exception ex) when (IsDuplicate(ex))
+            catch (Exception ex) when (state.Dialect.IsUniqueViolation(ex))
             {
                 // another instance made the row between the update and the insert: the later answer is the update's
                 using var again = state.Command("serving", connection, "UPDATE {table:app_session} SET person = $identity, refresh_token = $token, expires_at = $expires, asked_at = $asked WHERE session_hash = $hash;");
@@ -91,9 +91,6 @@ public sealed class AppSessionStore(StateDatabase state, GroupSessionKey key) : 
         cmd.Bind(state, "now", now);
         cmd.ExecuteNonQuery();
     });
-
-    private static bool IsDuplicate(Exception ex) =>
-        ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("PRIMARY KEY", StringComparison.OrdinalIgnoreCase);
 
     private static string Key(string id) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id)));
 }

@@ -16,6 +16,9 @@ namespace DbDataKit.Runner.Api;
 public class RunnerPublishException(int status, string message, Exception? inner = null) : InvalidOperationException(message, inner)
 {
     public int Status { get; } = status;
+
+    /// <summary>The code a caller acts on (<see cref="RunnerRefusalCodes"/>), answered in the body; null for a refusal that is only words.</summary>
+    public string? Code { get; init; }
 }
 
 /// <summary>A binding that needs the administrator's confirmed choice (plan 27a IX17): a non-production channel of a slot uses the connection production uses. The scope is <c>bindings/runner/&lt;package&gt;/&lt;slot&gt;/&lt;channel&gt;</c>.</summary>
@@ -239,7 +242,8 @@ public sealed partial class RunnerPublishing
         foreach (var run in runs.Read(new RunQuery(RunnerNames.EngineService, Outcome: Monitoring.RunOutcome.Succeeded, Limit: 500, Package: name)))
         {
             if (run.PackageVersion != text || run.Channel is null || ReleaseChannelNames.IsProduction(channels, run.Channel)) continue;
-            if (runs.Logs(run.Id, null, 20).Any(l => l.Item == "dry-run" && l.Message.StartsWith("This is a dry run", StringComparison.Ordinal))) continue;
+            // only a dry run writes lines under this item
+            if (runs.Logs(run.Id, null, 20).Any(l => l.Item == DbDataKit.Jobs.Api.RunLogItems.DryRun)) continue;
             return true;
         }
 
@@ -444,7 +448,8 @@ public sealed partial class RunnerPublishing
     {
         ActivationState.Activated or ActivationState.WaitingForRuns => outcome,
         ActivationState.NothingStaged => throw new RunnerPublishException(404, outcome.Message),
-        ActivationState.NotReady => throw new RunnerPublishException(409, outcome.Message + (anywayHint ? " An administrator can activate it anyway (anyway: true): the instances that failed keep the previous version and say so, and the choice is recorded." : "")),
+        ActivationState.NotReady => throw new RunnerPublishException(409, outcome.Message + (anywayHint ? " An administrator can activate it anyway (anyway: true): the instances that failed keep the previous version and say so, and the choice is recorded." : ""))
+            { Code = RunnerRefusalCodes.NotReadyEverywhere },
         ActivationState.AlreadyDone => throw new RunnerPublishException(409, outcome.Message),
         _ => throw new RunnerPublishException(409, outcome.Message),
     };

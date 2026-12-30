@@ -114,7 +114,7 @@ public sealed partial class GatewayIdentities(
             {
                 // the editor sets scalars, so the list is taken out (when there is one) and the new one put in its place
                 var without = edit.Text.Length == 0 ? edit : YamlEditor.Remove(edit.Text, "jwt.mappings", AuthFile);
-                if (without.Text is null && without.Problem?.Message.Contains("was not found", StringComparison.Ordinal) == true) without = edit;
+                if (without.PathNotFound) without = edit;
                 edit = without.Text is null ? without
                     : without.Text.Length == 0 ? new EditResult("jwt:\n  mappings: " + MappingsYaml(mappings) + "\n", null)
                     : YamlEditor.Set(without.Text, "jwt.mappings", YamlValue.Raw(MappingsYaml(mappings)), AuthFile);

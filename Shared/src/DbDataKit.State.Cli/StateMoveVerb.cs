@@ -41,7 +41,7 @@ internal static class StateMoveVerb
             return StateExit.Settings;
         }
 
-        var target = StateSnapshotSupport.Other(parsed, "to-", opened.Session.Settings, opened.Session.File, out var problem);
+        var target = StateSnapshotSupport.Other(parsed, "to-", opened.Session.Settings, opened.Session.File, out var problem, out _);
         if (target is null)
         {
             await output.Error.WriteLineAsync(problem!);

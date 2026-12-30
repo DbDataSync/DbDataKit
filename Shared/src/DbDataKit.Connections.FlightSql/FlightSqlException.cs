@@ -57,18 +57,24 @@ public sealed class FlightSqlException : DbException
             StatusCode.Unavailable => " (the server could not be reached)",
             // The TLS handshake fails before any RPC, which gRPC reports as Internal with the cause
             // only in the detail text.
-            _ when IsTlsFailure(ex.Status.Detail) =>
+            _ when IsTlsFailure(ex.Status) =>
                 " (TLS failed — if the server's certificate is self-signed or from a private authority, " +
                 "enable 'Skip certificate validation' or trust the authority on this machine)",
             _ => "",
         };
 
         return new FlightSqlException($"Flight SQL call failed — {ex.StatusCode}{hint}{detail}", ex.StatusCode, ex,
-            isTls: ex.StatusCode is not (StatusCode.Unauthenticated or StatusCode.PermissionDenied or StatusCode.Unavailable) && IsTlsFailure(ex.Status.Detail));
+            isTls: ex.StatusCode is not (StatusCode.Unauthenticated or StatusCode.PermissionDenied or StatusCode.Unavailable) && IsTlsFailure(ex.Status));
     }
 
-    private static bool IsTlsFailure(string detail) =>
-        detail.Contains("SSL", StringComparison.OrdinalIgnoreCase)
-        || detail.Contains("certificate", StringComparison.OrdinalIgnoreCase)
-        || detail.Contains("AuthenticationException", StringComparison.OrdinalIgnoreCase);
+    /// <summary>A failed TLS handshake: the client keeps the exception that failed it, and it is in the status's debug exception.</summary>
+    private static bool IsTlsFailure(Status status)
+    {
+        for (var e = status.DebugException; e is not null; e = e.InnerException)
+            if (e is System.Security.Authentication.AuthenticationException || e is HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError }) return true;
+        return false;
+    }
 }
+
+/// <summary>The CA file a Flight SQL connection trusts cannot be read as certificates.</summary>
+public sealed class FlightSqlCaFileException(string message, Exception? inner = null) : InvalidOperationException(message, inner);

@@ -81,6 +81,7 @@ internal sealed class CredentialSession(GitCredential? credential)
     /// <summary>The sentence for a failed network call, in plain words and without the token; null when this was not an authentication failure.</summary>
     public string? Explain(Exception ex)
     {
+        // message text: libgit2 names the server's HTTP status in its words only
         var text = ex.Message;
         var asked = ex is RefusedSignal || Refused || text.Contains("401", StringComparison.Ordinal) || text.Contains("403", StringComparison.Ordinal) || text.Contains("authentication", StringComparison.OrdinalIgnoreCase);
         if (!asked) return null;

@@ -129,8 +129,8 @@ public sealed class OllamaEmbeddingGenerator(HttpClient http, ProviderClientOpti
         try { response = await ProviderHttp.SendAsync(http, options.Provider, request, stream: false, cancellationToken, options.ApiKey).ConfigureAwait(false); }
         catch (ModelProviderException ex) when (ex.Status == System.Net.HttpStatusCode.NotFound)
         {
-            var said = ex.Message.IndexOf(" It said:", StringComparison.Ordinal);
-            throw new ModelProviderException($"{options.Provider} has no embedding model '{model}' (or no /api/embed at this address). Pull the model on the server (`ollama pull {model}`) and check the address.{(said >= 0 ? ex.Message[said..] : "")}", false, ex.Status, ex);
+            var said = ex.ProviderSaid is { } words ? $" It said: {words}" : "";
+            throw new ModelProviderException($"{options.Provider} has no embedding model '{model}' (or no /api/embed at this address). Pull the model on the server (`ollama pull {model}`) and check the address.{said}", false, ex.Status, ex) { ProviderSaid = ex.ProviderSaid };
         }
         using (response)
         {

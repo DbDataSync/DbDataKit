@@ -108,7 +108,7 @@ public static partial class ViewsLoader
             if (problem.Key.Length > 0 && node is YamlMapping m && m.Entries.FirstOrDefault(e => e.Key.Value == problem.Key) is { } entry)
             {
                 // an unknown key is pointed at by its name, any other fault by its value
-                at = problem.Message.Contains("is not a key") ? entry.Key : entry.Value;
+                at = problem.UnknownKey ? entry.Key : entry.Value;
                 where = J(path, problem.Key);
             }
             Bad(ViewsCodes.InvalidValue, at, where, problem.Message);

@@ -38,6 +38,11 @@ class CheckMessagePaths(unittest.TestCase):
             'throw new IOException("`sandbox.yaml` in the settings folder of the sandbox launcher (`dbdatakit-sandbox`) on `runner-01` is not there.");'))
         self.assertEqual([], self.problems('Console.WriteLine($"Wrote {output}/package.zip; see runs/2026/log.txt.");'))
 
+    def test_a_path_that_names_its_machine_vm_and_container_passes(self):
+        self.assertEqual([], self.problems('Say($"/etc/dbdatakit/host.yaml (Host {h}, VM {v}, container {c}) cannot be read.");'))
+        self.assertEqual(1, len(self.problems('Say($"/etc/dbdatakit/host.yaml (Host {h}, container {c}) cannot be read.");')))
+        self.assertEqual(1, len(self.problems('Say("The file /var/lib/host/VM/container/x is not there.");')))
+
     def test_every_kind_of_absolute_path_is_found(self):
         for text in ("in /var/lib/dbdatakit", "at '/opt/dbdatakit/x'", "under C:\\\\ProgramData\\\\DbDataKit", "in D:/data now",
                      "in %ProgramData%\\\\DbDataKit", "(`/tmp/dbdatakit-host/host.sock`)", "home /home/robot here"):

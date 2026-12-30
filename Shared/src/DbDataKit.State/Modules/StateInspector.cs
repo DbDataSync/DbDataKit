@@ -136,6 +136,8 @@ public sealed class StateInspector : IDisposable
     public IReadOnlyList<RegisteredModule>? ReadRegistry()
     {
         if (Connection is null) return null;
+        // SQLite has no error code of its own for a table that is not there, so it is asked first
+        if (Engine == StateEngineIds.Sqlite && !SqliteHasRegistry(Connection)) return null;
         using var cmd = Connection.CreateCommand();
         cmd.CommandText = $"SELECT module, scope, schema_name, prefix, version, applied_by, applied_at FROM {_layout.Registry};";
         try
@@ -156,10 +158,27 @@ public sealed class StateInspector : IDisposable
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
     };
 
-    /// <summary>PostgreSQL 42P01 (undefined table), 3F000 (no such schema); SQL Server 208 (invalid object name); SQLite "no such table".</summary>
+    /// <summary>Whether the registry's table is there: a registry in an attached file that is not attached (the file is not there) is not.</summary>
+    private bool SqliteHasRegistry(DbConnection connection)
+    {
+        var dot = _layout.Registry.IndexOf('.', StringComparison.Ordinal);
+        if (dot > 0)
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT 1 FROM pragma_database_list WHERE name = $name;";
+            var parameter = cmd.CreateParameter();
+            parameter.ParameterName = "$name";
+            parameter.Value = _layout.Registry[..dot];
+            cmd.Parameters.Add(parameter);
+            if (cmd.ExecuteScalar() is null) return false;
+        }
+
+        return _dialect.TableExists(connection, _layout.Registry);
+    }
+
+    /// <summary>PostgreSQL 42P01 (undefined table), 3F000 (no such schema); SQL Server 208 (invalid object name).</summary>
     private static bool IsMissingObject(DbException ex) => ex switch
     {
-        SqliteException sqlite => sqlite.SqliteErrorCode == 1 && sqlite.Message.Contains("no such table", StringComparison.OrdinalIgnoreCase),
         _ when ex.SqlState is "42P01" or "3F000" => true,
         _ => ex.GetType().Name == "SqlException" && Convert.ToInt32(ex.GetType().GetProperty("Number")?.GetValue(ex), CultureInfo.InvariantCulture) == 208,
     };

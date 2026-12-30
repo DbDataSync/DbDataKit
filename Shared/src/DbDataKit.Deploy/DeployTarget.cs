@@ -10,6 +10,9 @@ public sealed class DeployException(string message, int status, JsonObject? adop
 
     /// <summary>Set when a Gateway refused for want of an adoption: the data source a model would go on and who made it (<c>data_source</c>, <c>made_by</c>). A screen asks the person and deploys again with <c>adopt</c>.</summary>
     public JsonObject? Adopt { get; } = adopt;
+
+    /// <summary>The <c>code</c> of a Runner's refusal (<see cref="DbDataKit.Runner.RunnerRefusalCodes"/>); null when the refusal has none.</summary>
+    public string? Code { get; init; }
 }
 
 /// <summary>The products a deploy goes to, and how a server's own name (<c>GET /version</c>) says which.</summary>

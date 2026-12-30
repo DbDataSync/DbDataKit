@@ -271,7 +271,7 @@ internal sealed class ModelLowering(IReadOnlyList<ModelDefinition> models, IRead
             query = PlanLowerer.Lower(json, described.Columns!.Select(c => c.Name).ToList(), GrainOf, policy, authorAliases: written?.Select(a => (a.SchemaName, a.Name, a.Alias)).ToList());
         }
         catch (LoweringException ex) when (ex.Kind == "parser") { return (null, new Diagnostic(DiagnosticCatalog.SqlParseFailure, new(queryFile, 0, 0), $"The DuckDB parser reported: {ex.Message}")); }
-        catch (LoweringException ex) when (ex.Kind is "binder" or "catalog" && ex.Message.StartsWith("Table with name", StringComparison.Ordinal))
+        catch (LoweringException ex) when (ex.MissingTable)
         {
             return (null, new Diagnostic(DiagnosticCatalog.UpstreamNotFound, new(queryFile, 0, 0), $"{name}: {ex.Message.Split('\n')[0]}"));
         }

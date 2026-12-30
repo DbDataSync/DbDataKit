@@ -63,7 +63,7 @@ public sealed class TcpChannelListener : IDisposable
         catch (SocketException e)
         {
             socket.Dispose();
-            throw new VmKeeperException($"The channel cannot listen on TCP port {port} ({e.SocketErrorCode}).", e);
+            throw new VmChannelListenException($"The channel cannot listen on TCP port {port} ({e.SocketErrorCode}).", e);
         }
     }
 

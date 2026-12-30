@@ -149,5 +149,5 @@ public sealed class RunnerCalls
 
     /// <summary>A Runner's refusal as a status: 502 when it could not be reached, 403 or 404 when it said so (404 only when <paramref name="notFound"/>), 409 otherwise.</summary>
     internal static DeployException Refused(RunnerClientException ex, bool notFound = true) =>
-        new(ex.Message, ex.Message.Contains("could not be reached", StringComparison.Ordinal) ? 502 : ex.Message.Contains("(403)", StringComparison.Ordinal) ? 403 : notFound && ex.Message.Contains("(404)", StringComparison.Ordinal) ? 404 : 409);
+        new(ex.Message, ex.Unreachable || ex.Status == 502 ? 502 : ex.Status == 403 ? 403 : notFound && ex.Status == 404 ? 404 : 409) { Code = ex.Code };
 }

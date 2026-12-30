@@ -44,9 +44,10 @@ public sealed class GatewayViewsPublishing(DefinitionStore store, StateDatabase 
         if (!ViewDefinitions.Kinds.Contains(kind)) return Refused(404, $"There is no kind '{kind}'; the kind of a published page is `{ViewDefinitions.Page}`.");
         if (!ValidName(name)) return Refused(400, "A document's name is letters, digits, dots, dashes and underscores (up to 64), starting with a letter or digit.");
         if (string.IsNullOrWhiteSpace(text)) return Refused(400, "There is no document: the body is {\"text\": \"<the file's yaml or json>\", \"expected_version\": <number, or absent>}.");
+        IReadOnlyList<string> depends = [];
         try
         {
-            var depends = ViewDefinitions.DependsOn(kind, name, text, ModelVersion);
+            depends = [.. ViewDefinitions.DependsOn(kind, name, text, ModelVersion)];
             var before = store.Current(kind, name)?.Version;
             var result = publisher.Publish(new PublishRequest(kind, name, text, by, DefinitionStore.Production, PublishMode.Serve, depends, note, ExpectedVersion: expectedVersion));
             return new ViewsPublishOutcome(200, new JsonObject
@@ -59,11 +60,11 @@ public sealed class GatewayViewsPublishing(DefinitionStore store, StateDatabase 
         {
             // a version the channel's models cannot carry is not a malformed request, but a state of the group
             var status = ex.Reason is PublishRefusal.DependencyNotActive or PublishRefusal.Format ? 409 : 400;
-            return Refused(status, ex.Message + Hint(ex.Message));
+            return Refused(status, ex.Message + Hint(depends));
         }
         catch (DefinitionRejectedException ex)
         {
-            return Refused(400, ex.Message + Hint(ex.Message));
+            return Refused(400, ex.Message + Hint(depends));
         }
         catch (DefinitionConflictException ex)
         {
@@ -71,8 +72,9 @@ public sealed class GatewayViewsPublishing(DefinitionStore store, StateDatabase 
         }
     }
 
-    private static string Hint(string message) =>
-        message.Contains("DBD-VIEW-060", StringComparison.Ordinal) && message.Contains("no version", StringComparison.OrdinalIgnoreCase)
+    /// <summary>What to add to a refusal when the document depends on a model version the group does not have.</summary>
+    private string Hint(IReadOnlyList<string> depends) =>
+        ViewDefinitions.PinnedModels(depends).Any(m => m.Value == 0 || store.Get(ModelKind, m.Key.ToLowerInvariant(), m.Value) is null)
             ? " (A document depends on a semantic model published to the group, as `dbdatabuild` or the semantic-models API does; a model set up in server.yaml is not one.)"
             : "";
 

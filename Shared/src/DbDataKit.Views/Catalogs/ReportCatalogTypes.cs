@@ -87,6 +87,9 @@ public sealed record ReportCatalogOpening(string Key, string Mode, string Title,
 public sealed class ReportCatalogException(string code, string message, Exception? inner = null) : Exception(message, inner)
 {
     public string Code { get; } = code;
+
+    /// <summary>The HTTP status an external report server answered with, when that is why; null otherwise.</summary>
+    public int? HttpStatus { get; init; }
 }
 
 /// <summary>

@@ -116,6 +116,33 @@ failure gets the classified words of `DbDataKit.Connections`; any other failure 
 the caller abandoned and one the server could not read (`BadHttpRequestException`) are not failures. When the answer had started before the
 exception, the detail is still kept and logged, and the caller sees a broken answer.
 
+## No code decides by the words of a message
+
+A message is written for the person who reads it. A library changes its words in its next release and we change ours when we edit a sentence, and
+code that searched for the old words then does the other thing without failing. So code tells one failure from another by something made for
+that:
+
+- A failure of ours that a caller acts on has a type of its own, or a property set by the code that throws it. A Runner's refusal carries a
+  `code` in its answer (`not_ready_everywhere`), and the caller reads the code and the HTTP status.
+- A database error is told by the driver's error number or SQLSTATE: the state engines in `StateDatabaseErrors` and each state dialect's
+  `IsUniqueViolation`, connections in the failure mapper of their provider.
+
+```csharp
+catch (DeployException ex) when (ex.Code == RunnerRefusalCodes.NotReadyEverywhere)
+```
+
+Some libraries say what went wrong in words only: DuckDB for an error found while a statement is prepared, unixODBC for a driver it cannot open,
+Analysis Services, libgit2 for an HTTP status, Kestrel for the port it could not bind. Code that has to read those words says why in a comment
+that starts `message text:`, and the error it was read from is passed on with its own message.
+
+```csharp
+// message text: libgit2 names the server's HTTP status in its words only
+var text = ex.Message;
+```
+
+`scripts/check_message_matching.py` fails on product code that searches a message (`Contains`, `StartsWith`, a regular expression, a comparison
+with a literal) and has no such comment.
+
 ## A message names a file by its service
 
 A message that points at a file or a folder names the program that uses it, the server it runs on, and the path in that program's own folder.
@@ -170,7 +197,12 @@ with an absolute path in it. It finds these:
 - A hole that names a string constant holding an absolute path: `$"No launcher answers on {DefaultSocket}."`.
 
 A string with no space (`"/etc/dbdatakit"` as a constant) is a value, and the check does not read it. A raw string literal (`"""..."""`) holds a
-file or a script the code writes, and the check skips it too. It does not count a string constant whose declaration is marked as below. Text that names an absolute path on purpose says why in a comment with the words
+file or a script the code writes, and the check skips it too. It does not count a string constant whose declaration is marked as below.
+
+A message passes when its words, the paths left out, say where the path is: the machine (`host`, `machine` or `server`), the `VM` and the
+`container`. Example: `$"/etc/dbdatakit/host.yaml (Host {machine}, VM {vm}, container {container}) cannot be read."` passes.
+
+Other text that names an absolute path on purpose says why in a comment with the words
 `absolute path`, on its line or one of the three lines above it. A shell command that a container runs, or a file of the operating system as in
 the list above, is marked this way. The check does not follow a path through a variable, so a message built from a `path` variable is held to
 the rule by review. Messages built from a path variable that still show the full path: the console's `settings.yaml` parse errors, the YAML
