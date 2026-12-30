@@ -62,7 +62,11 @@ public sealed class GatewayConnectionCopies(ConnectionCopies copies, ISecretReso
 
         string? definition;
         try { definition = JsonNode.Parse(body ?? "") is JsonObject sent && sent["definition"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null; }
-        catch (JsonException) { definition = null; }
+        catch (JsonException)
+        {
+            // recovery: a body that is not JSON names no definition, which the check below says
+            definition = null;
+        }
         var check = ConnectionCopyRules.Check(name, definition, "this Gateway");
         if (!check.Ok)
         {
@@ -92,8 +96,16 @@ public sealed class GatewayConnectionCopies(ConnectionCopies copies, ISecretReso
                 {
                     using var value = await secrets.ResolveAsync(SecretRef.Parse(reference), ct);
                 }
-                catch (SecretNotFoundException ex) { problem = ex.Detail ?? $"This Gateway holds no secret for '{reference}'."; }
-                catch (Exception ex) when (ex is ArgumentException or FormatException) { problem = $"'{reference}' is not a secret reference this Gateway can parse."; }
+                catch (SecretNotFoundException ex)
+                {
+                    // recovery: the answer says which reference does not resolve here, and why
+                    problem = ex.Detail ?? $"This Gateway holds no secret for '{reference}'.";
+                }
+                catch (Exception ex) when (ex is ArgumentException or FormatException)
+                {
+                    // recovery: the answer names the reference that does not parse
+                    problem = $"'{reference}' is not a secret reference this Gateway can parse.";
+                }
                 checks.Add(new JsonObject { ["path"] = path, ["reference"] = reference, ["resolves"] = problem is null, ["problem"] = problem });
             }
 

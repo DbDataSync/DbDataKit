@@ -1,4 +1,6 @@
 using DbDataKit.Testing.State;
+using DbDataKit.Connections;
+using DbDataKit.Dialect;
 using DbDataKit.Connections.Bindings;
 using DbDataKit.Monitoring;
 using DbDataKit.State;
@@ -17,18 +19,26 @@ public sealed class ServerAlerterTests : IDisposable
         if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
     }
 
-    private const string Hook = "schema: connection/2\nkind: http\nname: ops-hook\nendpoint: \"http://127.0.0.1:1/in\"\nwebhook: { format: signed, allow_private: [ 127.0.0.1 ] }\nsign_in: { method: signed_webhook, key_secret: \"secret:hooks/signing\", name: X-Signature }\n";
+    private const string Hook = "schema: connection/2\nkind: http\nname: ops-hook\nendpoint: \"http://127.0.0.1:1/in\"\nwebhook: { format: signed, allow_private: [ 127.0.0.1 ] }\nsign_in: { method: signed_webhook, key_secret: \"vault:team/hooks#signing\", name: X-Signature }\n";
 
-    private static BindingSet Bound() => BindingsLoader.Load("bindings: 1\ndelivery:\n  ops: ops-hook\n  people: people-mail\n", "bindings.yml").Bindings!;
+    private static BindingSet Bound() => BindingsLoader.Load("bindings: 1\ndelivery:\n  ops: { dev: ops-hook, prod: ops-hook }\n  people: people-mail\n", "bindings.yml").Bindings!;
 
     private static AlertRule Rule(string kind, int cooldown = 60, bool enabled = true) =>
         new(kind, enabled, "ops", [], cooldown, null) { Written = true };
+
+    private static ConnectionDefinition Definition(string text) => ConnectionDefinitionLoader.LoadConnectionOfAnyKind(text, "ops-hook").Definition!;
+
+    // the console's channels: both names are bound in every release channel the test asks about
+    private static ChannelResolution Resolved(string channel, string release) => new(new ScriptedChannel(channel, _ => DeliveryResult.Sent()), Bound().OfKind(SlotKind.Delivery).First(s => s.Name == channel).Resolve(release).Primary!.Connection, release, null);
+
+    private static ServerAlertPlan Plan(IReadOnlyList<AlertRule> rules, IReadOnlyList<string> kinds, string connection = Hook, IReadOnlyCollection<string>? served = null) =>
+        ServerAlertFolder.Plan(rules, Bound(), kinds, served ?? ReleaseChannelList.Default.Names.ToList(), ReleaseChannelList.Default, Resolved, name => name == "ops-hook" ? Definition(connection) : null);
 
     private void Write(IReadOnlyList<AlertRule> rules, IReadOnlyList<string> kinds)
     {
         var text = rules.Aggregate((string?)null, (held, rule) => AlertRulesFile.With(held, rule, AlertRulesFile.FileName));
         var listed = AlertRulesFile.Load(text, AlertRulesFile.FileName).Rules!;
-        foreach (var (path, content) in ServerAlertFolder.Copy(listed, Bound(), name => name == "ops-hook" ? Hook : null, kinds))
+        foreach (var (path, content) in Plan(listed, kinds).Files)
         {
             var file = Path.Combine(_folder, path.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -36,23 +46,44 @@ public sealed class ServerAlerterTests : IDisposable
         }
     }
 
-    private ServerAlerter Alerter(DeliveryHarness h, LinkBook links, IReadOnlyList<string> kinds, IAlertSource? runs = null, Func<bool>? leads = null, RecordingFeed? feed = null) =>
-        new(_folder, h.Database, "runner", "one", kinds, links, new MapResolver(new()), runs, leads, feed, time: h.Clock);
+    private ServerAlerter Alerter(DeliveryHarness h, LinkBook links, IReadOnlyList<string> kinds, IAlertSource? runs = null, Func<bool>? leads = null, RecordingFeed? feed = null, string connection = Hook) =>
+        new(_folder, h.Database, "runner", "one", kinds, links, new MapResolver(new()), name => name == "ops-hook" ? connection : null, runs, leads, feed, time: h.Clock);
 
     [Fact]
     public void The_copy_holds_only_what_the_rules_that_are_on_name_and_nothing_while_none_is()
     {
-        var bindings = Bound();
-        Assert.Empty(ServerAlertFolder.Copy([Rule(AlertKinds.FailedRun, enabled: false)], bindings, _ => Hook, ServerAlertFolder.RunnerKinds));
+        var off = Plan([Rule(AlertKinds.FailedRun, enabled: false)], ServerAlertFolder.RunnerKinds);
+        Assert.Empty(off.Files);
+        Assert.Empty(off.Connections);
         Write([Rule(AlertKinds.FailedRun), Rule(AlertKinds.StaleLink)], ServerAlertFolder.GatewayKinds);
 
         var files = Directory.GetFiles(_folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(_folder, f).Replace('\\', '/')).Order(StringComparer.Ordinal);
-        Assert.Equal(["alerting/alerts.yml", "alerting/bindings.yml", "alerting/connections/ops-hook.yml"], files);
+        Assert.Equal(["alerting/alerts.yml", "alerting/bindings.yml"], files);
         Assert.DoesNotContain("failed-run", File.ReadAllText(Path.Combine(_folder, "alerting", "alerts.yml")));
         Assert.DoesNotContain("people-mail", File.ReadAllText(Path.Combine(_folder, "alerting", "bindings.yml")));
         foreach (var file in Directory.GetFiles(_folder, "*", SearchOption.AllDirectories))
             Assert.Null(ServerAlertFolder.Check(Path.GetRelativePath(_folder, file).Replace('\\', '/'), File.ReadAllText(file)));
         Assert.Contains("alerting/alerts.yml", ServerAlertFolder.Check(ServerAlertFolder.AlertsFile, "alerts: 1\nnothing: true\n"));
+        Assert.Equal(["ops-hook"], Plan([Rule(AlertKinds.StaleLink)], ServerAlertFolder.GatewayKinds).Connections);
+    }
+
+    [Fact]
+    public void A_rule_a_server_cannot_send_is_left_out_with_the_reason()
+    {
+        var own = Plan([Rule(AlertKinds.StaleLink)], ServerAlertFolder.GatewayKinds, Hook.Replace("vault:team/hooks#signing", "secret:hooks/signing"));
+        Assert.Empty(own.Files);
+        Assert.Empty(own.Connections);
+        Assert.Contains("holds `vault:` references only, in a zone those servers can read.", Assert.Single(own.Problems));
+
+        var unserved = Plan([Rule(AlertKinds.StaleLink)], ServerAlertFolder.GatewayKinds, served: ["dev"]);
+        Assert.Empty(unserved.Files);
+        Assert.Contains("does not serve the release channel 'prod'", Assert.Single(unserved.Problems));
+
+        var one = Plan([Rule(AlertKinds.StaleLink) with { ReleaseChannel = "dev" }], ServerAlertFolder.GatewayKinds);
+        var bindings = BindingsLoader.Load(one.Files[ServerAlertFolder.BindingsFile], "bindings.yml").Bindings!;
+        var slot = Assert.Single(bindings.OfKind(SlotKind.Delivery));
+        Assert.Equal("ops-hook", slot.Resolve("dev").Primary?.Connection);
+        Assert.Null(slot.Resolve("prod").Primary);
     }
 
     [Theory]

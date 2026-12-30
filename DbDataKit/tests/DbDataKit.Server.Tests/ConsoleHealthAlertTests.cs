@@ -98,4 +98,68 @@ public sealed class ConsoleHealthAlertTests : IAsyncLifetime
         Service<ConsoleServerAlerts>().KeepCopies();
         Assert.False(File.Exists(file));
     }
+
+    [Fact]
+    public async Task A_backup_is_old_after_twice_the_servers_backup_interval_and_a_kept_alert_stays_as_severe()
+    {
+        var last = DateTimeOffset.UtcNow.AddHours(-30);
+        await using var hourly = await PairableServer.StartAsync(instanceId: "workspace-hourly", map: app =>
+            app.MapGet("/api/v1/recovery", () => Results.Json(new { state = new { backup = new { directory = "/data/backups", last, last_outcome = "succeeded", every_hours = 6 } } })));
+        await using var daily = await PairableServer.StartAsync(instanceId: "workspace-daily", map: app =>
+            app.MapGet("/api/v1/recovery", () => Results.Json(new { state = new { backup = new { directory = "/data/backups", last, last_outcome = "succeeded", every_hours = 24 } } })));
+        await hourly.JoinAsync(rig.App, name: "Hourly");
+        await daily.JoinAsync(rig.App, name: "Daily");
+        var (delivery, alerts, _) = Build(AlertKinds.OldBackup);
+        await alerts.RunOnceAsync();
+
+        var told = Assert.Single(Failing(delivery));
+        Assert.Contains("Hourly's state is from", told.LastMessage);
+        Assert.Contains("more than 12 h ago", told.LastMessage);
+    }
+
+    [Fact]
+    public async Task A_gateway_gets_its_alert_connection_through_the_hand_over_and_the_alerts_status_says_what_it_lacks()
+    {
+        var held = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+        var resolves = false;
+        await using var gateway = await PairableServer.StartAsync(product: ServerProducts.Gateway, instanceId: "gateway-1", map: app =>
+        {
+            app.MapGet("/api/v1/connection-copies", () => Results.Json(new
+            {
+                copies = held.Select(c => new
+                {
+                    name = c.Key, version = ConnectionCopyVersion.Of(c.Value), definition = c.Value, used_by = Array.Empty<object>(), shadowed_by_file = false,
+                    secrets = new[] { new { reference = "vault:team/hooks#signing", resolves, problem = resolves ? null : "The vault does not answer." } },
+                }),
+            }));
+            app.MapPut("/api/v1/connection-copies/{name}", async (string name, HttpContext context) =>
+            {
+                held[name] = (string)(await System.Text.Json.Nodes.JsonNode.ParseAsync(context.Request.Body))!["definition"]!;
+                return Results.Json(new { name });
+            });
+        });
+        await gateway.JoinAsync(rig.App, ServerRole.Admin, name: "Gate");
+        var connections = Service<ConsoleConnections>();
+        Directory.CreateDirectory(connections.Folder);
+        var definition = "schema: connection/2\nkind: http\nname: ops-hook\nendpoint: \"https://hooks.example.com/in\"\nwebhook: { format: signed }\nsign_in: { method: signed_webhook, key_secret: \"vault:team/hooks#signing\", name: X-Signature }\n";
+        File.WriteAllText(connections.FileOf("ops-hook"), definition);
+        File.WriteAllText(Service<ConsoleBindings>().File, "bindings: 1\ndelivery:\n  ops: ops-hook\n");
+        var delivery = Service<ConsoleDelivery>();
+        Assert.True(delivery.AlertRules.Set(new AlertRule(AlertKinds.StaleLink, true, "ops", [], 60, null), 0));
+        var servers = Service<ConsoleServerAlerts>();
+        var instance = Service<ConsoleInstances>().All().Single(i => i.InstanceId == "gateway-1");
+        async Task<ServerAlertState> Status() => (await servers.StatusAsync([], default)).Single(s => s.Server == "gateway-1");
+
+        Assert.Contains("holds no copy of the connection 'ops-hook'", string.Join(" ", (await Status()).Problems));
+        await servers.HandOverAsync(instance, default);
+        Assert.Equal(definition, held["ops-hook"]);
+        Assert.Contains("cannot read `vault:team/hooks#signing`", string.Join(" ", (await Status()).Problems));
+        resolves = true;
+        Assert.True((await Status()).Ready);
+
+        File.WriteAllText(connections.FileOf("ops-hook"), definition.Replace("/in", "/v2"));
+        Assert.Contains("holds an older copy", string.Join(" ", (await Status()).Problems));
+        await servers.HandOverAsync(instance, default);
+        Assert.Contains("/v2", held["ops-hook"]);
+    }
 }
