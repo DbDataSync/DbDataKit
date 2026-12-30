@@ -302,7 +302,7 @@ internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogge
 
     public void WouldDo(string what) => backend.Log("Information", $"Dry run, would: {what}", DryRunItem);
 
-    public const string DryRunItem = "dry-run";
+    public const string DryRunItem = RunLogItems.DryRun;
 
     public Guid Id => identity.RunId;
 

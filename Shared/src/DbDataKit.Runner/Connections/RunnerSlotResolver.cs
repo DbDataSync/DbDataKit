@@ -136,7 +136,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
 
                     break;
                 default:
-                    throw new SlotResolutionException($"The slot '{slot.Name}' names the injection form '{slot.Env}', which this runner does not know.");
+                    throw new SlotResolutionException($"The slot '{slot.Name}' names the injection form '{slot.Env}', which this runner does not know.") { AboutConnection = true };
             }
         }
 
@@ -328,11 +328,11 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
     {
         try
         {
-            return catalog.Find(connection) ?? throw new SlotResolutionException($"The slot '{slot}' is bound to the connection '{connection}', which this runner does not know (no connection/1 of that name).");
+            return catalog.Find(connection) ?? throw new SlotResolutionException($"The slot '{slot}' is bound to the connection '{connection}', which this runner does not know (no connection/1 of that name).") { AboutConnection = true };
         }
         catch (InvalidDataException ex)
         {
-            throw new SlotResolutionException($"The connection '{connection}' bound to the slot '{slot}' cannot be read: {ex.Message}", ex);
+            throw new SlotResolutionException($"The connection '{connection}' bound to the slot '{slot}' cannot be read: {ex.Message}", ex) { AboutConnection = true };
         }
     }
 

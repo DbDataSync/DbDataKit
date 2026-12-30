@@ -20,7 +20,7 @@ public static class OdbcPrerequisite
             var states = odbc.Errors.Cast<OdbcError>().Select(x => x.SQLState).ToList();
             if (states.Contains("IM002"))
                 return "the ODBC driver or data source named in the login was not found (no such driver in odbcinst.ini and no such DSN; the vendor's driver must be installed)";
-            // unixODBC reports a driver it cannot open as a warning (01000), and its text is the only thing that tells it from any other: the text is read, never repeated
+            // message text: unixODBC reports a driver it cannot open as a warning (01000) with no native error number, so only its text tells it from any other; the text is read, never repeated
             if (states.Contains("IM003") || odbc.Errors.Cast<OdbcError>().Any(x => x.SQLState == "01000" && x.Message.Contains("Can't open lib", StringComparison.Ordinal)))
                 return "the ODBC driver named in the login is not installed or could not be loaded (it is not listed in odbcinst.ini, or its file is missing, or a library it needs is)";
             if (states.Contains("IM004") || states.Contains("IM014"))

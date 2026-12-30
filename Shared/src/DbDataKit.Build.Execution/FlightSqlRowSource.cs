@@ -84,7 +84,7 @@ internal sealed class FlightSqlRowSource : IRowSource, IMetadataCatalog, IServer
         try
         {
             try { await connection.OpenAsync(ct); }
-            catch (InvalidOperationException ex) when (ex.Message.StartsWith("The CA file", StringComparison.Ordinal)) { throw new FlightSqlLoginException("The ca_file of the Flight SQL login could not be read as a PEM file of certificates.", ex); }
+            catch (FlightSqlCaFileException ex) { throw new FlightSqlLoginException("The ca_file of the Flight SQL login could not be read as a PEM file of certificates.", ex); }
             return new FlightSqlRowSource(login, connection);
         }
         catch { connection.Dispose(); throw; }

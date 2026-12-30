@@ -108,6 +108,7 @@ public sealed class StateSnapshotService(ISecretResolver? secrets = null, TimePr
             var statistics = effective.BulkLoader as IBulkLoadStatistics;
             return new StateImportResult(result, ImportSummary(target, result, statistics), statistics?.Batches ?? 0, statistics?.Rows ?? 0);
         }
+        // message text: only asks whether the redactor changes the words, not what they say
         catch (SnapshotImportException ex) when (ex.Message != redactor.Apply(ex.Message))
         {
             throw new SnapshotImportException(ex.Reason, redactor.Apply(ex.Message), ex.CompletedModules, ex);

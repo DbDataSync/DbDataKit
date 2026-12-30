@@ -161,7 +161,7 @@ A removal is committed by a majority of the voters left after it, so a node remo
 reaches a majority again. Before it removes anything, the reconciler counts which nodes answer: the leader's autopilot calls the node healthy, the
 node answers the reconciler at its own address on port 8200, unsealed, with its node certificate, and within 5 seconds the node has applied the
 Raft log as far as the reconciler's own node knows it committed (`sys/leader`). The autopilot alone still calls a node healthy for some seconds
-after it stopped, and a node that was just started again answers before the leader's log reaches it. Removing a voter then would leave the leader
+after it stopped, and a node that was just started again answers before the leader's log reaches it. Removing a voter then can leave the leader
 without a majority, and it would step down. The reconciler removes the nodes that do not answer first, and holds back a removal when fewer than a
 majority of the voters left after it answer; the pass stops there and the next pass tries again. For example, the policy takes
 `runner-2.example.com` and `runner-3.example.com` out of the zone, and the host of `runner-3.example.com` has already removed its node: the pass removes

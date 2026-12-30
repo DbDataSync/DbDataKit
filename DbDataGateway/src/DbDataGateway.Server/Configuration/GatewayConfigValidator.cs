@@ -65,7 +65,7 @@ public sealed class GatewayConfigValidator(bool frontSignsInWindows = false) : I
             else if (string.IsNullOrWhiteSpace(settings.ConnectionString))
                 cx.Error("State.Connection", $"The state engine is `{o.State.Engine}`, which needs a connection string.", "Give the connection string of a database for the gateway's state, with the password as a secret reference.");
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("is not one of sqlite", StringComparison.Ordinal))
+        catch (DbDataKit.State.UnknownStateEngineException)
         {
             cx.Error("State.Engine", $"`{o.State.Engine}` is not a state engine.", "Use `postgres` or `sqlserver`.");
         }

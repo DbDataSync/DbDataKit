@@ -18,7 +18,17 @@ namespace DbDataKit.Runner.Client;
 public delegate Task<string?> PackageSigner(string package, string manifest, IReadOnlyList<ArtifactRef> files, string? build, CancellationToken ct);
 
 /// <summary>A call to a runner failed or was refused; the message is the server's own, or says what could not be done here.</summary>
-public sealed class RunnerClientException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
+public sealed class RunnerClientException(string message, Exception? inner = null) : InvalidOperationException(message, inner)
+{
+    /// <summary>The HTTP status of the runner's answer; null when there was no answer.</summary>
+    public int? Status { get; init; }
+
+    /// <summary>True when the call never reached the server.</summary>
+    public bool Unreachable { get; init; }
+
+    /// <summary>The <c>code</c> of the answer's body (<see cref="RunnerRefusalCodes"/>); null when it has none.</summary>
+    public string? Code { get; init; }
+}
 
 /// <summary>A queued run: its id, and what the Runner warns of for it, or null.</summary>
 public sealed record ClientQueuedRun(string RunId, string? Warning);
@@ -187,16 +197,21 @@ public sealed class RunnerPublishClient
         {
             const string prefix = "api/v1/";
             try { return await through.SendAsync(method, path.StartsWith(prefix, StringComparison.Ordinal) ? path[prefix.Length..] : path, content, ct); }
-            catch (HttpRequestException ex) { throw new RunnerClientException($"{through.Name} could not be reached ({ex.Message}).", ex); }
+            catch (HttpRequestException ex) { throw new RunnerClientException($"{through.Name} could not be reached ({ex.Message}).", ex) { Unreachable = true }; }
         }
 
         public async Task<RunnerClientException> RefusedAsync(HttpResponseMessage response, string doing, CancellationToken ct)
         {
             var body = await response.Content.ReadAsStringAsync(ct);
-            string? error = null;
-            try { error = JsonNode.Parse(body)?["error"]?.GetValue<string>(); }
+            string? error = null, code = null;
+            try
+            {
+                var answer = JsonNode.Parse(body);
+                error = answer?["error"]?.GetValue<string>();
+                code = answer?["code"]?.GetValue<string>();
+            }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException) { /* not our JSON */ }
-            return new RunnerClientException($"The runner refused {doing} ({(int)response.StatusCode}): {error ?? (body.Length > 0 ? body : response.ReasonPhrase)}");
+            return new RunnerClientException($"The runner refused {doing} ({(int)response.StatusCode}): {error ?? (body.Length > 0 ? body : response.ReasonPhrase)}") { Status = (int)response.StatusCode, Code = code };
         }
 
         public void Dispose() { }

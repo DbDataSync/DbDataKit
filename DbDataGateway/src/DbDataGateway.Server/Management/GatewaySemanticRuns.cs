@@ -90,7 +90,7 @@ public sealed class GatewaySemanticRuns(SemanticRunStore store, SemanticModels m
         catch (ServingException ex)
         {
             var status = ex switch { ServingNotFoundException => 404, ServingDeniedException or ServingUnauthenticatedException => 403, ServingBackendException => 502, _ => 400 };
-            return new ManagementResult(status, new JsonObject { ["error"] = ex.Message, ["code"] = ex is ServingLimitException l ? l.Limit : SemanticRest.CodeOf(ex.Message) });
+            return new ManagementResult(status, new JsonObject { ["error"] = ex.Message, ["code"] = ex is ServingLimitException l ? l.Limit : (ex as ServingInvalidException)?.Code });
         }
     }
 

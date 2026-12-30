@@ -71,7 +71,7 @@ internal sealed class SemanticQueries(IServingQueries inner, IServingCatalog cat
         }
         catch (OperationCanceledException) { Write("cancelled", null, null, null); throw; }
         catch (ServingLimitException e) { Write("limit", e.Limit, e.Message, null); throw; }
-        catch (ServingInvalidException e) { Write("refused", CodeOf(e.Message), e.Message, null); throw; }
+        catch (ServingInvalidException e) { Write("refused", e.Code, e.Message, null); throw; }
         catch (ServingException e) { Write("failed", null, e.Message, null); throw; }
     }
 
@@ -82,8 +82,6 @@ internal sealed class SemanticQueries(IServingQueries inner, IServingCatalog cat
         public JsonObject? Document { get; set; }
         public string? Plan { get; set; }
     }
-
-    private static string? CodeOf(string message) => SemanticRest.CodeOf(message);
 
     /// <summary>
     /// The catalog a request of this caller runs on (plan 22a GP11, GP13): the caller's column view of the model (<paramref name="model"/> is already the rewritten one: hidden columns gone, null and mask read through a derived column), else a copy of it that filters every read of a rules-bound table by the caller's row rules. The filter reads the table's real columns (the derived table keeps them), so a rule on a column that is hidden or masked for the caller still filters on the raw value. A model with rules on a host that cannot resolve them is
@@ -127,7 +125,7 @@ internal sealed class SemanticQueries(IServingQueries inner, IServingCatalog cat
             Result result;
             try { result = engine.Run(document); }
             catch (RowAccessRefusedException refused) { throw new ServingDeniedException(refused.Message, refused); }
-            if (result.Status == "failed") throw new ServingInvalidException(Describe(result));
+            if (result.Status == "failed") throw new ServingInvalidException(Describe(result)) { Code = result.Errors?.FirstOrDefault()?.Code };
             if (note is not null) note.Plan = string.Join("\n", scans.Select(x => $"{x.Source} ({x.Engine}): {x.Text}"));
             return new ExplainAnswer(scans, provenance);
         }, cancellationToken);
@@ -140,7 +138,7 @@ internal sealed class SemanticQueries(IServingQueries inner, IServingCatalog cat
             try { result = engine.Run(document); }
             catch (SandboxLimitException stopped) { throw new ServingLimitException(stopped.Message, stopped.Limit, stopped); }
             catch (RowAccessRefusedException refused) { throw new ServingDeniedException(refused.Message, refused); }
-            if (result.Status == "failed") throw new ServingInvalidException(Describe(result));
+            if (result.Status == "failed") throw new ServingInvalidException(Describe(result)) { Code = result.Errors?.FirstOrDefault()?.Code };
             return new SemanticAnswer(result, provenance, HashMasking.Of(view, models, model.Name));
         }, cancellationToken);
     }
@@ -166,7 +164,7 @@ internal sealed class SemanticQueries(IServingQueries inner, IServingCatalog cat
             try { result = engine.Members(attribute, search, limit); }
             catch (SandboxLimitException stopped) { throw new ServingLimitException(stopped.Message, stopped.Limit, stopped); }
             catch (RowAccessRefusedException refused) { throw new ServingDeniedException(refused.Message, refused); }
-            if (result.errors is { Count: > 0 } failed) throw new ServingInvalidException(string.Join("; ", failed.Select(e => $"{e.Code}: {e.Message}")));
+            if (result.errors is { Count: > 0 } failed) throw new ServingInvalidException(string.Join("; ", failed.Select(e => $"{e.Code}: {e.Message}"))) { Code = failed[0].Code };
             var shown = HashMasking.Of(view, models, model.Name) is { } masking && masking.Covers(attribute) ? result.members.Select(m => masking.Apply(attribute, m)).ToList() : result.members;
             return new MembersAnswer(shown, result.truncated, provenance);
         }, cancellationToken);
@@ -190,7 +188,7 @@ internal sealed class SemanticQueries(IServingQueries inner, IServingCatalog cat
         if (isSql && SemanticSqlTranslator.TranslateCall(text, model.Catalog, null, describing: true, userQueries: UserFinder(context, model)) is (true, _, var called))
         {
             // a saved query called with markers: what it will be asked for is each marker, with what the saved query says of the parameter it fills
-            if (!called.Ok) throw new ServingInvalidException(string.Join("; ", called.Errors.Select(e => $"{e.Code}: {e.Message}")));
+            if (!called.Ok) throw new ServingInvalidException(string.Join("; ", called.Errors.Select(e => $"{e.Code}: {e.Message}"))) { Code = called.Errors[0].Code };
             var fills = called.Request!["parameters"] as JsonObject ?? new JsonObject();
             var definitions = called.Request["parameter_definitions"] as JsonObject ?? new JsonObject();
             var asked = fills.Where(p => p.Value is JsonObject { Count: 1 } m && m["param"] is not null).Select(p =>
@@ -282,13 +280,13 @@ internal sealed class SemanticQueries(IServingQueries inner, IServingCatalog cat
     {
         var (isCall, _, call) = SemanticSqlTranslator.TranslateCall(sql, model.Catalog, parameters, userQueries: userQueries);
         if (!isCall) return Translate(sql, model, parameters);
-        return call.Ok ? call.Request! : throw new ServingInvalidException(string.Join("; ", call.Errors.Select(e => $"{e.Code}: {e.Message}")));
+        return call.Ok ? call.Request! : throw new ServingInvalidException(string.Join("; ", call.Errors.Select(e => $"{e.Code}: {e.Message}"))) { Code = call.Errors[0].Code };
     }
 
     private static JsonObject Translate(string sql, SemanticModel model, JsonObject? parameters)
     {
         var translation = SemanticSqlTranslator.Translate(sql, model.Name, parameters);
-        return translation.Ok ? translation.Request! : throw new ServingInvalidException(string.Join("; ", translation.Errors.Select(e => $"{e.Code}: {e.Message}")));
+        return translation.Ok ? translation.Request! : throw new ServingInvalidException(string.Join("; ", translation.Errors.Select(e => $"{e.Code}: {e.Message}"))) { Code = translation.Errors[0].Code };
     }
 
     private static string Describe(Result result) =>

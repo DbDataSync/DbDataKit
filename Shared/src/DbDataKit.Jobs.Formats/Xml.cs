@@ -50,7 +50,7 @@ public static class XmlRows
             }
             catch (XmlException ex)
             {
-                gate.Report(number + 1, ex.LineNumber, ex.LinePosition, ex.Message.Contains("DTD", StringComparison.OrdinalIgnoreCase) ? "the document has a DTD, which DbDataKit.Jobs refuses" : "the XML is not well formed here; a document cannot be read past a syntax error");
+                gate.Report(number + 1, ex.LineNumber, ex.LinePosition, "the XML is not well formed here, or has a DTD, which DbDataKit.Jobs refuses; a document cannot be read past either");
                 yield break;
             }
 

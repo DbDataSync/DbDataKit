@@ -37,7 +37,8 @@ Each minute the console asks every server it manages how it is, and for the kind
 server that does not answer keeps what was already told of its certificate, backup and links, as severe as it was: silence is not a recovery.
 
 A Runner and a Gateway raise their own `policy` and `renewal` links to the console, so the console does not raise those two for them. It raises every
-other link of theirs (a vault, a host), and all links of a Workspace, which has no outbox.
+other link of theirs (a vault, a host), and all links of a Workspace, which has no outbox. This holds while a server cannot send its `policy` or
+`renewal` rule too: the console raises no alert in its place, and the Alerts tab says why the server cannot send.
 
 ## What a Runner and a Gateway keep
 
@@ -64,8 +65,7 @@ A rule with a channel is left out of a server's copy, and so is not sent by that
 - the channel's connection holds a reference that is not a `vault:` reference.
 
 The console sends a connection again when its file changes. A copy that a package slot also uses is left as it is, because a running package changes
-only when a person sends it: press **Send again** on the Bindings page. A copy stays on a server after its rule is turned off; `DELETE
-/api/v1/connection-copies/<name>` on the server removes it.
+only when a person sends it: press **Send again** on the Bindings page. A copy stays on a server after its rule is turned off, and no screen removes it.
 
 The tab Alerts shows for each Runner and Gateway whether it can send its alerts, and if not why: a rule left out, a server that does not answer or
 holds an older configuration, a connection it lacks or holds an older copy of, a reference it cannot read, or an address its outbound list refuses.

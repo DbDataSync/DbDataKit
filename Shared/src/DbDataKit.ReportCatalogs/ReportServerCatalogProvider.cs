@@ -182,7 +182,7 @@ public sealed class ReportServerCatalogProvider(HttpClient http, ReportServerOpt
         {
             row = await GetAsync($"CatalogItems({Guid(id)})/Policies", cancellationToken, missingIsNull: true).ConfigureAwait(false);
         }
-        catch (ReportCatalogException e) when (e.Code == "unavailable" && e.Message.Contains("(HTTP 403)", StringComparison.Ordinal))
+        catch (ReportCatalogException e) when (e.Code == "unavailable" && e.HttpStatus == 403)
         {
             return new ReportCatalogPermissions(false, [], "The service account may not read this item's policies.");
         }
@@ -240,9 +240,9 @@ public sealed class ReportServerCatalogProvider(HttpClient http, ReportServerOpt
         {
             if (response.StatusCode == HttpStatusCode.NotFound && missingIsNull) return null;
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                throw new ReportCatalogException("unavailable", $"The service account cannot read the report catalog at {options.PortalAddress} (HTTP {(int)response.StatusCode}): check its sign-in and its role on the report server.");
+                throw new ReportCatalogException("unavailable", $"The service account cannot read the report catalog at {options.PortalAddress} (HTTP {(int)response.StatusCode}): check its sign-in and its role on the report server.") { HttpStatus = (int)response.StatusCode };
             if (!response.IsSuccessStatusCode)
-                throw new ReportCatalogException("unavailable", $"The report server at {options.PortalAddress} answered HTTP {(int)response.StatusCode}.");
+                throw new ReportCatalogException("unavailable", $"The report server at {options.PortalAddress} answered HTTP {(int)response.StatusCode}.") { HttpStatus = (int)response.StatusCode };
             try
             {
                 return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);

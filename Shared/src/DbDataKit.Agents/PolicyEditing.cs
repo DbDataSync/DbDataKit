@@ -142,7 +142,7 @@ public static class PolicyEditing
                 var loosens = was is { } w && (now is null || now < w);
                 changes.Add(new PolicyChange($"evaluation minimum of {agent} in {channel}", loosens, now is null
                     ? $"Removes the minimum score of {agent} before a promotion to {channel} (it was {Score(was!.Value)}): a version is promoted whatever its evaluation scored."
-                    : was is null ? $"Sets a minimum score of {Score(now.Value)} for {agent} before a promotion to {channel}: a version whose last evaluation scored less is not promoted."
+                    : was is null ? $"Sets a minimum score of {Score(now.Value)} for {agent} before a promotion to {channel}: a version whose last evaluation scored less is promoted only after the person confirms a warning."
                     : $"{(loosens ? "Lowers" : "Raises")} the minimum score of {agent} before a promotion to {channel} from {Score(was.Value)} to {Score(now.Value)}."));
             }
 

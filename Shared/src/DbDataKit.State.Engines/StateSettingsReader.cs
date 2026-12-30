@@ -42,6 +42,7 @@ public static class StateSettingsReader
         var engine = Text(section, "engine", path);
         // the engine is checked here, where the section is read, so a name the state does not take is reported with the file that holds it
         try { _ = StateSettings.Id(engine); }
+        catch (UnknownStateEngineException ex) { throw new UnknownStateEngineException($"{path}.engine: {ex.Message}", ex); }
         catch (InvalidOperationException ex) { throw new InvalidOperationException($"{path}.engine: {ex.Message}", ex); }
 
         return new StateSettings(engine, Text(section, "connection", path))

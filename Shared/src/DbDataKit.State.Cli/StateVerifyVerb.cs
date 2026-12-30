@@ -70,12 +70,13 @@ internal static class StateVerifyVerb
                 {
                     StateEndpoint? other;
                     string? problem;
+                    var badOption = false;
                     if (against is not null) other = FromSettingsFile(against, out problem);
-                    else other = StateSnapshotSupport.Other(parsed, "other-", opened.Session.Settings, null, out problem);
+                    else other = StateSnapshotSupport.Other(parsed, "other-", opened.Session.Settings, null, out problem, out badOption);
                     if (other is null)
                     {
                         await output.Error.WriteLineAsync(problem!);
-                        return problem!.Contains("secret reference", StringComparison.Ordinal) || problem.Contains("--other-", StringComparison.Ordinal) ? CliExit.Usage : StateExit.Settings;
+                        return badOption ? CliExit.Usage : StateExit.Settings;
                     }
 
                     await output.Out.WriteLineAsync($"Comparing {opened.Endpoint.Describe()} with {other.Describe()}.");

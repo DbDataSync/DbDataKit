@@ -68,7 +68,7 @@ public sealed class ActionProject(IActionPackages packages) : IProjectKind
               connection: orders
             """.Replace("\r\n", "\n") + "\n";
         const string body = "SELECT status FROM sales.orders WHERE order_id = @order_id\n";
-        var readme = $"# {title ?? id}\n\nActions that apps and agents call. One file per action in `{Folder}/` (`<name>.yaml`), with a code action's body beside it (`<name>.sql` or `<name>.csx`).\nA code action reaches a database only through the connection slot it names, which each channel binds.\n";
+        var readme = $"# {title ?? id}\n\nActions that apps and agents call. One file per action in `{Folder}/` (`<name>.yaml`), with a code action's body beside it (`<name>.sql` or `<name>.csx`).\nA code action will reach a database only through the connection slot it names, which each channel will bind.\n";
         return [new($"{Folder}/lookup-order.yaml", Utf8.GetBytes(manifest)), new($"{Folder}/lookup-order.sql", Utf8.GetBytes(body)), new("README.md", Utf8.GetBytes(readme))];
     }
 

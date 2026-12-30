@@ -3,7 +3,11 @@ using DbDataKit.Jobs;
 namespace DbDataKit.Runner.Protocol.Server;
 
 /// <summary>A connection slot has no binding in the channel, or a binding the runner cannot turn into a login. The message names the slot and the channel.</summary>
-public class SlotResolutionException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
+public class SlotResolutionException(string message, Exception? inner = null) : InvalidOperationException(message, inner)
+{
+    /// <summary>True when the fault is the connection the slot is bound to (the runner does not have it or cannot read it), not the connection's login.</summary>
+    public bool AboutConnection { get; init; }
+}
 
 /// <summary>
 /// How the runner turns a connection slot into a login (plan 28c section 6, E02). The host that owns the bindings and the secret store implements it; the protocol host only asks. Three questions: which connection does

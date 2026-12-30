@@ -6,6 +6,9 @@ namespace DbDataKit.Config.Yaml;
 public readonly record struct EditResult(string? Text, ConfigDiagnostic? Problem)
 {
     public bool Ok => Problem == null;
+
+    /// <summary>True when the edit was refused because nothing is at the path.</summary>
+    public bool PathNotFound { get; init; }
 }
 
 /// <summary>
@@ -87,7 +90,7 @@ public static class YamlEditor
         if (cx.Load(path, out var segs, out var root) is { } load) return load;
         if (root == null || segs.Count == 0) return cx.Fail("Nothing to remove at that path.");
         var hits = Resolve(root, segs);
-        if (hits.Count != segs.Count + 1) return cx.Fail($"`{path}` was not found.");
+        if (hits.Count != segs.Count + 1) return cx.Fail($"`{path}` was not found.") with { PathNotFound = true };
         var hit = hits[^1];
         var parent = hit.Parent!;
 
@@ -132,7 +135,7 @@ public static class YamlEditor
         if (root == null) return cx.Fail("An empty document has no list.");
         var nl = cx.Nl;
         var hits = Resolve(root, segs);
-        if (hits.Count != segs.Count + 1) return cx.Fail($"`{path}` was not found.");
+        if (hits.Count != segs.Count + 1) return cx.Fail($"`{path}` was not found.") with { PathNotFound = true };
         var hit = hits[^1];
 
         if (hit.Node is YamlScalar { Value.Length: 0, Quoted: false } && hit.Key != null && hit.Parent is YamlMapping { Flow: false })

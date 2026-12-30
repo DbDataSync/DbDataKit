@@ -221,7 +221,7 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         {
             return new Attempt(Outcome.Refused, "the server stopped");
         }
-        catch (Exception ex) when (ex is InvalidOperationException && ex.Message.Contains("suite", StringComparison.Ordinal))
+        catch (DbDataKit.Trust.NoSuiteCredentialException ex)
         {
             return new Attempt(Outcome.Refused, ex.Message);
         }

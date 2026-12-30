@@ -52,8 +52,8 @@ public static class ViewFormat
     }
     private const string TokenList = "yyyy, yy, Q, MMMM, MMM, MM, dd, HH, mm, ss";
 
-    /// <summary>What is wrong with a format: the key inside it (empty for the format itself) and the words.</summary>
-    public readonly record struct Problem(string Key, string Message);
+    /// <summary>What is wrong with a format: the key inside it (empty for the format itself), the words, and whether the key itself is the fault (an unknown one) rather than its value.</summary>
+    public readonly record struct Problem(string Key, string Message, bool UnknownKey = false);
 
     // ---- the check ----
 
@@ -71,10 +71,10 @@ public static class ViewFormat
         if (hasStyle == hasDate) return new("", "A format mapping has `style` (a number format) or `date` (a date format), not both and not neither.");
         if (hasDate)
         {
-            foreach (var (key, _) in o) if (key != "date") return new(key, $"`{key}` is not a key of a date format (date).");
+            foreach (var (key, _) in o) if (key != "date") return new(key, $"`{key}` is not a key of a date format (date).", UnknownKey: true);
             return CheckDate(o["date"]) is { } d ? new("date", d) : null;
         }
-        foreach (var (key, _) in o) if (key is not ("style" or "decimals" or "currency" or "grouping")) return new(key, $"`{key}` is not a key of a number format (style, decimals, currency, grouping).");
+        foreach (var (key, _) in o) if (key is not ("style" or "decimals" or "currency" or "grouping")) return new(key, $"`{key}` is not a key of a number format (style, decimals, currency, grouping).", UnknownKey: true);
         var style = o["style"] is JsonValue sv && sv.TryGetValue<string>(out var st) ? st : null;
         if (style is null || !Styles.Contains(style)) return new("style", $"`style` is one of: {string.Join(", ", Styles)}.");
         if (o.ContainsKey("decimals") && Whole(o["decimals"]) is not (>= 0 and <= MaxDecimals)) return new("decimals", $"`decimals` is a whole number from 0 to {MaxDecimals}.");

@@ -129,7 +129,7 @@ public static class ConsoleDeployPreflight
                 // nothing is staged: the same content was served already, or someone activated it first
                 return new(200, "already-served", version, $"Nothing of {package} is staged in {channel} any more ({ex.Message}); version {version} was served already.");
             }
-            catch (DeployException ex) when (ex.Message.Contains("not ready everywhere", StringComparison.Ordinal) && DateTimeOffset.UtcNow < until)
+            catch (DeployException ex) when (ex.Code == RunnerRefusalCodes.NotReadyEverywhere && DateTimeOffset.UtcNow < until)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
             }

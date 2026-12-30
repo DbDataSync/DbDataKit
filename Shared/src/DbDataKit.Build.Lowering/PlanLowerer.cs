@@ -22,6 +22,9 @@ public sealed class LoweringException(string reason, string kind = "unsupported"
 {
     /// <summary>`parser`, `binder` or `catalog` (or another DuckDB error type) when DuckDB itself rejected the query (its message is in the text), otherwise `unsupported`.</summary>
     public string Kind { get; } = kind;
+
+    /// <summary>True when DuckDB rejected the query because a table it names is not there.</summary>
+    public bool MissingTable { get; init; }
 }
 
 /// <summary>
@@ -138,7 +141,19 @@ public sealed class PlanLowerer
         using var doc = JsonDocument.Parse(ReadablePlan(planJson));
         var root = doc.RootElement;
         if (root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.True)
-            throw new LoweringException(root.TryGetProperty("error_message", out var m) ? m.GetString()! : "unknown error", root.TryGetProperty("error_type", out var et) ? et.GetString()! : "binder");
+            throw Rejected(root);
+    }
+
+    /// <summary>
+    /// DuckDB's error of a plan as the exception. A missing table is a catalog error of the type <c>Table</c> with the subtype <c>MISSING_ENTRY</c>; one in a schema that is not there is a catalog error that
+    /// names a place in the query and no type.
+    /// </summary>
+    private static LoweringException Rejected(JsonElement root)
+    {
+        string? Text(string name) => root.TryGetProperty(name, out var v) ? v.GetString() : null;
+        var kind = Text("error_type") ?? "binder";
+        var missing = kind == "catalog" && (Text("type") is { } type ? type == "Table" && Text("error_subtype") == "MISSING_ENTRY" : Text("location") is not null && Text("error_subtype") is null);
+        return new LoweringException(Text("error_message") ?? "unknown error", kind) { MissingTable = missing };
     }
 
     /// <param name="grainOf">
@@ -159,8 +174,7 @@ public sealed class PlanLowerer
     {
         using var doc = JsonDocument.Parse(PlanNormalizer.Normalize(ReadablePlan(planJson)));
         var root = doc.RootElement;
-        if (root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.True)
-            throw new LoweringException(root.TryGetProperty("error_message", out var m) ? m.GetString()! : "unknown error", root.TryGetProperty("error_type", out var et) ? et.GetString()! : "binder");
+        if (root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.True) throw Rejected(root);
         var plans = root.GetProperty("plans");
         if (plans.GetArrayLength() != 1) throw new LoweringException($"expected one plan, got {plans.GetArrayLength()}");
         var lowerer = new PlanLowerer { standardRowNulls = planJson.Contains("\"qname\"", StringComparison.Ordinal), grainOf = grainOf, rewrites = rewrites ?? RewritePolicy.Exact, trimTrailing = ignoreTrailingSpaces };
