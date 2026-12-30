@@ -237,12 +237,12 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         Assert.Equal(ids[1], await hosts[1].Node.EnsureAsync(Cancel));
         await ResolveAsync(hosts[1]);
         await WaitAsync(async () => await HealthAsync(hosts[1], authority) is HttpStatusCode.OK or HttpStatusCode.TooManyRequests, "the second node to unseal");
-        // the autopilot still calls it healthy from before it stopped; it counts again once the leader's log reaches it
+        // the autopilot may still call it healthy from before it stopped; it counts again once the leader's log reaches it
         using (var http = await ClientAsync(hosts[0], authority, token))
-            await CaughtUpAsync(http, hosts[1], authority, token);
+            await BackAsync(http, hosts[1], authority, token);
         applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
         Assert.True(applied is not null, hosts[0].Said.Text);
-        Assert.Equal(["n3.test"], applied!.Left!);
+        Assert.True(applied!.Left!.SequenceEqual(["n3.test"]), hosts[0].Said.Text);
         using (var http = await ClientAsync(hosts[0], authority, token))
         {
             Assert.Equal(["n1.test", "n2.test"], await ServersAsync(http));
@@ -290,14 +290,15 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         await DockerCliAsync("network", "connect", "--alias", "n2.test", Network, name);
         await ResolveAsync(hosts[1]);
         using (var http = await ClientAsync(hosts[0], authority, token))
-            await CaughtUpAsync(http, hosts[1], authority, token);
+            await BackAsync(http, hosts[1], authority, token);
         applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
         Assert.True(applied is not null, hosts[0].Said.Text);
-        Assert.Equal(["n3.test"], applied!.Left!);
+        Assert.True(applied!.Left!.SequenceEqual(["n3.test"]), hosts[0].Said.Text);
     }
 
-    // waits until the node has applied what the cluster committed with a write made now, through http
-    private async Task CaughtUpAsync(HttpClient http, NodeHost node, X509Certificate2 authority, string token)
+    // waits until the node counts as answering again: it has applied what the cluster committed with a write made now, through http, and the
+    // leader's autopilot calls it healthy
+    private async Task BackAsync(HttpClient http, NodeHost node, X509Certificate2 authority, string token)
     {
         long? committed = null;
         await WaitAsync(async () =>
@@ -313,6 +314,8 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             try { return (long?)(await peer.GetFromJsonAsync<JsonObject>("v1/sys/leader", Cancel))!["raft_applied_index"] >= committed; }
             catch (HttpRequestException) { return false; } // retry: the node is not listening yet
         }, $"{node.Placed.Node} to apply the entry {committed}");
+        // the autopilot reads the servers every few seconds, so it may still call a node that is back unhealthy
+        await WaitAsync(async () => await HealthyAsync(http, node.Placed.Node), $"the autopilot to call {node.Placed.Node} healthy");
     }
 
     private static async Task DockerCliAsync(params string[] arguments)
