@@ -237,18 +237,10 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         Assert.Equal(ids[1], await hosts[1].Node.EnsureAsync(Cancel));
         await ResolveAsync(hosts[1]);
         await WaitAsync(async () => await HealthAsync(hosts[1], authority) is HttpStatusCode.OK or HttpStatusCode.TooManyRequests, "the second node to unseal");
+        // the autopilot still calls it healthy from before it stopped; it counts again once the leader's log reaches it
         using (var http = await ClientAsync(hosts[0], authority, token))
-            await WaitAsync(async () => await HealthyAsync(http, "n2.test"), "the autopilot to call the second node healthy");
+            await CaughtUpAsync(http, hosts[1], authority, token);
         applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
-        if (applied is null)
-            foreach (var host in hosts)
-            {
-                using var docker = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("docker", ["logs", "-t", $"{host.Prefix}-{VaultNodeContainerSpec.Service}"]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
-                var errors = docker.StandardError.ReadToEndAsync(Cancel);
-                var output = await docker.StandardOutput.ReadToEndAsync(Cancel) + await errors;
-                Console.WriteLine($"=== {host.Placed.Node} {ids[hosts.IndexOf(host)]}\n" + string.Join("\n", output.Split('\n').Where(l => l.Contains("raft") || l.Contains("core:") || l.Contains("[ERROR]") || l.Contains("[WARN]"))));
-                hosts[0].Said.Log(Microsoft.Extensions.Logging.LogLevel.Error, default, $"=== {host.Placed.Node}\n" + string.Join("\n", output.Split('\n').Where(l => l.Contains("raft") || l.Contains("core:") || l.Contains("[ERROR]") || l.Contains("[WARN]"))), null, (t, _) => t);
-            }
         Assert.True(applied is not null, hosts[0].Said.Text);
         Assert.Equal(["n3.test"], applied!.Left!);
         using (var http = await ClientAsync(hosts[0], authority, token))
@@ -256,6 +248,79 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             Assert.Equal(["n1.test", "n2.test"], await ServersAsync(http));
             (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "three" } }, Cancel)).EnsureSuccessStatusCode();
         }
+    }
+
+    [Fact(Timeout = TestTimeout)]
+    public async Task A_node_the_policy_no_longer_places_stays_while_a_voter_that_still_answers_no_longer_receives_the_leader_s_log()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        engine.Need();
+        using var suite = new DbDataKit.Trust.LocalSuiteIssuer();
+        var authority = X509CertificateLoader.LoadCertificate(suite.Authority.Root.RawData);
+        using var authorityCertificate = authority;
+        string[] machines = ["n1.test", "n2.test", "n3.test"];
+        var (hosts, _, token) = await ClusterAsync(machines, suite, authority);
+        string[] listed = ["n1.test", "n2.test"];
+        var reconciler = Reconciler(hosts, suite, authority, () => listed, nonVoters: ["n2.test"]);
+        Assert.Equal(0, await LeaderAsync(hosts, authority, token));
+
+        // the second node comes back to the network at another address and without its name: the leader cannot reach it, while it answers this
+        // host at the new address, unsealed, and the autopilot calls it healthy for some seconds more. Removing the third now would leave the first
+        // and the second as the voters, and the leader would lose its majority
+        var name = $"{hosts[1].Prefix}-{VaultNodeContainerSpec.Service}";
+        var before = await ResolveAsync(hosts[1]);
+        var holder = $"{Network}-holder";
+        await DockerCliAsync("network", "disconnect", Network, name);
+        // a container that takes the address the node had, so the node gets another and the leader's open connections to it end
+        await DockerCliAsync("run", "-d", "--name", holder, "--network", Network, "--entrypoint", "sleep", HostVaultNodeDockerTests.PinnedImage(), "120");
+        try { await DockerCliAsync("network", "connect", Network, name); }
+        finally { await DockerCliAsync("rm", "-f", holder); }
+        Assert.NotEqual(before, await ResolveAsync(hosts[1]));
+        var applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
+        Assert.True(applied is not null, hosts[0].Said.Text);
+        Assert.Empty(applied!.Left!);
+        using (var http = await ClientAsync(hosts[0], authority, token))
+        {
+            Assert.Equal(machines, await ServersAsync(http));
+            (await http.PostAsJsonAsync("v1/secret/data/db/orders", new { data = new { password = "two" } }, Cancel)).EnsureSuccessStatusCode();
+        }
+
+        // with its name back, the leader's log reaches it again, and a pass removes the third node
+        await DockerCliAsync("network", "disconnect", Network, name);
+        await DockerCliAsync("network", "connect", "--alias", "n2.test", Network, name);
+        await ResolveAsync(hosts[1]);
+        using (var http = await ClientAsync(hosts[0], authority, token))
+            await CaughtUpAsync(http, hosts[1], authority, token);
+        applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
+        Assert.True(applied is not null, hosts[0].Said.Text);
+        Assert.Equal(["n3.test"], applied!.Left!);
+    }
+
+    // waits until the node has applied what the cluster committed with a write made now, through http
+    private async Task CaughtUpAsync(HttpClient http, NodeHost node, X509Certificate2 authority, string token)
+    {
+        long? committed = null;
+        await WaitAsync(async () =>
+        {
+            using var write = await http.PostAsJsonAsync("v1/secret/data/db/caught-up", new { data = new { at = "now" } }, Cancel);
+            if (!write.IsSuccessStatusCode) return false;
+            committed = (long?)(await http.GetFromJsonAsync<JsonObject>("v1/sys/leader", Cancel))!["raft_committed_index"];
+            return committed is not null;
+        }, "a write to commit");
+        using var peer = await ClientAsync(node, authority, token);
+        await WaitAsync(async () =>
+        {
+            try { return (long?)(await peer.GetFromJsonAsync<JsonObject>("v1/sys/leader", Cancel))!["raft_applied_index"] >= committed; }
+            catch (HttpRequestException) { return false; } // retry: the node is not listening yet
+        }, $"{node.Placed.Node} to apply the entry {committed}");
+    }
+
+    private static async Task DockerCliAsync(params string[] arguments)
+    {
+        using var docker = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("docker", arguments) { RedirectStandardError = true })!;
+        var errors = await docker.StandardError.ReadToEndAsync(Cancel);
+        await docker.WaitForExitAsync(Cancel);
+        Assert.True(docker.ExitCode == 0, $"docker {string.Join(' ', arguments)}: {errors}");
     }
 
     [Fact(Timeout = TestTimeout)]

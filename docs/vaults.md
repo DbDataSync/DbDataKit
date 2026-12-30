@@ -158,17 +158,19 @@ warn: DbDataKit.Host.HostVaultReconciler[0] The host removed the node runner-3.e
 ```
 
 A removal is committed by a majority of the voters left after it, so a node removed while another voter is down can leave a cluster that never
-reaches a majority again. Before it removes anything, the reconciler counts which nodes answer: the leader's autopilot calls the node healthy, and
-the node answers the reconciler at its own address on port 8200, unsealed, with its node certificate. The autopilot alone still calls a node healthy
-for some seconds after it stopped, so the reconciler asks each node itself. It removes the nodes that do not answer first, and holds back a removal
-when fewer than a majority of the voters left after it answer; the pass stops there and the next pass tries again. For example, the policy takes
+reaches a majority again. Before it removes anything, the reconciler counts which nodes answer: the leader's autopilot calls the node healthy, the
+node answers the reconciler at its own address on port 8200, unsealed, with its node certificate, and within 5 seconds the node has applied the
+Raft log as far as the reconciler's own node knows it committed (`sys/leader`). The autopilot alone still calls a node healthy for some seconds
+after it stopped, and a node that was just started again answers before the leader's log reaches it. Removing a voter then would leave the leader
+without a majority, and it would step down. The reconciler removes the nodes that do not answer first, and holds back a removal when fewer than a
+majority of the voters left after it answer; the pass stops there and the next pass tries again. For example, the policy takes
 `runner-2.example.com` and `runner-3.example.com` out of the zone, and the host of `runner-3.example.com` has already removed its node: the pass removes
 `runner-3.example.com` first, while `runner-1.example.com` and `runner-2.example.com` still make a majority, then `runner-2.example.com`. If instead
 `runner-2.example.com` stays in the policy but is restarting, the pass keeps `runner-3.example.com`, since `runner-1.example.com` alone is not a
 majority of the two voters left, and the log says so:
 
 ```
-warn: DbDataKit.Host.HostVaultReconciler[0] The host keeps the node runner-3.example.com in the OpenBao cluster of the zone work for now: policy number 44 no longer places it there, but 1 of the 2 voters left after its removal answer (runner-1.example.com), which is no majority. The next pass tries again.
+warn: DbDataKit.Host.HostVaultReconciler[0] The host keeps the node runner-3.example.com in the OpenBao cluster of the zone work for now: policy number 44 no longer places it there, but 1 of the 2 voters left after its removal answer and are up to date (runner-1.example.com), which is no majority. The next pass tries again.
 ```
 
 When a change takes two of three voters out at once and both their nodes stop before a pass runs, the cluster has no majority, cannot remove them
