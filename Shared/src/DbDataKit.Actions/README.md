@@ -51,7 +51,8 @@ format is refused naming the file and both numbers.
 ### A code action
 
 `code` gives the `language` (`csharp` or `sql`), the `effect` class (`target-read-only`, `target-data-writes`, `target-writes` and the others a
-command has), the `traits` it adds (`outward` for an action that sends mail) and the `connection` slot. The body is the file beside the action:
+command has), the `traits` it adds (`outward` for an action that sends mail) and the `connection` slot, by name. The published kind does not
+declare the slot yet, so no channel binds it, and nothing runs a body. The body is the file beside the action:
 `<name>.csx` for C#, with the script's `<name>.lock` when it names packages, or `<name>.sql` for SQL. A SQL body names a parameter as `@<name>`.
 
 A C# body names a package with `#r "nuget: Id, 1.2.3"`, an exact version. The hashes of its packages are kept in `<name>.lock` beside it. When
@@ -59,9 +60,9 @@ the draft has that file, the build refuses a package whose bytes differ from it,
 it downloaded in the published version, so the administrator's approval covers them. The build downloads packages through the Workspace's outbound
 list. An action whose body names no package has no lock file.
 
-The body is given nothing but its parameters and the connection slot it names: no secret, no network and no file. The slot is bound in each channel
-to a connection, and the suite opens the connection; the body never holds an address or a login. A SQL action must name its slot. An action runs as
-the person who calls it, so `elevated` is refused as a trait.
+The body will be given nothing but its parameters and the connection slot it names: no secret, no network and no file. The slot will be bound in
+each channel to a connection, which the suite will open; the body will never hold an address or a login. A SQL action must name its slot. An action
+will run as the person who calls it, so `elevated` is refused as a trait.
 
 ### A declarative action
 
@@ -117,13 +118,13 @@ drift apart:
 - the languages (`csharp`, `sql`), the files a body is kept in (`.csx`, `.sql`, `.lock`) and the parameter types, in
   [`DbDataKit.Scripting.Abstractions`](../DbDataKit.Scripting.Abstractions). An action takes the types a caller can give a value of; a Sync script
   also has the ones an operator fills in, such as a column or a secret;
-- how a `.csx` script's packages are pinned and compiled: `ScriptDirectives`, `PinnedPackages` and `CsxCompiler` of
-  [`DbDataKit.Scripting`](../DbDataKit.Scripting/README.md).
+- how a `.csx` script's packages are pinned: `ScriptDirectives` and `PinnedPackages` of
+  [`DbDataKit.Scripting`](../DbDataKit.Scripting/README.md). An action's body will be compiled with its `CsxCompiler`.
 
 ## An action is a command
 
-`ActionCommand.Describe` gives an action as an operation description, the form each service lists its operations in. An action is therefore offered
-like a command: as an MCP tool, an agent's tool and an endpoint an app calls, under the same rules. The noun is `action` and the verb the action's
+`ActionCommand.Describe` gives an action's description as an operation, the form a service lists its operations in. No service lists actions yet,
+so no action is an MCP tool, an agent's tool or an endpoint. In the description, the noun is `action` and the verb the action's
 name, so `submit-claim` is the command `action submit-claim` and the tool `action_submit_claim`. The summary is the first line of the description. The
 effect class and the traits are the action's: a declarative action writes data (`reads-data`, `writes-data`), and a code action has its effect
 class's traits and the ones it adds. The input schema is closed, with a property per parameter and the required ones listed, so a call with a value
@@ -154,6 +155,8 @@ server they are read from. A release that moves an action whose Store model the 
 
 - Compiling a C# body before it runs: the Workspace's check and build read the file, the package directives and the lock, and no more. The body is
   compiled with `DbDataKit.Scripting`, as a Sync script is, by what runs it.
+- Binding the connection slot in a channel: `ActionDefinitions.Register` declares no slot for an action.
+- Listing actions as tools and endpoints: nothing but tests calls `ActionCommand`.
 - Calling an action: a declarative action answered by the Gateway, and a code action run on a Runner with its result or its run's id. A code
   action is author code, so it is to run as a sandboxed task with the capability `hosted-connections`, its slot opened by the Runner's connector
   runtime ([docs/integrations.md](../../../docs/integrations.md), "How a package runs").
