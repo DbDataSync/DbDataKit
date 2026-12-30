@@ -20,13 +20,14 @@ local break-glass administrators, who sign in when the home cannot be reached. R
   client's owner (a person of the home, or a service account an administrator registered the client for) and checks at the home at each call
   (`HomeAccessTokens`; `docs/agent-tools.md`, "MCP clients"). The Gateway's modules accept the same tokens. The Runner and the Workspace accept
   only the console's tokens: an agent reaches them through the console's `/mcp`.
+- **The home's sign-ins from outside have a screen.** The Gateway's **Identity home** page sets Windows and Entra ID in the group's `server.yaml`;
+  the Entra app's secret is a `vault:` reference (`DbDataGateway/README.md`, "Signing in through Entra ID").
 - **Two Windows sign-ins.** The home's Windows upstream with mapped groups, and the Gateway's Flight sign-in by account name on Windows.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| IDENTITY-7 | A console screen for each identity home's upstream sign-in: Windows (`identity.windows`: on or off, the Kerberos account and the domain controllers on Linux) and Entra (`identity.entra`: the tenant, the app id and its secret), written into the Gateway group's `server.yaml` through the console's configuration repository. The Entra app's secret is a `vault:` reference read by the Gateway; a `secret:` reference in the Gateway's own store is refused with a message naming the file and the setting (`DbDataGateway/README.md`, "Signing in with Windows"; `docs/ui-editors.md` gets its row) |  | M | Playwright: turn Windows sign-in on for a group and see **Sign in with Windows** on its home's page; set Entra with a `vault:` reference and sign in through a fake tenant; a `secret:` reference is refused naming the file |
 
 ## Open designs
 
