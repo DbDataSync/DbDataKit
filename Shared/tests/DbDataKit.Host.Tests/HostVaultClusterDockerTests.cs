@@ -240,8 +240,8 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         using (var http = await ClientAsync(hosts[0], authority, token))
             await WaitAsync(async () => await HealthyAsync(http, "n2.test"), "the autopilot to call the second node healthy");
         applied = await reconciler.LookAsync(hosts[0].Placed, Cancel, now: true);
-        Assert.NotNull(applied);
-        Assert.Equal(["n3.test"], applied.Left!);
+        Assert.True(applied is not null, hosts[0].Said.Text);
+        Assert.Equal(["n3.test"], applied!.Left!);
         using (var http = await ClientAsync(hosts[0], authority, token))
         {
             Assert.Equal(["n1.test", "n2.test"], await ServersAsync(http));
@@ -369,7 +369,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
             return DbDataKit.Trust.PublishedPolicy.Verify(signed, suite.Authority.Root, "the test", DateTimeOffset.UtcNow);
         }
         return new HostVaultReconciler(hosts[0].Secrets, (_, _) => Task.FromResult(Part()),
-            (node, certificate, intermediates) => Client(hosts.Single(h => h.Placed.Node == node.Node), authority, certificate, intermediates));
+            (node, certificate, intermediates) => Client(hosts.Single(h => h.Placed.Node == node.Node), authority, certificate, intermediates), log: hosts[0].Said);
     }
 
     [Fact(Timeout = TestTimeout)]
