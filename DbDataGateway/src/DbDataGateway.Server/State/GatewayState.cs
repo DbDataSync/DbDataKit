@@ -35,14 +35,31 @@ public static class GatewayState
     public static string PathIn(string dataDirectory) => Path.Combine(dataDirectory, FileName);
 
     /// <summary>Opens the state on SQL Server or PostgreSQL; settings that name SQLite, or none, are refused naming the setting (<see cref="ServiceStateEngine"/>).</summary>
-    public static StateDatabase Open(string dataDirectory, StateSettings? settings = null, Func<string, string>? resolveConnectionString = null, string? group = null, TimeProvider? time = null)
+    public static StateDatabase Open(string dataDirectory, StateSettings? settings = null, Func<string, string>? resolveConnectionString = null, string? group = null, TimeProvider? time = null) =>
+        Open(dataDirectory, settings, resolveConnectionString, group, time, []);
+
+    /// <summary>
+    /// The state with the knowledge module's tables as well, for an instance that serves the <c>knowledge</c> module (the tables are made only there): the words (<c>knowledge</c>, every engine) and, where the engine holds vectors
+    /// (SQL Server 2025, PostgreSQL with pgvector), the vectors (<c>knowledge_vectors</c>). On an engine without vectors the database has the words only and <c>VectorsProblem</c> says why, in the engine check's words; a search then answers by words.
+    /// Everything in these tables is derived from what the group publishes, so an instance that finds them empty builds them again.
+    /// </summary>
+    public static (StateDatabase Database, bool Vectors, string? VectorsProblem) OpenKnowledge(string dataDirectory, StateSettings? settings = null, Func<string, string>? resolveConnectionString = null, string? group = null, TimeProvider? time = null)
+    {
+        var words = Open(dataDirectory, settings, resolveConnectionString, group, time, [KnowledgeModule.GroupModule]);
+        DbDataKit.State.EngineFeatureReport features;
+        using (var connection = words.OpenConnection()) features = EngineSupport.Features(connection, words.Layout.Engine);
+        if (EngineSupport.Unmet([KnowledgeVectorsModule.GroupModule], features) is { Count: > 0 } unmet) return (words, false, unmet[0].Message);
+        return (Open(dataDirectory, settings, resolveConnectionString, group, time, [KnowledgeModule.GroupModule, KnowledgeVectorsModule.GroupModule]), true, null);
+    }
+
+    private static StateDatabase Open(string dataDirectory, StateSettings? settings, Func<string, string>? resolveConnectionString, string? group, TimeProvider? time, IReadOnlyList<StateModule> extra)
     {
         Directory.CreateDirectory(dataDirectory);
         settings = ServiceStateEngine.Require(settings, "gateway", "Gateway", DbDataGateway.Server.Configuration.GatewayConfigFile.PathIn(dataDirectory));
         // the secret reference in the connection string is resolved here, so the password is read when the store is opened and never written to the settings
         if (settings.ConnectionString is { Length: > 0 } text && resolveConnectionString is not null)
             settings = settings with { ConnectionString = resolveConnectionString(text) };
-        return StateOpener.Open(settings, PathIn(dataDirectory), Modules, ScopeOf(group), appliedBy: $"{ServiceId} {typeof(GatewayState).Assembly.GetName().Version}", time: time, groupInstances: new StandardGroupInstanceSource());
+        return StateOpener.Open(settings, PathIn(dataDirectory), [.. Modules, .. extra], ScopeOf(group), appliedBy: $"{ServiceId} {typeof(GatewayState).Assembly.GetName().Version}", time: time, groupInstances: new StandardGroupInstanceSource());
     }
 }
 

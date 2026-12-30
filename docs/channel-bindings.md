@@ -13,6 +13,8 @@ A **binding** is: a **slot** of a **kind**, and for each release channel a **con
 | `delivery` | a delivery channel's name (`alerts`, `mail`) | exactly one connection that can send: `kind: smtp`, or `kind: http` with a `webhook:` section | `bindings.yml`, section `delivery:` |
 | `runner` | a connection slot of a runner package (`package/1`), named `package/slot` | one connection (a name or a secret reference) | the Runner's `bindings.yaml` in its configuration folder ([below](#the-file-bindingsyaml-of-a-servers-configuration-folder)); **changed here** (the console hands the runner the connection first) and read back in the same shape |
 
+A Gateway chooses the embedding model of each channel's knowledge index the same way, in the slot `embeddings` of its own bindings file, `gateway/bindings.yaml` ([below](#the-file-bindingsyaml-of-a-servers-configuration-folder)). There the value is `connection/model`, and the one connection is `builtin`, the models the Gateway runs in its own process ([knowledge.md](knowledge.md#the-gateways-knowledge-module)).
+
 The connection is always a `connection/2` file of the console (`connections/<name>.yml`); a binding names it, never repeats it. Secrets stay references (`secret:dbdatakit:<service>:<kind>:<name>[:<part>]`) in the connection file and are never in a binding.
 
 ## The one rule
@@ -140,6 +142,9 @@ integration:                 # the kind
   connection of its own takes the confirmation out, and so does an unbind.
 - `run_without_sandbox` is per version and per channel: version 4 allowed in `test` still waits in `prod`, and version 5 waits in both.
 - `revision`, `bound_by` and `bound_at` are optional in a file written by hand; a missing revision counts as 0.
+- A Gateway's knowledge module keeps one slot in its file: `embeddings`, under the kind `embedding-model` and the name `knowledge`, bound to
+  `builtin/<model>` per channel (`embeddings: "builtin/all-minilm-l6-v2"`). No embedding model is published under the name `knowledge`, because a
+  model is published under its name in the product's catalog ([knowledge.md](knowledge.md#the-gateways-knowledge-module)).
 - The server writes every text quoted and does not keep comments.
 
 ## The screen

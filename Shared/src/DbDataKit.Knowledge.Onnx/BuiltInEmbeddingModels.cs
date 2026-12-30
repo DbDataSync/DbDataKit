@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using DbDataKit.Connections;
 
 namespace DbDataKit.Knowledge.Onnx;
 
@@ -28,8 +29,8 @@ public sealed record BuiltInModel(string Id, string Title, int Dimension, int Ma
 /// <summary>The models offered, and the checking of their files.</summary>
 public static class BuiltInEmbeddingModels
 {
-    /// <summary>The id of the one model offered today.</summary>
-    public const string MiniLm = "builtin/all-minilm-l6-v2";
+    /// <summary>The id of the one model offered today: the connection <c>builtin</c> (the provider that runs in the product's own process) and the model's name.</summary>
+    public const string MiniLm = ModelProviderSpec.BuiltIn + "/all-minilm-l6-v2";
 
     private const string Revision = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41";
 

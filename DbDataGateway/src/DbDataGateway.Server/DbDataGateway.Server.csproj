@@ -63,6 +63,8 @@
     <DbDataKitReference Include="RunRequests" />   <!-- the outbox of run requests to the linked Runner group -->
     <DbDataKitReference Include="Delivery.Runner" />   <!-- the views-export task the Gateway runs in process: plan 32, DBR18 -->
     <DbDataKitReference Include="Apps.Host" />   <!-- the apps module: published apps by subpath; plan 26, AP05 -->
+    <DbDataKitReference Include="Knowledge.Cli" />   <!-- the knowledge module: knowledge projects published to the group, staged into an index per version -->
+    <DbDataKitReference Include="Knowledge.Onnx" />   <!-- the built-in embedding model, published to the group as the kind embedding-model -->
     <DbDataKitReference Include="Identity" />   <!-- the identity home as a module; plan 20, O06 -->
     <DbDataKitReference Include="Config.Git" />   <!-- the configuration folder is a git repository; every change is a commit by the person who made it -->
     <DbDataKitReference Include="Hosting.Local" />   <!-- the local channel for the command line on this machine -->

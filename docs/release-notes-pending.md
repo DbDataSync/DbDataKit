@@ -2511,3 +2511,23 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## App tokens come only from the identity home of the Gateway's own group
 
 - **Changed: when `apps.home.authority` names a home that is not the Gateway group's own, apps get no token and no data.** People still sign in there. The token and data calls answer 503 with the reason, the Gateway warns when it starts, and the console's **Apps** screen says so (`GET /api/v1/host-bindings` answers `sign_in.other_group`). What to do: remove `apps.home.authority` to use the group's own home.
+
+## The Gateway serves knowledge projects
+
+- **New: the Gateway module `knowledge` serves the knowledge projects published to its group.** List it in `modules:` of the Gateway's
+  `server.yaml`. A knowledge project published to the group (`PUT /api/v1/definitions/knowledge-project/<name>`) is staged: each instance of the
+  module checks its items, writes them into an index of that version's own, embeds the changed chunks and reports ready, and the last one ready
+  activates it. A rollback serves the previous version's index at once. The instance's state gains the tables of the `knowledge` module, and of
+  `knowledge_vectors` where the engine holds vectors (SQL Server 2025, PostgreSQL with pgvector), only when the module is listed. What to do:
+  nothing, unless you want a Gateway group to serve knowledge.
+- **New: a Gateway channel embeds its knowledge with the model its `embeddings` slot binds.** The slot is kept in `gateway/bindings.yaml` under
+  the kind `embedding-model` and the name `knowledge`; bind it with `PUT /api/v1/bindings/<channel>/embedding-model/knowledge` and
+  `{"slots": {"embeddings": "builtin/all-minilm-l6-v2"}}`. The model's files are published to the same channel as the definition
+  `embedding-model` (`PUT /api/v1/definitions/embedding-model/all-minilm-l6-v2`); each instance writes them into its volume, checks them against the
+  recorded hashes and runs the model in its own process. The Gateway's image is larger by the ONNX Runtime library. What to do: nothing; without a
+  binding, knowledge on the Gateway is searched by words.
+- **Changed: a release promotes knowledge projects and embedding models between Gateway groups.** The Releases screen offers the kinds
+  `knowledge-project` and `embedding-model`; the model a group's channel embeds with stays that group's own binding. What to do: nothing.
+- **New: a model connection may say `provider: builtin`**: the built-in embedding models, which run in the product's own process (no endpoint, no
+  key, `purpose: embeddings`). The console accepts such a connection and shows it as not usable, because it does not run the model itself. What to
+  do: nothing.

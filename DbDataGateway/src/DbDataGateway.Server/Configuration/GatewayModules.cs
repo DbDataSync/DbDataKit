@@ -14,13 +14,19 @@ public static class GatewayModules
     public const string Feeds = "feeds";
 
     /// <summary>
+    /// The knowledge module: it follows the knowledge projects published to the group, stages each version into an index of its own and serves the one the channel activates. It has no listener of its own.
+    /// Design: docs/knowledge.md#the-gateways-knowledge-module
+    /// </summary>
+    public const string Knowledge = "knowledge";
+
+    /// <summary>
     /// The PostgreSQL wire listener: its entry and its listener (<c>pgwire.listen</c>, a free value of the Gateway's block like the others) are reserved, and the protocol is not built, so a
     /// configuration that lists it is refused at start, naming <c>modules</c>.
     /// Design: docs/serving-layer.md#modules
     /// </summary>
     public const string Pgwire = "pgwire";
 
-    public static readonly IReadOnlyList<string> Known = [FlightSql, Identity, Apps, Store, Views, Mcp, Feeds];
+    public static readonly IReadOnlyList<string> Known = [FlightSql, Identity, Apps, Store, Views, Mcp, Feeds, Knowledge];
 
     /// <summary>Modules with an entry and a listener setting whose protocol is not built: listing one refuses the start, with a message that says so rather than calling the name unknown.</summary>
     public static readonly IReadOnlyList<string> Reserved = [Pgwire];

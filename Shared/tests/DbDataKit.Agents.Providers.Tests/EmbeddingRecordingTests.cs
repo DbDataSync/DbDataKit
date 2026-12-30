@@ -165,4 +165,18 @@ public sealed class EmbeddingRecordingTests
         Assert.Contains("Anthropic has no embeddings API", b.Message);
         Assert.False(a.Temporary || b.Temporary);
     }
+
+    [Fact]
+    public async Task A_built_in_model_connection_gives_no_client_here_and_its_test_says_where_it_runs()
+    {
+        var builtin = ModelProviderConnection.Load("schema: connection/2\nkind: model-provider\nname: builtin\nmodel_provider:\n  provider: builtin\n  purpose: embeddings\n  models: [ { id: all-minilm-l6-v2 } ]\n", "connections/builtin.yml").Definition!;
+
+        var refused = Assert.Throws<ModelProviderException>(() => EmbeddingClients.Create(builtin, builtin.Models[0], null, new HttpClient(new Recorded())));
+        Assert.Contains("built-in model connection", refused.Message);
+        Assert.Contains("Gateway", refused.Message);
+        Assert.False(refused.Temporary);
+        var test = await EmbeddingClients.TestAsync(builtin, builtin.Models[0], null, new HttpClient(new Recorded()));
+        Assert.False(test.Ok);
+        Assert.Contains("built-in model connection", test.Message);
+    }
 }

@@ -353,6 +353,12 @@ public static class ConnectionDefinitionLoader
                 if (d.Endpoint is not null) Err("endpoint", "An external model connection has no `endpoint`: its model runs in the outside agent, which the console never calls.", "Remove `endpoint`.");
                 if (d.EndpointSecrets.Count > 0) Err("endpoint_secrets", "An external model connection has no `endpoint`, so there is nothing to bind.", "Remove `endpoint_secrets`.");
             }
+            else if (d.KindName == ConnectionKinds.ModelProvider && d.ModelProvider?.Provider == ModelProviderSpec.BuiltIn)
+            {
+                // the built-in model runs in the process of the server that holds its files: nothing is called over the network
+                if (d.Endpoint is not null) Err("endpoint", "A built-in model connection has no `endpoint`: its model runs in the process of the server that holds its files.", "Remove `endpoint`.");
+                if (d.EndpointSecrets.Count > 0) Err("endpoint_secrets", "A built-in model connection has no `endpoint`, so there is nothing to bind.", "Remove `endpoint_secrets`.");
+            }
             else if (endpoint is null)
             {
                 if (d.EndpointSecrets.Count > 0) Err("endpoint_secrets", "`endpoint_secrets` binds the placeholders of `endpoint`, and there is none.", "Write the address as a template: `endpoint: https://hooks.example.com/services/{token}`.");
@@ -702,6 +708,7 @@ public static class ConnectionDefinitionLoader
             if (d.TestPath is not null) Err("test_path", "`test_path` belongs to the kind `http`; a model provider is tested per model.", "Remove it.");
             if (d.ModelProvider is not { } m) { Err("model_provider", "A `model-provider` connection needs a `model_provider` section: the provider, and the models it allows.", "Write `model_provider: { provider: anthropic, models: [ { id: ..., window: 200000 } ] }`."); return; }
             if (m.Provider == ModelProviderSpec.External) { CheckExternal(m); return; }
+            if (m.Provider == ModelProviderSpec.BuiltIn) { CheckBuiltIn(m); return; }
             if (m.Provider == "openai-compatible" && m.Locality is null) Err("model_provider.locality", "`locality` is missing: say whether this server is `cloud` or `local`.", "The install policy treats a cloud provider differently (data rules, fallback).");
             if (m.Models.Count == 0) Err("model_provider.models", "`models` is a list of at least one model the provider allows.", "Write `models: [ { id: <the provider's model id>, window: 200000 } ]`.");
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -716,6 +723,19 @@ public static class ConnectionDefinitionLoader
             if (auth == "api_key" && m.AuthStyle == "none") Err("sign_in.method", "`auth_style: none` and an api key contradict each other.");
             if (auth == "none" && m.Provider is "anthropic" or "openai" or "foundry" && m.AuthStyle != "none")
                 Err("sign_in", $"A {m.Provider} provider needs `sign_in: {{ method: api_key, key_secret: ... }}`: the reference of the key (`secret:<name>` or `env:<NAME>`).", "Store the key with the console's secrets and write its reference; a key is never typed into the file.");
+        }
+
+        // a built-in model connection: the product runs the model from files it keeps, so it has no address and no key, and today's built-in models embed only
+        void CheckBuiltIn(ModelProviderSpec m)
+        {
+            if (m.Purpose != "embeddings") Err("model_provider.purpose", "A built-in model connection is for embeddings: the built-in models embed text and do not chat.", "Write `purpose: embeddings`.");
+            if (m.Locality == "cloud") Err("model_provider.locality", "A built-in model runs in the product's own process, so it is `local`.", "Remove `locality`, or write `local`.");
+            if (m.AuthStyle is not null) Err("model_provider.auth_style", "A built-in model connection has no key, so no `auth_style`.", "Remove `auth_style`.");
+            if (d.SignIn is not null) Err("sign_in", "A built-in model connection has no `sign_in`: nothing outside the product is called.", "Remove `sign_in`.");
+            if (m.Models.Count == 0) Err("model_provider.models", "`models` lists the built-in models the connection allows.", "Write `models: [ { id: all-minilm-l6-v2 } ]`.");
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < m.Models.Count; i++)
+                if (!seen.Add(m.Models[i].Id)) Err($"model_provider.models[{i}].id", $"`{m.Models[i].Id}` is listed more than once.");
         }
 
         // an external model connection: a person registers an outside agent's MCP client through it, and it says only where that agent's model runs

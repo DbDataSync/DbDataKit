@@ -10,6 +10,7 @@ public static class GatewayDefinitionKinds
     [
         DefinitionKindNames.SemanticModel, DefinitionKindNames.DataSource, DefinitionKindNames.EntityModel, DefinitionKindNames.Page,
         DefinitionKindNames.App, DefinitionKindNames.AppInstance, DefinitionKindNames.AppNavigation, DefinitionKindNames.AppApproval,
+        DefinitionKindNames.KnowledgeProject, DefinitionKindNames.EmbeddingModel,
     ];
 
     /// <summary>What a group keeps as its own and a release does not move: an app instance (its host names and clients belong to one group) and an app approval.</summary>
