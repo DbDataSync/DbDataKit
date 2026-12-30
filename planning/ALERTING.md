@@ -4,15 +4,15 @@
 
 A person hears about what went wrong without watching a screen: failed runs of Runner tasks, failed checks, approvals waiting, previews about to expire,
 late data, a server that stopped answering, and a service whose console has not checked in for a while. The console checks the whole suite (it is the
-least likely to be overloaded and the only place that sees every server); each service can raise its own alerts. Where each alert is raised is a proposed
-decision, not settled.
+least likely to be overloaded and the only place that sees every server); each service can raise its own alerts. Each alert is raised as close to its source as possible
+(`docs/alerts.md`).
 
 ## What exists today
 
 - `docs/alerts.md`: the alert kinds, what the console checks, and what a Runner and a Gateway raise themselves.
 - `ConsoleQualityAlerts` (a `BackgroundService`) reads the quality overview through the relay as the signed-in person; a background pass has nobody,
   so it sends nothing (quality alerts are paused, owner, 2026-11-16).
-- Each server evaluates its own health rules and keeps its own notifications (`DbDataKit.Monitoring`); the console only shows them.
+- Each server evaluates its own health rules and keeps its own notifications (`DbDataKit.Monitoring`); the console shows them and raises alerts from their links (`docs/alerts.md`).
 
 ## Tasks
 

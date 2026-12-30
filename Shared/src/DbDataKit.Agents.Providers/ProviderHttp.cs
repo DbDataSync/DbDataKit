@@ -17,6 +17,9 @@ public sealed class ModelProviderException(string message, bool temporary, HttpS
 
     public HttpStatusCode? Status { get; } = status;
 
+    /// <summary>What the provider itself said about the failure, as the message repeats it; null when it said nothing.</summary>
+    public string? ProviderSaid { get; init; }
+
     /// <summary>Whether a failure is worth a retry and then the next model: a temporary provider failure or anything unforeseen, but never a cancellation, a bad argument or a refusal the provider will repeat.</summary>
     public static bool WorthRetrying(Exception ex) => ex switch
     {

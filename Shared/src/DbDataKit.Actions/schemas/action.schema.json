@@ -37,7 +37,7 @@
         "language": { "enum": ["csharp", "sql"], "description": "The body is <name>.csx or <name>.sql beside this file." },
         "effect": { "enum": ["offline-only", "repo-files-only", "target-read-only", "target-writes", "target-data-writes", "tracking-tables-only"] },
         "traits": { "type": "array", "uniqueItems": true, "items": { "enum": ["reads-definitions", "reads-data", "writes-definitions", "writes-data", "changes-structure", "deletes", "outward"] } },
-        "connection": { "$ref": "#/$defs/name", "description": "The connection slot the body reaches a database through; each channel binds it. Required for SQL." }
+        "connection": { "$ref": "#/$defs/name", "description": "The connection slot the body will reach a database through, which each channel will bind. Required for SQL." }
       }
     },
     "declarative": {

@@ -135,9 +135,10 @@ internal static class StateSnapshotSupport
     /// section holds, as options. The connection is a connection string whose credentials are secret references, never a literal password (it would be in the shell's history). The namespaces and the retention start from
     /// <paramref name="basis"/> and the schema and prefix options replace the default for every module.
     /// </summary>
-    public static StateEndpoint? Other(CliArgs parsed, string prefix, StateSettings basis, string? defaultSqlite, out string? problem)
+    public static StateEndpoint? Other(CliArgs parsed, string prefix, StateSettings basis, string? defaultSqlite, out string? problem, out bool badOption)
     {
         problem = null;
+        badOption = true;   // every refusal here is about the options given, but for an engine name that is not one
         var namespaces = basis.Namespaces;
         var engine = parsed.Get(prefix + "engine");
         var connection = parsed.Get(prefix + "connection");
@@ -149,7 +150,7 @@ internal static class StateSnapshotSupport
 
         var settings = new StateSettings(engine, connection) { Namespaces = namespaces, Retention = basis.Retention, Housekeeping = basis.Housekeeping };
         try { _ = settings.EngineId; }
-        catch (InvalidOperationException ex) { problem = ex.Message; return null; }
+        catch (InvalidOperationException ex) { problem = ex.Message; badOption = false; return null; }
 
         if (!settings.IsSqlite)
         {

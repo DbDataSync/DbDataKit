@@ -766,9 +766,16 @@ A Gateway reads only its own group's requests. The console starts runs with its 
 
 The console reads a Runner's run history and its quality checks as itself when nobody is signed in, such as the alert watcher, which reads the checks
 every minute by default. It calls with its suite certificate and a token of its own, which names the console and holds the
-viewer role. The console sends this token only for `GET` of the run history (`/api/v1/runs` and the routes under it) and of the quality checks
+viewer role. For these reads the console sends the token only for `GET` of the run history (`/api/v1/runs` and the routes under it) and of the quality checks
 (`/api/v1/quality` and `/api/v1/quality/history`), and refuses any other call before the Runner is asked. The Runner's audit names the console as the
 reader.
+
+The console makes these other calls of a server as itself, with a token of the same kind:
+
+- for its alerts, it reads a server's certificate (`/api/v1/certificate`), state backup and links;
+- for the alerts a Runner or a Gateway sends itself, it reads the server's connection copies (`GET /api/v1/connection-copies`) with the viewer role
+  and writes them (`PUT /api/v1/connection-copies/<name>`) with the administrator role, or the highest role the server lets this console grant if that
+  is lower.
 
 ## The ODBC proxy
 

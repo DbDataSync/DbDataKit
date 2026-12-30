@@ -95,7 +95,11 @@ public sealed class ServingUnauthenticatedException(string message) : ServingExc
 
 public sealed class ServingNotFoundException(string message) : ServingException(message);
 
-public sealed class ServingInvalidException(string message, Exception? inner = null) : ServingException(message, inner);
+public sealed class ServingInvalidException(string message, Exception? inner = null) : ServingException(message, inner)
+{
+    /// <summary>The code of the first fault a semantic request was refused for (<c>unknown_attribute</c>); null when the refusal has no code.</summary>
+    public string? Code { get; init; }
+}
 
 /// <summary>A query reached a limit; the result ends here and says so.</summary>
 public sealed class ServingLimitException(string message, string limit, Exception? inner = null) : ServingException(message, inner)

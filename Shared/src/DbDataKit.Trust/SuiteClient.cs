@@ -19,7 +19,7 @@ public sealed class SuiteClient(SuiteTrustFolder folder, Func<SuitePeers?>? peer
     /// <summary>The TLS options of a call to a server of <paramref name="expect"/>; throws <see cref="InvalidOperationException"/> before the peer holds a certificate.</summary>
     public async Task<SslClientAuthenticationOptions> OptionsAsync(SuiteExpectation expect, Action<SuitePeerCheck>? observe = null, CancellationToken ct = default)
     {
-        var check = (peers ?? folder.Peers)() ?? throw new InvalidOperationException("This peer holds no suite root yet, so it cannot call another peer.");
+        var check = (peers ?? folder.Peers)() ?? throw new NoSuiteCredentialException("This peer holds no suite root yet, so it cannot call another peer.");
         return new SslClientAuthenticationOptions
         {
             ClientCertificateContext = await ContextAsync(ct).ConfigureAwait(false),
@@ -37,14 +37,17 @@ public sealed class SuiteClient(SuiteTrustFolder folder, Func<SuitePeers?>? peer
 
     private async Task<SslStreamCertificateContext> ContextAsync(CancellationToken ct)
     {
-        using var held = folder.Certificate() ?? throw new InvalidOperationException("This peer holds no suite certificate yet, so it cannot call another peer.");
+        using var held = folder.Certificate() ?? throw new NoSuiteCredentialException("This peer holds no suite certificate yet, so it cannot call another peer.");
         var fingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(held);
         lock (_gate)
             if (_own is { } own && own.Fingerprint == fingerprint) return own.Context;
         using var credential = await folder.CredentialAsync(ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("This peer's suite certificate is kept without its key.");
+            ?? throw new NoSuiteCredentialException("This peer's suite certificate is kept without its key.");
         var context = credential.ServerContext();
         lock (_gate) _own = (fingerprint, context);
         return context;
     }
 }
+
+/// <summary>This program cannot call a peer: it holds no suite root, certificate or key yet.</summary>
+public sealed class NoSuiteCredentialException(string message) : InvalidOperationException(message);

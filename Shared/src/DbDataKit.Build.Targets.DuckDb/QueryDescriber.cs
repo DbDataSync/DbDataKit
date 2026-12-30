@@ -156,6 +156,7 @@ public static partial class QueryDescriber
         catch (DuckDBException ex)
         {
             var head = statement.Trim().Split('\n', 2)[0].Trim();
+            // message text: the parameter and its default are named in DuckDB's words only
             if (ClockDefault(ex.Message) is { } clock)
                 throw new PreludeException($"{ClockDefaultCode}: a macro of the project ({(head.Length > 70 ? head[..70] + "..." : head)}) has a clock or session function as the default of parameter `{clock.Parameter}` ({clock.Default}); a default is a constant, bound when the macro is created", ex);
             throw new PreludeException($"a macro or type of the project could not be created ({(head.Length > 70 ? head[..70] + "..." : head)}): {FirstLine(ex.Message)}", ex);

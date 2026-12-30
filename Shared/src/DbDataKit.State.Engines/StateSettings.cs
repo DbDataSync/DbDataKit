@@ -35,8 +35,11 @@ public sealed record StateSettings(string? Engine = null, string? ConnectionStri
         EngineNames.Postgres => StateEngineIds.Postgres,
         var other when EngineNames.TryAlias(other, out var name) && name is EngineNames.SqlServer or EngineNames.Postgres =>
             throw new InvalidOperationException($"The state engine '{engine}' is not a name the state takes: write '{name}'."),
-        _ => throw new InvalidOperationException($"The state engine '{engine}' is not one of {EngineNames.Sqlite}, {EngineNames.SqlServer} or {EngineNames.Postgres}."),
+        _ => throw new UnknownStateEngineException($"The state engine '{engine}' is not one of {EngineNames.Sqlite}, {EngineNames.SqlServer} or {EngineNames.Postgres}."),
     };
 
     public bool IsSqlite => EngineId == StateEngineIds.Sqlite;
 }
+
+/// <summary>The name given for a state engine is none of the engines a state can be kept in.</summary>
+public sealed class UnknownStateEngineException(string message, Exception? inner = null) : InvalidOperationException(message, inner);

@@ -67,9 +67,11 @@ public sealed class DuckDbFailureMapper : IFailureMapper
     public ConnectionFailure? Map(Exception exception, EngineId engine)
     {
         if (exception is not DuckDBException) return null;
+        // message text: DuckDB gives an error no number, and no type for one found while a statement is prepared; the class is the start of its words
         string cls = ClassOf(exception.Message);
         var kind = Classes.GetValueOrDefault(cls, ConnectionFailureKind.Other);
         // A write against a READ_ONLY database or a change to a locked configuration is reported as "Invalid Input Error"; to a caller it is a permission failure.
+        // message text: a read-only database and a locked configuration have the type of any invalid input
         if (kind == ConnectionFailureKind.Other && IsSandboxRefusal(exception.Message)) kind = ConnectionFailureKind.Permission;
         return new ConnectionFailure(kind, cls.Replace(' ', '-'), engine);
     }

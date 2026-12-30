@@ -58,6 +58,7 @@ public static partial class StartupPorts
     {
         var chain = StartupSequence.Chain(error).ToList();
         if (!chain.OfType<SocketException>().Any(s => s.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)) return null;
+        // message text: Kestrel's exception carries the port it could not bind in its words only; what failed is told by the socket's error code
         foreach (var e in chain)
         {
             var match = BindAddress().Match(e.Message);

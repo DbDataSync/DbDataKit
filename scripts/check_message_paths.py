@@ -14,7 +14,10 @@ This reads every tracked C# file of product code (not a folder named `tests` or 
     `Environment.CurrentDirectory`, `Directory.GetCurrentDirectory()`), or that names a string constant holding an absolute path
     (`{HostSigner.SocketPath}`, or `{DefaultRoot}` in the file that declares it).
 
-Text that names an absolute path on purpose says why in a comment with the words `absolute path`, on its line or one of the three lines above it
+A message that also says where the path is (the machine or host, the VM and the container, in words outside the paths) passes: the reader knows
+which file system to look in.
+
+Other text that names an absolute path on purpose says why in a comment with the words `absolute path`, on its line or one of the three lines above it
 (a shell command the code runs inside a container, a file of the operating system where the person runs the command); a string constant whose
 declaration has such a comment is not counted either.
 
@@ -206,6 +209,17 @@ def absolute_constants(texts):
     return by_class, by_file
 
 
+# the three words a message that shows an absolute path places it with: the machine, the VM and the container
+PLACES = (re.compile(r"\b(?:host|machine|server)\b", re.I), re.compile(r"\bVM\b"), re.compile(r"\bcontainer\b", re.I))
+PATH_WORD = re.compile(r"\S*[/\\]\S*")
+
+
+def says_where(words):
+    """Whether a message's words, paths left out, name the machine, the VM and the container."""
+    rest = PATH_WORD.sub(" ", words)
+    return all(place.search(rest) for place in PLACES)
+
+
 def check_text(path, text, by_class=frozenset(), by_file=frozenset()):
     """['path:line: ...'] for every message of one file that names a file by an absolute path."""
     problems = []
@@ -214,7 +228,7 @@ def check_text(path, text, by_class=frozenset(), by_file=frozenset()):
         if literal.raw or marked(lines, literal.line):
             continue
         words = "".join(literal.text)
-        if " " not in words:
+        if " " not in words or says_where(words):
             continue
         match = ABSOLUTE.search(words)
         if match:

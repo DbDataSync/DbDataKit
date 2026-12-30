@@ -39,7 +39,7 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
             .Bind(database, "key", user.EmailKey, System.Data.DbType.String).Bind(database, "enabled", user.Enabled)
             .Bind(database, "created", user.CreatedAtUtc);
         try { cmd.ExecuteNonQuery(); }
-        catch (Exception ex) when (user.EmailKey is not null && IsDuplicate(ex))
+        catch (Exception ex) when (user.EmailKey is not null && database.Dialect.IsUniqueViolation(ex))
         {
             // two sign-ins racing for the same address: the unique index decided, and the loser is told so
             throw new AccountConflictException($"The address '{email}' is already used by another account.", inner: ex);
@@ -51,9 +51,6 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
 
     private static AccountConflictException InUse(string email, UserRecord holder) =>
         new($"The address '{email.Trim()}' is already used by another account ('{holder.DisplayName}'). One address is one account: use that account, or ask an administrator to change one of the two.", holder.Id);
-
-    private static bool IsDuplicate(Exception ex) =>
-        ex.Message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("duplicate", StringComparison.OrdinalIgnoreCase);
 
     public UserRecord? FindByEmail(string? email)
     {
@@ -79,7 +76,7 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
             using var cmd = database.Command(Module, connection, "UPDATE {table:account} SET email = $email, email_key = $key WHERE id = $id;");
             cmd.Bind(database, "email", email.Trim()).Bind(database, "key", key).Bind(database, "id", userId);
             try { cmd.ExecuteNonQuery(); }
-            catch (Exception ex) when (IsDuplicate(ex)) { throw new AccountConflictException($"The address '{email}' is already used by another account.", inner: ex); }
+            catch (Exception ex) when (database.Dialect.IsUniqueViolation(ex)) { throw new AccountConflictException($"The address '{email}' is already used by another account.", inner: ex); }
         });
         return Get(userId) ?? throw new InvalidOperationException($"No user '{userId}'.");
     }

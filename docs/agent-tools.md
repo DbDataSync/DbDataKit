@@ -142,7 +142,7 @@ Under a knowledge file, the editor says which agents of the project the text rea
 - **Found by search**: a reference item.
 - **Does not reach**: `for` names another agent or audience, or the item is about a subject outside what the agent's scopes allow.
 
-An agent of another project is not listed. A project of this kind publishes nothing yet: no server takes an agent definition from a Workspace.
+An agent of another project is not listed. A project of this kind publishes nothing yet. An agent reaches a Runner through the Runner's API ([Unattended agents on a Runner](#unattended-agents-on-a-runner)).
 
 ### Scripted test conversations
 
@@ -1046,10 +1046,19 @@ connection stay on the Runner, and the Runner opens the model for the task.
 as a definition of kind `skill`, through the same publish API as a package (`PUT /api/v1/definitions/agent/triage`). The Runner's
 `require_signatures` covers them as it covers packages: with it on, an unsigned agent or skill is refused. An agent version holds its
 `agent.yml` as the manifest and the files of its folder (`instructions.md`, `knowledge/...`, `tests/evaluation/...`) as its files. Knowledge the
-whole project shares goes under `project/` (`project/knowledge/naming.md`). The package names the agent in `depends_on`:
+whole project shares goes under `project/` (`project/knowledge/naming.md`).
+
+An agent that names a skill or a subagent is published with each of them in the `depends_on` of the publish request's body, and a publish without
+one is refused, naming it. A subagent is an agent: it is published and its model slot is bound the same way.
 
 ```
-depends_on: [agent:triage]
+"depends_on": ["skill:lookup-order", "agent:refunds"]
+```
+
+The package that runs the agent lists it in the `depends_on` of its own publish request:
+
+```
+"depends_on": ["agent:triage"]
 ```
 
 **The model is a slot of the agent, bound per channel on the Runner.** The agent's `model: {slot: default}` is the slot `model:default` of the
@@ -1121,7 +1130,8 @@ POST /api/v1/agents/triage/evaluate
 
 The run is given the version of the agent active in `test` and its model binding there; with either missing it is refused at once (409) with the
 same words a run's record would have. Each case is one conversation: the agent's tool calls are answered from the case's fixtures, so a run changes
-nothing. A judge model is not bound on a Runner, so a rubric check is reported as not judged. The Runner keeps the result under the run's id: the
+nothing. A Runner decides none of the checks `rubric` (no judge model is bound there), `check` and `rows-match-verified-query`: each is left out of
+the case's score, and a case with no other check scores 0 and fails. The Runner keeps the result under the run's id: the
 agent version, the channel, the model, the score per case and the cost. Only a run of the built-in package, in a version the Runner installed
 itself, keeps an evaluation: a promotion trusts the score, so it comes only from the Runner's own code.
 
@@ -1129,14 +1139,13 @@ itself, keeps an evaluation: a promotion trusts the score, so it comes only from
 `require_signatures` on refuses that publish because the package carries no signature. An evaluation there answers 409 with the signature's
 refusal, as a catalog read through `dbdatakit-metadata` does, so the group keeps no score, and a promotion of an agent from that group with a
 minimum set for the target channel always warns "never evaluated". The person confirms the warning to promote it, or evaluates the version on a
-group that does not require signatures. The built-in packages are part of the Runner's release, which the release signature covers, so a group's
-`require_signatures` is meant for published versions only; until the Runner installs its built-in packages past that setting, this is how such a
-group behaves.
+group that does not require signatures.
 
 The scores are read with `GET /api/v1/agents/triage/evaluations?channel=test&version=3` (newest first; `?run=<id>` gives one run with its cases).
 
 **A promotion reads the score and warns.** The console's agent policy sets a minimum score per agent and channel (`evaluation.minimums` in
-`agent-policy.yml`). When the console promotes an agent from one Runner group to another, it reads the source group's latest evaluation of the
+`agent-policy.yml`). The console's evaluation panel sets it only for the channel `main` and the console's own agents; a Runner channel's minimum is
+written in `agent-policy.yml` (`PUT /api/agents/policy`). When the console promotes an agent from one Runner group to another, it reads the source group's latest evaluation of the
 version it promotes, in the channel it reads it from. When there is none, or its score is below the minimum set for the target channel, the
 promotion stops before any file is sent and answers 409 with the code `evaluation` and a warning that names the score:
 

@@ -243,7 +243,7 @@ public sealed class GatewayFeeds(IOptionsMonitor<GatewayOptions> options, IServi
                 ServingUnauthenticatedException => (401, "unauthenticated"),
                 ServingBackendException => (502, "unavailable"),
                 ServingLimitException l => (422, l.Limit),
-                _ => (400, SemanticRest.CodeOf(ex.Message) ?? "invalid"),
+                _ => (400, (ex as ServingInvalidException)?.Code ?? "invalid"),
             };
             Record($"refused: {code}");
             return Problem(status, code, ex.Message);

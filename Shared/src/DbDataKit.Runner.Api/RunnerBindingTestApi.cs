@@ -70,7 +70,7 @@ public static class RunnerBindingTestApi
             catch (SlotResolutionException ex)
             {
                 // the exception names the slot, the connection and the reference (never a value)
-                result = Answer(false, ex.Message.Contains("does not know", StringComparison.Ordinal) || ex.Message.Contains("cannot be read", StringComparison.Ordinal) ? "connection" : "login", ex.Message);
+                result = Answer(false, ex.AboutConnection ? "connection" : "login", ex.Message);
             }
 
             Record(audit, caller, $"{target}/{slot}", (bool)result["ok"]! ? AuditEvent.Ok : AuditEvent.Failed, (string)result["step"]!);

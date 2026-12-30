@@ -179,7 +179,7 @@ public static class Sandbox
         using var timer = new Timer(_ => { timedOut = true; try { cmd.Cancel(); } catch (Exception) { /* the statement finished first */ } }, null, limits.Timeout, Timeout.InfiniteTimeSpan);
         try { return QueryRowReader.Read(cmd, maxRows); }
         catch (Exception ex) when (timedOut) { throw new SandboxLimitException("time", $"The combine ran longer than {limits.Timeout.TotalSeconds:0} seconds and was stopped.", ex); }
-        catch (DuckDBException ex) when (ex.Message.Contains("Out of Memory", StringComparison.OrdinalIgnoreCase))
+        catch (DuckDBException ex) when (ex.ErrorType == DuckDB.NET.Native.DuckDBErrorType.OutOfMemory)
         {
             throw new SandboxLimitException("memory", $"The combine needed more than {limits.MemoryBytes / (1024 * 1024)} MB and was stopped.", ex);
         }

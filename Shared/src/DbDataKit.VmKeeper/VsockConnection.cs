@@ -72,7 +72,7 @@ public sealed class VsockListener : IDisposable
         {
             var error = Marshal.GetLastPInvokeError();
             VsockNative.Close(fd);
-            throw new VmKeeperException($"The channel cannot listen on vsock port {port} (error {error}).");
+            throw new VmChannelListenException($"The channel cannot listen on vsock port {port} (error {error}).");
         }
         descriptor = fd;
     }

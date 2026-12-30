@@ -13,15 +13,17 @@ than the caller, wait for the security model.
   offered as a command spec (`ActionCommand`); nothing calls it yet. A release promotes actions between Gateway groups and its approval approves them.
 - The languages, body files and parameter types of an action and a Sync script are one definition (`DbDataKit.Scripting.Abstractions`), and a C#
   body's packages are pinned by one path (`PinnedPackages`). No C# body is compiled yet.
+- Trusted apps already have an approval of exact bytes, by a user with the Approver role who is not the author (`apps approve`, `AppsCommand`). The
+  approval of an action differs: an administrator may approve a version they published themselves.
 - The action editor is the Workspace's generated form of `actions/*.yaml` (`docs/ui-editors.md`).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| ACTIONS-2 | The action host: declarative actions answered in Serving; code actions as a Runner run through path 1, the C# body compiled by the path a Sync script is (`CsxCompiler`, with the packages of `PinnedPackages` held to the version's lock), reusing the Gateway's outbox of run requests (`RunRequestOutbox`, `DbDataKit.RunRequests`): the caller waits 10 seconds, then gets the run's id, which **Check again** reads (a page of its own for the run is this task's to build if it wants one); apps and agents call actions through it | none | L | an app's call of a code action returns its result within the wait or the run's id; a declarative action writes a Store row as the person |
+| ACTIONS-2 | The action host: declarative actions answered in Serving; code actions as a Runner run through path 1, the C# body compiled by the path a Sync script is (`CsxCompiler`, with the packages of `PinnedPackages` held to the version's lock), reusing the Gateway's outbox of run requests (`RunRequestOutbox`, `DbDataKit.RunRequests`): the caller waits 10 seconds, then gets the run's id, which **Check again** reads (a page of its own for the run is this task's to build if it wants one); apps and agents call actions through it | none | L | an app's call of a code action returns its result within the wait or the run's id; a declarative action writes a Store row as the person; a C# action with a package compiles against the version's lock, and changed package bytes are refused |
 | ACTIONS-3 | Elevated actions: an action principal per channel, grants to it approved by two people, run grants to people, audit and limits | ACTIONS-2 | L | a person with run but no data grant changes a row only through the action; the audit names the action, its version, the principal and the person |
-| ACTIONS-4 | The action editor's run with a sample input, and the console's approvals and grants of actions | ACTIONS-3 | M | Playwright: run an action with a sample; approve an exact version with the `deploy approve` operation; grant run to a group |
+| ACTIONS-4 | The action editor's run with a sample input, the console's approvals and grants of actions, and a `deploy approve` operation, which this task adds | ACTIONS-3 | M | Playwright: run an action with a sample; approve an exact version with a new `deploy approve` operation (`DbDataKit.Operations`); grant run to a group |
 
 ## Open designs
 
@@ -77,6 +79,6 @@ first version.
 
 ## Sandbox
 
-A code action is author code. It runs on a Runner as a task with the capability `hosted-connections`, which the sandbox launcher already
+A code action is author code. It will run on a Runner as a task with the capability `hosted-connections`, which the sandbox launcher already
 contains (SANDBOX, "What exists today", Runner tasks): no network, no login, only its folders, and its connection slot opened by the Runner's
 connector runtime. A declarative action runs no author code. No SANDBOX step is needed for actions.

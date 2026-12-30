@@ -41,8 +41,6 @@ dbdatakit-runner cert show|ensure|check|renew [--repo <server directory>]
 dbdatakit-runner health check [--url <url>] [--repo <server directory>]
 ```
 
-**Alerts.** A Runner tells people itself when a task failed or its link to the console is stale, by the rules and delivery channels the console gives it ([docs/alerts.md](../docs/alerts.md#what-a-runner-and-a-gateway-keep)). Its outbound list must allow the mail server or webhook.
-
 ## The server's directory
 
 `--repo` (or `DBDATAKIT_DATA_RUNNER`, or the folder `runner` under `DBDATAKIT_DATA`; by default a folder under the user's local application data) names the runner's data folder: `server.yaml`, the join request until the join, and the startup logs. The files below are in its volume, `DBDATAKIT_VOLUME_RUNNER` (`/volume` in the image), or in the same folder when that is not set. [docs/configuration.md](../docs/configuration.md#the-runner) lists what the runner keeps in each place and in its state.

@@ -58,10 +58,8 @@ public static class StateDatabaseErrors
                     };
                 case System.Net.Sockets.SocketException or TimeoutException:
                     return StateErrorKind.Unreachable;
-                case NpgsqlException when ex.InnerException is null && ex.Message.Contains("Failed to connect", StringComparison.OrdinalIgnoreCase):
-                    return StateErrorKind.Unreachable;
                 case SqliteException lite:
-                    if (lite.SqliteErrorCode == 1 && lite.Message.Contains("no such table", StringComparison.OrdinalIgnoreCase)) return StateErrorKind.ObjectMissing;
+                    // SQLite answers a table that is not there with its general error code, so that is Other here
                     if (lite.SqliteErrorCode is 8 or 23) return StateErrorKind.PermissionDenied;   // readonly database, not authorized
                     break;
             }

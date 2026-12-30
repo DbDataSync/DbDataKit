@@ -106,6 +106,7 @@ public sealed class AdomdSsasRunner : ISsasQueryRunner
                 command.ExecuteNonQuery();
                 return "process or change the database";
             }
+            // message text: Analysis Services says which of these it is in its words
             catch (AdomdException e) when (CannotSeeDatabase(e.Message, catalog)) { return null; }
             catch (AdomdException e) when (e.Message.Contains("cannot be located", StringComparison.OrdinalIgnoreCase)) { return "process or change the database"; }
             catch (AdomdException e) { return "do something the proxy cannot rule out (" + e.Message.Trim() + ")"; }

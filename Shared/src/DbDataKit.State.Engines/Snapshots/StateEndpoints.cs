@@ -143,7 +143,7 @@ internal static class StateEndpoints
 
         StateDatabase database;
         try { database = StateOpener.OpenWithoutMigrating(settings, endpoint.SqliteFile, modules, scope, secrets, appliedBy, time); }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("secret", StringComparison.OrdinalIgnoreCase) && ex.InnerException is SecretNotFoundException)
+        catch (InvalidOperationException ex) when (ex.InnerException is SecretNotFoundException)
         {
             throw new StateServiceException(StateServiceRefusal.SecretMissing, ex.Message + " Add the secret (or fix the reference in the state connection) and retry.", inner: ex);
         }

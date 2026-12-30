@@ -69,13 +69,6 @@ public static class SemanticRest
         return await ResultAsync(answer, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The code an engine refusal starts with (<c>unknown_attribute at query.measures[0]: ...</c>, <c>unknown_attribute: ...</c>); null when the message has none.</summary>
-    public static string? CodeOf(string message)
-    {
-        var m = System.Text.RegularExpressions.Regex.Match(message, @"^([a-z][a-z0-9_]+)(?: at [^:]*)?:");
-        return m.Success ? m.Groups[1].Value : null;
-    }
-
     /// <summary>
     /// Runs any request of the model as the caller (a query, an explain, a members request) and answers it as <see cref="ResultAsync"/> does; for a tool that is not an app (the console's run list replaying a record). The row
     /// cap is <paramref name="maxRows"/> (up to <see cref="MaxRows"/>).

@@ -112,7 +112,7 @@ public static class OsSystems
 }
 
 /// <summary>A refusal of the keeper, with the reason in words.</summary>
-public sealed class VmKeeperException : Exception
+public class VmKeeperException : Exception
 {
     public VmKeeperException(string message) : base(message) { }
 
@@ -123,4 +123,12 @@ public sealed class VmKeeperException : Exception
     /// the host that served the channel stopped, as a host does when it hands over).
     /// </summary>
     public bool CommandEndUnknown { get; init; }
+}
+
+/// <summary>The keeper's channel cannot listen on its port.</summary>
+public sealed class VmChannelListenException : VmKeeperException
+{
+    public VmChannelListenException(string message) : base(message) { }
+
+    public VmChannelListenException(string message, Exception inner) : base(message, inner) { }
 }

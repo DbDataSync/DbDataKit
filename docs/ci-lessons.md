@@ -1596,7 +1596,12 @@ gh api -X POST repos/DbDataSync/DbDataKit/actions/workflows/test-loop.yml/dispat
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | `shared / dbdatakit / DbDataKit (ubuntu-latest, rest)` is cancelled at its limit with `DbDataKit.Host.Tests` started and never ended; every other suite of the job passed (dev run 51707853421, and runs of `backup/openbao-2-7` and `backup/trustzones-4` on 2026-12-24 and 25) | a test of the suite waited on a call with no limit. Which test was not found: the suite passed 24 runs of the Test loop on CI's runner and 15 runs on a 4-core machine, 6 of them with every core busy | every `async` test of the suite has a `Fact(Timeout)`, the Docker calls of a class's set-up have their own limit, the three-node policy test waits 90 seconds by the clock, and `xunit.runner.json` names a test still running after two minutes. A next hang fails its test by name within 6 minutes and is retried, so the job ends; add the test to `docs/ci-flakes.md` and fix the call it waited on |
-| a vault cluster test fails with `remove-peer answered 500 ... leadership lost while committing log`, or an assertion that a pass of the reconciler applied nothing (`HostVaultClusterDockerTests`, mostly on CI's runners) | a node that was just started again answers its health, and the leader's autopilot still calls it healthy, before the leader's Raft log reaches it; removing another voter then leaves the leader without a majority | the reconciler counts a node only once it has applied the committed Raft index. A test waits for a restarted node the same way, not for the autopilot's `healthy`. Give a test's component under test a logger: the reason a pass failed is only in its log |
+
+### A restarted vault node counted too early
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| a vault cluster test fails with `remove-peer answered 500 ... leadership lost while committing log`, or an assertion that a pass of the reconciler applied nothing (`HostVaultClusterDockerTests`, mostly on CI's runners) | a node that was just started again answers its health, and the leader's autopilot still calls it healthy, before the leader's Raft log reaches it; removing another voter then leaves the leader without a majority | the reconciler counts a node only once it has applied the committed Raft index. A test that waits for a restarted node waits until the node has applied the committed Raft index and the autopilot calls it `healthy`; either one alone is not enough. Give a test's component under test a logger: the reason a pass failed is only in its log |
 
 ### Windows services
 

@@ -275,8 +275,8 @@ public static partial class HostProgram
                 }
                 break;
             }
-            catch (VmKeeperException e) when (waitForPort && e.InnerException is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse } or null
-                && !stop.IsCancellationRequested && e.Message.Contains("cannot listen", StringComparison.Ordinal))
+            catch (VmChannelListenException e) when (waitForPort && e.InnerException is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse } or null
+                && !stop.IsCancellationRequested)
             {
                 // the host this one takes over from listens until its container is removed
                 if (!told) await log.WriteLineAsync($"The keeper's channel waits for its port, which another host holds: {e.Message}");

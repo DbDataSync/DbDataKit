@@ -73,12 +73,17 @@ internal sealed class IntegrationKindHook(RunnerPublishing publishing) : IDefini
                     return new DefinitionsResult(200, new JsonObject { ["kind"] = Kind, ["name"] = name, ["channel"] = channel, ["retired"] = retired });
             }
         }
-        catch (RunnerPublishException ex) { return new DefinitionsResult(ex.Status, Error(ex.Message)); }
+        catch (RunnerPublishException ex) { return new DefinitionsResult(ex.Status, Error(ex.Message, ex.Code)); }
     }
 
     private static DefinitionsResult Bad(string message) => new(400, Error(message));
 
-    private static JsonObject Error(string message) => new() { ["error"] = message, ["message"] = message };
+    private static JsonObject Error(string message, string? code = null)
+    {
+        var body = new JsonObject { ["error"] = message, ["message"] = message };
+        if (code is not null) body["code"] = code;
+        return body;
+    }
 
     private static RunnerActor ActorOf(DefinitionsCaller caller) => caller.Context is RunnerCaller known ? known.Actor : new RunnerActor(caller.Actor, null, "api", caller.ClientId);
 

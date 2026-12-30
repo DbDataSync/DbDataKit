@@ -14,9 +14,10 @@ libraries; no screen or task here names a command-line verb (CLI). A deploy plan
 project (docs/publishing.md, "A Build project's deploy plan"), so no screen depends on Build's command line or web page for them (CLI-6 removes both).
 Tasks are written when the owner asks.
 
-The Runner's built-in package `dbdatakit-metadata` is part of the Runner's release: its code ships in the Runner's image, which the release
-signature covers, so a group's `require_signatures` applies to published versions only, and the Runner's audit records the built-in package's install
-with the release it came from. Today a group with `require_signatures` on refuses it, and a catalog read answers 409.
+The Runner's built-in packages `dbdatakit-metadata` and `dbdatakit-agents` are part of the Runner's release: their code ships in the Runner's image,
+which the release signature covers, so a group's `require_signatures` is to apply to published versions only, and the Runner's audit records each
+built-in package's install with the release it came from. Today a group with `require_signatures` on refuses both: a catalog read and an agent
+evaluation answer 409.
 
 ## What exists today
 

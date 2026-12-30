@@ -38,7 +38,6 @@ After you sign in, **Setup** (under **Settings** in the navigation on the left; 
 | Add your first connection | Connections | a Gateway has a data source |
 | Make a first project in the Workspace | Servers | a Workspace server holds a project |
 | Set up where alerts are sent | Delivery | a delivery channel is configured |
-| Send failed checks to a channel | Quality | the section `quality: alerts:` of `settings.yaml` names a channel this install has |
 | Connect a git remote | | not available yet: it is listed so it is not forgotten, and never counts as left |
 
 A step is **finished by what the install has**, never by a click: joining a server finishes its step whatever was pressed before. **Skip** takes a step off the Home banner; it stays on the list, where **Put back** returns it. A step that is finished stays finished even if it was skipped earlier.
@@ -47,17 +46,7 @@ A step is **finished by what the install has**, never by a click: joining a serv
 
 ### Alerts of failed checks
 
-The Runner keeps the results of the data quality checks its tasks evaluate (a Build refresh evaluates the checks of the models it loaded); the console watches them and sends a message through a delivery channel **when a check fails and once when it passes again**, not at every evaluation, and not again after the console restarts. Name the channel in `settings.yaml`:
-
-```yaml
-quality:
-  alerts:
-    channel: ops              # a delivery channel (the Delivery page)
-    recipients: [data@example.com]
-    every_seconds: 60         # how often the servers are asked, at least 10
-```
-
-The Quality page says what is set, whether the channel exists and what is wrong with the file. The message names the check, the dataset, the measure and the keys of a few failing rows, and says whether what depends on the dataset waits.
+Alerts of failed checks are paused: a failing check shows on the Quality page and no message is sent.
 
 ## One machine
 

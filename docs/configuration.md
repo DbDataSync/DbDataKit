@@ -75,7 +75,7 @@ read the notification feed: losing them only shows the skipped items on the Home
 | `setup` | the trusted suite peers the console joins at its start, and how long a setup link lasts |
 | `session` | how long a sign-in lasts |
 | `delivery` | the retry policy, the lease and the limits of the delivery channels |
-| `quality` | where the alerts of failed checks go |
+| `quality` | where the alerts of failed checks go (paused: nothing is sent) |
 | `upgrade` | the release feed |
 | `telemetry` | where the console sends its traces and metrics |
 | `startup` | whether the start skips the folder permissions check |
