@@ -265,6 +265,14 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
+    public void The_state_container_of_a_host_with_no_service_is_on_no_network()
+    {
+        var body = DockerServiceContainers.StateBody(new StateContainerSpec("dbdatakit-state", Digest, "dbdatakit-state", "/var/lib/postgresql/data", [], "dbdatakit"));
+        Assert.Equal("none", (string)body["HostConfig"]!["NetworkMode"]!);
+        Assert.Empty(body["NetworkingConfig"]!["EndpointsConfig"]!.AsObject());
+    }
+
+    [Fact]
     public void A_file_of_another_schema_or_none_is_refused_naming_both()
     {
         Assert.Equal("host.yaml: the file is `host/2`, and this host reads `host/1`.", Refusal($"schema: host/2\nservices:\n  runner:\n    image: {Digest}\n"));

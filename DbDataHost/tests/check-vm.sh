@@ -43,7 +43,13 @@ cleanup() {
   fi
   [[ ! -f $vm/vm.json ]] || "$program" vm stop --folder "$vm" > /dev/null 2>&1 || true
   if [[ -n $second ]]; then
-    [[ $status == 0 ]] || { echo "--- the end of the second VM's serial console"; tail -n 80 "$second/console.log" 2>/dev/null || true; }
+    if [[ $status != 0 ]]; then
+      guest_port=2223
+      echo "--- the second VM's journal of the seed"; guest sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service 2>&1 || true
+      echo "--- the second VM's containers"; guest sudo docker ps -a 2>&1 || true
+      echo "--- the second VM's host"; guest sh -c 'sudo docker logs --tail 60 $(sudo docker ps -aq --filter label=dbdatakit.host.self | head -n 1)' 2>&1 || true
+      echo "--- the end of the second VM's serial console"; tail -n 80 "$second/console.log" 2>/dev/null || true
+    fi
     [[ ! -f $second/vm.json ]] || "$program" vm stop --folder "$second" > /dev/null 2>&1 || true
   fi
   if [[ -n $console_pid ]]; then
@@ -288,7 +294,8 @@ for _ in $(seq 1 90); do curl --noproxy "*" -skf "https://$machine:7800/version"
 made=$(as_root "$program" setup invite host runner:eu --machine "$machine" --url "https://$machine:7800" --format json --settings "$work/console.yaml")
 second=$work/vm-second
 mark=$(clock)
-jq -r .data.token <<< "$made" | "$program" vm create --folder "$second" --os "$os" --os-version "$from" --image "$from_image" --release "$release" \
+# the keeper waits longer for a host than this job may run, so the check stops it first and shows the guest's logs
+jq -r .data.token <<< "$made" | timeout 420 "$program" vm create --folder "$second" --os "$os" --os-version "$from" --image "$from_image" --release "$release" \
   --release-file "$(dirname "$release")/images.json" --release-file "$(dirname "$release")/SHA256SUMS" --release-file "$(dirname "$release")/release.sigstore.json" \
   --load-images "$archive" --gvisor "$gvisor" --ignition "$work/extra.ign" --publish 2223:22 --publish "$machine:7840" --cpus 2 --memory-mib 4096 --data-gib 20 \
   -- join --console "https://$machine:7802" --token - --suite-root "$(jq -r .data.suite_root <<< "$made")" --machine "$machine"

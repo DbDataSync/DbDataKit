@@ -1468,7 +1468,8 @@ the token names, here the Runner of group `eu` alone, and the install then start
 - The settings keep each service's image and its `publish` line, and a Runner gets the token's group. A token that names no service (a machine that
   only holds a zone's vault node) leaves no `services:` line.
 - Until the join succeeds, the host starts no service, whoever starts it: the install puts a mark (`join-pending`) in the host's folders, which the
-  join removes, and `dbdatakit status` says the machine has a join to make. Delete the file to run the listed services with no join.
+  join removes, and `dbdatakit status` says the machine has a join to make. A state
+  container the settings name runs meanwhile, on no network, as it does on a machine whose token names no service. Delete the file to run the listed services with no join.
 - A refused join ends the install with the console's message and no host container. Make a new command on the console and run the install again
   with it after `--`.
 - The words after `--` go to the host as they are. The install refuses any command but `join`, and refuses them over a host that runs already: a
