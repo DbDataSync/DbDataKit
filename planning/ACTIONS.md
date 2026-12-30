@@ -71,7 +71,7 @@ first version.
 
 ## Proposed decisions
 
-### ACTIONS-P1: Sync's script manifest stays its own format beside `action/1` (awaiting the owner)
+### ACTIONS-P1: Sync's script manifest stays its own format beside `action/1`
 
 The design above says `action/1` generalises Sync's script manifest, Sync's slots become kinds of it, and an old manifest is refused naming the
 file. `action/1` was built without that: a Sync script keeps its manifest (`sync-script-config`, `ScriptConfig` with `schemaVersion`, `kind`,
@@ -88,6 +88,16 @@ What a person sees today: Ana writes a transform script in a sync project as bef
 - **B. Fold Sync's manifest into `action/1`, as the design says.** One format for author code: a `kind` key (`action`, or one of Sync's slots), the
   sync project's files rewritten, and the old manifest refused naming the file. It touches Sync's loader, the Workspace's sync screens and the
   Runner's sync task, a task larger than L.
+
+**Answered by the owner (2026-12-29): C, with the code largely shared, and actions travel in releases.** Two manifests, one shared
+implementation, so actions and Sync scripts cannot drift: one definition of the parameter value types (`ActionValueType` copies Sync's
+`ParameterType`, ParameterDescriptor.cs), the language (`ActionLanguage` copies `ScriptLanguage`, ScriptConfig.cs), the body file names
+(`.csx`, `.sql`, `.lock`: ActionDefinition.cs, ActionProject.cs against `ScriptConfig.LockExtension` and ConfigPaths.cs), and one compile and
+lock path, used by both. If sharing that much moves most of Sync's script handling anyway, build B instead (one task: the format is open, so no
+migration, and the command line is not touched). Actions are promoted by releases like every other Gateway definition; the release's approver
+is the target's administrator, so approving the release approves those action versions. Also from the review: test that the approve route
+refuses a non-administrator (403) and writes its audit line; ACTIONS-4's "Done when" names a `deploy approve` operation; `FilesOf` lists
+`<name>.lock` for C# only when the action names packages, as the README says.
 
 ## Shared areas touched
 
