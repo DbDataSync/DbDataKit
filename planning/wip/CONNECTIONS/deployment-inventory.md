@@ -120,3 +120,16 @@ An app has two parts that move differently.
 3. **Two meanings of "instance of a thing in a channel":** an app instance is a named object with its own settings; a Runner package has exactly one per channel and group. A deployment design has to say whether packages get named instances too.
 4. **Apps are the furthest from the common path:** their own publish route, no staging on deploy, approvals and instances outside releases.
 5. **Releases are the closest thing to a deployment** but lack bindings, connections, a switch at one moment, and rollback.
+
+## 12. App instances and model instances
+
+Two different things are called an instance.
+
+| | App instance | Model instance (copy) |
+| --- | --- | --- |
+| Is | one publication of an app: name, channel, pin, settings, roles, address | one set of a Store model's data |
+| Declared by | saving an `app-instance` definition | the model's `storage.instances`: `schema` or `connection` (separate tables), or `column` (shared tables, `_instance` in every key) |
+| Link | an app instance binds each model to a copy name (`default` if unset) | |
+
+Built: the model format, the tables of each mode (`ModelStorage`, `ModelWriter`), and copy registration and routes in `DbDataStore.Server`, which only its tests reference.
+Not built: a Gateway serves only the `default` copy (`GatewayStoreManagement`), and refuses an app bound to another (`GroupAppData.CopyProblem`). A model with instances cannot be published to a group (`docs/apps.md`). Shared entities in `column` mode, and tokens scoped to one instance, are also open. MASTERDATA-4 covers all of this.
