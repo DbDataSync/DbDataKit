@@ -267,7 +267,7 @@ fi
 "$program" vm stop --folder "$vm"
 docker load -i "$archive" > /dev/null
 machine=$(hostname -I | awk '{ print $1 }')
-mkdir -m 0755 "$work/console-machine"
+sudo mkdir -m 0755 "$work/console-machine"
 chmod 0755 "$work"
 cat > "$work/console.yaml" <<YAML
 schema: host/1
