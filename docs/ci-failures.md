@@ -80,3 +80,4 @@ asks:
 
 | First seen | Job | Likely cause | Who fixes it | Fix |
 | --- | --- | --- | --- | --- |
+| 2026-12-29, dev, run 52570883553 | `shared / dbdatakit / DbDataKit (ubuntu-latest, rest)` | `HostVaultClusterDockerTests.A_node_the_policy_no_longer_places_stays_while_its_removal_would_leave_no_majority_answering_and_a_placed_node_that_stopped_stays` fails on both tries with `Assert.NotNull()` (line 243), on `dev` and on PR #889; `dev`'s run 52600364030 passed it, so it fails some of the time: not known yet | unassigned | none yet |
