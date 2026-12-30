@@ -79,7 +79,7 @@ public sealed record ConfigBlock(string Kind, IReadOnlyList<string> Files, strin
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
 public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, ConsoleInstances instances, ConsoleRelay relay, IConsoleKeys identity, ILogger<ConsoleConfigDistribution> log, TimeProvider? clock = null,
-    ConsoleGroupLinks? links = null, ConsoleChannels? channels = null) : IDisposable
+    ConsoleGroupLinks? links = null, ConsoleChannels? channels = null, ConsoleServerAlerts? alerts = null) : IDisposable
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, ServerConfigCopy> _known = new(StringComparer.Ordinal);
@@ -115,6 +115,7 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     {
         // a server that joined since the channels list was saved gets its copy of the list before its folder is sent
         channels?.KeepCopies();
+        alerts?.KeepCopies();
         foreach (var instance in instances.Registry.All())
         {
             try { await SyncAsync(instance, ct); }
@@ -131,9 +132,14 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
     public async Task<ServerConfigCopy> SyncAsync(RegisteredInstance instance, CancellationToken ct)
     {
         channels?.KeepCopies();
+        alerts?.KeepCopies();
         await _gate.WaitAsync(ct);
-        try { return await SyncLockedAsync(instance, ct); }
+        ServerConfigCopy result;
+        try { result = await SyncLockedAsync(instance, ct); }
         finally { _gate.Release(); }
+        // the connections the server's alert channels use go with its folder
+        if (alerts is not null && result.Reachable) await alerts.HandOverAsync(instance, ct);
+        return result;
     }
 
     /// <summary>

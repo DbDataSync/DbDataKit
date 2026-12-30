@@ -92,10 +92,12 @@ In the web app, `/instances` lists them and `/servers/<id>/...` opens a server's
 
 **Lineage** (plan 18, G09): `GET /api/lineage` joins the design graphs of the runners and Gateways it manages by identity (a table one writes and another reads is one node), with what each server said or why it gave none; `?node=<id>&direction=downstream|upstream&depth=<n>` is the impact or provenance of one node across all of them, and `?refresh=true` asks the servers again instead of using what was kept for 30 seconds.
 
-**Data quality** (plan 23a, FQ17): `GET /api/quality` joins the results of the checks the servers it manages evaluate, by dataset identity: every dataset with its checks, the latest result and the block of each, and what each server said. No server of the suite keeps check results today, so the list is empty; the page `/quality` keeps the card of where the alerts of failed checks go. The console holds no results and decides no block.
+**Alerts.** The console tells people about failed runs, waiting approvals, stale links, servers that stopped answering, unlinked groups, certificates near their end and old backups, by the rules of the Delivery page, tab Alerts. It also gives each Runner and Gateway what it needs to send its own alerts while the console is down ([docs/alerts.md](../docs/alerts.md)).
+
+**Data quality** (plan 23a, FQ17): `GET /api/quality` joins the results of the checks the servers it manages evaluate, by dataset identity: every dataset with its checks, the latest result and the block of each, and what each server said. No server of the suite keeps check results today, so the list is empty; the page `/quality` says that alerts of failed checks are paused, and the setup checklist has no step for them. The console holds no results and decides no block.
 
 The Connections page (`/connections`, under **Settings** in the navigation) lists the data sources of every Gateway the console manages, each asked of its server through the relay (a server that does not answer, or whose list it refuses, is named above the list and the others still show).
-Today a Gateway's data source is changed on that Gateway's **Data sources** screen. The console copies no connection from one server to another: a connection the console keeps reaches a Runner only when an administrator binds a package's slot to it on the Bindings page, and the console then hands the Runner its copy ([docs/channel-bindings.md](../docs/channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)).
+Today a Gateway's data source is changed on that Gateway's **Data sources** screen. The console copies no connection from one server to another. A connection the console keeps is handed to a Runner when an administrator binds a package's slot to it on the Bindings page, and to a Runner or a Gateway when an alert rule's delivery channel uses it ([docs/channel-bindings.md](../docs/channel-bindings.md#the-runner-what-it-keeps-and-how-the-console-hands-it-a-connection)).
 
 ## The console's own state, and no runner of its own
 
@@ -168,9 +170,9 @@ The console's configuration repository is the source of every server's configura
 
 What each server's configuration folder holds:
 
-- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `gateway/host-names.yaml`, `gateway/signatures.yaml`, `gateway/outbound.yaml`, `connections/`, `adoptions/`). The repository keeps it in
+- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `gateway/host-names.yaml`, `gateway/signatures.yaml`, `gateway/outbound.yaml`, `connections/`, `adoptions/`) and `alerting/`, what it sends its own alerts with ([docs/alerts.md](../docs/alerts.md#what-a-runner-and-a-gateway-keep)). The repository keeps it in
   `servers/<instance id>/`.
-- A Runner: the `connections/` folder of its volume and its group's settings, `runner.yaml` ([DbDataRunner/README.md](../DbDataRunner/README.md#the-groups-settings)). The repository keeps them in `servers/<instance id>/connections/` and `servers/<instance id>/runner.yaml`.
+- A Runner: the `connections/` folder of its volume and its group's settings, `runner.yaml` ([DbDataRunner/README.md](../DbDataRunner/README.md#the-groups-settings)). The repository keeps them in `servers/<instance id>/connections/` and `servers/<instance id>/runner.yaml`, with `alerting/` beside them.
 - An ODBC proxy: its `sources` folder and `proxy.yaml`, which holds its `logs:` section. The repository keeps them in `servers/<instance id>/sources/`
   and `servers/<instance id>/proxy.yaml`; the logins stay in the proxy's own store
   ([docs/odbc-proxy.md](../docs/odbc-proxy.md#its-sources-in-the-consoles-configuration)).

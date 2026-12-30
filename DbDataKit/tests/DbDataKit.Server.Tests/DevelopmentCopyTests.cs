@@ -59,6 +59,6 @@ public sealed class DevelopmentCopyTests
 
         Assert.Equal(64, a.Length);
         Assert.NotEqual(a, b);
-        Assert.True(DbDataKit.Runner.Api.RunnerConnectionService.NameRule(a));
+        Assert.True(DbDataKit.Connections.ConnectionCopyRules.NameOk(a));
     }
 }

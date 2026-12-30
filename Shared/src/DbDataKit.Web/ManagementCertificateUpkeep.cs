@@ -77,7 +77,7 @@ public static class CertificateDescription
     }
 
     /// <summary>The days before its end a suite certificate is late for renewal: it renews two thirds of the way through its life.</summary>
-    public static int SuiteRenewBeforeDays => (int)(DbDataKit.Trust.SuiteCredential.Lifetime.TotalDays / 3) - 1;
+    public static int SuiteRenewBeforeDays => DbDataKit.Trust.SuiteCredential.RenewBeforeDays;
 
     /// <summary>The description of the server's suite certificate in <paramref name="folder"/>, or of the certificate it serves until it joined (<paramref name="before"/>).</summary>
     public static System.Text.Json.Nodes.JsonObject DescribeServed(DbDataKit.Trust.SuiteTrustFolder folder, System.Security.Cryptography.X509Certificates.X509Certificate2? before, DateTimeOffset now)

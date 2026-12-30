@@ -15,7 +15,7 @@ namespace DbDataKit.Runner.Api;
 /// so when an administrator binds a runner slot to a console connection (or sends it again) the console puts the connection's <b>definition with its secret references, never a value</b> here, and the runner keeps its own copy (<c>connection_copy</c>).
 /// <list type="bullet">
 /// <item><c>GET {prefix}/connection-copies</c> (viewer): every copy with its <c>version</c> and its <c>definition</c> (the text with secret references, never a value; the console compares and adopts it, IX25) (the hash both sides compute, <see cref="ConnectionCopyVersion"/>), kind, who sent it and when, which package slots use it, whether a file of the runner's own directory
-/// shadows it, and for each secret reference whether it <b>resolves on this runner</b> (never a value).</item>
+/// shadows it, for each secret reference whether it <b>resolves on this runner</b> (never a value), and <c>refused</c>: why the outbound list does not let the runner send through it, when it is one a message is sent through.</item>
 /// <item><c>PUT {prefix}/connection-copies/{name}</c> (administrator), body <c>{"definition": "&lt;connection yaml&gt;"}</c>: validated by the shared strict loader (a value written as itself is refused, without being echoed), kept, audited with the name and version only.</item>
 /// <item><c>DELETE {prefix}/connection-copies/{name}</c> (administrator): removes the copy; a slot bound to the name then fails naming it.</item>
 /// </list>
@@ -28,7 +28,7 @@ public static class RunnerConnectionCopyApi
     /// <param name="admit">Says why a copy may not be kept (its address is not on the runner's outbound list), or null; a refused copy is answered 400 with those words and nothing is kept.</param>
     /// <param name="changed">Called after a copy was kept or removed (the runner checks its connections again).</param>
     public static void Map(IEndpointRouteBuilder app, StateDatabase state, Func<RunnerHost?> host, string prefix, RunnerCallerResolver callerOf, string serviceId = RunnerNames.ServiceId,
-        Func<ConnectionDefinition, string?>? admit = null, Action? changed = null)
+        Func<ConnectionDefinition, string?>? admit = null, Action? changed = null, Func<ConnectionDefinition, CancellationToken, Task<string?>>? reach = null)
     {
         var root = prefix.TrimEnd('/');
         var service = new RunnerConnectionService(state, serviceId);
@@ -40,7 +40,7 @@ public static class RunnerConnectionCopyApi
             var uses = UsesOf(publisher);
             var items = new JsonArray();
             foreach (var copy in service.Copies.List())
-                items.Add(await ViewAsync(copy, host()?.Resolver, host()?.ConnectionsDirectory, uses, context.RequestAborted));
+                items.Add(await ViewAsync(copy, host()?.Resolver, host()?.ConnectionsDirectory, uses, context.RequestAborted, reach));
             return Results.Json(new JsonObject { ["copies"] = items });
         });
 
@@ -66,7 +66,7 @@ public static class RunnerConnectionCopyApi
             var result = service.Put(name, definition, caller.Actor);
             if (!result.Ok) return Results.Json(new { error = result.Error, diagnostics = result.Diagnostics }, statusCode: result.Status);
             changed?.Invoke();
-            return Results.Json(await ViewAsync(result.Copy!, host()?.Resolver, host()?.ConnectionsDirectory, UsesOf(publisher), context.RequestAborted));
+            return Results.Json(await ViewAsync(result.Copy!, host()?.Resolver, host()?.ConnectionsDirectory, UsesOf(publisher), context.RequestAborted, reach));
         });
 
         app.MapDelete($"{root}/connection-copies/{{name}}", (string name, HttpContext context) =>
@@ -97,7 +97,8 @@ public static class RunnerConnectionCopyApi
     }
 
     /// <summary>One copy as the screen reads it: its version, who sent it, which slots use it and whether every secret reference of it resolves <b>on this runner</b>.</summary>
-    public static async Task<JsonObject> ViewAsync(ConnectionCopy copy, RunnerSlotResolver? resolver, string? directory, IReadOnlyDictionary<string, List<JsonNode>> uses, CancellationToken ct)
+    public static async Task<JsonObject> ViewAsync(ConnectionCopy copy, RunnerSlotResolver? resolver, string? directory, IReadOnlyDictionary<string, List<JsonNode>> uses, CancellationToken ct,
+        Func<ConnectionDefinition, CancellationToken, Task<string?>>? reach = null)
     {
         var secrets = new JsonArray();
         string? problem = null;
@@ -113,6 +114,7 @@ public static class RunnerConnectionCopyApi
             ["name"] = copy.Name, ["version"] = copy.Version, ["kind"] = copy.Kind, ["sent_by"] = copy.SentBy, ["sent_at"] = copy.SentAt, ["problem"] = problem, ["definition"] = copy.Definition,
             ["shadowed_by_file"] = shadowed, ["secrets"] = secrets, ["used_by"] = new JsonArray([.. uses.GetValueOrDefault(copy.Name) ?? []]),
             ["unresolved"] = secrets.Count(s => !(bool)s!["resolves"]!),
+            ["refused"] = load.Ok && reach is not null ? await reach(load.Definition!, ct) : null,
         };
     }
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DbDataKit.Delivery;
 using DbDataKit.Config.Git;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
@@ -23,7 +24,7 @@ namespace DbDataKit.Runner.Api;
 public static class RunnerConfigCopyApi
 {
     /// <summary>The paths of the runner's folder the copy owns.</summary>
-    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName, DefinitionBindingsFile.DefaultFileName, ReleaseChannelsFile.FileName];
+    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName, DefinitionBindingsFile.DefaultFileName, ReleaseChannelsFile.FileName, ServerAlertFolder.Folder];
 
     /// <summary>The install's channels list in the runner's copy under <paramref name="directory"/>, read again when the console sends a new one.</summary>
     public static ReleaseChannelsSource ChannelsOf(string directory) => new(directory);
@@ -63,6 +64,11 @@ public static class RunnerConfigCopyApi
         foreach (var (path, text) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
             if (path == ReleaseChannelsFile.FileName) continue;
+            if (path.StartsWith(ServerAlertFolder.Folder, StringComparison.Ordinal))
+            {
+                if (ServerAlertFolder.Check(path, text, list) is { } problem) problems.Add(problem);
+                continue;
+            }
             if (path == RunnerGroupConfig.FileName)
             {
                 if ((RunnerGroupConfig.Check(text, path) ?? RunnerGroupConfig.CheckChannels(text, path, list)) is { } problem) problems.Add(problem);

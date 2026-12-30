@@ -17,6 +17,7 @@ DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query_versio
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query_share content who a saved query is shared with
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs store_change_request content a change of a model's rows waiting for review
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs app_session ephemeral an app's open session
+DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs connection_copy derived the Gateway's copies of the console's connections, secret references only
 DbDataGateway/src/DbDataGateway.Server/State/ServingCacheEpochModule.cs cache_epoch derived which datasets changed and when
 DbDataGateway/src/DbDataGateway.Server/State/ServingCacheEpochModule.cs rules_table_change derived when an access rules table was served and refreshed
 DbDataGateway/src/DbDataGateway.Server/State/SemanticRunsModule.cs run history a run of a semantic model's query

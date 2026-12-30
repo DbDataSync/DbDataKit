@@ -65,13 +65,15 @@ public sealed record DeliveryMessageShown(DeliveryMessageView Message, IReadOnly
 public sealed record DeliveryMessageRequeued(DeliveryMessageView Message);
 
 /// <summary>An alert rule: whether its kind is on, the channel and recipients it is sent to (none: the notification feed only), its cool-down and its release channel.</summary>
-public sealed record DeliveryAlertRuleView(string Kind, string Title, bool Enabled, string? Channel, IReadOnlyList<string> Recipients, int CooldownMinutes, string? ReleaseChannel, long Version);
+public sealed record DeliveryAlertRuleView(string Kind, string Title, bool Enabled, string? Channel, IReadOnlyList<string> Recipients, int CooldownMinutes, string? ReleaseChannel, long Version, int? Days = null, bool TakesDays = false);
 
 /// <summary>Something failing now that an alert has told: where, which kind, to whom (none: the channel) and when.</summary>
 public sealed record DeliveryAlertFailingView(string Source, string Kind, string? Recipient, DateTimeOffset LastSentAt, string? Message);
 
-/// <summary>The alert rules (every kind, off until set; none when <c>alerts.yml</c> cannot be read, with <paramref name="Problem"/> saying why), what is failing now, and the channels a rule may name.</summary>
-public sealed record DeliveryAlerts(IReadOnlyList<DeliveryAlertRuleView> Rules, IReadOnlyList<DeliveryAlertFailingView> Failing, IReadOnlyList<string> Channels, IReadOnlyList<string> ReleaseChannels, string? Problem = null);
+/// <summary>The alert rules (every kind, off until set; none when <c>alerts.yml</c> cannot be read, with <paramref name="Problem"/> saying why), what is failing now, the channels a rule may name and,
+/// for each Runner and Gateway a rule that is on applies to, whether it can send it itself.</summary>
+public sealed record DeliveryAlerts(IReadOnlyList<DeliveryAlertRuleView> Rules, IReadOnlyList<DeliveryAlertFailingView> Failing, IReadOnlyList<string> Channels, IReadOnlyList<string> ReleaseChannels, string? Problem = null,
+    IReadOnlyList<ServerAlertState>? Servers = null);
 
 /// <summary>The input of <c>alert set</c>.</summary>
 public sealed record DeliveryAlertSetInput(
@@ -81,7 +83,8 @@ public sealed record DeliveryAlertSetInput(
     [property: Description("The delivery channel it is sent through; the notification feed only when left out.")] string? Channel = null,
     [property: Description("The email addresses it is sent to; needs a channel.")] IReadOnlyList<string>? Recipients = null,
     [property: Description("How many minutes pass before the same failure is told again; 60 when left out.")] int? CooldownMinutes = null,
-    [property: Description("The release channel whose connection it is sent through; prod when left out.")] string? ReleaseChannel = null);
+    [property: Description("The release channel whose connection it is sent through; prod when left out.")] string? ReleaseChannel = null,
+    [property: Description("For certificate-expiry, how many days before a certificate ends it is told (7 when left out); for old-backup, how old the last backup may be (twice the server's backup interval when left out).")] int? Days = null);
 
 /// <summary>The alert rule as set.</summary>
 public sealed record DeliveryAlertSet(DeliveryAlertRuleView Rule);
@@ -146,7 +149,7 @@ public sealed record DeliverySubscriptionRuns(IReadOnlyList<DeliverySubscription
 /// </para>
 /// Design: docs/agent-tools.md#the-consoles-delivery
 /// </summary>
-public sealed class DeliveryOperations(ConsoleDelivery delivery)
+public sealed class DeliveryOperations(ConsoleDelivery delivery, ConsoleServerAlerts? servers = null, ConsoleConfigDistribution? distribution = null)
 {
     private static Traits Changes => TraitTable.For(EffectClass.RepoFilesOnly);
 
@@ -193,10 +196,12 @@ public sealed class DeliveryOperations(ConsoleDelivery delivery)
 
     // ---- alerts ----
 
-    public Operation<DeliveryNoInput, DeliveryAlerts> AlertList => new("alert", "list", "Lists the alert rules (every kind, off until set), what is failing now and has been told, and the channels a rule may name", EffectClass.OfflineOnly,
-        (_, _, _) => Task.FromResult(new DeliveryAlerts([.. (delivery.AlertRules.Read().Rules ?? []).Select(View)],
+    public Operation<DeliveryNoInput, DeliveryAlerts> AlertList => new("alert", "list",
+        "Lists the alert rules (every kind, off until set), what is failing now and has been told, the channels a rule may name, and whether each Runner and Gateway can send its own alerts", EffectClass.OfflineOnly,
+        async (_, _, ct) => new DeliveryAlerts([.. (delivery.AlertRules.Read().Rules ?? []).Select(View)],
             [.. delivery.Alerts.States(failingOnly: true).Select(s => new DeliveryAlertFailingView(s.Source, s.Kind, s.Recipient == AlertStateRow.ChannelRecipient ? null : s.Recipient, s.LastSentAt, s.LastMessage))],
-            delivery.Channels.Names, delivery.ReleaseChannels, delivery.AlertRules.Problem)))
+            delivery.Channels.Names, delivery.ReleaseChannels, delivery.AlertRules.Problem,
+            servers is null || distribution is null ? [] : await servers.StatusAsync(distribution.Statuses(), ct)))
     { Needs = Admin };
 
     public Operation<DeliveryAlertSetInput, DeliveryAlertSet> AlertSet => new("alert", "set", "Sets one alert rule: whether its kind is on, its channel and recipients, its cool-down and its release channel", EffectClass.RepoFilesOnly,
@@ -350,7 +355,7 @@ public sealed class DeliveryOperations(ConsoleDelivery delivery)
         if (recipients.Count > 0 && channel is null) throw Refusal(null, "invalid", "Recipients need a channel; with no channel the alert is shown in the notification feed only.");
         try
         {
-            var rule = new AlertRule(input.Kind, input.Enabled, channel, recipients, input.CooldownMinutes ?? AlertRule.DefaultCooldownMinutes, string.IsNullOrWhiteSpace(input.ReleaseChannel) ? null : input.ReleaseChannel.Trim());
+            var rule = new AlertRule(input.Kind, input.Enabled, channel, recipients, input.CooldownMinutes ?? AlertRule.DefaultCooldownMinutes, string.IsNullOrWhiteSpace(input.ReleaseChannel) ? null : input.ReleaseChannel.Trim()) { Days = input.Days };
             return delivery.AlertRules.Set(rule, input.Version)
                 ? new DeliveryAlertSet(View(delivery.AlertRules.Rules().Single(r => r.Kind == input.Kind)))
                 : throw Refusal(OperationFailures.Conflict, "stale", "Another administrator changed this rule first; reload it.");
@@ -411,7 +416,7 @@ public sealed class DeliveryOperations(ConsoleDelivery delivery)
 
     private static DeliveryAttemptView View(AttemptRow a) => new(a.Number, a.Sender, a.Outcome, a.Detail, a.StartedAt, a.FinishedAt);
 
-    private static DeliveryAlertRuleView View(AlertRule r) => new(r.Kind, AlertKinds.Title(r.Kind), r.Enabled, r.Channel, r.Recipients, r.CooldownMinutes, r.ReleaseChannel, r.Version);
+    private static DeliveryAlertRuleView View(AlertRule r) => new(r.Kind, AlertKinds.Title(r.Kind), r.Enabled, r.Channel, r.Recipients, r.CooldownMinutes, r.ReleaseChannel, r.Version, r.EffectiveDays, AlertKinds.TakesDays(r.Kind));
 
     private DeliverySubscriptionView View(SubscriptionRow s) => new(s.Id, s.Fields.Name, s.Fields.Kind, s.Fields.ViewName, s.Fields.Parameters?.ToJsonString(), s.Fields.Layout, s.Fields.ExportFormat, s.Fields.Widget,
         s.Fields.Channel, s.Fields.ChannelKind, s.Fields.Recipient, s.Fields.InlinePreview, new DeliveryScheduleView(s.Fields.Cron, s.Fields.TimeZone), s.Person,

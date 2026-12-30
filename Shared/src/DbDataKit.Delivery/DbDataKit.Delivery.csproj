@@ -13,6 +13,7 @@
     <ProjectReference Include="..\DbDataKit.Failures\DbDataKit.Failures.csproj" />
     <ProjectReference Include="..\DbDataKit.Outbound.List\DbDataKit.Outbound.List.csproj" />
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
+    <ProjectReference Include="..\DbDataKit.Trust\DbDataKit.Trust.csproj" />
     <ProjectReference Include="..\DbDataKit.Scheduling\DbDataKit.Scheduling.csproj" />
     <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />

@@ -18,33 +18,22 @@ public sealed class RunnerConnectionService(StateDatabase state, string serviceI
 {
     public const string PutVerb = "runner.connection.put";
     public const string DeleteVerb = "runner.connection.delete";
-    public const int MaxDefinitionChars = 64 * 1024;
 
     private readonly ConnectionCopies _copies = new(state);
     private readonly AuditLog _audit = new(state, serviceId);
 
     public ConnectionCopies Copies => _copies;
 
-    public static bool NameRule(string name) => name.Length is > 0 and <= 64 && char.IsAsciiLetter(name[0]) && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-');
-
     public ConnectionPutResult Put(string name, string? definition, RunnerActor actor)
     {
-        ConnectionPutResult Refuse(int status, string error, IReadOnlyList<string>? diagnostics = null)
+        var check = ConnectionCopyRules.Check(name, definition, "this runner");
+        if (!check.Ok)
         {
-            Record(PutVerb, actor, name, AuditEvent.Refused, new { status });
-            return new ConnectionPutResult(null, status, error, diagnostics ?? []);
+            Record(PutVerb, actor, name, AuditEvent.Refused, new { status = check.Status });
+            return new ConnectionPutResult(null, check.Status, check.Error, check.Diagnostics);
         }
 
-        if (string.IsNullOrWhiteSpace(definition)) return Refuse(400, "The body is {\"definition\": \"<the connection's yaml, with secret references>\"}.");
-        if (definition.Length > MaxDefinitionChars) return Refuse(413, $"A connection definition is at most {MaxDefinitionChars} characters.");
-        if (!NameRule(name)) return Refuse(400, $"'{name}' is not a connection name.");
-
-        // the strict loader refuses a secret written as itself (without echoing it), an unknown key and a kind it does not know
-        var load = ConnectionDefinitionLoader.LoadConnectionOfAnyKind(definition, $"the connection '{name}' sent to this runner");
-        if (!load.Ok)
-            return Refuse(422, $"The connection '{name}' does not load.", [.. load.Diagnostics.Where(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error).Select(d => d.ToString())]);
-        if (!string.Equals(load.Definition!.Name, name, StringComparison.Ordinal)) return Refuse(422, $"The definition names the connection '{load.Definition.Name}', not '{name}'.");
-        var copy = _copies.Put(name, load.Definition.KindName, definition, actor.Id);
+        var copy = _copies.Put(name, check.Definition!.KindName, definition!, actor.Id);
         Record(PutVerb, actor, name, AuditEvent.Ok, new { version = copy.Version, kind = copy.Kind });
         return new ConnectionPutResult(copy, 200, null, []);
     }

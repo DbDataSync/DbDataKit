@@ -29,6 +29,7 @@
     <DbDataKitReference Include="Serving.Notify" />   <!-- data.changed to the serving groups this server is paired with, after a task wrote datasets; plan 24a UC13 -->
     <DbDataKitReference Include="Scheduling" />
     <DbDataKitReference Include="State" />
+    <DbDataKitReference Include="Delivery" />   <!-- the runner's own alerts: its outbox and delivery channels -->
     <DbDataKitReference Include="Secrets.Abstractions" />
     <DbDataKitReference Include="Secrets" />
     <DbDataKitReference Include="Secrets.Store" />   <!-- the key a publishing client signs its tokens with -->

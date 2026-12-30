@@ -536,6 +536,10 @@ start as an unknown key (`DBP-104`, naming the file and the key), and a connecti
 refused with "not a serving policy field". A source behind a 32-bit driver is read through the 32-bit ODBC proxy,
 `dbdatakit-proxy-x32`, on the Windows machine that has the driver ([docs/odbc-proxy.md](../docs/odbc-proxy.md)).
 
+## Alerts
+
+A Gateway tells people itself when its link to the console is stale, by the rule and delivery channel the console gives it ([docs/alerts.md](../docs/alerts.md#what-a-runner-and-a-gateway-keep)). The channel's connection is a copy the console hands it (`/api/v1/connection-copies`), whose `vault:` references the Gateway reads itself. Its outbound list must allow the mail server or webhook.
+
 ## Run requests to the linked Runner group
 
 A Gateway group linked with a Runner group (`gateway/link.yaml`, written by the console's link) asks it to run a task when a person confirms a view's

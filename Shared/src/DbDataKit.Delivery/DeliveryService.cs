@@ -7,6 +7,7 @@ namespace DbDataKit.Delivery;
 /// The delivery service (plan 22a GP07): <see cref="SendAsync"/> writes a message to the outbox (the state module <c>delivery</c>) and returns; a sender loop (<see cref="RunAsync"/>, or <see cref="RunOnceAsync"/> from a task) takes messages under a lease,
 /// hands each to its channel and records the try.
 /// <list type="bullet">
+/// <item><b>Only its own.</b> A sender given <c>onlySource</c> takes only the messages whose source begins with it, so a program that shares an outbox and has some of the channels leaves the rest.</item>
 /// <item><b>Taken once.</b> A message is claimed by a guarded update, so two senders on one database never hold the same message; a sender that dies loses it when the lease runs out and another takes it.</item>
 /// <item><b>Temporary or permanent.</b> A channel says which (<see cref="DeliveryOutcome"/>). A temporary failure is tried again after the policy's back-off until the attempt limit, then the message is parked as <c>dead</c>; a permanent failure parks it at once with the channel's words. A channel that throws is a temporary failure (outcome <c>error</c>).</item>
 /// <item><b>A recorded outcome.</b> Every try is a row (<c>attempt</c>) written in the same transaction as the message's new state; a person sees what the far side said.</item>
@@ -14,8 +15,11 @@ namespace DbDataKit.Delivery;
 /// <item><b>A removed channel</b> parks the messages for it with that reason (a subscription reports the problem); <b>a limit per minute</b> holds a message back without counting a try.</item>
 /// </list>
 /// </summary>
-public sealed class DeliveryService(DeliveryStore store, PayloadStore payloads, IDeliveryChannels channels, DeliveryPolicy policy, SecretScrubber scrubber, TimeProvider? time = null, ILogger<DeliveryService>? log = null, string? senderId = null)
+public sealed class DeliveryService(DeliveryStore store, PayloadStore payloads, IDeliveryChannels channels, DeliveryPolicy policy, SecretScrubber scrubber, TimeProvider? time = null, ILogger<DeliveryService>? log = null, string? senderId = null, string? onlySource = null)
 {
+    /// <summary>The name a service's outbound list checks a channel's mail server or webhook under.</summary>
+    public const string OutboundOperation = "delivery.send";
+
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ILogger _log = (ILogger?)log ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
     private readonly Dictionary<string, Queue<DateTimeOffset>> _sentInWindow = new(StringComparer.OrdinalIgnoreCase);
@@ -58,7 +62,7 @@ public sealed class DeliveryService(DeliveryStore store, PayloadStore payloads, 
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken = default, int batch = 10)
     {
         var handled = 0;
-        foreach (var message in store.Claim(SenderId, policy.Lease, batch))
+        foreach (var message in store.Claim(SenderId, policy.Lease, batch, onlySource))
         {
             cancellationToken.ThrowIfCancellationRequested();
             await TryAsync(message, cancellationToken).ConfigureAwait(false);
