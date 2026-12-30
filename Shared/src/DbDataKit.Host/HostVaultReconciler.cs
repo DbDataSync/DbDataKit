@@ -470,7 +470,7 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
                 if (up * 2 <= left.Count)
                 {
                     log.LogWarning("The host keeps the node {Node} in the OpenBao cluster of the zone {Zone} for now: policy number {Sequence} no longer places it there, "
-                        + "but {Up} of the {Left} voters left after its removal answer ({Answering}), which is no majority. The next pass tries again.",
+                        + "but {Up} of the {Left} voters left after its removal answer and are up to date ({Answering}), which is no majority. The next pass tries again.",
                         server, node.Zone, policy.Sequence, up, left.Count, string.Join(", ", left.Where(answering.Contains)));
                     break;
                 }
@@ -496,24 +496,30 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
 
     // the servers that take part in the cluster now: the leader's autopilot calls each healthy, and each answers this host at its own address,
-    // unsealed, with its node certificate. The autopilot alone still calls a node healthy for seconds after it stopped, and this host alone can
-    // reach a node the leader cannot; this host's own node answered the calls just made
+    // unsealed, with its node certificate, and has applied the Raft log as far as this host's node knows it committed, read now. The autopilot
+    // alone still calls a node healthy for seconds after it stopped, this host alone can reach a node the leader cannot, and a node that answers
+    // may not be receiving the leader's log yet, as just after a restart: the pass's own sign-in and writes are committed by then, so such a node
+    // is behind. This host's own node answered the calls just made
     private async Task<HashSet<string>> AnsweringAsync(HostVaultNodeSettings node, SuiteCredential credential, IEnumerable<string> servers, HttpClient http, string token,
         CancellationToken cancel)
     {
         var state = await HostVaultSetUp.SendAsync(http, HttpMethod.Get, "v1/sys/storage/raft/autopilot/state", null, token, cancel);
         var health = (state["data"] as JsonObject ?? state)["servers"] as JsonObject ?? [];
         var others = servers.Where(s => s != node.Node && (bool?)health[s]?["healthy"] == true).ToList();
-        var answers = await Task.WhenAll(others.Select(s => AnswersAsync(node with { Node = s, Address = s, Peers = [] }, credential, cancel)));
+        var leader = await HostVaultSetUp.SendAsync(http, HttpMethod.Get, "v1/sys/leader", null, token, cancel);
+        var committed = (long?)leader["raft_committed_index"] ?? throw new OpenBaoCallException("GET v1/sys/leader answered no raft_committed_index");
+        var answers = await Task.WhenAll(others.Select(s => AnswersAsync(node with { Node = s, Address = s, Peers = [] }, credential, committed, cancel)));
         var answering = new HashSet<string>(StringComparer.Ordinal) { node.Node };
         for (var i = 0; i < others.Count; i++)
             if (answers[i]) answering.Add(others[i]);
         return answering;
     }
 
-    // true when the node answers its health unsealed and initialised, as the active node or a standby, within AnswerTimeout
-    private async Task<bool> AnswersAsync(HostVaultNodeSettings peer, SuiteCredential credential, CancellationToken cancel)
+    // true when, within AnswerTimeout, the node answers its health unsealed and initialised, as the active node or a standby, and has applied
+    // the Raft entry committed; a node the leader reaches gets there within a heartbeat
+    private async Task<bool> AnswersAsync(HostVaultNodeSettings peer, SuiteCredential credential, long committed, CancellationToken cancel)
     {
+        long? applied = null;
         try
         {
             using var presented = credential.WithKey();
@@ -522,15 +528,26 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             timeout.CancelAfter(AnswerTimeout);
             using var answer = await http.GetAsync("v1/sys/health?standbyok=true&perfstandbyok=true", timeout.Token);
-            return answer.StatusCode == System.Net.HttpStatusCode.OK;
+            if (answer.StatusCode != System.Net.HttpStatusCode.OK) return false;
+            while (true)
+            {
+                applied = (long?)(await HostVaultSetUp.SendAsync(http, HttpMethod.Get, "v1/sys/leader", null, null, timeout.Token))["raft_applied_index"];
+                if (applied >= committed) return true;
+                await Task.Delay(AppliedPoll, timeout.Token);
+            }
         }
-        catch (Exception e) when (e is HttpRequestException or System.Security.Authentication.AuthenticationException || (e is OperationCanceledException && !cancel.IsCancellationRequested))
+        catch (Exception e) when (e is HttpRequestException or OpenBaoCallException or System.Security.Authentication.AuthenticationException
+            || (e is OperationCanceledException && !cancel.IsCancellationRequested))
         {
-            // recovery: a node that does not answer is counted as gone, which holds back any removal that would need its vote
-            log.LogDebug(e, "The vault node {Node} of the zone {Zone} did not answer the reconciler: {Problem}", peer.Node, peer.Zone, e.Message);
+            // recovery: a node that does not answer, or is behind, is counted as gone, which holds back any removal that would need its vote
+            log.LogDebug(e, "The vault node {Node} of the zone {Zone} did not answer the reconciler with the log applied to entry {Committed} (applied: {Applied}): {Problem}",
+                peer.Node, peer.Zone, committed, applied, e.Message);
             return false;
         }
     }
+
+    // how often a node that answers but is behind the committed entry is asked again, within AnswerTimeout
+    private static readonly TimeSpan AppliedPoll = TimeSpan.FromMilliseconds(200);
 
     [GeneratedRegex(@"written from policy number (\d+), stand until (\S+?)\.\n")]
     private static partial Regex UntilLine();
