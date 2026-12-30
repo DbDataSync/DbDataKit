@@ -412,6 +412,30 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Windows_sign_in_is_offered_and_challenged_where_the_home_is_under_the_public_listener()
+    {
+        var publicPort = 0;
+        // the home has no listener of its own here: it is mounted under /-/identity on the public one
+        app = await TestPorts.StartAsync(() =>
+        {
+            publicPort = FreePort();
+            return TestGateway.Build([
+                $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false",
+                $"--Gateway:Public:Listen=https://127.0.0.1:{publicPort}", "--Gateway:Identity:Windows:Enabled=true",
+                OperatingSystem.IsWindows() ? "--Gateway:Identity:Windows:Enabled=true" : "--Gateway:Identity:Windows:KerberosAccount=web",
+            ]);
+        });
+        using var browser = Trusting(new Uri($"https://localhost:{publicPort}"));
+
+        var page = await browser.GetStringAsync("/-/identity/sign-in");
+        Assert.Contains("identity-sign-in-windows", page);
+
+        var challenged = await browser.GetAsync("/-/identity/upstream/windows");
+        Assert.Equal(HttpStatusCode.Unauthorized, challenged.StatusCode);
+        Assert.Contains(challenged.Headers.WwwAuthenticate, h => h.Scheme == "Negotiate");
+    }
+
+    [Fact]
     public async Task A_vault_reference_that_names_nothing_leaves_the_gateway_running_and_refuses_the_entra_sign_in()
     {
         var authority = "";
