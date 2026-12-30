@@ -221,6 +221,33 @@ public sealed class ConsoleIdentityHomeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_second_instance_of_the_home_s_group_changes_nothing_and_its_people_keep_their_roles()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var first = await JoinAsync("main");
+        await PassAsync();
+        var dora = await SignInAsync(first, "Dora");
+        var doraId = first.Users.List().Single(u => u.DisplayName == "Dora").Id;
+        var held = console.Services.GetRequiredService<FederatedUsers>().RolesIn(doraId);
+        var client = Home.Record!.ClientId;
+
+        // the second instance joins as a join records it: the group's instance id, from an address of its own
+        var second = new JoinedServer(first.Server.Id, "Gateway main", "gateway", new Uri("https://127.0.0.1:1"), "", [], ServerRole.Admin, "main", "jt-2", "test", DateTimeOffset.UtcNow);
+        await console.Services.GetRequiredService<ConsoleJoins>().RecordAsync(second, ct);
+        await PassAsync();
+
+        var shown = Home.Show();
+        Assert.Equal(("main", first.Server.Id, (string?)null), (shown.Setting, shown.Server, shown.Problem));
+        Assert.Equal(first.Server.Id, Assert.Single(shown.Gateways).Id);
+        Assert.Equal(2, console.Services.GetRequiredService<ConsoleInstances>().All().Single().Addresses.Count);
+        await Home.ChooseAsync("main", ct);
+        Assert.Equal(client, Home.Record!.ClientId);
+        Assert.Single(first.Registered);
+        Assert.Equal(held, console.Services.GetRequiredService<FederatedUsers>().RolesIn(doraId));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, ConsoleFederation.HomePath, dora)).StatusCode);
+    }
+
+    [Fact]
     public async Task A_Gateway_that_cannot_take_the_console_changes_nothing()
     {
         var first = await JoinAsync("first");
