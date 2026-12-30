@@ -25,7 +25,11 @@ namespace DbDataKit.Identity;
 /// <param name="TrustEmail">Whether the tenant's <c>email</c> claim says whose an address is, so it finds the account that holds it (plan 13a U16). Only for a tenant whose addresses its own administrators set.</param>
 /// <param name="Label">The button on the home's sign-in page.</param>
 /// <param name="Http">The client the home reaches the tenant with; null: a plain one.</param>
-public sealed record EntraUpstream(string Authority, string ClientId, string? ClientSecret, bool TrustEmail = false, string Label = "Sign in with Microsoft Entra ID", Func<HttpClient>? Http = null);
+public sealed record EntraUpstream(string Authority, string ClientId, string? ClientSecret, bool TrustEmail = false, string Label = "Sign in with Microsoft Entra ID", Func<HttpClient>? Http = null)
+{
+    /// <summary>Reads the client secret at each sign-in, in place of <see cref="ClientSecret"/> (<see cref="OpenIdClientOptions.ReadClientSecret"/>).</summary>
+    public Func<string?>? ReadClientSecret { get; init; }
+}
 
 /// <summary>
 /// Signing in at the home with the person's Windows account (Negotiate: Kerberos, or NTLM on a Windows host; on Linux, Kerberos only, with
@@ -84,7 +88,7 @@ public static class UpstreamSignIn
         {
             var redirect = options.EndpointBase + EntraCallbackPath["/identity".Length..];
             // the attempts are in the state, so the tenant may send the browser back to any instance of the home's group
-            services.AddSingleton(sp => new EntraClient(new OpenIdClient(new OpenIdClientOptions(entra.Authority, entra.ClientId, entra.ClientSecret, redirect), entra.Http?.Invoke() ?? new HttpClient(),
+            services.AddSingleton(sp => new EntraClient(new OpenIdClient(new OpenIdClientOptions(entra.Authority, entra.ClientId, entra.ClientSecret, redirect) { ReadClientSecret = entra.ReadClientSecret }, entra.Http?.Invoke() ?? new HttpClient(),
                 sp.GetService<TimeProvider>(), new StateOpenIdAttempts(sp.GetRequiredService<IOneTimeValues>(), "upstream:entra"))));
         }
     }

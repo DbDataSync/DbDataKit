@@ -14,7 +14,16 @@ namespace DbDataKit.Identity;
 /// <param name="ClientSecret">The secret, for a confidential client; null for a public one.</param>
 /// <param name="RedirectUri">Where the home sends the browser back: this application's callback, as registered.</param>
 /// <param name="PostLogoutRedirectUri">Where the home sends the browser back after it ends the person's session, as registered; null: the home shows its own page.</param>
-public sealed record OpenIdClientOptions(string Authority, string ClientId, string? ClientSecret, string RedirectUri, string? PostLogoutRedirectUri = null);
+public sealed record OpenIdClientOptions(string Authority, string ClientId, string? ClientSecret, string RedirectUri, string? PostLogoutRedirectUri = null)
+{
+    /// <summary>
+    /// Reads the secret each time the home is asked, in place of <see cref="ClientSecret"/>: for a secret kept in a vault, so the program starts
+    /// while the vault cannot be read and a rotated secret is taken up. It throws <see cref="OpenIdClientException"/> when the secret cannot be read.
+    /// </summary>
+    public Func<string?>? ReadClientSecret { get; init; }
+
+    internal string? Secret() => ReadClientSecret is { } read ? read() : ClientSecret;
+}
 
 /// <summary>What the home gave besides who the person is: the refresh token (the means to ask again, and to be told no) and the id token (what proves to the home, at sign-out, whose session to end). Both are secrets.</summary>
 public sealed record HomeGrant(string? RefreshToken, string? IdToken);
@@ -162,7 +171,7 @@ public sealed class OpenIdClient(OpenIdClientOptions options, HttpClient http, T
         {
             ["grant_type"] = "authorization_code", ["code"] = code, ["redirect_uri"] = attempt.RedirectUri ?? options.RedirectUri, ["client_id"] = options.ClientId, ["code_verifier"] = attempt.Verifier,
         };
-        if (options.ClientSecret is not null) form["client_secret"] = options.ClientSecret;
+        if (options.Secret() is { } secret) form["client_secret"] = secret;
         using var response = await http.PostAsync(discovery.TokenEndpoint, new FormUrlEncodedContent(form), ct);
         if (!response.IsSuccessStatusCode) throw new OpenIdClientException($"The identity home did not accept the code ({(int)response.StatusCode}).");
         var token = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
@@ -181,7 +190,7 @@ public sealed class OpenIdClient(OpenIdClientOptions options, HttpClient http, T
         {
             var discovery = await DiscoveryAsync(ct);
             var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["refresh_token"] = refreshToken, ["client_id"] = options.ClientId };
-            if (options.ClientSecret is not null) form["client_secret"] = options.ClientSecret;
+            if (options.Secret() is { } secret) form["client_secret"] = secret;
             using var response = await http.PostAsync(discovery.TokenEndpoint, new FormUrlEncodedContent(form), ct);
             if (!response.IsSuccessStatusCode)
             {
@@ -218,7 +227,7 @@ public sealed class OpenIdClient(OpenIdClientOptions options, HttpClient http, T
                 ["grant_type"] = "urn:ietf:params:oauth:grant-type:token-exchange", ["subject_token"] = refreshToken, ["subject_token_type"] = "urn:ietf:params:oauth:token-type:refresh_token",
                 ["audience"] = "app:" + instance, ["client_id"] = options.ClientId,
             };
-            if (options.ClientSecret is not null) form["client_secret"] = options.ClientSecret;
+            if (options.Secret() is { } secret) form["client_secret"] = secret;
             using var response = await http.PostAsync(discovery.TokenEndpoint, new FormUrlEncodedContent(form), ct);
             if (!response.IsSuccessStatusCode)
             {

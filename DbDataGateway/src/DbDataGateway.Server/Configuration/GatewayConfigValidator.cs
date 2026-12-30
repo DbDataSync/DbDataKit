@@ -2,6 +2,7 @@ using DbDataKit.Hosting.Startup;
 using DbDataKit.Serving.FlightSql;
 using System.Net;
 using DbDataKit.Config;
+using DbDataKit.Secrets;
 using DbDataGateway.Server.Hosting;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
@@ -260,6 +261,9 @@ public sealed class GatewayConfigValidator(bool frontSignsInWindows = false) : I
             cx.Error("Modules", "The apps host is https only (a sandboxed app and its sign-in need a secure origin), and `Tls.Mode` is None.", "Use SelfSigned, File or Store, or leave `apps` out of `Modules`.");
     }
 
+    // how the Entra app's secret is written, as the messages about it say it
+    private const string EntraSecretForm = "a `vault:` reference such as vault:corp/identity/entra#client-secret (a vault connection in `vaults/`, docs/vaults.md)";
+
     private static void ValidateIdentity(GatewayOptions o, IConfigValidationContext cx)
     {
         if (!GatewayModules.Has(o, GatewayModules.Identity)) return;
@@ -273,7 +277,14 @@ public sealed class GatewayConfigValidator(bool frontSignsInWindows = false) : I
             if (string.IsNullOrWhiteSpace(entra.ClientId))
                 cx.Error("Identity.Entra.ClientId", "Entra sign-in needs the id of the app registered in the tenant for the home.", "Set `ClientId`.");
             if (string.IsNullOrWhiteSpace(entra.ClientSecret))
-                cx.Error("Identity.Entra.ClientSecret", "Entra sign-in needs the client secret of the app registered in the tenant for the home.", "Set `ClientSecret` to a secret reference, such as secret:dbdatakit:gateway:identity:entra.");
+                cx.Error("Identity.Entra.ClientSecret", "Entra sign-in needs the client secret of the app registered in the tenant for the home.", $"Set `ClientSecret` to {EntraSecretForm}.");
+            else if (!SecretRef.TryParse(entra.ClientSecret, out var secret, out var wrong) || secret.Kind != SecretRefKind.Vault)
+                // the value is never repeated: it may be the secret itself
+                cx.Error("Identity.Entra.ClientSecret",
+                    "`identity.entra.clientSecret` in server.yaml must be a `vault:` reference. " +
+                    (secret is { Kind: SecretRefKind.Secret } ? "A `secret:` reference to the Gateway's own store is not taken. "
+                        : entra.ClientSecret.StartsWith("vault:", StringComparison.OrdinalIgnoreCase) ? wrong + " " : ""),
+                    $"Put the app's secret in a vault and set `ClientSecret` to {EntraSecretForm}.");
         }
         else if (!string.IsNullOrWhiteSpace(entra.ClientId) || !string.IsNullOrWhiteSpace(entra.ClientSecret))
             cx.Error("Identity.Entra.Authority", "Entra sign-in is set up without the tenant.", "Set `Authority` to the tenant's issuer, https://login.microsoftonline.com/<tenant id>/v2.0, or remove the `Entra` section.");
