@@ -13,6 +13,9 @@ public sealed class SuiteCredential : IDisposable
     /// <summary>How long a peer's certificate is valid.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
 
+    /// <summary>The days before its end a suite certificate is late for renewal: it renews two thirds of the way through its life.</summary>
+    public static int RenewBeforeDays => (int)(Lifetime.TotalDays / 3) - 1;
+
     private readonly ECDsa _key;
 
     /// <summary>

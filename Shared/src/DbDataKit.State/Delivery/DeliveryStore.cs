@@ -78,7 +78,8 @@ public sealed class DeliveryStore(StateDatabase database)
     /// Takes up to <paramref name="max"/> messages for <paramref name="sender"/>: the pending ones whose time has come and the ones whose lease ran out, oldest first, each by a guarded update, so a message another sender took first is skipped.
     /// A claimed message is <c>sending</c> until <paramref name="lease"/> from now.
     /// </summary>
-    public IReadOnlyList<MessageRow> Claim(string sender, TimeSpan lease, int max = 1)
+    /// <remarks>With <paramref name="sourcePrefix"/>, only messages whose source begins with it are taken.</remarks>
+    public IReadOnlyList<MessageRow> Claim(string sender, TimeSpan lease, int max = 1, string? sourcePrefix = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sender);
         ArgumentOutOfRangeException.ThrowIfLessThan(max, 1);
@@ -89,8 +90,9 @@ public sealed class DeliveryStore(StateDatabase database)
             using (var connection = database.OpenConnection())
             {
                 using var select = database.Command(Module, connection,
-                    $"SELECT id, row_version FROM {{table:message}} WHERE (status = 'pending' AND next_attempt_at <= $now) OR (status = 'sending' AND lease_expires_at < $now) ORDER BY next_attempt_at, id {database.Limit("limit")};");
+                    $"SELECT id, row_version FROM {{table:message}} WHERE ((status = 'pending' AND next_attempt_at <= $now) OR (status = 'sending' AND lease_expires_at < $now)){(sourcePrefix is null ? "" : " AND source LIKE $source")} ORDER BY next_attempt_at, id {database.Limit("limit")};");
                 select.Bind(database, "now", now).Bind(database, "limit", (long)max * 4);
+                if (sourcePrefix is not null) select.Bind(database, "source", sourcePrefix + "%");
                 using var reader = select.ExecuteReader();
                 while (reader.Read()) candidates.Add((reader.Uuid(0), reader.Int64(1)));
             }

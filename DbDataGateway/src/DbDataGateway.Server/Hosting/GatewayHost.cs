@@ -431,6 +431,12 @@ public static class GatewayHost
             services.AddHostedService(sp => sp.GetRequiredService<GatewaySubscriptions>());
         }
 
+        // a stale link to the console is told from the Gateway itself, through its own outbox (GatewayAlerts)
+        services.AddSingleton(sp => GatewayAlerts.Create(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.State.StateDatabase>(),
+            sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Links, sp.GetRequiredService<SecretsRuntime>().ResolverWith(Management.GatewayConnectionCopies.Vaults(Management.GatewayConnectionCopies.In(sp.GetRequiredService<DbDataKit.State.StateDatabase>()))), sp.GetRequiredService<GatewayOutboundParts>().Gate,
+            () => sp.GetRequiredService<DbDataKit.Connections.Bindings.ReleaseChannelsSource>().Current, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Alerts")));
+        services.AddHostedService(sp => sp.GetRequiredService<GatewayAlerts>());
+
         // The shared providers: one registry, one composer, one failure model per engine. A failed connection's driver text stays on the failure's
         // inner exception, which the data layer keeps as the failure's detail for an administrator.
         services.AddSingleton(_ => DbDataGateway.Server.Data.GatewaySources.Providers());

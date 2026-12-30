@@ -33,6 +33,7 @@ public sealed class SecretsRuntime
     private readonly IOptionsMonitor<GatewayOptions> _options;
     private readonly ILogger _log;
     private readonly ISecretResolver _resolver;
+    private readonly DbDataKit.Secrets.Vault.VaultProviderOptions? _vault;
     private readonly ConcurrentDictionary<string, byte> _warned = new(StringComparer.Ordinal);
 
     public SecretsRuntime(Redactor redactor, IOptionsMonitor<GatewayOptions> options, ILoggerFactory loggerFactory, GroupSecretStore? group = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
@@ -40,6 +41,7 @@ public sealed class SecretsRuntime
         _redactor = redactor;
         _options = options;
         _log = loggerFactory.CreateLogger("DbDataGateway.Secrets");
+        _vault = vault;
         var providers = CreateProviders(options.CurrentValue, vault: vault);
         // a group's clients' secrets (plan 20 O04b) are the group's: asked first for their names, and only for them
         if (group is not null) providers.Insert(0, group);
@@ -48,7 +50,8 @@ public sealed class SecretsRuntime
     }
 
     /// <summary>The providers in the order they answer: the store, inline DPAPI (Windows), the environment, the credentials directory, the vaults. The server and the <c>secret</c> command use the same list.</summary>
-    public static List<ISecretProvider> CreateProviders(GatewayOptions options, EncryptedFileSecretStore? store = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
+    public static List<ISecretProvider> CreateProviders(GatewayOptions options, EncryptedFileSecretStore? store = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null,
+        DbDataKit.Secrets.Vault.IVaultConnections? handedOver = null)
     {
         // secret:<name> is the encrypted store's first; the environment and the credentials directory answer what it does not have
         var own = store ?? OpenStore(options);
@@ -60,7 +63,9 @@ public sealed class SecretsRuntime
         var credentials = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
         providers.Add(new FileSecretProvider(new FileSecretOptions { SecretsDirectory = string.IsNullOrWhiteSpace(credentials) ? null : credentials }));
         // vault:<connection>/<path>: the vault connections in vaults/ of the data directory, signed in to as the Gateway itself (no provider holds a vault's sign-in)
-        return DbDataKit.Secrets.Vault.VaultChains.With(providers, Hosting.GatewayHost.ResolveDataDirectory(options), DbDataKit.Secrets.Vault.VaultChains.LastReadIn(own, vault));
+        var folder = new DbDataKit.Secrets.Vault.VaultConnectionFolder(DbDataKit.Secrets.Vault.VaultChains.FolderIn(Hosting.GatewayHost.ResolveDataDirectory(options)));
+        DbDataKit.Secrets.Vault.IVaultConnections vaults = handedOver is null ? folder : new DbDataKit.Secrets.Vault.LayeredVaultConnections(folder, handedOver);
+        return DbDataKit.Secrets.Vault.VaultChains.With(providers, vaults, DbDataKit.Secrets.Vault.VaultChains.LastReadIn(own, vault));
     }
 
     /// <summary>
@@ -101,6 +106,13 @@ public sealed class SecretsRuntime
     public const string AppsHomeSecretKey = "Gateway:Apps:Home:ClientSecret";
 
     private bool Require => _options.CurrentValue.RequireReferencedSecrets;
+
+    /// <summary>
+    /// A chain like the Gateway's own that also reads <c>vault:</c> references through the vault connections <paramref name="handedOver"/> (after the files in <c>vaults/</c>): what the
+    /// Gateway's alert channels, whose connections the console hands it, resolve with.
+    /// </summary>
+    public ISecretResolver ResolverWith(DbDataKit.Secrets.Vault.IVaultConnections handedOver) =>
+        new SecretResolverChain(CreateProviders(_options.CurrentValue, vault: _vault, handedOver: handedOver), new DelegateSecretAudit(line => _log.LogDebug("{Audit}", line)), _redactor);
 
     /// <summary>
     /// Resolves a single-value secret (certificate password, signing key). A literal is returned as is after a one-time

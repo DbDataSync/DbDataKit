@@ -42,7 +42,7 @@ public static class ConsoleOutbound
     public const string ModelOperation = "model.call";
 
     /// <summary>A message sent through a delivery channel's mail server or webhook.</summary>
-    public const string DeliveryOperation = "delivery.send";
+    public const string DeliveryOperation = DbDataKit.Delivery.DeliveryService.OutboundOperation;
 
     /// <summary>The addition of the identity home's address.</summary>
     public const string IdentityHomeReason = "the identity home people sign in through";

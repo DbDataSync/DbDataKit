@@ -20,7 +20,31 @@ public static class AlertKinds
     /// <summary>A preview is about to expire.</summary>
     public const string ExpiringPreview = "expiring-preview";
 
-    public static IReadOnlyList<string> All { get; } = [FailedRun, LateData, ApprovalsWaiting, ExpiringPreview];
+    /// <summary>A server's link to the console is failing or near its deadline.</summary>
+    public const string StaleLink = "stale-link";
+
+    /// <summary>A managed server does not answer the console.</summary>
+    public const string ServerDown = "server-down";
+
+    /// <summary>A Runner or Gateway group has no partner group.</summary>
+    public const string UnlinkedGroup = "unlinked-group";
+
+    /// <summary>A server's certificate ends within the rule's days.</summary>
+    public const string CertificateExpiry = "certificate-expiry";
+
+    /// <summary>A server's last state backup is older than the rule's days, or did not succeed.</summary>
+    public const string OldBackup = "old-backup";
+
+    public static IReadOnlyList<string> All { get; } = [FailedRun, LateData, ApprovalsWaiting, ExpiringPreview, StaleLink, ServerDown, UnlinkedGroup, CertificateExpiry, OldBackup];
+
+    /// <summary>Whether a kind's rule takes a number of days.</summary>
+    public static bool TakesDays(string kind) => kind is CertificateExpiry or OldBackup;
+
+    /// <summary>
+    /// The number of days a rule uses when it gives none; null for a kind that takes none, and for <see cref="OldBackup"/>, whose limit is twice the backup interval of each server.
+    /// A suite certificate is late for renewal with <see cref="DbDataKit.Trust.SuiteCredential.RenewBeforeDays"/> days left, so two days less means renewal has been failing.
+    /// </summary>
+    public static int? DefaultDays(string kind) => kind == CertificateExpiry ? DbDataKit.Trust.SuiteCredential.RenewBeforeDays - 2 : null;
 
     /// <summary>The words a person reads for a kind.</summary>
     public static string Title(string kind) => kind switch
@@ -29,6 +53,11 @@ public static class AlertKinds
         LateData => "Late data",
         ApprovalsWaiting => "Approvals waiting",
         ExpiringPreview => "Expiring previews",
+        StaleLink => "Stale links",
+        ServerDown => "Servers that do not answer",
+        UnlinkedGroup => "Unlinked groups",
+        CertificateExpiry => "Certificates near expiry",
+        OldBackup => "Old backups",
         _ => kind,
     };
 }
@@ -43,6 +72,14 @@ public sealed record AlertRule(string Kind, bool Enabled, string? Channel, IRead
     public const int MinimumCooldownMinutes = 1;
     public const int MaximumCooldownMinutes = 7 * 24 * 60;
 
+    public const int MaximumDays = 365;
+
+    /// <summary>For a kind that takes a number of days (<see cref="AlertKinds.TakesDays"/>): the rule's own; null uses the kind's default.</summary>
+    public int? Days { get; init; }
+
+    /// <summary>The number of days the rule works with; null when it has none of its own and its kind has no fixed default.</summary>
+    public int? EffectiveDays => Days ?? AlertKinds.DefaultDays(Kind);
+
     /// <summary>Whether the file has an entry for this kind.</summary>
     public bool Written { get; init; }
 
@@ -54,6 +91,7 @@ public sealed record AlertRule(string Kind, bool Enabled, string? Channel, IRead
     private long Hash()
     {
         var text = string.Join("\n", Kind, Enabled ? "1" : "0", Channel ?? "", string.Join(",", Recipients), CooldownMinutes.ToString(CultureInfo.InvariantCulture), ReleaseChannel ?? "");
+        if (Days is { } days) text += "\n" + days.ToString(CultureInfo.InvariantCulture);
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(text));
         return Math.Max(1, BitConverter.ToInt64(bytes, 0) & 0x001F_FFFF_FFFF_FFFF);   // positive and exact in a JavaScript number
     }
@@ -93,7 +131,7 @@ public static class AlertRulesFile
     public const int Version = 1;
     public const string FileName = "alerts.yml";
 
-    private static readonly string[] RuleKeys = ["enabled", "channel", "recipients", "cooldown_minutes", "release_channel"];
+    private static readonly string[] RuleKeys = ["enabled", "channel", "recipients", "cooldown_minutes", "release_channel", "days"];
 
     /// <summary>Reads the file's text; an empty file, or none (null), sets no rule: every kind is off.</summary>
     public static AlertRulesResult Load(string? text, string file)
@@ -138,6 +176,7 @@ public static class AlertRulesFile
         string? channel = null, release = null;
         var recipients = new List<string>();
         var cooldown = AlertRule.DefaultCooldownMinutes;
+        int? days = null;
         foreach (var e in map.Entries)
         {
             var line = $"{file}, line {e.Key.Line}";
@@ -169,13 +208,19 @@ public static class AlertRulesFile
                         || cooldown is < AlertRule.MinimumCooldownMinutes or > AlertRule.MaximumCooldownMinutes)
                         return (null, $"{line}: cooldown_minutes is a whole number of minutes, from {AlertRule.MinimumCooldownMinutes} to {AlertRule.MaximumCooldownMinutes} (7 days).");
                     break;
+                case "days":
+                    if (!AlertKinds.TakesDays(kind)) return (null, $"{line}: days is a setting of {string.Join(" and ", AlertKinds.All.Where(AlertKinds.TakesDays))}.");
+                    if (e.Value is not YamlScalar { Value: var count } || !int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed is < 1 or > AlertRule.MaximumDays)
+                        return (null, $"{line}: days is a whole number of days, from 1 to {AlertRule.MaximumDays}.");
+                    days = parsed;
+                    break;
                 default:
                     return (null, $"{line}: '{e.Key.Value}' is not a setting of an alert rule ({string.Join(", ", RuleKeys)}).");
             }
         }
 
         if (recipients.Count > 0 && channel is null) return (null, $"{at}: the rule of {kind} has recipients and no channel; with no channel the alert is shown in the notification feed only.");
-        return (new AlertRule(kind, enabled, channel, recipients, cooldown, release) { Written = true }, null);
+        return (new AlertRule(kind, enabled, channel, recipients, cooldown, release) { Written = true, Days = days }, null);
     }
 
     /// <summary>Whether a recipient is an email address.</summary>
@@ -203,6 +248,7 @@ public static class AlertRulesFile
         if (rule.Recipients.Count > 0) parts.Add("recipients: [" + string.Join(", ", rule.Recipients.Select(YamlText.FlowScalar)) + "]");
         parts.Add(string.Create(CultureInfo.InvariantCulture, $"cooldown_minutes: {rule.CooldownMinutes}"));
         if (rule.ReleaseChannel is not null) parts.Add("release_channel: " + YamlText.FlowScalar(rule.ReleaseChannel));
+        if (rule.Days is { } days) parts.Add(string.Create(CultureInfo.InvariantCulture, $"days: {days}"));
         return "{ " + string.Join(", ", parts) + " }";
     }
 
@@ -215,6 +261,8 @@ public static class AlertRulesFile
         if (!AlertKinds.All.Contains(rule.Kind)) throw new ArgumentException($"'{rule.Kind}' is not a kind of alert ({string.Join(", ", AlertKinds.All)}).", nameof(rule));
         if (rule.CooldownMinutes is < AlertRule.MinimumCooldownMinutes or > AlertRule.MaximumCooldownMinutes)
             throw new ArgumentException($"The cool-down is from {AlertRule.MinimumCooldownMinutes} minute to 7 days.", nameof(rule));
+        if (rule.Days is not null && (!AlertKinds.TakesDays(rule.Kind) || rule.Days is < 1 or > AlertRule.MaximumDays))
+            throw new ArgumentException($"A number of days, from 1 to {AlertRule.MaximumDays}, is a setting of {string.Join(" and ", AlertKinds.All.Where(AlertKinds.TakesDays))}.", nameof(rule));
         var written = rule with { Written = true };
         var before = Load(text, file);
         if (!before.Ok) throw new InvalidOperationException(before.Problem);

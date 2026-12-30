@@ -17,7 +17,8 @@ public readonly record struct OutboundDestination(string Host, int Port)
 
     public override string ToString() => Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
 
-    internal static string NormalizeHost(string host)
+    /// <summary>A host as the list compares it: no trailing dot, no brackets, lower case.</summary>
+    public static string NormalizeHost(string host)
     {
         host = host.Trim().TrimEnd('.');
         if (host.Length > 1 && host[0] == '[' && host[^1] == ']') host = host[1..^1];

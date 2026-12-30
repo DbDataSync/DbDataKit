@@ -267,7 +267,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new: the rule of each fixed alert kind (failed-run, late-data, approvals-waiting, expiring-preview) under `rules:`: enabled, channel, recipients, cooldown_minutes, release_channel; a kind with no entry is off. It replaces the state table delivery.alert_rule, which a migration drops with what it held (set the rules again on the Delivery page). The console reads the file on each alert pass; an unknown key or kind, a bad value and a format number it does not read stop the alerts with the file and the line",
+      "note": "new: the rule of each fixed alert kind (docs/alerts.md lists them) under `rules:`: enabled, channel, recipients, cooldown_minutes, release_channel, and days for certificate-expiry and old-backup; a kind with no entry is off. It replaces the state table delivery.alert_rule, which a migration drops with what it held (set the rules again on the Delivery page). The console reads the file on each alert pass; an unknown key or kind, a bad value and a format number it does not read stop the alerts with the file and the line",
       "version_source": { "file": "Shared/src/DbDataKit.Delivery/Alerts/AlertRules.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Delivery/Alerts/AlertRules.cs", "sha256": null } ]
     },
