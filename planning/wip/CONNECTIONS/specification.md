@@ -89,7 +89,7 @@ In a dependency, the **owning deployment** has the shared model and keeps its da
 | F3 | A | A section declares (release) or refers (deployment). A repeated key is an error. References name their type by the key, or as `kind:name` and `kind:name@version`. |
 | F4 | P | `kind:` of a project is a project kind (W1). `kind:` of a need, offer or node is `build-model`, `sync-mapping`, `entity-model`, `semantic-model`, `integration-task` or `app`. |
 | F5 | A | Each format is listed in `docs/formats.json`, and each has an editor screen or a stated reason for none (repository rules). |
-| F6 | O | Where a deployment is authored: a file in a workspace, or the console's state with a screen, or both. |
+| F6 | A | A deployment is kept in the console's configuration repository and edited through a console screen. |
 
 Fields (N, from the examples; no format is designed):
 
@@ -202,7 +202,7 @@ preview and publishes to production.
 
 ## 13. Open questions
 
-F6, D12, A4, and:
+D12, A4, and:
 
 - Permissions.
 - What follows names that change: subscriptions, knowledge subjects, roles, the console's Deployments screen.
