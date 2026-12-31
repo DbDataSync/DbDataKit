@@ -74,15 +74,39 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
         }
     }
 
-    /// <summary>Records <paramref name="record"/> as the home, with the secret the home gave the console, and signs people in through it from now on.</summary>
+    /// <summary>
+    /// Records <paramref name="record"/> as the home, with the secret the home gave the console, and signs people in through it from now on. A record that cannot be written leaves the home and its
+    /// client secret as they were, and the failure is passed on.
+    /// </summary>
     public async Task UseAsync(HomeRecord record, string clientSecret, CancellationToken ct = default)
     {
+        string? before;
+        using (var held = await secrets.TryResolveAsync(SecretRef.Parse("secret:" + ClientSecret), ct)) before = held?.RevealString();
         await secrets.SetAsync(SecretName.Parse(ClientSecret), SecretValue.From(clientSecret), ct);
-        federated.SetHome(record);
+        try { federated.SetHome(record); }
+        catch
+        {
+            await RestoreSecretAsync(before);
+            throw;
+        }
         lock (_gate)
         {
             _current = (record, ClientFor(record, clientSecret));
             _loaded = true;
+        }
+    }
+
+    private async Task RestoreSecretAsync(string? before)
+    {
+        try
+        {
+            if (before is null) await secrets.DeleteAsync(SecretName.Parse(ClientSecret), CancellationToken.None);
+            else await secrets.SetAsync(SecretName.Parse(ClientSecret), SecretValue.From(before), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            // recovery: the failure that led here is passed on by the caller; the log says which secret is now the wrong one
+            log.LogError(ex, "The client secret {Secret} of the console's identity home could not be put back: nobody can sign in through the home until another home is chosen.", ClientSecret);
         }
     }
 
@@ -158,7 +182,8 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
 
     /// <summary>
     /// Signs people in through the home of the Gateway group <paramref name="gateway"/> names from now on: the console registers itself there first, so a Gateway that cannot take it changes
-    /// nothing; then <c>identity.home</c> names it, the sessions of the old home end, and the console's client is removed from the old home. The old home's people stay as they are.
+    /// nothing; then <c>identity.home</c> names it, the sessions of the old home end, and the console's client is removed from the old home. The old home's people stay as they are. When the console
+    /// cannot write the setting or record the home, the setting, the home and its secret stay as they were and the new client is removed from the Gateway.
     /// </summary>
     /// <exception cref="OperationFailedException">No such Gateway, or it could not be set up there; the message says why. Nothing changed.</exception>
     public async Task<IdentityHomeChosen> ChooseAsync(string gateway, CancellationToken ct = default)
@@ -183,13 +208,26 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
             if (home is null) throw Refused(problem ?? $"{instance.Name} serves no identity home: it serves no https.");
             var (made, secret, failed) = await RegisterAsync(instance, home.Value, ct);
             if (made is null) throw Refused(failed!);
-            try { WriteSetting(name); }
+            string? named;
+            try
+            {
+                named = Setting;
+                WriteSetting(name);
+            }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
             {
                 await RemoveClientAsync(made, ct);
                 throw new OperationFailedException($"The identity home was not changed: identity.home could not be written. {ex.Message}", ex);
             }
-            var warning = await SwitchAsync(instance, recorded, made, secret!, ct);
+            string? warning;
+            try { warning = await SwitchAsync(instance, recorded, made, secret!, ct); }
+            catch (Exception ex) when (Record?.ClientId != made.ClientId)
+            {
+                TryRestoreSetting(named);
+                await RemoveClientAsync(made, CancellationToken.None);
+                if (ex is OperationCanceledException) throw;
+                throw new OperationFailedException($"The identity home was not changed: the console could not record it. {ex.Message}", ex);
+            }
             return new IdentityHomeChosen(instance.InstanceId, instance.Name, made.Issuer.AbsoluteUri, warning);
         }
         finally { _changes.Release(); }
@@ -198,6 +236,16 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
     }
 
     private void WriteSetting(string name) => ConsoleIdentitySettings.Write(settings.SettingsPath, name);
+
+    private void TryRestoreSetting(string? named)
+    {
+        try { ConsoleIdentitySettings.Write(settings.SettingsPath, named); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            // recovery: the failure that led here is passed on by the caller; the log says what the file should name
+            log.LogWarning(ex, "identity.home of {File} could not be put back to {Named}: set it, or choose a Gateway on the Users screen", settings.SettingsPath, named ?? "nothing");
+        }
+    }
 
     /// <summary>
     /// The relying party for <paramref name="record"/>: the browser is sent to the issuer, and the console's own calls to the issuer's address go to <see cref="HomeRecord.Address"/>, where the home
@@ -281,7 +329,13 @@ public sealed class ConsoleHome(FederatedUsers federated, ConsoleRelay relay, Co
         if (named is null) TryWriteSetting(ConsoleIdentitySettings.NameFor(instance, servers));
         var (record, secret, failed) = await RegisterAsync(instance, home.Value, ct);
         if (record is null) return Failed(instance, failed!);
-        await SwitchAsync(instance, recorded, record, secret!, ct);
+        try { await SwitchAsync(instance, recorded, record, secret!, ct); }
+        catch when (Record?.ClientId != record.ClientId)
+        {
+            // recovery: the client just made is taken back, so the next pass, which registers again, does not leave one behind each time
+            await RemoveClientAsync(record, CancellationToken.None);
+            throw;
+        }
         return HomeSetup.Finished;
     }
 

@@ -9,6 +9,7 @@ using DbDataKit.State;
 using DbDataKit.Trust;
 using DbDataKit.Web.Auth;
 using DbDataKit.Web.Trust;
+using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Server;
 
@@ -16,13 +17,14 @@ namespace DbDataKit.Server;
 /// What is wrong across the suite, asked of every server the console manages: a server that has not answered for <see cref="Grace"/>, a Runner or Gateway group with no partner, a
 /// certificate that ends within the rule's days, a state backup older than the rule's days (twice the server's backup interval when the rule gives none) or one that did not succeed, and a link Monitoring would warn or err about. A Runner and a
 /// Gateway raise their own links to the console (<see cref="LinkAlertSource"/>), so their <c>policy</c> and <c>renewal</c> links are not raised here. Only the kinds whose rule is on are
-/// asked about. What cannot be asked now, because a server does not answer, keeps what was last told: it is not read as recovered.
+/// asked about. What cannot be asked now, because a server does not answer, keeps what was last told: it is not read as recovered. An answer the console cannot read is that server's problem,
+/// told as an alert of its own for that server and logged; the other servers are checked as usual.
 /// Design: docs/alerts.md#what-the-console-checks
 /// </summary>
 /// <param name="ownCertificate">The certificate the console serves now.</param>
 /// <param name="ownState">The console's own recovery report, for its backup.</param>
 public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, ConsoleRelay relay, ConsoleGroupLinks groups, LinkBook links, IAlertRules rules, AlertStore alerts,
-    Func<X509Certificate2?> ownCertificate, Func<CancellationToken, Task<RecoveryState?>> ownState, TimeProvider? time = null) : IAlertSource
+    Func<X509Certificate2?> ownCertificate, Func<CancellationToken, Task<RecoveryState?>> ownState, TimeProvider? time = null, ILogger<ConsoleHealthAlertSource>? log = null) : IAlertSource
 {
     /// <summary>How long a server does not answer before it is told, so that a quick restart is not.</summary>
     public static readonly TimeSpan Grace = TimeSpan.FromMinutes(2);
@@ -30,8 +32,6 @@ public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, Console
     private const string Console = "console";
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _silentSince = new(StringComparer.Ordinal);
-    // how severe each source was when it was last read, so what is kept while a server is silent stays as severe
-    private readonly ConcurrentDictionary<string, Severity> _severities = new(StringComparer.Ordinal);
     // the limit of a backup whose service reports no interval: twice the standard one
     private static readonly TimeSpan BackupLimitWhenNoneReported = 2 * DbDataKit.State.StateHousekeepingSettings.Defaults.BackupEvery;
 
@@ -64,7 +64,6 @@ public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, Console
         var statuses = await instances.StatusOfAllAsync(cancellationToken);
         foreach (var gone in _silentSince.Keys.Where(id => servers.All(s => s.InstanceId != id)).ToList()) _silentSince.TryRemove(gone, out _);
         foreach (var each in await Task.WhenAll(statuses.Select(s => ServerAsync(s, on, held, now, cancellationToken)))) readings.AddRange(each);
-        foreach (var reading in readings) _severities[reading.Source] = reading.Severity;
         return readings;
     }
 
@@ -76,9 +75,9 @@ public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, Console
         var readings = new List<AlertReading>();
         string[] keys = ["certificate:" + id, "backup:" + id, $"link:{id}:"];
 
-        // what was told of this server's certificate, backup and links stays as it is while it cannot be asked
-        void Keep(string key) => readings.AddRange(held.Values.Where(s => s.Source.StartsWith(key, StringComparison.Ordinal))
-            .Select(s => new AlertReading(s.Kind, s.Source, s.LastMessage ?? s.Source, _severities.GetValueOrDefault(s.Source, Severity.Warning))));
+        // what was told of this server's certificate, backup and links stays as it is while it cannot be asked, as severe as it was sent
+        void Keep(string key) => readings.AddRange(held.Values.Where(s => s.Source == key || s.Source.StartsWith(key.EndsWith(':') ? key : key + ":", StringComparison.Ordinal))
+            .Select(s => new AlertReading(s.Kind, s.Source, s.LastMessage ?? s.Source, Enum.TryParse<Severity>(s.Severity, out var severity) ? severity : Severity.Warning)));
 
         if (!status.Reachable)
         {
@@ -90,53 +89,71 @@ public sealed class ConsoleHealthAlertSource(ConsoleInstances instances, Console
         }
 
         _silentSince.TryRemove(id, out _);
-        if (on.TryGetValue(AlertKinds.CertificateExpiry, out var certificate))
+
+        // one check of this server: ask, then read the answer into readings of its own, so that an answer that does not read leaves no half of it behind
+        async Task CheckAsync(string kind, string key, string path, string about, Action<JsonObject, List<AlertReading>> read)
         {
-            if (await AskAsync(instance, CertificatePath, ct) is not { } answer) Keep(keys[0]);
-            else if (answer["not_after"]?.GetValue<DateTimeOffset>() is { } ends) Certificate(readings, id, name, ends, certificate.EffectiveDays!.Value, now);
+            try
+            {
+                var (code, body) = await relay.CallAsConsoleAsync(instance, ServerRole.Viewer, HttpMethod.Get, path, null, ct);
+                if (code != 200)
+                {
+                    Keep(key);
+                    return;
+                }
+
+                var found = new List<AlertReading>();
+                read(body as JsonObject ?? throw new FormatException("The answer is not a JSON object."), found);
+                readings.AddRange(found);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                // recovery: a server that stopped answering between the two calls keeps what was told of it, and the next pass asks again
+                log?.LogWarning(ex, "{Server} could not be asked for {Path}: {Message}", name, path, ex.Message);
+                Keep(key);
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException or ArgumentException or OverflowException)
+            {
+                // recovery: an answer that cannot be read is this server's problem, told as its own alert; what was told of it stays and the other servers are checked
+                log?.LogWarning(ex, "{Server} answered {Path} in a form the console cannot read: {Message}", name, path, ex.Message);
+                readings.Add(new AlertReading(kind, key.TrimEnd(':') + ":unreadable", $"{name} answered about its {about} in a form the console cannot read, so it is not checked. The console's log says why.", Severity.Warning));
+                Keep(key);
+            }
         }
 
+        if (on.TryGetValue(AlertKinds.CertificateExpiry, out var certificate))
+            await CheckAsync(AlertKinds.CertificateExpiry, keys[0], CertificatePath, "certificate", (answer, found) =>
+            {
+                if (answer["not_after"]?.GetValue<DateTimeOffset>() is { } ends) Certificate(found, id, name, ends, certificate.EffectiveDays!.Value, now);
+            });
+
         if (on.TryGetValue(AlertKinds.OldBackup, out var backups))
-        {
-            if (await AskAsync(instance, RecoveryEndpoint.Path, ct) is not { } report) Keep(keys[1]);
-            else if (report["state"]?["backup"] is JsonObject backup && backup["directory"]?.GetValue<string>() is not null)
-                Backup(readings, id, name, backup["last"]?.GetValue<string>() is { } last ? DateTimeOffset.Parse(last, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) : null,
-                    backup["last_outcome"]?.GetValue<string>(), BackupLimit(backups, backup["every_hours"]?.GetValue<double>()), now);
-        }
+            await CheckAsync(AlertKinds.OldBackup, keys[1], RecoveryEndpoint.Path, "backup", (report, found) =>
+            {
+                if (report["state"]?["backup"] is JsonObject backup && backup["directory"]?.GetValue<string>() is not null)
+                    Backup(found, id, name, backup["last"]?.GetValue<string>() is { } last ? DateTimeOffset.Parse(last, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) : null,
+                        backup["last_outcome"]?.GetValue<string>(), BackupLimit(backups, backup["every_hours"]?.GetValue<double>()), now);
+            });
 
         if (on.ContainsKey(AlertKinds.StaleLink))
         {
             var raisesOwn = instance.Kind is SuiteKinds.Runner or SuiteKinds.Gateway;
-            if (await AskAsync(instance, SuiteTrustEndpoints.LinksPath, ct) is not { } answer) Keep(keys[2]);
-            else
+            await CheckAsync(AlertKinds.StaleLink, keys[2], SuiteTrustEndpoints.LinksPath, "links", (answer, found) =>
+            {
                 foreach (var link in (answer["links"] as JsonArray ?? []).OfType<JsonObject>())
                 {
                     if (link["finding"]?.GetValue<string>() is not { } finding || link["link"]?.GetValue<string>() is not { } which) continue;
                     if (raisesOwn && which is LinkNames.Policy or LinkNames.Renewal) continue;
                     var severity = Enum.TryParse<Severity>(link["severity"]?.GetValue<string>(), ignoreCase: true, out var parsed) ? parsed : Severity.Warning;
-                    readings.Add(new AlertReading(AlertKinds.StaleLink, $"{keys[2]}{which}:{link["peer"]?.GetValue<string>()}", $"{name}: {finding}", severity));
+                    found.Add(new AlertReading(AlertKinds.StaleLink, $"{keys[2]}{which}:{link["peer"]?.GetValue<string>()}", $"{name}: {finding}", severity));
                 }
+            });
         }
 
         return readings;
     }
 
     private const string CertificatePath = "/api/v1/certificate";
-
-    // a server's answer to a read, or null when it gave none
-    private async Task<JsonObject?> AskAsync(RegisteredInstance instance, string path, CancellationToken ct)
-    {
-        try
-        {
-            var (code, body) = await relay.CallAsConsoleAsync(instance, ServerRole.Viewer, HttpMethod.Get, path, null, ct);
-            return code == 200 ? body as JsonObject : null;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException && !ct.IsCancellationRequested)
-        {
-            // recovery: a server that stopped answering between the two calls keeps what was told of it, and the next pass asks again
-            return null;
-        }
-    }
 
     private static void Certificate(List<AlertReading> readings, string id, string name, DateTimeOffset ends, int days, DateTimeOffset now)
     {

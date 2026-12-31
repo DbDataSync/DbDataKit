@@ -164,19 +164,22 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
+            // one transaction: a home that cannot be recorded leaves the earlier one, its sessions and its roles as they were
+            using var transaction = database.BeginTransaction(connection, Module);
             void Run(string sql)
             {
-                using var cmd = database.Command(Module, connection, sql);
+                using var cmd = database.Command(Module, connection, transaction, sql);
                 cmd.ExecuteNonQuery();
             }
             if (another) Run("DELETE FROM {table:home_session};");
             if (before is not null && before.Server != home.Server) Run(NoRoles);
             Run("DELETE FROM {table:identity_home};");
-            using var insert = database.Command(Module, connection,
+            using var insert = database.Command(Module, connection, transaction,
                 "INSERT INTO {table:identity_home} (slot, server, issuer, address, certificate, client, app, created_at) VALUES ('home', $server, $issuer, $address, $certificate, $client, $app, $at);");
             insert.Bind(database, "server", home.Server).Bind(database, "issuer", home.Issuer.AbsoluteUri).Bind(database, "address", home.Address.AbsoluteUri)
                 .Bind(database, "certificate", home.CertificateFingerprint, System.Data.DbType.String).Bind(database, "client", home.ClientId).Bind(database, "app", home.AppId).Bind(database, "at", _clock.GetUtcNow());
             insert.ExecuteNonQuery();
+            transaction.Commit();
         });
     }
 

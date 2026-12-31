@@ -267,7 +267,8 @@ public static class ConsoleHost
             var recovery = sp.GetRequiredService<ConsoleRecovery>();
             return new ConsoleHealthAlertSource(sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ConsoleRelay>(), sp.GetRequiredService<ConsoleGroupLinks>(),
                 sp.GetRequiredService<DbDataKit.Monitoring.LinkBook>(), delivery.AlertRules, delivery.Alerts, () => management.Current,
-                async ct => (await DbDataKit.Recovery.RecoveryReports.BuildAsync(recovery.Sources(), TimeProvider.System, ct)).State);
+                async ct => (await DbDataKit.Recovery.RecoveryReports.BuildAsync(recovery.Sources(), TimeProvider.System, ct)).State,
+                log: sp.GetRequiredService<ILogger<ConsoleHealthAlertSource>>());
         });
         builder.Services.AddHostedService<ConsoleAlertSender>();
         builder.Services.AddSingleton<ConsoleQualityAlerts>();

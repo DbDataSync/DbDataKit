@@ -11,7 +11,7 @@ namespace DbDataKit.State;
 /// <b>Retention.</b> A settled message (<c>sent</c> or <c>dead</c>) and its attempts go after the state default of 30 days (<see cref="HistoryDays"/>), and the payloads that belonged to it with them (the retention job's orphan rule);
 /// a message that is still <c>pending</c> or <c>sending</c> is current work and is never removed by age.
 /// </para>
-/// <para>Scope: one copy per install. Migrations are appended, never edited. Migration 2 (plan 22a GP17) adds <c>subscription</c> and <c>subscription_run</c>; migration 3 (the GP18 fold of the channels into connections) adds <c>message.release_channel</c>; migration 4 (GP16) adds <c>alert_rule</c> and <c>alert_state</c>; migration 5 (plan 32 DBR18) adds <c>subscription.inline_preview</c>; migration 6 (plan 32 DBR18) adds <c>subscription.channel_kind</c>; migration 7 drops <c>alert_rule</c> (the rules are the console's <c>alerts.yml</c>).</para>
+/// <para>Scope: one copy per install. Migrations are appended, never edited. Migration 2 (plan 22a GP17) adds <c>subscription</c> and <c>subscription_run</c>; migration 3 (the GP18 fold of the channels into connections) adds <c>message.release_channel</c>; migration 4 (GP16) adds <c>alert_rule</c> and <c>alert_state</c>; migration 5 (plan 32 DBR18) adds <c>subscription.inline_preview</c>; migration 6 (plan 32 DBR18) adds <c>subscription.channel_kind</c>; migration 7 drops <c>alert_rule</c> (the rules are the console's <c>alerts.yml</c>); migration 8 adds <c>alert_state.severity</c>.</para>
 /// </summary>
 public static class DeliveryModule
 {
@@ -173,6 +173,10 @@ public static class DeliveryModule
         """
         -- The alert rules are the console's alerts.yml in its configuration repository, a setting a person chooses: the table that held them goes. alert_state, what was last sent, stays.
         DROP TABLE {table:alert_rule};
+        """,
+        """
+        -- How severe the alert that was sent is (the name of a Severity: Info, Warning, Error), so an alert that is kept while its server cannot be asked is as severe after a restart. NULL (a row from before this column) is Warning.
+        ALTER TABLE {table:alert_state} {{addcolumn}} severity {{key}} NULL;
         """,
     ];
 
