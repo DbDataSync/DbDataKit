@@ -54,3 +54,4 @@ Open: where releases are authored and stored (proposed: a release project in the
 - Owner: Sync stays; Build drops its copy steps and refers to Sync mappings. This replaces "everything in Build". Order and feature support to be settled; removing copy first is an acceptable short loss.
 - Agreed: workspace (git repository), project (typed folder, marked in a solution-like file), draft branch.
 - Agreed: the document rules (fixed keys; name: introduces; other names are references, typed) and the default app path /-/apps/<deployment>/<app>/; host names only as set.
+- Agreed: format rules (schema: name/N, kind for what something is, names as keys where unique, one meaning per level; default and "*" allowed as ordinary keys).

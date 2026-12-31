@@ -43,24 +43,24 @@ The alert connection stays as built.
 Agreed: a release is the template. It says what runs. It declares one channel, the target Runner and Gateway groups, and the connections as parameters.
 
 ```yaml
-# illustration
-type: release
+# illustration: release
+schema: release/1
 name: sales
 version: 2.3.0
 includes:
-  - {name: shop, type: build, project: models}
-  - {name: billing, type: app, project: apps/billing}
-  - {name: portal, type: app, project: apps/portal}
+  shop:    {kind: build, project: models}
+  billing: {kind: app, project: apps/billing}
+  portal:  {kind: app, project: apps/portal}
 targets:
-  - {name: public, type: gateway}
-  - {name: jobs, type: runner}
+  public: {kind: gateway}
+  jobs:   {kind: runner}
 parameters:
-  - {name: warehouse, type: connection}
-  - {name: crm, type: connection}
+  warehouse: {kind: connection}
+  crm:       {kind: connection}
 needs:
-  - {name: customers, type: build-model, from: release:reference-data, reads: [id, name, region]}
+  customers: {kind: build-model, from: release:reference-data, reads: [id, name, region]}
 offers:
-  - {name: orders, type: build-model, model: sales.orders, columns: [id, customer_id, total, ordered_at]}
+  orders: {kind: build-model, model: sales.orders, columns: [id, customer_id, total, ordered_at]}
 ```
 
 A release can take definitions from several Workspace projects.
@@ -117,11 +117,11 @@ A file at the root of the repository, like a .NET solution file, marks the folde
 
 ```yaml
 # illustration: the workspace file
-type: workspace
+schema: workspace/1
 projects:
-  - {name: models, type: build, path: models}
-  - {name: replication, type: sync, path: replication}
-  - {name: billing, type: app, path: apps/billing}
+  models:      {kind: build, path: models}
+  replication: {kind: sync, path: replication}
+  billing:     {kind: app, path: apps/billing}
 releases:
   - releases/sales.release.yaml
 ```
@@ -132,13 +132,21 @@ releases:
 
 ### 3.5 How the files are written
 
-Agreed.
+Agreed, for the new formats. An existing format changes when a phase changes it anyway (proposed).
 
-1. **Every key is a fixed, documented word.** A name a person made up is never a key.
-2. **`name:` introduces a new name**, next to its `type:`.
-3. **Everything else that names something is a reference.** The key says its type (`connection:`, `deployment:`). Where several types are possible, the value is written `type:name`, as definitions write their dependencies today.
+- Each file starts with `schema: name/N`.
+- `kind:` says what something is. `type:` is for data types.
+- Keys are `snake_case`.
+- A reference's key says what it refers to (`connection:`, `deployment:`). Where several types are possible, the value is written `kind:name`, or `kind:name@version`, as definitions write their dependencies today.
 
-An editor can then check and complete every line.
+Names:
+
+1. **Names are keys** when they must be unique within the section and order does not matter. Otherwise the section is a list with `name:`.
+2. **One level, one meaning.** Under a section such as `parameters:`, every key is a name, and inside each entry every key is a fixed property. A key such as `default` or `"*"` is allowed where its entry has the same properties and meaning as any other and is only applied differently.
+3. **A section either declares or refers.** In a release its keys introduce names. The section of the same name in a deployment refers to them.
+4. **A repeated key is an error.**
+
+These rules belong in `docs/formats.md`, which today covers versions only.
 
 ### 3.6 What it replaces
 
@@ -155,18 +163,21 @@ Agreed preference: the software upgrade format `release/1` is renamed `dbdatakit
 Agreed: a deployment has the release's structure with every parameter filled. It says where.
 
 ```yaml
-# illustration
-type: deployment
+# illustration: deployment
+schema: deployment/1
 name: sales-eu
 release: sales@2.3.0
 channel: prod
-values:
-  - {target: public, group: gateway-dmz}
-  - {target: jobs, group: runners-internal}
-  - {parameter: warehouse, connection: sql-prod-eu}
-  - {parameter: crm, connection: crm-eu}
-  - {need: customers, deployment: reference-data-eu}
-  - {model: ledger, instances: [eu]}
+targets:
+  public: {group: gateway-dmz}
+  jobs:   {group: runners-internal}
+parameters:
+  warehouse: {connection: sql-prod-eu}
+  crm:       {connection: crm-eu}
+needs:
+  customers: {deployment: reference-data-eu}
+includes:
+  shop: {instances: {ledger: [eu]}}
 ```
 
 Agreed: one channel for the whole deployment. Its parts can go to groups in different zones.
@@ -373,15 +384,16 @@ Agreed.
 **A deployment creates its app instances.** The release holds the app; the deployment supplies what differs.
 
 ```yaml
-# illustration
-type: deployment
+# illustration: deployment
+schema: deployment/1
 name: team-a
 release: team-tasks-app@1.2.0
 channel: prod
-values:
-  - {app: tasks, title: Team A tasks, settings: {theme: blue}}
-  - {need: portal, deployment: portal-prod}
-  - {model: team-tasks, instances: [a]}
+includes:
+  tasks: {title: Team A tasks, settings: {theme: blue}}
+needs:
+  portal:     {deployment: portal-prod}
+  team-tasks: {deployment: portal-prod, instance: a}
 ```
 
 - **Identity**, what other things refer to: the deployment and app names, `team-a` / `tasks`.
@@ -400,11 +412,12 @@ Today releases move neither app instances nor app approvals, an app deploy goes 
 Agreed in outline, for a later phase: a connection parameter can take a **list**, for one pipeline run against many sources, such as the databases of 40 physical sites.
 
 ```yaml
-# illustration: in the deployment's values
-  - parameter: site              # one database at each physical location
-    connections:
-      - {instance: s001, connection: site-001}
-      - {instance: s002, connection: site-002}
+# illustration: in the deployment
+parameters:
+  site:                        # one database at each physical location
+    sources:
+      s001: {connection: site-001}
+      s002: {connection: site-002}
 ```
 
 - A **distinguishing column** holds the instance name, and is part of the key.
@@ -465,7 +478,7 @@ Agreed. Sync stays a project type, with one copy definition and one editor: its 
 ```yaml
 # illustration: in the build project, in place of a copy step
 name: staging.orders
-type: sync-mapping
+kind: sync-mapping
 project: replication
 mapping: pos-orders
 ```
