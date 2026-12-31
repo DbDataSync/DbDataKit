@@ -196,24 +196,26 @@ deployment, as a need another deployment fills. Loosened later by virtualization
 
 ## 12. Phases
 
-N: this list replaces the eight phases agreed earlier. It keeps their order and splits and moves what the review found would not work.
+N: this list replaces the eight phases agreed earlier.
 
 | # | Phase | Done when |
 | --- | --- | --- |
 | 1 | Words, file rules, keys and the node description (O2); `release/1` renamed | `docs/formats.md` states F1 to F3; the keys of 2.1 and the node description are written down |
 | 2 | Workspaces and projects | one repository holds two projects of different kinds, each edited, checked and built |
-| 3 | Sync and Build | a build runs a scheduled mapping in order, and no Build copy step remains |
-| 4 | Releases | a release is cut, and shows its contents, suggested version and changes |
-| 5 | Deployments: each a namespace for every kind, apps included; approval; the kept copy. Releases are self-contained and each deployment has its own database. Today's Releases screen is removed. | one release runs as two deployments on one group, on different versions |
-| 6 | Switching together and cutover | a connection change across a Gateway group and a Runner group takes effect as one, and resumes after the console restarts |
-| 7 | Dependencies, logical and physical names, model instances | an upgrade that removes a column another deployment reads is refused; two deployments share one database |
-| 8 | Apps in portals across deployments | two team deployments serve the same app into one portal |
-| 9 | One dependency graph | one view shows all four kinds with status and freshness |
+| 3 | The dependency system: one way to declare what a definition reads, needs and offers; column-level checks (P2); lineage across projects and referenced workspaces | a change that removes a column another project reads is refused, naming the reader; no second dependency mechanism is left for what it covers |
+| 4 | Sync and Build | a build runs a scheduled mapping in order, and no Build copy step remains |
+| 5 | Releases | a release is cut, and shows its contents, suggested version and changes |
+| 6 | Deployments: each a namespace for every kind, apps included; approval; the kept copy. Releases are self-contained and each deployment has its own database. Today's Releases screen is removed. | one release runs as two deployments on one group, on different versions |
+| 7 | Switching together and cutover | a connection change across a Gateway group and a Runner group takes effect as one, and resumes after the console restarts |
+| 8 | Dependencies between deployments (filling needs, checks against what runs, dependents following), logical and physical names, model instances | an upgrade that removes a column another deployment reads is refused; two deployments share one database |
+| 9 | Apps in portals across deployments | two team deployments serve the same app into one portal |
+| 10 | One view of the graph, with status and freshness for every kind | one view shows all four kinds with status and freshness |
 
-- A permission design comes before phase 7.
+- Before deployments exist, phase 3 checks against what a channel serves, as `depends_on` does today. Phase 8 moves that check to deployments.
+- A permission design comes before phase 8.
 - Sync's new features (B4) can start beside phase 1.
-- Phase 3 finds a mapping in another package of the same Runner group and channel. Phase 5 replaces that lookup.
-- Phase 5 replaces `bindings.yaml`, which changes `docs/architecture.md` and needs the owner's approval.
+- Phase 4 finds a mapping in another package of the same Runner group and channel. Phase 6 replaces that lookup.
+- Phase 6 replaces `bindings.yaml`, which changes `docs/architecture.md` and needs the owner's approval.
 
 Faults to fix at once, each confirmed by a test first:
 

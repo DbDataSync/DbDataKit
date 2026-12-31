@@ -13,18 +13,19 @@ The phases and the faults to fix at once are in `specification.md`, section 12. 
 
 | Work | Why | Phase |
 | --- | --- | --- |
-| `CONNECTIONS.md`, "Direction" | a channel fills a slot; in the design a deployment does, and Build and Sync's move to the shared code comes earlier | 3, 5 |
+| `LINEAGE-1`, `MASTERDATA-3`, `RUNNER-8` | they extend lineage, which the dependency system defines | 3 |
+| `CONNECTIONS.md`, "Direction" | a channel fills a slot; in the design a deployment does, and Build and Sync's move to the shared code comes earlier | 4, 6 |
 | `CHANNELS-4` and the open design "How a test refresh reads the models it does not build" | becomes slim dev and test | later |
-| `MASTERDATA-4` (instances) | instances are defined again | 7 |
-| `AGENTS-6` (held) | adds a model binding and a promotion rule that deployments replace | 5 |
-| `PUBLISHING-2`, `-3`, `-7` | publish routes, the approver's signature and who activates a version all change | 4, 5 |
-| `PUBLISHING` open design "An approval chain across groups" | one approval covers several groups | 5 |
-| `AGENTTOOLS-38`, and the publishing part of `AGENTTOOLS-8` | they make operations of the deploy flows being replaced | 5 |
-| `DATAQUALITY-5` (hold a version until its check passes) | a second way of holding back a switch | 5 |
-| `CONFIG` and `docs/architecture.md`, "One source of configuration" | deployments replace `bindings.yaml` | 5 |
-| `APPHOSTING` host bindings | they name app instances, which gain a deployment | 5 |
-| `BACKUPRESTORE` | release bundles and deployments must be in the backup set | 4, 5 |
-| `SEEDS` open designs about instances; `SAMPLEDATA-5` | seeds and sample data become choices of a deployment | 5, 7 |
+| `MASTERDATA-4` (instances) | instances are defined again | 8 |
+| `AGENTS-6` (held) | adds a model binding and a promotion rule that deployments replace | 6 |
+| `PUBLISHING-2`, `-3`, `-7` | publish routes, the approver's signature and who activates a version all change | 5, 6 |
+| `PUBLISHING` open design "An approval chain across groups" | one approval covers several groups | 6 |
+| `AGENTTOOLS-38`, and the publishing part of `AGENTTOOLS-8` | they make operations of the deploy flows being replaced | 6 |
+| `DATAQUALITY-5` (hold a version until its check passes) | a second way of holding back a switch | 6 |
+| `CONFIG` and `docs/architecture.md`, "One source of configuration" | deployments replace `bindings.yaml` | 6 |
+| `APPHOSTING` host bindings | they name app instances, which gain a deployment | 6 |
+| `BACKUPRESTORE` | release bundles and deployments must be in the backup set | 5, 6 |
+| `SEEDS` open designs about instances; `SAMPLEDATA-5` | seeds and sample data become choices of a deployment | 6, 8 |
 
 ### 3.2 Hold until its phase, then adjust
 
@@ -33,7 +34,7 @@ The phases and the faults to fix at once are in `specification.md`, section 12. 
 | `PUBLISHING-1` (apps stored by file hash) | design it together with the release bundle |
 | `CLI-9` | waits on `PUBLISHING-2` |
 | `SYNC-5`, `BUILD-1` | progress and tracking are kept for each deployment |
-| `LINEAGE-1`, `MASTERDATA-3`, `RUNNER-8`, `DATAQUALITY-4` | lineage and freshness belong to the graph node |
+| `DATAQUALITY-4` | freshness belongs to the graph node |
 | `SEMANTICS-6` | the data source of each semantic source overlaps logical names |
 | `ACTIONS-2` to `-4`, `SUBSCRIPTIONS-1`, the knowledge tasks | they refer to definitions by names that gain a deployment |
 | `SYNC-1`, `SYNC-3` | their channel bindings and deploy addresses change |
@@ -42,5 +43,5 @@ The phases and the faults to fix at once are in `specification.md`, section 12. 
 ### 3.3 Can continue now
 
 `TRUST`, `OPENBAO`, the container subjects, `KERBEROS`, `ODBCPROXY`, `CERTIFICATES`, `ALERTING`, `IDENTITY`, `CI`, `WINDOWSVM`,
-`SECURITYREVIEW` and `REPORTCATALOGS` are about other things. `SAMPLEDATA-13` moves Sync's engine into a shared library, which helps phase 3.
-`CODECLEANUP` can continue; its comment cleanup of Build and Sync is wasted where phase 3 rewrites the code.
+`SECURITYREVIEW` and `REPORTCATALOGS` are about other things. `SAMPLEDATA-13` moves Sync's engine into a shared library, which helps phase 4.
+`CODECLEANUP` can continue; its comment cleanup of Build and Sync is wasted where phase 4 rewrites the code.
