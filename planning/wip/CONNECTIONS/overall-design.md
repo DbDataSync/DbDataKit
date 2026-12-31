@@ -101,9 +101,31 @@ Proposed: it is computed on demand while the release is a draft, and committed b
 
 A deployment shows a second comparison, against **what the target is running**, because a target can be several releases behind. The approver reads that one (proposed).
 
-### 3.4 Where a release is written and kept
+### 3.4 Workspaces, projects and release files
 
-Proposed: a **release project** in the Workspace. It is a git repository like other projects, so a release is edited, reviewed and merged there. Cutting it produces a fixed bundle with the built files, which the console keeps. The Workspace calls no other service, so the console fetches the bundle.
+Agreed.
+
+| Word | Meaning |
+| --- | --- |
+| **Workspace** | a git repository |
+| **Project** | a folder in it, with a type |
+| **Draft branch** | a person's copy being edited |
+
+A file at the root of the repository, like a .NET solution file, marks the folders that are projects. A release file in the workspace takes definitions from any project.
+
+```yaml
+# illustration
+projects:
+  - {path: models,       type: build}
+  - {path: replication,  type: sync}
+  - {path: apps/billing, type: app}
+releases:
+  - releases/sales.release.yaml
+```
+
+- A draft branch, the history and read access belong to the whole workspace. Building stays per project.
+- A reference to another workspace names a released version, never a git branch. It is either built into the release or a need that another deployment provides.
+- Cutting a release commits the change list beside the version, and the console keeps a fixed bundle with the built files. The Workspace service calls no other service, so the console fetches the bundle (proposed).
 
 ### 3.5 What it replaces
 
@@ -386,6 +408,8 @@ The third line, a model taking its inputs' freshness, is proposed.
 
 ## 14. One engine for batch and continuous work
 
+**Being reconsidered.** With several projects in a workspace and one dependency graph, Sync may stay as it is, and Build would refer to Sync tasks in place of its copy steps. The text below is the earlier direction.
+
 ### 14.1 Everything in Build
 
 Agreed: copies and replication move into Build. There is **one definition and one editor**, not two that share an engine. Sync's engine moves the rows. Sync's current form goes away when Build covers it.
@@ -450,7 +474,7 @@ Agreed: any of these may change. The list is in `overlap-map.md`. The main ones:
 
 ## 17. Open questions
 
-1. Release project and bundle (3.4), and the change document's commit point (3.3).
+1. Whether Sync stays its own project type and Build drops its copy steps (section 14).
 2. App instances: names and roles across deployments, approvals of trusted apps, and which deployment a task started by an app runs in.
 3. Which of today's approvals the deployment approval absorbs: releases, trusted code, app bytes, Build plan, Store contract, action grants. Statements depend on the live target, so they cannot all be approved when a release is cut.
 4. Permissions, as a design of its own.
