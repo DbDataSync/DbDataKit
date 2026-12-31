@@ -176,7 +176,7 @@ A channel name never carries a zone, region or customer. The publishing docs' ex
 
 ## 6. Names inside a server group
 
-Proposed (owner: "probably"): **each deployment is its own namespace** in a server group.
+Agreed: **each deployment is its own namespace** in a server group.
 
 Agreed requirement behind it: `eu` and `us` run on the same server groups and may be on different releases.
 
@@ -323,14 +323,14 @@ Today releases move neither app instances nor app approvals, an app deploy goes 
 
 ## 11. Several sources in one deployment
 
-Agreed in outline, for a later phase: a connection parameter can take a **list**, for one pipeline run against many sources.
+Agreed in outline, for a later phase: a connection parameter can take a **list**, for one pipeline run against many sources, such as the databases of 40 physical sites.
 
 ```yaml
 # illustration
 connections:
-  branch:
-    - {instance: b001, connection: branch-001}
-    - {instance: b002, connection: branch-002}
+  site:                       # one database at each physical location
+    - {instance: s001, connection: site-001}
+    - {instance: s002, connection: site-002}
 ```
 
 - A **distinguishing column** holds the instance name, and is part of the key.
@@ -450,14 +450,13 @@ Agreed: any of these may change. The list is in `overlap-map.md`. The main ones:
 
 ## 17. Open questions
 
-1. Namespace per deployment (section 6).
-2. Release project and bundle (3.4), and the change document's commit point (3.3).
-3. App instances: names and roles across deployments, approvals of trusted apps, and which deployment a task started by an app runs in.
-4. Which of today's approvals the deployment approval absorbs: releases, trusted code, app bytes, Build plan, Store contract, action grants. Statements depend on the live target, so they cannot all be approved when a release is cut.
-5. Permissions, as a design of its own.
-6. What follows names that change: subscriptions, knowledge subjects, roles, the console's Deployments screen.
-7. Agent model bindings and the evaluation gate as parameters and checks.
-8. Seeds and sample data as deployment parameters.
+1. Release project and bundle (3.4), and the change document's commit point (3.3).
+2. App instances: names and roles across deployments, approvals of trusted apps, and which deployment a task started by an app runs in.
+3. Which of today's approvals the deployment approval absorbs: releases, trusted code, app bytes, Build plan, Store contract, action grants. Statements depend on the live target, so they cannot all be approved when a release is cut.
+4. Permissions, as a design of its own.
+5. What follows names that change: subscriptions, knowledge subjects, roles, the console's Deployments screen.
+6. Agent model bindings and the evaluation gate as parameters and checks.
+7. Seeds and sample data as deployment parameters.
 
 ## 18. How the work goes
 

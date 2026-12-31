@@ -19,7 +19,7 @@ Open: where releases are authored and stored (proposed: a release project in the
 ## Later agreements and proposals
 
 - Owner: model instances are unique to their channel unless a binding says otherwise; EU and US are separate deployments, on the same server groups, possibly on different releases.
-- Proposed (owner said "probably"): each deployment is its own namespace in a group; one set of tables belongs to one deployment.
+- Agreed (owner, on reading the draft): each deployment is its own namespace in a group.
 - Proposed: a release declares what it offers and what it needs; a deployment binds each need to a providing deployment; compatibility is checked column by column, in both directions. Question put to the owner: declared offers, or everything available?
 - Scenarios still to work through: Build warehouse deployments, shared Build and entity models, slim dev/test (`planning/CHANNELS.md`, open design), then app instances.
 - Owner: logical schema must be separate from physical schema in Build and semantic models, perhaps through semantic models with database views or synonyms; consider DuckDB queries over the tables (no planning task found for that).
