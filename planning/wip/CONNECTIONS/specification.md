@@ -123,7 +123,7 @@ Fields (N, from the examples; no format is designed):
 | P1 | A | The release says what can be shared (offers) and what it needs. The deployment fills each need: another deployment (shared), or a definition the deployment supplies (owned). |
 | P8 | A | **Dependents follow the owner.** When the owning deployment changes where a shared model is (connection, database, schema or instance), every dependent deployment moves in the same switch. If one cannot reach the new place, the change is refused. |
 | P2 | A | Compatible means everything the dependent deployment reads is still there with a type that still works. Versions do not decide. |
-| P3 | A | Checked both ways: deploying a consumer, and upgrading an owning deployment against every dependent deployment. |
+| P3 | A | Checked both ways: deploying a dependent deployment, and upgrading an owning deployment against every dependent deployment. |
 | P4 | A | Where an integration depends on a table's structure, the parameter's kind is that structure; the deployment fills a connection and a table name, and it is checked like a need. |
 | P5 | A | A dependent deployment writes to a shared model through the shared definition and its web service calls. Binding a need with writes enabled is the act that approves access; who may do that belongs to the permission design. |
 | P6 | P | Lineage crosses deployments. Integrity checks repeat on a schedule. |
