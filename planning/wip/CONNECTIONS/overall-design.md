@@ -1,0 +1,476 @@
+# Releases, deployments and one dependency graph: overall design
+
+**Draft for review. Not ready to build.** No phase, task or proposal comes from this file until the owner asks for one.
+
+Each section says how sure it is:
+
+- **Agreed:** the owner said so.
+- **Proposed:** suggested in the discussion and not yet answered, or answered "probably".
+- **Open:** no answer yet.
+
+Names, file contents and screen messages in the examples are illustrations. No format is designed here.
+
+## 1. Why
+
+Agreed.
+
+- A binding is written before the version that needs it is serving, so the old version picks it up at its next run.
+- Connections that have to change together cannot be sent together.
+- Several definitions and their bindings cannot be deployed as one set.
+- Different features do the same job in different ways: two copy mechanisms, several dependency systems, several meanings of "deploy".
+
+The alert connection stays as built.
+
+## 2. Words
+
+| Word | Meaning | Example |
+| --- | --- | --- |
+| **Release** | What to run: a set of definitions, one version, and the parameters to fill | `sales 2.3.0` |
+| **Deployment** | A release with every parameter filled, under a name of its own | `sales-eu`, channel `prod` |
+| **Channel** | How far along something is, and nothing else | `dev`, `test`, `prod` |
+| **Server group** | Where something runs | `runners-dmz` |
+| **Zone** | The security zone a server group belongs to | DMZ, internal |
+| **Model instance** | One named set of a model's data | `eu`, `team-a` |
+| **App instance** | One publication of an app, with its own address and settings | `billing-eu` |
+| **Need** | Something a release uses and does not carry | the `customers` model |
+| **Offer** | Something a release lets other releases use | `reference-data` offers `customers` |
+| **Node** | One thing in the dependency graph: a model, a copy, an integration task, an entity model | `marts.orders` |
+
+## 3. The release
+
+### 3.1 What it holds
+
+Agreed: a release is the template. It says what runs. It declares one channel, the target Runner and Gateway groups, and the connections as parameters.
+
+```yaml
+# illustration
+release: sales
+targets:
+  public:   {kind: gateway}
+  jobs:     {kind: runner}
+connections:
+  warehouse: {}
+  crm:       {}
+needs:
+  customers: {from: reference-data, reads: [id, name, region]}
+offers:
+  orders: {columns: [id, customer_id, total, ordered_at]}
+definitions:
+  - build: shop
+  - app: billing
+  - app: portal
+```
+
+A release can take definitions from several Workspace projects.
+
+### 3.2 Version
+
+Agreed.
+
+- A release gets **one readable version when it is cut**, before any deployment: `sales 2.3.0`.
+- The definitions inside have **no version number of their own**. A content hash identifies each one.
+- Beside each hash, people see the build date and the git commit:
+
+  ```
+  marts.orders   9f3a12…   built 2026-12-30   commit 4c5e411
+  ```
+
+- The console answers "is `orders` the same in 2.2.0 and 2.3.0?" by comparing hashes.
+
+To design: the hash today leaves out a definition's `depends_on`.
+
+### 3.3 Suggested version and change document
+
+Agreed: the console suggests the semantic version from the structural changes, and shows how it got there.
+
+```
+sales: suggested 3.0.0 (major), compared with 2.2.0
+
+Change                     Impact          Why
+orders.region removed      major           2 reports read it
+orders.channel added       minor           new, optional
+orders.total expression    you decide      3 reports read it; structure unchanged
+daily_load script edited   not classified  you decide
+```
+
+- What cannot be classified is listed as such. It is never guessed.
+- Choosing a lower number than suggested needs a reason, which is recorded (proposed).
+- The document covers the whole release.
+
+Proposed: it is computed on demand while the release is a draft, and committed beside the version when the release is cut. A generated file committed on a draft would go stale and cause merge conflicts.
+
+A deployment shows a second comparison, against **what the target is running**, because a target can be several releases behind. The approver reads that one (proposed).
+
+### 3.4 Where a release is written and kept
+
+Proposed: a **release project** in the Workspace. It is a git repository like other projects, so a release is edited, reviewed and merged there. Cutting it produces a fixed bundle with the built files, which the console keeps. The Workspace calls no other service, so the console fetches the bundle.
+
+### 3.5 What it replaces
+
+Agreed: "release" stops meaning an ordered list of promotions.
+
+Agreed preference: the software upgrade format `release/1` is renamed `dbdatakit-release/1`, so that `release` is free. `release-images` and `release-trust` take the same prefix. An installed suite looks for the old name, so it needs one manual upgrade, or both files are published for one release (open).
+
+`dbdatakit-release` stays a separate format from `downloaded-dependencies/1`: one says what we published, the other what a package build fetches. They should share words (`platform` against `rid`) and the code that downloads, checks and unpacks.
+
+## 4. The deployment
+
+### 4.1 What it is
+
+Agreed: a deployment has the release's structure with every parameter filled. It says where.
+
+```yaml
+# illustration
+deployment: sales-eu
+release: sales 2.3.0
+channel: prod
+targets:
+  public: gateway-dmz
+  jobs:   runners-internal
+connections:
+  warehouse: sql-prod-eu
+  crm:       crm-eu
+needs:
+  customers: reference-data-eu
+instances:
+  ledger: {names: [eu]}
+```
+
+Agreed: one channel for the whole deployment. Its parts can go to groups in different zones.
+
+### 4.2 Everyday operations
+
+| Operation | What happens |
+| --- | --- |
+| **Promote** | A deployment of the same release in another channel, with other values |
+| **Upgrade** | The deployment moves to a newer release |
+| **Cut over** | A new revision of the deployment with a connection changed, applied to every slot at once |
+| **Roll back** | The previous revision is deployed again |
+
+- A new deployment starts from the last one in that channel and group, so only what differs is typed (proposed).
+- Deploying one definition creates a one-item deployment, so there is one path underneath (proposed).
+
+### 4.3 Approval and what is kept
+
+Agreed: **approval sits on the deployment.** Approving a release, if ever added, would only say its contents are fit to ship.
+
+Agreed: a deployment **keeps a copy of what it sent**, including each connection definition. Rolling back then does not pick up later edits. Secret values stay in the vault, so a password can rotate without a deployment.
+
+### 4.4 Switching
+
+Proposed: every target group prepares the deployment, new runs are held, all switch, then runs resume. If one group fails to prepare, nothing switches. Across several groups the switch is not instantaneous.
+
+Table changes made while preparing are not undone by a failed switch or a rollback, so they need to be additive until the switch (the expand step, then the contract step).
+
+## 5. Channels, zones and instances
+
+Agreed: three separate questions, three separate answers.
+
+| Question | Answered by |
+| --- | --- |
+| How far along is it? | the channel |
+| Where does it run? | the server group, which belongs to a zone |
+| Whose data is it? | the model instance |
+
+A channel name never carries a zone, region or customer. The publishing docs' example channels `live-eu` and `test-us` would change.
+
+## 6. Names inside a server group
+
+Proposed (owner: "probably"): **each deployment is its own namespace** in a server group.
+
+Agreed requirement behind it: `eu` and `us` run on the same server groups and may be on different releases.
+
+| Deployment | Channel | Release | The model is |
+| --- | --- | --- | --- |
+| `sales-eu` | `prod` | 2.4.0 | `sales-eu` / `ledger` |
+| `sales-us` | `prod` | 2.3.0 | `sales-us` / `ledger` |
+| `sales-test` | `test` | 2.5.0 | `sales-test` / `ledger` |
+
+- Nothing inside a release is renamed: a report that reads `ledger` gets its own deployment's `ledger`. Renaming would also break publisher signatures.
+- From outside, a caller says which deployment: in URLs, SQL schema names and agent tools.
+- Cost: definitions are served by kind, name and channel today, so this changes how Gateways and Runners identify almost everything. Each deployment loads its own copy.
+
+Agreed: **one instance of each definition per deployment.** An app per team is a deployment per team. A suite of apps is one release holding several apps and a portal or navigation set, so no new layer of app authoring is needed. The one exception is section 11.
+
+## 7. Dependencies between releases
+
+This is a dependency system. Permissions are a separate matter and are not designed here.
+
+### 7.1 Needs and offers
+
+Agreed.
+
+- The **release** says what can be shared.
+- The **deployment** fills each need by naming who provides it.
+- A need can be filled two ways: by **another deployment** (shared), or by a **definition the deployment supplies** (owned).
+
+```
+sales-eu        needs customers  ->  reference-data-eu   (shared)
+sales-sandbox   needs customers  ->  its own definition  (owned)
+```
+
+### 7.2 Compatibility
+
+Proposed.
+
+Compatible means **everything the consumer reads is still there, with a type that still works.** Version numbers do not decide it.
+
+- `sales` was built against `reference-data 2.2.0` and reads `id`, `name`, `region`.
+- `reference-data 3.0.0` removes `fax`. `sales` still works.
+- `reference-data 4.0.0` removes `region`. The console refuses the upgrade while `sales-eu` depends on it.
+
+The check runs both ways: deploying a consumer against what the provider runs, and upgrading a provider against every consumer. If two consumers need incompatible shapes, the provider runs as two deployments. A column that keeps its name and type and **changes meaning** is not detected.
+
+Build's mapped models already declare a table's columns, so a need is written that way.
+
+### 7.3 Writing to a shared model
+
+Agreed: a consumer writes through the shared definition and its web service calls, so the owner's rules and history apply. It does not write through its own definitions.
+
+Said by the owner, for the permission design: binding a need with writes enabled is the act that approves the access. Open for that design: who may do it.
+
+### 7.4 Lineage and integrity
+
+Agreed: both matter. Proposed: lineage crosses deployments, and integrity checks repeat on a schedule, because a table or view can be changed directly.
+
+## 8. Logical and physical names
+
+Agreed.
+
+- A definition uses a **logical name**. The deployment decides the **physical** one.
+- Physical names are **filled in during deployment, never while running**, so the SQL that was approved is the SQL that runs.
+- Semantic models with database views or synonyms may be the way, where the semantic models do not already cover it.
+
+```
+logical:   sales.orders
+sales-eu:  sales_eu.orders
+sales-us:  sales_us.orders
+```
+
+Today semantic models give dimensions and measures logical names, and a table is still named literally (`dbo.fact_sales`). A Build model's name is its schema and table.
+
+Proposed:
+
+- Semantic models name the model, and Build substitutes the physical name when it plans.
+- Native SQL runs as written, so it needs a placeholder for a name.
+- Views and synonyms give outside readers a stable name. PostgreSQL has views and no synonyms.
+- Flight SQL, and a PostgreSQL endpoint if built, need a stated rule for the schema names a tool sees.
+
+Noted for the permission work: the Gateway refuses pass-through SQL that names a protected table, and a view over that table gets past the check.
+
+Tables that record progress are not barriers. Each needs a scoped name or a column: Sync's position log and trigger tables, Build's tracking tables, staging tables and apply lock, and Runner checkpoints. Example: `eu` and `us` reading one source into one database would otherwise share a position row, and one could make the other skip changes.
+
+## 9. Model instances
+
+### 9.1 Rules
+
+Agreed.
+
+- Isolation decides the rule, so it is the same for `schema`, `connection` and `column`.
+- **Every instance is named in the deployment, for its channel.**
+- **Its data is separate per channel.** A binding can change that on purpose.
+
+| Storage | What a deployment supplies |
+| --- | --- |
+| `schema` | a connection and instance names (`ledger__eu`) |
+| `connection` | each instance and its connection |
+| `column` | the instance name its rows carry |
+
+Because a Store model in two channels would produce the same table names, only the connection separates them. Before approval, the console checks whether another channel already uses the same database and schema (proposed).
+
+### 9.2 Shared definitions
+
+Agreed: **one shared deployment owns the tables.** Another deployment reaches them through the shared definition, under an instance name it supplies. The name implies no ownership.
+
+```
+portal          owns model  team-tasks   (column instances)
+team-a deploy   needs team-tasks, instance name "a"
+team-b deploy   needs team-tasks, instance name "b"
+```
+
+Proposed warnings, shown before approval:
+
+> Instance `a` of `team-tasks` is already used by `team-a` in `prod`. Deploying shares its data.
+
+> No deployment uses instance `c`, and rows exist under it. This deployment will see them.
+
+The console warns and does not refuse, because sharing can be intended. It cannot see a caller that writes through the API with a name of its own.
+
+### 9.3 What a deployment does to instances
+
+Proposed.
+
+| Instance | Effect |
+| --- | --- |
+| New | its tables are created |
+| Existing | migrated; preflight and the change list report each one |
+| Dropped from the deployment | stops being served; its data is never deleted |
+| Connection changed | points at different data; nothing is moved |
+
+`column` differs: one table change reaches every instance, a failed migration affects all of them, and it has no foreign keys. It stays unless that causes problems.
+
+Today a Gateway serves only a model's `default` copy, and a model with instances cannot be published to a group.
+
+## 10. App instances
+
+Partly discussed.
+
+- Proposed: deploying a release creates its app instances; name, settings and data bindings are parameters.
+- Agreed direction: an app per team is a deployment per team into a portal. Shared data comes from the portal's deployment. A team's own data is in schema or column instances, depending on the binding.
+- Proposed: previews stay short-lived and outside deployments. Host names stay an administrator's setting, not part of a release.
+
+Today releases move neither app instances nor app approvals, an app deploy goes straight to production, and unpinned instances move as soon as an app is published.
+
+## 11. Several sources in one deployment
+
+Agreed in outline, for a later phase: a connection parameter can take a **list**, for one pipeline run against many sources.
+
+```yaml
+# illustration
+connections:
+  branch:
+    - {instance: b001, connection: branch-001}
+    - {instance: b002, connection: branch-002}
+```
+
+- A **distinguishing column** holds the instance name, and is part of the key.
+- **Columns are bound at deployment.** The preflight reads each source once and records how every column is filled. Running never polls metadata or guesses.
+- **Optional columns** are declared with a default, so a source that lacks a new column, or removed one, still works.
+- A source that later drops a required column fails alone; it is re-bound with approval. A new column is ignored until a re-bind.
+- Early phases use single connections and column binding, and keys and progress allow for a source name from the start. A deployment per source works meanwhile.
+
+## 12. Structure changes and data changes
+
+Agreed, for the whole suite: a deployment **determines** what structural change is required. A back fill or reload is only **recommended**. Changing a column's expression never reprocesses a table's history by itself.
+
+| Change | Structure | Existing data |
+| --- | --- | --- |
+| Column added | required | back fill recommended |
+| Column type changed | required | reload recommended where it cannot convert in place |
+| Column expression changed | none | back fill recommended; nothing runs |
+
+- A person chooses a data action and its range, and approves it (proposed).
+- A skipped back fill is recorded, so a reader can see the history is mixed and from when (proposed).
+- Rolling back restores the old expression and does not recalculate rows written since.
+
+## 13. One dependency graph
+
+Agreed: **one graph, and several ways of running a node.**
+
+| Node | How it runs | Lineage |
+| --- | --- | --- |
+| Build model | SQL in the database | worked out from the SQL |
+| Copy | Sync's readers and writers | from its mappings |
+| Integration task | the author's code, sandboxed | what it declares |
+| Entity model | served by the Gateway, written by people | a source for others |
+
+Every node says what it **reads**, what it **writes**, what **structural change** a deployment needs, and its **status**. That gives one lineage, one schedule, one change list and one monitoring view.
+
+This description is designed first, with all four kinds in mind. Kinds then move in phase by phase, and integrations and entity models can come last without changing earlier work.
+
+### 13.1 Status and freshness
+
+Agreed.
+
+- Every node reports when it ran and how it ended.
+- A continuous node also reports that it is alive and how far behind it is.
+- A node may report a **max value of its data**, as freshness.
+
+```
+load_orders (integration)   ran 2026-12-31 02:00   data up to 2026-12-30 23:41
+copy orders (continuous)    alive, 4 s behind      data up to 2026-12-31 10:15:07
+marts.orders (build)        ran 2026-12-31 03:00   data up to 2026-12-30 23:41
+```
+
+The third line, a model taking its inputs' freshness, is proposed.
+
+## 14. One engine for batch and continuous work
+
+### 14.1 Everything in Build
+
+Agreed: copies and replication move into Build. There is **one definition and one editor**, not two that share an engine. Sync's engine moves the rows. Sync's current form goes away when Build covers it.
+
+Today Build has a `copy` model kind: full or by watermark, many sources into one table with a `slice` column, and able to skip a source that does not match. It does not see deletes. Sync has periodic and continuous modes and change capture.
+
+```yaml
+# illustration
+name: warehouse.orders
+kind:
+  copy:
+    from: pos.orders
+    unique_key: [order_id]
+    changes: change-capture     # instead of a watermark
+    run: continuous             # or scheduled
+```
+
+- Build's `slice` and the instance name become one concept (proposed).
+- Fan-out to several targets and parallel work from several sources are designed once, here. Proposed: progress is kept for each source and target pair, so one failure does not stop the rest. Each target then reads the source again.
+- Whether Sync runs several sources or targets today is not confirmed: its file format allows lists.
+- Nothing Sync does may be lost: change capture, segmented reloads, reconcile, scripts, drivers, history tables.
+
+### 14.2 Continuous processing
+
+Agreed: Build gets continuous processing now, and only copy steps may use it. Continuous transforms are a later possibility on the same graph.
+
+Agreed: no consistent view across tables is promised.
+
+- A build that depends on a continuous copy has no "now" to wait for.
+- A run that needs exact timing uses a non-continuous copy, and its schedule leaves the continuous items out.
+- A consistent commit on the target would be a later feature of how the engine reads and writes.
+- Pausing replication at a target time before a build would be another later feature.
+
+### 14.3 Connections and monitoring
+
+Agreed: connections and drivers are handled one way throughout Build, using the shared code. Proposed: in the first phase, since the engine merge depends on it.
+
+## 15. Slim dev and test environments
+
+Agreed: start with limits and loosen them later.
+
+- PostgreSQL: one database. SQL Server: one server.
+- A test deployment builds what changed and reads the rest from the `prod` deployment. This is a need filled by another deployment.
+
+```
+sales-test:  marts.orders (changed)     built in test
+             marts.customers (same)     read from sales-prod
+```
+
+The open design in `planning/CHANNELS.md` recommends copying into a second database. A one-database limit points to schemas side by side, which needs section 8.
+
+Data virtualization could remove the limits later. Semantic queries already combine results from several sources in DuckDB by fetching rows. No task for virtualized SQL over tables was found.
+
+## 16. Existing rules that change
+
+Agreed: any of these may change. The list is in `overlap-map.md`. The main ones:
+
+- Build: no automatic change categorization (kept in the sense of section 12), names are not parameters, no cross-project dependencies, never join across connections.
+- Entity models are served from production only, so a test app can write production data. This conflicts with section 9.
+- Data source grants travel inside the definition. For the permission design.
+- Seeds are the same in every channel and own their table.
+
+## 17. Open questions
+
+1. Namespace per deployment (section 6).
+2. Release project and bundle (3.4), and the change document's commit point (3.3).
+3. App instances: names and roles across deployments, approvals of trusted apps, and which deployment a task started by an app runs in.
+4. Which of today's approvals the deployment approval absorbs: releases, trusted code, app bytes, Build plan, Store contract, action grants. Statements depend on the live target, so they cannot all be approved when a release is cut.
+5. Permissions, as a design of its own.
+6. What follows names that change: subscriptions, knowledge subjects, roles, the console's Deployments screen.
+7. Agent model bindings and the evaluation gate as parameters and checks.
+8. Seeds and sample data as deployment parameters.
+
+## 18. How the work goes
+
+Agreed.
+
+1. Settle the overall direction (this document).
+2. Lay out high-level phases, in order, without tasks.
+3. Before starting, rewrite or remove existing tasks that conflict or overlap, and decide what to fix at once.
+4. For one phase at a time: write its tasks, implement, then reassess before the next.
+
+## 19. Related working notes
+
+- `deployment-inventory.md`: how deploys, releases, bindings and instances work today.
+- `overlap-map.md`: what already claims the same ground, and faults noticed.
+- `open-decisions.md`: choices from earlier merged work that wait for the owner.
+- `design-discussion.md`: the running record.
