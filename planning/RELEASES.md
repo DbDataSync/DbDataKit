@@ -110,8 +110,29 @@ How one change to the `sales` solution goes from an author to production:
 - **Reading production from a test deployment.** Today a channel that binds no connection for a read slot uses the connection its production channel
   binds. With several production deployments, "production's connection" is no longer one thing: a test deployment names the production deployment it
   reads from, or fills every connection itself (added).
-- **Nothing forces the order of steps 4 and 5** in this design. The console shows where each release version has run, and when (added). Whether a
-  production channel may require that a version ran in a test stage first is **open**.
+#### The lifecycle definition
+
+One definition, the **lifecycle**, names the channels and says how a release version may move between them. It replaces the channels list
+(agreed in direction; the file below is proposed).
+
+Today the channels list, `channels.yaml` (`channels/1`) at the root of the console's configuration repository, gives each channel a name and either
+`production: true` or `reads_from`. It has no order and nothing about how versions move. Other rules that depend on the channel are set elsewhere:
+which channels a Runner group serves (`runner.yaml`), the requirement of a trial run before production (a Runner setting), and the minimum
+evaluation score of an agent (the agent policy).
+
+```yaml
+# illustration: the lifecycle
+schema: lifecycle/1
+channels:
+  dev:  {reads_from: prod}
+  test: {reads_from: prod}
+  prod: {production: true, after: [test], requires: [trial_run]}
+```
+
+- `after` lists the channels a release version must have run in before a deployment in this channel takes it (proposed).
+- `requires` lists checks it must have passed (proposed).
+- An administrator can override either for an urgent fix, and the override is recorded (proposed).
+- Whether an install has one lifecycle or several named ones is **open**.
 
 ### Examples
 
@@ -420,7 +441,7 @@ Two faults in the current product, to fix without waiting for this design. Both 
 
 Requirements D12, A4, N5 and P10, and:
 
-- **Whether production may require a test stage first:** that a release version ran in a named channel before a production deployment takes it.
+- **Whether an install has one lifecycle or several**, and which of the channel rules set elsewhere today move into it.
 - **Permissions**, as a design of its own.
 - **Features that refer to a definition of any kind by name**, which now needs a deployment: report subscriptions, knowledge items about a subject, roles, and
   the console's Deployments screen (the lineage view of what is deployed).
