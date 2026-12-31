@@ -2554,4 +2554,17 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: a release promotes actions between Gateway groups.** The Releases screen offers the kind `action`. Approving a release approves the action
   versions in it on their target, so a release is approved only once those versions exist on their source, and the approver's name is what each target
   records. What to do: list the Store model an action changes before the action, when the target does not hold it yet.
-- **New: `identity.home` in the console's `settings.yaml` names the Gateway group whose identity home the console signs people in through.** The console writes it when it first chooses a home (the home it already uses, or the first Gateway that joins), and an administrator changes it on the Users screen (**Sign in through**) or with `dbdatakit console setup identity-home <gateway>`. A change ends the sessions of the old home, stops the tokens of MCP clients signed in through it and takes every role from its people at the console. A console of an earlier release refuses a `settings.yaml` with an `identity:` section. What to do: nothing on upgrade; people who used the old home are invited at the new one after a change.
+- **New: `identity.home` in the console's `settings.yaml` names the Gateway group whose identity home the console signs people in through.** The console writes it when it first chooses a home (the home it already uses, or the first Gateway that joins), and an administrator changes it on the Users screen (the card **Identity home**, then **Change the identity home**) or with `dbdatakit console setup identity-home <gateway>`. A change ends the sessions of the old home, stops the tokens of MCP clients signed in through it and takes every role from its people at the console. A console of an earlier release refuses a `settings.yaml` with an `identity:` section. What to do: nothing on upgrade; people who used the old home are invited at the new one after a change.
+
+## Windows and Entra sign-in are set on a screen
+
+- **New: the Gateway's Identity home page has a card, Signing in from outside, for `identity.windows` and `identity.entra` of `server.yaml`.**
+  Restart the Gateway (every instance of its group) after a save.
+- **Changed: `identity.entra.clientSecret` is a `vault:` reference.** A Gateway whose file holds a `secret:`, `env:` or `file:` reference, or the
+  secret itself, does not start: the message names `server.yaml` and the setting. Put the app's secret in a vault the Gateway has a connection to
+  (a file in `vaults/` of its data directory, on every instance of a group; `docs/vaults.md`) and write `clientSecret: vault:<connection>/<path>#<field>`.
+- **Fixed: Windows sign-in on a home under `/-/identity`, on the public listener.** Turning it on there made the home answer no request.
+
+## A second machine joins a console at its install
+
+- **New: `install.sh --system -- join ...` and `dbdatakit service install ... -- join ...` install a machine that joins a console on another machine.** The words after `--` are the join command the console printed. The host takes its `services:` from the services and groups the token names, and starts no service, a console included, until the join succeeds. `dbdatakit vm create ... -- join ...` does the same for a VM on Linux. Plain `dbdatakit join` on a machine whose host has started no service, with the install's four services in `host.yaml`, does the same instead of refusing `services.console`. What to do: nothing for a machine that is installed already.

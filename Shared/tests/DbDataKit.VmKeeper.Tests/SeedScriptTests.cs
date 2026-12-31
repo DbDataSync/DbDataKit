@@ -28,7 +28,7 @@ public sealed class SeedScriptTests : IDisposable
 
     private string Calls => File.Exists(Path_("/calls")) ? File.ReadAllText(Path_("/calls")) : "";
 
-    private string Seed(string version, bool images = false, string? settings = null, IReadOnlyList<string>? trusted = null, (string Archive, GvisorPin Pin)? gvisor = null)
+    private string Seed(string version, bool images = false, string? settings = null, IReadOnlyList<string>? trusted = null, (string Archive, GvisorPin Pin)? gvisor = null, bool joinPending = false)
     {
         var device = Path_(Device);
         Directory.CreateDirectory(Path.GetDirectoryName(device)!);
@@ -42,7 +42,7 @@ public sealed class SeedScriptTests : IDisposable
         }
         string? hostYaml = null;
         if (settings is not null) File.WriteAllText(hostYaml = Path.Combine(work, "host.yaml"), settings);
-        return SeedDisk.Write(device, version, HostImage, [imagesJson], hostYaml, archives, trusted, gvisor);
+        return SeedDisk.Write(device, version, HostImage, [imagesJson], hostYaml, archives, trusted, gvisor, joinPending);
     }
 
     private (int Code, string Output) Boot(string? channelFrom = null)
@@ -109,6 +109,28 @@ public sealed class SeedScriptTests : IDisposable
         Assert.Contains("command container install --wait 0", Calls);
         Assert.Equal(new SeedReport("installed", "1.0.0", null, Guest.Report().Log, id), Guest.Report());
         Assert.Null(Guest.Pending);
+    }
+
+    [Fact]
+    public void A_new_vm_that_is_to_join_a_console_has_the_mark_before_the_hosts_container_is_made()
+    {
+        Skip();
+        Seed("1.0.0", joinPending: true);
+        var (code, output) = Boot();
+
+        Assert.True(code == 0, output);
+        Assert.True(File.Exists(Path_(HostSettingsFile.DefaultFolders + "/join-pending")), output);
+    }
+
+    [Fact]
+    public void A_new_vm_with_no_join_to_make_has_no_mark()
+    {
+        Skip();
+        Seed("1.0.0");
+        var (code, output) = Boot();
+
+        Assert.True(code == 0, output);
+        Assert.False(File.Exists(Path_(HostSettingsFile.DefaultFolders + "/join-pending")));
     }
 
     [Fact]

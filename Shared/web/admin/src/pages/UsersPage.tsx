@@ -110,7 +110,7 @@ function HomeChoice() {
             ))}
           </select>
           <button type="button" className="btn" disabled={!gateway || choose.isPending} data-testid="identity-home-change-button" onClick={() => {
-            if (window.confirm(`Sign people in through ${gateway!.name}? Everyone signed in through the current identity home is signed out, you too if you signed in that way, and needs an account at ${gateway!.name}. Its MCP clients' tokens stop working. The break-glass administrators still sign in with their passkeys.`)) choose.mutate(gateway!.id)
+            if (window.confirm(`Sign people in through ${gateway!.name}? Everyone signed in through the current identity home is signed out, you too if you signed in that way, and needs an account at ${gateway!.name}. MCP clients' tokens from the current identity home stop working. The break-glass administrators still sign in with their passkeys.`)) choose.mutate(gateway!.id)
           }}>
             Change the identity home
           </button>

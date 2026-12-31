@@ -240,12 +240,55 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
+    public async Task The_identity_home_s_sign_ins_are_edited_read_back_and_written_and_a_secret_reference_is_refused()
+    {
+        await StartAsync();
+        var admin = await PairAsync();
+        var read = await SettingsAsync(admin, HttpMethod.Get, "");
+        var version = (string)read.Body["version"]!;
+        var account = OperatingSystem.IsWindows() ? new Dictionary<string, object>() : new Dictionary<string, object> { ["identity.windows.kerberosAccount"] = "web" };
+        var set = new Dictionary<string, object>(account)
+        {
+            ["identity.windows.enabled"] = true, ["identity.entra.authority"] = "https://login.microsoftonline.com/t/v2.0",
+            ["identity.entra.clientId"] = "home-app", ["identity.entra.clientSecret"] = "vault:corp/identity/entra#client-secret",
+        };
+        var list = OperatingSystem.IsWindows() ? new Dictionary<string, string[]>() : new() { ["identity.windows.ldap"] = ["dc1.corp.example.com", "dc2.corp.example.com:3269"] };
+
+        var edited = (string)(await SettingsAsync(admin, HttpMethod.Post, "/edit", new { text = (string)read.Body["text"]!, set, list })).Body["text"]!;
+        var check = (await SettingsAsync(admin, HttpMethod.Post, "/check", new { text = edited })).Body;
+        Assert.True((bool)check["valid"]!, check.ToJsonString());
+        Assert.True((bool)check["fields"]!["identity.windows.enabled"]!);
+        Assert.Equal("vault:corp/identity/entra#client-secret", (string)check["fields"]!["identity.entra.clientSecret"]!);
+        if (!OperatingSystem.IsWindows()) Assert.Equal("dc2.corp.example.com:3269", (string)check["fields"]!["identity.windows.ldap"]![1]!);
+
+        // the Gateway's own store is refused, naming the file and the setting, and nothing is written
+        var stored = (string)(await SettingsAsync(admin, HttpMethod.Post, "/edit", new { text = edited, set = new Dictionary<string, object> { ["identity.entra.clientSecret"] = "secret:dbdatakit:gateway:identity:entra" } })).Body["text"]!;
+        var before = File.ReadAllText(ServerFile);
+        var refused = await SettingsAsync(admin, HttpMethod.Put, "", new { text = stored, expected_version = version });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
+        Assert.Contains("`identity.entra.clientSecret` in server.yaml", refused.Body.ToJsonString().Replace("\\u0060", "`", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllText(ServerFile));
+
+        var put = await SettingsAsync(admin, HttpMethod.Put, "", new { text = edited, expected_version = version });
+        Assert.Equal(HttpStatusCode.OK, put.Status);
+        Assert.True((bool)put.Body["restart_needed"]!);
+        Assert.Contains("vault:corp/identity/entra#client-secret", File.ReadAllText(ServerFile));
+
+        // turned off again: the section goes and the file still reads
+        var off = (string)(await SettingsAsync(admin, HttpMethod.Post, "/edit", new { text = File.ReadAllText(ServerFile), remove = new[] { "identity.entra", "identity.windows" } })).Body["text"]!;
+        check = (await SettingsAsync(admin, HttpMethod.Post, "/check", new { text = off })).Body;
+        Assert.True((bool)check["valid"]!, check.ToJsonString() + off);
+        Assert.False((bool)check["fields"]!["identity.windows.enabled"]!);
+    }
+
+    [Fact]
     public void Secrets_are_masked_in_keyed_values_and_in_connection_strings_but_a_reference_to_one_is_not()
     {
-        var text = "tls: { mode: selfSigned, certificatePassword: hunter2 }\nidentity:\n  entra: { clientSecret: 'secret:dbdatakit:gateway:x:entra' }\nstate:\n  connection: 'Server=s;User Id=u;Password=p4ss;Encrypt=True'\nother: { apiKey: \"k-123\" }\n";
+        var text = "tls: { mode: selfSigned, certificatePassword: hunter2 }\nidentity:\n  entra: { clientSecret: 'secret:dbdatakit:gateway:x:entra' }\n  other: { clientSecret: 'vault:corp/identity/entra#client-secret' }\nstate:\n  connection: 'Server=s;User Id=u;Password=p4ss;Encrypt=True'\nother: { apiKey: \"k-123\" }\n";
         var masked = GatewayServerSettings.MaskSecrets(text);
         Assert.Contains("certificatePassword: '********'", masked);
         Assert.Contains("'secret:dbdatakit:gateway:x:entra'", masked);
+        Assert.Contains("'vault:corp/identity/entra#client-secret'", masked);
         Assert.Contains("Password=********;Encrypt=True", masked);
         Assert.Contains("apiKey: '********'", masked);
         Assert.DoesNotContain("hunter2", masked);

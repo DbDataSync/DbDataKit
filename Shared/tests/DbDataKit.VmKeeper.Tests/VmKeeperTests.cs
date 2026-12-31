@@ -100,6 +100,28 @@ public sealed class VmKeeperTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_vm_joins_a_console_once_its_host_is_ready_and_a_refused_join_shuts_it_down()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
+        var (keeper, platform, images) = Keeper();
+        await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(), null, [], null) { JoinPending = true }, Cancel);
+        // not ready once, then ready, then the join
+        platform.Answers.Enqueue(Answer("not ready", 1));
+        platform.Answers.Enqueue(Answer("ready", 0));
+        platform.Answers.Enqueue(Answer("joined", 0));
+        var output = new MemoryStream();
+        Assert.Equal(0, await keeper.JoinAsync(["join"], null, output, Stream.Null, TimeSpan.FromSeconds(1), Cancel));
+        Assert.Equal("joined", Encoding.UTF8.GetString(output.ToArray()));
+        Assert.True(platform.Running);
+
+        await keeper.StopAsync(TimeSpan.FromSeconds(1), force: false, Cancel);
+        platform.Answers.Enqueue(Answer("ready", 0));
+        platform.Answers.Enqueue(Answer("refused", 1));
+        Assert.Equal(1, await keeper.JoinAsync(["join"], null, output, Stream.Null, TimeSpan.FromSeconds(1), Cancel));
+        Assert.False(platform.Running);
+    }
+
+    [Fact]
     public async Task Another_systems_release_the_release_it_runs_and_an_image_whose_hash_differs_are_refused()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");

@@ -34,6 +34,9 @@ STATE_DATABASE_GIVEN=0
 TRUSTED_COMMITS=''
 ATTESTED_COMMIT=''
 ATTESTED_BY_LIST=0
+# the command after --, which the host service's system install runs before the host's first start
+JOIN_WORDS=()
+JOIN_GIVEN=0
 REPO="$DEFAULT_REPO"
 API_BASE='https://api.github.com'
 
@@ -41,7 +44,9 @@ die() { echo "error: $*" >&2; exit 1; }
 
 usage() {
   cat <<USAGE
-Usage: install.sh [options]
+Usage: install.sh [options] [-- join --console <address> --token <token|-> --suite-root sha256:<hex> --machine <name>]
+  -- join ...         for the host service, with --system: join this machine to a console on another machine before the host's first start, with the
+                      command the console printed, after "dbdatakit". The host takes its services from the token, so no console starts here
   --version <v>       install this version instead of the latest stable one
   --prerelease        let 'latest' pick a prerelease
   --dry-run           show what would be installed, change nothing
@@ -83,6 +88,9 @@ while [ $# -gt 0 ]; do
     --repo) [ $# -ge 2 ] || die "--repo needs a value"; REPO="$2"; shift 2 ;;
     --api-base) [ $# -ge 2 ] || die "--api-base needs a value"; API_BASE="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
+    --) shift
+      [ $# -gt 0 ] && [ "$1" = join ] || die "after -- comes the join command the console printed, from 'join' on: -- join --console <address> --token <token|-> --suite-root sha256:<hex> --machine <name>."
+      JOIN_WORDS=("$@"); JOIN_GIVEN=1; break ;;
     *) usage >&2; die "unknown option $1" ;;
   esac
 done
@@ -123,6 +131,7 @@ for p in $PLATFORMS; do [ "${p%%=*}" = "$RID" ] && EXE="${p#*=}"; done
 # the host service's system install on Linux runs the host from its own image: the release's zip is not installed
 HOST_IMAGE_INSTALL=0
 if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; then HOST_IMAGE_INSTALL=1; fi
+[ "$JOIN_GIVEN" = 0 ] || [ "$HOST_IMAGE_INSTALL" = 1 ] || die "-- join goes with the host service's system install on Linux (--system, as root)."
 
 # --- Find the release ---
 TAG_PREFIX="$PRODUCT/v"
@@ -483,6 +492,7 @@ if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
   mv -f "$HOST_COMMAND.installing" "$HOST_COMMAND"
   echo "Wrote the machine's command $HOST_COMMAND: it runs each command in the host's container."
   if [ -n "$("$ENGINE" ps -aq --filter label=dbdatakit.host.self)" ]; then
+    [ "$JOIN_GIVEN" = 0 ] || die "the host service runs on this machine already, so the install started nothing and did not run the command after --. A running machine joins a console with \`dbdatakit join\` and the console's command."
     # the host runs already: the release is the host's to upgrade to, with a way back
     echo "The install started nothing: the host service runs in its container. To move it and the services to release $RELEASE_VERSION, with a way back:"
     echo "  $EXE upgrade --images $RELEASE_FILES/images.json"
@@ -490,6 +500,20 @@ if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
     # rootful Podman brings a container back at the machine's start only through its own unit
     if [ "$ENGINE" = podman ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
       systemctl enable podman-restart.service >/dev/null 2>&1 || echo "Note: podman-restart.service could not be enabled; the host's container does not start again at the machine's start until it is (systemctl enable podman-restart.service)." >&2
+    fi
+    if [ "$JOIN_GIVEN" = 1 ]; then
+      # the host starts no service while the mark is there, which join removes: so no console starts on this machine, whoever starts the host.
+      # Settings that were there keep the services their host runs
+      [ "$SETTINGS_KEPT" = 1 ] || : > "$HOST_FOLDERS/join-pending"
+      echo "Joining the console on the other machine before the host's first start."
+      run_join() {
+        # a script that came on standard input must not be read by the command: a token asked for is then typed at the terminal
+        if [ -t 0 ] || [ -n "${BASH_SOURCE[0]:-}" ]; then "$HOST_COMMAND" "${JOIN_WORDS[@]}"
+        elif (: < /dev/tty) 2>/dev/null; then "$HOST_COMMAND" "${JOIN_WORDS[@]}" < /dev/tty
+        else "$HOST_COMMAND" "${JOIN_WORDS[@]}" < /dev/null
+        fi
+      }
+      run_join || die "this machine did not join the console (see above), so the host service was not started. Make a new command on the console and run the install again with it after --."
     fi
     if [ "$STATE_DATABASE" = none ] && [ "$SETTINGS_KEPT" = 0 ]; then
       echo "Before the first start, name the state database in host.yaml (docs/host-service.md, \"Install it on Linux\")."
@@ -499,7 +523,13 @@ if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
       echo "Starting the host service: its first start pulls the images, starts the state database and the services, and waits for the console; this takes some minutes."
       "$HOST_COMMAND" container install || die "the host service did not become ready; '$EXE journal --boot' says why."
       "$HOST_COMMAND" status || true
-      echo "The host service runs and joins the Gateway, the Runner and the Workspace to the console; '$EXE status' shows each service's health."
+      if [ -e "$HOST_FOLDERS/join-pending" ]; then
+        echo "The host service starts no service: this machine has a join to make. Run '$EXE join' with a command from the console."
+      elif [ "$JOIN_GIVEN" = 1 ]; then
+        echo "The host service runs, and its services join the console; '$EXE status' shows each service's health."
+      else
+        echo "The host service runs and joins the Gateway, the Runner and the Workspace to the console; '$EXE status' shows each service's health."
+      fi
     fi
   fi
 elif [ "${HOST_SERVICE:-0}" = 1 ]; then

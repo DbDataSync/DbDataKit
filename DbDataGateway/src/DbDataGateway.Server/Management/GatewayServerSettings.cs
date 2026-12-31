@@ -103,6 +103,15 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
                     ["views.export.mode"] = o.Views.Export.Mode,
                     ["views.export.path"] = o.Views.Export.Path,
                     ["logSql"] = o.LogSql,
+                    // the identity home's sign-ins besides a passkey (the card of the Identity home screen)
+                    ["identity.windows.enabled"] = o.Identity.Windows.Enabled,
+                    ["identity.windows.kerberosAccount"] = o.Identity.Windows.KerberosAccount ?? "",
+                    ["identity.windows.ldap"] = new JsonArray([.. o.Identity.Windows.Ldap.Select(h => (JsonNode)h)]),
+                    ["identity.entra.authority"] = o.Identity.Entra.Authority ?? "",
+                    ["identity.entra.clientId"] = o.Identity.Entra.ClientId ?? "",
+                    // a reference names a place in a vault and is shown; anything else could be the secret itself
+                    ["identity.entra.clientSecret"] = o.Identity.Entra.ClientSecret is { } held && held.StartsWith("vault:", StringComparison.Ordinal) ? held : "",
+                    ["identity.entra.trustEmail"] = o.Identity.Entra.TrustEmail,
                     // OpenTelemetry (plan 22a GP28): off unless enabled; read at start. The sampling ratio and the instance id stay in the text.
                     ["telemetry.enabled"] = o.Telemetry.Enabled,
                     ["telemetry.endpoint"] = o.Telemetry.Endpoint ?? "",
@@ -149,7 +158,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
             {
                 if (!ValidPath(path) || items is not JsonArray array) { problem ??= $"`{path}` is not a setting path with a list."; continue; }
                 var values = array.Select(n => n?.GetValue<string>() ?? "").ToArray();
-                if (values.Any(x => !Regex.IsMatch(x, @"^[A-Za-z0-9_.-]+$"))) { problem ??= $"The items of `{path}` are plain words."; continue; }
+                if (values.Any(x => !Regex.IsMatch(x, @"^[A-Za-z0-9_.-]+(:\d+)?$"))) { problem ??= $"The items of `{path}` are plain words, each with a port if it has one."; continue; }
                 var without = YamlEditor.Remove(text, path, File_);
                 if (without.Text is not null) text = without.Text;
                 Apply(YamlEditor.Set(text, path, YamlValue.Raw("[" + string.Join(", ", values) + "]"), File_));
@@ -295,7 +304,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
     [GeneratedRegex(@"(?<key>\b(?:Password|Pwd))(?<sep>\s*=\s*)(?<value>[^;'""\r\n,}]*)", RegexOptions.IgnoreCase)]
     private static partial Regex ConnectionSecret();
 
-    private static bool IsReference(string value) => value.StartsWith("secret:", StringComparison.Ordinal) || value.StartsWith("env:", StringComparison.Ordinal) || value.StartsWith("${", StringComparison.Ordinal) || value.Length == 0;
+    private static bool IsReference(string value) => value.StartsWith("secret:", StringComparison.Ordinal) || value.StartsWith("env:", StringComparison.Ordinal) || value.StartsWith("vault:", StringComparison.Ordinal) || value.StartsWith("${", StringComparison.Ordinal) || value.Length == 0;
 
     private static List<Found> FindSecrets(string text)
     {

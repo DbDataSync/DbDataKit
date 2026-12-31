@@ -84,7 +84,7 @@ public sealed class GatewayIdentityModule(
         Directory.CreateDirectory(directory);
         // the upstreams people may sign in through besides a passkey (O06b)
         var entra = current.Identity.Entra is { Authority: { Length: > 0 } authority } e
-            ? new EntraUpstream(authority, e.ClientId!, secrets.ResolveSecret(SecretsRuntime.EntraSecretKey, e.ClientSecret), e.TrustEmail)
+            ? new EntraUpstream(authority, e.ClientId!, null, e.TrustEmail) { ReadClientSecret = () => EntraSecret(e.ClientSecret) }
             : null;
         var windows = current.Identity.Windows.Enabled ? WindowsSignIn(current) : null;
         // what the approved manifest of an app instance allows: with it the home makes the instance's access token (plan 26 AP19)
@@ -108,6 +108,20 @@ public sealed class GatewayIdentityModule(
             _log.LogError("The identity home's Windows sign-in cannot take tickets yet, and each sign-in says so until it can: {Problem}", problem);
         _log.LogInformation("Identity home on {Address}; its issuer is {Issuer}; sign-in with a passkey{Entra}{Windows}.", string.Join(", ", inProcess is null ? current.Identity.Listen : current.Public.Listen), publicUrl.GetLeftPart(UriPartial.Authority),
             entra is null ? "" : ", through Entra ID", windows is null ? "" : ", with Windows");
+    }
+
+    /// <summary>
+    /// The Entra app's secret, read from its vault at each sign-in: a vault that cannot be read, or a reference that names nothing, refuses that
+    /// sign-in and leaves the Gateway running, so the reference can be corrected on the screen.
+    /// </summary>
+    private string? EntraSecret(string? reference)
+    {
+        try { return secrets.ResolveSecret(SecretsRuntime.EntraSecretKey, reference); }
+        catch (SecretConfigurationException ex)
+        {
+            // the reference is named in the log, not to whoever is signing in
+            throw new OpenIdClientException("This identity home could not read its Entra app's client secret. An administrator finds why in the Gateway's log.", inner: ex, secretUnread: true);
+        }
     }
 
     /// <summary>

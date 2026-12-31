@@ -478,7 +478,7 @@ public sealed class IdentityEntraOptions
     /// <summary>The id of the app registered in the tenant for the home.</summary>
     public string? ClientId { get; set; }
 
-    /// <summary>That app's client secret, as a secret reference (<c>secret:dbdatakit:gateway:identity:entra</c>).</summary>
+    /// <summary>That app's client secret, as a <c>vault:</c> reference the Gateway reads through a vault connection; any other form is refused.</summary>
     [Secret]
     public string? ClientSecret { get; set; }
 

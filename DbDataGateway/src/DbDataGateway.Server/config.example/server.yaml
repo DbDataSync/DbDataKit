@@ -70,8 +70,9 @@ compression: { mode: arrow, codec: zstd, level: 3, allowClientOverride: true }
 # The identity home (module "identity") is on in every Gateway that serves https, under /-/identity on the public listener; the console signs people in through the home of the first Gateway it joined.
 # identity: { listen: https://0.0.0.0:7823 }   # a listener of its own; leave it out to be served on the public listener
 # People may also sign in at the home through an Entra ID tenant (an app registered there with the redirect URI <issuer>/upstream/entra/callback and the groups claim), and with Windows (Negotiate):
-#   entra: { authority: https://login.microsoftonline.com/<tenant id>/v2.0, clientId: <app id>, clientSecret: secret:dbdatakit:gateway:identity:entra }
+#   entra: { authority: https://login.microsoftonline.com/<tenant id>/v2.0, clientId: <app id>, clientSecret: vault:corp/identity/entra#client-secret }   # a vault: reference only; corp is a connection in vaults/
 #   windows: { enabled: true }
+# The console's Gateway screens set both under Identity home, "Signing in from outside".
 # A person's personal access tokens last at most accessTokenMaxDays (1 to 365; 365 unless lowered here):
 #   accessTokenMaxDays: 90
 

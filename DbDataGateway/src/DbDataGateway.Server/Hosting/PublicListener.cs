@@ -5,6 +5,7 @@ using DbDataGateway.Server.Secrets;
 using DbDataGateway.Server.Tls;
 using DbDataKit.Hosting;
 using DbDataKit.Serving;
+using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -145,6 +146,9 @@ public sealed class InProcessServer : IServer
         var features = new FeatureCollection();
         foreach (var (type, value) in context.Features)
             if (!NotCarried.Contains(type)) features[type] = value;
+        // the connection's own features answer a lookup but are not listed above; Windows sign-in (Negotiate) keeps its handshake on the connection
+        if (context.Features.Get<IConnectionItemsFeature>() is { } items) features.Set(items);
+        if (context.Features.Get<IConnectionCompleteFeature>() is { } complete) features.Set(complete);
         var request = context.Features.GetRequiredFeature<IHttpRequestFeature>();
         var pathBase = new PathString(request.PathBase);
         var path = new PathString(request.Path);
