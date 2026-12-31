@@ -29,3 +29,7 @@ Open: where releases are authored and stored (proposed: a release project in the
 - Owner: agrees things should be marked open to sharing, unsure whether on the release or the deployment. Lineage and integrity checks matter.
 - Owner: yes, the release says what can be shared; the deployment says who may use it and whether they may write.
 - Owner: search code, docs and plans for competing definitions before going on (`overlap-map.md`). App instances are still to discuss.
+
+## Preferences, not yet final
+
+- `release/1` (the software upgrade manifest) to become `dbdatakit-release/1`; `release-images` and `release-trust` to take the same prefix if they also describe software releases. Nothing is renamed yet.
