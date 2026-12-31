@@ -25,4 +25,5 @@ Open: where releases are authored and stored (proposed: a release project in the
 - Owner: writes to another deployment's shared model go through that model's definition and web service calls; binding it with write enabled approves the access.
 - Owner: slim dev/test starts with limits (PostgreSQL one database, SQL Server one server), loosened later by virtualization.
 - Owner: agrees things should be marked open to sharing, unsure whether on the release or the deployment. Lineage and integrity checks matter.
-- Proposed: the release says what can be shared, the deployment says who may use it and whether they may write.
+- Owner: yes, the release says what can be shared; the deployment says who may use it and whether they may write.
+- Owner: search code, docs and plans for competing definitions before going on (`overlap-map.md`). App instances are still to discuss.
