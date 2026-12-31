@@ -51,3 +51,5 @@ Open: where releases are authored and stored (proposed: a release project in the
 - Open: how continuous copies and refreshes are monitored; one way of handling connections and drivers across Build.
 - Raised, not decided: whether integrations and entity models belong in the same engine, for lineage and shared capabilities, to avoid reworking later.
 - Proposed: one dependency graph with several executors, each kind of node declaring what it reads and writes, its structural changes and its status.
+- Owner: Sync stays; Build drops its copy steps and refers to Sync mappings. This replaces "everything in Build". Order and feature support to be settled; removing copy first is an acceptable short loss.
+- Agreed: workspace (git repository), project (typed folder, marked in a solution-like file), draft branch.

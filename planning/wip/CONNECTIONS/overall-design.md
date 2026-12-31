@@ -382,7 +382,7 @@ Agreed: **one graph, and several ways of running a node.**
 | Node | How it runs | Lineage |
 | --- | --- | --- |
 | Build model | SQL in the database | worked out from the SQL |
-| Copy | Sync's readers and writers | from its mappings |
+| Sync mapping | Sync's readers and writers | from its mappings |
 | Integration task | the author's code, sandboxed | what it declares |
 | Entity model | served by the Gateway, written by people | a source for others |
 
@@ -406,46 +406,39 @@ marts.orders (build)        ran 2026-12-31 03:00   data up to 2026-12-30 23:41
 
 The third line, a model taking its inputs' freshness, is proposed.
 
-## 14. One engine for batch and continuous work
+## 14. Build and Sync
 
-**Being reconsidered.** With several projects in a workspace and one dependency graph, Sync may stay as it is, and Build would refer to Sync tasks in place of its copy steps. The text below is the earlier direction.
-
-### 14.1 Everything in Build
-
-Agreed: copies and replication move into Build. There is **one definition and one editor**, not two that share an engine. Sync's engine moves the rows. Sync's current form goes away when Build covers it.
-
-Today Build has a `copy` model kind: full or by watermark, many sources into one table with a `slice` column, and able to skip a source that does not match. It does not see deletes. Sync has periodic and continuous modes and change capture.
+Agreed. Sync stays a project type, with one copy definition and one editor: its own. **Build's copy steps are removed**, and a Build project refers to Sync mappings.
 
 ```yaml
-# illustration
-name: warehouse.orders
+# illustration: in the build project, in place of a copy step
+name: staging.orders
 kind:
-  copy:
-    from: pos.orders
-    unique_key: [order_id]
-    changes: change-capture     # instead of a watermark
-    run: continuous             # or scheduled
+  sync: {project: replication, mapping: pos-orders}
 ```
 
-- Build's `slice` and the instance name become one concept (proposed).
-- Fan-out to several targets and parallel work from several sources are designed once, here. Proposed: progress is kept for each source and target pair, so one failure does not stop the rest. Each target then reads the source again.
-- Whether Sync runs several sources or targets today is not confirmed: its file format allows lists.
-- Nothing Sync does may be lost: change capture, segmented reloads, reconcile, scripts, drivers, history tables.
+- The reference names **one mapping**, not a whole replication.
+- **Scheduled mapping:** the build runs it at its place in the dependency order and waits. A failure stops what depends on it.
+- **Continuous mapping:** the build depends on it and does not run it. It reads what has arrived and reports how fresh it is.
+- No consistent view across tables is promised. A run that needs exact timing uses a scheduled mapping and leaves continuous items out. A consistent commit on the target, or pausing replication at a target time, would be later features.
+- Build stays batch. Continuous transforms would be a later design of their own.
+- Connections and drivers are handled one way, using the shared code.
 
-### 14.2 Continuous processing
+### 14.1 What has to be built or checked
 
-Agreed: Build gets continuous processing now, and only copy steps may use it. Continuous transforms are a later possibility on the same graph.
+| Need | Today |
+| --- | --- |
+| Run one mapping as a step inside a build's order | the Runner can only start a whole task after another ends |
+| Many sources into one table, with a column saying whose rows are whose | Build's `slice`; Sync's file format allows several sources, not confirmed to run |
+| One source to several targets, in parallel | not confirmed |
+| Skip or fill a source that does not match | Build's `on_mismatch`; section 11 |
+| Read from DuckDB files, ODBC and Arrow Flight | Build copies do; Sync's readers not checked |
 
-Agreed: no consistent view across tables is promised.
+Proposed: progress is kept for each source and target pair, so one failure does not stop the rest.
 
-- A build that depends on a continuous copy has no "now" to wait for.
-- A run that needs exact timing uses a non-continuous copy, and its schedule leaves the continuous items out.
-- A consistent commit on the target would be a later feature of how the engine reads and writes.
-- Pausing replication at a target time before a build would be another later feature.
+### 14.2 Order
 
-### 14.3 Connections and monitoring
-
-Agreed: connections and drivers are handled one way throughout Build, using the shared code. Proposed: in the first phase, since the engine merge depends on it.
+To settle with the phases. Once Sync has these, nothing is lost. Removing Build's copy first is an acceptable loss for a short period (owner); a whole Sync task can run before a build in the meantime.
 
 ## 15. Slim dev and test environments
 
@@ -474,7 +467,7 @@ Agreed: any of these may change. The list is in `overlap-map.md`. The main ones:
 
 ## 17. Open questions
 
-1. Whether Sync stays its own project type and Build drops its copy steps (section 14).
+1. The order of adding Sync features and removing Build's copy (section 14.2).
 2. App instances: names and roles across deployments, approvals of trusted apps, and which deployment a task started by an app runs in.
 3. Which of today's approvals the deployment approval absorbs: releases, trusted code, app bytes, Build plan, Store contract, action grants. Statements depend on the live target, so they cannot all be approved when a release is cut.
 4. Permissions, as a design of its own.
