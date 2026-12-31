@@ -23,10 +23,10 @@ Each of these features has one design and one code path, in place of the several
 | **Entity model** | A Store's model of master data: entities, their attributes and rules, with the tables it keeps and the web service calls that write them |
 | **Semantic model** | Named measures and dimensions over tables, which the Gateway queries for dashboards and reports |
 | **Build model** | One SQL file of a Build project that creates and fills one table or view |
-| **Shared model** | A Build model or entity model, with its tables, that a release lets other releases use |
+| **Shared model** | A Build model, entity model or semantic model, with its database tables where it has them, that a release lets other releases use |
 | **Connection slot** | A connection a definition needs, under a name, with no address: "a SQL Server database I write to, called `warehouse`" |
 | **Binding** | The connection that fills a slot in one place |
-| **Channel** | How far along something is: `dev`, `test`, `prod` |
+| **Channel** | A lifecycle stage from the install's channels list, such as `dev`, `test` or `prod` ([Channels and the lifecycle](#channels-and-the-lifecycle)) |
 | **Server group** | The Runner instances or Gateway instances that do the same work. A group belongs to a network zone, such as the DMZ |
 | **Release** | A list of definitions under one version number, and the choices still to be made to run them |
 | **Cut** (a release) | Fix a release's content and give it its version. A version never changes after it is cut |
@@ -80,6 +80,38 @@ This design does not include, and a later design would be needed for:
 - **Continuous SQL transforms**: recalculating a Build model's database table as replicated rows arrive. Build models are calculated in runs.
 - **Pausing a continuous replication at a chosen time**, so that a Build project's run reads the target database as it was at that moment.
 - **Querying across databases**: one SQL query over tables that are on different servers.
+
+### Channels and the lifecycle
+
+A **channel** is the lifecycle stage a deployment is at: whether what it runs is being built, being tested or in use. It is not a place (server groups
+are) and not a set of data (model instances are).
+
+| What a channel is today, and stays | Status |
+| --- | --- |
+| The install lists its channels on the console's Channels page (`channels.yaml`). A new install has `dev`, `test` and `prod`. | built |
+| Each channel is either **production** or names the production channel it **reads from**. More than one channel may be production. Rules about production ask this list, never the channel's name. | built |
+
+How one change to the `sales` solution goes from an author to production:
+
+| Step | What happens | Channel | Status |
+| --- | --- | --- | --- |
+| 1. Edit | A person changes projects on a draft branch. They build, check, preview an app and try a replication with a row limit. No release or deployment is involved. | a channel that is not production, normally `dev` | built, except a Build project's test target |
+| 2. Merge | The draft branch is merged. Previews of it are removed. | none | built |
+| 3. Cut | `sales 2.4.0` is cut. A release has no channel: the same version goes to every stage. | none | agreed |
+| 4. Test | The deployment `sales-test` is upgraded to 2.4.0, approved and switched. Its preflight runs, and people test it against its own data. | `test` | agreed |
+| 5. Release to production | The deployment `sales-eu` is upgraded to the same `sales 2.4.0`, approved and switched. `sales-us` moves when its owner chooses. | `prod` | agreed |
+| 6. Fix or go back | A fix is a new release, `2.4.1`, taken through steps 4 and 5. A deployment can also go back to its previous revision at once. | the deployment's | agreed |
+
+- **A deployment has one channel and keeps it.** "Promoting" means upgrading the deployment of the next stage to the same release. It does not copy a
+  version from channel to channel, as promotion does today (proposed).
+- **One release can be in several stages and places at once**, such as 2.4.0 in `sales-test` and `sales-eu` while `sales-us` runs 2.3.0.
+- **A test deployment never writes production's data** unless a person fills a connection or a model instance with production's and confirms the warning
+  (agreed).
+- **Reading production from a test deployment.** Today a channel that binds no connection for a read slot uses the connection its production channel
+  binds. With several production deployments, "production's connection" is no longer one thing: a test deployment names the production deployment it
+  reads from, or fills every connection itself (added).
+- **Nothing forces the order of steps 4 and 5** in this design. The console shows where each release version has run, and when (added). Whether a
+  production channel may require that a version ran in a test stage first is **open**.
 
 ### Examples
 
@@ -147,7 +179,7 @@ includes:
 | # | Status | Requirement |
 | --- | --- | --- |
 | C1 | agreed | A **workspace** is a git repository. A **project** is a folder in it with a kind. A **draft branch** is the git branch on which a person's uncommitted and unmerged edits are kept. |
-| C2 | agreed | A **release** is a set of definitions of any kind under one release version, with the choices a deployment must make: one channel, the server groups, the connections, and what fills each need. |
+| C2 | agreed | A **release** is a set of definitions of any kind under one release version, with the choices a deployment must make: its channel, the server groups, the connections, and what fills each need. A release itself has no channel. |
 | C3 | agreed | A **deployment** is a release with every choice made, under its own name. The release says what runs; the deployment says where. |
 | C4 | agreed | A **channel** says how far along something is. A **server group** says where it runs. A **model instance** says whose data it is. A channel name carries no network zone, region or customer. |
 | C5 | agreed | Each deployment is its own namespace in a server group: `sales-eu` and `sales-us` can each have an entity model called `ledger`. The definitions of every kind inside a release are not renamed. |
@@ -388,6 +420,7 @@ Two faults in the current product, to fix without waiting for this design. Both 
 
 Requirements D12, A4, N5 and P10, and:
 
+- **Whether production may require a test stage first:** that a release version ran in a named channel before a production deployment takes it.
 - **Permissions**, as a design of its own.
 - **Features that refer to a definition of any kind by name**, which now needs a deployment: report subscriptions, knowledge items about a subject, roles, and
   the console's Deployments screen (the lineage view of what is deployed).
