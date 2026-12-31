@@ -21,8 +21,6 @@ least likely to be overloaded and the only place that sees every server); each s
 | ALERTING-3 | Resume quality alerts: the Runner raises them, as it raises failed runs (`docs/alerts.md`); the setup checklist's `quality-alerts` step comes back | none | M | a failing check on a joined Runner sends one alert, with the console down; the checklist step is offered again |
 | ALERTING-6 | The remaining alert sources: expiring previews, late datasets | none | M | one test per source with a fake clock: each sends once per cool-down and names the object |
 
-## Proposed decisions
-
 ## Open designs
 
 ### Watching the console, and a backup channel
