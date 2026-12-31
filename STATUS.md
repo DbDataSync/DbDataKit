@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-31 18:19 UTC from `dev` at [cd03b3cc94](https://github.com/DbDataSync/DbDataKit/commit/cd03b3cc94a8498fa34f10a63e3029fce785d607) (committed 2026-12-31 18:19 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-31 18:54 UTC from `dev` at [cd03b3cc94](https://github.com/DbDataSync/DbDataKit/commit/cd03b3cc94a8498fa34f10a63e3029fce785d607) (committed 2026-12-31 18:19 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -340,7 +340,7 @@ The newest, [8c9e8e3db](https://github.com/DbDataSync/DbDataKit/commit/8c9e8e3db
 | [840418a73](https://github.com/DbDataSync/DbDataKit/commit/840418a7384b45eaa8552a85d994860b8ac30c32) | 2026-12-24 | Terms: group and instance, a server's folder of the configuration repository; pr... | 6 | 89 → 37 | 90% → 84% | 140 → 21 | 39% → 14% | 16 → 0 | 0.7 → – | 1.7 → – | 1.6 → – | 5.2 → 9.1 | 7 → 4 | 139 → 96 | 0.2 → 0.4 | 18 → 16 | 18 → 6 | 1101 → 581 | 358 → 231 |
 | [17896ec62](https://github.com/DbDataSync/DbDataKit/commit/17896ec62b8944477b3e655a6960259edf7e90c8) | 2026-12-24 | plan-reviewer: review fixes (every rule cited, the missing CLAUDE.md and planned... | 6 | 89 → 37 | 90% → 84% | 140 → 21 | 39% → 14% | 17 → 0 | 0.7 → – | 1.9 → – | 1.6 → – | 5.2 → 9.1 | 8 → 4 | 139 → 96 | 0.2 → 0.4 | 18 → 16 | 18 → 6 | 1101 → 581 | 357 → 232 |
 | [c8bffe0ca](https://github.com/DbDataSync/DbDataKit/commit/c8bffe0ca29205a1a7b2d7e5e2794cf18e28ced4) | 2026-12-24 | plan-reviewer: a read-only agent that checks each applied batch of planning and ... | 6 | 89 → 37 | 90% → 84% | 140 → 21 | 39% → 14% | 17 → 0 | 0.7 → – | 1.9 → – | 1.6 → – | 5.2 → 9.1 | 8 → 4 | 139 → 96 | 0.2 → 0.4 | 18 → 16 | 18 → 6 | 1101 → 581 | 357 → 232 |
-| [99c0f8872](https://github.com/DbDataSync/DbDataKit/commit/99c0f88724fa051007e0c4a9200a52f13760bbe6) | 2026-12-24 | ROLES: a read-only review checks each applied batch of planning and docs (approv... | 6 | 89 → 37 | 90% → 84% | 140 → 21 | 39% → 14% | 17 → 0 | 0.7 → – | 1.9 → – | 1.6 → – | 5.2 → 9.1 | 9 → 4 | 138 → 97 | 0.2 → 0.4 | 17 → 17 | 18 → 6 | 1101 → 581 | 356 → 233 |
+| [99c0f8872](https://github.com/DbDataSync/DbDataKit/commit/99c0f88724fa051007e0c4a9200a52f13760bbe6) | 2026-12-24 | ROLES: a read-only review checks each applied batch of planning and docs (approv... | 7 | 89 → 37 | 90% → 84% | 140 → 21 | 39% → 14% | 17 → 0 | 0.7 → – | 1.9 → – | 1.6 → – | 5.2 → 9.1 | 9 → 4 | 138 → 97 | 0.2 → 0.4 | 17 → 17 | 18 → 6 | 1101 → 581 | 356 → 233 |
 | [18a33d506](https://github.com/DbDataSync/DbDataKit/commit/18a33d50639fadcbe9b0695fb319b3aca188d0e5) | 2026-12-24 | SANDBOX-25: polyglot-sql's pin, fetch script and folder move to the root of the ... | 7 | 92 → 37 | 88% → 84% | 151 → 22 | 36% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 9.1 | 10 → 5 | 142 → 98 | 0.2 → 0.4 | 17 → 18 | 19 → 6 | 1064 → 618 | 327 → 276 |
 | [c78864066](https://github.com/DbDataSync/DbDataKit/commit/c78864066fcb919ae9a6a528f5d47d146b468943) | 2026-12-24 | CLAUDE.md and architecture.md: the host runs the signer, which holds the suite's... | 7 | 93 → 37 | 87% → 84% | 166 → 22 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 9.2 | 10 → 5 | 123 → 117 | 0.1 → 0.4 | 17 → 18 | 19 → 6 | 1064 → 618 | 320 → 283 |
 | [8972984ab](https://github.com/DbDataSync/DbDataKit/commit/8972984ab4b98e69e54e9486ced4ed6c58c8d1e4) | 2026-12-24 | ROLES.md: the session reads ci_failures.py twice a day, records each failure in ... | 7 | 93 → 37 | 87% → 84% | 166 → 22 | 32% → 14% | 20 → 0 | 0.8 → – | 2.0 → – | 1.6 → – | 5.0 → 9.2 | 10 → 5 | 122 → 118 | 0.1 → 0.4 | 17 → 18 | 19 → 6 | 1022 → 660 | 318 → 285 |
@@ -438,7 +438,7 @@ The newest, [8c9e8e3db](https://github.com/DbDataSync/DbDataKit/commit/8c9e8e3db
 
 </details>
 
-GitHub API calls in this run: 177.
+GitHub API calls in this run: 174.
 
 ## Tests retried in the last 7 days
 
