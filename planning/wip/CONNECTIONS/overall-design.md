@@ -180,7 +180,12 @@ Agreed: a deployment **keeps a copy of what it sent**, including each connection
 
 ### 4.4 Switching
 
-Proposed: every target group prepares the deployment, new runs are held, all switch, then runs resume. If one group fails to prepare, nothing switches. Across several groups the switch is not instantaneous.
+Agreed. **The requirement is that connections never mismatch:** slots that change together never run as a mix of old and new.
+
+- A run or a request takes all its connections from one revision of the deployment, chosen when it starts.
+- Every target group ends on the same revision. If a group cannot switch, the groups already switched go back.
+
+Agreed, and not a hard requirement: every group prepares while the old release serves, new runs are held, all groups switch, then runs resume. Groups switch moments apart, not at one instant.
 
 Table changes made while preparing are not undone by a failed switch or a rollback, so they need to be additive until the switch (the expand step, then the contract step).
 
