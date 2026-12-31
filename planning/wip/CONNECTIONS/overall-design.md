@@ -170,14 +170,26 @@ Agreed preference: the software upgrade format `release/1` is renamed `dbdatakit
 
 Proposed.
 
-A name and a version do not say where a release is. The workspace file does: each entry under `references:` gives the git address of the workspace that holds it.
+A reference names a **workspace**, and needs no published address. Most workspaces live only in the Workspace service.
 
-- **Cutting a release tags the commit** `release/<name>/<version>`, such as `release/reference-data/2.2.0`. `reference-data@2.2.0` means that tag in the referenced workspace.
+```yaml
+# illustration: in the workspace file
+references:
+  reference-data: {workspace: reference-data}       # on this Workspace server
+  vendor-models:  {git: "ssh://git@git.internal/data/vendor.git", credential: "vault:git/vendor#token"}
+```
+
+| The other workspace | How it is referenced | Who may |
+| --- | --- | --- |
+| on the same Workspace server | by its name; the server reads the repository on its own disk | a person with the viewer role on it |
+| in a git repository hosted elsewhere | by that repository's address, internal or public, over HTTPS or SSH as the Workspace supports | whoever the login allows |
+| on another Workspace server, with no git remote | not supported; give it a remote | |
+
+- **Cutting a release tags the commit** `release/<name>/<version>`, such as `release/reference-data/2.2.0`. For a workspace that follows a git remote, the tag is pushed there.
 - **A lock file records the commit and content hash** found the first time. A tag that has moved since then fails with a message.
-- **For a need**, the Workspace reads only the offers committed at the tag: names, kinds and columns.
-- **For definitions built into your release**, it reads the source at the tag and builds it.
-- The Workspace service already signs in to git remotes, and needs to call no other service for this.
-- A person or service building the release needs read access to the referenced workspace. A workspace that cannot grant that cannot be referenced.
+- **For a need**, only the offers committed at the tag are read: names, kinds and columns.
+- **For definitions built into your release**, the source at the tag is read and built.
+- The Workspace service calls no other service for any of this.
 
 ## 4. The deployment
 
