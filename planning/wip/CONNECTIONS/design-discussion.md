@@ -47,3 +47,7 @@ Open: where releases are authored and stored (proposed: a release project in the
 - Open: the same pipeline over many connections, as a list parameter or a deployment each.
 - Owner: a shared deployment owns the shared tables; another deployment reaches them through the shared definition under an instance name, which implies no ownership. The risk is sharing a name by accident. Proposed: warn at approval when the name is in use, or has rows and no user.
 - Owner: still to discuss before the plan: Sync fan-out to several targets, parallel replication from several sources to targets, and how Build's copy relates to Sync, including a Sync step inside a Build task's dependency order. Proposed: a Build copy can use Sync's readers and writers as a load inside Build's graph.
+- Owner: yes, everything in Build. No consistent view across copied tables for now; a consistent commit would be a later feature of how the engine reads and writes, and a timed quiesce before a build another. A run that needs exact timing uses a non-continuous copy and leaves continuous items out. This replaces the proposed "wait until caught up".
+- Open: how continuous copies and refreshes are monitored; one way of handling connections and drivers across Build.
+- Raised, not decided: whether integrations and entity models belong in the same engine, for lineage and shared capabilities, to avoid reworking later.
+- Proposed: one dependency graph with several executors, each kind of node declaring what it reads and writes, its structural changes and its status.
