@@ -22,7 +22,7 @@ this. The fix is to refuse the channel with a message. This is the smaller of th
 
 ## 2. Phases
 
-Each phase leaves the suite working.
+The owner agreed this order. Each phase leaves the suite working.
 
 | # | Phase | What you can do after it | Needs |
 | --- | --- | --- | --- |
