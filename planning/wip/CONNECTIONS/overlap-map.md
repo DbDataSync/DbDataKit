@@ -1,5 +1,7 @@
 # What already claims the same ground as releases and deployments
 
+**Working notes, not a design.** Nothing here is ready to build. No task or proposal comes from this file until the owner asks for one.
+
 First pass, 2026-12-31: docs, subject files, format names and a few code declarations on `dev`. "Read" means the doc or declaration was read; nothing was run.
 
 | New idea | What exists | Kind of clash | What the design has to do |

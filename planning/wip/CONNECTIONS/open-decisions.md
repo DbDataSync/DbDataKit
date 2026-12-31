@@ -1,5 +1,7 @@
 # Choices from this run that wait for the owner
 
+**Working notes, not a design.** Nothing here is ready to build. No task or proposal comes from this file until the owner asks for one.
+
 Found by the reviews of the merged pull requests. Each is built as it is on `dev`; none is yet a proposal in its subject file.
 
 1. **IDENTITY (PR #897).** A Gateway reads vault connections only from hand-written files in its own `vaults/`, so the Entra secret cannot be set up from screens alone. Options: the console sends vault connections to Gateways, as to Runners (recommended); or keep the file and document it.

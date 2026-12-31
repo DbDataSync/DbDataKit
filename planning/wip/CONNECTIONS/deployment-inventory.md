@@ -1,5 +1,7 @@
 # How connections, bindings and definitions reach a server today
 
+**Working notes, not a design.** Nothing here is ready to build. No task or proposal comes from this file until the owner asks for one.
+
 Sections 1 to 6 were read from the code and docs on `dev` at `25922aa71`; sections 8 to 11 at `9804c109c`. Nothing was run. This is a working note for a discussion, not a plan.
 
 ## 1. What has to arrive

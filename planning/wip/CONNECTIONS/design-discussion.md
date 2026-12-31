@@ -1,5 +1,7 @@
 # Release and deployment: where the discussion stands
 
+**Working notes, not a design.** Nothing here is ready to build. No task or proposal comes from this file until the owner asks for one.
+
 Agreed by the owner:
 - A **release** defines what (versions) and declares parameters: one channel, target Runner and Gateway groups, connections. A **deployment** is the release with every parameter filled.
 - Approval sits on the deployment.
