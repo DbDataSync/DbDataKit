@@ -556,3 +556,4 @@ Agreed.
 - `overlap-map.md`: what already claims the same ground, and faults noticed.
 - `open-decisions.md`: choices from earlier merged work that wait for the owner.
 - `design-discussion.md`: the running record.
+- `phases.md`: the proposed phases and the existing work they touch.
