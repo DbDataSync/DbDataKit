@@ -135,3 +135,13 @@ Two different things are called an instance.
 
 Built: the model format, the tables of each mode (`ModelStorage`, `ModelWriter`), and copy registration and routes in `DbDataStore.Server`, which only its tests reference.
 Not built: a Gateway serves only the `default` copy (`GatewayStoreManagement`), and refuses an app bound to another (`GroupAppData.CopyProblem`). A model with instances cannot be published to a group (`docs/apps.md`). Shared entities in `column` mode, and tokens scoped to one instance, are also open. MASTERDATA-4 covers all of this.
+
+## 13. Corrections from the second search
+
+These replace what the sections above say.
+
+- **Bindings:** migration 8 dropped the `definition_binding` table. Bindings are kept only in `bindings.yaml` files, the server's and the console's copy (sections 1, 3 and 4).
+- **Preflight:** moving a channel orphan into production also runs it. Releases still don't (section 8).
+- **Releases and agents:** a release cannot hold an agent, so the evaluation warning case cannot happen (section 9).
+- **Atomic moves:** `PromoteWithDependencies` and `RollbackWithDependencies` already move several definitions at once within one group and channel (section 4).
+- **Keys:** a version is filed by kind, name and number; the channel keys what is served and staged (section 7).
