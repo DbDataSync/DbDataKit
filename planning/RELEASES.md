@@ -121,8 +121,9 @@ which channels a Runner group serves (`runner.yaml`), the requirement of a trial
 evaluation score of an agent (the agent policy).
 
 ```yaml
-# illustration: the lifecycle
+# illustration: lifecycles/default.yaml
 schema: lifecycle/1
+name: default
 channels:
   dev:  {reads_from: prod}
   test: {reads_from: prod}
@@ -132,7 +133,27 @@ channels:
 - `after` lists the channels a release version must have run in before a deployment in this channel takes it (proposed).
 - `requires` lists checks it must have passed (proposed).
 - An administrator can override either for an urgent fix, and the override is recorded (proposed).
-- Whether an install has one lifecycle or several named ones is **open**.
+
+#### One lifecycle now, built for several
+
+| # | Status | Requirement |
+| --- | --- | --- |
+| L1 | agreed | An install starts with one lifecycle, named `default`. |
+| L2 | agreed | Everything stored allows for several lifecycles from the start: every file, definition, table, database join and unique key that would otherwise need more detail or restructuring later. |
+| L3 | added | A channel is identified by its lifecycle and its name, so two lifecycles may each have a `prod` with its own rules. Each lifecycle is a file of its own, `lifecycles/<name>.yaml`. |
+| L4 | added | A deployment names its lifecycle and channel. `reads_from` and `after` refer to channels of the same lifecycle. A Runner group or Gateway group lists the lifecycle and channel pairs it serves. |
+| L5 | added | While there is one lifecycle, screens and commands do not ask for it. |
+
+What names a channel today, and so has to name its lifecycle too. This list comes from a search of the code and is not complete:
+
+- **Files:** `channels.yaml`, the `bindings.yaml` and `bindings.yml` binding files, `runner.yaml`, the agent policy's evaluation minimums.
+- **Definitions:** what each channel serves, has staged and holds, and each instance's status (`definition_serving`, `definition_staged_hold`,
+  `definition_activation_hold`, `definition_instance_status`, `definition_event`).
+- **Runner records:** task, trigger, lineage and progress records (checkpoints, state values, idempotency keys, results).
+- **Gateway and console records:** knowledge items, search indexes and verified queries, agent conversations and evaluations, subscriptions,
+  messages, alert rules, deploy records.
+- **Addresses and calls:** API routes and command inputs that take a channel.
+- **Still to check:** whether publisher signatures and build records name a channel.
 
 ### Examples
 
@@ -182,6 +203,7 @@ A deployment of the release:
 schema: deployment/1
 name: sales-eu
 release: sales@2.3.0
+lifecycle: default
 channel: prod
 targets:
   public: {group: gateway-dmz}
@@ -272,7 +294,7 @@ The sections of each file (added, from the examples):
 | --- | --- |
 | `workspace/1` | `projects` (name: kind, path), `releases` (file paths), `references` (name: workspace, or git address and credential) |
 | `release/1` | `name`, `version`, `includes` (project names), `targets` (name: kind `gateway` or `runner`), `parameters` (name: kind `connection` or `table`), `needs` (name: kind, from, offer, columns read), `offers` (name: kind, project, model, columns) |
-| `deployment/1` | `name`, `release`, `channel`, `targets` (server group), `parameters` (connection; connection and table; list of source connections), `needs` (owning deployment), `includes` (per project: model instances; app title and settings) |
+| `deployment/1` | `name`, `release`, `lifecycle`, `channel`, `targets` (server group), `parameters` (connection; connection and table; list of source connections), `needs` (owning deployment), `includes` (per project: model instances; app title and settings) |
 
 ### Deployments
 
@@ -373,7 +395,7 @@ The owner agreed this order. The "Done when" of each phase is added and not yet 
 
 | # | Phase | Done when |
 | --- | --- | --- |
-| 1 | Words, file format rules, the identifying keys and the description of a graph node (requirement O2); `release/1` renamed | `docs/formats.md` states requirements F1 to F3; the keys and the node description are written down |
+| 1 | Words, file format rules, the identifying keys and the description of a graph node (requirement O2); the lifecycle in every stored record that names a channel (requirements L1 to L5); `release/1` renamed | `docs/formats.md` states requirements F1 to F3; the keys and the node description are written down |
 | 2 | Workspaces and projects | one repository holds two projects of different kinds, each edited, checked and built |
 | 3 | Dependencies: one way to declare what a definition reads, needs and offers; column-level compatibility checks; lineage across projects of every kind and referenced workspaces | a change that removes a column another project (of any kind) reads is refused, naming the project that reads it; no second dependency mechanism is left for what this one covers |
 | 4 | Sync and Build | a Build project's run runs a scheduled replication mapping in order, and no Build copy step remains |
@@ -441,7 +463,7 @@ Two faults in the current product, to fix without waiting for this design. Both 
 
 Requirements D12, A4, N5 and P10, and:
 
-- **Whether an install has one lifecycle or several**, and which of the channel rules set elsewhere today move into it.
+- **Which of the channel rules set elsewhere today move into the lifecycle:** channels a server group serves, the trial run requirement, agent evaluation minimums.
 - **Permissions**, as a design of its own.
 - **Features that refer to a definition of any kind by name**, which now needs a deployment: report subscriptions, knowledge items about a subject, roles, and
   the console's Deployments screen (the lineage view of what is deployed).
