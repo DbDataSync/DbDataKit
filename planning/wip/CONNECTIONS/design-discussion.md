@@ -42,3 +42,6 @@ Open: where releases are authored and stored (proposed: a release project in the
 - Tracking, staging and position tables are not barriers: each needs a scoped name or a column.
 - Process: settle the overall direction; write a plan that lays out everything; give it ordered high-level phases without tasks; rewrite or remove conflicting tasks; then for one phase at a time, write tasks, implement, and reassess.
 - Owner: a deployment decides what structural change is required. A back fill or reload is only ever recommended. Changing a column's expression must never reprocess a table's history by itself.
+- Owner: an app per team is a deployment per team into a portal; shared data comes from the portal's deployment, and each team's own data is in schema or column instances depending on how it is bound. Sees no reason for two instances of one definition in a deployment, except perhaps sync or integration jobs with different parameters.
+- Proposed: one instance of each definition per deployment; a release with several apps and a portal or navigation set is the "suite"; shared-table (column) data is owned by one deployment that the team deployments need.
+- Open: the same pipeline over many connections, as a list parameter or a deployment each.
