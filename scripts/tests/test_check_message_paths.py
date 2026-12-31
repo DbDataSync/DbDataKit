@@ -43,6 +43,16 @@ class CheckMessagePaths(unittest.TestCase):
         self.assertEqual(1, len(self.problems('Say($"/etc/dbdatakit/host.yaml (Host {h}, container {c}) cannot be read.");')))
         self.assertEqual(1, len(self.problems('Say("The file /var/lib/host/VM/container/x is not there.");')))
 
+    def test_a_path_stored_on_a_machine_vm_and_container_passes(self):
+        self.assertEqual([], self.problems('Say("/etc/dbdatakit/host.yaml (stored on db-01/dbdatakit/dbdatakit-gateway) cannot be read.");'))
+        self.assertEqual([], self.problems('Say($"/etc/dbdatakit/host.yaml (stored on {h}/{v}/{c}) cannot be read.");'))
+        self.assertEqual(1, len(self.problems('Say("/etc/dbdatakit/host.yaml (stored on db-01/dbdatakit) cannot be read.");')))
+        self.assertEqual(1, len(self.problems('Say("/etc/dbdatakit/x is stored on /var/lib/dbdatakit.");')))
+
+    def test_a_file_name_does_not_name_the_host(self):
+        self.assertEqual(1, len(self.problems('Say($"The file host.yaml is /etc/dbdatakit/x (VM {v}, container {c}).");')))
+        self.assertEqual([], self.problems('Say($"The file host.yaml is /etc/dbdatakit/x (Host {h}, VM {v}, container {c}).");'))
+
     def test_every_kind_of_absolute_path_is_found(self):
         for text in ("in /var/lib/dbdatakit", "at '/opt/dbdatakit/x'", "under C:\\\\ProgramData\\\\DbDataKit", "in D:/data now",
                      "in %ProgramData%\\\\DbDataKit", "(`/tmp/dbdatakit-host/host.sock`)", "home /home/robot here"):

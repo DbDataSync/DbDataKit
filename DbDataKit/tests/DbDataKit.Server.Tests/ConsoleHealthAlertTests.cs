@@ -23,6 +23,12 @@ public sealed class ConsoleHealthAlertTests : IAsyncLifetime
     {
         var delivery = Service<ConsoleDelivery>();
         foreach (var kind in kinds) Assert.True(delivery.AlertRules.Set(new AlertRule(kind, true, null, [], 60, null), 0));
+        return Start(delivery);
+    }
+
+    // a check source of its own over the rules and the state there are, as a console that started again has
+    private (ConsoleDelivery Delivery, AlertService Alerts, StateTestClock Clock) Start(ConsoleDelivery delivery)
+    {
         var clock = new StateTestClock(DateTimeOffset.UtcNow);
         var source = new ConsoleHealthAlertSource(Service<ConsoleInstances>(), Service<ConsoleRelay>(), Service<ConsoleGroupLinks>(), Service<LinkBook>(), delivery.AlertRules, delivery.Alerts,
             () => null, _ => Task.FromResult<DbDataKit.Recovery.RecoveryState?>(null), clock);
@@ -115,6 +121,51 @@ public sealed class ConsoleHealthAlertTests : IAsyncLifetime
         var told = Assert.Single(Failing(delivery));
         Assert.Contains("Hourly's state is from", told.LastMessage);
         Assert.Contains("more than 12 h ago", told.LastMessage);
+    }
+
+    [Fact]
+    public async Task A_server_that_answers_in_a_form_the_console_cannot_read_is_told_for_that_server_and_the_others_are_still_checked()
+    {
+        var ends = DateTimeOffset.UtcNow.AddDays(3);
+        var last = DateTimeOffset.UtcNow.AddDays(-5);
+        await using var bad = await PairableServer.StartAsync(instanceId: "workspace-bad", map: app =>
+        {
+            app.MapGet("/api/v1/certificate", () => Results.Json(new { not_after = "soon" }));
+            app.MapGet("/api/v1/recovery", () => Results.Json(new { state = new { backup = new { directory = "/data/backups", last, every_hours = "often" } } }));
+            app.MapGet("/api/v1/links", () => Results.Text("{ not json", "application/json"));
+        });
+        await using var good = await PairableServer.StartAsync(instanceId: "workspace-good", map: app =>
+            app.MapGet("/api/v1/certificate", () => Results.Json(new { not_after = ends })));
+        await bad.JoinAsync(rig.App, name: "Broken");
+        await good.JoinAsync(rig.App, name: "Fine");
+        var (delivery, alerts, _) = Build(AlertKinds.CertificateExpiry, AlertKinds.OldBackup, AlertKinds.StaleLink);
+        var run = await alerts.RunOnceAsync();
+
+        Assert.Empty(run.Problems);
+        var told = Failing(delivery);
+        Assert.Equal(["backup:workspace-bad:unreadable", "certificate:workspace-bad:unreadable", "certificate:workspace-good", "link:workspace-bad:unreadable"],
+            told.Select(s => s.Source).Where(s => s.Contains("workspace-", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        Assert.Contains("Broken answered about its certificate", told.Single(s => s.Source == "certificate:workspace-bad:unreadable").LastMessage);
+    }
+
+    [Fact]
+    public async Task An_alert_kept_while_its_server_is_silent_is_as_severe_after_the_console_restarts()
+    {
+        var ended = DateTimeOffset.UtcNow.AddDays(-1);
+        await using var server = await PairableServer.StartAsync(instanceId: "workspace-ended", map: app =>
+            app.MapGet("/api/v1/certificate", () => Results.Json(new { not_after = ended })));
+        await server.JoinAsync(rig.App, name: "Ended");
+        var (delivery, alerts, _) = Build(AlertKinds.CertificateExpiry);
+        await alerts.RunOnceAsync();
+        Assert.Equal("Error", Failing(delivery).Single(s => s.Source == "certificate:workspace-ended").Severity);
+
+        await server.StopAsync();
+        // a source of its own, as a console that started again has: it remembers nothing but the state
+        var (_, restarted, clock) = Start(delivery);
+        clock.Advance(TimeSpan.FromHours(2));
+        await restarted.RunOnceAsync();
+        var kept = Failing(delivery).Single(s => s.Source == "certificate:workspace-ended");
+        Assert.Equal("Error", kept.Severity);
     }
 
     [Fact]

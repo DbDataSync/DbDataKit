@@ -50,7 +50,8 @@ public sealed class ConsoleIdentityHomeOperations(IIdentityHomeChoice? home)
     public Operation<IdentityHomeSetInput, IdentityHomeChosen> Set => new("identity-home", "set",
         "Signs people in to the console through another Gateway group's identity home: everyone signed in through the home before is signed out, and the break-glass administrators still sign in", EffectClass.RepoFilesOnly,
         async (_, input, ct) => await home!.ChooseAsync(input.Gateway, ct))
-    { Needs = [Admin], TargetInput = ["gateway"], AsksEveryTime = true };
+    // beside the setting it writes a client at the Gateway, and it ends the sessions of the old home and removes the console's client there
+    { Needs = [Admin], TargetInput = ["gateway"], AsksEveryTime = true, Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.WritesData | Traits.Deletes };
 
     public IReadOnlyList<Operation> All => [Show, Set];
 }

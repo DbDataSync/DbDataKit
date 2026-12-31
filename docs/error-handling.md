@@ -147,8 +147,10 @@ with a literal), and on product TypeScript that searches an error's `.message`, 
 ## A message names a file by its service
 
 A message that points at a file or a folder names the program that uses it, the server it runs on, and the path in that program's own folder.
-An absolute path is shown only with where it is: the machine, the VM and the container, such as `/etc/dbdatakit/host.yaml (Host db-01, VM
-dbdatakit, container dbdatakit-gateway)`, or as fields kept with the error (the server, the VM, the container). Without them, inside a container or a mount, an absolute path is a path the reader does not find the file at: the sandbox
+An absolute path is shown only with where it is: the machine, the VM and the container. A message writes it in one of two forms, such as
+`/etc/dbdatakit/host.yaml (Host db-01, VM dbdatakit, container dbdatakit-gateway)` and
+`/etc/dbdatakit/host.yaml (stored on db-01/dbdatakit/dbdatakit-gateway)`, or keeps them as fields with the error (the server, the VM, the
+container). Without them, inside a container or a mount, an absolute path is a path the reader does not find the file at: the sandbox
 launcher reads `/etc/dbdatakit-sandbox/sandbox.yaml` on one machine, and the same file can sit elsewhere on the next. A message names the file
 this way instead:
 
@@ -200,8 +202,10 @@ with an absolute path in it. It finds these:
 A string with no space (`"/etc/dbdatakit"` as a constant) is a value, and the check does not read it. A raw string literal (`"""..."""`) holds a
 file or a script the code writes, and the check skips it too. It does not count a string constant whose declaration is marked as below.
 
-A message passes when its words, the paths left out, include `host`, `machine` or `server`, and `VM`, and `container`. The check looks only
-for those words: it does not see whether they say where the path is. Example: `$"/etc/dbdatakit/host.yaml (Host {machine}, VM {vm}, container {container}) cannot be read."` passes.
+A message passes when its words, the paths and file names left out, include `host`, `machine` or `server`, and `VM`, and `container` (`host.yaml`
+is a file name, so it does not name the host), or when it says `stored on <machine>/<VM>/<container>`. The check looks only for those words and
+that form: it does not see whether they say where the path is. Example: `$"/etc/dbdatakit/host.yaml (Host {machine}, VM {vm}, container {container}) cannot be read."` passes,
+and so does `$"/etc/dbdatakit/host.yaml (stored on {machine}/{vm}/{container}) cannot be read."`.
 
 Other text that names an absolute path on purpose says why in a comment with the words
 `absolute path`, on its line or one of the three lines above it. A shell command that a container runs, or a file of the operating system as in

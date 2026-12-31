@@ -534,9 +534,7 @@ public static partial class HostProgram
     [SupportedOSPlatform("windows")]
     private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
     {
-        const string usage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>] [-- join <the console's join command>]\n" +
-            "       (without --release, the release beside this program: the Scoop package carries its Linux zip, SHA256SUMS, release.sigstore.json and images.json;\n" +
-            "        without --gvisor, gVisor's archive beside this program, which the Scoop package downloads from gVisor's own address)\n       dbdatakit service uninstall [--settings <file>]";
+        const string usage = ServiceUsage;
         if (words.Count < 2 || words[1] is not ("install" or "uninstall"))
         {
             await error.WriteLineAsync("dbdatakit: on Windows, service takes install or uninstall.\n" + usage);
@@ -552,6 +550,43 @@ public static partial class HostProgram
             await output.WriteLineAsync($"Removed the service {WindowsServiceName} and the front's firewall rules; the VM and its data stay in {settings.Describe(settings.VmFolder)}.");
             return 0;
         }
+        var (refused, joined) = await ServiceVmAsync(words, settings, keeper,
+            () =>
+            {
+                Directory.CreateDirectory(settings.Folders);
+                // the host's folder holds the VM's disks and the key of its channel: only SYSTEM and the administrators reach it
+                DbDataKit.Security.Acl.AclHelper.Restrict(settings.Folders, ["SYSTEM", "Administrators"]);
+            }, input, output, error, stop, trust);
+        if (refused is { } code) return code;
+        // under `dotnet dbdatakit.dll` (a build for another system has no .exe) the service starts it the same way
+        var program = Environment.ProcessPath ?? throw new VmKeeperException("The program's own path is not known, so the service cannot be registered.");
+        var underDotnet = string.Equals(Path.GetFileName(program), "dotnet.exe", StringComparison.OrdinalIgnoreCase);
+        string[] serve = ["serve", "--settings", Path.GetFullPath(path)];
+        new ServiceProvisioner(scm).Install(KeeperServiceSpec(program, underDotnet, serve));
+        if (joined != 0)
+        {
+            await error.WriteLineAsync($"dbdatakit: the machine did not join (above). The service {WindowsServiceName} is registered and not started, and the VM is shut down with no service started: " +
+                "run `Start-Service DbDataKit`, then `dbdatakit join ...` with a new command from the console.");
+            return joined;
+        }
+        scm.Start(WindowsServiceName);
+        await output.WriteLineAsync($"Registered and started the service {WindowsServiceName}, writing to the Application event log as {WindowsServiceName}. `dbdatakit status` shows the services once they run.");
+        return 0;
+    }
+
+    private const string ServiceUsage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>] [-- join <the console's join command>]\n" +
+        "       (without --release, the release beside this program: the Scoop package carries its Linux zip, SHA256SUMS, release.sigstore.json and images.json;\n" +
+        "        without --gvisor, gVisor's archive beside this program, which the Scoop package downloads from gVisor's own address)\n       dbdatakit service uninstall [--settings <file>]";
+
+    /// <summary>
+    /// What <c>service install</c> does before the Windows service is registered, apart from the Windows parts so that it runs over a stand-in VM platform: reads the options and the command after
+    /// <c>--</c>, prepares the host's folder (<paramref name="prepare"/>), makes the VM when there is none, and has its host join a console when asked. <c>Refused</c> is the exit code of a command
+    /// line that is not one, or of a token that was not typed, and ends the install; else <c>Joined</c> is the join's exit code (0 with no join).
+    /// </summary>
+    internal static async Task<(int? Refused, int Joined)> ServiceVmAsync(IReadOnlyList<string> words, HostSettings settings, VmKeeper keeper, Action prepare,
+        TextReader? input, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
+    {
+        const string usage = ServiceUsage;
         var single = new Dictionary<string, string>(StringComparer.Ordinal);
         var many = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var join = new List<string>();
@@ -559,11 +594,11 @@ public static partial class HostProgram
         {
             if (words[i] == "--")
             {
-                join = words[(i + 1)..];
+                join = words.Skip(i + 1).ToList();
                 if (join.Count == 0 || join[0] != "join")
                 {
                     await error.WriteLineAsync($"dbdatakit: {JoinAfterDashes}\n" + usage);
-                    return 2;
+                    return (2, 0);
                 }
                 break;
             }
@@ -572,12 +607,10 @@ public static partial class HostProgram
             else
             {
                 await error.WriteLineAsync($"dbdatakit: '{words[i]}' is not an option of service install, or it is given twice or without its value.\n" + usage);
-                return 2;
+                return (2, 0);
             }
         }
-        Directory.CreateDirectory(settings.Folders);
-        // the host's folder holds the VM's disks and the key of its channel: only SYSTEM and the administrators reach it
-        DbDataKit.Security.Acl.AclHelper.Restrict(settings.Folders, ["SYSTEM", "Administrators"]);
+        prepare();
         var joined = 0;
         if (File.Exists(Path.Combine(settings.VmFolder, VmKeeper.RecordFileName)))
         {
@@ -594,25 +627,12 @@ public static partial class HostProgram
             var made = VmCreateOf("service install", single, many, trust) with { JoinPending = join.Count > 0 };
             // a token asked for is asked before the VM is made, so the person types once and waits
             var (piped, asked) = join.Count == 0 ? (null, true) : await InputForAsync(join, input, error, stop);
-            if (!asked) return 1;
+            if (!asked) return (1, 0);
             var record = await keeper.CreateAsync(made, stop);
             await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}.");
             if (join.Count > 0) joined = await JoinInVmAsync(keeper, join, piped, output, error, stop);
         }
-        // under `dotnet dbdatakit.dll` (a build for another system has no .exe) the service starts it the same way
-        var program = Environment.ProcessPath ?? throw new VmKeeperException("The program's own path is not known, so the service cannot be registered.");
-        var underDotnet = string.Equals(Path.GetFileName(program), "dotnet.exe", StringComparison.OrdinalIgnoreCase);
-        string[] serve = ["serve", "--settings", Path.GetFullPath(path)];
-        new ServiceProvisioner(scm).Install(KeeperServiceSpec(program, underDotnet, serve));
-        if (joined != 0)
-        {
-            await error.WriteLineAsync($"dbdatakit: the machine did not join (above). The service {WindowsServiceName} is registered and not started, and the VM is shut down with no service started: " +
-                "run `Start-Service DbDataKit`, then `dbdatakit join ...` with a new command from the console.");
-            return joined;
-        }
-        scm.Start(WindowsServiceName);
-        await output.WriteLineAsync($"Registered and started the service {WindowsServiceName}, writing to the Application event log as {WindowsServiceName}. `dbdatakit status` shows the services once they run.");
-        return 0;
+        return (null, joined);
     }
 
     /// <summary>

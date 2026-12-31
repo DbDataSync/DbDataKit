@@ -88,7 +88,7 @@ An administrator chooses another group in one of two ways:
 - The **Users** screen: on the card **Identity home**, choose the Gateway, then **Change the identity home**.
 - `sudo dbdatakit console setup identity-home <gateway>` on the console's machine; without a Gateway it shows the setting, the home in use and the Gateways to choose from. With the console stopped, `--recovery` writes the setting and records it in the audit, and the console sets the home up at its next start.
 
-The console registers itself at the new home before it changes anything, so a Gateway that does not answer or serves no home leaves the old home in use and the message says why. Then:
+The console registers itself at the new home before it changes anything, so a Gateway that does not answer or serves no home leaves the old home in use and the message says why. When the console cannot write `identity.home` or record the new home, the setting, the old home, its sessions and its client secret stay as they were, and the console removes the client it registered at the new Gateway. Then:
 
 - `identity.home` names the new group.
 - Every session through the old home ends, and the tokens of MCP clients signed in through it stop working.

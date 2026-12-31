@@ -14,8 +14,8 @@ This reads every tracked C# file of product code (not a folder named `tests` or 
     `Environment.CurrentDirectory`, `Directory.GetCurrentDirectory()`), or that names a string constant holding an absolute path
     (`{HostSigner.SocketPath}`, or `{DefaultRoot}` in the file that declares it).
 
-A message that also says where the path is (the machine or host, the VM and the container, in words outside the paths) passes: the reader knows
-which file system to look in.
+A message that also says where the path is passes: the reader knows which file system to look in. It says so with the words machine or host, VM and
+container, outside the paths and the file names (`host.yaml` does not name the host), or with `stored on <machine>/<VM>/<container>`.
 
 Other text that names an absolute path on purpose says why in a comment with the words `absolute path`, on its line or one of the three lines above it
 (a shell command the code runs inside a container, a file of the operating system where the person runs the command); a string constant whose
@@ -212,11 +212,17 @@ def absolute_constants(texts):
 # the three words a message that shows an absolute path places it with: the machine, the VM and the container
 PLACES = (re.compile(r"\b(?:host|machine|server)\b", re.I), re.compile(r"\bVM\b"), re.compile(r"\bcontainer\b", re.I))
 PATH_WORD = re.compile(r"\S*[/\\]\S*")
+# a name with a dot in it (a file such as host.yaml, a host name): not a word that places a path
+DOTTED_WORD = re.compile(r"[\w-]+(?:\.[\w-]+)+")
+# the short form: `stored on db-01/dbdatakit/dbdatakit-gateway`, the machine, the VM and the container
+STORED_ON = re.compile(r"\bstored on\s+[^\s/\\()]+/[^\s/\\()]+/[^\s/\\(),;]+", re.I)
 
 
 def says_where(words):
-    """Whether a message's words, paths left out, name the machine, the VM and the container."""
-    rest = PATH_WORD.sub(" ", words)
+    """Whether a message names the machine, the VM and the container: in words, paths and file names left out, or as `stored on <machine>/<VM>/<container>`."""
+    if STORED_ON.search(words):
+        return True
+    rest = DOTTED_WORD.sub(" ", PATH_WORD.sub(" ", words))
     return all(place.search(rest) for place in PLACES)
 
 

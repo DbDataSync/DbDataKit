@@ -34,7 +34,10 @@ recovers.
 ## What the console checks
 
 Each minute the console asks every server it manages how it is, and for the kinds that are on, its certificate, its state backup and its links. A
-server that does not answer keeps what was already told of its certificate, backup and links, as severe as it was: silence is not a recovery.
+server that does not answer keeps what was already told of its certificate, backup and links, as severe as it was, after a restart of the console
+too: silence is not a recovery. A server that answers in a form the console cannot read gets an alert of its own, of the kind that was asked about:
+"Workshop answered about its backup in a form the console cannot read, so it is not checked." The console's log says why, what was told of that
+server stays, and the other servers are checked as usual.
 
 A Runner and a Gateway raise their own `policy` and `renewal` links to the console, so the console does not raise those two for them. It raises every
 other link of theirs (a vault, a host), and all links of a Workspace, which has no outbox. This holds while a server cannot send its `policy` or
