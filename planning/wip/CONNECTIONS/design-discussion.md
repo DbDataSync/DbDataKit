@@ -13,3 +13,10 @@ Agreed by the owner:
 Proposed, not answered: the change document is computed on demand while drafting, and committed to the release project when the release is cut.
 
 Open: where releases are authored and stored (proposed: a release project in the Workspace, its cut bundle kept by the console); whether model instance data is separate per channel.
+
+## Later agreements and proposals
+
+- Owner: model instances are unique to their channel unless a binding says otherwise; EU and US are separate deployments, on the same server groups, possibly on different releases.
+- Proposed (owner said "probably"): each deployment is its own namespace in a group; one set of tables belongs to one deployment.
+- Proposed: a release declares what it offers and what it needs; a deployment binds each need to a providing deployment; compatibility is checked column by column, in both directions. Question put to the owner: declared offers, or everything available?
+- Scenarios still to work through: Build warehouse deployments, shared Build and entity models, slim dev/test (`planning/CHANNELS.md`, open design), then app instances.
