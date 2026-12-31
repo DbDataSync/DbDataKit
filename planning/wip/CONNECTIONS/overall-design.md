@@ -238,7 +238,7 @@ sales-sandbox   needs customers  ->  its own definition  (owned)
 
 ### 7.2 Compatibility
 
-Proposed.
+Agreed.
 
 Compatible means **everything the consumer reads is still there, with a type that still works.** Version numbers do not decide it.
 
@@ -249,6 +249,21 @@ Compatible means **everything the consumer reads is still there, with a type tha
 The check runs both ways: deploying a consumer against what the provider runs, and upgrading a provider against every consumer. If two consumers need incompatible shapes, the provider runs as two deployments. A column that keeps its name and type and **changes meaning** is not detected.
 
 Build's mapped models already declare a table's columns, so a need is written that way.
+
+**Table parameters.** Agreed direction: where an integration depends on a table's structure, the parameter's type is that structure. The deployment fills it with a connection and a table name, and it is checked like any need.
+
+```yaml
+# illustration: in the integration
+slots:
+  orders:
+    table:
+      columns: {id: bigint, total: "decimal(12,2)", ordered_at: timestamp}
+      access: write
+# in the deployment
+orders: {connection: warehouse, table: staging.orders}
+```
+
+The table can belong to another deployment or be one nobody here owns. The structure also gives the integration's node its reads, writes and lineage.
 
 ### 7.3 Writing to a shared model
 
