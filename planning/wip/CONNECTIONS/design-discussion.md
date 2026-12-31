@@ -41,3 +41,4 @@ Open: where releases are authored and stored (proposed: a release project in the
 - Table names are filled in at deployment, not while running.
 - Tracking, staging and position tables are not barriers: each needs a scoped name or a column.
 - Process: settle the overall direction; write a plan that lays out everything; give it ordered high-level phases without tasks; rewrite or remove conflicting tasks; then for one phase at a time, write tasks, implement, and reassess.
+- Owner: a deployment decides what structural change is required. A back fill or reload is only ever recommended. Changing a column's expression must never reprocess a table's history by itself.
