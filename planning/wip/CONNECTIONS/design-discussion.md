@@ -33,3 +33,11 @@ Open: where releases are authored and stored (proposed: a release project in the
 ## Preferences, not yet final
 
 - `release/1` (the software upgrade manifest) to become `dbdatakit-release/1`; `release-images` and `release-trust` to take the same prefix if they also describe software releases. Nothing is renamed yet.
+
+## Owner, after the overlap search
+
+- Any existing design may change, Build's rules especially.
+- This is a dependency system. Permissions are not decided and are a separate matter; earlier lines here about who may use or write are not a permission design.
+- Table names are filled in at deployment, not while running.
+- Tracking, staging and position tables are not barriers: each needs a scoped name or a column.
+- Process: settle the overall direction; write a plan that lays out everything; give it ordered high-level phases without tasks; rewrite or remove conflicting tasks; then for one phase at a time, write tasks, implement, and reassess.
