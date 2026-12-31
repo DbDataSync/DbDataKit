@@ -2568,3 +2568,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A second machine joins a console at its install
 
 - **New: `install.sh --system -- join ...` and `dbdatakit service install ... -- join ...` install a machine that joins a console on another machine.** The words after `--` are the join command the console printed. The host takes its `services:` from the services and groups the token names, and starts no service, a console included, until the join succeeds. `dbdatakit vm create ... -- join ...` does the same for a VM on Linux. Plain `dbdatakit join` on a machine whose host has started no service, with the install's four services in `host.yaml`, does the same instead of refusing `services.console`. What to do: nothing for a machine that is installed already.
+
+## Console alerts and the identity home
+
+- **Changed: a server whose answer to the console's checks cannot be read gets an alert of its own, and the other servers are checked as usual.** A malformed certificate, backup or link answer stopped the whole pass before. An alert that is kept while its server does not answer now keeps its severity after the console restarts (the state gains a column). What to do: nothing.
+- **Fixed: a change of the console's identity home that fails leaves nothing behind.** When the console cannot record the new home, `identity.home`, the old home, its sessions and its client secret stay as they were, and the console's new client is removed from the new Gateway. What to do: nothing.
