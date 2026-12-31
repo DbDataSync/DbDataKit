@@ -17,7 +17,7 @@ Agreed.
 - A binding is written before the version that needs it is serving, so the old version picks it up at its next run.
 - Connections that have to change together cannot be sent together.
 - Several definitions and their bindings cannot be deployed as one set.
-- Different features do the same job in different ways: two copy mechanisms, several dependency systems, several meanings of "deploy".
+- Different features do the same job in different ways: two copy mechanisms (Build's and Sync's), several dependency systems, several meanings of "deploy".
 
 The alert connection stays as built.
 
@@ -30,11 +30,11 @@ The alert connection stays as built.
 | **Channel** | How far along something is, and nothing else | `dev`, `test`, `prod` |
 | **Server group** | Where something runs | `runners-dmz` |
 | **Zone** | The security zone a server group belongs to | DMZ, internal |
-| **Model instance** | One named set of a model's data | `eu`, `team-a` |
+| **Model instance** | One named set of an entity model's data | `eu`, `team-a` |
 | **App instance** | One publication of an app, with its own address and settings | `billing-eu` |
 | **Need** | Something a release uses and does not carry | the `customers` model |
 | **Offer** | Something a release lets other releases use | `reference-data` offers `customers` |
-| **Node** | One thing in the dependency graph: a model, a copy, an integration task, an entity model | `marts.orders` |
+| **Node** | One thing in the dependency graph: a build model, a sync mapping, an integration task, an entity model | `marts.orders` |
 
 ## 3. The release
 
@@ -47,10 +47,7 @@ Agreed: a release is the template. It says what runs. It declares one channel, t
 schema: release/1
 name: sales
 version: 2.3.0
-includes:
-  shop:    {kind: build, project: models}
-  billing: {kind: app, project: apps/billing}
-  portal:  {kind: app, project: apps/portal}
+includes: [models, masterdata, billing, portal]     # projects of the workspace file
 targets:
   public: {kind: gateway}
   jobs:   {kind: runner}
@@ -58,9 +55,9 @@ parameters:
   warehouse: {kind: connection}
   crm:       {kind: connection}
 needs:
-  customers: {kind: build-model, from: release:reference-data, reads: [id, name, region]}
+  customers: {kind: build-model, from: reference-data@2.2.0, offer: customers, reads: [id, name, region]}
 offers:
-  orders: {kind: build-model, model: sales.orders, columns: [id, customer_id, total, ordered_at]}
+  orders: {kind: build-model, project: models, model: sales.orders, columns: [id, customer_id, total, ordered_at]}
 ```
 
 A release can take definitions from several Workspace projects.
@@ -110,7 +107,7 @@ Agreed.
 | Word | Meaning |
 | --- | --- |
 | **Workspace** | a git repository |
-| **Project** | a folder in it, with a type |
+| **Project** | a folder in it, with a kind |
 | **Draft branch** | a person's copy being edited |
 
 A file at the root of the repository, like a .NET solution file, marks the folders that are projects. A release file in the workspace takes definitions from any project.
@@ -120,10 +117,14 @@ A file at the root of the repository, like a .NET solution file, marks the folde
 schema: workspace/1
 projects:
   models:      {kind: build, path: models}
-  replication: {kind: sync, path: replication}
-  billing:     {kind: app, path: apps/billing}
+  replication: {kind: sync,  path: replication}
+  masterdata:  {kind: store, path: masterdata}
+  billing:     {kind: app,   path: apps/billing}
+  portal:      {kind: app,   path: apps/portal}
 releases:
   - releases/sales.release.yaml
+references:                      # releases of other workspaces (section 3.7)
+  reference-data: {git: "https://git.example.com/data/reference.git"}
 ```
 
 - A draft branch, the history and read access belong to the whole workspace. Building stays per project.
@@ -138,6 +139,15 @@ Agreed, for the new formats. An existing format changes when a phase changes it 
 - `kind:` says what something is. `type:` is for data types.
 - Keys are `snake_case`.
 - A reference's key says what it refers to (`connection:`, `deployment:`). Where several types are possible, the value is written `kind:name`, or `kind:name@version`, as definitions write their dependencies today.
+
+`kind:` takes one of two lists, by where it stands (proposed):
+
+| Where | Says what | Values |
+| --- | --- | --- |
+| a project, in the workspace file | what the folder holds | `build`, `sync`, `store`, `integration`, `app`, `agent`, `action`, as project kinds are named today |
+| a need, an offer, a node | what one thing inside a project is | `build-model`, `sync-mapping`, `entity-model`, `semantic-model`, `integration-task`, `app` |
+
+A release's `includes:` names projects, so it repeats no kind.
 
 Names:
 
@@ -155,6 +165,19 @@ Agreed: "release" stops meaning an ordered list of promotions.
 Agreed preference: the software upgrade format `release/1` is renamed `dbdatakit-release/1`, so that `release` is free. `release-images` and `release-trust` take the same prefix. An installed suite looks for the old name, so it needs one manual upgrade, or both files are published for one release (open).
 
 `dbdatakit-release` stays a separate format from `downloaded-dependencies/1`: one says what we published, the other what a package build fetches. They should share words (`platform` against `rid`) and the code that downloads, checks and unpacks.
+
+### 3.7 References to another workspace
+
+Proposed.
+
+A name and a version do not say where a release is. The workspace file does: each entry under `references:` gives the git address of the workspace that holds it.
+
+- **Cutting a release tags the commit** `release/<name>/<version>`, such as `release/reference-data/2.2.0`. `reference-data@2.2.0` means that tag in the referenced workspace.
+- **A lock file records the commit and content hash** found the first time. A tag that has moved since then fails with a message.
+- **For a need**, the Workspace reads only the offers committed at the tag: names, kinds and columns.
+- **For definitions built into your release**, it reads the source at the tag and builds it.
+- The Workspace service already signs in to git remotes, and needs to call no other service for this.
+- A person or service building the release needs read access to the referenced workspace. A workspace that cannot grant that cannot be referenced.
 
 ## 4. The deployment
 
@@ -177,7 +200,7 @@ parameters:
 needs:
   customers: {deployment: reference-data-eu}
 includes:
-  shop: {instances: {ledger: [eu]}}
+  masterdata: {instances: {ledger: [eu]}}      # ledger is an entity model of this store project
 ```
 
 Agreed: one channel for the whole deployment. Its parts can go to groups in different zones.
@@ -275,14 +298,18 @@ Build's mapped models already declare a table's columns, so a need is written th
 **Table parameters.** Agreed direction: where an integration depends on a table's structure, the parameter's type is that structure. The deployment fills it with a connection and a table name, and it is checked like any need.
 
 ```yaml
-# illustration: in the integration
+# illustration: in the integration project
 slots:
   orders:
-    table:
-      columns: {id: bigint, total: "decimal(12,2)", ordered_at: timestamp}
-      access: write
+    kind: table
+    access: write
+    columns:
+      id:         {type: bigint}
+      total:      {type: "decimal(12,2)"}
+      ordered_at: {type: timestamp}
 # in the deployment
-orders: {connection: warehouse, table: staging.orders}
+parameters:
+  orders: {connection: warehouse, table: staging.orders}
 ```
 
 The table can belong to another deployment or be one nobody here owns. The structure also gives the integration's node its reads, writes and lineage.
@@ -311,7 +338,7 @@ sales-eu:  sales_eu.orders
 sales-us:  sales_us.orders
 ```
 
-Today semantic models give dimensions and measures logical names, and a table is still named literally (`dbo.fact_sales`). A Build model's name is its schema and table.
+Today semantic models give dimensions and measures logical names, and a table is still named literally (`dbo.fact_sales`). A build model's name is its schema and table.
 
 Proposed:
 
@@ -347,7 +374,7 @@ Because a Store model in two channels would produce the same table names, only t
 Agreed: **one shared deployment owns the tables.** Another deployment reaches them through the shared definition, under an instance name it supplies. The name implies no ownership.
 
 ```
-portal          owns model  team-tasks   (column instances)
+portal          owns entity model  team-tasks   (column instances)
 team-a deploy   needs team-tasks, instance name "a"
 team-b deploy   needs team-tasks, instance name "b"
 ```
@@ -476,10 +503,10 @@ The third line, a model taking its inputs' freshness, is proposed.
 Agreed. Sync stays a project type, with one copy definition and one editor: its own. **Build's copy steps are removed**, and a Build project refers to Sync mappings.
 
 ```yaml
-# illustration: in the build project, in place of a copy step
+# illustration: a file of the build project, in place of a copy step
 name: staging.orders
 kind: sync-mapping
-project: replication
+project: replication             # a sync project of the same workspace
 mapping: pos-orders
 ```
 
@@ -533,7 +560,7 @@ Agreed: any of these may change. The list is in `overlap-map.md`. The main ones:
 
 ## 17. Open questions
 
-1. The order of adding Sync features and removing Build's copy (section 14.2).
+1. Whether Build's copy is removed before Sync has all of its features (section 14.2).
 2. App instances: how roles follow the new names, and which deployment a task started by an app runs in.
 3. Which of today's approvals the deployment approval absorbs: releases, trusted code, app bytes, Build plan, Store contract, action grants. Statements depend on the live target, so they cannot all be approved when a release is cut.
 4. Permissions, as a design of its own.
