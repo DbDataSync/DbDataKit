@@ -122,3 +122,5 @@ I read the code and docs at that commit and ran no tests. **[V]** means I verifi
 - Whether Sync detects a changed server by some means other than its key.
 - Column-mode storage code. I read only its docs.
 - The full text of every subject in `phases.md`; for most I read only the task rows.
+
+Applied to `specification.md` after the owner's answers: dependents follow the owning deployment; an administrator may override the dependency check; deployments live in the configuration repository; a local Runner file cannot override; a changed server asks continue or reload. The other findings were applied as N requirements or open questions.
