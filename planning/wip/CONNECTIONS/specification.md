@@ -105,6 +105,7 @@ Fields (N, from the examples; no format is designed):
 | --- | --- | --- |
 | D1 | A | Approval is on the deployment. |
 | D2 | A | A deployment keeps a copy of what it sent, connection definitions included. Secret values stay in the vault. |
+| D13 | A | A connection file on a Runner with the same name as one a deployment sends does not override it: the deployment is refused and says why. The console's configuration is authoritative. |
 | D3 | A | A run or a request takes all its connections from one revision, chosen when it starts. |
 | D4 | A | Every target group ends on the same revision; if one cannot switch, those switched go back. |
 | D5 | A, not a hard requirement | Every group prepares while the old revision serves; new runs are held; all groups switch; runs resume. Groups switch moments apart. |
