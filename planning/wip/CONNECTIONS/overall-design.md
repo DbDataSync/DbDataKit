@@ -355,15 +355,33 @@ Proposed.
 
 Today a Gateway serves only a model's `default` copy, and a model with instances cannot be published to a group.
 
-## 10. App instances
+## 10. Apps
 
-Partly discussed.
+Agreed.
 
-- Proposed: deploying a release creates its app instances; name, settings and data bindings are parameters.
-- Agreed direction: an app per team is a deployment per team into a portal. Shared data comes from the portal's deployment. A team's own data is in schema or column instances, depending on the binding.
-- Proposed: previews stay short-lived and outside deployments. Host names stay an administrator's setting, not part of a release.
+**A deployment creates its app instances.** The release holds the app; the deployment supplies what differs.
 
-Today releases move neither app instances nor app approvals, an app deploy goes straight to production, and unpinned instances move as soon as an app is published.
+```yaml
+# illustration
+deployment: team-a
+release: team-tasks-app 1.2.0
+channel: prod
+apps:
+  tasks: {title: Team A tasks, settings: {theme: blue}}
+needs:
+  portal: portal-prod
+instances:
+  team-tasks: {names: [a]}
+```
+
+- An instance's name and address come from the deployment's name: `team-a` / `tasks`.
+- An app changes only when its deployment does.
+- An app per team is a deployment per team into a portal. Shared data comes from the portal's deployment.
+- Previews stay outside deployments: short-lived copies for trying a draft branch.
+- An administrator sets host names, such as `tasks.example.com` pointing to `team-a` / `tasks`. A release cannot claim one.
+- Approving a trusted app's exact code is part of approving the deployment, so there is one approval. The approver needs the right to trust the app.
+
+Today releases move neither app instances nor app approvals, an app deploy goes straight to production, and an unpinned instance moves as soon as an app is published.
 
 ## 11. Several sources in one deployment
 
@@ -490,7 +508,7 @@ Agreed: any of these may change. The list is in `overlap-map.md`. The main ones:
 ## 17. Open questions
 
 1. The order of adding Sync features and removing Build's copy (section 14.2).
-2. App instances: names and roles across deployments, approvals of trusted apps, and which deployment a task started by an app runs in.
+2. App instances: how roles follow the new names, and which deployment a task started by an app runs in.
 3. Which of today's approvals the deployment approval absorbs: releases, trusted code, app bytes, Build plan, Store contract, action grants. Statements depend on the live target, so they cannot all be approved when a release is cut.
 4. Permissions, as a design of its own.
 5. What follows names that change: subscriptions, knowledge subjects, roles, the console's Deployments screen.
