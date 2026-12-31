@@ -330,11 +330,13 @@ team-a deploy   needs team-tasks, instance name "a"
 team-b deploy   needs team-tasks, instance name "b"
 ```
 
-Proposed warnings, shown before approval:
+Agreed: warnings are the default, shown before approval:
 
 > Instance `a` of `team-tasks` is already used by `team-a` in `prod`. Deploying shares its data.
 
 > No deployment uses instance `c`, and rows exist under it. This deployment will see them.
+
+The approver confirms, and the confirmation is recorded, so the same deployment is not asked again until something changes. A later version may let a shared definition restrict names: a pattern, a fixed list, or a single deployment for each name.
 
 The console warns and does not refuse, because sharing can be intended. It cannot see a caller that writes through the API with a name of its own.
 
