@@ -128,7 +128,7 @@ references:                      # releases of other workspaces (section 3.7)
 ```
 
 - A draft branch, the history and read access belong to the whole workspace. Building stays per project.
-- A reference to another workspace names a released version, never a git branch. It is either built into the release or a need that another deployment provides.
+- A reference to another workspace names a released version, never a git branch. It is either built into the release or a need that another deployment owns.
 - Cutting a release commits the change list beside the version, and the console keeps a fixed bundle with the built files. The Workspace service calls no other service, so the console fetches the bundle (proposed).
 
 ### 3.5 How the files are written
@@ -285,25 +285,29 @@ This is a dependency system. Permissions are a separate matter and are not desig
 Agreed.
 
 - The **release** says what can be shared.
-- The **deployment** fills each need by naming who provides it.
-- A need can be filled two ways: by **another deployment** (shared), or by a **definition the deployment supplies** (owned).
+- The **deployment** fills each need by naming the deployment that owns it.
+- A need can be filled two ways: by **another deployment** that owns it (shared), or by a **definition the deployment supplies** (owned).
 
 ```
 sales-eu        needs customers  ->  reference-data-eu   (shared)
 sales-sandbox   needs customers  ->  its own definition  (owned)
 ```
 
+**Words.** The **owning deployment** has the shared model and keeps its data (`reference-data-eu`, with `customers`). A **dependent deployment** uses it (`sales-eu`).
+
+Agreed: **dependents follow the owner.** When the owning deployment's connection changes, every dependent deployment moves in the same switch. If one cannot reach the new place, the change is refused.
+
 ### 7.2 Compatibility
 
 Agreed.
 
-Compatible means **everything the consumer reads is still there, with a type that still works.** Version numbers do not decide it.
+Compatible means **everything the dependent deployment reads is still there, with a type that still works.** Version numbers do not decide it.
 
 - `sales` was built against `reference-data 2.2.0` and reads `id`, `name`, `region`.
 - `reference-data 3.0.0` removes `fax`. `sales` still works.
 - `reference-data 4.0.0` removes `region`. The console refuses the upgrade while `sales-eu` depends on it.
 
-The check runs both ways: deploying a consumer against what the provider runs, and upgrading a provider against every consumer. If two consumers need incompatible shapes, the provider runs as two deployments. A column that keeps its name and type and **changes meaning** is not detected.
+The check runs both ways: deploying a dependent deployment against what the owning deployment runs, and upgrading an owning deployment against every dependent deployment. If two consumers need incompatible shapes, the owning side runs as two deployments. A column that keeps its name and type and **changes meaning** is not detected.
 
 Build's mapped models already declare a table's columns, so a need is written that way.
 
@@ -328,7 +332,7 @@ The table can belong to another deployment or be one nobody here owns. The struc
 
 ### 7.3 Writing to a shared model
 
-Agreed: a consumer writes through the shared definition and its web service calls, so the owner's rules and history apply. It does not write through its own definitions.
+Agreed: a dependent deployment writes through the shared definition and its web service calls, so the owner's rules and history apply. It does not write through its own definitions.
 
 Said by the owner, for the permission design: binding a need with writes enabled is the act that approves the access. Open for that design: who may do it.
 
