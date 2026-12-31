@@ -44,21 +44,23 @@ Agreed: a release is the template. It says what runs. It declares one channel, t
 
 ```yaml
 # illustration
-release: sales
+type: release
+name: sales
+version: 2.3.0
+includes:
+  - {name: shop, type: build, project: models}
+  - {name: billing, type: app, project: apps/billing}
+  - {name: portal, type: app, project: apps/portal}
 targets:
-  public:   {kind: gateway}
-  jobs:     {kind: runner}
-connections:
-  warehouse: {}
-  crm:       {}
+  - {name: public, type: gateway}
+  - {name: jobs, type: runner}
+parameters:
+  - {name: warehouse, type: connection}
+  - {name: crm, type: connection}
 needs:
-  customers: {from: reference-data, reads: [id, name, region]}
+  - {name: customers, type: build-model, from: release:reference-data, reads: [id, name, region]}
 offers:
-  orders: {columns: [id, customer_id, total, ordered_at]}
-definitions:
-  - build: shop
-  - app: billing
-  - app: portal
+  - {name: orders, type: build-model, model: sales.orders, columns: [id, customer_id, total, ordered_at]}
 ```
 
 A release can take definitions from several Workspace projects.
@@ -114,11 +116,12 @@ Agreed.
 A file at the root of the repository, like a .NET solution file, marks the folders that are projects. A release file in the workspace takes definitions from any project.
 
 ```yaml
-# illustration
+# illustration: the workspace file
+type: workspace
 projects:
-  - {path: models,       type: build}
-  - {path: replication,  type: sync}
-  - {path: apps/billing, type: app}
+  - {name: models, type: build, path: models}
+  - {name: replication, type: sync, path: replication}
+  - {name: billing, type: app, path: apps/billing}
 releases:
   - releases/sales.release.yaml
 ```
@@ -127,7 +130,17 @@ releases:
 - A reference to another workspace names a released version, never a git branch. It is either built into the release or a need that another deployment provides.
 - Cutting a release commits the change list beside the version, and the console keeps a fixed bundle with the built files. The Workspace service calls no other service, so the console fetches the bundle (proposed).
 
-### 3.5 What it replaces
+### 3.5 How the files are written
+
+Agreed.
+
+1. **Every key is a fixed, documented word.** A name a person made up is never a key.
+2. **`name:` introduces a new name**, next to its `type:`.
+3. **Everything else that names something is a reference.** The key says its type (`connection:`, `deployment:`). Where several types are possible, the value is written `type:name`, as definitions write their dependencies today.
+
+An editor can then check and complete every line.
+
+### 3.6 What it replaces
 
 Agreed: "release" stops meaning an ordered list of promotions.
 
@@ -143,19 +156,17 @@ Agreed: a deployment has the release's structure with every parameter filled. It
 
 ```yaml
 # illustration
-deployment: sales-eu
-release: sales 2.3.0
+type: deployment
+name: sales-eu
+release: sales@2.3.0
 channel: prod
-targets:
-  public: gateway-dmz
-  jobs:   runners-internal
-connections:
-  warehouse: sql-prod-eu
-  crm:       crm-eu
-needs:
-  customers: reference-data-eu
-instances:
-  ledger: {names: [eu]}
+values:
+  - {target: public, group: gateway-dmz}
+  - {target: jobs, group: runners-internal}
+  - {parameter: warehouse, connection: sql-prod-eu}
+  - {parameter: crm, connection: crm-eu}
+  - {need: customers, deployment: reference-data-eu}
+  - {model: ledger, instances: [eu]}
 ```
 
 Agreed: one channel for the whole deployment. Its parts can go to groups in different zones.
@@ -363,18 +374,19 @@ Agreed.
 
 ```yaml
 # illustration
-deployment: team-a
-release: team-tasks-app 1.2.0
+type: deployment
+name: team-a
+release: team-tasks-app@1.2.0
 channel: prod
-apps:
-  tasks: {title: Team A tasks, settings: {theme: blue}}
-needs:
-  portal: portal-prod
-instances:
-  team-tasks: {names: [a]}
+values:
+  - {app: tasks, title: Team A tasks, settings: {theme: blue}}
+  - {need: portal, deployment: portal-prod}
+  - {model: team-tasks, instances: [a]}
 ```
 
-- An instance's name and address come from the deployment's name: `team-a` / `tasks`.
+- **Identity**, what other things refer to: the deployment and app names, `team-a` / `tasks`.
+- **Default address:** `/-/apps/team-a/tasks/`, from the identity by that one rule. Nothing else is mapped implicitly.
+- **Host name:** a subdomain or domain exists only where an administrator sets it.
 - An app changes only when its deployment does.
 - An app per team is a deployment per team into a portal. Shared data comes from the portal's deployment.
 - Previews stay outside deployments: short-lived copies for trying a draft branch.
@@ -388,11 +400,11 @@ Today releases move neither app instances nor app approvals, an app deploy goes 
 Agreed in outline, for a later phase: a connection parameter can take a **list**, for one pipeline run against many sources, such as the databases of 40 physical sites.
 
 ```yaml
-# illustration
-connections:
-  site:                       # one database at each physical location
-    - {instance: s001, connection: site-001}
-    - {instance: s002, connection: site-002}
+# illustration: in the deployment's values
+  - parameter: site              # one database at each physical location
+    connections:
+      - {instance: s001, connection: site-001}
+      - {instance: s002, connection: site-002}
 ```
 
 - A **distinguishing column** holds the instance name, and is part of the key.
@@ -453,8 +465,9 @@ Agreed. Sync stays a project type, with one copy definition and one editor: its 
 ```yaml
 # illustration: in the build project, in place of a copy step
 name: staging.orders
-kind:
-  sync: {project: replication, mapping: pos-orders}
+type: sync-mapping
+project: replication
+mapping: pos-orders
 ```
 
 - The reference names **one mapping**, not a whole replication.
