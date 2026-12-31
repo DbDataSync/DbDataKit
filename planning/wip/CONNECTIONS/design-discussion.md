@@ -20,3 +20,9 @@ Open: where releases are authored and stored (proposed: a release project in the
 - Proposed (owner said "probably"): each deployment is its own namespace in a group; one set of tables belongs to one deployment.
 - Proposed: a release declares what it offers and what it needs; a deployment binds each need to a providing deployment; compatibility is checked column by column, in both directions. Question put to the owner: declared offers, or everything available?
 - Scenarios still to work through: Build warehouse deployments, shared Build and entity models, slim dev/test (`planning/CHANNELS.md`, open design), then app instances.
+- Owner: logical schema must be separate from physical schema in Build and semantic models, perhaps through semantic models with database views or synonyms; consider DuckDB queries over the tables (no planning task found for that).
+- Owner: a need may be filled by a definition the deployment provides, so it can be shared or owned.
+- Owner: writes to another deployment's shared model go through that model's definition and web service calls; binding it with write enabled approves the access.
+- Owner: slim dev/test starts with limits (PostgreSQL one database, SQL Server one server), loosened later by virtualization.
+- Owner: agrees things should be marked open to sharing, unsure whether on the release or the deployment. Lineage and integrity checks matter.
+- Proposed: the release says what can be shared, the deployment says who may use it and whether they may write.
