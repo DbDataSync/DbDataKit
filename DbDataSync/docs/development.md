@@ -67,8 +67,8 @@ dotnet test --filter "Category=Integration"    # needs the engines from step 1 a
 The engine's and drivers' tests are in `Shared/tests` and run on Microsoft.Testing.Platform, from the `Shared` folder:
 
 ```sh
-dotnet test --project tests/DbDataKit.Sync.Engine.Tests -- --filter-not-trait "Category=Integration"
-dotnet test --project tests/DbDataKit.Sync.Engine.Tests -- --filter-trait "Category=Integration"   # needs the engines
+dotnet test --project tests/DbDataKit.Sync.Engine.Tests --filter-not-trait "Category=Integration"
+dotnet test --project tests/DbDataKit.Sync.Engine.Tests --filter-trait "Category=Integration"   # needs the engines
 ```
 
 ## Repository layout

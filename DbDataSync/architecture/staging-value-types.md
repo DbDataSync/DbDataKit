@@ -211,4 +211,4 @@ Open for the owner: whether any of 2 to 4 should become a conversion or a refusa
   `StagingValueMatrixTests` until its `*.expected.tsv` is regenerated (`DBDATAKIT_TEST_MATRIX_UPDATE=1`) and the diff is read.
 * New source driver: add its `ReaderTypesTests` and extend section 1.
 * Run: SQL Server and PostgreSQL integration tests against the engines (`testenv/testenv.sh`), for example
-  `dotnet test tests/DbDataSync.Drivers.MsSql.Tests --filter "FullyQualifiedName~StagingValueMatrixTests|FullyQualifiedName~ReaderTypesTests"`.
+  from `Shared/`, `dotnet test --project tests/DbDataKit.Sync.Drivers.MsSql.Tests --filter-class "*StagingValueMatrixTests" --filter-class "*ReaderTypesTests"`.
