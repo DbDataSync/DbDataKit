@@ -14,7 +14,7 @@ namespace DbDataKit.Sync.Provisioning;
 /// the Sync API's <c>MetadataService</c> and <c>DriverConnectionFactory</c> for connection and credential
 /// handling: opens what it needs, closes it, no data movement.
 /// <para>
-/// Both plans come from the same code path <c>DbDataSync.TaskRunner.RunExecutor</c>'s automatic
+/// Both plans come from the same code path <c>DbDataKit.Sync.Engine.RunExecutor</c>'s automatic
 /// <c>CreateTargetTableIfMissing</c> uses (<see cref="ProvisioningColumnBuilder"/>,
 /// <see cref="CreateTargetTablePlanner"/>), so the DDL an operator previews here is the same DDL a run
 /// would generate unattended — never a second implementation that could quietly disagree.
@@ -810,7 +810,7 @@ public class MappingProvisioner(
     /// generalized via <see cref="IDialectProvider"/> specifically so a new driver never
     /// has to be remembered here; this one was never migrated to match, and MsSql-only setups never
     /// noticed because they never exercised any other branch. Same shape as
-    /// <c>DbDataSync.TaskRunner.RunExecutor.ResolveDialect</c> now, not just documented to match it.
+    /// <c>DbDataKit.Sync.Engine.RunExecutor.ResolveDialect</c> now, not just documented to match it.
     /// </summary>
     private static SqlDialect ResolveDialect(IDriver driver) =>
         (driver as IDialectProvider)?.Dialect

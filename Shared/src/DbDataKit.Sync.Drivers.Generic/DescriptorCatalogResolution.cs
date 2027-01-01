@@ -4,13 +4,13 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// Resolves a <c>driver.yaml</c> descriptor's <c>catalog</c> strategy to the actual
 /// <see cref="IDescriptorCatalog"/> a driver's spec carries — shared by every kind's own
 /// <c>FromDescriptor</c> (<c>GenericDriver.FromDescriptor</c>, <c>JdbcGenericDriver.FromDescriptor</c>
-/// in <c>DbDataSync.Drivers.Jdbc</c>), each of which supplies its own <c>default</c> —
+/// in <c>DbDataKit.Sync.Drivers.Jdbc</c>), each of which supplies its own <c>default</c> —
 /// <c>InformationSchemaQueries</c> for ADO.NET, <c>JdbcCatalog.Instance</c> (backed by
 /// <c>java.sql.DatabaseMetaData</c>) for JDBC. <c>catalog: query</c> overrides either one identically,
 /// which is the whole point of keeping this in one place rather than duplicating it per kind.
 /// <para>
 /// Takes plain strings rather than <c>DriverDescriptorYaml</c>/<c>MetadataQueriesYaml</c> directly:
-/// those live in <c>DbDataSync.Drivers.Descriptor</c>, which references this project, not the other way
+/// those live in <c>DbDataKit.Sync.Drivers.Descriptor</c>, which references this project, not the other way
 /// round.
 /// </para>
 /// </summary>

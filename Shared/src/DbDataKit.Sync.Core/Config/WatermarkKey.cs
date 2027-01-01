@@ -4,7 +4,7 @@ namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
 /// Stable identifier for a source table within a replication, used as the "SourceTable" key in
-/// DbDataSync.State's ChangeWatermarks table.
+/// DbDataKit.Sync.State's ChangeWatermarks table.
 /// <para>
 /// In Core rather than in the TaskRunner because the runner is no longer the only thing that needs
 /// it: the preview reads the stored watermark so that what it describes is the statement

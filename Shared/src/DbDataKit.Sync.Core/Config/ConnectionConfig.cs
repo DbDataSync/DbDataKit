@@ -23,7 +23,7 @@ public static class DriverIds
     /// DuckDB, embedded. Unlike the other two it is not a server: the "address" is a file path or
     /// <c>:memory:</c>, there is nothing to authenticate to, and there is no catalog worth browsing
     /// because what a DuckDB source reads is a query an operator wrote — see
-    /// <c>DbDataSync.Drivers.DuckDb.DuckDbQueryReader</c>.
+    /// <c>DbDataKit.Sync.Drivers.DuckDb.DuckDbQueryReader</c>.
     /// </summary>
     public const string DuckDb = "DuckDb";
 

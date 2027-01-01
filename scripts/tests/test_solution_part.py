@@ -12,6 +12,7 @@ import solution_part  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 STATE = r"^DbDataKit\.(State|Scheduling|Runner)(\.|$)"
+SYNC = r"^DbDataKit\.Sync\.(Engine|State|Verification|Drivers\.(MsSql|Postgres|MySql|Oracle|DuckDb|ArrowFlightSql|Jdbc))\.Tests$"
 
 SLNX = """<Solution>
   <Folder Name="/src/">
@@ -116,6 +117,19 @@ class TheSharedWorkflowTests(unittest.TestCase):
         with open(os.path.join(REPO, ".github", "workflows", "_shared.yml"), encoding="utf-8") as f:
             text = f.read()
         self.assertIn(f"STATE_TESTS: '{STATE}'", text)
+
+    def test_the_sync_tests_run_in_syncs_workflow_and_in_no_part_of_the_shared_one(self):
+        _, every = solution_part.read_projects(REPO, "Shared/DbDataKit.Shared.slnx")
+        sync = solution_part.part(every, SYNC, rest=False)
+        self.assertIn("tests/DbDataKit.Sync.Engine.Tests/DbDataKit.Sync.Engine.Tests.csproj", sync)
+        self.assertIn("tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj", sync)
+        rest = solution_part.part(every, f"({STATE})|({SYNC})", rest=True)
+        state = solution_part.part(every, STATE, rest=False)
+        self.assertFalse(set(sync) & (set(rest) | set(state)))
+        self.assertEqual(sorted(every), sorted(set(rest) | set(state) | set(sync)))
+        for workflow in ("_shared.yml", "dbdatasync-ci.yml"):
+            with open(os.path.join(REPO, ".github", "workflows", workflow), encoding="utf-8") as f:
+                self.assertIn(f"SYNC_TESTS: '{SYNC}'", f.read(), workflow)
 
     def test_the_workflow_skips_the_test_step_of_a_part_with_no_test_project(self):
         with open(os.path.join(REPO, ".github", "workflows", "_shared.yml"), encoding="utf-8") as f:

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using DbDataKit.Sync.Libraries;
-using DbDataSync.TaskRunner.Runner;
+using DbDataKit.Sync.Engine.Runner;
 using DbDataKit.Sync.Packaging;
 
 namespace DbDataSync.Cli;

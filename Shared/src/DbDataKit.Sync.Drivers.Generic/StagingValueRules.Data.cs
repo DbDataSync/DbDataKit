@@ -3,8 +3,8 @@ using DbDataKit.Dialect;
 
 namespace DbDataKit.Sync.Drivers.Generic;
 
-// GENERATED from the two checked-in matrices (tests/DbDataSync.Drivers.MsSql.Tests/StagingMatrix.mssql.expected.tsv and
-// tests/DbDataSync.Drivers.Postgres.Tests/StagingMatrix.postgres.expected.tsv; see architecture/staging-value-types.md section 2): per target engine
+// GENERATED from the two checked-in matrices (tests/DbDataKit.Sync.Drivers.MsSql.Tests/StagingMatrix.mssql.expected.tsv and
+// tests/DbDataKit.Sync.Drivers.Postgres.Tests/StagingMatrix.postgres.expected.tsv; see architecture/staging-value-types.md section 2): per target engine
 // and canonical kind, the runtime types of which no sample was stored by any column type of that kind. StagingValueMatrixTests fails if a cell it
 // stored is listed here, so this can only be stale in the harmless direction (a type refused here that the matrix later learns to store fails the test).
 // A type that is not listed passes, because the table says nothing about it (an IPAddress, a java object, ...): the provider decides, as before.

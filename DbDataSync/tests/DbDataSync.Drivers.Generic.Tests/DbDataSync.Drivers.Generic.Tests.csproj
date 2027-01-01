@@ -13,7 +13,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <!-- GenericDriverTests proves GenericDriver against a real, non-trivial engine (Postgres) without
-         referencing DbDataSync.Drivers.Postgres itself — the point is that nothing but the ADO.NET
+         referencing DbDataKit.Sync.Drivers.Postgres itself — the point is that nothing but the ADO.NET
          provider and DbDataKit.Sync.Core.Sql's PostgresDialect is needed to stand one up. -->
     <PackageReference Include="Npgsql" />
   </ItemGroup>
@@ -28,7 +28,7 @@
 
   <ItemGroup>
     <!-- Where the test engines are (DBDATAKIT_TEST_* variables); see its doc comment. -->
-    <Compile Include="..\Shared\TestEngines.cs" Link="Shared\TestEngines.cs" />
+    <Compile Include="..\..\..\Shared\tests\DbDataKit.Sync.TestSupport\TestEngines.cs" Link="Shared\TestEngines.cs" />
   </ItemGroup>
 
 </Project>

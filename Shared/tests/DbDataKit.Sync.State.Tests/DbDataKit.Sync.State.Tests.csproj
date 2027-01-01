@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- DbDataKit.Sync.State itself no longer references these two (it resolves them through
+         LibraryRegistry at runtime instead — see MsSqlStateDialect/PostgresStateDialect), but
+         StateEngineFixture still needs SqlConnectionStringBuilder/NpgsqlConnectionStringBuilder and
+         NpgsqlConnection.ClearAllPools() at compile time for its own scratch-database scaffolding,
+         which is a test concern independent of how the product resolves a connection at runtime. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.State\DbDataKit.Sync.State.csproj" />
+    <!-- the shared state types come with the project reference; StateDatabase is Sync's own (plan 13, U04) -->
+    <Using Include="DbDataKit.State" />
+    <Using Include="DbDataKit.Monitoring" />
+    <Using Include="DbDataKit.Sync.State.StateDatabase" Alias="StateDatabase" />
+    <!-- LibraryRegistry/LibraryInstaller/KnownLibraries — LibraryInstallFixture uses these to restore
+         microsoft-data-sqlclient/npgsql for real, once per test class, the same way
+         the descriptor-driver tests do for MySqlConnector. -->
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Libraries\DbDataKit.Sync.Libraries.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- One scratch-database teardown for every test project that makes one; see its doc comment. -->
+    <Compile Include="..\DbDataKit.Sync.TestSupport\MsSqlScratch.cs" Link="Shared\MsSqlScratch.cs" />
+    <!-- Where the test engines are (DBDATAKIT_TEST_* variables); see its doc comment. -->
+    <Compile Include="..\DbDataKit.Sync.TestSupport\TestEngines.cs" Link="Shared\TestEngines.cs" />
+  </ItemGroup>
+
+</Project>

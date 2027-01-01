@@ -8,7 +8,7 @@ DbDataSync is a cross-database replication tool. You define a replication in a s
 [dbdatakit console](https://github.com/DbDataSync/DbDataKit/blob/main/DbDataKit/README.md)) or as the files of a configuration repository — the source table,
 the target table, column mappings, a schedule, and how changes are processed — publish it to a **Runner**, and the Runner keeps the target in sync with
 DbDataSync's engine. It does a full initial load, then applies incremental changes on a schedule or on demand. The Sync server was deleted (plan 33 SC23):
-`dbdatasync` is a command line on a configuration repository, and the engine (the program `dbdatasync-runtime`, built from `DbDataSync.TaskRunner`, in the package `dbdatasync-runtime`) is what a Runner runs.
+`dbdatasync` is a command line on a configuration repository, and the engine (the shared library `DbDataKit.Sync.Engine`, run by the program `dbdatasync-runtime`, built from `DbDataSync.TaskRunner`, in the package `dbdatasync-runtime`) is what a Runner runs.
 
 A replication's source and target can be different engines — a SQL Server source can feed a
 PostgreSQL target, for example. Support varies by engine:
@@ -29,14 +29,14 @@ PostgreSQL target, for example. Support varies by engine:
 | Feature                       | SQL Server                     | PostgreSQL                | MySQL / MariaDB           | Oracle                            | DuckDB           |
 | ------------------------------ | ------------------------------- | -------------------------- | --------------------------- | ----------------------------------- | ------------------ |
 | Source (read from)            | Yes                             | Yes                        | Yes                         | Yes                                  | Yes (query only) |
-| Target (write to)             | Yes                             | Yes                        | Yes                         | Yes                                  | No               |
+| Target (write to)             | Yes                             | Yes                        | Yes                         | Yes                                  | Sample runs (a file) |
 | Incremental sync              | Native (Change Tracking / CDC)  | Native (logical decoding)  | Watermark column             | Native (Flashback Version Query)    | N/A              |
-| Change writer for an incremental pass (inserts, updates, deletes) | `ChangeApply` (default) or `MsSqlMerge` | `ChangeApply` (default)    | `ChangeApply` (default)      | `ChangeApply` (default)             | N/A              |
-| Backfill / batch reload       | Yes                             | Yes                        | Yes                         | Yes                                  | N/A              |
-| Bulk staging                  | Native (SqlBulkCopy)            | Native (binary COPY)       | Generic (batched insert)     | Generic (batched insert)            | N/A              |
+| Change writer for an incremental pass (inserts, updates, deletes) | `ChangeApply` (default) or `MsSqlMerge` | `ChangeApply` (default)    | `ChangeApply` (default)      | `ChangeApply` (default)             | `ChangeApply` (default)|
+| Backfill / batch reload       | Yes                             | Yes                        | Yes                         | Yes                                  | Yes              |
+| Bulk staging                  | Native (SqlBulkCopy)            | Native (binary COPY)       | Generic (batched insert)     | Generic (batched insert)            | Generic (batched insert)|
 | Direct bulk load (no staging) | Yes (`PassThrough` + `MsSqlBulkInsert`) | Not yet                    | Not yet                      | Not yet                             | N/A              |
 | Delete detection (reconcile)  | Yes                             | Yes                        | Yes                         | Yes                                  | N/A              |
-| SCD2 target                   | Yes                             | Yes                        | Yes                         | Yes                                  | N/A              |
+| SCD2 target                   | Yes                             | Yes                        | Yes                         | Yes                                  | No               |
 
 Direct bulk load writes a full load or reload straight into the target instead of staging it first, with
 a clear-first choice of delete or truncate — see
@@ -45,8 +45,11 @@ other engines still stage first; each needs its own direct-load writer.
 
 Every engine above also offers `TriggerAudit`, a portable trigger-based option — see
 [Replication concepts](docs/replication-concepts.md#reader-kinds).
-DuckDB is a source only, for query-based sources like Parquet, CSV, an S3 glob, or an attached
-database. It is not a replication target. **Arrow Flight SQL** is also a source only — a reload of a
+DuckDB reads through a query, for sources like Parquet, CSV, an S3 glob, or an attached database. A DuckDB
+file is also a target for a replication run on sample data: rows are staged into a table in the file with
+batched inserts, then applied with `ChangeApply` on an incremental pass or `DeleteInsert` on a reload, so a
+replication from one DuckDB file into another needs no database server. A sync project does not offer DuckDB
+as a target for a deployed replication. **Arrow Flight SQL** is also a source only — a reload of a
 table or query from any server speaking the protocol, usually a SQL proxy, with basic or bearer-token
 authentication; see [Drivers and libraries](docs/drivers-and-libraries.md#arrow-flight-sql).
 

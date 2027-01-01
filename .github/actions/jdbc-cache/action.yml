@@ -1,6 +1,6 @@
 name: Cache the jars of the JDBC test projects
 description: >
-  Puts the jars the JDBC test projects download from Maven Central (DbDataSync.Drivers.Jdbc.Tests: the PostgreSQL JDBC driver and the decoy jar) into
+  Puts the jars the JDBC test projects download from Maven Central (DbDataKit.Sync.Drivers.Jdbc.Tests: the PostgreSQL JDBC driver and the decoy jar) into
   .jdbc-jars/ (restored from the Actions cache, keyed on the hash of the project file that names them, or downloaded once on a miss, with retries and
   Google's mirror of Maven Central as the second source, and saved), and sets DBDATAKIT_TEST_JDBC_JARS to that folder for the rest of the job, so the
   build finds the jars there and makes no request to Maven Central. Needs the repository checked out and the .NET SDK set up (the project's own
@@ -13,7 +13,7 @@ runs:
       id: key
       shell: bash
       env:
-        PROJECT_HASH: ${{ hashFiles('DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj') }}
+        PROJECT_HASH: ${{ hashFiles('Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj') }}
       run: |
         # the key is the hash of the project file that names the jars and their versions: a changed version is a miss, never a stale hit
         echo "key=jdbc-jars-${RUNNER_OS}-${PROJECT_HASH}" >> "$GITHUB_OUTPUT"
@@ -34,7 +34,7 @@ runs:
       working-directory: ${{ github.workspace }}
       # the project's own targets: each jar from Maven Central, then from Google's mirror, each with retries; nothing is built
       run: |
-        dotnet msbuild DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj -t:DownloadJdbcJars -p:SkipJdbc=false "-p:JdbcJarFolder=$DIR/" -nologo -v:m
+        dotnet msbuild Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj -t:DownloadJdbcJars -p:SkipJdbc=false "-p:JdbcJarFolder=$DIR/" -nologo -v:m
         ls -l .jdbc-jars
     - name: Save the jars
       if: ${{ steps.restore.outputs.cache-hit != 'true' }}

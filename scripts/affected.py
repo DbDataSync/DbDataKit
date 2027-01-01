@@ -64,6 +64,10 @@ class Suite:
         self.workflow, self.folders, self.builds, self.web, self.windows = workflow, tuple(folders), tuple(builds), tuple(web), windows
 
 
+# The projects of Sync's engine and drivers under Shared/src, each with its tests under Shared/tests (DbDataKit.Sync.<name>.Tests).
+SYNC_ENGINE_PROJECTS = ("Engine", "State", "Tracking", "Planning", "Verification", "Drivers.MsSql", "Drivers.Postgres", "Drivers.MySql",
+                        "Drivers.Oracle", "Drivers.DuckDb", "Drivers.ArrowFlightSql", "Drivers.Jdbc")
+
 SUITES = {
     "repo": Suite("repo-checks.yml"),
     "shared": Suite("shared-ci.yml", folders=["Shared/", "DbDataSandbox/", "DbDataHost/"], windows=True),
@@ -82,7 +86,11 @@ SUITES = {
                       "shell", "admin", "gateway", "runner", "app-store"]),
     "runner": Suite("dbdatarunner-ci.yml", folders=["DbDataRunner/"]),
     "store": Suite("dbdatastore-ci.yml", folders=["DbDataStore/"]),
-    "sync": Suite("dbdatasync-ci.yml", folders=["DbDataSync/"], web=["shell", "admin"]),
+    # Sync's engine and drivers are shared libraries; their tests need Sync's test engines, which only Sync's jobs start
+    "sync": Suite("dbdatasync-ci.yml", folders=["DbDataSync/"] + [f"Shared/{kind}/DbDataKit.Sync.{name}{suffix}/"
+                                                               for name in SYNC_ENGINE_PROJECTS
+                                                               for kind, suffix in (("src", ""), ("tests", ".Tests"))]
+                  + ["Shared/tests/DbDataKit.Sync.TestSupport/"], web=["shell", "admin"]),
     "workspace": Suite("dbdataworkspace-ci.yml", folders=["DbDataWorkspace/"]),
     # the ODBC proxy's Windows install joins a console built from the same commit
     "odbcproxy": Suite("dbdataodbcproxy-ci.yml", folders=["DbDataOdbcProxy/"], builds=["DbDataKit/src/DbDataKit.Server/DbDataKit.Server.csproj"], windows=True),
@@ -215,7 +223,9 @@ PLATFORM_LINE = re.compile(
 
 # Tests that read the sources of another folder (a scan, a list compared with a registry): a change there makes them changed.
 READS = {
-    "Shared/tests/DbDataKit.Sync.Drivers.Abstractions.Tests/DbDataKit.Sync.Drivers.Abstractions.Tests.csproj": ["DbDataSync/src/"],
+    "Shared/tests/DbDataKit.Sync.Drivers.Abstractions.Tests/DbDataKit.Sync.Drivers.Abstractions.Tests.csproj":
+        ["Shared/src/DbDataKit.Sync.Drivers.MsSql/", "Shared/src/DbDataKit.Sync.Drivers.Postgres/", "Shared/src/DbDataKit.Sync.Engine/",
+         "Shared/src/DbDataKit.Sync.Verification/", "Shared/src/DbDataKit.Sync.Scripting/"],
     "Shared/tests/DbDataKit.Transfer.Tests/DbDataKit.Transfer.Tests.csproj": ["DbDataBuild/src/"],
     "Shared/tests/DbDataKit.Connections.Descriptor.Tests/DbDataKit.Connections.Descriptor.Tests.csproj":
         ["DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"],

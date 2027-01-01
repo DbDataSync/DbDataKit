@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587</NoWarn>   <!-- doc comments on positional record parameters, and param tags of only some parameters -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Generic\DbDataKit.Sync.Drivers.Generic.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Scripting.Abstractions\DbDataKit.Sync.Scripting.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Parquet.Net" />
+    <!-- Reads the parquet a check produced, with SQL. A result can have millions of groups, and
+         paging one by hand means re-implementing predicate pushdown and offset over row groups —
+         which is a lot of engineering to end up slower than a database that already does it.
+         ExcludeAssets="runtime;native" — see DbDataKit.Sync.Drivers.DuckDb.csproj's comment for the
+         mechanism, identical here. VerificationResultQuery.cs still `new DuckDBConnection(...)`
+         directly. -->
+    <PackageReference Include="DuckDB.NET.Data" ExcludeAssets="runtime;native" />
+  </ItemGroup>
+
+</Project>

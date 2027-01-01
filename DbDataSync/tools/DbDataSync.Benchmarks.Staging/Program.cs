@@ -4,8 +4,8 @@ using DbDataSync.Benchmarks;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
-using DbDataSync.Drivers.MsSql;
-using DbDataSync.Drivers.Postgres;
+using DbDataKit.Sync.Drivers.MsSql;
+using DbDataKit.Sync.Drivers.Postgres;
 using Microsoft.Data.SqlClient;
 using Npgsql;
 

@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587</NoWarn>   <!-- doc comments on positional record parameters, and param tags of only some parameters -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Generic\DbDataKit.Sync.Drivers.Generic.csproj" />
+    <!-- For DriverDescriptorYaml, so JdbcGenericDriver.FromDescriptor can read one directly.
+         One-directional — DbDataKit.Sync.Drivers.Descriptor does not reference this project back; it finds
+         JdbcGenericDriver at runtime via Type.GetType on driver.yaml's own `base` type name, which only
+         needs the assembly loadable (see DbDataSync.TaskRunner's own reference to
+         this project), not a compile-time reference from Descriptor itself. -->
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Descriptor\DbDataKit.Sync.Drivers.Descriptor.csproj" />
+    <!-- For FilesPaths, so JdbcGenericDriver.FromDescriptor can resolve driverJarPaths'
+         names against <repo>/files/. Already reachable transitively through Descriptor's own reference
+         to it (for LibraryRegistry) — stated explicitly here anyway, the same preference this project's
+         own Descriptor reference comment above already models. -->
+    <ProjectReference Include="..\DbDataKit.Sync.Libraries\DbDataKit.Sync.Libraries.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Excluded like every sibling driver's client library (Npgsql/MySqlConnector's own
+         ExcludeAssets="runtime") — resolved instead from <repo>/libraries/ikvm/lib/ at runtime via
+         LibraryRegistry (JdbcDriver.RequiredLibraryId => "ikvm"). IKVM's own package shape needs more
+         than "runtime" excluded, confirmed empirically rather than assumed: its bundled per-RID JRE
+         image (ikvm/<rid>/{bin,lib}/..., ikvm.properties) and native libikvm.so are copied by the
+         package's own buildTransitive targets and native-asset group, neither of which
+         ExcludeAssets="runtime" alone touches — building a throwaway probe with only "runtime" excluded
+         still left ikvm/, ikvm.properties and libikvm.so sitting in this project's own build output.
+         "build;buildTransitive;native" added on top stops all of it, confirmed by inspecting the build
+         output with each combination. What remains (a compile-time reference assembly from the
+         package's own ref/net8.0/) is exactly what Postgres/MySql already rely on for Npgsql/
+         MySqlConnector — this project compiles against IKVM's types the same way, just with more asset
+         groups needing the same exclusion IKVM's own unusual packaging happens to require. Verified with a real JDBC connection through IKVM resolved
+         entirely from a separate libraries/ikvm/lib/ directory, not this project's own output, and
+         re-verified against 8.16.1's package layout (no new asset group appeared). -->
+    <PackageReference Condition="'$(SkipJdbc)' != 'true'" Include="IKVM" ExcludeAssets="runtime;build;buildTransitive;native" />
+  </ItemGroup>
+
+  <!-- SkipJdbc (root Directory.Build.props; docs/testing-environment.md, "Fast verifier runs"): this project builds nothing, so no IKVM, JRE image or jar is restored or downloaded. -->
+  <PropertyGroup Condition="'$(SkipJdbc)' == 'true'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <Target Name="SkipJdbcNotice" BeforeTargets="CoreCompile" Condition="'$(SkipJdbc)' == 'true'">
+    <Message Importance="high" Text="$(MSBuildProjectName): SkipJdbc is set, nothing was built (unset DBDATAKIT_TEST_SKIP_JDBC for the JDBC projects)." />
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataKit.Sync.Drivers.Jdbc.Tests" />
+  </ItemGroup>
+
+</Project>

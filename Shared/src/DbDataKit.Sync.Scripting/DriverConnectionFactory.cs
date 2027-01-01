@@ -69,7 +69,7 @@ public sealed class DriverConnectionFactory(
     /// The actual check-install-register sequence (including the concurrent-first-touch
     /// synchronization <c>ConcurrentRunsIntegrationTests</c> found a real race in) moved to
     /// <see cref="BuiltInDriverLibraries.EnsureInstalledAsync"/>, shared with
-    /// <c>DbDataSync.TaskRunner</c>'s own connection-opening path — see that class's own doc comment for
+    /// <c>DbDataKit.Sync.Engine</c>'s own connection-opening path — see that class's own doc comment for
     /// why a second, independent process needed the identical sequence rather than depending on this one
     /// having already run first.
     /// </para>

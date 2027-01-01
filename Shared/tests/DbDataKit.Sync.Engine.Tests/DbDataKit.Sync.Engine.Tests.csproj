@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- This test project's own scaffolding (RunExecutorIntegrationTests.cs,
+         Scd2NaturalKeyIntegrationTests.cs) uses Microsoft.Data.SqlClient directly to set up a scratch
+         SQL Server database, previously supplied transitively through DbDataKit.Sync.Drivers.MsSql's own
+         (now ExcludeAssets="runtime") PackageReference. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- the runner's own state (progress, runs, scheduling) on PostgreSQL, when DBDATAKIT_TEST_POSTGRES is set -->
+    <PackageReference Include="Npgsql" />
+    <!-- the targets of ChangeApplyReplicationTests (plan 28c, CW01): the other engines' providers, which the driver projects exclude at run time -->
+    <PackageReference Include="MySqlConnector" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" />
+    <!-- DuckDbTargetTests: the DuckDB files a replication reads and writes, opened by the test itself -->
+    <PackageReference Include="DuckDB.NET.Data" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Engine\DbDataKit.Sync.Engine.csproj" />
+    <!-- the runtime package's program (dbdatasync-runtime), built beside the tests: the drains on a runner start it from its own build output -->
+    <ProjectReference Include="..\..\..\DbDataSync\src\DbDataSync.TaskRunner\DbDataSync.TaskRunner.csproj" ReferenceOutputAssembly="false" />
+    <!-- the runner a drain is run by in DrainOnTheRunnerTests (plan 28c, E03): its executor and the listener tasks speak to -->
+    <ProjectReference Include="..\..\src\DbDataKit.Runner\DbDataKit.Runner.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Runner.Protocol.Server\DbDataKit.Runner.Protocol.Server.csproj" />
+    <!-- the runner's state database on each engine that is up (RunnerRig) -->
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State.Core\DbDataKit.Testing.State.Core.csproj" />
+    <Using Include="DbDataKit.State" />
+    <Using Include="DbDataKit.Monitoring" />   <!-- plan 13, U04 -->
+    <Using Include="DbDataKit.Sync.State.StateDatabase" Alias="StateDatabase" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- One scratch-database teardown for every test project that makes one; see its doc comment. -->
+    <Compile Include="..\DbDataKit.Sync.TestSupport\MsSqlScratch.cs" Link="Shared\MsSqlScratch.cs" />
+    <Compile Include="..\DbDataKit.Sync.TestSupport\TestEngines.cs" Link="Shared\TestEngines.cs" />
+  </ItemGroup>
+
+  <!-- documentation the tests read: scripts/affected.py runs them when it changes (scripts/check_test_doc_reads.py) -->
+  <ItemGroup>
+    <TestReadsDoc Include="..\..\..\DbDataSync\architecture\runner-coverage-matrix.md" />
+  </ItemGroup>
+
+  <Import Project="..\..\build\DuckDb.Native.targets" />
+</Project>

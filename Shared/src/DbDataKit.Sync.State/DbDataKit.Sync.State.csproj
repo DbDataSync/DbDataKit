@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587</NoWarn>   <!-- doc comments on positional record parameters, and param tags of only some parameters -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
+    <!-- MsSql/PostgresStateDialect resolve their DbConnection through LibraryRegistry
+         instead of a direct Microsoft.Data.SqlClient/Npgsql PackageReference — see those two classes'
+         own doc comments. -->
+    <ProjectReference Include="..\DbDataKit.Sync.Libraries\DbDataKit.Sync.Libraries.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Packaging\DbDataKit.Sync.Packaging.csproj" />   <!-- RunnerTaskNames and the catalog library of each built-in driver -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Scheduling\DbDataKit.Scheduling.csproj" />   <!-- the work queue and the run lock; plan 13, M03 -->
+    <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />   <!-- the engine, dialects and the identity and notification stores; plan 13, U04 -->
+    <Using Include="DbDataKit.State" />
+    <Using Include="DbDataKit.Monitoring" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- SQLite is the default and the only engine an unconfigured deployment ever opens, so it stays a
+         hard reference; it is also offline and serverless, so it is not resolved through
+         LibraryRegistry. Microsoft.Data.SqlClient and Npgsql are no longer referenced here at all — an operator
+         on StateEngine MsSql/Postgres runs `dbdatasync library install
+         microsoft-data-sqlclient`/`npgsql` once instead (see StateDatabase.FromOptions). -->
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataKit.Sync.State.Tests" />   <!-- the upgrade test applies the schema up to a chosen script -->
+  </ItemGroup>
+
+</Project>

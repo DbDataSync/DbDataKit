@@ -11,7 +11,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// question: translate the source's introspected <see cref="ColumnMetadata"/> through the mapping's
 /// <see cref="ColumnMapping"/> list into something expressed in the target's names. And shared for the
 /// same reason — the provisioning plan previews what would be derived and
-/// <c>DbDataSync.TaskRunner.RunExecutor</c> derives it at run time, and a preview computed by a second
+/// <c>DbDataKit.Sync.Engine.RunExecutor</c> derives it at run time, and a preview computed by a second
 /// code path is a preview that can quietly disagree with what runs.
 /// </para>
 /// <para>

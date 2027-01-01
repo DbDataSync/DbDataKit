@@ -109,7 +109,7 @@ library installed before they can actually connect to anything, exactly like a d
 | `Postgres` | `npgsql` | Watermark, TriggerAudit, BatchReload, KeyReconcile and `PgLogicalSlot` (logical decoding through wal2json) readers; binary `COPY` staging. `pgoutput` is not supported yet |
 | `MySql` | `mysql-connector` | MySQL and MariaDB, one driver — Watermark, TriggerAudit, BatchReload and KeyReconcile readers; the binlog-based native alternative is not supported yet |
 | `Oracle` | `oracle-managed-data-access` | Watermark, TriggerAudit, BatchReload, KeyReconcile, and Flashback Version Query readers; LogMiner is not supported yet |
-| `DuckDb` | `duckdb` (installs itself — see above) | embedded, file path or `:memory:`, nothing to authenticate to |
+| `DuckDb` | `duckdb` (installs itself — see above) | embedded, file path or `:memory:`, nothing to authenticate to; a query source, and a file as a target for a run on sample data (the generic staging table, `ChangeApply` and `DeleteInsert`; the engine registry gives DuckDB no Sync target role, so a sync project does not offer it); a target table's columns are listed, its tables are not |
 | `ArrowFlightSql`, `ArrowFlightSqlMsSql`, `ArrowFlightSqlPostgres`, `ArrowFlightSqlMySql`, `ArrowFlightSqlOracle`, `ArrowFlightSqlDuckDb` | none — ships with the tool | source only, read over Arrow Flight SQL; one driver per SQL dialect — see [Arrow Flight SQL](#arrow-flight-sql) |
 
 Configuring a connection with `DriverType: MsSql`/`Postgres`/`MySql`/`Oracle` before its library is
@@ -170,7 +170,7 @@ talking to.
 ### Descriptor drivers
 
 A descriptor is a YAML file at `<RepoRoot>/drivers/<id>/driver.yaml`, loaded at process startup by both
-`dbdatasync` and `DbDataSync.TaskRunner` — no compiling, no restart-the-build. It describes an engine
+`dbdatasync` and the engine's program `dbdatasync-runtime` — no compiling, no restart-the-build. It describes an engine
 DbDataSync has no hand-written driver for in terms the existing generic readers/staging/writers already
 know how to drive: identifier quoting, parameter placeholders, row-limiting syntax, and a native-type →
 canonical-type map. It reads from `information_schema` for catalog discovery, so it fits any engine that

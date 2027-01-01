@@ -94,7 +94,7 @@ class WorkflowFilterTests(unittest.TestCase):
         for f in CODE:
             suites = affected.affected(REPO, [f, "planning/ROLES.md"])["suites"]
             self.assertTrue(any(s["run"] for name, s in suites.items() if name != "repo"), f)
-        for scanned in ["Shared/src/DbDataKit.Store/Store.cs", "DbDataSync/src/DbDataSync.TaskRunner/Runner/SetPreflight.cs",
+        for scanned in ["Shared/src/DbDataKit.Store/Store.cs", "Shared/src/DbDataKit.Sync.Engine/Runner/SetPreflight.cs",
                         "DbDataBuild/src/DbDataBuild.Execution/MutationGate.cs", "DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"]:
             self.assertTrue(affected.affected(REPO, [scanned])["suites"]["shared"]["run"], scanned)
 
