@@ -66,16 +66,17 @@ public static class SemanticChecks
         // relationships: orphan keys on the many side, repeated keys on the one side
         foreach (var r in compiled.Relationships)
         {
-            if (r.DeclaredAt is not null) continue;       // a foreign key of a model: tested by ForeignKeyChecks, whether or not a semantic file reads it
+            if (r.DeclaredAt is not null && r.Key is null) continue;       // a foreign key of a model: tested by ForeignKeyChecks, whether or not a semantic file reads it
             if (Dialect(r.Source) is not { } dialect) continue;
             var from = compiled.Tables.First(t => t.Model == r.FromModel && t.Source == r.Source).Physical.Name;
             var to = compiled.Tables.First(t => t.Model == r.ToModel && t.Source == r.Source).Physical.Name;
-            var (line, column) = authored.Locate($"$.relationships[{r.AuthoredIndex}]");
+            // a key call is not written in the semantic file: its check points at the query that calls the key
+            var (file, line, column) = r.DeclaredAt is { } call ? (call.File, call.Line, 0) : authored.Locate($"$.relationships[{r.AuthoredIndex}]") is var written ? (model.File, written.Line, written.Column) : default;
             var baseName = r.Name.Contains('@') ? r.Name[..r.Name.IndexOf('@')] : r.Name;
             checks.Add(new SemanticCheck($"semantic.{catalog}.relationship.{baseName}.orphans@{Connection(r.Source)}", "relationship_orphans", catalog, r.Source, Connection(r.Source), config.Connections[Connection(r.Source)].Engine,
-                $"every key of `{r.FromModel}` ({string.Join(", ", r.FromColumns)}) is a key of `{r.ToModel}` (relationship `{baseName}`)", [r.FromModel, r.ToModel], model.File, line, column, OrphansSql(dialect, from, r.FromColumns, to, r.ToColumns)));
+                $"every key of `{r.FromModel}` ({string.Join(", ", r.FromColumns)}) is a key of `{r.ToModel}` (relationship `{baseName}`)", [r.FromModel, r.ToModel], file, line, column, OrphansSql(dialect, from, r.FromColumns, to, r.ToColumns)));
             checks.Add(new SemanticCheck($"semantic.{catalog}.relationship.{baseName}.grain@{Connection(r.Source)}", "relationship_grain", catalog, r.Source, Connection(r.Source), config.Connections[Connection(r.Source)].Engine,
-                $"`{r.ToModel}` has one row for each ({string.Join(", ", r.ToColumns)}) (relationship `{baseName}`)", [r.ToModel], model.File, line, column, GrainSql(dialect, to, r.ToColumns)));
+                $"`{r.ToModel}` has one row for each ({string.Join(", ", r.ToColumns)}) (relationship `{baseName}`)", [r.ToModel], file, line, column, GrainSql(dialect, to, r.ToColumns)));
         }
         return new(checks, skipped);
     }

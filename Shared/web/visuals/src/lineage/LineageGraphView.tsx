@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Background, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import { layoutLineage } from './layout'
-import { COLUMN_HEIGHT, HEADER_HEIGHT, kindLabel, projectLineage } from './project'
+import { COLUMN_HEIGHT, HEADER_HEIGHT, kindLabel, linkWords, projectLineage } from './project'
 import { reach } from './reach'
 import { runLabel, runsOfLinks, runState, type LineageRunDoc } from './runs'
 import type { LineageCard, LineageGraphDoc, PlacedCard } from './types'
@@ -85,7 +85,7 @@ export function LineageGraphView({ graph, initiallyExpanded = [], height = 600, 
       style: reached && (stateOf(link.from) === 'dim' || stateOf(link.to) === 'dim' || (stateOf(link.from) === 'downstream' && stateOf(link.to) === 'upstream')) ? { opacity: 0.15 } : undefined,
       sourceHandle: link.fromColumn ? `out:${link.fromColumn}` : 'out', targetHandle: link.toColumn ? `in:${link.toColumn}` : 'in',
       markerEnd: { type: MarkerType.ArrowClosed }, className: `lineage-link lineage-link-${link.kind}${linkRuns.has(link.id) ? ` lineage-run-${linkRuns.get(link.id)!.outcome} lineage-run-${runState(linkRuns.get(link.id)!)}` : ''}`,
-      label: runLabel(link.folded > 1 ? `${link.kind} (${link.folded})` : link.kind, linkRuns.get(link.id)), data: { detail: link.detail, run: linkRuns.get(link.id)?.outcome, state: linkRuns.has(link.id) ? runState(linkRuns.get(link.id)!) : undefined },
+      label: runLabel(linkWords(link), linkRuns.get(link.id)), data: { detail: link.detail, run: linkRuns.get(link.id)?.outcome, state: linkRuns.has(link.id) ? runState(linkRuns.get(link.id)!) : undefined },
     }))
     return { nodes, edges }
   }, [graph, expanded, selected, runs])
