@@ -30,8 +30,12 @@ public sealed class MySqlLibraryLoadTests : IAsyncLifetime
     [Fact]
     public void MySqlConnector_IsReferencedOnlyByItsOwnBuiltInDriver_WithRuntimeAssetsExcluded()
     {
+        // Sync's projects: DbDataSync/ and the DbDataKit.Sync.* libraries and tests under Shared/
         var repoRoot = FindRepoRoot();
-        var csprojFiles = Directory.EnumerateFiles(repoRoot, "*.csproj", SearchOption.AllDirectories)
+        var folders = new[] { Path.Combine(repoRoot, "DbDataSync") }
+            .Concat(new[] { "src", "tests" }.SelectMany(kind =>
+                Directory.EnumerateDirectories(Path.Combine(repoRoot, "Shared", kind), "DbDataKit.Sync.*")));
+        var csprojFiles = folders.SelectMany(folder => Directory.EnumerateFiles(folder, "*.csproj", SearchOption.AllDirectories))
             .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                      && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
 
@@ -67,7 +71,7 @@ public sealed class MySqlLibraryLoadTests : IAsyncLifetime
             new HashSet<string>
             {
                 "DbDataKit.Sync.Drivers.MySql.csproj", "DbDataKit.Sync.Drivers.MySql.Tests.csproj",
-                "DbDataSync.TaskRunner.csproj", "DbDataSync.Cli.csproj",
+                "DbDataKit.Sync.Engine.csproj", "DbDataSync.TaskRunner.csproj", "DbDataSync.Cli.csproj",
                 "DbDataKit.Sync.Engine.Tests.csproj",
             },
             referencingProjects.ToHashSet());
@@ -127,8 +131,8 @@ public sealed class MySqlLibraryLoadTests : IAsyncLifetime
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "DbDataSync.slnf")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "DbDataKit.slnx")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("Could not find the repo root (DbDataSync.slnf).");
+        return dir?.FullName ?? throw new InvalidOperationException("Could not find the repository root (DbDataKit.slnx).");
     }
 }

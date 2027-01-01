@@ -24,6 +24,9 @@ public sealed class StagingValueMatrixTests(MsSqlTestDatabase db) : IClassFixtur
     // A time-only string stored in a date-and-time column takes the server's current date, so the file names it instead of the day it was written.
     private static readonly string Today = DateTime.UtcNow.ToString("yyyy-MM-dd");
 
+    // a string such as "1.5" parses as a day of the current year, so the stored date's year is written as <this year>
+    private static readonly string ThisYearsDay = DateTime.Now.Year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture) + "-01-05";
+
     private static string ExpectedPath([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "StagingMatrix.mssql.expected.tsv");
 
     [Fact]
@@ -56,7 +59,7 @@ public sealed class StagingValueMatrixTests(MsSqlTestDatabase db) : IClassFixtur
                     finally { await staging.CleanupAsync(connection, staged, CancellationToken.None); }
                 }
                 catch (Exception ex) { outcome = StagingMatrix.Refused(ex, value.Instance.GetType().Name); }
-                actual.Add($"{type}\t{value.Name}\t{outcome.Replace(Today, "<today>")}");
+                actual.Add($"{type}\t{value.Name}\t{outcome.Replace(Today, "<today>").Replace(ThisYearsDay, "<this year>-01-05")}");
             }
         }
 
