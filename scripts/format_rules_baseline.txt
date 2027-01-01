@@ -1,0 +1,87 @@
+# The formats of docs/formats.json that existed before the rules for a new file format (docs/formats.md), and how each differs from them.
+# check_formats.py does not hold these to the rules, and prints the ones that differ. A new format never gets a line here. A format that is
+# changed to keep the rules loses its line and names an `example` in docs/formats.json; a format that is removed loses its line.
+model: no `schema:` line (`schemaVersion`); camelCase keys
+connection
+view-spec: no `schema:` line (`schemaVersion`); camelCase keys
+app: no `schema:` line (`schemaVersion`); camelCase keys
+dashboard: `type:` names a widget's type
+report: `type:` names a widget's type
+page: `type:` names a widget's type
+semantic-package: no `schema:` line (`version`)
+build-model: no `schema:` line (`schemaVersion`); camelCase keys
+build-model-test: no `schema:` line
+sync-task-config: no `schema:` line (`schemaVersion`); camelCase keys
+sync-mapping-config: no `schema:` line (`schemaVersion`); camelCase keys
+sync-script-config: no `schema:` line (`schemaVersion`); camelCase keys
+package
+release: camelCase keys
+update-plan: camelCase keys
+knowledge: no `schema:` line (`knowledge:`)
+agent: no `schema:` line (`agent:`); hyphens in keys
+agent-policy: no `schema:` line (`agent-policy:`); hyphens in keys
+evaluation: no `schema:` line (`evaluation:`); hyphens in keys
+conversation: no `schema:` line (`conversation:`); hyphens in keys
+backlog-workflow
+work-item: `type:` names a work item's type
+knowledge-project: no `schema:` line (`knowledge-project:`); hyphens in the first key
+build-metadata: no `schema:` line (`build-metadata:`); hyphens in the first key
+embedding-model: no `schema:` line (`embedding-model:`); hyphens in the first key
+alerts: no `schema:` line (`alerts:`)
+channels
+bindings: no `schema:` line (`bindings:`)
+catalog-cache
+gateway-publish
+http-recording
+report-catalog: no `schema:` line (`schemaVersion`)
+secret-key: no `schema:` line (`format` and `version`)
+package-lineage
+join-request
+server-settings
+build-record
+table-file: no `schema:` line
+seed-delete-guards: no `schema:` line; camelCase keys (`maxRatio`)
+relay-framing: a protocol with its version in a byte
+host-settings
+host-front-plan
+host-front-header: a header with its version as `v1`
+host-rollback
+host-api: a protocol with a version number
+release-images
+egress-settings: no `schema:` line (a `version` line)
+odbc-proxy: a protocol with camelCase keys
+release-trust
+kerberos-account: no `schema:` line (`format`)
+runner-group
+vault-audit
+host-vault-audit: no `schema:` line (`version`)
+host-egress-lists: no `schema:` line (`version`)
+definition-bindings
+workspace-settings
+gateway-host-names
+gateway-outbound
+console-outbound
+gateway-signatures
+gateway-link
+config-copy: no `schema:` line (`format`)
+gateway-config: no `schema:` line (`schemaVersion`); camelCase keys
+vm-record
+vm-channel: a protocol with its version in `channel`
+trust-policy
+published-policy
+signer-records
+signer-records-copy
+signer-protocol
+management-key
+key-list
+downloaded-dependencies
+service-log: a database file, its version in `user_version`
+host-suite-key: no `schema:` line (`version`)
+host-vault-keys: no `schema:` line (`version`)
+proxy-settings
+console-logs
+link-book
+app-instance: no `schema:` line
+host-bindings
+build-answers: no `schema:` line
+action: no `schema:` line (`action:`)
