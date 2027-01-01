@@ -157,24 +157,30 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         new { server, family = (string)item["family"]!, name = (string)item["name"]!, definitionKind = (string?)item["definitionKind"], slot = (string?)item["slot"], channel = (string?)item["channel"], expected = (string?)item["there"] };
 
     [Fact]
-    public async Task An_install_whose_production_channels_are_live_eu_and_live_us_keeps_its_list_sends_it_to_each_server_and_reads_production_from_it()
+    public async Task An_install_whose_production_channels_are_live_eu_and_live_us_keeps_its_lifecycle_sends_it_to_each_server_and_reads_production_from_its_kinds()
     {
         var live = new
         {
             channels = new object[]
             {
-                new { name = "live-eu", production = true },
-                new { name = "live-us", production = true },
-                new { name = "test-us", reads_from = "live-us" },
-                new { name = "prod", reads_from = "live-eu" },
+                new { name = "live-eu", kind = "production" },
+                new { name = "live-us", kind = "production" },
+                new { name = "test-us", kind = "test", may_read = new[] { "live-us" } },
+                new { name = "prod", kind = "test", may_read = new[] { "live-eu" } },
             },
         };
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Put, "/api/channels", _viewer, live)).Status);
+        // a new install's lifecycle is in the configuration repository from the start: dev, test and prod, with prod of kind production
+        var config = _app.Services.GetRequiredService<ConsoleConfigRepository>();
+        var started = DbDataKit.Connections.Bindings.LifecycleFile.Parse(File.ReadAllText(DbDataKit.Connections.Bindings.LifecycleFile.PathIn(config.Directory)), "lifecycles/default.yaml");
+        Assert.Equal(["prod", "test", "dev"], started.Names);
+        Assert.Equal([DbDataKit.Dialect.ChannelKinds.Production, DbDataKit.Dialect.ChannelKinds.Test, DbDataKit.Dialect.ChannelKinds.Development], started.Channels.Select(c => c.Kind).ToArray());
         var before = await Call(HttpMethod.Get, "/api/channels", _viewer);
-        Assert.Equal((HttpStatusCode.OK, true, "prod"), (before.Status, (bool)before.Body!["is_default"]!, (string?)before.Body!["channel_when_none_named"]));
+        Assert.Equal((HttpStatusCode.OK, "prod", "production"), (before.Status, (string?)before.Body!["channel_when_none_named"], (string?)before.Body!["channels"]![0]!["kind"]));
+        Assert.Equal(["prod"], before.Body!["channels"]![1]!["may_read"]!.AsArray().Select(n => (string)n!).ToArray());
 
-        // a list with two production channels and a test channel that names neither is refused, naming the channel
-        var unnamed = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new object[] { new { name = "live-eu", production = true }, new { name = "live-us", production = true }, new { name = "try" } } });
+        // a channel whose kind is not development, test or production is refused, naming the channel
+        var unnamed = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new object[] { new { name = "live-eu", kind = "production" }, new { name = "try", kind = "staging" } } });
         Assert.Equal(HttpStatusCode.BadRequest, unnamed.Status);
         Assert.Contains("'try'", (string)unnamed.Body!["error"]!);
 
@@ -184,20 +190,18 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         Assert.Contains("The list leaves out 'test', 'dev'.", (string)leaving.Body!["error"]!);
         Assert.Contains("Nothing stored under those names is renamed or moved.", (string)leaving.Body!["error"]!);
         Assert.Contains("the delivery and model bindings under those names stay", (string)leaving.Body!["error"]!);
-        Assert.True((bool)(await Call(HttpMethod.Get, "/api/channels", _viewer)).Body!["is_default"]!);
 
         var (status, shown) = await Call(HttpMethod.Put, "/api/channels", _admin, new { live.channels, confirm_leaving = true });
         Assert.True(status == HttpStatusCode.OK, $"{status} {shown?.ToJsonString()}");
         Assert.Equal(["live-eu", "live-us", "test-us", "prod"], shown!["channels"]!.AsArray().Select(c => (string)c!["name"]!).ToArray());
         Assert.Equal("prod", (string?)shown!["channel_when_none_named"]);
-        var config = _app.Services.GetRequiredService<ConsoleConfigRepository>();
         Assert.Equal("Admin person", config.History().First().AuthorName);
         // each Gateway and Runner gets the same list in its configuration folder
-        var file = File.ReadAllText(Path.Combine(config.Directory, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName));
+        var file = File.ReadAllText(DbDataKit.Connections.Bindings.LifecycleFile.PathIn(config.Directory));
         foreach (var server in new[] { "gateway-1", "runner-1", "runner-2" })
-            Assert.Equal(file, File.ReadAllText(Path.Combine(config.Directory, "servers", server, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName)));
+            Assert.Equal(file, File.ReadAllText(DbDataKit.Connections.Bindings.LifecycleFile.PathIn(Path.Combine(config.Directory, "servers", server))));
 
-        // production is the setting of the list: a test channel on live-us's connection needs the confirmation, and prod, now a test channel, does too
+        // production is the channel's kind: a test channel on live-us's connection needs the confirmation, and prod, now of kind test, does too
         var bindings = _app.Services.GetRequiredService<ConsoleBindings>();
         Assert.True(bindings.ReleaseChannels.IsProduction("live-us"));
         var set = DbDataKit.Connections.Bindings.BindingsLoader.Load(
@@ -212,10 +216,46 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         var groupFile = Path.Combine(config.Directory, "servers", "runner-1", RunnerGroupConfig.FileName);
         Directory.CreateDirectory(Path.GetDirectoryName(groupFile)!);
         File.WriteAllText(groupFile, "schema: runner/2\nchannels: [live-eu, test-us]\n");
-        var served = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new object[] { new { name = "live-eu", production = true }, new { name = "prod", reads_from = "live-eu" } } });
+        var served = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new object[] { new { name = "live-eu", kind = "production" }, new { name = "prod", kind = "test", may_read = new[] { "live-eu" } } } });
         Assert.Equal((HttpStatusCode.Conflict, "served"), (served.Status, (string?)served.Body!["code"]));
         Assert.Contains("test-us", (string)served.Body!["error"]!);
-        Assert.Equal(file, File.ReadAllText(Path.Combine(config.Directory, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName)));
+        Assert.Equal(file, File.ReadAllText(DbDataKit.Connections.Bindings.LifecycleFile.PathIn(config.Directory)));
+    }
+
+    [Fact]
+    public async Task The_channels_list_of_an_earlier_release_is_refused_naming_it_until_the_channels_are_saved_again()
+    {
+        var config = _app.Services.GetRequiredService<ConsoleConfigRepository>();
+        var channels = _app.Services.GetRequiredService<ConsoleChannels>();
+        var old = Path.Combine(config.Directory, DbDataKit.Connections.Bindings.LifecycleFile.RetiredFileName);
+        var copy = Path.Combine(config.Directory, "servers", "runner-1", DbDataKit.Connections.Bindings.LifecycleFile.RetiredFileName);
+        File.WriteAllText(old, "schema: channels/1\nchannels:\n  prod: { production: true }\n");
+        Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+        File.WriteAllText(copy, "schema: channels/1\nchannels:\n  prod: { production: true }\n");
+        try
+        {
+            var shown = await Call(HttpMethod.Get, "/api/channels", _viewer);
+            Assert.Contains("channels.yaml", (string)shown.Body!["problem"]!);
+            Assert.Contains("lifecycles/default.yaml", (string)shown.Body!["problem"]!);
+            var refused = Assert.Throws<DbDataKit.Dialect.ReleaseChannelListException>(() => channels.Current);
+            Assert.Contains("channels.yaml", refused.Message);
+            // the servers keep their copies while the console's channels do not read
+            channels.KeepCopies();
+            Assert.True(File.Exists(copy));
+
+            // saving the channels writes the lifecycle, and takes the old file and the servers' old copies away
+            var (status, body) = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new object[] { new { name = "prod", kind = "production" }, new { name = "test", kind = "test", may_read = new[] { "prod" } }, new { name = "dev", kind = "development", may_read = new[] { "prod" } } } });
+            Assert.True(status == HttpStatusCode.OK, body?.ToJsonString());
+            Assert.Null((string?)body!["problem"]);
+            Assert.False(File.Exists(old));
+            Assert.False(File.Exists(copy));
+            Assert.True(File.Exists(DbDataKit.Connections.Bindings.LifecycleFile.PathIn(Path.Combine(config.Directory, "servers", "runner-1"))));
+        }
+        finally
+        {
+            File.Delete(old);
+            File.Delete(copy);
+        }
     }
 
     [Fact]

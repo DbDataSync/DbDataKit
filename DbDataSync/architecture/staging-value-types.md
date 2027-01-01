@@ -177,7 +177,7 @@ expected to change; the diff of the regenerated matrices in the pull request sho
 | --- | --- | --- |
 | SQL Server `bit` from any number (`int` 300, `-1`, `double` `NaN`) | `true` | numeric 0/1 flags are the normal way a source holds a boolean, and what a non-0/1 number should mean is a value question |
 | SQL Server integer, `decimal`, `money` from `bool` | 1 | `true` as 1 is a convention, the same logical value; PostgreSQL refuses it, SQL Server's provider converts |
-| SQL Server `date`, `datetime`, `datetime2`, `datetimeoffset` from strings (`"1.5"` stores the 5th of January of the current year) | a date | text that must parse is value-level by the decision |
+| SQL Server `date`, `datetime`, `datetime2`, `datetimeoffset` from strings (`"1.5"` stores January 5 of the current year) | a date | text that must parse is value-level by the decision |
 | SQL Server `datetimeoffset` from `DateTime` | offset +00:00 whatever the kind | the wall clock is kept; assigning an offset is the provider's convention and depends on the value's kind |
 | SQL Server `datetime`, `datetime2` from `DateOnly`; `date` from `DateTime` | midnight; time dropped | widening and truncation of the same date or instant, a precision question |
 | both engines, integers from `float`, `double`, `decimal` | rounded (SQL Server) or truncated (PostgreSQL) | numeric narrowing, a value-fit question |
@@ -211,4 +211,4 @@ Open for the owner: whether any of 2 to 4 should become a conversion or a refusa
   `StagingValueMatrixTests` until its `*.expected.tsv` is regenerated (`DBDATAKIT_TEST_MATRIX_UPDATE=1`) and the diff is read.
 * New source driver: add its `ReaderTypesTests` and extend section 1.
 * Run: SQL Server and PostgreSQL integration tests against the engines (`testenv/testenv.sh`), for example
-  `dotnet test tests/DbDataKit.Sync.Drivers.MsSql.Tests --filter "FullyQualifiedName~StagingValueMatrixTests|FullyQualifiedName~ReaderTypesTests"`.
+  `dotnet test tests/DbDataSync.Drivers.MsSql.Tests --filter "FullyQualifiedName~StagingValueMatrixTests|FullyQualifiedName~ReaderTypesTests"`.

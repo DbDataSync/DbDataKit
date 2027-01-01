@@ -1,11 +1,11 @@
 using System.Runtime.CompilerServices;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Drivers.Abstractions;
-using DbDataKit.Sync.TestSupport;
+using DbDataSync.TestSupport;
 using Microsoft.Data.SqlClient;
 using Xunit;
 
-namespace DbDataKit.Sync.Drivers.MsSql.Tests;
+namespace DbDataSync.Drivers.MsSql.Tests;
 
 /// <summary>
 /// What SQL Server staging does with every loose value a source reader can return, into every column type the target can have: the stored value, or the
@@ -24,8 +24,8 @@ public sealed class StagingValueMatrixTests(MsSqlTestDatabase db) : IClassFixtur
     // A time-only string stored in a date-and-time column takes the server's current date, so the file names it instead of the day it was written.
     private static readonly string Today = DateTime.UtcNow.ToString("yyyy-MM-dd");
 
-    // a string such as "1.5" parses as a day of the current year, so the stored date's year is written as <this year>
-    private static readonly string ThisYearsDay = DateTime.Now.Year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture) + "-01-05";
+    // A day and month with no year ("1.5") stored in a date column takes the server's current year, so the file names it instead of the year it was written.
+    private static readonly string ThisYear = DateTime.UtcNow.ToString("yyyy") + "-";
 
     private static string ExpectedPath([CallerFilePath] string here = "") => Path.Combine(Path.GetDirectoryName(here)!, "StagingMatrix.mssql.expected.tsv");
 
@@ -59,7 +59,7 @@ public sealed class StagingValueMatrixTests(MsSqlTestDatabase db) : IClassFixtur
                     finally { await staging.CleanupAsync(connection, staged, CancellationToken.None); }
                 }
                 catch (Exception ex) { outcome = StagingMatrix.Refused(ex, value.Instance.GetType().Name); }
-                actual.Add($"{type}\t{value.Name}\t{outcome.Replace(Today, "<today>").Replace(ThisYearsDay, "<this year>-01-05")}");
+                actual.Add($"{type}\t{value.Name}\t{outcome.Replace(Today, "<today>").Replace(ThisYear, "<this year>-")}");
             }
         }
 

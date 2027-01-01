@@ -784,7 +784,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     public async Task In_an_install_whose_production_channels_are_live_eu_and_live_us_an_instance_runs_either_and_a_preview_runs_neither()
     {
         Seed();
-        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("test-us", false, "live-us")]);
+        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", DbDataKit.Dialect.ChannelKinds.Production, null), ("live-us", DbDataKit.Dialect.ChannelKinds.Production, null), ("test-us", DbDataKit.Dialect.ChannelKinds.Test, ["live-us"])]);
         using var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId), releaseChannels: () => live);
         var ada = ManagementCaller.Local("ada");
         Task<ManagementResult> Call(string method, string path, string? body) =>

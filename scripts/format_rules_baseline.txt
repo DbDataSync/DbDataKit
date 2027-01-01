@@ -28,7 +28,6 @@ knowledge-project: no `schema:` line (`knowledge-project:`); hyphens in the firs
 build-metadata: no `schema:` line (`build-metadata:`); hyphens in the first key
 embedding-model: no `schema:` line (`embedding-model:`); hyphens in the first key
 alerts: no `schema:` line (`alerts:`)
-channels
 bindings: no `schema:` line (`bindings:`)
 catalog-cache
 gateway-publish

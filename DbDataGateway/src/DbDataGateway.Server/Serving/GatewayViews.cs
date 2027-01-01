@@ -91,7 +91,7 @@ public sealed class GatewayViewsPublishing(DefinitionStore store, StateDatabase 
 /// </summary>
 public sealed class GatewayViews
 {
-    public GatewayViews(DefinitionStore store, GatewayViewsPublishing publishing, IOptionsMonitor<GatewayOptions> options, HomeCallers homeCallers, StateDatabase state, ILoggerFactory loggers, SecretsRuntime secrets, PublishedEntityModels entityModels, IReportExporter? exporter = null, GatewayCache? servingCache = null, DbDataKit.Serving.Semantic.SemanticModels? semantic = null, GatewayAccess? access = null, DbDataKit.RunRequests.RunRequestOutbox? runRequests = null, DbDataKit.Connections.Bindings.ReleaseChannelsSource? releaseChannels = null)
+    public GatewayViews(DefinitionStore store, GatewayViewsPublishing publishing, IOptionsMonitor<GatewayOptions> options, HomeCallers homeCallers, StateDatabase state, ILoggerFactory loggers, SecretsRuntime secrets, PublishedEntityModels entityModels, IReportExporter? exporter = null, GatewayCache? servingCache = null, DbDataKit.Serving.Semantic.SemanticModels? semantic = null, GatewayAccess? access = null, DbDataKit.RunRequests.RunRequestOutbox? runRequests = null, DbDataKit.Connections.Bindings.LifecycleSource? releaseChannels = null)
     {
         Publishing = publishing;
         _optionsWatch = options.OnChange(_ => Interlocked.Increment(ref _optionChanges));
