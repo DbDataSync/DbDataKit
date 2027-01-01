@@ -209,6 +209,7 @@ public static class WorkspaceManagement
                 Audit(token, "project.remove", $"{workspace}/{project}", "ok");
                 return Results.NoContent();
             }
+            // recovery: the administrator is answered with why the project was not removed, and the workspace is as it was
             catch (WorkspaceProjectException ex)
             {
                 Audit(token, "project.remove", $"{workspace}/{project}", "refused: " + ex.Message);

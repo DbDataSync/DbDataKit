@@ -269,7 +269,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("DELETE", "api/v1/workspaces/orders/projects/orders")]
+    [InlineData("PATCH", "api/v1/workspaces/orders/projects/orders")]
     [InlineData("PUT", "api/v1/workspaces/orders/drafts/ada-draft/projects/orders/builds/" + Build + "/preview/main.js")]      // a preview is read only
     [InlineData("POST", "api/v1/workspaces/orders/drafts/ada-draft/projects/orders/builds/" + Build + "/preview")]
     [InlineData("DELETE", "api/v1/workspaces/orders/drafts/ada-draft/projects/orders/builds/" + Build)]
