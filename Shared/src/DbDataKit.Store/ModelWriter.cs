@@ -31,7 +31,7 @@ public sealed record StoredRow(IReadOnlyDictionary<string, object?> Values, long
 
 /// <summary>
 /// The write path of a stored model (plan 19 Z04, plan 15 section 5). A batch of row changes is applied in one transaction: each value is checked against the attribute's rules (type, length, precision, required, pattern, range,
-/// allowed values, unique, references), an update must name the version it read, a delete must leave nothing pointing at the row, and after the batch the cross-row rules (<c>sum_equals</c>, <c>no_cycle</c>) are checked on the
+/// allowed values, unique, references, a reference to another model through <see cref="OtherModels"/>), an update must name the version it read, a delete must leave nothing pointing at the row, and after the batch the cross-row rules (<c>sum_equals</c>, <c>no_cycle</c>) are checked on the
 /// groups it touched. Every rule that is broken is reported, and then nothing is written. Each change writes an audit record in the same transaction. A cross-row rule that spans a batch needs the whole batch: the rule is
 /// checked once at the end, not after each row.
 /// </summary>
@@ -374,6 +374,8 @@ public sealed partial class ModelWriter
                 if (Convert.ToInt64(await ScalarAsync(tx, $"SELECT COUNT(*) FROM {Table(target.Name)} WHERE {Col(targetAttribute)} = @p0 AND {OpenOnly(target)}", [value], ct).ConfigureAwait(false)) == 0)
                     violations.Add(new("reference", entity.Name, attribute.Name, key, $"`{entity.Name}.{attribute.Name}` is `{Display(value)}`, and `{target.Name}` has no row with that `{targetAttribute}`."));
             }
+            // no foreign key covers a reference to another model: the host reads that model's rows
+            if (attribute.References is { Model: not null } across) await CheckOtherModelAsync(entity, attribute, across, value, key, violations, ct).ConfigureAwait(false);
         }
     }
 

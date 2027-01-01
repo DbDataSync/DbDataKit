@@ -117,7 +117,6 @@ DbDataKit/src/DbDataKit.Server/ConsoleKnowledgeIndex.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleLineage.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleModels.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsolePeers.cs: 3
-DbDataKit/src/DbDataKit.Server/ConsoleReleases.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleSignerChannel.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleStateConnections.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleSuiteTrust.cs: 4

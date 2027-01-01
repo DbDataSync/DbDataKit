@@ -452,20 +452,12 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     /// <summary>Opens the model's data source (published with it, O04b) and runs <paramref name="work"/> with a writer on the model's tables; the writer's refusals become the store's answers.</summary>
     private async Task<StoreAnswer> WithWriter(ServedEntityModel served, Func<ModelWriter, Task<StoreAnswer>> work, CancellationToken cancellationToken, string? draft = null, StoreCaller? readAs = null)
     {
-        var current = options();
-        if (!current.DataSources.TryGetValue(served.DataSource, out var source))
-            return StoreAnswer.Error(502, $"The data source '{served.DataSource}' the model's tables are on is not served here.");
-        var engine = source.Provider.ToLowerInvariant() switch { EngineNames.SqlServer => EngineNames.SqlServer, EngineNames.Postgres => EngineNames.Postgres, _ => null };
-        if (engine is null) return StoreAnswer.Error(502, $"The data source '{served.DataSource}' is {source.Provider}; a model's tables are on SQL Server or PostgreSQL.");
-        string text;
-        try { text = secrets.ResolveConnectionString($"Gateway:DataSources:{served.DataSource}:ConnectionString", source.ConnectionString, source.Provider) ?? source.ConnectionString; }
-        catch (Exception ex) when (ex is SecretNotFoundException or InvalidOperationException)
-        { return StoreAnswer.Error(502, $"The login of the data source '{served.DataSource}' cannot be found here."); }
+        var (text, engine, problem) = ConnectionOf(served);
+        if (problem is not null) return StoreAnswer.Error(502, problem);
         try
         {
-            await using DbConnection connection = engine == EngineNames.SqlServer ? new Microsoft.Data.SqlClient.SqlConnection(text) : new Npgsql.NpgsqlConnection(text);
-            await connection.OpenAsync(cancellationToken);
-            var writer = new ModelWriter(served.Model, connection, engine, schema: served.Model.Name, draft: draft);
+            await using var connection = await OpenAsync(text!, engine!, cancellationToken);
+            var writer = new ModelWriter(served.Model, connection, engine!, schema: served.Model.Name, draft: draft) { OtherModels = OtherModelRowAsync };
             // a read is made as the caller: their row rules are resolved now, before the writer opens a transaction of its own (a write is never filtered, QR6)
             if (readAs is not null && access is not null && served.Model.Access is { Row.Count: > 0 }) writer.ReadAccess = access.For(served, readAs, writer);
             return await work(writer);
@@ -476,5 +468,56 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
         catch (RowNotFoundException ex) { return StoreAnswer.Error(404, ex.Message); }
         catch (Exception ex) when (ex is StoreNotSupportedException or DbDataKit.DataModel.Storage.StorageException) { return StoreAnswer.Error(422, ex.Message); }
         catch (DbException) { return StoreAnswer.Error(502, $"The database of the data source '{served.DataSource}' could not be reached."); }
+    }
+
+    /// <summary>The connection text and engine of the data source a served model's tables are on, or the words of why it cannot be opened here.</summary>
+    private (string? Text, string? Engine, string? Problem) ConnectionOf(ServedEntityModel served)
+    {
+        var current = options();
+        if (!current.DataSources.TryGetValue(served.DataSource, out var source))
+            return (null, null, $"The data source '{served.DataSource}' the model's tables are on is not served here.");
+        var engine = source.Provider.ToLowerInvariant() switch { EngineNames.SqlServer => EngineNames.SqlServer, EngineNames.Postgres => EngineNames.Postgres, _ => null };
+        if (engine is null) return (null, null, $"The data source '{served.DataSource}' is {source.Provider}; a model's tables are on SQL Server or PostgreSQL.");
+        try { return (secrets.ResolveConnectionString($"Gateway:DataSources:{served.DataSource}:ConnectionString", source.ConnectionString, source.Provider) ?? source.ConnectionString, engine, null); }
+        catch (Exception ex) when (ex is SecretNotFoundException or InvalidOperationException)
+        {
+            // recovery: the words say which login is missing; the secret's own message could name where secrets are kept
+            return (null, null, $"The login of the data source '{served.DataSource}' cannot be found here.");
+        }
+    }
+
+    private static async Task<DbConnection> OpenAsync(string text, string engine, CancellationToken cancellationToken)
+    {
+        DbConnection connection = engine == EngineNames.SqlServer ? new Microsoft.Data.SqlClient.SqlConnection(text) : new Npgsql.NpgsqlConnection(text);
+        try { await connection.OpenAsync(cancellationToken); }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+        return connection;
+    }
+
+    /// <summary>
+    /// A write's lookup of the row a value points at in another entity model this group serves, read on that model's own data source (no foreign key spans two models). A model the group does not serve, or whose database cannot be
+    /// reached, is the words of the refusal: the reference cannot be said to hold. Design: DbDataStore/README.md#the-model-model1
+    /// </summary>
+    private async Task<string?> OtherModelRowAsync(string model, string entity, string? attribute, object value, CancellationToken cancellationToken)
+    {
+        if (models.Find(model) is not { } other) return $"it points at `{model}.{entity}`, and `{model}` is not an entity model this group serves, so the row it points at cannot be found.";
+        var (text, engine, problem) = ConnectionOf(other);
+        if (problem is not null) return $"it points at `{model}.{entity}`, which cannot be read here: {problem}";
+        try
+        {
+            await using var connection = await OpenAsync(text!, engine!, cancellationToken);
+            var reader = new ModelWriter(other.Model, connection, engine!, schema: other.Model.Name);
+            return await reader.HoldsAsync(entity, attribute, value, cancellationToken) ? null : $"`{model}.{entity}` has no row with that `{attribute ?? "key"}`.";
+        }
+        // recovery (each catch below): the row cannot be found, so the reference does not hold and the write is refused with these words
+        catch (WriteRefusedException ex) { return $"it points at `{model}.{entity}`: {string.Join(" ", ex.Violations.Select(v => v.Message))}"; }
+        // recovery: as above
+        catch (StoreNotSupportedException ex) { return $"it points at `{model}.{entity}`: {ex.Message}"; }
+        // recovery: as above
+        catch (DbException) { return $"it points at `{model}.{entity}`, and the database of the data source '{other.DataSource}' could not be reached to find the row."; }
     }
 }

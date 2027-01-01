@@ -252,4 +252,64 @@ public sealed class ModelWriterTests
         var stopped = Assert.Throws<StoreNotSupportedException>(() => new ModelWriter(model, null!, EngineNames.Postgres));
         Assert.Contains("no_overlap", stopped.Message);
     }
+
+    private const string Regions = """
+        schemaVersion: 1
+        name: crm_reference
+        storage: {connection: mdm_sql}
+        entities:
+          region:
+            key: [code]
+            attributes:
+              code: {type: VARCHAR(10), required: true}
+        """;
+
+    private const string Accounts = """
+        schemaVersion: 1
+        name: crm_accounts
+        storage: {connection: mdm_sql}
+        entities:
+          account:
+            key: [id]
+            attributes:
+              id:     {type: VARCHAR(10), required: true}
+              region: {type: VARCHAR(10), references: {model: crm_reference, entity: region}}
+        """;
+
+    [Theory, MemberData(nameof(Engines.Both), MemberType = typeof(Engines))]
+    public async Task A_reference_to_another_model_is_checked_on_write_through_the_hosts_lookup_and_refused_when_nothing_can_read_that_model(string engine)
+    {
+        // each model on a database of its own, as two models of a Gateway are: the lookup reads on its own connection while the write's transaction is open
+        var engines = await Engines.OpenAsync(engine);
+        await using var _ = engines;
+        var elsewhere = await Engines.OpenAsync(engine);
+        await using var __ = elsewhere;
+        var regions = Model(Regions);
+        var accounts = Model(Accounts);
+        await ModelStorage.CreateAsync(elsewhere.Connection, ModelStorage.Plan(regions, engine));
+        await ModelStorage.CreateAsync(engines.Connection, ModelStorage.Plan(accounts, engine));
+        var regionWriter = new ModelWriter(regions, elsewhere.Connection, engine);
+        await regionWriter.InsertAsync("region", Row(("code", "EMEA")), Ada);
+
+        // the host reads the other model: a row that is there passes, one that is not is refused with the rule's name
+        var writer = new ModelWriter(accounts, engines.Connection, engine)
+        {
+            OtherModels = async (model, entity, attribute, value, ct) =>
+            {
+                Assert.Equal(("crm_reference", "region", null), (model, entity, attribute));
+                return await regionWriter.HoldsAsync(entity, attribute, value, ct) ? null : $"`{model}.{entity}` has no row with that key.";
+            },
+        };
+        await writer.InsertAsync("account", Row(("id", "A1"), ("region", "EMEA")), Ada);
+        var missing = await Assert.ThrowsAsync<WriteRefusedException>(() => writer.InsertAsync("account", Row(("id", "A2"), ("region", "APAC")), Ada));
+        var violation = Assert.Single(missing.Violations);
+        Assert.Equal(("reference", "region"), (violation.Rule, violation.Attribute));
+        Assert.Equal("`account.region` is `APAC`, and `crm_reference.region` has no row with that key.", violation.Message);
+
+        // a writer that cannot read the other model refuses the value rather than take it unchecked; an empty reference needs no row
+        var unchecked_ = new ModelWriter(accounts, engines.Connection, engine);
+        var refused = await Assert.ThrowsAsync<WriteRefusedException>(() => unchecked_.InsertAsync("account", Row(("id", "A3"), ("region", "EMEA")), Ada));
+        Assert.Contains("an entity of another model that cannot be read here", Assert.Single(refused.Violations).Message, StringComparison.Ordinal);
+        await unchecked_.InsertAsync("account", Row(("id", "A4")), Ada);
+    }
 }

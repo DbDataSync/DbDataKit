@@ -45,6 +45,35 @@ public sealed class AppDeployTests
     }
 
     [Fact]
+    public async Task A_version_goes_to_the_channel_the_deploy_names_through_the_gateways_channel_route_and_a_channel_off_the_list_is_refused()
+    {
+        using var link = new FakeLink(Gateway.Url)
+        {
+            Answer = (method, path, _) => (method, path) switch
+            {
+                ("POST", "apps/check") => (200, new JsonObject { ["diagnostics"] = new JsonArray() }),
+                ("PUT", "apps/orders-ui/channels/test") => (200, new JsonObject { ["version"] = 5 }),
+                ("PUT", "apps/orders-ui") => (200, new JsonObject { ["version"] = 6 }),
+                _ => null,
+            },
+        };
+        var steps = new List<string>();
+
+        var answer = await AppDeploy.SendAsync(link, Gateway, App, steps.Add, channel: "test");
+        Assert.Equal([("POST", "apps/check"), ("PUT", "apps/orders-ui/channels/test")], link.Calls.Select(c => (c.Method, c.Path)));
+        Assert.Equal((5, "test"), ((int)answer["version"]!, (string?)answer["channel"]));
+        Assert.Contains("Published orders-ui to test on https://edge:8443 as version 5.", steps);
+
+        // the channel a call that names none goes to is the Gateway's route without a channel
+        await AppDeploy.SendAsync(link, Gateway, App, _ => { }, channel: "prod");
+        Assert.Equal(("PUT", "apps/orders-ui"), (link.Calls[^1].Method, link.Calls[^1].Path));
+
+        var refused = await Assert.ThrowsAsync<DeployException>(() => AppDeploy.SendAsync(link, Gateway, App, _ => { }, channel: "staging"));
+        Assert.Equal(409, refused.Status);
+        Assert.Contains("the channel 'staging' is not on the install's channels list", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_error_the_gateway_s_check_finds_stops_the_deploy_before_the_version()
     {
         using var link = new FakeLink(Gateway.Url)

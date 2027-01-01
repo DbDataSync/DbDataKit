@@ -25,7 +25,7 @@ public static class ArtifactDeploy
             "package" or "model-package" or BuildContents.OperationsPackage => await PublishPackageAsync(link, target, folder, options, actor, step, ct, publisher.Signer, build),
             "model" => await PublishModelsAsync(link, publisher, target, folder, options, step, ct, build),
             DefinitionKindNames.SemanticModel => await PublishSemanticModelsAsync(link, publisher, target, Path.Combine(folder, "gateway"), options, step, ct, build),
-            ProjectPublishRoute.DefinitionWhat => await PublishDefinitionsAsync(kindName, route, link, publisher, target, Path.Combine(folder, ProjectDefinitionFolder.Folder), step, ct, build),
+            ProjectPublishRoute.DefinitionWhat => await PublishDefinitionsAsync(kindName, route, link, publisher, target, Path.Combine(folder, ProjectDefinitionFolder.Folder), step, ct, build, options.Channel),
             _ => throw new DeployException($"A {kindName} project publishes '{route.What}' to a {route.Product}, which this server does not know how to send.", 409),
         };
 
@@ -89,8 +89,8 @@ public static class ArtifactDeploy
         if (files.Count == 0) throw new DeployException("This build has no model to publish.", 409);
         try
         {
-            var published = await new GatewayDefinitionsPublish(link, publisher.Id, publisher.Signer, step, ct, build).PublishEntityModelsAsync([.. files.Select(f => (f, File.ReadAllText(f)))], options.DataSource, options.Adopt);
-            return new JsonObject { ["models"] = published, ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(published) };
+            var published = await new GatewayDefinitionsPublish(link, publisher.Id, publisher.Signer, step, ct, build, GatewayChannel(options)).PublishEntityModelsAsync([.. files.Select(f => (f, File.ReadAllText(f)))], options.DataSource, options.Adopt);
+            return new JsonObject { ["models"] = published, ["channel"] = GatewayChannel(options), ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(published) };
         }
         catch (HttpRequestException ex) { throw new DeployException($"{target.Url} could not be reached ({ex.Message}).", 502, inner: ex); }
     }
@@ -103,10 +103,10 @@ public static class ArtifactDeploy
     {
         try
         {
-            var publish = new GatewayDefinitionsPublish(link, publisher.Id, publisher.Signer, step, ct, build);
+            var publish = new GatewayDefinitionsPublish(link, publisher.Id, publisher.Signer, step, ct, build, GatewayChannel(options));
             var (models, dataSources) = await publish.PublishSemanticModelsAsync(folder, options.Adopt);
             var views = await publish.PublishViewsAsync(folder);
-            var answer = new JsonObject { ["models"] = models, ["data_sources"] = dataSources, ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(models) };
+            var answer = new JsonObject { ["models"] = models, ["data_sources"] = dataSources, ["channel"] = GatewayChannel(options), ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(models) };
             if (views.Count > 0) answer["views"] = views;
             return answer;
         }
@@ -118,16 +118,20 @@ public static class ArtifactDeploy
     /// version each, in the order of their names (<see cref="GatewayDefinitionsPublish.PublishDefinitionsAsync"/>). The Gateway's registry checks each in its own words.
     /// Design: docs/publishing.md#a-kinds-gateway-definitions
     /// </summary>
-    public static async Task<JsonObject> PublishDefinitionsAsync(string kindName, ProjectPublishRoute route, IDefinitionsLink link, DeployPublisher publisher, DeployTarget target, string folder, Action<string> step, CancellationToken ct = default, string? build = null)
+    public static async Task<JsonObject> PublishDefinitionsAsync(string kindName, ProjectPublishRoute route, IDefinitionsLink link, DeployPublisher publisher, DeployTarget target, string folder, Action<string> step, CancellationToken ct = default, string? build = null,
+        string? channel = null)
     {
         if (string.IsNullOrWhiteSpace(route.Definition)) throw new DeployException($"The {kindName} kind sends definitions to a {route.Product} without saying their kind.", 409);
         try
         {
-            var published = await new GatewayDefinitionsPublish(link, publisher.Id, publisher.Signer, step, ct, build).PublishDefinitionsAsync(route.Definition, folder);
-            return new JsonObject { ["definitions"] = published, ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(published) };
+            var published = await new GatewayDefinitionsPublish(link, publisher.Id, publisher.Signer, step, ct, build, GatewayChannel(new DeployOptions(channel))).PublishDefinitionsAsync(route.Definition, folder);
+            return new JsonObject { ["definitions"] = published, ["channel"] = GatewayChannel(new DeployOptions(channel)), ["target"] = target.Name, ["gateway"] = target.Url, ["signature"] = SignatureOf(published) };
         }
         catch (HttpRequestException ex) { throw new DeployException($"{target.Url} could not be reached ({ex.Message}).", 502, inner: ex); }
     }
+
+    /// <summary>The channel a deploy to a Gateway publishes in: the one it names, production when it names none. Design: docs/publishing.md#deploying-a-build-from-the-control-service</summary>
+    public static string GatewayChannel(DeployOptions options) => string.IsNullOrWhiteSpace(options.Channel) ? DefinitionStore.Production : options.Channel.Trim();
 
     /// <summary>What the Gateway said of the signatures of the models it took: <c>verified</c> when it verified every one, otherwise the first other word it gave (a model it took unsigned); null when it said nothing of one of them.</summary>
     private static string? SignatureOf(JsonArray models)

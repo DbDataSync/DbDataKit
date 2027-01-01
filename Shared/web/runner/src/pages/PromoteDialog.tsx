@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
 import { Modal } from './Dialogs'
-import { emptyPromoteForm, parseBindings, promoteApi, promoteBlock, promoteBody, promotionText, targetServers, type ConsoleServer, type PromoteAnswer, type PromoteForm } from '../promote'
+import { emptyPromoteForm, parseBindings, preflightRefused, promoteApi, promoteBlock, promoteBody, promotionText, targetServers, type ConsoleServer, type PromoteAnswer, type PromoteForm } from '../promote'
 
 export interface PromoteDialogViewProps {
   name: string
@@ -17,6 +17,8 @@ export interface PromoteDialogViewProps {
   result: PromoteAnswer | null
   onForm: (form: PromoteForm) => void
   onSend: () => void
+  /** Sends the promotion again, confirming the errors its preflight found. */
+  onConfirmPreflight: () => void
   onCancel: () => void
 }
 
@@ -64,6 +66,12 @@ export function PromoteDialogView(p: PromoteDialogViewProps) {
       {!bindings.ok && <div className="field-error" role="alert" data-testid="runner-promote-bindings-problem">{bindings.problem}</div>}
       {p.servers.length === 0 && <div className="empty" data-testid="runner-promote-none">The console manages no other runner to promote to.</div>}
       <ErrorBanner error={p.failure} />
+      {preflightRefused(p.failure) && !p.busy && (
+        <div className="row" style={{ gap: 8, marginTop: 8 }}>
+          <span className="hint" data-testid="runner-promote-preflight-hint">The version stays staged and held in {p.form.toChannel}. Activate it anyway if these errors do not matter for this version; the Runner keeps your confirmation in its record of the activation.</span>
+          <button type="button" className="btn btn-danger" onClick={p.onConfirmPreflight} data-testid="runner-promote-confirm-preflight">Activate anyway</button>
+        </div>
+      )}
       {p.result && <div className="hint" role="status" data-testid="runner-promote-done" data-changed={p.result.changed} data-target-version={p.result.targetVersion} data-sent={p.result.sent}>{promotionText(p.result, target?.name ?? 'The target')}</div>}
       <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
         {block !== null && !p.busy && !p.result && <span className="hint" data-testid="runner-promote-why">{block}</span>}
@@ -78,9 +86,9 @@ export function PromoteDialogView(p: PromoteDialogViewProps) {
 export function PromoteDialog({ here, name, channels, versions, from, version, onCancel, onDone }: { here: string; name: string; channels: string[]; versions: number[]; from?: string; version?: number; onCancel: () => void; onDone: () => void }) {
   const [form, setForm] = useState<PromoteForm>({ ...emptyPromoteForm, fromChannel: from ?? channels[0] ?? '', toChannel: from ?? channels[0] ?? '', version: version === undefined ? '' : String(version) })
   const servers = useQuery({ queryKey: ['console', 'servers'], queryFn: promoteApi.servers })
-  const send = useMutation({ mutationFn: () => promoteApi.promote(promoteBody(here, name, form)), onSuccess: onDone })
+  const send = useMutation({ mutationFn: (confirmPreflight: boolean) => promoteApi.promote({ ...promoteBody(here, name, form), ...(confirmPreflight ? { confirmPreflight } : {}) }), onSuccess: onDone })
   return (
     <PromoteDialogView name={name} servers={targetServers(servers.data ?? [], here)} channels={channels} versions={versions} form={form} busy={send.isPending} failure={send.error ?? servers.error} result={send.data ?? null}
-      onForm={(next) => { send.reset(); setForm(next) }} onSend={() => send.mutate()} onCancel={onCancel} />
+      onForm={(next) => { send.reset(); setForm(next) }} onSend={() => send.mutate(false)} onConfirmPreflight={() => send.mutate(true)} onCancel={onCancel} />
   )
 }

@@ -95,6 +95,9 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var route = DeployRoutes.RouteFor(kind, publishes, deployTarget);
             var preview = string.IsNullOrWhiteSpace(request.Previews) ? null : new AppPreview(request.Previews.Trim(), request.Workspace, request.PreviewName, request.Channel);
             if (preview is not null && route.What != DefinitionKindNames.App) throw new Refusal(409, "Only an app has a preview with data.");
+            // a Gateway takes a version in the channel the deploy names (production when it names none); a channel off the install's list is refused before anything is read
+            if (deployProduct == DeployProducts.Gateway && preview is null && !string.IsNullOrWhiteSpace(request.Channel) && ReleaseChannels.NotOnList(request.Channel.Trim(), "The deploy") is { } notListed)
+                throw new Refusal(409, notListed);
 
             var listed = (contents["items"] as JsonArray ?? []).OfType<JsonObject>().Select(BuildItem.FromJson).ToList();
             var items = listed.Where(i => i.Product == route.Product && i.What == route.What).ToList();
@@ -141,7 +144,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             try
             {
                 answer = route.What == DefinitionKindNames.App
-                    ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview, ReleaseChannels)
+                    ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview, ReleaseChannels, preview is null ? request.Channel : null)
                     : package is { } lazy
                         ? await ArtifactDeploy.PublishPackageAsync(link, deployTarget, lazy.Manifest, lazy.Files, options, person.Name ?? person.Id, steps.Add, ct, publisher.Signer, record)
                         : await ArtifactDeploy.DeployAsync(kind, route, link, publisher, deployTarget, root, options, person.Name ?? person.Id, steps.Add, ct, record);

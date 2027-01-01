@@ -12,7 +12,7 @@ namespace DbDataKit.Server;
 /// An item of trusted code (<see cref="GatewayDefinitionKinds.Trusted"/>) is approved on the target by the release's approver when it runs, so the version must exist when the release is approved (a version never changes, so
 /// that approval covers exactly what was there).
 /// </summary>
-public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, IUserAccounts users)
+public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, ConsoleServedPromotions served, IUserAccounts users)
 {
     public const string Product = "runner";
     public const string Kind = DbDataKit.Runner.PackageManifest.DefinitionKind;
@@ -85,26 +85,44 @@ public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instan
     /// <summary>Runs (or resumes) the release as <paramref name="person"/>: each item is a promotion made with that person's roles.</summary>
     public Task<ReleaseRecord> StartAsync(string id, RelayPerson person, bool resume, CancellationToken ct)
     {
-        var runner = new ReleaseRunner(Store, new ItemRunner(promotions, person, PersonOf));
+        var runner = new ReleaseRunner(Store, new ItemRunner(promotions, served, person, PersonOf));
         return resume ? runner.ResumeAsync(id, ct) : runner.StartAsync(id, ct);
     }
 
     /// <summary>Promotes one item through <see cref="ConsolePromotions"/>; a refusal of either group is the item's failure, in the group's words.</summary>
-    /// <remarks>An item of trusted code is promoted staged, then approved and made active as the release's approver.</remarks>
-    public sealed class ItemRunner(ConsolePromotions promotions, RelayPerson person, Func<string, RelayPerson> approver) : IReleaseItemRunner
+    /// <remarks>
+    /// An item of trusted code is promoted staged, then approved and made active as the release's approver. A Runner package goes through the checks a deploy makes (<see cref="ConsoleServedPromotions"/>): into a production channel its
+    /// preflight and the Runner's checks of an activation (a required trial run). The item is done only once the version serves in the item's channel.
+    /// </remarks>
+    public sealed class ItemRunner(ConsolePromotions promotions, ConsoleServedPromotions served, RelayPerson person, Func<string, RelayPerson> approver) : IReleaseItemRunner
     {
         public async Task<ReleaseItemResult> RunAsync(ReleaseRecord release, ReleaseItem item, CancellationToken cancellationToken)
         {
+            var request = new PromoteRequest(item.Kind, item.Name, item.FromChannel, item.ToChannel, item.Version, Note: $"release '{release.Name}', item {item.Position}");
             try
             {
-                var trusted = IsTrusted(item);
-                var done = await promotions.PromoteAsync(item.Source ?? item.Target, item.Target,
-                    new PromoteRequest(item.Kind, item.Name, item.FromChannel, item.ToChannel, item.Version, Mode: trusted ? "stage" : null, Note: $"release '{release.Name}', item {item.Position}"), person, cancellationToken);
-                if (trusted)
+                if (IsTrusted(item))
+                {
+                    var done = await promotions.PromoteAsync(item.Source ?? item.Target, item.Target, request with { Mode = "stage" }, person, cancellationToken);
                     await promotions.ApproveAndActivateAsync(item.Target, item.Kind, item.Name, done.Done.TargetVersion, item.ToChannel, approver(release.ApprovedBy!), cancellationToken);
-                return ReleaseItemResult.Success;
+                    return ReleaseItemResult.Success;
+                }
+
+                var moved = await served.PromoteAsync(item.Source ?? item.Target, item.Target, request, person, cancellationToken, untilServed: true);
+                return moved.Activation == "waiting"
+                    ? ReleaseItemResult.Failure($"{moved.Message} It is not serving yet, so the item is not done: resume the release once it serves.")
+                    : ReleaseItemResult.Success;
             }
-            catch (DefinitionPromotionException ex) { return ReleaseItemResult.Failure(ex.Message); }
+            catch (DefinitionPromotionException ex) when (ex.Code == ConsoleServedPromotions.PreflightCode)
+            {
+                // recovery: a refusal is the item's failure, which the release keeps as the reason it stopped at this item
+                return ReleaseItemResult.Failure($"{ex.Message} A release does not activate it past the errors: an administrator activates it on the Runner (the activation records who), then the release is resumed.");
+            }
+            catch (DefinitionPromotionException ex)
+            {
+                // recovery: a refusal is the item's failure, which the release keeps as the reason it stopped at this item
+                return ReleaseItemResult.Failure(ex.Message);
+            }
         }
     }
 
