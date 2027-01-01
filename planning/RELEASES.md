@@ -642,14 +642,6 @@ does not start a phase.
   owner's approval: `docs/architecture.md`, "One source of configuration" and the planned "One connection system" ("the connection and login the
   channel binding gives"), and `CLAUDE.md`, "Follow the planned architecture" ("a Runner's channel binding").
 
-Two faults in the current product, to fix without waiting for this design. Both were found by reading the code; each needs a test to confirm it.
-
-- **Promoting a Runner package with a console release (or `POST /api/promotions`) skips its checks.** It runs no preflight and no required trial run,
-  and the release item is marked done before the new version is serving.
-- **Deploying to a Gateway ignores the chosen channel.** Every Gateway deploy that is not an app preview goes to the production channel, whatever
-  `channel` the request names: the console accepts `DeployBuildRequest.Channel` and drops it without saying so (`GatewayDefinitionsPublish` always
-  publishes to production, and an app deploy is `PUT apps/{name}`). `docs/publishing.md` lists no channel for a Gateway deploy.
-
 ## Existing work
 
 This triage came from each subject's task rows and open designs, some read in full. Each phase starts by reading its subjects again.
@@ -801,25 +793,11 @@ engine.
 | Slim environments | CHANNELS' options, now under [Slim dev and test environments](#slim-dev-and-test-environments-a-later-design), and `reads_from` | carried forward; `reads_from` is replaced by `may_read` |
 | Many sources into one table | Build's `slice` and `on_mismatch` | move into Sync (B4, B7), since Build's copy steps go (B1) |
 
-### Faults noticed, not yet confirmed
-
-Each needs a test to confirm it, like the two faults under [Phases](#phases).
-
-- A Store reference to another model appears not to be checked on write (`ModelWriter`).
-- The operation that describes a runtime package says `depends_on` is `name@range` (`RunnerOperations`), while activation accepts only
-  `kind:name@number`.
-- `docs/publishing.md` says a promotion needs a dependency "at a compatible version", while the code needs the exact one.
-- `docs/publishing.md` appears out of date on bindings and on what a version's key holds (at lines 13 and 531 when this was read).
-- A console release sends no mode, so a Runner package is staged with no hold and activates itself (`ConsoleReleases`, `StagingFollower`), which is
-  why it skips the preflight. Moving a channel's leftover item into production does run the preflight.
-- Besides apps, a Store or Build deploy to a Gateway that names `test` also goes to production, and actions are staged there.
-
 ## Open questions
 
 ### Decide before any phase
 
-These questions decide the shape of the design, so they are answered before any phase starts. The two faults under [Phases](#phases) do not wait
-for them. Each suggestion comes from the design review and is not agreed. Decision 1 is answered, and its text says which part the owner
+These questions decide the shape of the design, so they are answered before any phase starts. Each suggestion comes from the design review and is not agreed. Decision 1 is answered, and its text says which part the owner
 agreed.
 
 1. **How unreleased work runs once deployments hold the bindings.** Answered by the owner: option A, the draft path is a development deployment.
