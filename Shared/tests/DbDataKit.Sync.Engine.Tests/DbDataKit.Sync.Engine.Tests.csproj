@@ -18,7 +18,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\DbDataSync.TaskRunner\DbDataSync.TaskRunner.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Engine\DbDataKit.Sync.Engine.csproj" />
+    <!-- the runtime package's program (dbdatasync-runtime), built beside the tests: the drains on a runner start it from its own build output -->
+    <ProjectReference Include="..\..\..\DbDataSync\src\DbDataSync.TaskRunner\DbDataSync.TaskRunner.csproj" ReferenceOutputAssembly="false" />
     <!-- the runner a drain is run by in DrainOnTheRunnerTests (plan 28c, E03): its executor and the listener tasks speak to -->
     <ProjectReference Include="..\..\src\DbDataKit.Runner\DbDataKit.Runner.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner.Protocol.Server\DbDataKit.Runner.Protocol.Server.csproj" />
@@ -37,7 +39,7 @@
 
   <!-- documentation the tests read: scripts/affected.py runs them when it changes (scripts/check_test_doc_reads.py) -->
   <ItemGroup>
-    <TestReadsDoc Include="..\..\architecture\runner-coverage-matrix.md" />
+    <TestReadsDoc Include="..\..\..\DbDataSync\architecture\runner-coverage-matrix.md" />
   </ItemGroup>
 
 </Project>

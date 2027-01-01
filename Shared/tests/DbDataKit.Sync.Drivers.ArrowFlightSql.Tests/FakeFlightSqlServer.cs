@@ -163,7 +163,7 @@ internal sealed class FakeFlightSqlServer(ServerState state) : FlightServer
             case ServerAuth.BasicHandshake:
                 if (header != state.BasicHeader)
                     throw new RpcException(new Status(StatusCode.Unauthenticated, "invalid credentials"));
-                await context.WriteResponseHeadersAsync(new Metadata { { "authorization", $"Bearer {state.IssuedToken}" } });
+                await context.WriteResponseHeadersAsync(new Grpc.Core.Metadata { { "authorization", $"Bearer {state.IssuedToken}" } });
                 break;
             case ServerAuth.BasicEveryCall:
                 if (header != state.BasicHeader)

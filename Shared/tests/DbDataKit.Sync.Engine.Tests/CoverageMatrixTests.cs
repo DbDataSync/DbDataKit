@@ -7,7 +7,7 @@ public sealed class CoverageMatrixTests
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            var candidate = Path.Combine(directory.FullName, "architecture", "runner-coverage-matrix.md");
+            var candidate = Path.Combine(directory.FullName, "DbDataSync", "architecture", "runner-coverage-matrix.md");
             if (File.Exists(candidate)) return File.ReadAllText(candidate);
         }
 
@@ -18,11 +18,11 @@ public sealed class CoverageMatrixTests
     public void EveryPairOfTheReplicationPairsTests_IsOnThePage_WithItsPaths()
     {
         var page = Page();
-        foreach (var row in ReplicationPairsTests.Pairs.Select(r => (Source: (string)r[0], Target: (string)r[1])).Distinct())
+        foreach (var row in ReplicationPairsTests.Pairs.Select(r => (Source: r.Data.Item1, Target: r.Data.Item2)).Distinct())
         {
             var line = page.Split('\n').SingleOrDefault(l => l.StartsWith($"| {row.Source} → {row.Target} |", StringComparison.Ordinal));
             Assert.True(line is not null, $"{row.Source} → {row.Target} is not in the coverage matrix");
-            var runsOnSupervisor = ReplicationPairsTests.Pairs.Any(r => (string)r[0] == row.Source && (string)r[1] == row.Target && (RunExecutorIntegrationTests.RunMode)r[2] == RunExecutorIntegrationTests.RunMode.Supervisor);
+            var runsOnSupervisor = ReplicationPairsTests.Pairs.Any(r => r.Data.Item1 == row.Source && r.Data.Item2 == row.Target && r.Data.Item3 == RunExecutorIntegrationTests.RunMode.Supervisor);
             Assert.Equal(runsOnSupervisor, line!.Split('|')[3].Trim() == "proven");
         }
     }

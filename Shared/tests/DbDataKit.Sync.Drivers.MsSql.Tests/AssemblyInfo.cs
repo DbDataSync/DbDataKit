@@ -11,4 +11,4 @@ using Xunit;
 // The cost is wall-clock. The alternative — retrying 1205 everywhere — would be scattering a
 // workaround for a test-harness problem across the fixtures, and would still leave two tests fighting
 // over the same server and calling it a pass.
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]

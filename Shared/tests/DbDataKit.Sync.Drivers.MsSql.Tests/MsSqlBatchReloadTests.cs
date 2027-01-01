@@ -59,7 +59,7 @@ public sealed class MsSqlBatchReloadTests(MsSqlTestDatabase db) : IClassFixture<
     {
         _sourceConnection.Dispose();
         _targetConnection.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql)

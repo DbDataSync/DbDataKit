@@ -48,7 +48,7 @@ public sealed class SetCatalogOnTheRunnerTests : IDisposable
         var framework = new DirectoryInfo(AppContext.BaseDirectory).Name;
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            var candidate = Path.Combine(directory.FullName, "src", "DbDataKit.Sync.Engine", "bin", configuration, framework);
+            var candidate = Path.Combine(directory.FullName, "DbDataSync", "src", "DbDataSync.TaskRunner", "bin", configuration, framework);
             if (File.Exists(Path.Combine(candidate, SyncRuntime.Program + ".runtimeconfig.json"))) return candidate;
         }
 

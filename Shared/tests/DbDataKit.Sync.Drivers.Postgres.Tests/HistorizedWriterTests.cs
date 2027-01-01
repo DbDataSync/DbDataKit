@@ -39,7 +39,7 @@ public sealed class HistorizedWriterTests(PostgresTestDatabase db) : IClassFixtu
     public ValueTask DisposeAsync()
     {
         _connection.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private async Task ExecuteAsync(string sql)

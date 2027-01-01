@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace DbDataKit.Sync.Drivers.DuckDb.Tests;
 
 /// <summary>
@@ -8,7 +10,8 @@ public sealed class NetworkFactAttribute : FactAttribute
 {
     public const string Variable = "DBDATAKIT_TEST_NETWORK";
 
-    public NetworkFactAttribute()
+    public NetworkFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (!string.Equals(Environment.GetEnvironmentVariable(Variable), "true", StringComparison.OrdinalIgnoreCase))
             Skip = $"Needs network access: set {Variable}=true.";

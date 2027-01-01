@@ -53,7 +53,7 @@ public sealed class GenericPipelineTests(MsSqlTestDatabase db) : IClassFixture<M
     {
         _sourceConnection.Dispose();
         _targetConnection.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql)

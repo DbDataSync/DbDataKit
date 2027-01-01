@@ -76,7 +76,7 @@ public sealed class Scd2OrderedChangesIntegrationTests(MsSqlTestDatabase db)
     public ValueTask DisposeAsync()
     {
         _targetConnection.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private static async Task ExecuteAsync(SqlConnection connection, string sql)

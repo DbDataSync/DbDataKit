@@ -57,7 +57,7 @@ public sealed class MsSqlChangeTrackingConsistencyTests(MsSqlTestDatabase db) : 
     public ValueTask DisposeAsync()
     {
         _connection.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private async Task<string> ScalarAsync(string sql)

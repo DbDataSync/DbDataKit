@@ -88,7 +88,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
     public ValueTask InitializeAsync()
     {
         Repository.Init(_repoRoot);
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     public async ValueTask DisposeAsync()

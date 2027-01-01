@@ -29,7 +29,7 @@ public sealed class MsSqlChangeTrackingReaderTests(MsSqlTestDatabase db) : IClas
     public ValueTask DisposeAsync()
     {
         _connection.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private async Task ExecuteAsync(string sql)

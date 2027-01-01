@@ -17,5 +17,5 @@
     <ProjectReference Include="..\..\src\DbDataKit.Sync.Verification\DbDataKit.Sync.Verification.csproj" />
   </ItemGroup>
 
-  <Import Project="$(DbDataKitRoot)build/DuckDb.Native.targets" />
+  <Import Project="..\..\build\DuckDb.Native.targets" />
 </Project>

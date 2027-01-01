@@ -17,11 +17,11 @@ public sealed class SyncRuntimePackageTests
         {
             for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
             {
-                var candidate = Path.Combine(directory.FullName, "scripts", "runtime-manifest.sh");
-                if (File.Exists(candidate) && File.Exists(Path.Combine(directory.FullName, "DbDataSync.slnf"))) return candidate;
+                var candidate = Path.Combine(directory.FullName, "DbDataSync", "scripts", "runtime-manifest.sh");
+                if (File.Exists(candidate) && File.Exists(Path.Combine(directory.FullName, "DbDataSync", "DbDataSync.slnf"))) return candidate;
             }
 
-            throw new InvalidOperationException("scripts/runtime-manifest.sh was not found above " + AppContext.BaseDirectory);
+            throw new InvalidOperationException("DbDataSync/scripts/runtime-manifest.sh was not found above " + AppContext.BaseDirectory);
         }
     }
 

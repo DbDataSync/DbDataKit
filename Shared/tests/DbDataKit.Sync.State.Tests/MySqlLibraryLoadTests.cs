@@ -18,13 +18,13 @@ public sealed class MySqlLibraryLoadTests : IAsyncLifetime
     public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(_repoRoot);
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     public ValueTask DisposeAsync()
     {
         try { Directory.Delete(_repoRoot, recursive: true); } catch (IOException) { /* best effort */ }
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]

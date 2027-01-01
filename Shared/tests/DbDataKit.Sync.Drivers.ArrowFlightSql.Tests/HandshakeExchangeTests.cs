@@ -24,11 +24,11 @@ public sealed class HandshakeExchangeTests
         public Task<bool> MoveNext(CancellationToken cancellationToken) => Task.FromResult(false);
     }
 
-    private static AsyncDuplexStreamingCall<FlightHandshakeRequest, FlightHandshakeResponse> Call(Exception? writeFailure, Task<Metadata> headers) =>
-        new(new FakeRequestWriter(writeFailure), new EmptyResponses(), headers, () => Status.DefaultSuccess, () => new Metadata(), () => { });
+    private static AsyncDuplexStreamingCall<FlightHandshakeRequest, FlightHandshakeResponse> Call(Exception? writeFailure, Task<Grpc.Core.Metadata> headers) =>
+        new(new FakeRequestWriter(writeFailure), new EmptyResponses(), headers, () => Status.DefaultSuccess, () => new Grpc.Core.Metadata(), () => { });
 
-    private static Task<Metadata> Rejected(StatusCode code, string detail) =>
-        Task.FromException<Metadata>(new RpcException(new Status(code, detail)));
+    private static Task<Grpc.Core.Metadata> Rejected(StatusCode code, string detail) =>
+        Task.FromException<Grpc.Core.Metadata>(new RpcException(new Status(code, detail)));
 
     private static Exception TransportCancelled() =>
         new RpcException(new Status(StatusCode.Cancelled, "", new OperationCanceledException("A task was canceled.")));
@@ -58,7 +58,7 @@ public sealed class HandshakeExchangeTests
     [Fact]
     public async Task A_failed_write_followed_by_a_good_answer_carries_on_and_returns_what_the_server_issued()
     {
-        var headers = new Metadata { { "authorization", "Bearer issued-token" } };
+        var headers = new Grpc.Core.Metadata { { "authorization", "Bearer issued-token" } };
         var call = Call(TransportCancelled(), Task.FromResult(headers));
 
         var issued = await FlightSqlConnection.ExchangeHandshakeAsync(call, CancellationToken.None);
@@ -69,7 +69,7 @@ public sealed class HandshakeExchangeTests
     [Fact]
     public async Task A_server_that_issues_nothing_returns_null_so_the_caller_keeps_the_basic_header()
     {
-        var call = Call(writeFailure: null, Task.FromResult(new Metadata()));
+        var call = Call(writeFailure: null, Task.FromResult(new Grpc.Core.Metadata()));
 
         Assert.Null(await FlightSqlConnection.ExchangeHandshakeAsync(call, CancellationToken.None));
     }

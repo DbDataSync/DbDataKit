@@ -43,7 +43,7 @@ public sealed class MsSqlChangeTrackingVersionTimeTests(MsSqlTestDatabase db)
     public ValueTask DisposeAsync()
     {
         _connection.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]

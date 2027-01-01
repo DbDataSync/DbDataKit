@@ -45,7 +45,7 @@ public sealed class TriggerAuditReaderTests(PostgresTestDatabase db) : IClassFix
     public ValueTask DisposeAsync()
     {
         _connection.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private async Task ExecuteAsync(string sql)

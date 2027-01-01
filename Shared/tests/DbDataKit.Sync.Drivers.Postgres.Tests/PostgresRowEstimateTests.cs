@@ -32,7 +32,7 @@ public sealed class PostgresRowEstimateTests(PostgresTestDatabase db) : IClassFi
     public ValueTask DisposeAsync()
     {
         _connection.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private TableRef Table(string? name = null) => new()

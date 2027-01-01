@@ -56,7 +56,7 @@ public sealed class ScriptedQueryReaderTests(MsSqlTestDatabase db) : IClassFixtu
     {
         _connection.Dispose();
         try { Directory.Delete(_repoRoot, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private async Task ExecuteAsync(string sql)

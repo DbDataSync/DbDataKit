@@ -13,4 +13,4 @@ using Xunit;
 // parallel by default; every other integration-heavy assembly in this repo (Api.Tests, Cli.Tests,
 // MsSql.Tests, Postgres.Tests, TaskRunner.Tests) already disables it for its own reasons, and this one
 // now needs it for this one.
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]

@@ -54,7 +54,7 @@ public sealed class MsSqlBulkInsertWriterTests(MsSqlTestDatabase db) : IClassFix
     {
         _source.Dispose();
         _target.Dispose();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private async Task ExecuteAsync(string sql)
