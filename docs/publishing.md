@@ -473,6 +473,10 @@ The tab reads `GET /api/deploys/01a2.../runs/<run>?step=provision-statements` un
 `"statements": "CREATE TABLE \"dbo\".\"orders\" (...)"`. The tab then reads `...?step=provision-applied` until the run ends, and shows each
 statement the run reports. A run of `provision` without `statements` is refused by the Runner.
 
+### A move that breaks a reader
+
+A publish, activation, switch or rollback of a Runner package that removes or retypes a column another definition reads is held with a warning naming each reader (409, code `compatibility`, with `findings`) until it is sent again with `confirm_compatibility: true` (`confirmCompatibility` in the console's promotion and deploy calls); a publish to stage is stored with a hold naming the readers in place of being refused. The Runner checks the readers of its own group; the console adds the readers of the Gateway groups linked with it before it relays the move. Both keep the confirmation in their audit and in the note of the move. How the check works and an example: [lineage.md](lineage.md#the-compatibility-check).
+
 ### A Build plan that drops a column a Gateway serves
 
 Before Build's `apply_plan` is queued, the console asks the Gateways linked with the Runner's group who reads the columns the plan takes away. A

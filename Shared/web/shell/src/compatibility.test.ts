@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError } from '@dbdatakit/shell'
+import { ApiError } from './api/http'
 import { compatibilityHold } from './compatibility'
 
 describe('compatibilityHold', () => {

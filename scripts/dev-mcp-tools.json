@@ -4095,6 +4095,11 @@
               "type": "boolean",
               "default": false,
               "description": "Activate the version although its preflight found errors; the confirmation is kept in the Runner's record of the activation."
+            },
+            "confirm_compatibility": {
+              "type": "boolean",
+              "default": false,
+              "description": "Go ahead although the move removes or retypes a column another definition reads (the compatibility warning, 409 code compatibility); the console and the Runner keep the confirmation in their audit and the note of the move."
             }
           },
           "required": [
@@ -5126,6 +5131,11 @@
               "type": "boolean",
               "default": false,
               "description": "Activate although the preflight found errors; the confirmation is kept in the Runner's record of the activation."
+            },
+            "confirm_compatibility": {
+              "type": "boolean",
+              "default": false,
+              "description": "Go ahead although the move removes or retypes a column another definition reads (the compatibility warning, 409 code compatibility); the console and the Runner keep the confirmation in their audit and the note of the move."
             }
           },
           "required": [

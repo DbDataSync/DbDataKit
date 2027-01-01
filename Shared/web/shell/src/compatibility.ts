@@ -1,6 +1,6 @@
 // The compatibility check of a move: a publish, an activation, a switch or a rollback that removes or retypes a column another node reads is held with a warning until the person confirms it.
 // Design: docs/lineage.md#the-compatibility-check
-import { ApiError } from '@dbdatakit/shell'
+import { ApiError } from './api/http'
 
 /** The code of a move held by the compatibility check; the same call again with `confirm_compatibility: true` goes ahead. */
 export const COMPATIBILITY_CODE = 'compatibility'

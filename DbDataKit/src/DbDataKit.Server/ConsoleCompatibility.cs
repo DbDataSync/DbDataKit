@@ -28,6 +28,23 @@ public sealed class ConsoleCompatibility(ConsoleGroupLinks links, ConsolePromoti
     /// <summary>The code of a move held by the check, as the Runner answers it.</summary>
     public const string Code = DbDataKit.Runner.RunnerRefusalCodes.Compatibility;
 
+    private static readonly AsyncLocal<bool> Confirmed = new();
+
+    /// <summary>
+    /// Marks the moves the console makes for the rest of the current call (a promotion, a deploy and the activation it asks for) as confirmed by the person, who read the compatibility warning and sent the action again confirming it; disposing
+    /// the answer ends it.
+    /// </summary>
+    public static IDisposable Confirming(bool confirmed) => new Scope(confirmed);
+
+    private sealed class Scope : IDisposable
+    {
+        private readonly bool _before = Confirmed.Value;
+
+        public Scope(bool confirmed) => Confirmed.Value = _before || confirmed;
+
+        public void Dispose() => Confirmed.Value = _before;
+    }
+
     private const string Prefix = "api/v1/definitions/" + DbDataKit.Runner.PackageManifest.DefinitionKind + "/";
 
     /// <summary>The package and the act of a Runner call that moves a version into a channel (<c>publish</c>, <c>activate</c>, <c>switch</c>, <c>rollback</c>); null for any other call.</summary>
@@ -47,11 +64,13 @@ public sealed class ConsoleCompatibility(ConsoleGroupLinks links, ConsolePromoti
     public async Task<RelayGuard> GuardAsync(RegisteredInstance runner, RelayPerson person, string method, string path, string? body, CancellationToken ct)
     {
         if (MoveOf(method, path) is not var (package, act)) return new(body);
-        var gateways = LinkedGateways(runner, person);
-        if (gateways.Count == 0) return new(body);
         JsonObject json;
         try { json = string.IsNullOrWhiteSpace(body) ? [] : JsonNode.Parse(body) as JsonObject ?? []; }
         catch (JsonException) { return new(body); } // recovery: a body that is not JSON goes on to the Runner, which refuses it in its own words
+        // a console action the person confirmed (a promotion, a deploy) makes its moves confirmed, so the Runner records the confirmation too
+        if (Confirmed.Value) json["confirm_compatibility"] = true;
+        var gateways = LinkedGateways(runner, person);
+        if (gateways.Count == 0) return new(Confirmed.Value ? json.ToJsonString() : body);
         var channel = Text(json, "channel") ?? DefinitionStore.Production;
 
         var notChecked = new List<string>();
@@ -64,16 +83,16 @@ public sealed class ConsoleCompatibility(ConsoleGroupLinks links, ConsolePromoti
             notChecked.Add($"{runner.Name} did not say what the move changes ({answer?.Why ?? "it is not registered"}), so the Gateway groups linked with it were not asked who reads it");
         else
         {
-            if (said["described"]?.GetValue<bool>() != true) return new(body);
+            if (said["described"]?.GetValue<bool>() != true) return new(json.ToJsonString());
             runnerFindings.AddRange(CompatibilityJson.Read(said["findings"]));
             var before = LineageJson.ReadDefinitions(new JsonObject { ["definitions"] = said["before"]?.DeepClone() });
             var after = LineageJson.ReadDefinitions(new JsonObject { ["definitions"] = said["after"]?.DeepClone() });
-            if (before.Count == 0) return new(body);
+            if (before.Count == 0) return new(json.ToJsonString());
             var (definitions, unreachable) = await GatewayCalls.DefinitionsAsync(gateways, ct);
             gatewayFindings.AddRange(CompatibilityCheck.Check(before, after, definitions.SelectMany(d => d.Nodes)));
             notChecked.AddRange(unreachable.Select(u => $"The Gateway group of {u.Server} did not give the nodes it serves ({u.Why}), so what it serves was not checked"));
         }
-        if (gatewayFindings.Count == 0 && notChecked.Count == 0) return new(body);
+        if (gatewayFindings.Count == 0 && notChecked.Count == 0) return new(json.ToJsonString());
 
         var move = act == "publish" ? $"Publishing this version of '{package}' in '{channel}' on {runner.Name}" : $"The {act} of '{package}' in '{channel}' on {runner.Name}";
         var warning = CompatibilityCheck.Warning(move, [.. runnerFindings, .. gatewayFindings], notChecked)!;

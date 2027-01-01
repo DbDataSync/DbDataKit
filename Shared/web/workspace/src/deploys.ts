@@ -24,6 +24,8 @@ export interface DeployBody extends DeployPlace {
   channel?: string; serve?: boolean; expectedVersion?: number; bind?: Record<string, string>; dataSource?: string; adopt?: string[]; model?: string; note?: string
   /** An app build sent as a preview of this instance of the Gateway, in place of a version in production: published to `channel` (the console's default is dev) and run by the preview instance `previewName` (by default `<app>-<draft>`). */
   previews?: string; previewName?: string
+  /** Go ahead although the version removes or retypes a column another definition reads, after the person read the warning (409, code `compatibility`). */
+  confirmCompatibility?: boolean
 }
 
 /** What became of a preview when its draft was merged or abandoned: the console retired it as that person, with the Store models whose draft layer went. */
@@ -115,8 +117,8 @@ export const deployApi = {
   bindingTest: (deploy: string, slot: string, role: 'default' | 'read' | 'write' = 'default') =>
     request<{ test: BindingTestAnswer }>(`/api/deploys/${encodeURIComponent(deploy)}/binding-test`, { method: 'POST', body: JSON.stringify({ slot, role }) }).then((r) => r.test),
   /** Activates the version a deploy staged in production for its preflight, once the run has ended; `confirm` when the person confirms the errors it found (kept in the Runner's record). */
-  activate: (deploy: string, confirm: boolean) =>
-    request<ActivateAnswer>(`/api/deploys/${encodeURIComponent(deploy)}/activate`, { method: 'POST', body: JSON.stringify({ confirm }) }),
+  activate: (deploy: string, confirm: boolean, confirmCompatibility = false) =>
+    request<ActivateAnswer>(`/api/deploys/${encodeURIComponent(deploy)}/activate`, { method: 'POST', body: JSON.stringify(confirmCompatibility ? { confirm, confirmCompatibility } : { confirm }) }),
   /** Runs a Store model's approved contract plan, after the console asked the Gateways it manages who reads what it drops (409 naming them, unless each is allowed). */
   contract: (deploy: string, body: ContractBody) =>
     request<DeployRunAnswer & { checked: number; gateways: number }>(`/api/deploys/${encodeURIComponent(deploy)}/contract`, { method: 'POST', body: JSON.stringify(body) }),
