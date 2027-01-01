@@ -48,6 +48,10 @@
 # None of the engines keeps data between runs (no volumes): `testenv.sh down` removes everything, and every suite creates its own
 # databases and tables. The users and the password are the same for every engine (DBDATAKIT_TEST_PASSWORD, default DbKit_Test_Pw1), except
 # that Sync's PostgreSQL user stays `dbdatasync`.
+# Every Docker Hub image is pulled through Google's mirror of it, mirror.gcr.io, which has no anonymous pull limit and stays up when Docker Hub
+# answers errors. DBDATAKIT_TEST_DOCKER_HUB=docker.io pulls from Docker Hub itself (also for testenv.sh's own `docker run` and the two Dockerfiles
+# built here), and each DBDATAKIT_TEST_<ENGINE>_IMAGE names another image outright. An image of Docker Hub's own library is `library/<name>`.
+# Images from other registries (mcr.microsoft.com, ghcr.io) are pulled from them.
 name: dbkit-test
 
 x-password: &password ${DBDATAKIT_TEST_PASSWORD:-DbKit_Test_Pw1}
@@ -100,7 +104,7 @@ services:
     # The pgvector project's own image: postgres:17 (Debian) with the extension installed, so there is no build step and nothing to install from a package
     # repository (a machine behind a proxy that allows only registries could not). The extension is installed, not created: `CREATE EXTENSION vector`
     # is run by whatever uses it.
-    image: ${DBDATAKIT_TEST_POSTGRES_IMAGE:-pgvector/pgvector:pg17}
+    image: ${DBDATAKIT_TEST_POSTGRES_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/pgvector/pgvector:pg17}
     container_name: dbkit-test-postgres
     # every suite keeps its state here, a database per test: Docker's default /dev/shm (64 MB) runs out under the parallel queries of a whole
     # suite (53100: could not resize shared memory segment ... No space left on device; docs/ci-lessons.md)
@@ -135,6 +139,8 @@ services:
       # the repository root, cut down by postgres-logical/Dockerfile.dockerignore to the install script and CI's saved packages
       context: ..
       dockerfile: testenv/postgres-logical/Dockerfile
+      args:
+        DOCKER_HUB: ${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}
       pull: ${DBDATAKIT_TEST_PULL:-true}
     image: dbkit-test-postgres-logical:17
     container_name: dbkit-test-postgres-logical
@@ -172,7 +178,7 @@ services:
 
   mysql:
     profiles: [mysql]
-    image: mysql:9
+    image: ${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/library/mysql:9
     container_name: dbkit-test-mysql
     environment:
       MYSQL_ROOT_PASSWORD: *password
@@ -188,7 +194,7 @@ services:
 
   mariadb:
     profiles: [mariadb]
-    image: mariadb:11
+    image: ${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/library/mariadb:11
     container_name: dbkit-test-mariadb
     environment:
       MARIADB_ROOT_PASSWORD: *password
@@ -207,7 +213,7 @@ services:
   # on first start (the image runs every script in /container-entrypoint-initdb.d once the app user exists).
   oracle:
     profiles: [oracle]
-    image: gvenzl/oracle-free:23-slim
+    image: ${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/gvenzl/oracle-free:23-slim
     container_name: dbkit-test-oracle
     environment:
       ORACLE_PASSWORD: *password
@@ -259,7 +265,7 @@ services:
   # PostgreSQL 16 from the pgvector project's image, pinned by tag like `postgres` (pg17), with the same TLS setup.
   postgres16:
     profiles: [postgres16]
-    image: ${DBDATAKIT_TEST_POSTGRES16_IMAGE:-pgvector/pgvector:pg16}
+    image: ${DBDATAKIT_TEST_POSTGRES16_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/pgvector/pgvector:pg16}
     container_name: dbkit-test-postgres16
     shm_size: 256mb   # as postgres: the state suites run here too
     entrypoint:
@@ -286,7 +292,7 @@ services:
   # The Thrift server (HiveServer2) in http mode, which the ADBC Spark driver speaks; Spark 4 in its default ANSI mode.
   spark:
     profiles: [spark]
-    image: ${DBDATAKIT_TEST_SPARK_IMAGE:-apache/spark:4.0.0@sha256:a89782d90529a623fc4471cdddb0f9c32d6eed10a81b256a80207b23c3b1df00}
+    image: ${DBDATAKIT_TEST_SPARK_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/apache/spark:4.0.0@sha256:a89782d90529a623fc4471cdddb0f9c32d6eed10a81b256a80207b23c3b1df00}
     container_name: dbkit-test-spark
     command:
       - /opt/spark/bin/spark-submit
@@ -316,7 +322,7 @@ services:
 
   flight:
     profiles: [flight]
-    image: &flight-image ${DBDATAKIT_TEST_FLIGHT_IMAGE:-voltrondata/sqlflite:latest@sha256:4fc872838d71d26757bf4bbe7c23e128cae2c3e008df0f15f30fb513d6be26ba}
+    image: &flight-image ${DBDATAKIT_TEST_FLIGHT_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/voltrondata/sqlflite:latest@sha256:4fc872838d71d26757bf4bbe7c23e128cae2c3e008df0f15f30fb513d6be26ba}
     container_name: dbkit-test-flight
     environment:
       SQLFLITE_PASSWORD: *password
@@ -341,7 +347,7 @@ services:
   # made by the server when it starts, which is what the tests pin after reading it.
   sftp:
     profiles: [sftp]
-    image: ${DBDATAKIT_TEST_SFTP_IMAGE:-atmoz/sftp:alpine}
+    image: ${DBDATAKIT_TEST_SFTP_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/atmoz/sftp:alpine}
     container_name: dbkit-test-sftp
     command: ["foo:${DBDATAKIT_TEST_PASSWORD:-DbKit_Test_Pw1}:1001:100:upload"]
     volumes:
@@ -360,7 +366,7 @@ services:
   # user foo with the password of every engine, home /config.
   ssh:
     profiles: [ssh]
-    image: ${DBDATAKIT_TEST_SSH_IMAGE:-linuxserver/openssh-server:latest}
+    image: ${DBDATAKIT_TEST_SSH_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/linuxserver/openssh-server:latest}
     container_name: dbkit-test-ssh
     environment:
       PUID: "1000"
@@ -381,7 +387,7 @@ services:
   # s3: Adobe's S3Mock, an S3 API server in memory (it does not check signatures: the signer is tested against Amazon's own documented examples), the bucket dbkit made at start.
   s3:
     profiles: [s3]
-    image: ${DBDATAKIT_TEST_S3_IMAGE:-adobe/s3mock:latest}
+    image: ${DBDATAKIT_TEST_S3_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/adobe/s3mock:latest}
     container_name: dbkit-test-s3
     environment:
       COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: dbkit
@@ -403,7 +409,7 @@ services:
   # start the same each time. Pinned by digest, so the description does not change under the suite: `testenv.sh up http-api`.
   http-api:
     profiles: [http-api]
-    image: ${DBDATAKIT_TEST_HTTP_API_IMAGE:-swaggerapi/petstore3@sha256:7013040e865d642be5ddafd113116710acdb16addb0c4c59d29f0a6d68d2aa93}
+    image: ${DBDATAKIT_TEST_HTTP_API_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/swaggerapi/petstore3@sha256:7013040e865d642be5ddafd113116710acdb16addb0c4c59d29f0a6d68d2aa93}
     container_name: dbkit-test-http-api
     ports:
       - "13180:8080"
@@ -412,7 +418,7 @@ services:
   # passive data connections on the same ports inside and out, because the server tells the client which one to use.
   ftps:
     profiles: [ftps]
-    image: ${DBDATAKIT_TEST_FTPS_IMAGE:-stilliard/pure-ftpd:latest}
+    image: ${DBDATAKIT_TEST_FTPS_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/stilliard/pure-ftpd:latest}
     container_name: dbkit-test-ftps
     environment:
       PUBLICHOST: "127.0.0.1"
@@ -443,6 +449,8 @@ services:
       # the repository root, cut down by samba-ad/Dockerfile.dockerignore to the install script, the start script and CI's saved packages
       context: ..
       dockerfile: testenv/samba-ad/Dockerfile
+      args:
+        DOCKER_HUB: ${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}
       pull: ${DBDATAKIT_TEST_PULL:-true}
     image: dbkit-test-samba-ad:4
     container_name: dbkit-test-samba-ad

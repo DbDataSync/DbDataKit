@@ -7,6 +7,23 @@ namespace DbDataKit.Sync.Core.Lineage;
 /// <summary>One replication with its table mappings, as the configuration holds them.</summary>
 public sealed record SyncReplication(ReplicationTaskConfig Task, IReadOnlyList<TableMappingConfig> Mappings);
 
+/// <summary>How a package names what its mappings touch: its project, and the slot each connection becomes (the name the package's manifest declares).</summary>
+public sealed record SyncPackageNaming(string Project, Func<string, string> SlotName)
+{
+    /// <summary>The slot the connection becomes (<see cref="PackageLineage.SlotConnection"/>), with its engine.</summary>
+    public ConnectionDefinition SlotOf(ConnectionConfig c) => PackageLineage.SlotConnection(SlotName(c.Name), SyncConnectionFile.EngineFor(c.DriverType).Engine);
+
+    /// <summary>
+    /// A table of the slot the connection becomes. An endpoint that names another database of the server than the connection's own keeps that database whatever the channel binds
+    /// (<see cref="ChannelBoundConnection.DatabaseFor"/>), so it is part of the id; one that names the connection's own follows the binding and is not.
+    /// </summary>
+    public DatasetIdentity Dataset(ConnectionConfig c, string? database, string? schema, string table)
+    {
+        var other = string.IsNullOrWhiteSpace(database) || string.Equals(database, c.Database, StringComparison.OrdinalIgnoreCase) ? null : database;
+        return PackageLineage.SlotDataset(SlotOf(c), other, schema, table);
+    }
+}
+
 /// <summary>
 /// Sync's part of the suite's lineage graph (plan 18, G07), in the shared <c>DbDataKit.Lineage</c> types and the identity <see cref="LineageIdentity"/> gives a table, so a table Sync writes and the same table a Build model
 /// reads are one node. Design lineage is what the configuration says can flow: for every table mapping, a <c>replicates</c> edge from each source table to each target table (declared), and for every column mapping a column edge
@@ -15,6 +32,9 @@ public sealed record SyncReplication(ReplicationTaskConfig Task, IReadOnlyList<T
 /// </summary>
 public static class SyncLineage
 {
+    /// <summary>The kind of a replication mapping's node in a package's dependency graph; its name is <c>&lt;replication&gt;/&lt;mapping&gt;</c>.</summary>
+    public const string MappingNodeKind = "sync-mapping";
+
     /// <summary>The connection as lineage identifies it (its engine and address, with <paramref name="database"/> when an endpoint names another one than the connection's own): what a table of it is a node of, for the graph and for the checks that are stored under the same identity (plan 23a FQ10).</summary>
     public static ConnectionDefinition DefinitionOf(ConnectionConfig c, string? database)
     {
@@ -22,7 +42,8 @@ public static class SyncLineage
         return new ConnectionDefinition
         {
             Name = c.Name, Engine = engine, Dialect = dialect, ConnectionString = c.ConnectionString,
-            Address = string.IsNullOrWhiteSpace(c.Host) ? null : new AddressSpec { Host = c.Host, Port = c.Port, Database = database ?? c.Database },
+            // an endpoint with no database of its own ("" says so on purpose) stays in the connection's
+            Address = string.IsNullOrWhiteSpace(c.Host) ? null : new AddressSpec { Host = c.Host, Port = c.Port, Database = string.IsNullOrEmpty(database) ? c.Database : database },
         };
     }
 
@@ -53,69 +74,85 @@ public static class SyncLineage
         return (replications, connections);
     }
 
-    /// <summary>The design lineage of the replications. <paramref name="connections"/> are the configured connections by name; a mapping that names none, or one that is not configured, is left out and said in <paramref name="notes"/>.</summary>
-    public static LineageGraph Design(IReadOnlyList<SyncReplication> replications, IReadOnlyDictionary<string, ConnectionConfig> connections, List<string>? notes = null)
+    /// <summary>
+    /// The design lineage of the replications. <paramref name="connections"/> are the configured connections by name; a mapping that names none, or one that is not configured, is left out and said in <paramref name="notes"/>.
+    /// With <paramref name="package"/> the graph is a package's: each table is named by the slot its connection becomes (<see cref="SyncPackageNaming.Dataset"/>), so the Runner names it with the connection the channel binds, and each edge names
+    /// its mapping's node. Without it the tables are named by the connections' own addresses, as the command line and the Workspace's tools show them.
+    /// </summary>
+    public static LineageGraph Design(IReadOnlyList<SyncReplication> replications, IReadOnlyDictionary<string, ConnectionConfig> connections, List<string>? notes = null, SyncPackageNaming? package = null)
     {
         var nodes = new Dictionary<string, LineageNode>(StringComparer.Ordinal);
         var edges = new List<LineageEdge>();
-        var definitions = new Dictionary<string, ConnectionDefinition>(StringComparer.Ordinal);
-
-        ConnectionDefinition? Definition(string? connection, string? database)
+        // the definition a column id folds its name by, and the dataset a table of the connection is
+        (ConnectionDefinition Definition, DatasetIdentity Identity)? Table(string? connection, string? database, string? schema, string table)
         {
             if (connection is null || !connections.TryGetValue(connection, out var c)) return null;
-            var key = connection + "\0" + database;
-            if (definitions.TryGetValue(key, out var known)) return known;
-            return definitions[key] = DefinitionOf(c, database);
+            if (package is not null) return (package.SlotOf(c), package.Dataset(c, database, schema, table));
+            var definition = DefinitionOf(c, database);
+            return (definition, LineageIdentity.Dataset(definition, schema, table));
         }
 
         foreach (var replication in replications.OrderBy(r => r.Task.Name, StringComparer.Ordinal))
             foreach (var mapping in replication.Mappings.OrderBy(m => m.Name, StringComparer.Ordinal))
             {
                 var where = $"{replication.Task.Name}/{mapping.Name}";
+                var node = package is null ? null : LineageIdentity.PackageReference(package.Project, MappingNodeKind, where);
+                var related = new Dictionary<string, (string Id, DatasetIdentity Identity, ConnectionDefinition Definition)>(StringComparer.Ordinal);
                 var sources = new List<(string Id, DatasetIdentity? Identity, ConnectionDefinition? Definition)>();
                 foreach (var source in mapping.Sources)
                 {
                     var connection = source.ConnectionName ?? replication.Task.Endpoints.Source?.ConnectionName;
-                    var definition = Definition(connection, source.Database ?? replication.Task.Endpoints.Source?.Database);
+                    var database = source.Database ?? replication.Task.Endpoints.Source?.Database;
                     if (!string.IsNullOrWhiteSpace(source.Query))
                     {
                         // a hand-written query reads tables the configuration does not list: a node of its own, whose upstream is unknown
                         var id = $"sync-query://{where}";
                         nodes[id] = new LineageNode(id, NodeKind.Dataset, $"query of {where}", UnknownUpstream: true, new Dictionary<string, string> { ["replication"] = replication.Task.Name, ["mapping"] = mapping.Name });
-                        sources.Add((id, null, definition));
+                        sources.Add((id, null, null));
                     }
-                    else if (definition is null) notes?.Add($"{where}: the source connection `{connection}` is not configured, so the mapping has no source in the graph.");
+                    else if (Table(connection, database, source.Schema, source.Table) is not { } table) notes?.Add($"{where}: the source connection `{connection}` is not configured, so the mapping has no source in the graph.");
                     else
                     {
-                        var identity = LineageIdentity.Dataset(definition, source.Schema, source.Table);
+                        var (definition, identity) = table;
                         nodes.TryAdd(identity.ToString(), new LineageNode(identity.ToString(), NodeKind.Dataset, $"{source.Schema}.{source.Table}", UnknownUpstream: true, new Dictionary<string, string> { ["connection"] = connection! }));
                         sources.Add((identity.ToString(), identity, definition));
                     }
+
+                    // the tables a column is joined from (the mapping's relationships) are on the primary source's connection and database, and feed the target too
+                    if (source == mapping.Sources[0])
+                        foreach (var relationship in mapping.Relationships.Where(r => mapping.ColumnMappings.Any(c => c.Relationship == r.Name)))
+                            if (Table(connection, database, relationship.Schema, relationship.Table) is { } joined)
+                            {
+                                var (definition, identity) = joined;
+                                nodes.TryAdd(identity.ToString(), new LineageNode(identity.ToString(), NodeKind.Dataset, $"{relationship.Schema}.{relationship.Table}", UnknownUpstream: true, new Dictionary<string, string> { ["connection"] = connection! }));
+                                related[relationship.Name] = (identity.ToString(), identity, definition);
+                            }
                 }
                 var targets = new List<(string Id, DatasetIdentity Identity, ConnectionDefinition Definition)>();
                 foreach (var target in mapping.Targets)
                 {
                     var connection = target.ConnectionName ?? replication.Task.Endpoints.Target?.ConnectionName;
-                    if (Definition(connection, target.Database ?? replication.Task.Endpoints.Target?.Database) is not { } definition) { notes?.Add($"{where}: the target connection `{connection}` is not configured, so the mapping has no target in the graph."); continue; }
-                    var identity = LineageIdentity.Dataset(definition, target.Schema, target.Table);
+                    if (Table(connection, target.Database ?? replication.Task.Endpoints.Target?.Database, target.Schema, target.Table) is not { } table) { notes?.Add($"{where}: the target connection `{connection}` is not configured, so the mapping has no target in the graph."); continue; }
+                    var (definition, identity) = table;
                     // what Sync writes is fed by the source: the upstream of the target is known
                     nodes[identity.ToString()] = new LineageNode(identity.ToString(), NodeKind.Dataset, $"{target.Schema}.{target.Table}", UnknownUpstream: false, new Dictionary<string, string> { ["connection"] = connection! });
                     targets.Add((identity.ToString(), identity, definition));
                 }
 
-                foreach (var (from, _, _) in sources)
+                foreach (var from in sources.Select(s => s.Id).Concat(related.Values.Select(r => r.Id)).Distinct(StringComparer.Ordinal))
                     foreach (var (to, _, _) in targets)
-                        edges.Add(new LineageEdge(from, to, EdgeKind.Replicates, Granularity.Table, Confidence.Declared, where));
+                        if (from != to) edges.Add(new LineageEdge(from, to, EdgeKind.Replicates, Granularity.Table, Confidence.Declared, where, node));
 
                 // column mappings relate the first source to the first target (the mappings of a replication are table to table; several sources or targets name columns of the one they belong to)
                 if (sources.Count == 1 && targets.Count == 1 && sources[0].Identity is { } sourceIdentity)
                     foreach (var column in mapping.ColumnMappings)
                     {
-                        var fromId = LineageIdentity.Column(sources[0].Definition!, sourceIdentity, column.SourceColumn);
+                        var (_, fromIdentity, fromDefinition) = column.Relationship is { } name && related.TryGetValue(name, out var join) ? join : (sources[0].Id, sourceIdentity, sources[0].Definition!);
+                        var fromId = LineageIdentity.Column(fromDefinition, fromIdentity, column.SourceColumn);
                         var toId = LineageIdentity.Column(targets[0].Definition, targets[0].Identity, column.TargetColumn);
                         nodes.TryAdd(fromId, new LineageNode(fromId, NodeKind.Column, column.SourceColumn, UnknownUpstream: true));
                         nodes[toId] = new LineageNode(toId, NodeKind.Column, column.TargetColumn, UnknownUpstream: false);
-                        edges.Add(new LineageEdge(fromId, toId, EdgeKind.Replicates, Granularity.Column, Confidence.Declared, column.Transform));
+                        edges.Add(new LineageEdge(fromId, toId, EdgeKind.Replicates, Granularity.Column, Confidence.Declared, column.Transform, node));
                     }
             }
         return new LineageGraph(nodes.Values, edges.Distinct());

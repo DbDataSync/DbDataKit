@@ -60,6 +60,8 @@
 # When DBDATAKIT_TEST_STATE_ENGINE is set, `env` also prints it and DBDATAKIT_TEST_REQUIRE_STATE_ENGINE=true, so a job that chose its state engine
 # fails, rather than skips, the tests that need it when that engine does not answer (Shared/src/DbDataKit.Testing.State/README.md).
 #
+# Docker Hub images come through mirror.gcr.io; DBDATAKIT_TEST_DOCKER_HUB=docker.io pulls them from Docker Hub itself.
+#
 # Set TESTENV_ASSUME_RUNNING="mssql postgres mysql" to print variables without Docker (testenv/selftest.sh does).
 set -euo pipefail
 
@@ -70,6 +72,7 @@ host=127.0.0.1
 engines_all=(mssql mssql-target postgres postgres-logical mysql mariadb oracle mssql2025 spark bigquery flight flight-tls mssql2022 postgres16 sftp ssh ftps s3 azurite http-api samba-ad)
 engines_default=(mssql mssql-target postgres postgres-logical mysql mariadb oracle)   # what `up` with no engine named starts
 cache="${DBDATAKIT_TEST_CACHE:-$HOME/.cache/dbdatakit-testenv}"
+docker_hub="${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}"   # where a Docker Hub image is pulled from (docker-compose.yml)
 
 running() {
   if [ -n "${TESTENV_ASSUME_RUNNING+x}" ]; then
@@ -261,7 +264,7 @@ prepare() {
       sftp)
         mkdir -p "$cache/sftp"
         if [ ! -f "$cache/sftp/client_ed25519" ]; then
-          docker run --rm -v "$cache/sftp:/k" --entrypoint sh "${DBDATAKIT_TEST_SFTP_IMAGE:-atmoz/sftp:alpine}" -c 'ssh-keygen -q -t ed25519 -N "" -C dbdatakit-test -f /k/client_ed25519 && chmod 644 /k/client_ed25519 /k/client_ed25519.pub'
+          docker run --rm -v "$cache/sftp:/k" --entrypoint sh "${DBDATAKIT_TEST_SFTP_IMAGE:-$docker_hub/atmoz/sftp:alpine}" -c 'ssh-keygen -q -t ed25519 -N "" -C dbdatakit-test -f /k/client_ed25519 && chmod 644 /k/client_ed25519 /k/client_ed25519.pub'
         fi
         export DBDATAKIT_TEST_SFTP_KEYS="$cache/sftp"
         ;;

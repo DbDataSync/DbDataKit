@@ -206,6 +206,35 @@ public sealed class DeploymentLineageTests
     }
 
     [Theory, MemberData(nameof(Engines))]
+    public void A_read_slot_a_channel_leaves_unbound_names_its_tables_by_production_s_binding(string engine)
+    {
+        using var rig = new Rig(engine);
+        var slot = DbDataKit.Lineage.PackageLineage.SlotConnection("erp", EngineNames.SqlServer);
+        var warehouse = new DbDataKit.Connections.ConnectionDefinition { Name = "warehouse", Engine = EngineNames.SqlServer, Address = new DbDataKit.Connections.AddressSpec { Host = "wh.example", Database = "dw" } };
+        var orders = LineageIdentity.Dataset(slot, "dbo", "orders");
+        var design = new LineageGraph([new LineageNode(orders.ToString(), NodeKind.Dataset, "dbo.orders")], []);
+        var files = new PublishArtifacts(new PayloadStore(rig.Database), rig.Publisher, "ada");
+        var artifact = files.Add(DbDataKit.Lineage.PackageLineage.Path, DbDataKit.Lineage.PackageLineage.Bytes(DbDataKit.Lineage.PackageLineage.Write(design)));
+        const string Manifest = """
+            schema: package/1
+            name: orders
+            launch: { kind: executable, command: dotnet }
+            built_against: { dotnet: "10.0", protocol: dbdatakit.runner.v1 }
+            tasks:
+              - name: pull
+                schedule: { every: 15m }
+                connections: [ { name: erp, kind: sqlserver, access: read } ]
+            """;
+        rig.Publisher.Publish(new PublishRequest(Kind, Name, Manifest, "ada", "test", PublishMode.Serve, Artifacts: [artifact]));
+        rig.Publisher.Bind("prod", Kind, Name, "erp", "warehouse", "ada");
+
+        var (graph, problems, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, name => name == "warehouse" ? warehouse : null);
+
+        Assert.Empty(problems);
+        Assert.NotNull(graph.Node(LineageIdentity.Dataset(warehouse, "dbo", "orders").ToString()));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
     public void A_package_carries_its_design_lineage_named_by_the_bound_connection_with_the_newest_run_along_it_and_an_unbound_slot_is_said(string engine)
     {
         // plan 18 G18: what the deleted Build and Sync servers served (models, column edges, replications) comes with the package; a table named by its slot is named by what the channel binds

@@ -5,7 +5,7 @@ import { ErrorBanner } from '@dbdatakit/shell'
 import { workspaceApi, type EntitySample, type StoreSampleResult } from '../api'
 
 /** An entity's sample as the shared grid's columns and rows; the row's id is its place, as two sample rows may share no key at all. */
-export function sampleGrid(entity: EntitySample): { columns: GridColumn[]; rows: GridRow[] } {
+export function sampleGrid(entity: Pick<EntitySample, 'columns' | 'rows'>): { columns: GridColumn[]; rows: GridRow[] } {
   const columns = entity.columns.map((c): GridColumn => ({ name: c.name, kind: kindOfType(c.type), type: c.type, nullable: c.nullable }))
   const rows = entity.rows.map((row, i): GridRow => ({ id: String(i), key: String(i), values: Object.fromEntries(entity.columns.map((c, j) => [c.name, row[j] ?? null])) }))
   return { columns, rows }

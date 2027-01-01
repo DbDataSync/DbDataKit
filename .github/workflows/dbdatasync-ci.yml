@@ -76,7 +76,9 @@ jobs:
         # Category=Integration tests need real database instances (SQL Server, Postgres, MySQL,
         # MariaDB, Oracle) — see the dotnet-integration job below, which brings up the shared engines
         # from testenv/.
-        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
+        # In this step and the next one, a test host that goes 5 minutes without ending a test is stopped well before the job's time limit, with a dump and the
+        # name of the test that was running (docs/ci-lessons.md, "A test host that hangs").
+        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration" --blame-hang-timeout 5m --blame-hang-dump-type mini
       - name: Choose the engine's and drivers' test projects
         working-directory: .
         run: python3 -I scripts/solution_part.py Shared/DbDataKit.Shared.slnx Shared/sync.slnf --matching "$SYNC_TESTS"
@@ -86,7 +88,17 @@ jobs:
       - name: Test the engine and drivers
         working-directory: Shared
         # exit code 8: a project with no test outside Category=Integration
-        run: dotnet test --solution sync.slnf --no-build --configuration Release --filter-not-trait "Category=Integration" --ignore-exit-code 8 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --solution sync.slnf --no-build --configuration Release --filter-not-trait "Category=Integration" --ignore-exit-code 8 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" --hangdump --hangdump-timeout 5m --hangdump-type Mini
+      - name: Keep the dumps and the test sequence of a hung test run
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: hang-sync-dotnet-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/retry-results/**/*.dmp
+            ${{ runner.temp }}/retry-results/**/*hang*.log
+            ${{ runner.temp }}/retry-results/**/Sequence*.xml
+          if-no-files-found: ignore
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}

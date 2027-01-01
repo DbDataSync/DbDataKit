@@ -39,7 +39,7 @@ public sealed class RunnerGroupSecretsTests
     {
         Directory.CreateDirectory(Path.Combine(h.Directory, "connections"));
         File.WriteAllText(Path.Combine(h.Directory, "connections", "erp.yaml"),
-            $"schema: connection/1\nname: erp\nengine: sqlserver\nconnection_string: 'Server=fake;Database=d'\nauth: {{ mode: sql, user: u, password_secret: 'secret:{Name}' }}\n");
+            $"schema: connection/1\nname: erp\nengine: sqlserver\nconnection_string: 'Server=fake;Database=d'\ntimeouts: {{ connect_s: 1 }}\nauth: {{ mode: sql, user: u, password_secret: 'secret:{Name}' }}\n");
     }
 
     private static string SecretPath(string name) => $"/api/v1/secrets/{Uri.EscapeDataString(name)}";

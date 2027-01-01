@@ -72,6 +72,101 @@ public sealed class ReplicationSetPackageTests : IDisposable
         return ReplicationSetPackage.Build(_root, package, "2026.11.x", problems)!;
     }
 
+    private void Mapping(string replication, string name, TableMappingConfig mapping) => _config.SaveTableMapping(replication, mapping, Author);
+
+    private static TableMappingConfig Orders(string name, string target) => new()
+    {
+        Name = name,
+        Sources = [new SourceTableSpec { ConnectionName = "crm-src", Database = "App", Schema = "dbo", Table = "Orders" }],
+        Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = target }],
+        SourceColumns =
+        [
+            new CachedColumn("Id", "bigint", false, true, false, 1), new CachedColumn("Name", "nvarchar(50)", true, false, false),
+            new CachedColumn("PlacedAt", "datetime2(3)", false, false, false), new CachedColumn("CustomerId", "int", false, false, false),
+        ],
+    };
+
+    private void OnlyOrders()
+    {
+        OnlyReplications("BatchReload");
+        foreach (var name in new[] { "customers", "events" }) Replication(name, ScheduleMode.Periodic, cron: "0 4 * * *", enabled: false);
+    }
+
+    private (DbDataKit.Lineage.LineageGraph Graph, IReadOnlyList<DbDataKit.Lineage.PackageNode> Nodes) Lineage()
+    {
+        var built = Build(out var problems);
+        Assert.Empty(problems);
+        return DbDataKit.Lineage.PackageLineage.ReadDocument(built.Lineage!, "lineage/design.json");
+    }
+
+    [Fact]
+    public void Each_mapping_is_a_node_that_holds_its_table_edges_with_slot_ids_and_the_target_engines_types()
+    {
+        OnlyOrders();
+        var listed = Orders("t1", "orders");
+        listed.ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "order_id" }, new ColumnMapping { SourceColumn = "Name", TargetColumn = "order_name" }, new ColumnMapping { SourceColumn = "PlacedAt", TargetColumn = "placed_at", TargetType = "timestamptz" }];
+        Mapping("orders", "t1", listed);
+        Mapping("orders", "t2", Orders("t2", "orders_copy"));
+
+        var (graph, nodes) = Lineage();
+
+        Assert.Equal(["orders/t1", "orders/t2"], nodes.Select(n => n.Key.Name).Order(StringComparer.Ordinal));
+        Assert.All(nodes, n => Assert.Equal(("sales", "sync-mapping", "orders"), (n.Key.Project, n.Key.Kind, n.Reports.Job)));
+        var first = nodes.Single(n => n.Key.Name == "orders/t1");
+        var read = Assert.Single(first.Reads);
+        Assert.Equal("sqlserver://@crm_src/dbo.Orders", read.Table);
+        Assert.Equal(["Id", "Name", "PlacedAt"], read.Columns);
+        var write = Assert.Single(first.Writes);
+        Assert.Equal("postgres://@dwh/public.orders", write.Table);
+        Assert.Equal([("order_id", "bigint"), ("order_name", "varchar(50)"), ("placed_at", "timestamptz")], write.Columns.Select(c => (c.Name, c.Type)));
+        Assert.Equal(["order_id"], write.Key);
+        // with no column list, every cached source column is copied under its own name
+        var second = nodes.Single(n => n.Key.Name == "orders/t2");
+        Assert.Equal(["Id", "Name", "PlacedAt", "CustomerId"], Assert.Single(second.Reads).Columns);
+        Assert.Equal(["bigint", "varchar(50)", "timestamp(3)", "integer"], Assert.Single(second.Writes).Columns.Select(c => c.Type));
+
+        var tableEdges = graph.Edges.Where(e => e.Granularity == DbDataKit.Lineage.Granularity.Table).ToList();
+        Assert.Equal(2, tableEdges.Count);
+        Assert.All(tableEdges, e =>
+        {
+            var node = nodes.Single(n => n.Key.Reference == e.Node);
+            Assert.Contains(node.Reads, r => r.Table == e.From);
+            Assert.Contains(node.Writes, w => w.Table == e.To);
+        });
+        Assert.All(graph.Nodes, n => Assert.NotNull(DbDataKit.Lineage.PackageLineage.SlotOf(n.Id)));
+        Assert.All(graph.Edges, e => Assert.Equal(e.Detail?.StartsWith("orders/", StringComparison.Ordinal) == true ? "sales/sync-mapping:" + e.Detail : e.Node, e.Node));
+    }
+
+    [Fact]
+    public void A_joined_table_is_read_by_the_node_and_another_database_of_the_server_stays_in_the_table_id()
+    {
+        OnlyOrders();
+        var joined = Orders("t1", "orders");
+        joined.Relationships = [new RelationshipConfig { Name = "customer", Schema = "dbo", Table = "Customers", JoinKeys = [new RelationshipJoinKey { LocalColumn = "CustomerId", ForeignColumn = "CustomerId" }] }];
+        joined.RelationshipColumns = new() { ["customer"] = [new CachedColumn("CustomerId", "int", false, true, false, 1), new CachedColumn("Region", "nvarchar(10)", true, false, false)] };
+        joined.ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "id" }, new ColumnMapping { SourceColumn = "Region", TargetColumn = "region", Relationship = "customer" }];
+        joined.Targets = [new TableSpec { ConnectionName = "dwh", Database = "reporting", Schema = "public", Table = "orders" }];
+        Mapping("orders", "t1", joined);
+        Mapping("orders", "t2", Orders("t2", "orders_copy"));
+
+        var (graph, nodes) = Lineage();
+
+        var node = nodes.Single(n => n.Key.Name == "orders/t1");
+        Assert.Equal(["sqlserver://@crm_src/dbo.Customers", "sqlserver://@crm_src/dbo.Orders"], node.Reads.Select(r => r.Table).Order(StringComparer.Ordinal));
+        Assert.Equal(["Region", "CustomerId"], node.Reads.Single(r => r.Table.EndsWith("Customers", StringComparison.Ordinal)).Columns);
+        Assert.Equal(["Id", "CustomerId"], node.Reads.Single(r => r.Table.EndsWith("dbo.Orders", StringComparison.Ordinal)).Columns);
+        var write = Assert.Single(node.Writes);
+        Assert.Equal("postgres://@dwh/reporting/public.orders", write.Table);
+        Assert.Equal([("id", "bigint"), ("region", "varchar(10)")], write.Columns.Select(c => (c.Name, c.Type)));
+        Assert.All(graph.Edges.Where(e => e.Node == node.Key.Reference && e.Granularity == DbDataKit.Lineage.Granularity.Table), e => Assert.Contains(node.Reads, r => r.Table == e.From));
+        Assert.Contains(graph.Edges, e => e.From == "sqlserver://@crm_src/dbo.Customers#Region" && e.To == "postgres://@dwh/reporting/public.orders#region");
+
+        var bound = new DbDataKit.Connections.ConnectionDefinition { Name = "wh", Engine = EngineNames.Postgres, Address = new DbDataKit.Connections.AddressSpec { Host = "pg", Database = "dw_test" } };
+        var resolved = DbDataKit.Lineage.PackageLineage.Resolve(graph, slot => slot == "dwh" ? bound : null, []);
+        Assert.NotNull(resolved.Node("postgres://pg/reporting.public.orders"));
+        Assert.NotNull(resolved.Node("postgres://pg/dw_test.public.orders_copy"));
+    }
+
     [Fact]
     public void A_script_or_driver_with_a_using_of_an_old_namespace_is_refused_naming_the_new_one()
     {
@@ -271,10 +366,10 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.True(File.Exists(Path.Combine(directory, "package.yaml")));
         Assert.True(File.Exists(Path.Combine(directory, "files", "repo", "config", "replications", "orders", "task.yaml")));
 
-        // plan 18 G18: the replications' design lineage, by the identity of the repository's connections, for the Runner's lineage
+        // the replications' design lineage, each table named by its slot, for the Runner's lineage
         var graph = DbDataKit.Lineage.PackageLineage.Read(File.ReadAllText(Path.Combine(directory, "files", "lineage", "design.json")), "lineage/design.json");
         Assert.Contains(graph.Edges, e => e.Kind == DbDataKit.Lineage.EdgeKind.Replicates && e.Detail == "orders/t1");
-        Assert.All(graph.Nodes, n => Assert.Null(DbDataKit.Lineage.PackageLineage.SlotOf(n.Id)));
+        Assert.All(graph.Nodes, n => Assert.NotNull(DbDataKit.Lineage.PackageLineage.SlotOf(n.Id)));
     }
 
     [Fact]

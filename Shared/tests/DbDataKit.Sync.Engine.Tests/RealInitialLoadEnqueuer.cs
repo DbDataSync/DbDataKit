@@ -10,7 +10,7 @@ namespace DbDataKit.Sync.Engine.Tests;
 /// (<c>BulkLoadBatchStore.CreateBatch</c> takes none).
 /// </summary>
 internal sealed class RealInitialLoadEnqueuer(
-    ConfigRepository configRepository, WorkQueueStore workQueueStore, BulkLoadBatchStore batchStore)
+    ConfigRepository configRepository, WorkQueueStore workQueueStore, BulkLoadBatchStore batchStore) : IStoreBulkLoads
 {
     public Task EnqueueForInitialLoadAsync(
         string replicationName, string mappingName, string batchId, CancellationToken cancellationToken)

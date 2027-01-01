@@ -17,7 +17,8 @@ export function replicationsOf(paths: readonly string[]): string[] {
 
 /**
  * The Sample tab of a sync project: for one replication, fills each source table its mappings read (typed by the draft's `catalog-cache.yaml`) from
- * `samples/<schema>/<table>.sql` or `.yaml`, or by the generator, with a seed and a scale, offline, and shows each table's first rows in the shared grid.
+ * `samples/<schema>/<table>.sql` or `.yaml`, or by the generator, with a seed and a scale, runs the replication on those rows with no database, and shows
+ * the first rows of each source table and of each target table in the shared grid.
  * Design: Shared/src/DbDataKit.SampleData/README.md#sync-projects
  */
 export function SyncSamplePanel({ project, id, paths }: { project: string; id: string; paths: readonly string[] }) {
@@ -40,7 +41,7 @@ export function SyncSamplePanel({ project, id, paths }: { project: string; id: s
         <label className="hint">Seed <input className="input mono" style={{ width: 80 }} value={seed} onChange={(e) => setSeed(e.target.value)} data-testid="wsp-sample-seed" /></label>
         <label className="hint">Scale <input className="input mono" style={{ width: 80 }} value={scale} onChange={(e) => setScale(e.target.value)} data-testid="wsp-sample-scale" /></label>
         <button type="submit" className="btn" disabled={!seedOk || !scaleOk || !replication || run.isPending} data-testid="wsp-sample-run">{run.isPending ? 'Running...' : 'Sample'}</button>
-        <span className="hint">Fills each source table the replication reads, typed by the catalog cache, from its sample query or table file, and generates rows for a table with neither. Nothing is written.</span>
+        <span className="hint">Fills each source table the replication reads, typed by the catalog cache, from its sample query or table file, generates rows for a table with neither, and runs the replication on them. No database is opened and nothing in the draft changes.</span>
       </form>
       <ErrorBanner error={run.error} />
       {run.data && <SyncSampleView result={run.data} />}
@@ -64,6 +65,23 @@ export function SyncSampleView({ result }: { result: SyncSampleResult }) {
               {' '}Read on {table.connection} by {table.mappings.join(', ')}.
             </div>
             <GridView columns={columns} rows={rows} offset={0} limit={rows.length} prefix="wsp-sample" />
+          </section>
+        )
+      })}
+      {result.runError && <div className="error" data-testid="wsp-sync-run-error">The replication did not run on the sample rows: {result.runError}</div>}
+      {result.targets.length > 0 && <h3 style={{ margin: '14px 0 4px' }}>Target rows</h3>}
+      {result.targets.map((target) => {
+        const { columns, rows } = sampleGrid(target)
+        return (
+          <section key={`${target.connection}/${target.table}`} data-testid="wsp-sync-target" data-table={target.table} style={{ marginBottom: 16 }}>
+            <h4 className="mono" style={{ margin: '6px 0' }}>{target.table}</h4>
+            <div className="hint">
+              {target.count} row{target.count === 1 ? '' : 's'} after the run{target.count > rows.length ? `; the first ${rows.length} shown` : ''}.
+              {target.connection && ` Written on ${target.connection}`}{target.connection && ` by ${target.mappings.join(', ')}.`}
+            </div>
+            {target.errors.map((e) => <div key={e} className="error" data-testid="wsp-sync-target-error">{e}</div>)}
+            {target.notes.map((n) => <div key={n} className="hint" data-testid="wsp-sync-target-note">{n}</div>)}
+            {columns.length > 0 && <GridView columns={columns} rows={rows} offset={0} limit={rows.length} prefix="wsp-sync-target" />}
           </section>
         )
       })}
