@@ -4,7 +4,8 @@ namespace DbDataKit.State;
 
 /// <summary>
 /// What an administrator chose for retention (plan 29 section 3.3), in days and fractions of days (<c>0.25</c> is six hours): a figure for every table that has a default
-/// (<see cref="Days"/>), one per module (<see cref="Modules"/>) and one per table (<see cref="Tables"/>, keyed <c>module.table</c>); the narrowest wins. A rule with no default age
+/// (<see cref="Days"/>), one per module (<see cref="Modules"/>) and one per table (<see cref="Tables"/>, keyed <c>module.table</c>); the narrowest wins. A rule that ages with
+/// another (<see cref="RetentionRule.AgesWith"/>) takes that table's and that module's figures when it has none of its own. A rule with no default age
 /// (the audit) is untouched by <see cref="Days"/> and runs only when its module or table is named. <see cref="Forever"/> keeps a table's rows.
 /// </summary>
 public sealed class RetentionSettings
@@ -22,12 +23,18 @@ public sealed class RetentionSettings
     /// <summary>How old an owned payload has to be before it is removed for having no owner: a writer stores the payload, then the row that refers to it. One hour by default.</summary>
     public TimeSpan OrphanGrace { get; init; } = TimeSpan.FromHours(1);
 
-    /// <summary>The age in days at which <paramref name="rule"/> of <paramref name="module"/> removes a row: the table's figure, else the module's, else <see cref="Days"/>, else the rule's default. Null or <see cref="Forever"/>: the rows are kept.</summary>
+    /// <summary>The age in days at which <paramref name="rule"/> of <paramref name="module"/> removes a row: the table's figure, else the module's, else those of the rule it ages with (its table's, then its module's), else <see cref="Days"/>, else the rule's default. Null or <see cref="Forever"/>: the rows are kept.</summary>
     public double? DaysFor(string module, RetentionRule rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
         if (Tables.TryGetValue($"{module}.{rule.Table}", out var table)) return table;
         if (Modules.TryGetValue(module, out var forModule)) return forModule;
+        if (rule.AgesWith is { } other)
+        {
+            if (Tables.TryGetValue(other, out var otherTable)) return otherTable;
+            if (Modules.TryGetValue(other[..other.IndexOf('.')], out var otherModule)) return otherModule;
+        }
+
         if (rule.DefaultDays is null) return null;
         return Days ?? rule.DefaultDays;
     }

@@ -11,7 +11,8 @@ namespace DbDataKit.State;
 /// <param name="Where">An optional condition that must also hold for a row to go (a settled dead letter, an expired key), written with column names only.</param>
 /// <param name="Children">Tables whose rows belong to a row of this one and go with it (payload chunks).</param>
 /// <param name="KeyColumn">The column the children refer to.</param>
-public sealed record RetentionRule(string Table, string TimeColumn, double? DefaultDays = RetentionRule.StandardDays, string? Where = null, IReadOnlyList<RetentionChild>? Children = null, string KeyColumn = "id")
+/// <param name="AgesWith">Another rule (<c>module.table</c>) whose age this table takes, for rows that describe what that rule removes: the settings for it apply here too, unless this table or its module has a figure of its own.</param>
+public sealed record RetentionRule(string Table, string TimeColumn, double? DefaultDays = RetentionRule.StandardDays, string? Where = null, IReadOnlyList<RetentionChild>? Children = null, string KeyColumn = "id", string? AgesWith = null)
 {
     /// <summary>The suite's default for everything except the audit.</summary>
     public const double StandardDays = 30;
