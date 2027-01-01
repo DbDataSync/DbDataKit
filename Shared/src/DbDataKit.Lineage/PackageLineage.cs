@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Connections;
+using DbDataKit.Dialect;
 
 namespace DbDataKit.Lineage;
 
@@ -34,7 +35,10 @@ public static class PackageLineage
         return document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n") + "\n";
     }
 
-    /// <summary>The graph of a document; a document of another schema or shape is a <see cref="LineageGraphException"/> naming <paramref name="file"/> (a newer number says so: a clean break, never a silent one).</summary>
+    /// <summary>
+    /// The graph of a document; a document of another schema or shape is a <see cref="LineageGraphException"/> naming <paramref name="file"/> (a newer number says so: a clean break, never a silent one), and so is one that holds an id
+    /// of the retired scheme <c>suite://</c> (<see cref="LineageSchemes.Retired"/>): the package is built again with this version.
+    /// </summary>
     public static LineageGraph Read(string text, string file)
     {
         JsonNode? root;
@@ -43,9 +47,16 @@ public static class PackageLineage
         var schema = root is JsonObject o && o["schema"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
         if (schema != Schema)
             throw new LineageGraphException(schema is null ? $"{file} has no `schema`; this reads {Schema}." : $"{file} is `{schema}`; this reads {Schema} (a newer package needs a newer runner).");
-        try { return LineageJson.Read(root!["graph"]); }
+        LineageGraph graph;
+        try { graph = LineageJson.Read(root!["graph"]); }
         catch (LineageGraphException ex) { throw new LineageGraphException($"{file}: {ex.Message}", ex); }
+        if (RetiredId(graph) is { } retired) throw new LineageGraphException(LineageSchemes.RetiredRefusal(file, retired));
+        return graph;
     }
+
+    /// <summary>The first id of the graph, a node's or an edge end's, that is of the retired scheme <c>suite://</c>; null when it has none.</summary>
+    public static string? RetiredId(LineageGraph graph) =>
+        graph.Nodes.Select(n => n.Id).Concat(graph.Edges.SelectMany(e => new[] { e.From, e.To })).FirstOrDefault(LineageSchemes.IsRetired);
 
     /// <summary>The slot a dataset or column id names, or null when it names a table by its own identity (<c>engine://@slot/schema.table[#column]</c>).</summary>
     public static string? SlotOf(string id)
@@ -59,8 +70,10 @@ public static class PackageLineage
     /// <summary>
     /// The graph with every table and column of a slot named by the connection <paramref name="connectionOfSlot"/> gives for it (the one the channel binds, as the Runner holds it): <c>engine://@slot/schema.table#column</c> becomes the identity
     /// <see cref="LineageIdentity.Dataset"/> and <see cref="LineageIdentity.Column"/> give. A slot it gives none for is left as it is and said once in <paramref name="problems"/>, so its tables stay apart rather than joining a wrong node.
+    /// A node the package names by reference (<c>&lt;project&gt;/&lt;kind&gt;:&lt;name&gt;</c>, <see cref="LineageIdentity.PackageReference"/>) becomes the node of <paramref name="deployment"/>,
+    /// <c>dbdatakit://&lt;deployment&gt;/&lt;kind&gt;/&lt;project&gt;/&lt;name&gt;</c>; with no deployment it is left as the package names it.
     /// </summary>
-    public static LineageGraph Resolve(LineageGraph graph, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems)
+    public static LineageGraph Resolve(LineageGraph graph, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string? deployment = null)
     {
         var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
         var missing = new SortedSet<string>(StringComparer.Ordinal);
@@ -68,6 +81,7 @@ public static class PackageLineage
         string Rename(string id)
         {
             if (renamed.TryGetValue(id, out var done)) return done;
+            if (deployment is not null && LineageIdentity.TryPackageReference(id, out var project, out var kind, out var own)) return renamed[id] = LineageIdentity.SuiteObject(deployment, kind, project, own);
             if (SlotOf(id) is not { } slot) return renamed[id] = id;
             if (!known.TryGetValue(slot, out var connection)) known[slot] = connection = connectionOfSlot(slot);
             if (connection is null) { missing.Add(slot); return renamed[id] = id; }

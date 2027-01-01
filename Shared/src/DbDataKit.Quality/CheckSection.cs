@@ -140,6 +140,12 @@ public static partial class CheckSection
                 return null;
             }
 
+            if (DbDataKit.Dialect.LineageSchemes.IsRetired(scalar.Value))
+            {
+                Add(SharedCodes.InvalidValue, node, DbDataKit.Dialect.LineageSchemes.RetiredRefusal($"`{key}`", scalar.Value), keyPath: $"checks.{key}");
+                return null;
+            }
+
             if (scalar.Value.Contains("://", StringComparison.Ordinal) && !IdentityPattern().IsMatch(scalar.Value))
             {
                 Add(SharedCodes.InvalidValue, node, $"`{scalar.Value}` is not a lineage identity: it is `<scheme>://<server>/<name>`.", keyPath: $"checks.{key}");

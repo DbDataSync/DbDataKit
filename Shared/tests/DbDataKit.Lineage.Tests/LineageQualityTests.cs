@@ -9,7 +9,7 @@ public class LineageQualityTests
     private const string Source = "sqlserver://erp/Sales.dbo.Orders";
     private const string Target = "postgres://dw/dw.public.orders";
     private const string Model = "postgres://dw/dw.public.orders_by_day";
-    private const string Served = "suite://gw1/serving/orders_by_day";
+    private const string Served = "dbdatakit://gw1/serving/orders_by_day";
     private const string Unrelated = "postgres://dw/dw.public.customers";
     private static readonly DateTimeOffset Since = new(2026, 11, 10, 8, 0, 0, TimeSpan.Zero);
 

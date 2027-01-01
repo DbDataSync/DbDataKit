@@ -54,6 +54,7 @@ public sealed class QualityStore(StateDatabase database) : IQualityResults
         ArgumentException.ThrowIfNullOrWhiteSpace(result.CheckId);
         if (result.Severity is not ("warn" or "block")) throw new ArgumentException($"The severity of a check is warn or block, not '{result.Severity}'.", nameof(result));
         if (result.OnError is not ("alert" or "block")) throw new ArgumentException($"on_error of a check is alert or block, not '{result.OnError}'.", nameof(result));
+        if (DbDataKit.Dialect.LineageSchemes.IsRetired(result.Dataset)) throw new ArgumentException(DbDataKit.Dialect.LineageSchemes.RetiredRefusal($"The result of the check '{result.CheckId}'", result.Dataset), nameof(result));
         var hash = DatasetHash(result.Dataset);
         var id = database.NewId();
         var samples = result.SampleKeys is { Count: > 0 } keys ? JsonSerializer.Serialize(keys.Take(MaxSampleKeys), Json) : null;
@@ -124,9 +125,13 @@ public sealed class QualityStore(StateDatabase database) : IQualityResults
         return Convert.ToInt64(exists.ExecuteScalar(), CultureInfo.InvariantCulture) > 0;
     }
 
+    // a stored result of a dataset named by the retired scheme suite:// is refused, naming the check and the dataset: nothing joins it with the lineage graph any more
+    private static string Current(string dataset, string checkId) =>
+        DbDataKit.Dialect.LineageSchemes.IsRetired(dataset) ? throw new InvalidDataException(DbDataKit.Dialect.LineageSchemes.RetiredRefusal($"The stored quality result of the check '{checkId}'", dataset)) : dataset;
+
     private const string StatusColumns = "check_id, dataset, severity, on_error, status, status_changed_at, last_result_id, measured, threshold, evaluated_at, blocking, blocked_at, released_at, released_by";
 
-    private static CheckStatusRow ReadStatus(DbDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), Parse(r.GetString(4)), r.Time(5), r.Uuid(6),
+    private static CheckStatusRow ReadStatus(DbDataReader r) => new(r.GetString(0), Current(r.GetString(1), r.GetString(0)), r.GetString(2), r.GetString(3), Parse(r.GetString(4)), r.Time(5), r.Uuid(6),
         r.IsDBNull(7) ? null : r.Decimal(7), r.IsDBNull(8) ? null : r.Decimal(8), r.Time(9), r.Bool(10), r.NullableTime(11), r.NullableTime(12), r.IsDBNull(13) ? null : r.GetString(13));
 
     /// <summary>The status of one check, or null when it has none.</summary>
@@ -172,7 +177,7 @@ public sealed class QualityStore(StateDatabase database) : IQualityResults
             using var reader = command.ExecuteReader();
             var rows = new List<StoredCheckResult>();
             while (reader.Read())
-                rows.Add(new StoredCheckResult(reader.Uuid(0), reader.GetString(1), reader.GetString(2), Parse(reader.GetString(3)), reader.Time(4), reader.IsDBNull(5) ? null : reader.Decimal(5), reader.IsDBNull(6) ? null : reader.Decimal(6),
+                rows.Add(new StoredCheckResult(reader.Uuid(0), reader.GetString(1), Current(reader.GetString(2), reader.GetString(1)), Parse(reader.GetString(3)), reader.Time(4), reader.IsDBNull(5) ? null : reader.Decimal(5), reader.IsDBNull(6) ? null : reader.Decimal(6),
                     reader.IsDBNull(7) ? [] : JsonSerializer.Deserialize<List<string>>(reader.GetString(7), Json) ?? [], reader.IsDBNull(8) ? null : reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetString(9), reader.IsDBNull(10) ? null : reader.Decimal(10)));
             return rows;
         });

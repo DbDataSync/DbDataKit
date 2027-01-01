@@ -75,4 +75,34 @@ public class PackageLineageTests
         Assert.Contains(runs, r => r.To == orders);
         Assert.Contains(runs, r => r.To.EndsWith("#amount", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void A_file_with_an_id_of_the_retired_suite_scheme_is_refused_naming_the_file()
+    {
+        var old = new LineageGraph([new LineageNode("suite://runner-package-sales/semantic/sales/revenue", NodeKind.SemanticMember, "sales: revenue")], []);
+
+        var refused = Assert.Throws<LineageGraphException>(() => PackageLineage.Read(PackageLineage.Write(old), "lineage/design.json of sales v3"));
+
+        Assert.StartsWith("lineage/design.json of sales v3 holds the lineage id `suite://runner-package-sales/semantic/sales/revenue`", refused.Message);
+    }
+
+    [Fact]
+    public void A_node_the_package_names_by_reference_is_named_in_the_deployment_that_serves_it()
+    {
+        var orders = LineageIdentity.Dataset(Slot, "dbo", "orders");
+        var column = LineageIdentity.Column(Slot, orders, "amount");
+        var member = LineageIdentity.PackageReference("sales-dw", LineageIdentity.SemanticMemberKind, "sales/revenue");
+        Assert.Equal("sales-dw/semantic:sales/revenue", member);
+        var graph = new LineageGraph(
+            [new LineageNode(orders.ToString(), NodeKind.Dataset, "dbo.orders"), new LineageNode(column, NodeKind.Column, "amount"), new LineageNode(member, NodeKind.SemanticMember, "sales: revenue")],
+            [new LineageEdge(column, member, EdgeKind.Binds, Granularity.Column, Confidence.Declared, "sum")]);
+
+        var resolved = PackageLineage.Resolve(graph, _ => Warehouse, [], LineageIdentity.ImplicitDeployment("main", "prod"));
+
+        var bound = Assert.Single(resolved.Edges);
+        Assert.Equal("dbdatakit://main~prod/semantic/sales-dw/sales/revenue", bound.To);
+        Assert.StartsWith("sqlserver://wh.example/dw.dbo.orders#", bound.From);
+        // with no deployment the package's own names stay
+        Assert.Equal(member, Assert.Single(PackageLineage.Resolve(graph, _ => Warehouse, []).Edges).To);
+    }
 }

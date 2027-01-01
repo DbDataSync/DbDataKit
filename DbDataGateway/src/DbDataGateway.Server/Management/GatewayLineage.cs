@@ -18,18 +18,18 @@ namespace DbDataGateway.Server.Management;
 /// The Gateway's part of the suite's lineage graph (plan 18, G08 and G11b), in the shared <c>DbDataKit.Lineage</c> types and the identity <see cref="LineageIdentity"/> gives a table, so a table the Gateway serves, the same table Sync writes and
 /// the same table a Build model produces are one node. What is the Gateway's:
 /// <list type="bullet">
-/// <item>A <c>serving</c> node for each data source (<c>suite://&lt;instance&gt;/data-source/&lt;name&gt;</c>), and for each table that is known to be served, a <c>serves</c> edge from the table (a dataset by its identity) to the data source: <em>observed</em> when
+/// <item>A <c>serving</c> node for each data source (<c>dbdatakit://&lt;group&gt;/data-source/&lt;name&gt;</c>: the Gateway group's id is the implicit deployment of what belongs to no channel), and for each table that is known to be served, a <c>serves</c> edge from the table (a dataset by its identity) to the data source: <em>observed</em> when
 /// statements read it, <em>derived</em> when a served semantic model names it. The Gateway does not list a data source's tables in the graph (that would be a live read of the database on every call, with a login the call does not have): a data source
 /// shows the tables something used or modelled, and says so (<c>tables: used or modelled</c>).</item>
 /// <item>The <b>run summary</b> of a table (G08): <c>reads</c>, <c>last_read</c> and the readers, as properties of its node, from <see cref="TableReadStore"/>; never a record per query (those belong to the Gateway's activity, under its own retention).
 /// The names of the readers are for an administrator; anyone else gets only how many (<c>reader_count</c>).</item>
-/// <item>The semantic models the Gateway serves (G11b): a <c>serving</c> node for each (<c>suite://&lt;instance&gt;/semantic-model/&lt;name&gt;</c>), a <c>semantic_member</c> node for each measure and attribute, a <c>binds</c> edge from the column
+/// <item>The semantic models the Gateway serves (G11b): a <c>serving</c> node for each (<c>dbdatakit://&lt;group&gt;/semantic-model/&lt;name&gt;</c>), a <c>semantic_member</c> node for each measure and attribute, a <c>binds</c> edge from the column
 /// it reads to the member (derived from the catalog), and a <c>serves</c> edge from each member to the model. A column that is an expression and not a name has no column node: its table is bound to the member instead, with the expression as the detail.
 /// A derived measure binds nothing (it is made of other measures) and says so by having no edge into it.</item>
 /// </list>
 /// A data source whose connection string cannot be read (a secret that is not there, an address that holds no server or database) is named by itself, so two of them never become one node and nothing joins wrongly; it is said in <paramref name="notes"/>.
 /// </summary>
-/// <summary>A dashboard, a report or an app instance as the lineage's consumer (plan 18, G12): what it reads, as the registry writes a dependency (<c>semantic-model:sales</c>, <c>entity-model:territories</c>), and the channel it is published in (plan 21 CH06: one node per channel, with the property <c>channel</c>; the node of the install's only production channel keeps its address and the others are <c>name~channel</c>).</summary>
+/// <summary>A dashboard, a report or an app instance as the lineage's consumer (plan 18, G12): what it reads, as the registry writes a dependency (<c>semantic-model:sales</c>, <c>entity-model:territories</c>), and the channel it is published in (plan 21 CH06: one node per channel, with the property <c>channel</c>; a dashboard's or report's node is in the implicit deployment of its channel, <c>dbdatakit://&lt;group&gt;~&lt;channel&gt;/&lt;kind&gt;/&lt;name&gt;</c>, and an app instance's, whose name is unique in the group, in the group's).</summary>
 public sealed record GatewayConsumer(string Kind, string Name, IReadOnlyList<string> Reads, string Channel = DbDataKit.Dialect.ReleaseChannelNames.Production);
 
 public static class GatewayLineageGraph
@@ -44,13 +44,11 @@ public static class GatewayLineageGraph
     /// <param name="resolve">The connection string of a data source with its secret references resolved (<c>name</c>, as written); a failure is a data source with no address.</param>
     /// <param name="reads">What statements have read (<see cref="TableReadStore.Summaries"/>).</param>
     /// <param name="readers">Whether the names of the readers are told (an administrator's call).</param>
-    /// <param name="channels">The install's channels list: a consumer in its only production channel keeps its plain address; null: <see cref="DbDataKit.Dialect.ReleaseChannelList.Default"/>.</param>
-    public static LineageGraph Design(string instanceId, IReadOnlyDictionary<string, DataSourceOptions> dataSources, IEnumerable<SemanticModel> models, Func<string, string, string> resolve,
-        IReadOnlyList<TableReadSummary> reads, bool readers, List<string>? notes = null, IEnumerable<ServedEntityModel>? entityModels = null, IEnumerable<GatewayConsumer>? consumers = null,
-        DbDataKit.Dialect.ReleaseChannelList? channels = null)
+    /// <param name="group">The Gateway group's id: the implicit deployment of every node that belongs to no channel.</param>
+    public static LineageGraph Design(string group, IReadOnlyDictionary<string, DataSourceOptions> dataSources, IEnumerable<SemanticModel> models, Func<string, string, string> resolve,
+        IReadOnlyList<TableReadSummary> reads, bool readers, List<string>? notes = null, IEnumerable<ServedEntityModel>? entityModels = null, IEnumerable<GatewayConsumer>? consumers = null)
     {
-        // with one production channel, its consumers keep their plain address; with several, every consumer's address names its channel, so two production channels never share a node
-        var plainChannel = (channels ?? DbDataKit.Dialect.ReleaseChannelList.Default).ProductionChannels is [var onlyProduction] ? onlyProduction : null;
+        var deployment = LineageIdentity.ImplicitDeployment(group);
         var nodes = new Dictionary<string, LineageNode>(StringComparer.Ordinal);
         var edges = new List<LineageEdge>();
         var definitions = new Dictionary<string, ConnectionDefinition?>(StringComparer.OrdinalIgnoreCase);
@@ -84,7 +82,7 @@ public static class GatewayLineageGraph
 
         string ServingNode(string source)
         {
-            var id = LineageIdentity.SuiteObject(instanceId, DefinitionKindNames.DataSource, source);
+            var id = LineageIdentity.SuiteObject(deployment, DefinitionKindNames.DataSource, source);
             if (!nodes.ContainsKey(id))
                 nodes[id] = new LineageNode(id, NodeKind.Serving, source, UnknownUpstream: false,
                     new Dictionary<string, string> { ["serving"] = DefinitionKindNames.DataSource, ["provider"] = dataSources[source].Provider.ToLowerInvariant(), ["tables"] = "used or modelled" });
@@ -116,7 +114,7 @@ public static class GatewayLineageGraph
 
         foreach (var model in models.OrderBy(m => m.Name, StringComparer.Ordinal))
         {
-            var served = LineageIdentity.SuiteObject(instanceId, DefinitionKindNames.SemanticModel, model.Name);
+            var served = LineageIdentity.SuiteObject(deployment, DefinitionKindNames.SemanticModel, model.Name);
             nodes[served] = new LineageNode(served, NodeKind.Serving, model.Name, UnknownUpstream: false,
                 new Dictionary<string, string> { ["serving"] = DefinitionKindNames.SemanticModel, ["catalog"] = model.Name, ["version"] = model.Version?.ToString(CultureInfo.InvariantCulture) ?? "configured" });
             Bind(model, served);
@@ -126,7 +124,7 @@ public static class GatewayLineageGraph
         foreach (var served in entityModels ?? [])
         {
             if (!dataSources.ContainsKey(served.DataSource) || Definition(served.DataSource) is not { } definition) { notes?.Add($"The entity model `{served.Model.Name}` is on the data source `{served.DataSource}`, which is not served here, so it has no tables in the graph."); continue; }
-            var graph = EntityModelLineage.Design(served.Model, definition, instanceId, served.DataSource);
+            var graph = EntityModelLineage.Design(served.Model, definition, deployment, served.DataSource);
             foreach (var node in graph.Nodes) nodes[node.Id] = nodes.TryGetValue(node.Id, out var known) ? node with { Properties = known.PropertyMap.Concat(node.PropertyMap).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.Last().Value) } : node;
             edges.AddRange(graph.Edges);
             entityTables[served.Model.Name] = [.. graph.Nodes.Where(n => n.Kind == NodeKind.Dataset).Select(n => n.Id)];
@@ -135,13 +133,13 @@ public static class GatewayLineageGraph
         // dashboards, reports and app instances read what they depend on: an edge from the model or the tables to the consumer
         foreach (var consumer in consumers ?? [])
         {
-            // an app instance's name is unique in the group whatever channel it runs; a dashboard or report has a version per channel
-            var id = LineageIdentity.SuiteObject(instanceId, consumer.Kind, consumer.Kind == AppConsumerKind || consumer.Channel == plainChannel ? consumer.Name : consumer.Name + "~" + consumer.Channel);
+            // an app instance's name is unique in the group whatever channel it runs; a dashboard or report has a version per channel, so each is in its channel's implicit deployment
+            var id = LineageIdentity.SuiteObject(consumer.Kind == AppConsumerKind ? deployment : LineageIdentity.ImplicitDeployment(group, consumer.Channel), consumer.Kind, consumer.Name);
             var sources = new List<string>();
             foreach (var reference in consumer.Reads)
             {
                 var (kind, name) = reference.Split(':', 2) is [var k, var n] ? (k, n) : ("", reference);
-                if (kind == DefinitionKindNames.SemanticModel && nodes.ContainsKey(LineageIdentity.SuiteObject(instanceId, DefinitionKindNames.SemanticModel, name))) sources.Add(LineageIdentity.SuiteObject(instanceId, DefinitionKindNames.SemanticModel, name));
+                if (kind == DefinitionKindNames.SemanticModel && nodes.ContainsKey(LineageIdentity.SuiteObject(deployment, DefinitionKindNames.SemanticModel, name))) sources.Add(LineageIdentity.SuiteObject(deployment, DefinitionKindNames.SemanticModel, name));
                 else if (kind == DefinitionKindNames.EntityModel && entityTables.TryGetValue(name, out var tables)) sources.AddRange(tables);
             }
             if (sources.Count == 0) continue;           // what it reads is not in this graph: nothing to draw, and no consumer node without a flow into it
@@ -173,7 +171,7 @@ public static class GatewayLineageGraph
             {
                 if (!tables.TryGetValue(table, out var t)) return;
                 var datasetId = Dataset(t.Source, t.Schema, t.Table);
-                var memberId = LineageIdentity.SuiteObject(instanceId, "semantic", $"{model.Name}/{member}");
+                var memberId = LineageIdentity.SuiteObject(deployment, LineageIdentity.SemanticMemberKind, model.Name, member);
                 nodes[memberId] = new LineageNode(memberId, NodeKind.SemanticMember, $"{model.Name}: {member}", UnknownUpstream: false,
                     new Dictionary<string, string> { ["catalog"] = model.Name, ["member"] = member, ["member_kind"] = kind });
                 var ds = nodes[datasetId];
@@ -274,8 +272,7 @@ public static class GatewayLineageGraph
 /// <c>GET /api/v1/lineage</c> (plan 18, G08; viewer role): the Gateway's graph in the wire form every server's lineage has (<see cref="LineageJson"/>), so the console joins it with the others. The graph is built on request from the
 /// data sources and models in force and the counted reads (<see cref="TableReadStore"/>), which are written first so a read a moment ago is in the answer. An administrator also gets the names of the readers.
 /// </summary>
-public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerable<SemanticModel>> models, Func<IEnumerable<ServedEntityModel>> entityModels, Func<IEnumerable<GatewayConsumer>> consumers, Func<string, string, string> resolve, TableReadRecorder recorder, TableReadStore reads, string instanceId,
-    Func<DbDataKit.Dialect.ReleaseChannelList>? channels = null)
+public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerable<SemanticModel>> models, Func<IEnumerable<ServedEntityModel>> entityModels, Func<IEnumerable<GatewayConsumer>> consumers, Func<string, string, string> resolve, TableReadRecorder recorder, TableReadStore reads, string group)
 {
     public const string Route = GatewayManagement.Prefix + "/lineage";
 
@@ -302,6 +299,6 @@ public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerabl
     {
         recorder.Flush();
         notes = [];
-        return GatewayLineageGraph.Design(instanceId, options().DataSources, models(), resolve, reads.Summaries(), readers, notes, entityModels(), consumers(), channels?.Invoke());
+        return GatewayLineageGraph.Design(group, options().DataSources, models(), resolve, reads.Summaries(), readers, notes, entityModels(), consumers());
     }
 }

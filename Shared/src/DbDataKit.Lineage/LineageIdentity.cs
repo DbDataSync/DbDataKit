@@ -42,13 +42,65 @@ public static class LineageIdentity
         return $"{dataset}#{Rules(connection.Engine.Trim().ToLowerInvariant()).FoldCase(column)}";
     }
 
-    /// <summary>An object of the suite (a replication, a model, a measure, an entity): its server's instance id and its own name.</summary>
-    public static string SuiteObject(string instanceId, string kind, string name)
+    /// <summary>
+    /// An object of the suite that belongs to no project (a data source, a served semantic model, a deployment node): <c>dbdatakit://&lt;deployment&gt;/&lt;kind&gt;/&lt;name&gt;</c>.
+    /// <paramref name="deployment"/> is where it runs; until deployments exist it is the implicit one <see cref="ImplicitDeployment"/> gives.
+    /// </summary>
+    public static string SuiteObject(string deployment, string kind, string name)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(instanceId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(deployment);
         ArgumentException.ThrowIfNullOrWhiteSpace(kind);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return $"suite://{instanceId}/{kind}/{name}";
+        return $"{LineageSchemes.Suite}{deployment}/{kind}/{name}";
+    }
+
+    /// <summary>An object of the suite that a project defines (a Build model, a task of a package): <c>dbdatakit://&lt;deployment&gt;/&lt;kind&gt;/&lt;project&gt;/&lt;name&gt;</c>.</summary>
+    public static string SuiteObject(string deployment, string kind, string project, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(project);
+        return SuiteObject(deployment, kind, $"{project}/{name}");
+    }
+
+    /// <summary>
+    /// The deployment a service group serves a node in while deployments do not exist: the group's id alone for a node of no channel (a data source, a package's
+    /// deployment nodes), <c>&lt;group&gt;~&lt;channel&gt;</c> for a node of one channel (a dashboard, a report, a package's design lineage as a channel serves it).
+    /// A deployment name has no <c>~</c>, so an implicit deployment never names a real one.
+    /// </summary>
+    public static string ImplicitDeployment(string group, string? channel = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(group);
+        return string.IsNullOrWhiteSpace(channel) ? group : $"{group}{ChannelSeparator}{channel}";
+    }
+
+    /// <summary>The kind of a semantic member's node (a measure or an attribute of a semantic model), as Build's design lineage and the Gateway's graph name it.</summary>
+    public const string SemanticMemberKind = "semantic";
+
+    /// <summary>What separates the group and the channel of an implicit deployment.</summary>
+    public const char ChannelSeparator = '~';
+
+    /// <summary>
+    /// How a package names a node of its own project, which holds no deployment: <c>&lt;project&gt;/&lt;kind&gt;:&lt;name&gt;</c>, such as <c>sales-dw/build-model:fct_orders</c>.
+    /// The Runner turns it into <see cref="SuiteObject(string, string, string, string)"/> with the deployment that serves the package (<see cref="PackageLineage.Resolve"/>).
+    /// </summary>
+    public static string PackageReference(string project, string kind, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return $"{project}/{kind}:{name}";
+    }
+
+    /// <summary>The project, kind and name of a package reference; false for any other id (one with a scheme, or without the two separators).</summary>
+    public static bool TryPackageReference(string id, out string project, out string kind, out string name)
+    {
+        project = kind = name = "";
+        if (id.Contains("://", StringComparison.Ordinal)) return false;
+        var slash = id.IndexOf('/');
+        if (slash <= 0) return false;
+        var colon = id.IndexOf(':', slash + 1);
+        if (colon <= slash + 1 || colon == id.Length - 1) return false;
+        (project, kind, name) = (id[..slash], id[(slash + 1)..colon], id[(colon + 1)..]);
+        return true;
     }
 
     /// <summary>

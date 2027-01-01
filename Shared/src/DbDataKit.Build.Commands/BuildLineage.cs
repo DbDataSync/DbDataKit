@@ -20,6 +20,7 @@ namespace DbDataKit.Build.Commands;
 /// </summary>
 internal static class BuildLineage
 {
+
     /// <summary>The connection a project names, as lineage identifies it: the address from its login when there is one in the environment, else a placeholder host made of the connection's name.</summary>
     public static Func<string, ConnectionDefinition> IdentityOf(ProjectConfig config, Func<string, string?> environment) => name =>
     {
@@ -42,8 +43,11 @@ internal static class BuildLineage
         }));
     }
 
-    /// <summary>The design lineage of the project: what its definitions say can flow where. Offline; nothing is connected to.</summary>
-    public static LineageGraph Design(ProjectContext ctx, Func<string, ConnectionDefinition> connectionOf, string instanceId = "local")
+    /// <summary>
+    /// The design lineage of the project: what its definitions say can flow where. Offline; nothing is connected to. A semantic member is named as the package names a node of its own project
+    /// (<see cref="LineageIdentity.PackageReference"/>: <c>&lt;project&gt;/semantic:&lt;model&gt;/&lt;member&gt;</c>), since a package holds no deployment; the Runner names it in the deployment that serves the package.
+    /// </summary>
+    public static LineageGraph Design(ProjectContext ctx, Func<string, ConnectionDefinition> connectionOf, string project = "local")
     {
         var nodes = new Dictionary<string, LineageNode>(StringComparer.Ordinal);
         var edges = new List<LineageEdge>();
@@ -176,7 +180,7 @@ internal static class BuildLineage
                 // the binding names the generated table (`model` or `model@source`); the model is the table's
                 if (compiled.Tables.FirstOrDefault(t => t.Name == binding.Model && t.Source == binding.Source) is not { } table || !file.Connections.TryGetValue(binding.Source, out var connection)) continue;
                 if (!built.ContainsKey(table.Model) && !declared.ContainsKey(table.Model)) continue;
-                var member = LineageIdentity.SuiteObject(instanceId, "semantic", $"{file.Name}/{binding.Member}");
+                var member = LineageIdentity.PackageReference(project, LineageIdentity.SemanticMemberKind, $"{file.Name}/{binding.Member}");
                 nodes[member] = new LineageNode(member, NodeKind.SemanticMember, $"{file.Name}: {binding.Member}", UnknownUpstream: false,
                     new Dictionary<string, string> { ["catalog"] = file.Name, ["member"] = binding.Member, ["member_kind"] = binding.Kind });
                 var modelBuilt = built.TryGetValue(table.Model, out var owner) && !owner.Definition.IsCopy;

@@ -114,10 +114,25 @@ public sealed class CheckLoaderTests
         var identity = One("  - { id: i, kind: not_null, dataset: 'sqlserver://sql1/sales.dbo.orders', column: a }").Attachment;
         Assert.True(identity.IsIdentity);
         Assert.Equal(CheckTargetKind.Dataset, identity.TargetKind);
-        var entity = One("  - { id: e, kind: not_null, dataset: 'suite://store-1/entity/customer', column: a }").Attachment;
+        var entity = One("  - { id: e, kind: not_null, dataset: 'dbdatakit://store-1/entity/customer', column: a }").Attachment;
         Assert.Equal(CheckTargetKind.Entity, entity.TargetKind);
         var local = One("  - { id: l, kind: not_null, dataset: orders, column: a }").Attachment;
         Assert.False(local.IsIdentity);
+    }
+
+    [Fact]
+    public void A_dataset_of_the_retired_suite_scheme_is_refused_naming_the_file()
+    {
+        foreach (var result in new[]
+        {
+            Load("  - { id: e, kind: not_null, dataset: 'suite://store-1/entity/customer', column: a }"),
+            CheckLoader.Load("schema: check/1\ndataset: 'suite://store-1/entity/customer'\nchecks:\n  - { id: e, kind: not_null, column: a }\n", File),
+        })
+        {
+            Assert.False(result.Ok);
+            var refused = Assert.Single(result.Diagnostics, d => d.Message.Contains("`suite://store-1/entity/customer`, of the retired scheme", StringComparison.Ordinal));
+            Assert.Equal(File, refused.Path);
+        }
     }
 
     [Fact]

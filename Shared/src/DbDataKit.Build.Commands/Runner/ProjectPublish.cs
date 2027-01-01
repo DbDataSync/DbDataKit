@@ -228,7 +228,7 @@ internal static class RunnerProject
         try
         {
             var ctx = ProjectContext.Load(root);
-            var graph = BuildLineage.Design(ctx, name => DbDataKit.Lineage.PackageLineage.SlotConnection(name, config.EngineOf(name) ?? name), "runner-package-" + package);
+            var graph = BuildLineage.Design(ctx, name => DbDataKit.Lineage.PackageLineage.SlotConnection(name, config.EngineOf(name) ?? name), package);
             return (DbDataKit.Lineage.PackageLineage.Write(graph), null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
