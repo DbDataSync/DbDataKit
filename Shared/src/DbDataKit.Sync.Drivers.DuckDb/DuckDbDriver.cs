@@ -10,13 +10,12 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataKit.Sync.Drivers.DuckDb;
 
 /// <summary>
-/// DuckDB, embedded, as a source.
+/// DuckDB, embedded, as a source and as a target.
 /// <para>
-/// A source only: one reader, no staging provider and no writer. That is not an omission to fill in
-/// later so much as what the engine is here for — an embedded analytical database is where the
-/// interesting *reads* are (Parquet, CSV, an S3 glob, an attached remote database, all reachable from
-/// inside a query), and replicating *into* a process-local file is a different feature with a
-/// different reason to exist.
+/// As a source, a query: the interesting reads of an embedded analytical database are Parquet, CSV, an S3 glob or an attached remote
+/// database, all reachable from inside a query. As a target, a DuckDB file takes a replication's rows the way the other engines do: the generic
+/// staging table (<see cref="DuckDbStagingProvider"/>) and the <c>ChangeApply</c> and <c>DeleteInsert</c> writers. A replication that runs on
+/// sample data in the Workspace writes into a DuckDB file this way.
 /// </para>
 /// </summary>
 public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
@@ -29,25 +28,27 @@ public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
     public int? DefaultPort => null;
 
     /// <summary>The <c>KnownLibraries</c> id this driver's own <c>DuckDBConnection</c>
-    /// usage depends on. Unlike <c>MsSqlDriver</c>/<c>PostgresDriver</c>, this driver has no staging
-    /// provider or writer registered (see below), so the connection-scoped half of library validation
-    /// has nothing to drive for this engine, but the static IL-surface check still applies.</summary>
+    /// usage depends on.</summary>
     public string? RequiredLibraryId => EngineNames.DuckDb;
 
     /// <summary>
     /// The generic reload reader, not a DuckDB-specific one — <c>DuckDbQueryReader</c> is
     /// retired along with every other driver's own hand-rolled query-source reader now that a
     /// query-shaped source is a property of <c>SourceTableSpec</c> rather than a
-    /// reader Kind of its own. DuckDB has no catalog to browse (see <see cref="ListColumnsAsync"/>
+    /// reader Kind of its own. DuckDB lists no tables to browse (see <see cref="ListTablesAsync"/>
     /// below), so every one of its mappings is query-shaped in practice — but the reader itself needs
     /// no special-casing for that, the same way no other driver's does.
     /// </summary>
     public IReadOnlyList<IChangeReader> Readers { get; } =
         [new BatchReloadReader(DuckDbDialect.Instance, DuckDbValueBinding.Instance)];
 
-    public IReadOnlyList<IStagingProvider> StagingProviders { get; } = [];
+    public IReadOnlyList<IStagingProvider> StagingProviders { get; } = [new DuckDbStagingProvider()];
 
-    public IReadOnlyList<IChangeWriter> Writers { get; } = [];
+    public IReadOnlyList<IChangeWriter> Writers { get; } =
+    [
+        new ChangeApplyWriter(DuckDbDialect.Instance, DuckDbCatalog.Instance, DuckDbValueBinding.Instance),
+        new DeleteInsertWriter(DuckDbDialect.Instance, DuckDbCatalog.Instance, DuckDbValueBinding.Instance),
+    ];
 
     /// <summary>
     /// The default when a connection names no address. DuckDB's own spelling for "a fresh database
@@ -90,16 +91,14 @@ public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
         return builder.ConnectionString;
     }
 
-    // ---- Introspection: empty, and meant ----
+    // ---- Introspection ----
     //
-    // IDriver requires all three, and this driver answers all three with nothing. That is not a stub.
-    // A DuckDB source is a *query*, and the tables of the database that query runs in are almost never
-    // what it reads — the rows come from read_parquet, read_csv, an httpfs glob or an attached remote
-    // database, none of which exist as catalog entries to browse. Listing the handful of tables that
-    // do exist would offer a picker whose choices are the wrong answer to the question the operator is
-    // being asked, which is worse than offering none: the mapping editor replaces the pickers with the
-    // query editor for this reader anyway (MappingSide.tsx), and empty lists are what make that
-    // honest rather than merely convenient.
+    // No databases or tables are listed. A DuckDB source is a *query*, and the tables of the database that query runs in are almost never what
+    // it reads: the rows come from read_parquet, read_csv, an httpfs glob or an attached remote database, none of which are catalog entries to
+    // browse. The mapping editor replaces the pickers with the query editor for this reader (MappingSide.tsx).
+    //
+    // A table's columns are answered, because a DuckDB file can be a target: the staging table and the writers take the target's columns from
+    // the mapping's cache, which is filled from this answer. A table that is not in the file has no columns, the same answer as before it existed.
 
     public Task<IReadOnlyList<string>> ListDatabasesAsync(
         DbConnection connection, CancellationToken cancellationToken) =>
@@ -109,9 +108,19 @@ public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
         DbConnection connection, string database, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<TableMetadata>>([]);
 
-    public Task<IReadOnlyList<ColumnMetadata>> ListColumnsAsync(
-        DbConnection connection, string database, string schema, string table, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ColumnMetadata>>([]);
+    public async Task<IReadOnlyList<ColumnMetadata>> ListColumnsAsync(
+        DbConnection connection, string database, string schema, string table, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await DuckDbCatalog.Instance.GetColumnsAsync(connection, schema, table, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            // recovery: the table is not in the file (SharedCatalog.ColumnsAsync), so it has no columns to list
+            return [];
+        }
+    }
 
     /// <summary>
     /// Round-trips <c>version()</c>. Worth having even for an embedded engine, where "can I reach it"

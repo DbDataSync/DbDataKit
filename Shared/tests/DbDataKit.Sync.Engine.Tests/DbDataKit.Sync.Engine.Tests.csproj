@@ -11,6 +11,8 @@
     <!-- the targets of ChangeApplyReplicationTests (plan 28c, CW01): the other engines' providers, which the driver projects exclude at run time -->
     <PackageReference Include="MySqlConnector" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" />
+    <!-- DuckDbTargetTests: the DuckDB files a replication reads and writes, opened by the test itself -->
+    <PackageReference Include="DuckDB.NET.Data" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,4 +44,5 @@
     <TestReadsDoc Include="..\..\..\DbDataSync\architecture\runner-coverage-matrix.md" />
   </ItemGroup>
 
+  <Import Project="..\..\build\DuckDb.Native.targets" />
 </Project>

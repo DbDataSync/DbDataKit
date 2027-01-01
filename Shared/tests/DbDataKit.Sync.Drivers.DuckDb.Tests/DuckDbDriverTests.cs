@@ -93,8 +93,8 @@ public sealed class DuckDbDriverTests
     }
 
     /// <summary>
-    /// Source-only, and this is the assertion that keeps it honest: a writer added later has to be a
-    /// decision somebody made rather than something that arrived with a copied constructor.
+    /// One reader, and the generic write side a DuckDB file takes as a target: the staging table and the
+    /// <c>ChangeApply</c> and <c>DeleteInsert</c> writers.
     /// <para>
     /// The generic <see cref="BatchReloadReader"/>, not a DuckDB-specific one —
     /// <c>DuckDbQueryReader</c> is retired now that a query-shaped source is a property of
@@ -102,13 +102,13 @@ public sealed class DuckDbDriverTests
     /// </para>
     /// </summary>
     [Fact]
-    public void OffersOneReaderAndNoWriteSide()
+    public void OffersOneReaderAndTheGenericWriteSide()
     {
         var driver = new DuckDbDriver();
 
         Assert.Equal(GenericDriverKinds.BatchReload, Assert.Single(driver.Readers).Kind);
-        Assert.Empty(driver.StagingProviders);
-        Assert.Empty(driver.Writers);
+        Assert.Equal(GenericDriverKinds.StagingTable, Assert.Single(driver.StagingProviders).Kind);
+        Assert.Equal([GenericDriverKinds.ChangeApply, GenericDriverKinds.DeleteInsert], driver.Writers.Select(w => w.Kind));
     }
 
     /// <summary>
