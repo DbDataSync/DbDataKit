@@ -21,15 +21,15 @@ public sealed class WorkspaceBuildImportTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/shop/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/shop/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Put(WorkspaceHarness server, string id, string path, string text) =>
-        server.AsAda(HttpMethod.Put, $"/api/v1/projects/shop/workspaces/{id}/files/{path}", new JsonObject { ["content"] = text }.ToJsonString());
+        server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/shop/drafts/{id}/files/{path}", new JsonObject { ["content"] = text }.ToJsonString());
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Import(WorkspaceHarness server, string id, string json) =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/import-preview", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/shop/drafts/{id}/projects/shop/import-preview", json);
 
     private const string Cache = "schema: catalog-cache/2\ngenerated_at: 2026-11-12T10:00:00Z\nconnections:\n  sqlserver:\n    engine: sqlserver\n    read: {server: prod-gateway, product: gateway, at: 2026-11-12T10:00:00Z}\n    databases: []\n    tables:\n      - schema: crm\n        name: accounts\n        kind: table\n        columns:\n          - {name: id, type: int, nullable: false, key: true}\n          - {name: name, type: 'nvarchar(80)', nullable: false}\n          - {name: balance, type: 'decimal(18,2)', nullable: true}\n          - {name: opened, type: 'datetime2(3)', nullable: true}\n          - {name: area, type: geography, nullable: true}\n";
 
@@ -50,7 +50,7 @@ public sealed class WorkspaceBuildImportTests
         Assert.Contains("kind: mapped", (string)file["content"]!);
         Assert.False((bool)file["exists"]!);
 
-        var list = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        var list = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/shop/drafts/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
         Assert.DoesNotContain("models/src/events.yml", list);      // it ran on a copy
     }
 
@@ -95,7 +95,7 @@ public sealed class WorkspaceBuildImportTests
         var id = await DraftAsync(server);
         Assert.True((await Put(server, id, "catalog-cache.yaml", Cache)).Response.IsSuccessStatusCode);
 
-        var viewer = await server.Send("vic", ServerRole.Viewer, HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/import-preview", """{"connection":"sqlserver"}""");
+        var viewer = await server.Send("vic", ServerRole.Viewer, HttpMethod.Post, $"/api/v1/workspaces/shop/drafts/{id}/projects/shop/import-preview", """{"connection":"sqlserver"}""");
         Assert.Equal(HttpStatusCode.OK, viewer.Response.StatusCode);
     }
 

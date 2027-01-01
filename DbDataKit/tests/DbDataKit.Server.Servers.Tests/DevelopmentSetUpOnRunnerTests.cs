@@ -90,16 +90,16 @@ public sealed class DevelopmentSetUpOnRunnerTests
             }
 
             // a sync project and a draft with the connection crm, as a person saves it: its own user and a reference, never a password
-            var (made, madeBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects", new { id = Package, kind = "sync" });
+            var (made, madeBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/workspaces", new { id = Package, kind = "sync" });
             Assert.True(made == HttpStatusCode.Created, $"{made} {madeBody}");
-            var (opened, draftBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects/{Package}/workspaces", new { name = "draft" });
+            var (opened, draftBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/workspaces/{Package}/drafts", new { name = "draft" });
             Assert.True(opened is HttpStatusCode.OK or HttpStatusCode.Created, $"{opened} {draftBody}");
             var draft = (string)draftBody["id"]!;
             const string file = "schema: connection/1\nname: crm\nengine: postgres\nconnection_string: 'Host=crm.example;Database=crm'\nauth:\n  mode: sql\n  user: sync\n  password_secret: secret:dbdatakit:sync:connection:crm\n";
-            var (saved, savedBody) = await As(HttpMethod.Put, $"/relay/{workspaceId}/api/v1/projects/{Package}/workspaces/{draft}/files/config/connections/crm.yaml", new { content = file });
+            var (saved, savedBody) = await As(HttpMethod.Put, $"/relay/{workspaceId}/api/v1/workspaces/{Package}/drafts/{draft}/files/config/connections/crm.yaml", new { content = file });
             Assert.True(saved is HttpStatusCode.OK or HttpStatusCode.Created, $"{saved} {savedBody}");
 
-            var (status, answer) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });
+            var (status, answer) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });
             Assert.True(status == HttpStatusCode.OK, $"{status} {answer}\n{runnerProcess.Output}");
             Assert.True((bool?)answer["bound"], answer.ToJsonString());
             Assert.DoesNotContain(Password, answer.ToJsonString());
@@ -120,7 +120,7 @@ public sealed class DevelopmentSetUpOnRunnerTests
             Assert.Equal(Password, await Programs.RunnerSecretAsync(runnerDirectory, passwordName));
 
             // the same set-up again changes nothing and still binds
-            var (again, againBody) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });
+            var (again, againBody) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });
             Assert.True(again == HttpStatusCode.OK && (bool?)againBody["bound"] == true, $"{again} {againBody}");
             Assert.Equal(answer["version"]!.GetValue<string>(), againBody["version"]!.GetValue<string>());
 

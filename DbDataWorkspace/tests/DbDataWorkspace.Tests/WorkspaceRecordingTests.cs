@@ -15,9 +15,9 @@ public sealed class WorkspaceRecordingTests
     public async Task A_recording_is_added_to_the_drafts_tests_and_one_holding_a_cookie_or_put_outside_tests_is_refused_with_nothing_written()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = "pull", ["kind"] = "integration", ["title"] = "Pull" }.ToJsonString())).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/pull/workspaces", """{"name":"supplier"}""")).Body!["id"]!;
-        var root = $"/api/v1/projects/pull/workspaces/{id}";
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = "pull", ["kind"] = "integration", ["title"] = "Pull" }.ToJsonString())).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/pull/drafts", """{"name":"supplier"}""")).Body!["id"]!;
+        var root = $"/api/v1/workspaces/pull/drafts/{id}/projects/pull";
 
         var added = await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/supplier.json", ["content"] = Recording() }.ToJsonString());
         Assert.Equal(HttpStatusCode.Created, added.Response.StatusCode);
@@ -26,7 +26,7 @@ public sealed class WorkspaceRecordingTests
         Assert.Equal("https://api.supplier.example/v1/", HttpRecording.Parse((string)read.Body!["content"]!).Endpoint);
         Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/supplier.json", ["content"] = Recording() }.ToJsonString())).Response.StatusCode);
         // the file waits in the draft, not committed, until the person commits the draft
-        var changes = await server.AsAda(HttpMethod.Get, root + "/changes");
+        var changes = await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/pull/drafts/{id}" + "/changes");
         Assert.Contains("tests/recordings/supplier.json", changes.Body!["changes"]!.ToJsonString(), StringComparison.Ordinal);
         // a recording of production keeps the channel it names, so the review and the draft's readers see it
         var production = new HttpRecording { Channel = DbDataKit.Dialect.ReleaseChannelNames.Production }.Add("GET", "https://api.supplier.example/v1/orders", json: "{}").ToJson();

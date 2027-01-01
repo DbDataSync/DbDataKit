@@ -1,6 +1,6 @@
 import { ApiError, DEV, request } from '@dbdatakit/shell'
-import { workspaceApi, type StagedRun } from './api'
-import { deployApi, type DeployAnswer, type DeployRecord, type RunnerVersion } from './deploys'
+import { splitProjectKey, workspaceApi, type StagedRun } from './api'
+import { deployApi, deployPlace, type DeployAnswer, type DeployRecord, type RunnerVersion } from './deploys'
 import { BUILD_STATUS, buildBusy, buildWord } from './model'
 import { readerQuery, type CatalogReader, type ChannelList } from './catalogRefresh'
 
@@ -84,7 +84,8 @@ export const PREVIEW_TASK = 'preview'
 export const TRY_STRATEGY_TASK = 'try-strategy'
 
 const enc = encodeURIComponent
-const base = (workspace: string, project: string) => `/api/workspace-catalog/${enc(workspace)}/${enc(project)}`
+/** The console's route of a project's reads: the Workspace server (its id in the console), then the workspace and the project apart, from the key the screens hold the project by. */
+const base = (server: string, project: string) => { const p = splitProjectKey(project); return `/api/workspace-catalog/${enc(server)}/${enc(p.workspace)}/${enc(p.project)}` }
 
 /** The console's routes of these reads. They are the console's own, whatever server the module talks to. */
 /** What a read of a source's settings is asked: the Runner, the channel and the project's connection. */
@@ -245,5 +246,5 @@ export async function buildAndStage(target: StageTarget, onStep: (line: string) 
   }
   if (status !== BUILD_STATUS.succeeded) throw new Error(`The build ${asked.id} of the draft ${buildWord(status)}; the Builds tab says why.`)
   onStep(`Built as ${asked.id}. Staging it in ${target.channel}...`)
-  return calls.deploy({ workspaceServer: target.workspaceServer, project: target.project, workspace: target.draft, build: asked.id, target: target.runner, channel: target.channel })
+  return calls.deploy({ ...deployPlace(target.workspaceServer, target.project, target.draft), build: asked.id, target: target.runner, channel: target.channel })
 }

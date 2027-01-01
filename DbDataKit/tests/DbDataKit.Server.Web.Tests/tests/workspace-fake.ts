@@ -314,17 +314,18 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     const request = route.request()
     const url = new URL(request.url())
     if (request.method() === 'GET') {
-      const narrow = ['workspace_server', 'project', 'workspace', 'build'] as const
+      const narrow = ['workspace_server', 'workspace', 'project', 'draft', 'build'] as const
       return json(route, { deploys: deploys.filter((d) => narrow.every((k) => !url.searchParams.get(k) || d[k] === url.searchParams.get(k))) })
     }
     const sent = JSON.parse(request.postData() ?? '{}') as Record<string, unknown>
-    const project = projects.find((p) => p.id === sent.project)
-    if (!project) return json(route, { error: `There is no project '${String(sent.project)}'.`, steps: [] }, 404)
+    // each project here is the one project of the workspace of its name
+    const project = projects.find((p) => p.id === sent.project && p.id === sent.workspace)
+    if (!project) return json(route, { error: `There is no project '${String(sent.project)}' in the workspace '${String(sent.workspace)}'.`, steps: [] }, 404)
     published.push({ project: project.id, body: sent })
     const target = String(sent.target)
     const gateway = target === GATEWAY
     const record = (outcome: string, answer: Record<string, unknown> | null, error: string | null) => {
-      const kept: Record<string, unknown> = { id: `deploy-${counter}`, workspace_server: sent.workspaceServer, project: project.id, workspace: sent.workspace, build: sent.build, item: gateway ? 'model' : 'package', kind: project.kind,
+      const kept: Record<string, unknown> = { id: `deploy-${counter}`, workspace_server: sent.workspaceServer, workspace: project.id, project: project.id, draft: sent.draft, build: sent.build, item: gateway ? 'model' : 'package', kind: project.kind,
         target, target_name: target, product: gateway ? 'gateway' : 'runner', route: gateway ? 'model' : 'package', name: project.id, channel: gateway ? null : sent.channel ?? null,
         model: sent.model ?? null, version: answer ? 1 : null, mode: gateway || !answer ? null : sent.serve ? 'serve' : 'stage', signature: answer ? 'verified' : null, deployed_by: 'tester', deployed_at: stamp(), outcome, error,
         tasks: answer && !gateway ? (answer.tasks as string[] | undefined) ?? [] : [], preflight: answer?.preflight ?? null }
@@ -332,7 +333,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       deploys.unshift(kept)
       return kept
     }
-    const steps = [`Read build ${String(sent.build)} of ${project.id}/${String(sent.workspace)} from Workspace server.`, 'Read the files of the build and checked each against its SHA-256.']
+    const steps = [`Read build ${String(sent.build)} of ${project.id}/${project.id} in the draft ${String(sent.draft)} from Workspace server.`, 'Read the files of the build and checked each against its SHA-256.']
     if (project.kind === 'store' && fake.adoptRefusal && !(Array.isArray(sent.adopt) && sent.adopt.includes(fake.adoptRefusal))) {
       const error = `The Gateway refused the model ${project.id} on the data source '${fake.adoptRefusal}' (400): it was made by hand. Publish again with "adopt".`
       return json(route, { error, steps, adopt: { data_source: fake.adoptRefusal, made_by: 'hand' }, deploy: record('refused', null, error) }, 409)
@@ -370,7 +371,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
 
   // what a run recorded: a Store model's deploy reports on the draft the deploy was built from (its seeds counted against an empty channel), any other task as `stepsOf` says
   const runSteps = (deploy: Record<string, unknown>, task: string, inputs: Record<string, string>, step: string | null, dryRun = false) => {
-    const w = workspaces.find((x) => x.id === deploy.workspace)
+    const w = workspaces.find((x) => x.id === deploy.draft)
     if (step === 'deploy-report' && task === 'deploy' && w) return storeDeploySteps(w.files, String(deploy.model ?? ''), inputs, dryRun)
     return stepsOf(task, inputs, step, String(deploy.kind), dryRun)
   }
@@ -446,29 +447,37 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     const body = request.postData() ?? ''
     const parts = tail.split('/')
     if (tail === 'project-kinds') return json(route, { kinds: KINDS })
-    if (tail === 'projects' && method === 'GET') return json(route, { projects: projects.map((p) => ({ ...p, workspaces: workspaces.filter((w) => w.project === p.id).length })) })
-    if (tail === 'projects' && method === 'POST') {
+    // each project is a workspace of its own, of the same name, with the project at its root: a screen's address is `/<name>/<name>/<draft>`
+    const summary = (p: Project) => ({ ...p, drafts: workspaces.filter((w) => w.project === p.id).length, workspace: p.id, path: '.' })
+    if (tail === 'workspaces' && method === 'GET') {
+      return json(route, { projects: projects.map(summary), workspaces: projects.map((p) => ({ id: p.id, title: p.title, projects: [p.id], drafts: summary(p).drafts, remote: null, problem: null })) })
+    }
+    if (tail === 'workspaces' && method === 'POST') {
       const input = JSON.parse(body) as { id: string; title?: string; kind?: Kind }
       const project: Project = { id: input.id, kind: input.kind ?? ('app' as Kind), title: input.title ?? null, created: stamp() }
       projects.push(project)
-      return json(route, { ...project, workspaces: 0 }, 201)
+      return json(route, summary(project), 201)
     }
-    if (parts[0] !== 'projects' || !parts[1]) return json(route, { error: 'There is no such call.' }, 404)
+    if (parts[0] !== 'workspaces' || !parts[1]) return json(route, { error: 'There is no such call.' }, 404)
     const project = projects.find((p) => p.id === parts[1])
-    if (!project) return json(route, { error: `There is no project '${parts[1]}'.` }, 404)
-    if (parts[2] !== 'workspaces') return json(route, { error: 'There is no such call.' }, 404)
-    if (parts.length === 3 && method === 'GET') return json(route, { workspaces: workspaces.filter((w) => w.project === project.id).map(({ files: _f, builds: _b, ...w }) => ({ ...w, owner: 'tester', mine: true })) })
+    if (!project) return json(route, { error: `There is no workspace '${parts[1]}'.` }, 404)
+    if (parts[2] === 'projects' && parts[3] === project.id && parts.length === 4 && method === 'GET') return json(route, { ...summary(project), package: project.kind === 'app' || project.kind === 'store' ? null : project.id, remote: null })
+    if (parts[2] !== 'drafts') return json(route, { error: 'There is no such call.' }, 404)
+    if (parts.length === 3 && method === 'GET') return json(route, { drafts: workspaces.filter((w) => w.project === project.id).map(({ files: _f, builds: _b, project: _p, ...w }) => ({ ...w, owner: 'tester', mine: true })) })
     if (parts.length === 3 && method === 'POST') {
       const name = (JSON.parse(body) as { name: string }).name
       const w: Workspace = { id: `ws-${counter}-${name}`, project: project.id, name, branch: `workspace/${name}`, base: 'abc1234', created: stamp(), files: template(project.id, project.kind), builds: [] }
       if (project.kind === 'sync') for (const [path, text] of Object.entries(options.syncFiles ?? {})) w.files.set(path, text)
       workspaces.push(w)
-      const { files: _f, builds: _b, ...summary } = w
-      return json(route, { ...summary, owner: 'tester', mine: true }, 201)
+      const { files: _f, builds: _b, project: _p, ...draft } = w
+      return json(route, { ...draft, owner: 'tester', mine: true }, 201)
     }
     const w = workspaces.find((x) => x.id === parts[3] && x.project === project.id)
-    if (!w) return json(route, { error: 'There is no such workspace.' }, 404)
-    const rest = parts.slice(4)
+    if (!w) return json(route, { error: 'There is no such draft.' }, 404)
+    if (parts.length === 4 && method === 'DELETE') { workspaces.splice(workspaces.indexOf(w), 1); return route.fulfill({ status: 204 }) }
+    // a kind's calls are on a project of the draft (`.../projects/<project>/...`); what belongs to the whole draft is on the draft. The project is at the workspace's root, so a path is the same on both.
+    if (parts[4] === 'projects' && parts[5] !== project.id) return json(route, { error: `There is no project '${parts[5]}' in the workspace '${project.id}'.` }, 404)
+    const rest = parts[4] === 'projects' ? parts.slice(6) : parts.slice(4)
     if (rest[0] === 'files' && rest.length === 1) return json(route, { files: [...w.files].map(([path, text]) => ({ path, size: text.length })).sort((a, b) => a.path.localeCompare(b.path)), truncated: false, max_file_bytes: 1048576 })
     if (rest[0] === 'files') {
       const path = rest.slice(1).join('/')
@@ -643,5 +652,5 @@ function storeDeploySteps(files: Map<string, string>, model: string, inputs: Rec
 }
 
 function buildSummary(w: Workspace, b: Build) {
-  return { id: b.id, workspace: w.id, status: 'succeeded', commit: null, requested_by: 'tester', message: null, requested: '2026-11-11T10:30:00Z', started: null, finished: null }
+  return { id: b.id, draft: w.id, status: 'succeeded', commit: null, requested_by: 'tester', message: null, requested: '2026-11-11T10:30:00Z', started: null, finished: null }
 }

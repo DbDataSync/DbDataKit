@@ -11,19 +11,19 @@ public sealed class WorkspaceSyncKindTests
 {
     private static async Task<string> DraftAsync(WorkspaceHarness server, string project = "orders-set")
     {
-        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = project, ["kind"] = "sync", ["title"] = "Orders set" }.ToJsonString());
+        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = project, ["kind"] = "sync", ["title"] = "Orders set" }.ToJsonString());
         Assert.Equal(HttpStatusCode.Created, made.Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{project}/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static async Task<JsonNode> CheckAsync(WorkspaceHarness server, string id, string project = "orders-set") =>
-        (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{project}/workspaces/{id}/check")).Body!;
+        (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/check")).Body!;
 
     private static async Task Put(WorkspaceHarness server, string id, string path, string content) =>
-        Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/projects/orders-set/workspaces/{id}/files/{path}", new JsonObject { ["content"] = content }.ToJsonString())).Response.IsSuccessStatusCode);
+        Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/orders-set/drafts/{id}/files/{path}", new JsonObject { ["content"] = content }.ToJsonString())).Response.IsSuccessStatusCode);
 
     private static async Task<string> Read(WorkspaceHarness server, string id, string path) =>
-        (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files/{path}")).Body!["content"]!;
+        (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files/{path}")).Body!["content"]!;
 
     [Fact]
     public async Task A_sync_project_starts_as_a_replication_set_in_the_layout_of_a_sync_repository_with_references_and_no_secret()
@@ -31,7 +31,7 @@ public sealed class WorkspaceSyncKindTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
         Assert.Contains("config/replications/orders/task.yaml", files);
         Assert.Contains("config/replications/orders/table-mappings/orders.yaml", files);
         Assert.Contains("config/connections/source-db.yaml", files);
@@ -103,7 +103,7 @@ public sealed class WorkspaceSyncKindTests
         var id = await DraftAsync(server);
         var check = await CheckAsync(server, id);
         Assert.True((bool)check["ok"]!, check.ToJsonString());
-        Assert.Empty((await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/changes")).Body!["changes"]!.AsArray());
+        Assert.Empty((await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/changes")).Body!["changes"]!.AsArray());
     }
 
     /// <summary>Making the package restores the libraries of the set's built-in drivers from nuget.org for the runners' platform.</summary>
@@ -117,7 +117,7 @@ public sealed class WorkspaceSyncKindTests
         var root = Directory.CreateTempSubdirectory("ddw-sync-platform-").FullName;
         try
         {
-            foreach (var file in (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!))
+            foreach (var file in (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!))
             {
                 var path = Path.Combine(root, file);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -138,13 +138,13 @@ public sealed class WorkspaceSyncKindTests
     {
         await using var server = await WorkspaceHarness.StartAsync(outbound: ["ssh://github.com"]);
         var id = await DraftAsync(server);
-        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{id}/builds");
+        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/builds");
         Assert.Equal(HttpStatusCode.Accepted, made.Response.StatusCode);
         var build = (string)made.Body!["id"]!;
         JsonNode detail = null!;
         for (var i = 0; i < 600; i++)
         {
-            detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/builds/{build}")).Body!;
+            detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/builds/{build}")).Body!;
             if ((string)detail["build"]!["status"]! is "succeeded" or "failed") break;
             await Task.Delay(100);
         }

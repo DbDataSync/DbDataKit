@@ -53,11 +53,11 @@ test('a recorded run\'s recording is reviewed, request by request, before it is 
   // any package's definition: the runner of this fixture serves other stories' packages too, whose runs may list first
   await page.route(`**/relay/${id}/api/v1/definitions/integration/*`, async (route) => {
     const real = await (await route.fetch()).json() as { versions: { note: string | null }[] }
-    for (const v of real.versions) v.note = `${v.note ?? ''} [workspace:ws-1/orders/ben-supplier]`
+    for (const v of real.versions) v.note = `${v.note ?? ''} [workspace:ws-1/orders/orders/ben-supplier]`
     await route.fulfill({ json: real })
   })
-  await page.route('**/relay/ws-1/api/v1/projects/orders/workspaces/ben-supplier/files', (route) => route.fulfill({ json: { files: [], max_file_bytes: 1048576 } }))
-  await page.route('**/relay/ws-1/api/v1/projects/orders/workspaces/ben-supplier/recordings', async (route) => {
+  await page.route('**/relay/ws-1/api/v1/workspaces/orders/drafts/ben-supplier/projects/orders/files', (route) => route.fulfill({ json: { files: [], max_file_bytes: 1048576 } }))
+  await page.route('**/relay/ws-1/api/v1/workspaces/orders/drafts/ben-supplier/projects/orders/recordings', async (route) => {
     added.push(route.request().postDataJSON() as { path: string; content: string })
     await route.fulfill({ status: 201, json: { path: 'tests/recordings/supplier.json', created: true, size: file.length } })
   })

@@ -17,9 +17,9 @@ public sealed class WorkspaceBuildPublishTests
     public async Task A_build_holds_the_refresh_package_and_the_operations_package_beside_it()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", $$"""{"id":"{{Project}}","kind":"build"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var draft = $"/api/v1/projects/{Project}/workspaces/{id}";
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", $$"""{"id":"{{Project}}","kind":"build"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var draft = $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}";
 
         // the starter's plans are compiled and saved into the draft, as the Builds tab asks
         var compiled = (await server.AsAda(HttpMethod.Post, $"{draft}/compile", "{}")).Body!;

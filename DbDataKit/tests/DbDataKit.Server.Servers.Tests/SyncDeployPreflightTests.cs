@@ -46,18 +46,18 @@ public sealed class SyncDeployPreflightTests : IAsyncLifetime
 
     private async Task Put(string project, string draft, string path, string text)
     {
-        var put = await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/{path}", new JsonObject { ["content"] = text });
+        var put = await Workspace(HttpMethod.Put, $"/workspaces/{project}/drafts/{draft}/files/{path}", new JsonObject { ["content"] = text });
         Assert.True(put.Status is HttpStatusCode.OK or HttpStatusCode.Created, $"{path}: {put.Status} {put.Body}");
     }
 
     private async Task<string> BuildAsync(string project, string draft)
     {
-        var requested = await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/builds");
+        var requested = await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds");
         Assert.True(requested.Status == HttpStatusCode.Accepted, requested.Body?.ToJsonString());
         var build = (string)requested.Body!["id"]!;
         for (var i = 0; i < 1200; i++)
         {
-            var read = (await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/builds/{build}")).Body!;
+            var read = (await Workspace(HttpMethod.Get, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds/{build}")).Body!;
             var status = (string)read["build"]!["status"]!;
             if (status is "succeeded" or "failed")
             {
@@ -74,7 +74,7 @@ public sealed class SyncDeployPreflightTests : IAsyncLifetime
     private async Task WriteSetAsync(string project, string draft, string cron)
     {
         foreach (var template in new[] { "config/connections/source-db.yaml", "config/connections/target-db.yaml", "config/replications/orders/table-mappings/orders.yaml" })
-            await Workspace(HttpMethod.Delete, $"/projects/{project}/workspaces/{draft}/files/{template}");
+            await Workspace(HttpMethod.Delete, $"/workspaces/{project}/drafts/{draft}/files/{template}");
         foreach (var name in new[] { "src", "dw", "tgt" })
             await Put(project, draft, $"config/connections/{name}.yaml", File.ReadAllText(Path.Combine(h.SyncDirectory, "config", "connections", name + ".yaml")));
 
@@ -137,16 +137,16 @@ public sealed class SyncDeployPreflightTests : IAsyncLifetime
     public async Task A_sync_build_served_in_prod_through_the_console_runs_the_sets_preflight_on_the_staged_version_and_change_tracking_off_holds_the_next_version()
     {
         const string project = "sales-sync";
-        var made = await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = project, ["kind"] = "sync" });
+        var made = await Workspace(HttpMethod.Post, "/workspaces", new JsonObject { ["id"] = project, ["kind"] = "sync" });
         Assert.True(made.Status == HttpStatusCode.Created, made.Body?.ToJsonString());
-        var draft = (string)(await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
+        var draft = (string)(await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
         await WriteSetAsync(project, draft, "0 3 * * *");
         var build = await BuildAsync(project, draft);
         h.Step("first build");
 
         JsonObject Deploy(string b) => new()
         {
-            ["workspaceServer"] = workspaceId, ["project"] = project, ["workspace"] = draft, ["build"] = b, ["target"] = h.RunnerId, ["channel"] = "prod", ["serve"] = true,
+            ["workspaceServer"] = workspaceId, ["workspace"] = project, ["project"] = project, ["draft"] = draft, ["build"] = b, ["target"] = h.RunnerId, ["channel"] = "prod", ["serve"] = true,
             ["bind"] = new JsonObject { ["src"] = "src", ["dw"] = "dw", ["tgt"] = "tgt" },
         };
 

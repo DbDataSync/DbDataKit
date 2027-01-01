@@ -101,9 +101,9 @@ keep that model from being a rework (R1 to R8).
 - **The Gateway's publishing operations** (`GatewayPublishOperations`, `docs/agent-tools.md`, "The Gateway's tools"): `semantic-model definitions|definition|publish|rollback|remove`, `app list|show|publish|rollback|remove`, `app-instance list|save|remove`, `data-source schema|adopt` and `lineage show`, over the management API's own handlers (`GatewayManagement.HandleAsync`) through a delegate made from the call's token (`GatewayManagementRequest`), so a publish is checked and recorded as the screen's is; the handlers keep their role checks until the rest of AGENTTOOLS-9 removes them.
 - **The Gateway's access rules and export component** (`GatewayAccessOperations` and `GatewayExportOperations`, `docs/agent-tools.md`, "The Gateway's tools"): `access rules|rules-all|explain|explain-any|coverage`, `mask-key show|rotate` and `views-export show|install`. The screens' routes and the command line's run them (`GatewayScreenOperation`) and check no role.
 - **The Workspace's operations** (`WorkspaceOperations` in `DbDataKit.Authoring.Server`, `docs/agent-tools.md`, "The Workspace's tools"): `project
-  list|create`, `workspace list|create|abandon|changes|commit|merge|check`, `file list|read|write|delete`, `build start|show`, over the same code as
-  the management routes (a draft's events recorded by `WorkspaceManagement.Recorder` for both), every input naming its project first
-  (`WorkspaceOperations.ProjectInput`). The Workspace maps them with `MapServerOperations` and records each call in the management audit of its state as the
+  list|create`, `draft list|create|abandon|changes|commit|merge|check`, `file list|read|write|delete`, `build start|show`, over the same code as
+  the management routes (a draft's events recorded by `WorkspaceManagement.Recorder` for both), every input naming its workspace first
+  (`WorkspaceOperations.WorkspaceInputName`). The Workspace maps them with `MapServerOperations` and records each call in the management audit of its state as the
   person's (`ServerOperationAudit` in `DbDataKit.Web`), with the MCP client of a call the console relays for an outside agent in the entry's details
   (`ServerOperations.ClientHeader`); its golden lists them after the commands. `AgentAuthorsOnWorkspaceTests` (the console's
   servers suite): through `/mcp` an agent makes a build, a sync and a store project, a draft, writes, commits, checks and builds each as the person,

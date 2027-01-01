@@ -121,9 +121,9 @@ public sealed class EveryFileListedTests : IAsyncLifetime
         }, "the run of ok to end", runner);
 
         // a project and a workspace of it on the Workspace
-        var (made, project) = await relay.CallAsAsync(workspaceServer, ana.Id, ana.DisplayName, HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = "orders", ["kind"] = "sync" }, default);
+        var (made, project) = await relay.CallAsAsync(workspaceServer, ana.Id, ana.DisplayName, HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = "orders", ["kind"] = "sync" }, default);
         Assert.True(made == 201, $"{made} {project?.ToJsonString()}");
-        var (opened, work) = await relay.CallAsAsync(workspaceServer, ana.Id, ana.DisplayName, HttpMethod.Post, "/api/v1/projects/orders/workspaces", new JsonObject { ["name"] = "first" }, default);
+        var (opened, work) = await relay.CallAsAsync(workspaceServer, ana.Id, ana.DisplayName, HttpMethod.Post, "/api/v1/workspaces/orders/drafts", new JsonObject { ["name"] = "first" }, default);
         Assert.True(opened == 201, $"{opened} {work?.ToJsonString()}");
 
         // each service, run as a process here, keeps its data folder and its volume in one folder

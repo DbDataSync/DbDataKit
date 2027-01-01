@@ -95,7 +95,7 @@ export function SyncLibrariesPanel({ project, id, paths, canWrite }: { project: 
     mutationFn: (name) => {
       setValidated(name)
       setWarning(null)
-      return runTaskOnRunner(calls, { workspaceServer: server!, project, workspace: id, runner, channel }, LIBRARY_VALIDATE_TASK, { library: name, connection: chosenConnection },
+      return runTaskOnRunner(calls, { workspaceServer: server!, project, draft: id, runner, channel }, LIBRARY_VALIDATE_TASK, { library: name, connection: chosenConnection },
         `Validation of the library ${name} on ${chosenConnection}`, 'The validation', 'the library was not validated', setPhase, { onStaged: setStaged, onQueued: setWarning })
     },
     onSettled: () => setPhase(null),

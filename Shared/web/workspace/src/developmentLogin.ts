@@ -1,4 +1,5 @@
 import { request } from '@dbdatakit/shell'
+import { splitProjectKey } from './api'
 
 // A development login, as a Workspace screen sends it: to the console's own route, which puts its password in a Runner's secret store for the project's
 // package, the channel and the connection's slot, and, given the draft, puts the connection's copy on the Runner and binds the slot in the channel. The
@@ -31,10 +32,12 @@ export interface DevelopmentLoginAnswer {
 
 const enc = encodeURIComponent
 
-/** The console's route of a development login. */
+/** The console's route of a development login: the Workspace server (its id in the console), then the workspace and the project apart, from the key the screens hold the project by. */
 export const developmentLoginApi = {
-  setUp: (workspace: string, project: string, body: DevelopmentLoginRequest) =>
-    request<DevelopmentLoginAnswer>(`/api/workspace-dev-logins/${enc(workspace)}/${enc(project)}`, { method: 'POST', body: JSON.stringify(body) }),
+  setUp: (server: string, project: string, body: DevelopmentLoginRequest) => {
+    const p = splitProjectKey(project)
+    return request<DevelopmentLoginAnswer>(`/api/workspace-dev-logins/${enc(server)}/${enc(p.workspace)}/${enc(p.project)}`, { method: 'POST', body: JSON.stringify(body) })
+  },
 }
 
 /** The sentence a screen shows above the login's fields: where the login goes and where it never goes. */
