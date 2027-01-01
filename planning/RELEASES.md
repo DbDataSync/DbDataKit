@@ -11,7 +11,7 @@ unit:
 - A set of definitions of any kind (Build models, replications, entity models, apps and the rest) and the database connections they use is deployed
   together.
 - The same set can be deployed several times, such as once for the EU and once for the US.
-- One set can depend on the Build models, entity models and tables of another, and a change that would break the dependent one is refused.
+- One set can depend on the Build models, entity models and tables of another, and a change that would break the dependent one is shown to its approver, confirmed and recorded.
 
 Each of these features has one design and one code path, in place of the several the suite has today.
 
@@ -100,7 +100,7 @@ Each requirement is **agreed** by the owner, **proposed** in discussion and not 
 | G1 | agreed | A set of definitions and the bindings of their connection slots is deployed as one unit. A binding never takes effect for a version of a definition of any kind it was not deployed with. |
 | G2 | agreed | Connections that change in one deployment never run as a mix: no run or request uses some old connections and some new ones. |
 | G3 | agreed | One release can be deployed several times on the same service groups, each deployment on its own release version. |
-| G4 | agreed | A release can depend on another release's Build models, entity models and tables, and a change that would break the dependent one is refused. |
+| G4 | agreed | A release can depend on another release's Build models, entity models and tables. A change that would break the dependent one is a finding the approver sees, naming what breaks; it goes ahead only when confirmed, and the confirmation is recorded (decision 3). |
 | G5 | agreed | One design and one code path for each feature: one way to copy data between databases, one way to declare dependencies, one meaning of "release" and of "deploy". |
 | G6 | agreed | Existing designs may change, including Build's rules. The suite is before its first stable release, so old file formats of any kind and old commands are not kept working. |
 
@@ -190,10 +190,10 @@ A channel answers three questions, each with one property, so that a new rule is
   production when its channel leaves it unbound").
 - A `run` condition can be narrowed by two optional properties. `channel`: the run was in that channel, where an active deployment of the version
   counts. `mode`: `full`, the default, or `trial`, a run of the version's replications with a row limit that keeps no position.
-- An administrator can override a condition for an urgent fix, and the override is recorded.
+- A condition that is not met is a finding the approver sees; the approver confirms, and the confirmation is recorded (decision 3).
 - Later conditions, such as a minimum evaluation score, a waiting time or an approval count, are new kinds under `requires`, with no format change.
-- Today a minimum evaluation score warns, and the person confirms the warning to promote (`docs/agent-tools.md`); a `requires` condition as written
-  here refuses. Whether `requires` refuses or warns is decision 3 of [Decide before any phase](#decide-before-any-phase).
+- Today a minimum evaluation score warns, and the person confirms the warning to promote (`docs/agent-tools.md`); every `requires` condition warns
+  the same way ([decision 3](#decide-before-any-phase)).
 
 What each kind does, taken from the rules that ask about production today (`docs/publishing.md`, "The channels list"):
 
@@ -442,7 +442,7 @@ deployments.
 | P4 | agreed | Where an integration needs a database table with a certain structure, the release declares that structure as a parameter. The deployment fills it with a connection and a table name, and the table is checked against the structure. |
 | P5 | agreed | A dependent deployment writes to a shared entity model through that model's web service calls, so the owner's validation rules and history apply. Enabling writes when filling the need is what approves the access; who may do that belongs to the permission design. |
 | P6 | proposed | Lineage (which columns are built from which) is followed from one deployment into another. Checks that needed tables and columns still exist also run on a schedule, because someone can change a table directly in the database. |
-| P7 | added | An owning deployment cannot be retired, or remove an offered shared model, while another deployment needs it. |
+| P7 | added | Retiring an owning deployment, or removing an offered shared model, while another deployment needs it is a finding that names the dependent deployments; the approver confirms, and the confirmation is recorded (decision 3). |
 | P8 | agreed | **No copied connections.** A deployment never holds a connection to another deployment's data. It reads or writes that data through a service: an entity model's web service calls, the Gateway's Flight SQL or a semantic model, and a join across sources is a semantic model's. Where a dependent deployment shares a database with the owning one (as slim dev and test deployments do), moving the owner's tables is a change that includes every dependent deployment ([decision 2](#decide-before-any-phase)). |
 | P9 | agreed | An administrator may confirm a change although it breaks a dependency, such as a rollback during an incident. The affected deployments are listed and the confirmation is recorded. A rollback drops no database column (requirement D6): a column the earlier release does not fill stays in its table and receives no new values. |
 | P10 | open | What happens to such a column in a database view, a semantic model, or a table that Build recreates from scratch on each run. |
@@ -628,12 +628,12 @@ does not start a phase.
 | --- | --- | --- |
 | 1 | Words, file format rules, the identifying keys and the description of a graph node (requirement O2); the lifecycle in every stored record that names a channel (requirements L1 to L5); `release/1` renamed; the Workspace server's settings file moved off `workspace/N` (requirement F8) | `docs/formats.md` states requirements F1 to F3; the keys and the node description are written down |
 | 2 | Workspaces and projects | one repository holds two projects of different kinds, each edited, checked and built |
-| 3 | Dependencies: one way to declare what a definition reads, needs and offers; column-level compatibility checks; lineage across projects of every kind and referenced workspaces | a change that removes a column another project (of any kind) reads is refused, naming the project that reads it; no second dependency mechanism is left for what this one covers |
+| 3 | Dependencies: one way to declare what a definition reads, needs and offers; column-level compatibility checks; lineage across projects of every kind and referenced workspaces | a change that removes a column another project (of any kind) reads is a warning naming the project that reads it, and goes ahead only when confirmed; no second dependency mechanism is left for what this one covers |
 | 4 | Sync and Build | a Build project's run runs a scheduled replication mapping in order, and no Build copy step remains |
 | 5 | Releases | a release is cut, and shows its contents, suggested version and changes |
 | 6 | Deployments: each is its own namespace for every kind of definition, apps included; approval; the kept copy. A release has no needs yet, and each deployment has its own database. Today's Releases screen is removed. | one release runs as two deployments on one service group, on different versions |
 | 7 | Switching several service groups together | a connection change across a Gateway group and a Runner group takes effect as one, and completes after a console restart |
-| 8 | Dependencies between deployments (filling needs, checking against what runs, dependents following the owner), logical and physical names, model instances | an upgrade that removes a column another deployment reads is refused; two deployments share one database |
+| 8 | Dependencies between deployments (filling needs, checking against what runs, dependents following the owner), logical and physical names, model instances | an upgrade that removes a column another deployment reads warns, naming that deployment, and goes ahead only when confirmed; two deployments share one database |
 | 9 | Apps in portals across deployments | two team deployments serve the same app into one portal |
 | 10 | One status view of the dependency graph | one view shows all four kinds of node with status and freshness |
 
@@ -815,11 +815,11 @@ agreed.
    deployment. A named connection is changed once, for every deployment that uses it (requirement D14). The one case left, a slim deployment that
    reads a table of another deployment, needs a link between them, such as a view, an external table or a shared link definition, owned and
    rebuilt when either side changes; it is designed with [slim dev and test environments](#slim-dev-and-test-environments-a-later-design).
-3. **Refuse or warn.** Requirements G4, P3 and P7, the `requires` conditions and the kind table's rule on host names refuse, with an
-   administrator's override; D10, I3 and writing production's data warn and record the confirmation. `docs/architecture.md`, "Risky actions",
-   refuses only what access does not allow or what cannot work. Suggestion: one rule for all of them. A failed check is a finding the approver sees,
-   naming what breaks and for whom; the approver confirms, and the confirmation is recorded with the affected deployments. Refuse only what cannot
-   work, such as a dependent that cannot reach the new database. Who may confirm is left to the permission design.
+3. **Refuse or warn.** Answered: one rule. A failed check is a finding the approver sees, naming what breaks and for whom; the approver
+   confirms, and the confirmation is recorded with the affected deployments. Only what cannot work is refused, such as a dependent that cannot reach
+   the new database or a connection file that would override the console's (D13). This covers G4, P3, P7, the `requires` conditions, D10, I3,
+   writing production's data, and the rules of the kind table that can work outside production, such as an app instance's own host name. Who may
+   confirm is left to the permission design.
 4. **What makes a connection production's**, now that a connection belongs to no channel. Today a connection is production's when a production channel
    binds it, and the kind table and the rule on writing production's data still depend on that. Suggestion: define it once, either derived (an active
    deployment in a `production` channel writes through it) or written in the connection file. Keep `may_read` only if it changes what a screen offers
