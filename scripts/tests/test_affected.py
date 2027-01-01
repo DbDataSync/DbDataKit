@@ -222,7 +222,7 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertTrue(result["tier2"])
 
     def test_a_source_file_several_test_projects_compile_changes_each_of_them(self):
-        result = affected.affected(REPO, ["DbDataSync/tests/Shared/TestEngines.cs"])
+        result = affected.affected(REPO, ["Shared/tests/DbDataKit.Sync.TestSupport/TestEngines.cs"])
         self.assertIn("DbDataSync/tests/DbDataSync.Cli.Tests/DbDataSync.Cli.Tests.csproj", result["changed_projects"])
         self.assertIsNone(result["everything"])
         self.assertTrue(result["suites"]["sync"]["engines"])

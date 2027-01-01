@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- The identical gap as DbDataKit.Sync.Scripting.Tests', found the same way — no .cs file
+         here names DuckDB, but VerificationResultQueryTests.cs drives VerificationResultQuery, which
+         `new DuckDBConnection(...)`s *inside DbDataKit.Sync.Verification* to page the parquet a check
+         produced. Confirmed by running the suite after DbDataKit.Sync.Verification.csproj's own
+         ExcludeAssets landed. -->
+    <PackageReference Include="DuckDB.NET.Data" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Verification\DbDataKit.Sync.Verification.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\..\build\DuckDb.Native.targets" />
+</Project>

@@ -10,7 +10,7 @@ namespace DbDataKit.Sync.Scripting.Abstractions;
 /// <para>
 /// <b>A script returns a description of what to do; the host does it.</b> A hook script never holds a
 /// connection, never opens a transaction, and cannot commit — it emits statements and parameters, and
-/// the host (<c>DbDataSync.TaskRunner.RunExecutor</c>) binds and executes them, exactly as it does for
+/// the host (<c>DbDataKit.Sync.Engine.RunExecutor</c>) binds and executes them, exactly as it does for
 /// the config-driven hooks. Injection safety stays in the host's parameter binding, even
 /// though the SQL now came from a loop in someone's C#.
 /// </para>

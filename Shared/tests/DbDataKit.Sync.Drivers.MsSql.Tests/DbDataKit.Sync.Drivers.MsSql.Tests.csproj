@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- DbDataKit.Sync.Drivers.MsSql.csproj's own PackageReference now excludes runtime assets
+         (it compiles against the reference assembly but no longer ships the DLL — see that project's
+         comment), so this test project — which touches Microsoft.Data.SqlClient types directly and
+         needs a real standalone `dotnet test` run to work with no LibraryRegistry-installed library
+         present — needs its own, un-excluded, direct reference to the identical package + version. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Drivers.MsSql\DbDataKit.Sync.Drivers.MsSql.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Scripting\DbDataKit.Sync.Scripting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- One scratch-database teardown for every test project that makes one; see its doc comment. -->
+    <Compile Include="..\DbDataKit.Sync.TestSupport\ChangeApplyTestsBase.cs" Link="Shared\ChangeApplyTestsBase.cs" />
+    <Compile Include="..\DbDataKit.Sync.TestSupport\MsSqlScratch.cs" Link="Shared\MsSqlScratch.cs" />
+    <Compile Include="..\DbDataKit.Sync.TestSupport\TestEngines.cs" Link="Shared\TestEngines.cs" />
+    <Compile Include="..\DbDataKit.Sync.TestSupport\StagingMatrix.cs" Link="Shared\StagingMatrix.cs" />
+    <Compile Include="..\DbDataKit.Sync.TestSupport\ReaderTypeProbe.cs" Link="Shared\ReaderTypeProbe.cs" />
+  </ItemGroup>
+
+</Project>

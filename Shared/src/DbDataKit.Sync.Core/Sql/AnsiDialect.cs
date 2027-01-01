@@ -6,7 +6,7 @@ namespace DbDataKit.Sync.Core.Sql;
 /// Plain SQL-standard answers to the mechanical variations in <see cref="SqlDialect"/>, for an engine
 /// that is not known by name — the "Arrow Flight SQL" driver's default, where the server behind the
 /// protocol could be anything. The other variants of that driver name a real engine and wrap its dialect
-/// instead (see <c>DbDataSync.Drivers.ArrowFlightSql.FlightSqlDialect</c>).
+/// instead (see <c>DbDataKit.Sync.Drivers.ArrowFlightSql.FlightSqlDialect</c>).
 /// <para>
 /// Its types are the shared <c>flightsql</c> dialect's: that driver derives a native type from each Arrow type in
 /// ANSI spelling (<c>bigint</c>, <c>double precision</c>, <c>timestamp with time zone</c>, ...), whatever engine the proxy

@@ -15,7 +15,7 @@
     <PackageReference Include="JsonSchema.Net" />
     <!-- InviteCommandTests.cs uses Microsoft.Data.SqlClient directly (its own scratch-database
          scaffolding, ahead of the LibraryRegistry-backed install its own comment already documents) —
-         previously supplied transitively through DbDataSync.Drivers.MsSql's own PackageReference, which
+         previously supplied transitively through DbDataKit.Sync.Drivers.MsSql's own PackageReference, which
          now excludes runtime assets. -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <!-- PackagePublishOnRealRunnerTests makes the state database of the runner it starts (RunnerStateDatabase) on the run's PostgreSQL -->
@@ -35,7 +35,7 @@
     <Using Include="DbDataKit.State" />
     <Using Include="DbDataKit.Web.Auth" />
     <Using Include="DbDataKit.Monitoring" />   <!-- plan 13, U04 -->
-    <Using Include="DbDataSync.State.StateDatabase" Alias="StateDatabase" />
+    <Using Include="DbDataKit.Sync.State.StateDatabase" Alias="StateDatabase" />
   </ItemGroup>
 
   <!-- the server's own build output, where the build put the task host beside the program (as DbDataRunner.Tests and Build's conformance tests do) -->
@@ -48,8 +48,8 @@
 
   <ItemGroup>
     <!-- One scratch-database teardown for every test project that makes one; see its doc comment. -->
-    <Compile Include="..\Shared\MsSqlScratch.cs" Link="Shared\MsSqlScratch.cs" />
-    <Compile Include="..\Shared\TestEngines.cs" Link="Shared\TestEngines.cs" />
+    <Compile Include="..\..\..\Shared\tests\DbDataKit.Sync.TestSupport\MsSqlScratch.cs" Link="Shared\MsSqlScratch.cs" />
+    <Compile Include="..\..\..\Shared\tests\DbDataKit.Sync.TestSupport\TestEngines.cs" Link="Shared\TestEngines.cs" />
   </ItemGroup>
 
   <!-- documentation the tests read: scripts/affected.py runs them when it changes (scripts/check_test_doc_reads.py) -->

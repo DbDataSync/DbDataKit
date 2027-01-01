@@ -124,7 +124,7 @@ public partial class StateDatabase
 
     /// <summary>
     /// Pooling=False: Microsoft.Data.Sqlite pools native sqlite3 handles by connection string by
-    /// default. Combined with this file being written by *other processes* (DbDataSync.TaskRunner), a
+    /// default. Combined with this file being written by *other processes* (DbDataKit.Sync.Engine), a
     /// pooled handle reused across separate OpenConnection() calls risks observing a stale snapshot
     /// from whenever it was first opened instead of picking up commits made by other processes since —
     /// each caller here already treats a connection as fully short-lived (open, one query, dispose),
@@ -148,7 +148,7 @@ public partial class StateDatabase
     /// construction — cheap (a single version read in the common case) and makes this self-healing
     /// against a real, still not fully root-caused problem observed in this project's sandboxed dev
     /// environment: a long-lived process (a Runner) that spawns child processes
-    /// (DbDataSync.TaskRunner) writing to this same file could, after the child had been running for
+    /// (DbDataKit.Sync.Engine) writing to this same file could, after the child had been running for
     /// tens of seconds, start seeing an apparently-schema-less view of the database on a fresh
     /// connection ("no such table"), despite migration having already run successfully at startup and
     /// other processes' writes to the same path being independently verifiable on disk. Disabling

@@ -80,8 +80,8 @@ public static class KnownLibraries
                 "segmenting strategies run on.",
             PinnedVersion: "1.5.6"),
         // Genuinely not a DbProviderFactory-bearing package — IKVM is the Java-on-.NET
-        // runtime DbDataSync.Drivers.Jdbc uses to run a JDBC driver inside .NET, not an ADO.NET client
-        // library. FactoryType here names a real, public type in the assembly DbDataSync.Drivers.Jdbc's
+        // runtime DbDataKit.Sync.Drivers.Jdbc uses to run a JDBC driver inside .NET, not an ADO.NET client
+        // library. FactoryType here names a real, public type in the assembly DbDataKit.Sync.Drivers.Jdbc's
         // own compiled IL actually references (java.sql.Types, in IKVM.Java — confirmed by reflecting
         // the real assemblies rather than guessed, since IKVM.Runtime is a different assembly
         // from the one the java.sql.*/java.util.* surface lives in; re-confirmed against 8.16.1, where
@@ -95,7 +95,7 @@ public static class KnownLibraries
         // reusing this schema for a library that was never shaped like the other seven entries here.
         new(
             "ikvm", "IKVM", "java.sql.Types, IKVM.Java",
-            "IKVM (Java-on-.NET runtime)", "Runs a JDBC driver inside .NET for DbDataSync.Drivers.Jdbc's " +
+            "IKVM (Java-on-.NET runtime)", "Runs a JDBC driver inside .NET for DbDataKit.Sync.Drivers.Jdbc's " +
                 "reader-only JDBC source support.",
             PinnedVersion: "8.16.1"),
     ];

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- The in-process Flight SQL server the integration tests run against (FakeFlightSqlServer). It is
+         the only way to prove the handshake, bearer and prepared-statement paths against a real gRPC
+         peer rather than by inspection. Kestrel comes with the shared framework. -->
+    <PackageReference Include="Apache.Arrow.Flight.AspNetCore" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="DbDataKit.Connections.FlightSql" />   <!-- the client moved to the shared library; plan 13, A17 -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Drivers.ArrowFlightSql\DbDataKit.Sync.Drivers.ArrowFlightSql.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -8,7 +8,7 @@
 -- CREATE TABLE is very recent, even when the requested SCN window falls entirely after creation —
 -- ORA-01466 ("table definition has changed"). A table that has simply existed for a while has no such
 -- problem, SCN freshness of the query itself is irrelevant. This table exists purely to have real age by
--- the time DbDataSync.Drivers.Oracle.Tests.OracleFlashbackReaderTests runs against it — each test cleans
+-- the time DbDataKit.Sync.Drivers.Oracle.Tests.OracleFlashbackReaderTests runs against it — each test cleans
 -- its own rows out rather than the table being dropped and recreated per test.
 ALTER SESSION SET CONTAINER = FREEPDB1;
 ALTER SESSION SET CURRENT_SCHEMA = dbkit;

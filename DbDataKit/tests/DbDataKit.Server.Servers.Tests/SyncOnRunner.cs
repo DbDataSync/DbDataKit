@@ -452,7 +452,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
     }
 
     /// <summary>
-    /// Requests of a replication's drain (a bulk load's segments, a verification, a resync), as the Sync API sent them (<c>DrainRequest</c> of <c>DbDataSync.State</c>, the <c>requests</c> input): one run now with the requests as
+    /// Requests of a replication's drain (a bulk load's segments, a verification, a resync), as the Sync API sent them (<c>DrainRequest</c> of <c>DbDataKit.Sync.State</c>, the <c>requests</c> input): one run now with the requests as
     /// its input, or, when the drain is queued or running already, each request as an item of the task's own queue, which that drain takes in its next sweep. Every request gets an id, which the drain applies once.
     /// </summary>
     public async Task SendAsync(string replication, params JsonObject[] requests)

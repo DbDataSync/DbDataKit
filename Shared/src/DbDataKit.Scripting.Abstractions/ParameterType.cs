@@ -49,7 +49,7 @@ public enum ParameterType
     /// </para>
     /// <para>
     /// Added when a reader's whole configuration became a query somebody writes
-    /// (<c>DbDataSync.Drivers.DuckDb.DuckDbQueryReader</c>). Every SQL an operator had written until then
+    /// (<c>DbDataKit.Sync.Drivers.DuckDb.DuckDbQueryReader</c>). Every SQL an operator had written until then
     /// — a column transform, a source filter, a hook body — had a hand-built editor of its own on the
     /// screen that owned it; this is the same thing said declaratively, so the next reader with a
     /// statement-shaped setting needs no SPA release.

@@ -3,7 +3,7 @@ using DbDataKit.Sync.Core.Config;
 using DbDataKit.Config.Git;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Libraries;
-using DbDataSync.TaskRunner.Runner;
+using DbDataKit.Sync.Engine.Runner;
 
 namespace DbDataSync.Cli;
 
@@ -194,7 +194,7 @@ public static class LibraryCommand
         // Arms this process's own resolver so the driver's typed provider assembly (e.g.
         // Microsoft.Data.SqlClient) is loadable here — safe, because this whole process is the
         // isolation boundary: it opens a real connection, exercises the real library, and exits,
-        // exactly like DbDataSync.TaskRunner's own worker process (Program.cs does the identical
+        // exactly like DbDataKit.Sync.Engine's own worker process (Program.cs does the identical
         // `new LibraryRegistry(repoRoot).LoadAll()` for the identical reason).
         new LibraryRegistry(repoRoot).LoadAll();
 

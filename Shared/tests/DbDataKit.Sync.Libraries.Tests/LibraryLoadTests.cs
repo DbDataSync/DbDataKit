@@ -6,7 +6,7 @@ namespace DbDataKit.Sync.Libraries.Tests;
 /// <summary>
 /// A library is installed from NuGet into a repository's <c>libraries/</c> folder, and <see cref="LibraryRegistry"/> loads it and hands out its
 /// <see cref="DbProviderFactory"/> with no compile-time reference to the package; a lookup that misses names the install to run. The tests that
-/// open a real MySQL connection through such a library are Sync's (<c>DbDataSync.State.Tests</c>, <c>MySqlLibraryLoadTests</c>), where the engine runs.
+/// open a real MySQL connection through such a library are Sync's (<c>DbDataKit.Sync.State.Tests</c>, <c>MySqlLibraryLoadTests</c>), where the engine runs.
 /// Needs network access to NuGet and to the DuckDB release.
 /// </summary>
 public sealed class LibraryLoadTests

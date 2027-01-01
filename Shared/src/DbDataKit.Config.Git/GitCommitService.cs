@@ -15,7 +15,7 @@ public sealed class GitCommitService : IConfigChangeLog
     // holds the write — too short a window to survive two genuinely concurrent Stage+Commit calls
     // from this same process without collisions (LockedFileException: "the index is locked").
     // GitCommitService is registered as a DI singleton (one instance for the whole API process), and
-    // the only writer of this repo is this process (DbDataSync.TaskRunner only reads config) — so an
+    // the only writer of this repo is this process (DbDataKit.Sync.Engine only reads config) — so an
     // in-process lock around the write path is sufficient; no cross-process coordination is needed.
     // A concurrent-run stress test found the race this lock prevents.
     private readonly object _writeLock = new();
