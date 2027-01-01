@@ -177,7 +177,7 @@ What `POST .../read` answers:
 Example: Ana reads the table `dbo.accounts` of the connection `crm` in `dev`.
 
 ```
-POST /api/workspace-catalog/ws-1/crm-to-dw/read
+POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read
 {"runner": "runners-eu", "channel": "dev", "connection": "crm", "schema": "dbo", "table": "accounts"}
 
 200 {"state": "done", "run_id": "01a2...", "link": "/servers/runners-eu/runs?run=01a2...", "channel": "dev", "production": false,
@@ -203,7 +203,7 @@ A query is at most 100,000 characters. The screen decides where the columns go: 
 Example: Ana describes a query over `crm` in `dev`.
 
 ```
-POST /api/workspace-catalog/ws-1/crm-to-dw/describe
+POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/describe
 {"runner": "runners-eu", "channel": "dev", "connection": "crm", "sql": "SELECT id, segment FROM dbo.accounts"}
 
 200 {"state": "done", "run_id": "01a3...", "link": "/servers/runners-eu/runs?run=01a3...", "channel": "dev", "production": false, "connection": "crm",
@@ -231,7 +231,7 @@ console, with no channel). The console checks it with the cache's strict reader 
 Example: Ana reads the data source `dwh` of the Gateway `edge` for the connection `warehouse` of the Build project `sales-dw`.
 
 ```
-POST /api/workspace-catalog/ws-1/sales-dw/gateway-read
+POST /api/workspace-catalog/ws-1/sales-dw/sales-dw/gateway-read
 {"gateway": "edge", "connection": "warehouse", "data_source": "dwh"}
 
 200 {"state": "done", "gateway": "gw-1", "gateway_name": "edge", "connection": "warehouse", "data_source": "dwh", "tables": 12, "columns": 96,
@@ -259,7 +259,7 @@ for `dev`; the picker then offers `dev`, bound to `sales-dw-warehouse-dev`. **Re
 ### How a screen sends a development login
 
 A Workspace screen sends the login to the console, never to the Workspace server:
-`POST /api/workspace-dev-logins/<workspace server>/<project>` with the Runner, the channel, the project's connection, the draft, and the login the
+`POST /api/workspace-dev-logins/<workspace server>/<workspace>/<project>` with the Runner, the channel, the project's connection, the draft, and the login the
 person typed (`user` is optional, `password` is required). The shell sends this route to the console even when the screen talks to its Workspace server
 through the relay, as it does for the reads above.
 
@@ -300,7 +300,7 @@ confirms the bind on the Runner's bindings screen. Sending the same set-up again
 Example: Ana sets up the connection `crm` of the project `crm-to-dw` for `dev` on the Runner `runners-eu`, from her draft `ana-crm`.
 
 ```
-POST /api/workspace-dev-logins/ws-1/crm-to-dw
+POST /api/workspace-dev-logins/ws-1/crm-to-dw/crm-to-dw
 {"runner": "runners-eu", "channel": "dev", "connection": "crm", "draft": "ana-crm", "user": "ana_dev", "password": "..."}
 
 200 {"package": "crm-to-dw", "connection": "crm", "slot": "crm", "channel": "dev", "production": false,
@@ -488,7 +488,7 @@ binding, never a staged or served version.
 
 ### How a screen asks for a test
 
-A Workspace screen asks the console: `POST /api/workspace-catalog/<workspace server>/<project>/binding-test` with the Runner, the channel, the project's
+A Workspace screen asks the console: `POST /api/workspace-catalog/<workspace server>/<workspace>/<project>/binding-test` with the Runner, the channel, the project's
 connection and optionally `role` (`default`, `read` or `write`; `default` when none is given). The draft needs no build.
 
 What the console does:
@@ -516,7 +516,7 @@ Example: Ana tests the connection `crm` of the project `crm-to-dw` in `dev`, whe
 connection `crm_dev`. Nothing of the project is published yet.
 
 ```
-POST /api/workspace-catalog/ws-1/crm-to-dw/binding-test
+POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/binding-test
 {"runner": "runners-eu", "channel": "dev", "connection": "crm"}
 
 200 {"package": "crm-to-dw", "connection": "crm", "slot": "crm", "channel": "dev", "production": false, "role": "default",
@@ -829,7 +829,7 @@ Runner and the channel:
 - the build it holds was made before the set had these tasks.
 
 ```
-POST /api/workspace-catalog/ws-1/plant-sync/read
+POST /api/workspace-catalog/ws-1/plant-sync/plant-sync/read
 {"runner": "runners-eu", "channel": "dev", "connection": "lite", "reader": "package"}
 
 409 {"error": "runners-eu holds no build of plant-sync in 'dev'. The connection 'lite' is read by the project's own task discover, which runs in a build staged or served there: build the draft and stage it in 'dev' first.",
@@ -865,7 +865,7 @@ draft, the console stages the build in `dev` of `runners-eu`, and the read runs 
 
 ##### The source settings in the offline plan
 
-The offline plan of the Provisioning tab says `not known from the cache` on the source side of a reader that needs the live server (change tracking, CDC, a logical slot, a trigger). Under the plan, **Read the settings of `<connection>`** runs `facts` in the picked channel as the signed-in person (`POST /api/workspace-catalog/<server>/<workspace>/<project>/facts`, then `GET .../facts/<run>` when it takes longer than the console waits), and the plan is made again with what it answered. A database setting that is off is `missing` (change tracking, CDC, snapshot isolation when the mapping asks for it), and a `wal_level` or an output plugin that stops a slot is `unsupported`, each with its reason. When the settings are all on, the side stays unknown: whether the table has tracking or a replica identity is not a database setting, and `preflight` reads it. Settings of another database than the mapping's source settle nothing. They are sent with each plan request and kept nowhere.
+The offline plan of the Provisioning tab says `not known from the cache` on the source side of a reader that needs the live server (change tracking, CDC, a logical slot, a trigger). Under the plan, **Read the settings of `<connection>`** runs `facts` in the picked channel as the signed-in person (`POST /api/workspace-catalog/<workspace server>/<workspace>/<project>/facts`, then `GET .../facts/<run>` when it takes longer than the console waits), and the plan is made again with what it answered. A database setting that is off is `missing` (change tracking, CDC, snapshot isolation when the mapping asks for it), and a `wal_level` or an output plugin that stops a slot is `unsupported`, each with its reason. When the settings are all on, the side stays unknown: whether the table has tracking or a replica identity is not a database setting, and `preflight` reads it. Settings of another database than the mapping's source settle nothing. They are sent with each plan request and kept nowhere.
 
 Example: Ana plans `orders`. The source side says it is not known from the cache. She reads the settings of `source-db` in `dev`, and the plan says change tracking is off for the database `App`.
 
