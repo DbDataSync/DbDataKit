@@ -250,3 +250,5 @@ work/agenttools
 work/ci
 # --- 2026-12-20: backup/installer-19 held only its wip note on what the task waits on; the INSTALLER-19 row records that order (it depends on AGENTTOOLS-9, PUBLISHING-2 and CTRIMAGE-5)
 backup/installer-19
+# --- 2027-01-01: claude/pensive-mccarthy-jg083t merged into dev (8a7b53f57): the RELEASES open design
+claude/pensive-mccarthy-jg083t
