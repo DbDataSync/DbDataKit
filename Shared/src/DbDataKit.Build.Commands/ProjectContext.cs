@@ -25,6 +25,9 @@ internal sealed class ProjectContext
     /// <summary>The project's semantic files (`semantic/`), compiled against its models; empty when it has none. Their problems are in <see cref="Diagnostics"/>.</summary>
     public required DbDataKit.Build.Semantic.SemanticProject Semantic { get; init; }
 
+    /// <summary>The relationships the queries' key calls state (<see cref="DbDataKit.Build.Models.KeyRelationships.Of"/>), read by lineage and the semantic layer.</summary>
+    public required IReadOnlyList<KeyRelationship> KeyRelationships { get; init; }
+
     public static ProjectContext Load(string root)
     {
         var diags = new List<Diagnostic>();
@@ -38,8 +41,9 @@ internal sealed class ProjectContext
         var matrix = MatrixLoader.LoadEmbedded(matrixDiags);
         if (matrixDiags.Count > 0) throw new InvalidOperationException("The embedded support matrix is invalid: " + string.Join("; ", matrixDiags.Select(d => d.Found)));
         var linter = new MatrixLinter(matrix);
-        var semantic = DbDataKit.Build.Semantic.SemanticProject.Load(root, ProjectModels.Of(project, config.DefaultConnections), config, diags);
-        return new ProjectContext { Root = root, Project = project, Config = config, Matrix = matrix, Linter = linter, Renderer = new LoadRenderer(matrix, linter, config), Diagnostics = diags, Lowering = new ModelLowering(project.Models, project.DeclaredModelsAndStaging, config, project.Macros), Semantic = semantic };
+        var relationships = DbDataKit.Build.Models.KeyRelationships.Of(project, config, root);
+        var semantic = DbDataKit.Build.Semantic.SemanticProject.Load(root, ProjectModels.Of(project, config.DefaultConnections), relationships, config, diags);
+        return new ProjectContext { Root = root, Project = project, Config = config, Matrix = matrix, Linter = linter, Renderer = new LoadRenderer(matrix, linter, config), Diagnostics = diags, Lowering = new ModelLowering(project.Models, project.DeclaredModelsAndStaging, config, project.Macros), Semantic = semantic, KeyRelationships = relationships };
     }
 
     /// <summary>

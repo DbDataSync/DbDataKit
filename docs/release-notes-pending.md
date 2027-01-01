@@ -2636,3 +2636,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A Store model's package carries its lineage
 
 - **New: a model's deploy package has `files/lineage/design.json`.** It holds each entity table with its columns on the slot `storage`, and the model as a node `entity-model:<name>` with the types the model declares, its key, and the entity models its references name. A Runner names the tables with the connection the channel binds to `storage`, so the console's Lineage page shows them. What to do: build and publish a Store project again to add the file to its package.
+
+## A key call is a relationship
+
+- **New: a surrogate key call is read as a relationship.** When a model's query calls another model's key (`date_key(s.sold_on) AS date_key`), the lineage of the project has a key edge from the owner's key column to that column, so a Build package published again shows it on the console's Lineage page. A semantic file that uses both models joins them on it without a `relationships:` entry, when the owner's `grain` is the key's column; `project show semantic` marks it `key call` (`origin: key`), and `connection check` tests it for orphan keys and a repeated key. A fact that now reaches one model by two paths is refused as `ambiguous_relationship`. What to do: publish Build projects again for the key edges; give the relationships an `x_role` in the semantic file where the compile says a join is ambiguous.

@@ -16,10 +16,12 @@ public sealed partial class ProjectPhysicalLayer : IPhysicalLayer
 
     private readonly IReadOnlyDictionary<string, ProjectModel> models;
     private readonly ProjectConfig config;
+    private readonly IReadOnlyList<KeyRelationship> keys;
 
-    /// <summary>Layer over the project's models (built and mapped) and its configuration.</summary>
-    public ProjectPhysicalLayer(IReadOnlyList<ProjectModel> models, ProjectConfig config)
+    /// <summary>Layer over the project's models (built and mapped), the relationships their key calls state and its configuration.</summary>
+    public ProjectPhysicalLayer(IReadOnlyList<ProjectModel> models, IReadOnlyList<KeyRelationship> keys, ProjectConfig config)
     {
+        this.keys = keys;
         this.models = models.GroupBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         this.config = config;
     }
@@ -44,13 +46,28 @@ public sealed partial class ProjectPhysicalLayer : IPhysicalLayer
             : null;
 
     /// <summary>
-    /// The foreign keys of the project's models (J29): a built model declares them, a mapped model has them from the table it describes. A key whose target is not a model of the project is not a relationship (the
-    /// semantic layer can only join models it has); one whose columns the models lack is left to the key's own check, <see cref="ModelForeignKeys"/>.
+    /// The joins the project's models state. First the foreign keys (J29): a built model declares them, a mapped model has them from the table it describes. A key whose target is not a model of the project is not a
+    /// relationship (the semantic layer can only join models it has); one whose columns the models lack is left to the key's own check, <see cref="ModelForeignKeys"/>. Then the calls of a surrogate key
+    /// (<see cref="KeyRelationship"/>), where the owner's <c>grain</c> is the key's column, so the join is many-to-one, and the model declares no foreign key to the owner.
     /// </summary>
-    public IReadOnlyList<DeclaredRelationship> DeclaredRelationships =>
-        models.Values.OrderBy(m => m.Name, StringComparer.Ordinal)
-            .SelectMany(m => m.ForeignKeys.Where(f => models.ContainsKey(f.Table)).Select(f => new DeclaredRelationship(f.Name, m.Name, models[f.Table].Name, f.Columns, f.ReferencedColumns, m.DefinitionFile, f.Line)))
-            .ToList();
+    public IReadOnlyList<DeclaredRelationship> DeclaredRelationships
+    {
+        get
+        {
+            var declared = models.Values.OrderBy(m => m.Name, StringComparer.Ordinal)
+                .SelectMany(m => m.ForeignKeys.Where(f => models.ContainsKey(f.Table)).Select(f => new DeclaredRelationship(f.Name, m.Name, models[f.Table].Name, f.Columns, f.ReferencedColumns, m.DefinitionFile, f.Line)))
+                .ToList();
+            var pairs = declared.Select(d => (d.FromModel, d.ToModel)).ToHashSet();
+            foreach (var call in keys)
+            {
+                if (!models.TryGetValue(call.Model, out var from) || !models.TryGetValue(call.Owner, out var to) || pairs.Contains((from.Name, to.Name))) continue;
+                if (to.Grain is not [var grain] || !string.Equals(grain, call.Key, StringComparison.OrdinalIgnoreCase)) continue;
+                // the name carries the model, since every model that calls a key has a column of the same name
+                declared.Add(new DeclaredRelationship($"{from.Name.Replace('.', '_')}_{call.Column}", from.Name, to.Name, [call.Column], [call.Key], from.Path, 0) { Key = call.Key });
+            }
+            return declared;
+        }
+    }
 
     /// <inheritdoc />
     public bool KnowsModel(string model) => models.ContainsKey(model);
