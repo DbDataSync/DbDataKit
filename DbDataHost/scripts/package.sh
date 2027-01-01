@@ -4,7 +4,7 @@
 #   DbDataHost/scripts/package.sh <version> [outdir] [--rid linux-x64|win-x64] [--release-trust <file>]      outdir defaults to DbDataHost/artifacts/dist
 # --rid chooses the platform (linux-x64 unless given). The Windows program runs the suite in the keeper's VM, which runs the Linux release, so a
 # Windows machine installs both zips (docs/host-service.md, "On Windows, in the VM keeper's VM"); both build on one Linux machine.
-# --release-trust builds a test package whose program checks releases against another trust (release-trust/1), such as a test Sigstore's from
+# --release-trust builds a test package whose program checks releases against another trust (dbdatakit-release-trust/1), such as a test Sigstore's from
 # dist/tests/sign_release.py, in place of dist/release-trust.json; the suite's releases never pass it.
 # Self-contained: the program carries its .NET runtime, so a Linux machine needs Docker or rootful Podman and a Windows machine the Hyper-V role,
 # and nothing else. The relay is framework-dependent whatever the host is published as, since it runs with the dotnet of the service's image.

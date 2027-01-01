@@ -159,7 +159,7 @@ and refuses an image that is not under the same registry and owner as the consol
 
 ```json
 {
-  "schema": "release-images/3",
+  "schema": "dbdatakit-release-images/3",
   "version": "2026.12.13.1415",
   "commit": "<the released commit>",
   "images": {

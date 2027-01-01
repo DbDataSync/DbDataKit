@@ -104,10 +104,21 @@ public class VerifierTests
     public void SignedButInvalidManifestRejected()
     {
         var k = new KeyPair("k1");
-        var bytes = Encoding.UTF8.GetBytes("{\"schema\":\"release/2\",\"product\":\"x\",\"version\":\"1.0.0\"}");
+        var bytes = Encoding.UTF8.GetBytes("{\"schema\":\"dbdatakit-release/2\",\"product\":\"x\",\"version\":\"1.0.0\"}");
         var ex = Assert.Throws<UpdateVerificationException>(() =>
             ReleaseVerifier.VerifyManifest(bytes, ManifestSigner.Sign(bytes, k.Seed, k.Id), k.Trust()));
         Assert.Equal(VerificationFailure.MalformedManifest, ex.Failure);
+    }
+
+    [Fact]
+    public void A_manifest_under_the_schema_name_release_1_is_refused_naming_the_file_and_the_new_name()
+    {
+        var k = new KeyPair("k1");
+        var bytes = Encoding.UTF8.GetBytes("{\"schema\":\"release/1\",\"product\":\"x\",\"version\":\"1.0.0\"}");
+        var ex = Assert.Throws<UpdateVerificationException>(() =>
+            ReleaseVerifier.VerifyManifest(bytes, ManifestSigner.Sign(bytes, k.Seed, k.Id), k.Trust(), source: "staging/release.json"));
+        Assert.Equal(VerificationFailure.MalformedManifest, ex.Failure);
+        Assert.Equal("staging/release.json: `schema` is 'release/1', and this program reads dbdatakit-release/1.", ex.Message);
     }
 
     [Fact]

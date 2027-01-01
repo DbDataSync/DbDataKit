@@ -427,7 +427,7 @@ They are never stored in the list, and the card shows them labelled "added by th
 The settings a person chooses for the Workspace server are one file, `workspace.yaml`, in the server's configuration folder in the console's configuration repository. The console's repository keeps it in `servers/<instance id>/workspace.yaml` and sends it to the server, which keeps a copy in its volume and reads it from there. The server so runs with its settings while the console is down. How the console sends a server's configuration folder, and how a conflict between a change on the server and one in the repository is shown, is in [the console's README](../DbDataKit/README.md).
 
 ```yaml
-schema: workspace/1
+schema: workspace-settings/1
 outbound:
   - https://api.nuget.org
   - ssh://github.com
@@ -435,7 +435,7 @@ logs:
   level: warning
 ```
 
-- `schema` is `workspace/1`. Another value is refused and names the file.
+- `schema` is `workspace-settings/1`. Another value is refused and names the file.
 - `outbound` is the server's outbound list ([Where the Workspace connects](#where-the-workspace-connects)). No line: the server connects anywhere. An empty list: it connects only to what it adds itself.
 - `logs` is the level the server writes its log at and the days it keeps it (`level`, `keep_days`; [docs/error-handling.md](../docs/error-handling.md#the-log-a-service-keeps)). An administrator sets it on the console's Logs page under Keep, and the server reads it again each time the folder arrives, without a restart. No section: `information` and 14 days.
 

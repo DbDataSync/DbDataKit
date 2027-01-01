@@ -85,7 +85,7 @@ public sealed class UpdateChecker(string product, IContentFetcher fetcher, Trust
         if (r.ManifestLocation is null || r.SignatureLocation is null) throw new InvalidOperationException("Release has no signed manifest.");
         var bytes = await fetcher.ReadAllBytesAsync(r.ManifestLocation, ReleaseVerifier.MaxManifestBytes, ct).ConfigureAwait(false);
         var sig = System.Text.Encoding.UTF8.GetString(await fetcher.ReadAllBytesAsync(r.SignatureLocation, 4096, ct).ConfigureAwait(false));
-        return ReleaseVerifier.VerifyManifest(bytes, sig, trust, product);
+        return ReleaseVerifier.VerifyManifest(bytes, sig, trust, product, r.ManifestLocation.ToString());
     }
 }
 

@@ -1,5 +1,5 @@
 {
-  "schema": "release-trust/1",
+  "schema": "dbdatakit-release-trust/1",
   "signer": {
     "repository": "DbDataSync/DbDataKit",
     "workflow": ".github/workflows/suite-release.yml",

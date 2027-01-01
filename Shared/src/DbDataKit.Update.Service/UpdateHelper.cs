@@ -176,9 +176,10 @@ public sealed class UpdateHelper(
 
     private async Task VerifyAndStageAsync(UpdatePlan plan, string newDir, CancellationToken ct)
     {
-        var manifestBytes = await File.ReadAllBytesAsync(layout.ResolveUnderUpdates(plan.ManifestFile), ct).ConfigureAwait(false);
+        var manifestPath = layout.ResolveUnderUpdates(plan.ManifestFile);
+        var manifestBytes = await File.ReadAllBytesAsync(manifestPath, ct).ConfigureAwait(false);
         var sig = await File.ReadAllTextAsync(layout.ResolveUnderUpdates(plan.SignatureFile), ct).ConfigureAwait(false);
-        var v = ReleaseVerifier.VerifyManifest(manifestBytes, sig, trust, options.Product);
+        var v = ReleaseVerifier.VerifyManifest(manifestBytes, sig, trust, options.Product, manifestPath);
         if (!string.Equals(v.Sha256, plan.ManifestSha256, StringComparison.OrdinalIgnoreCase))
             throw new UpdateVerificationException(VerificationFailure.HashMismatch, "Manifest hash differs from the one recorded in the plan.");
         var m = v.Manifest;

@@ -128,7 +128,7 @@ public sealed class ReleaseAttestationTests : IDisposable
         var path = Path.Combine(folder, "images.json");
         File.WriteAllText(path, $$"""
             {
-              "schema": "release-images/3",
+              "schema": "dbdatakit-release-images/3",
               "version": "2026.12.20.900",
               "commit": "{{commit}}",
               "images": {
@@ -155,6 +155,13 @@ public sealed class ReleaseAttestationTests : IDisposable
     private const string Runtime = "ghcr.io/example/dbdatakit-runtime@sha256:2222222222222222222222222222222222222222222222222222222222222222";
     private const string State = "ghcr.io/example/dbdatakit-state@sha256:3333333333333333333333333333333333333333333333333333333333333333";
     private const string Egress = "ghcr.io/example/dbdatakit-egress@sha256:7777777777777777777777777777777777777777777777777777777777777777";
+
+    [Fact]
+    public void A_trust_file_under_the_schema_name_release_trust_1_is_refused_naming_the_file_and_the_new_name()
+    {
+        var e = Assert.Throws<HostSettingsException>(() => ReleaseTrust.Parse("{\"schema\":\"release-trust/1\"}", "dist/release-trust.json"));
+        Assert.Equal("dist/release-trust.json: `schema` is 'release-trust/1', and this host reads dbdatakit-release-trust/1.", e.Message);
+    }
 
     [Fact]
     public void A_byte_of_images_json_changed_after_signing_is_refused_naming_the_file_even_with_its_SHA256SUMS_written_again()

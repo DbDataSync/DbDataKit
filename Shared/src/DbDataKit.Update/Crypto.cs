@@ -176,12 +176,12 @@ public static class ReleaseVerifier
     public const int MaxManifestBytes = 1024 * 1024;
 
     /// <summary>Signature first, parse second: nothing from an unauthenticated manifest is interpreted.</summary>
-    public static VerifiedManifest VerifyManifest(byte[] manifestBytes, string signatureText, TrustStore trust, string? expectedProduct = null)
+    public static VerifiedManifest VerifyManifest(byte[] manifestBytes, string signatureText, TrustStore trust, string? expectedProduct = null, string? source = null)
     {
         if (manifestBytes.Length is 0 or > MaxManifestBytes) throw new UpdateVerificationException(VerificationFailure.MalformedManifest, "Manifest size is out of range.");
         trust.VerifyOrThrow(manifestBytes, signatureText);
         ReleaseManifest m;
-        try { m = ReleaseManifest.Parse(manifestBytes); }
+        try { m = ReleaseManifest.Parse(manifestBytes, source); }
         catch (FormatException ex) { throw new UpdateVerificationException(VerificationFailure.MalformedManifest, ex.Message, ex); }
         if (expectedProduct is not null && !string.Equals(m.Product, expectedProduct, StringComparison.OrdinalIgnoreCase))
             throw new UpdateVerificationException(VerificationFailure.WrongProduct, $"Manifest is for '{m.Product}', expected '{expectedProduct}'.");

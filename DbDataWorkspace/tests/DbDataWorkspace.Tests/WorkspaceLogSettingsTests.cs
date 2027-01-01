@@ -33,12 +33,12 @@ public sealed class WorkspaceLogSettingsTests
             }.ToJsonString());
         }
 
-        var (sent, _) = await Send("schema: workspace/1\nlogs:\n  level: warning\n  keep_days: 30\n", 'a');
+        var (sent, _) = await Send("schema: workspace-settings/1\nlogs:\n  level: warning\n  keep_days: 30\n", 'a');
         Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
         Assert.Equal(LogLevel.Warning, book.Levels.Start);
         Assert.Equal(30, book.Settings.KeepDays);
 
-        var (refused, body) = await Send("schema: workspace/1\nlogs:\n  keep_days: 0\n", 'b');
+        var (refused, body) = await Send("schema: workspace-settings/1\nlogs:\n  keep_days: 0\n", 'b');
         Assert.False(refused.IsSuccessStatusCode);
         Assert.Contains("workspace.yaml: logs.keep_days", (string?)body!["error"], StringComparison.Ordinal);
         Assert.Equal(30, book.Settings.KeepDays);

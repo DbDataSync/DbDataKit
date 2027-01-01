@@ -80,7 +80,7 @@ Each of these features has one design and one code path, in place of the several
   design a workspace is the git repository and a project is a folder in it. The rename reaches every Workspace route, screen, operation and the
   Workspace rows of `docs/ui-editors.md`.
 - Several words this design uses are already taken in the suite:
-  - **Release:** the console's releases; the suite's own release files `release/1`, `release-images` and `release-trust`; "release channel", which
+  - **Release:** the console's releases; the suite's own release files `dbdatakit-release/1`, `dbdatakit-release-images/3` and `dbdatakit-release-trust/1`; "release channel", which
     the code and `docs/channel-bindings.md` use for a channel (`ReleaseChannelNames`, `ReleaseChannelList`, the title of the `channels` format).
   - **Deployment:** the console's Deployments screen and `/api/lineage/deployments`, and the lineage node type `deployment` (`DeploymentLineage`).
   - **Deploy:** the console's deploy records and the operations `deploy list`, `create`, `handover`, `binding-test`, `activate` and `contract`;
@@ -349,7 +349,7 @@ workspace's name to be unique in the install. Both are added.
 | R7 | proposed | Cutting produces a bundle with the built files, kept by the console. The Workspace service never calls another service, so the console fetches the bundle from it. |
 | R8 | added | A release is cut only from content merged into the workspace's main branch, which the Workspace builds for the cut. A version that exists is never cut again. |
 | R9 | agreed | Today's console releases (ordered lists of promotions) are replaced by these releases. |
-| R10 | agreed | The file that describes a new version of the suite's software, `release/1`, is renamed `dbdatakit-release/1`; `release-images` and `release-trust` take the same prefix. |
+| R10 | agreed | Built. The file that describes a new version of the suite's software is `dbdatakit-release/1`, and the release's image list and trust file are `dbdatakit-release-images/3` and `dbdatakit-release-trust/1`, so `release/1` is free for a release of a workspace. |
 
 #### References to another workspace (all proposed)
 
@@ -374,7 +374,7 @@ A release can use a release from another workspace. No published web address is 
 | F5 | agreed | Each new file format is listed in `docs/formats.json`, and each has a screen that edits it or a written reason for having none (both are existing repository rules). |
 | F6 | agreed | A deployment is kept in the console's configuration repository and edited on a console screen. The repository holds only approved deployments, one file per deployment, and each approved revision is a commit. Drafts and the progress of a switch are console state. Each service group reports the revision it runs, and the console shows where a group differs from what was approved. A service group takes only a revision whose approval signed it (requirement N4), so a deployment file changed in the repository without an approval is shown as a difference and does not take effect (decision 5). |
 | F7 | added | A plain list of names is allowed where an entry has no properties, such as a release's `includes`. A Build model file that refers to a replication mapping keeps the Build model file format. Each new format in the table below starts at version 1 and may change in place until the owner marks it stable. |
-| F8 | agreed | The new workspace file takes the schema name `workspace/1`. The Workspace server's own settings file (`workspace.yaml` in its configuration folder, `workspace-settings` in `docs/formats.json`), which is `schema: workspace/N` today, moves to a new schema name in phase 1. |
+| F8 | agreed | The new workspace file takes the schema name `workspace/1`. The Workspace server's own settings file (`workspace.yaml` in its configuration folder, `workspace-settings` in `docs/formats.json`) is `schema: workspace-settings/N` (built), so `workspace/1` is free. |
 
 An existing format changes to these rules when a phase changes it for another reason (proposed).
 
@@ -391,8 +391,6 @@ Every format this design adds or renames, with its version rule and its editor (
 | the release bundle | the stored copy of a cut release: its built files, the list of changes and the content hashes | as `workspace/1`; a bundle is never changed after it is cut, so a new version of the format applies to bundles cut after it | none: it is written once, when the release is cut; the release screen shows it read-only | 5 |
 | the stored list of changes | the structure changes of a release and their effect on its version number, kept with the bundle and the git tag (requirement R6) | as the bundle, of which it is a part | none: it is calculated; the release screen shows it | 5 |
 | the node description (requirement O2) | what a node of the dependency graph reads, writes, needs changed and reports | versioned with each kind's own definition format, which carries it | none of its own: each kind's editor shows it | 1 |
-| `dbdatakit-release/1`, and `release-images` and `release-trust` under the same prefix | today's `release/1`, `release-images/3` and `release-trust/1`, renamed (requirement R10) | each keeps its number; a file under the old name fails with a message naming the file, and how an installed host service reads the next release is open | unchanged | 1 |
-| the Workspace server's settings file | today's `workspace/N` (`workspace-settings`), under a new schema name (requirement F8) | keeps its number | unchanged | 1 |
 
 In every new format the `schema:` line and the rules F1 to F3 stay the same across versions, so a reader can always tell which format and version a
 file is before reading the rest.
@@ -631,7 +629,7 @@ does not start a phase.
 
 | # | Phase | Done when |
 | --- | --- | --- |
-| 1 | Words, file format rules, the identifying keys and the description of a graph node (requirement O2); the lifecycle in every stored record that names a channel (requirements L1 to L5); `release/1` renamed; the Workspace server's settings file moved off `workspace/N` (requirement F8) | `docs/formats.md` states requirements F1 to F3; the keys and the node description are written down |
+| 1 | Words, file format rules, the identifying keys and the description of a graph node (requirement O2); the lifecycle in every stored record that names a channel (requirements L1 to L5); `release/1` renamed and the Workspace server's settings file moved off `workspace/N` (requirements R10 and F8, built) | `docs/formats.md` states requirements F1 to F3; the keys and the node description are written down |
 | 2 | Workspaces and projects | one repository holds two projects of different kinds, each edited, checked and built |
 | 3 | Dependencies: one way to declare what a definition reads, needs and offers; column-level compatibility checks; lineage across projects of every kind and referenced workspaces | a change that removes a column another project (of any kind) reads is a warning naming the project that reads it, and goes ahead only when confirmed; no second dependency mechanism is left for what this one covers |
 | 4 | Sync and Build | a Build project's run runs a scheduled replication mapping in order, and no Build copy step remains |
@@ -868,7 +866,7 @@ Requirements D12, A4, A5, N5 and P10, and:
 - **Stored records filed by channel or package** that the new keys move: knowledge items and their search index, agent conversations and
   evaluations, alert channels, paused tasks, triggers that start a task after another, and requests to run a task.
 - **Service groups that are not linked**, as when a deployment's Gateway group and Runner group are in different zones.
-- **Renaming `release-images`:** answered by the owner: rename with no migration (RELEASES-1). `dbdatakit-release` stays a format apart from
+- **`dbdatakit-release` and `downloaded-dependencies/1`.** `dbdatakit-release` stays a format apart from
   `downloaded-dependencies/1` (what we publish, against what a package build fetches); they share words, such as `platform` against `rid`, and the
   code that downloads, checks and unpacks.
 - **Format rules against the examples.** `includes` is a list in a release and a mapping in a deployment, and `settings: {theme: blue}` has free
@@ -962,12 +960,9 @@ Phasing:
 
 ## Tasks
 
-Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered. The owner has
-started the format renames of phase 1.
+Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered.
 
-| Task | What | Depends on | Size | Done when |
-| --- | --- | --- | --- | --- |
-| RELEASES-1 | Rename the suite's own release formats and the Workspace server's settings (requirements R10 and F8), each keeping its number: `release/1` becomes `dbdatakit-release/1`, `release-images/3` becomes `dbdatakit-release-images/3`, `release-trust/1` becomes `dbdatakit-release-trust/1`, and the Workspace server's `workspace.yaml` changes from `schema: workspace/N` to `schema: workspace-settings/N`. No migration: a file with the old name is refused with a message that names the file and the new name, and the release notes say so, including that an installed host service that accepts only `release-images/3` needs one upgrade by hand. Every writer, reader, test, script under `dist/`, doc and `docs/formats.json` entry follows. | none | M | `scripts/check_formats.py` passes with the new names; a test of each format shows a file with the old name refused, naming the file and the new name; the `dist/` script tests and the suites that read these files pass in CI |
+None now.
 
 ## Proposed decisions
 

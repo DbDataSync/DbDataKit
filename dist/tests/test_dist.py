@@ -445,7 +445,7 @@ class HostServiceInstallTests(DistTestCase):
 
     HOST = dict(META, product="hoster", displayName="Hoster", platforms={"linux-x64": {"exe": "hoster"}}, hostService=True)
     COMMIT = "26d16513386ffaa790b1c32f927544f1322e4194"   # sign_release.py's commit
-    IMAGES = json.dumps({"schema": "release-images/3", "commit": COMMIT, "images": {}}).encode()
+    IMAGES = json.dumps({"schema": "dbdatakit-release-images/3", "commit": COMMIT, "images": {}}).encode()
     BRANCH = "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/feature-x"
 
     @classmethod
@@ -576,6 +576,15 @@ class HostServiceInstallTests(DistTestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn(f"images.json records the commit {self.COMMIT}, and the attestation was signed at the commit {'f' * 40}", r.stderr)
         self.assertFalse((home / "data" / "hoster").exists())
+
+    def test_a_trust_file_under_the_schema_name_release_trust_1_is_refused_naming_the_file_and_the_new_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "trust.json"
+            path.write_text(json.dumps({"schema": "release-trust/1"}), encoding="utf-8")
+            r = subprocess.run([sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(REPO_ROOT / "DbDataHost/dist.json"), "--out", tmp, "--repo", REPO,
+                                "--trust", str(path)], capture_output=True, text=True)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn(f"{path}: schema is 'release-trust/1', and dist.py binds dbdatakit-release-trust/1", r.stderr)
 
     def test_the_suite_s_trust_is_bound_from_its_file(self):
         out = self.fresh()

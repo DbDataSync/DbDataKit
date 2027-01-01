@@ -7,14 +7,14 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataKit.Host;
 
 /// <summary>
-/// What the install on Linux writes for the host service: a first settings file that names the images of the release it was installed from, each by its digest, as the release's <c>images.json</c> (<c>release-images/3</c>) lists them, with the state database the install
+/// What the install on Linux writes for the host service: a first settings file that names the images of the release it was installed from, each by its digest, as the release's <c>images.json</c> (<c>dbdatakit-release-images/3</c>) lists them, with the state database the install
 /// chose: the PostgreSQL container the host starts from the release's <c>state</c> image, or none.
 /// Design: docs/host-service.md#install-it-on-linux
 /// </summary>
 public static partial class HostInstall
 {
     /// <summary>The schema of a release's image list.</summary>
-    public const string ImagesSchema = "release-images/3";
+    public const string ImagesSchema = "dbdatakit-release-images/3";
 
     /// <summary>The TPM's resource manager, the one device of the machine the host's container gets, when the master key is sealed to the TPM.</summary>
     public const string TpmDevice = SystemdCredsKeyProtector.DefaultTpmDevice;

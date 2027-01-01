@@ -114,7 +114,7 @@ public sealed class ReleaseFeed(UpgradeFeedSettings settings, IContentFetcher fe
                 var parsed = ReleaseManifest.Parse(bytes);
                 if (parsed.SchemaVersions.TryGetValue("generation", out var g) && g >= 1) generation = g;
             }
-            catch (FormatException ex) { throw new FeedException($"{(manifest.Url.IsFile ? manifest.Url.LocalPath : manifest.Url.AbsoluteUri)} is not a release/1 manifest: {ex.Message}", ex); }
+            catch (FormatException ex) { throw new FeedException($"{(manifest.Url.IsFile ? manifest.Url.LocalPath : manifest.Url.AbsoluteUri)} is not a dbdatakit-release/1 manifest: {ex.Message}", ex); }
         }
 
         return new FeedReleaseDetails(release, sums, generation, Source);
