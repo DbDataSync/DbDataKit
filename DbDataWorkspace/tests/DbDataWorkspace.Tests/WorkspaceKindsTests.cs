@@ -72,7 +72,7 @@ public sealed class WorkspaceKindsTests
     public async Task A_project_of_a_kind_the_server_does_not_know_is_refused_naming_the_kinds()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"odd","kind":"spreadsheet"}""");
+        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"odd","kind":"spreadsheet"}""");
         Assert.Equal(HttpStatusCode.BadRequest, made.Response.StatusCode);
         Assert.Contains("app", (string)made.Body!["error"]!);
     }
@@ -81,17 +81,17 @@ public sealed class WorkspaceKindsTests
     public async Task A_draft_is_checked_by_its_kinds_validator_and_a_finding_names_the_file()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).Body!["id"]!;
 
-        var sound = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/check");
+        var sound = await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/projects/orders/check");
         Assert.Equal(HttpStatusCode.OK, sound.Response.StatusCode);
         Assert.Equal("app", (string)sound.Body!["kind"]!);
         Assert.True((bool)sound.Body!["ok"]!, sound.Body!.ToJsonString());
 
-        var write = await server.AsAda(HttpMethod.Put, $"/api/v1/projects/orders/workspaces/{id}/files/app.yaml", new JsonObject { ["content"] = "name: Not A Valid Name\nversion: 1\n" }.ToJsonString());
+        var write = await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/orders/drafts/{id}/files/app.yaml", new JsonObject { ["content"] = "name: Not A Valid Name\nversion: 1\n" }.ToJsonString());
         Assert.Equal(HttpStatusCode.OK, write.Response.StatusCode);
-        var broken = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/check");
+        var broken = await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/projects/orders/check");
         Assert.False((bool)broken.Body!["ok"]!);
         var first = broken.Body!["diagnostics"]!.AsArray()[0]!;
         Assert.Equal("error", (string)first["severity"]!);
@@ -103,9 +103,9 @@ public sealed class WorkspaceKindsTests
     public async Task A_draft_that_imports_a_bun_macro_fails_its_check_naming_the_file_and_line()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var root = $"/api/v1/projects/orders/workspaces/{id}";
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var root = $"/api/v1/workspaces/orders/drafts/{id}/projects/orders";
         await server.AsAda(HttpMethod.Put, root + "/files/src/stamp.ts", new JsonObject { ["content"] = "export const stamp = () => Date.now();\n" }.ToJsonString());
         var main = (string)(await server.AsAda(HttpMethod.Get, root + "/files/src/main.tsx")).Body!["content"]!;
         await server.AsAda(HttpMethod.Put, root + "/files/src/main.tsx", new JsonObject { ["content"] = "import { stamp } from './stamp.ts' with { type: 'macro' };\n" + main }.ToJsonString());
@@ -122,30 +122,30 @@ public sealed class WorkspaceKindsTests
     public async Task One_project_says_the_package_it_becomes_on_a_runner_to_a_person_who_may_read_it()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders"}""")).Response.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"crm-to-dw","kind":"sync"}""")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders"}""")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"crm-to-dw","kind":"sync"}""")).Response.StatusCode);
 
-        var sync = await server.AsAda(HttpMethod.Get, "/api/v1/projects/crm-to-dw");
+        var sync = await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/crm-to-dw/projects/crm-to-dw");
         Assert.Equal(HttpStatusCode.OK, sync.Response.StatusCode);
         Assert.Equal(("sync", "crm-to-dw"), ((string)sync.Body!["kind"]!, (string?)sync.Body["package"]));
-        var app = await server.AsAda(HttpMethod.Get, "/api/v1/projects/orders");
+        var app = await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/projects/orders");
         Assert.Null((string?)app.Body!["package"]);   // an app is published to a Gateway, not as a package of tasks
-        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, "/api/v1/projects/ghost")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/ghost/projects/ghost")).Response.StatusCode);
 
         // a person who holds a role on another project only is refused this one
-        var scoped = await server.Send("bob", ServerRole.None, HttpMethod.Get, "/api/v1/projects/crm-to-dw", projects: new Dictionary<string, ServerRole> { ["orders"] = ServerRole.Viewer });
+        var scoped = await server.Send("bob", ServerRole.None, HttpMethod.Get, "/api/v1/workspaces/crm-to-dw/projects/crm-to-dw", projects: new Dictionary<string, ServerRole> { ["orders"] = ServerRole.Viewer });
         Assert.Equal(HttpStatusCode.Forbidden, scoped.Response.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await server.Send("bob", ServerRole.None, HttpMethod.Get, "/api/v1/projects/orders", projects: new Dictionary<string, ServerRole> { ["orders"] = ServerRole.Viewer })).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await server.Send("bob", ServerRole.None, HttpMethod.Get, "/api/v1/workspaces/orders/projects/orders", projects: new Dictionary<string, ServerRole> { ["orders"] = ServerRole.Viewer })).Response.StatusCode);
     }
 
     [Fact]
     public async Task Checking_a_draft_needs_a_role_in_its_project()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, "/api/v1/projects/orders/workspaces/nobody-none/check")).Response.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, "/api/v1/projects/ghost/workspaces/x/check")).Response.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/check")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/drafts/nobody-none/projects/orders/check")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/ghost/drafts/x/projects/ghost/check")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/projects/orders/check")).Response.StatusCode);
     }
 }

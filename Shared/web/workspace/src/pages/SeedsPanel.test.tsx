@@ -48,15 +48,15 @@ function fakeWorkspace(kind: 'store' | 'build', project: string) {
   const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const path = decodeURIComponent(new URL(String(input), 'http://localhost').pathname)
     asked.push(`${init?.method ?? 'GET'} ${path}`)
-    const draft = `/relay/ws-1/api/v1/projects/${project}/workspaces/ws`
-    if (path === `${draft}/files`) return reply({ files: [...files.keys()].sort().map((p) => ({ path: p, size: 1 })), truncated: false, max_file_bytes: 1 })
-    if (path === `${draft}/seeds`) return reply(answer())
-    if (path.startsWith(`${draft}/files/`) && init?.method === 'PUT') {
-      const p = path.slice(`${draft}/files/`.length)
+    const draft = `/relay/ws-1/api/v1/workspaces/${project}/drafts/ws`
+    if (path === `${draft}/projects/${project}/files`) return reply({ files: [...files.keys()].sort().map((p) => ({ path: p, size: 1 })), truncated: false, max_file_bytes: 1 })
+    if (path === `${draft}/projects/${project}/seeds`) return reply(answer())
+    if (path.startsWith(`${draft}/projects/${project}/files/`) && init?.method === 'PUT') {
+      const p = path.slice(`${draft}/projects/${project}/files/`.length)
       files.set(p, (JSON.parse(String(init.body)) as { content: string }).content)
       return reply({ path: p, created: true, size: 1 })
     }
-    if (path === `${draft}/check`) return reply({ kind, ok: true, diagnostics: [] })
+    if (path === `${draft}/projects/${project}/check`) return reply({ kind, ok: true, diagnostics: [] })
     if (path === `${draft}/changes`) return reply({ changes: [], uncommitted: true })
     if (path === '/api/instances') return reply([])
     return reply({ error: `no ${path}` }, 404)
@@ -98,7 +98,7 @@ describe('the Seeds tab', () => {
       server = fakeWorkspace('store', 'mdm-shown')
       vi.stubGlobal('fetch', server.fetcher)
       await mount('store', 'mdm-shown')
-      expect(server.asked).toContain('POST /relay/ws-1/api/v1/projects/mdm-shown/workspaces/ws/seeds')
+      expect(server.asked).toContain('POST /relay/ws-1/api/v1/workspaces/mdm-shown/drafts/ws/projects/mdm-shown/seeds')
       const seed = q('[data-testid="wsp-seed"][data-table="mdm.territory"]')!
       expect(seed.textContent).toContain('1 row, key code')
       expect(seed.textContent).toContain('at most 50% of its rows (the default)')

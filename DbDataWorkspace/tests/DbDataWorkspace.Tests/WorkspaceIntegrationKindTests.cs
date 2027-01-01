@@ -17,26 +17,26 @@ public sealed class WorkspaceIntegrationKindTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = Project, ["kind"] = "integration", ["title"] = "Orders pull" }.ToJsonString())).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = Project, ["kind"] = "integration", ["title"] = "Orders pull" }.ToJsonString())).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
-    private static async Task<JsonNode> CheckAsync(WorkspaceHarness server, string id) => (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{id}/check")).Body!;
+    private static async Task<JsonNode> CheckAsync(WorkspaceHarness server, string id) => (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}/check")).Body!;
 
     private static async Task Put(WorkspaceHarness server, string id, string path, string content) =>
-        Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/projects/{Project}/workspaces/{id}/files/{path}", new JsonObject { ["content"] = content }.ToJsonString())).Response.IsSuccessStatusCode);
+        Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/{Project}/drafts/{id}/files/{path}", new JsonObject { ["content"] = content }.ToJsonString())).Response.IsSuccessStatusCode);
 
     private static async Task<string> Read(WorkspaceHarness server, string id, string path) =>
-        (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{id}/files/{path}")).Body!["content"]!;
+        (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{id}/files/{path}")).Body!["content"]!;
 
     private static async Task<JsonNode> BuildAsync(WorkspaceHarness server, string workspace, bool expectSuccess)
     {
-        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{workspace}/builds");
+        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts/{workspace}/projects/{Project}/builds");
         Assert.Equal(HttpStatusCode.Accepted, made.Response.StatusCode);
         var build = (string)made.Body!["id"]!;
         for (var i = 0; i < 300; i++)
         {
-            var detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{workspace}/builds/{build}")).Body!;
+            var detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{workspace}/projects/{Project}/builds/{build}")).Body!;
             var status = (string)detail["build"]!["status"]!;
             if (status is "succeeded" or "failed") { Assert.Equal(expectSuccess ? "succeeded" : "failed", status); detail["id"] = build; return detail; }
             await Task.Delay(100);
@@ -51,7 +51,7 @@ public sealed class WorkspaceIntegrationKindTests
         await using var server = await WorkspaceHarness.StartAsync(sandbox: new DbDataKit.Sandbox.SandboxServiceSettings(DbDataKit.Sandbox.SandboxMissing.Refuse, Path.Combine(root, "none.sock"), root));
         var id = await DraftAsync(server);
 
-        var run = (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{id}/tests")).Body!;
+        var run = (await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}/tests")).Body!;
 
         Assert.True((string)run["isolation"]! == "refused", run.ToJsonString());
         Assert.False((bool)run["ok"]!);
@@ -66,7 +66,7 @@ public sealed class WorkspaceIntegrationKindTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        var run = (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{id}/tests")).Body!;
+        var run = (await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}/tests")).Body!;
 
         Assert.Equal("unsandboxed-allowed", (string)run["isolation"]!);
         Assert.True((bool)run["ok"]!, run.ToJsonString());
@@ -81,10 +81,10 @@ public sealed class WorkspaceIntegrationKindTests
     public async Task Only_an_integrations_tests_run()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"site","kind":"app"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/site/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"site","kind":"app"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/site/drafts", """{"name":"draft"}""")).Body!["id"]!;
 
-        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/site/workspaces/{id}/tests");
+        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/site/drafts/{id}/projects/site/tests");
 
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
         Assert.Contains("only a Build or an integration project's tests run here", (string)refused.Body!["error"]!);
@@ -96,7 +96,7 @@ public sealed class WorkspaceIntegrationKindTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
         Assert.Contains("package.yaml", files);
         Assert.Contains("src/hello.csx", files);
         Assert.Contains("tests/hello.csx", files);
@@ -111,7 +111,7 @@ public sealed class WorkspaceIntegrationKindTests
         var check = await CheckAsync(server, id);
         Assert.Equal("integration", (string)check["kind"]!);
         Assert.True((bool)check["ok"]!, check.ToJsonString());
-        Assert.DoesNotContain("package.lock", (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{id}/files")).Body!.ToJsonString());   // a check writes nothing into the draft
+        Assert.DoesNotContain("package.lock", (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{id}/files")).Body!.ToJsonString());   // a check writes nothing into the draft
     }
 
     [Fact]
@@ -273,7 +273,7 @@ public sealed class WorkspaceIntegrationKindTests
             await Put(server, id, "src/hello.csx", "#r \"nuget: Probe.Native, 1.0.0\"\n" + await Read(server, id, "src/hello.csx"));
             var build = await BuildAsync(server, id, expectSuccess: true);
 
-            var builds = $"/api/v1/projects/{Project}/workspaces/{id}/builds/{(string)build["id"]!}";
+            var builds = $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}/builds/{(string)build["id"]!}";
             var item = Assert.Single((await server.AsAda(HttpMethod.Get, builds + "/contents")).Body!["items"]!.AsArray())!;
             var files = item["files"]!.AsArray().Select(f => ((string)f!["path"]!, (string)f["sha256"]!)).ToList();
             Assert.Contains(files, f => f.Item1.EndsWith("files/bin/probe_native.dll", StringComparison.Ordinal));
@@ -295,7 +295,7 @@ public sealed class WorkspaceIntegrationKindTests
         var id = await DraftAsync(server);
         var build = await BuildAsync(server, id, expectSuccess: true);
 
-        var contents = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{id}/builds/{(string)build["id"]!}/contents")).Body!;
+        var contents = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}/builds/{(string)build["id"]!}/contents")).Body!;
         var item = Assert.Single(contents["items"]!.AsArray())!;
         Assert.Equal(("runner", "package"), ((string)item["product"]!, (string)item["what"]!));
         Assert.Contains(item["files"]!.AsArray(), f => ((string)f!["path"]!).EndsWith("bin/orders-pull.dll", StringComparison.Ordinal));

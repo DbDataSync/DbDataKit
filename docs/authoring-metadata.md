@@ -118,7 +118,8 @@ The picker offers first the Runner the catalog cache says the connection was las
 A Workspace screen asks the console, and the console asks the Runner or the Gateway. The Workspace server only tells the console which package the
 project becomes and whether the person may read it. It never calls the Runner or the Gateway and never sees the login.
 
-The console has these routes, each under `api/workspace-catalog/{workspace}/{project}` (`{workspace}` is the Workspace server's id in the console):
+The console has these routes, each under `api/workspace-catalog/{server}/{workspace}/{project}` (`{server}` is the Workspace server's id in the console, `{workspace}` the
+workspace and `{project}` the project's name in it):
 
 | Route | What the console does |
 | --- | --- |
@@ -132,7 +133,7 @@ The console has these routes, each under `api/workspace-catalog/{workspace}/{pro
 | `POST .../gateway-read` with `{"gateway", "connection", "data_source"?, "adopt"?}` | asks a Gateway for the tables and columns of one of its data sources, as the person ([below](#a-read-from-a-gateway)) |
 | `POST .../binding-test` with `{"runner", "channel", "connection", "role"?}` | asks the Runner's test of the connection's slot in the channel, as the person ([Testing a connection](#how-a-screen-asks-for-a-test)) |
 
-For each call, the console first asks the Workspace server for the project (`GET /api/v1/projects/{project}`) as the signed-in person. The answer says
+For each call, the console first asks the Workspace server for the project (`GET /api/v1/workspaces/{workspace}/projects/{project}`) as the signed-in person. The answer says
 whether the person may read the project and which package the project becomes on a Runner. The Workspace server's refusal is passed on with its own
 words. An app or a Store project is not read from a Runner: its kind makes no single package of tasks.
 
@@ -176,7 +177,7 @@ What `POST .../read` answers:
 Example: Ana reads the table `dbo.accounts` of the connection `crm` in `dev`.
 
 ```
-POST /api/workspace-catalog/ws-1/crm-to-dw/read
+POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read
 {"runner": "runners-eu", "channel": "dev", "connection": "crm", "schema": "dbo", "table": "accounts"}
 
 200 {"state": "done", "run_id": "01a2...", "link": "/servers/runners-eu/runs?run=01a2...", "channel": "dev", "production": false,
@@ -202,7 +203,7 @@ A query is at most 100,000 characters. The screen decides where the columns go: 
 Example: Ana describes a query over `crm` in `dev`.
 
 ```
-POST /api/workspace-catalog/ws-1/crm-to-dw/describe
+POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/describe
 {"runner": "runners-eu", "channel": "dev", "connection": "crm", "sql": "SELECT id, segment FROM dbo.accounts"}
 
 200 {"state": "done", "run_id": "01a3...", "link": "/servers/runners-eu/runs?run=01a3...", "channel": "dev", "production": false, "connection": "crm",
@@ -230,7 +231,7 @@ console, with no channel). The console checks it with the cache's strict reader 
 Example: Ana reads the data source `dwh` of the Gateway `edge` for the connection `warehouse` of the Build project `sales-dw`.
 
 ```
-POST /api/workspace-catalog/ws-1/sales-dw/gateway-read
+POST /api/workspace-catalog/ws-1/sales-dw/sales-dw/gateway-read
 {"gateway": "edge", "connection": "warehouse", "data_source": "dwh"}
 
 200 {"state": "done", "gateway": "gw-1", "gateway_name": "edge", "connection": "warehouse", "data_source": "dwh", "tables": 12, "columns": 96,
@@ -258,7 +259,7 @@ for `dev`; the picker then offers `dev`, bound to `sales-dw-warehouse-dev`. **Re
 ### How a screen sends a development login
 
 A Workspace screen sends the login to the console, never to the Workspace server:
-`POST /api/workspace-dev-logins/<workspace server>/<project>` with the Runner, the channel, the project's connection, the draft, and the login the
+`POST /api/workspace-dev-logins/<workspace server>/<workspace>/<project>` with the Runner, the channel, the project's connection, the draft, and the login the
 person typed (`user` is optional, `password` is required). The shell sends this route to the console even when the screen talks to its Workspace server
 through the relay, as it does for the reads above.
 
@@ -266,7 +267,7 @@ What the console does with it:
 
 1. It checks the request: the channel, the connection, the password, the draft, and the user when one is sent. A user has 1 to 256 characters, no space
    at either end and no control character.
-2. It asks the Workspace server for the project (`GET /api/v1/projects/{project}`) as the signed-in person, as for a read. That request carries no part of
+2. It asks the Workspace server for the project (`GET /api/v1/workspaces/{workspace}/projects/{project}`) as the signed-in person, as for a read. That request carries no part of
    the login. The answer says whether the person may read the project and which package it becomes on a Runner.
 3. It reads the draft's file of the connection from the Workspace server as the person: `connections/<connection>.yaml` of a build or store project,
    `config/connections/<connection>.yaml` of a sync project (`.yml` too). These requests carry no part of the login either. The console reads the file as
@@ -299,7 +300,7 @@ confirms the bind on the Runner's bindings screen. Sending the same set-up again
 Example: Ana sets up the connection `crm` of the project `crm-to-dw` for `dev` on the Runner `runners-eu`, from her draft `ana-crm`.
 
 ```
-POST /api/workspace-dev-logins/ws-1/crm-to-dw
+POST /api/workspace-dev-logins/ws-1/crm-to-dw/crm-to-dw
 {"runner": "runners-eu", "channel": "dev", "connection": "crm", "draft": "ana-crm", "user": "ana_dev", "password": "..."}
 
 200 {"package": "crm-to-dw", "connection": "crm", "slot": "crm", "channel": "dev", "production": false,
@@ -487,12 +488,12 @@ binding, never a staged or served version.
 
 ### How a screen asks for a test
 
-A Workspace screen asks the console: `POST /api/workspace-catalog/<workspace server>/<project>/binding-test` with the Runner, the channel, the project's
+A Workspace screen asks the console: `POST /api/workspace-catalog/<workspace server>/<workspace>/<project>/binding-test` with the Runner, the channel, the project's
 connection and optionally `role` (`default`, `read` or `write`; `default` when none is given). The draft needs no build.
 
 What the console does:
 
-1. It asks the Workspace server for the project (`GET /api/v1/projects/{project}`) as the signed-in person, as for a read. The answer says whether the
+1. It asks the Workspace server for the project (`GET /api/v1/workspaces/{workspace}/projects/{project}`) as the signed-in person, as for a read. The answer says whether the
    person may read the project and which package it becomes on a Runner.
 2. It asks the Runner's binding test for that package, the channel and the connection's slot
    (`POST /api/v1/bindings/{channel}/integration/{package}/test`) as the signed-in person. The Runner asks for its admin role and records the person in
@@ -515,7 +516,7 @@ Example: Ana tests the connection `crm` of the project `crm-to-dw` in `dev`, whe
 connection `crm_dev`. Nothing of the project is published yet.
 
 ```
-POST /api/workspace-catalog/ws-1/crm-to-dw/binding-test
+POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/binding-test
 {"runner": "runners-eu", "channel": "dev", "connection": "crm"}
 
 200 {"package": "crm-to-dw", "connection": "crm", "slot": "crm", "channel": "dev", "production": false, "role": "default",
@@ -645,14 +646,14 @@ When a person presses **Test** next to a script, the Workspace server does this,
    secret, a time limit of two minutes, and write access only to the run folder. The test host compiles the script with the packages from the run
    folder, runs it against the generated rows, and writes the outcome into the run folder.
 
-The route is `POST /api/v1/projects/{project}/workspaces/{id}/scripts/{name}/test` with `{"rows": 3}`; agents call the same operation as the tool
+The route is `POST /api/v1/workspaces/{workspace}/drafts/{draft}/projects/{project}/scripts/{name}/test` with `{"rows": 3}`; agents call the same operation as the tool
 `script_test`. The answer has `ok`, a sentence in `message`, how it ran in `isolation`, the script's name and slot, where the input came from, each
 case (the input, the output and a note), the log lines a transform wrote, and `error`. A script that does not compile, that throws, or that does not
 exist is still a test that ran: `ok` is false and `error` has the compiler's or the script's words. Like every answer, it is shown on the screen that
 asked and kept nowhere.
 
 ```
-POST /api/v1/projects/orders-set/workspaces/ada-draft/scripts/upper-name/test
+POST /api/v1/workspaces/orders-set/drafts/ada-draft/projects/orders-set/scripts/upper-name/test
 {"rows": 3}
 
 200 {"ok": true, "message": "The script upper-name compiled and ran on generated input.", "isolation": "sandboxed", "name": "upper-name", "kind": "sqlColumnExpression",
@@ -752,7 +753,7 @@ The built-in package, the cache, the channel picker, **Refresh**, **Describe**, 
 | `useRunAnswer`, `RunAnswerStatus` | a manual task of the version the draft's newest deploy put on a Runner, run for the person through the console, and its answer ([above](#rows-and-trials-are-answered-never-kept)); a run longer than 10 seconds is followed by its link | the Sync Designer's **Preview rows** and **Try**, and Build's **Compare**; it also shows the run's reads-production warning |
 | `ReadsProduction`, `RunnerWarning` | the Runner's reads-production warning for a task of a deploy, asked before the run, and the warning a run carried | every screen listed in [Channel bindings](channel-bindings.md) |
 
-The newest-check card reads the console's deploys of the draft (`GET /api/deploys?workspace_server=&project=&workspace=`), takes the newest one of each
+The newest-check card reads the console's deploys of the draft (`GET /api/deploys?workspace_server=&workspace=&project=&draft=`), takes the newest one of each
 Runner and channel, and asks the console for the newest run of `preflight` there (`GET /api/deploys/{id}/runs?task=preflight&step=preflight-findings`,
 [Runs of a deployed build](publishing.md#runs-of-a-deployed-build)). The run may be of an older version than the deploy's: the preflight a deploy ran
 before activation, or a later **Re-check**. A Re-check on the Runs tab replaces the card's run.
@@ -828,7 +829,7 @@ Runner and the channel:
 - the build it holds was made before the set had these tasks.
 
 ```
-POST /api/workspace-catalog/ws-1/plant-sync/read
+POST /api/workspace-catalog/ws-1/plant-sync/plant-sync/read
 {"runner": "runners-eu", "channel": "dev", "connection": "lite", "reader": "package"}
 
 409 {"error": "runners-eu holds no build of plant-sync in 'dev'. The connection 'lite' is read by the project's own task discover, which runs in a build staged or served there: build the draft and stage it in 'dev' first.",
@@ -864,7 +865,7 @@ draft, the console stages the build in `dev` of `runners-eu`, and the read runs 
 
 ##### The source settings in the offline plan
 
-The offline plan of the Provisioning tab says `not known from the cache` on the source side of a reader that needs the live server (change tracking, CDC, a logical slot, a trigger). Under the plan, **Read the settings of `<connection>`** runs `facts` in the picked channel as the signed-in person (`POST /api/workspace-catalog/<workspace>/<project>/facts`, then `GET .../facts/<run>` when it takes longer than the console waits), and the plan is made again with what it answered. A database setting that is off is `missing` (change tracking, CDC, snapshot isolation when the mapping asks for it), and a `wal_level` or an output plugin that stops a slot is `unsupported`, each with its reason. When the settings are all on, the side stays unknown: whether the table has tracking or a replica identity is not a database setting, and `preflight` reads it. Settings of another database than the mapping's source settle nothing. They are sent with each plan request and kept nowhere.
+The offline plan of the Provisioning tab says `not known from the cache` on the source side of a reader that needs the live server (change tracking, CDC, a logical slot, a trigger). Under the plan, **Read the settings of `<connection>`** runs `facts` in the picked channel as the signed-in person (`POST /api/workspace-catalog/<workspace server>/<workspace>/<project>/facts`, then `GET .../facts/<run>` when it takes longer than the console waits), and the plan is made again with what it answered. A database setting that is off is `missing` (change tracking, CDC, snapshot isolation when the mapping asks for it), and a `wal_level` or an output plugin that stops a slot is `unsupported`, each with its reason. When the settings are all on, the side stays unknown: whether the table has tracking or a replica identity is not a database setting, and `preflight` reads it. Settings of another database than the mapping's source settle nothing. They are sent with each plan request and kept nowhere.
 
 Example: Ana plans `orders`. The source side says it is not known from the cache. She reads the settings of `source-db` in `dev`, and the plan says change tracking is off for the database `App`.
 

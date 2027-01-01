@@ -5,6 +5,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { request } from '@dbdatakit/shell'
 import { deployApi, useHostedServer, type DeployRecord } from './deploys'
+import { splitProjectKey } from './api'
 import { useDraftFiles, type Draft } from './draft'
 
 /** What `GET /api/v1/secrets/overview` answers on a Runner and a Gateway (`SecretsOverview` of `DbDataKit.Secrets.Abstractions`): names, references and dates, never a value. */
@@ -141,7 +142,7 @@ export function useProjectSecrets(draft: Draft) {
   const references = projectReferences(files)
   const deploys = useQuery({
     queryKey: ['console', 'deploys', server, draft.project, 'secrets'],
-    queryFn: () => deployApi.deploys({ workspaceServer: server!, project: draft.project }),
+    queryFn: () => deployApi.deploys({ workspaceServer: server!, ...splitProjectKey(draft.project) }),
     enabled: server !== null,
   })
   const targets = secretTargets(deploys.data ?? [])

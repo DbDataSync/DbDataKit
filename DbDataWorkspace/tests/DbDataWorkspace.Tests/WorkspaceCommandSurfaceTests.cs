@@ -72,16 +72,16 @@ public sealed class WorkspaceCommandSurfaceTests
     }
 
     [Fact]
-    public void Every_operation_of_the_workspace_passes_the_audit_and_names_its_project_first()
+    public void Every_operation_of_the_workspace_passes_the_audit_and_names_its_workspace_first()
     {
         Assert.Empty(OperationSurface.Audit(Product, Operations));
         Assert.Empty(OperationSurface.RoleStoring(Operations));
-        // the project an operation acts in is always the input's first property, so the project's roles can be read from it (the operations of the failures and the log act in no project: they read
+        // the workspace an operation acts in is always the input's first property, so the roles held in it can be read from it (the operations of the failures and the log act in no project: they read
         // and set the server's own failures and log)
         var server = new DbDataKit.Web.FailureOperations(null!).All.Select(o => o.Name).ToHashSet();
         foreach (var operation in Operations.Where(o => o.Name is not "project list" && !server.Contains(o.Name)))
-            Assert.Equal(WorkspaceOperations.ProjectInput, operation.InputSchema["properties"]!.AsObject().First().Key);
-        Assert.Equal(("admin", "approver", "author", "viewer"), (Find("project create").Needs.Single().Role, Find("workspace merge").Needs.Single().Role, Find("file write").Needs.Single().Role, Find("file read").Needs.Single().Role));
+            Assert.Equal(WorkspaceOperations.WorkspaceInputName, operation.InputSchema["properties"]!.AsObject().First().Key);
+        Assert.Equal(("admin", "approver", "author", "viewer"), (Find("project create").Needs.Single().Role, Find("draft merge").Needs.Single().Role, Find("file write").Needs.Single().Role, Find("file read").Needs.Single().Role));
 
         static Operation Find(string name) => Operations.Single(o => o.Name == name);
     }

@@ -18,18 +18,18 @@ public sealed class WorkspaceBuildContentsTests
     public async Task A_store_build_serves_its_record_its_models_and_one_package_per_model_and_each_file_by_hash()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = Project, ["kind"] = "store" }.ToJsonString())).Response.StatusCode);
-        var workspace = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{workspace}/builds");
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = Project, ["kind"] = "store" }.ToJsonString())).Response.StatusCode);
+        var workspace = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts/{workspace}/projects/{Project}/builds");
         var build = (string)made.Body!["id"]!;
-        var builds = $"/api/v1/projects/{Project}/workspaces/{workspace}/builds/{build}";
+        var builds = $"/api/v1/workspaces/{Project}/drafts/{workspace}/projects/{Project}/builds/{build}";
         for (var i = 0; i < 300 && (string)(await server.AsAda(HttpMethod.Get, builds)).Body!["build"]!["status"]! is "queued" or "running"; i++) await Task.Delay(100);
 
         var contents = await server.AsAda(HttpMethod.Get, builds + "/contents");
 
         Assert.Equal(HttpStatusCode.OK, contents.Response.StatusCode);
         var record = contents.Body!["record"]!;
-        Assert.Equal(("store", Project, workspace, build, "succeeded", true), ((string?)record["kind"], (string?)record["project"], (string?)record["workspace"], (string?)record["build"], (string?)record["status"], (bool)record["checks"]!["passed"]!));
+        Assert.Equal(("store", Project, workspace, build, "succeeded", true), ((string?)record["kind"], (string?)record["project"], (string?)record["draft"], (string?)record["build"], (string?)record["status"], (bool)record["checks"]!["passed"]!));
         Assert.False(string.IsNullOrEmpty((string?)record["server"]));
         var items = contents.Body["items"]!.AsArray().Select(i => BuildItem.FromJson(i!.AsObject())).ToList();
         Assert.Equal(["model", "model-package/" + Project], items.Select(i => i.Id));
@@ -45,7 +45,7 @@ public sealed class WorkspaceBuildContentsTests
             Assert.Equal(file.Sha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
         }
         Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, builds + "/files/" + new string('0', 64))).Response.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{workspace}/builds/{Guid.NewGuid()}/contents")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{workspace}/projects/{Project}/builds/{Guid.NewGuid()}/contents")).Response.StatusCode);
         // a token with no role on the server reads nothing of it
         Assert.Equal(HttpStatusCode.Forbidden, (await server.Send("nobody", DbDataKit.Web.Trust.ServerRole.None, HttpMethod.Get, builds + "/contents")).Response.StatusCode);
     }

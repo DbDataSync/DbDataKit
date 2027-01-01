@@ -128,17 +128,17 @@ public sealed class IntegrationTemplatesTests
         Assert.Equal(Names, templates);
         Assert.Empty(kinds.Single(k => (string)k!["name"]! == "app")!["templates"]!.AsArray());
 
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = "pull", ["kind"] = "integration", ["title"] = "Pull", ["template"] = "csv-files-from-share" }.ToJsonString())).Response.StatusCode);
-        var workspace = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/pull/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/pull/workspaces/{workspace}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = "pull", ["kind"] = "integration", ["title"] = "Pull", ["template"] = "csv-files-from-share" }.ToJsonString())).Response.StatusCode);
+        var workspace = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/pull/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/pull/drafts/{workspace}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
         Assert.Contains("src/pickup.csx", files);
         Assert.Contains("tests/pickup.csx", files);
         Assert.DoesNotContain("src/hello.csx", files);
 
-        var refused = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = "other", ["kind"] = "integration", ["template"] = "made-up" }.ToJsonString());
+        var refused = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = "other", ["kind"] = "integration", ["template"] = "made-up" }.ToJsonString());
         Assert.Equal(HttpStatusCode.BadRequest, refused.Response.StatusCode);
         Assert.Contains("made-up", refused.Body!.ToJsonString());
-        var wrongKind = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = "third", ["kind"] = "app", ["template"] = "csv-files-from-share" }.ToJsonString());
+        var wrongKind = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = "third", ["kind"] = "app", ["template"] = "csv-files-from-share" }.ToJsonString());
         Assert.Equal(HttpStatusCode.BadRequest, wrongKind.Response.StatusCode);
     }
 }

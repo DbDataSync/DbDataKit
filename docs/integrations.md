@@ -321,7 +321,7 @@ tests**, under the last answer, where the run's version names the Workspace draf
 unless the person types another) and the button. The file sent is the one the person reviewed. A version that names no draft offers the review
 and **Download** only.
 
-The Workspace writes the file into the draft through the operation `recording add` (`POST /api/v1/projects/<project>/workspaces/<draft>/recordings`
+The Workspace writes the file into the draft through the operation `recording add` (`POST /api/v1/workspaces/<workspace>/drafts/<draft>/projects/<project>/recordings`
 with `{"path", "content"}`), and does not commit it. It reads the text as a recording first, and refuses one that holds a credential header or a
 credential in an address, naming the entry; nothing is written then. The path must be under `tests/`, and the draft must be the caller's own.
 The file shows in the draft's changes until the person commits it, and they can still delete it there.
@@ -353,7 +353,7 @@ parameter does not stop the match. A recording that fits more than one test is r
 
 ### Running the tests in the sandbox
 
-**Run tests** on the integration panel, the route `POST /api/v1/projects/{project}/workspaces/{workspace}/tests` and the agent tool
+**Run tests** on the integration panel, the route `POST /api/v1/workspaces/{workspace}/drafts/{draft}/projects/{project}/tests` and the agent tool
 `test_run_on_workspace` are one operation, `test run`, for an author in the project. It works in four steps:
 
 1. The Workspace builds the draft into a scratch folder, as a check does, and compiles each script of `tests/` against the built package, the

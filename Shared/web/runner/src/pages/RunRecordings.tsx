@@ -55,7 +55,7 @@ export function RunRecordingsView(p: RunRecordingsViewProps) {
         <ErrorBanner error={p.failure} />
         <div className="hint">
           {p.origin
-            ? <>Each slot&apos;s requests and answers, without secrets or sign-in headers. Review one, then add it to the tests of the draft <span className="mono">{p.origin.workspace}</span> of project <span className="mono">{p.origin.project}</span>, where a test replays it with no live system. It is not committed until you commit the draft.</>
+            ? <>Each slot&apos;s requests and answers, without secrets or sign-in headers. Review one, then add it to the tests of the draft <span className="mono">{p.origin.draft}</span> of project <span className="mono">{p.origin.project}</span>, where a test replays it with no live system. It is not committed until you commit the draft.</>
             : <>Each slot&apos;s requests and answers, without secrets or sign-in headers. This version names no Workspace draft, so review a recording, download it and add it to the project&apos;s tests yourself.</>}
         </div>
         {!p.canRead && <div className="hint" data-testid="runner-run-recordings-why">A recording holds what the API answered, so reading it needs the operator role on this runner.</div>}

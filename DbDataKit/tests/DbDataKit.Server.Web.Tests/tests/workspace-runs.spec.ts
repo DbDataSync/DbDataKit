@@ -35,7 +35,7 @@ test('a Sync build published through the console has its setup applied, a replic
   const build = (await built.getAttribute('data-build'))!
 
   // published from the build's panel: the console stages it on the Runner's dev channel with the source bound
-  await page.goto(`/servers/${SERVER}/orders/${draft}/files?tab=builds&build=${build}`)
+  await page.goto(`/servers/${SERVER}/orders/orders/${draft}/files?tab=builds&build=${build}`)
   const done = page.locator(`[data-testid="wsp-build-detail"][data-build="${build}"]`)
   await done.getByTestId('wsp-publish-target').selectOption(RUNNER)
   await done.getByTestId('wsp-publish-channel').fill('dev')

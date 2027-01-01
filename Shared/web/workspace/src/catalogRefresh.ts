@@ -1,4 +1,5 @@
 import { PRODUCT, request } from '@dbdatakit/shell'
+import { splitProjectKey } from './api'
 import { readCatalogCache, tableLabel, writeCatalogCache, type CacheColumn, type CacheConnection, type CatalogCache } from './catalogCache'
 
 // The read of a connection's shape from a Runner channel, as a Workspace screen asks the console for it, and what the screen does with the answer:
@@ -46,7 +47,8 @@ export interface GatewayReadRequest { gateway: string; connection: string; data_
 export interface GatewayReadAnswer { state: 'done'; gateway: string; gateway_name: string; connection: string; data_source: string; cache: string; tables: number; columns: number }
 
 const enc = encodeURIComponent
-const base = (workspace: string, project: string) => `/api/workspace-catalog/${enc(workspace)}/${enc(project)}`
+/** The console's route of a project's reads: the Workspace server (its id in the console), then the workspace and the project apart, from the key the screens hold the project by. */
+const base = (server: string, project: string) => { const p = splitProjectKey(project); return `/api/workspace-catalog/${enc(server)}/${enc(p.workspace)}/${enc(p.project)}` }
 
 /** The reader in a follow's query: nothing for the built-in package, the default. */
 export const readerQuery = (reader: CatalogReader | undefined) => (reader && reader !== 'builtin' ? `&reader=${enc(reader)}` : '')

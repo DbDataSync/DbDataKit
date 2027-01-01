@@ -140,13 +140,15 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
         var servers = instances.Registry.All().Select(i => new { id = i.InstanceId, name = i.Name }).ToList();
         if (server is null || relay is null) return Ok(new { servers, projects = Array.Empty<object>(), workspaces = Array.Empty<object>() });
         var who = new RelayPerson(PersonId, PersonName);
-        var (status, projects) = await relay.CallAsync(server, who, HttpMethod.Get, "/api/v1/projects", null, cancellation);
+        var (status, projects) = await relay.CallAsync(server, who, HttpMethod.Get, "/api/v1/workspaces", null, cancellation);
         if (status != 200) return Conflict(new { error = (string?)projects?["error"] ?? $"The server answered {status}." });
         JsonNode? workspaces = null;
         if (project is not null)
         {
-            var (wStatus, found) = await relay.CallAsync(server, who, HttpMethod.Get, $"/api/v1/projects/{Uri.EscapeDataString(project)}/workspaces", null, cancellation);
-            if (wStatus == 200) workspaces = found?["workspaces"];
+            // the project's workspace, as the server's list names it; the drafts are the workspace's
+            var workspace = (projects?["projects"] as JsonArray ?? []).OfType<JsonObject>().Where(p => (string?)p["id"] == project).Select(p => (string?)p["workspace"]).FirstOrDefault() ?? project;
+            var (wStatus, found) = await relay.CallAsync(server, who, HttpMethod.Get, $"/api/v1/workspaces/{Uri.EscapeDataString(workspace)}/drafts", null, cancellation);
+            if (wStatus == 200) workspaces = found?["drafts"];
         }
         return Ok(new { servers, projects = projects?["projects"], workspaces });
     }

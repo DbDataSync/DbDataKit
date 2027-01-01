@@ -30,13 +30,13 @@ public sealed class DevelopmentModeTests : IDisposable
     {
         await using var server = await WorkspaceHarness.StartAsync(development: true);
 
-        using var made = await server.Http.PostAsync("/api/v1/projects", new StringContent(Orders, System.Text.Encoding.UTF8, "application/json"));
+        using var made = await server.Http.PostAsync("/api/v1/workspaces", new StringContent(Orders, System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.Created, made.StatusCode);
         var entry = Assert.Single(server.Audit(), a => a.Command == "project.create");
         Assert.Equal((DevelopmentAdministrator.Id, DevelopmentAdministrator.Name, "ok"), (entry.UserId, entry.UserName, entry.Outcome));
         Assert.Contains(server.Log, l => l.Contains("Development mode", StringComparison.Ordinal));
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/projects");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/workspaces");
         request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, "garbage");
         Assert.Equal(HttpStatusCode.Unauthorized, (await server.Http.SendAsync(request)).StatusCode);
     }
@@ -46,7 +46,7 @@ public sealed class DevelopmentModeTests : IDisposable
     {
         await using var server = await WorkspaceHarness.StartAsync();
 
-        using var made = await server.Http.PostAsync("/api/v1/projects", new StringContent(Orders, System.Text.Encoding.UTF8, "application/json"));
+        using var made = await server.Http.PostAsync("/api/v1/workspaces", new StringContent(Orders, System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.Unauthorized, made.StatusCode);
         Assert.DoesNotContain(server.Log, l => l.Contains("Development mode", StringComparison.Ordinal));
     }

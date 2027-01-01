@@ -27,11 +27,11 @@ function fakeConsole() {
     const path = decodeURIComponent(url.pathname)
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null
     asked.push({ path: `${init?.method ?? 'GET'} ${path}`, body })
-    const draft = '/relay/ws-1/api/v1/projects/dw-build/workspaces/ws'
-    if (path === `${draft}/files`) return reply({ files: [{ path: 'connections/warehouse.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
+    const draft = '/relay/ws-1/api/v1/workspaces/dw-build/drafts/ws'
+    if (path === `${draft}/projects/dw-build/files`) return reply({ files: [{ path: 'connections/warehouse.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
     if (path === '/api/instances') return reply([{ id: 'gw-1', name: 'edge', product: PRODUCT.gateway }, { id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: 'ws-1', name: 'Workspace', product: PRODUCT.workspace }])
-    if (path === '/api/workspace-catalog/ws-1/dw-build/channels') return reply({ package: 'dw-build', connection: 'warehouse', slot: 'warehouse', runner: 'r-1', runner_name: 'runners-eu', default: null, channels: [] })
-    if (path === '/api/workspace-catalog/ws-1/dw-build/gateway-read') {
+    if (path === '/api/workspace-catalog/ws-1/dw-build/dw-build/channels') return reply({ package: 'dw-build', connection: 'warehouse', slot: 'warehouse', runner: 'r-1', runner_name: 'runners-eu', default: null, channels: [] })
+    if (path === '/api/workspace-catalog/ws-1/dw-build/dw-build/gateway-read') {
       if (body?.data_source === 'legacy' && body.adopt !== true) {
         return reply({ error: "The Gateway refused to give the catalog of 'legacy' (409): made by hand.", adopt: { data_source: 'legacy', made_by: 'hand' } }, 409)
       }
@@ -94,7 +94,7 @@ describe('Refresh from a Gateway on the Catalog tab', () => {
     await type(within('[data-testid="wsp-catalog-refresh-datasource"]'), 'dwh')
     await click(within('[data-testid="wsp-catalog-refresh-go"]'))
 
-    const read = server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/dw-build/gateway-read')
+    const read = server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/dw-build/dw-build/gateway-read')
     expect(read?.body).toEqual({ gateway: 'gw-1', connection: 'warehouse', data_source: 'dwh' })
     expect(q(within('[data-testid="wsp-catalog-refreshed"]'))?.textContent).toBe('Read 1 table and 2 columns of warehouse from the data source dwh on edge. No row was read.')
     expect(q(within('[data-testid="wsp-refresh-summary"]'))?.textContent).toBe('1 table added')
@@ -120,7 +120,7 @@ describe('Refresh from a Gateway on the Catalog tab', () => {
     expect(q(within('[data-testid="wsp-refresh-difference"]'))).toBeNull()
 
     await click(within('[data-testid="wsp-catalog-adopt-confirm"]'))
-    const reads = server.asked.filter((a) => a.path === 'POST /api/workspace-catalog/ws-1/dw-build/gateway-read').map((a) => a.body)
+    const reads = server.asked.filter((a) => a.path === 'POST /api/workspace-catalog/ws-1/dw-build/dw-build/gateway-read').map((a) => a.body)
     expect(reads).toEqual([{ gateway: 'gw-1', connection: 'warehouse', data_source: 'legacy' }, { gateway: 'gw-1', connection: 'warehouse', data_source: 'legacy', adopt: true }])
     expect(q(within('[data-testid="wsp-catalog-adopt"]'))).toBeNull()
     expect(q(within('[data-testid="wsp-refresh-summary"]'))?.textContent).toBe('1 table added')

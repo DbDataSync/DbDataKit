@@ -649,7 +649,7 @@ test('the live pieces of a replication: Test on an endpoint card, Set up for dev
   await expect(targetTest.getByTestId('wsp-setup')).toHaveCount(0)
   await expect(targetTest.getByTestId('wsp-test-go')).toBeVisible()
   const logins = live.asked.filter((a) => JSON.stringify(a.body ?? {}).includes(DEV_PASSWORD))
-  expect(logins.map((a) => a.path)).toEqual([`/api/workspace-dev-logins/${SERVER}/plant`])
+  expect(logins.map((a) => a.path)).toEqual([`/api/workspace-dev-logins/${SERVER}/plant/plant`])
   expect(logins[0]!.body!.draft).toMatch(/live-edit$/)
   expect(await page.content()).not.toContain(DEV_PASSWORD)
   await shot(page, '41-set-up-for-development')
@@ -765,7 +765,7 @@ test('Build and publish… on a replication opens the draft\'s Builds tab, a bui
   await expect(built.getByTestId('wsp-published-line')).toHaveText('Staged plant on dev of https://runner.invalid as version 1.')
   await expect(built.locator('[data-testid="wsp-deploy-record"]')).toHaveAttribute('data-outcome', 'ok')
   const draft = await page.evaluate(() => location.pathname.split('/').at(-2)!)
-  expect(workspace.published).toEqual([{ project: 'plant', body: { workspaceServer: SERVER, project: 'plant', workspace: draft, build, target: RUNNER, channel: 'dev', bind: { 'source-db': 'erp' } } }])
+  expect(workspace.published).toEqual([{ project: 'plant', body: { workspaceServer: SERVER, workspace: 'plant', project: 'plant', draft, build, target: RUNNER, channel: 'dev', bind: { 'source-db': 'erp' } } }])
   expect(workspace.workspacePublishes).toEqual([])
   await shot(page, '21-staged-from-designer')
 

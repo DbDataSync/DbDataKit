@@ -14,9 +14,9 @@ public sealed class WorkspaceAgentKindTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"helper","kind":"agent"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        return $"/api/v1/projects/{Project}/workspaces/{id}";
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"helper","kind":"agent"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        return $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}";
     }
 
     [Fact]
@@ -76,10 +76,10 @@ public sealed class WorkspaceAgentKindTests
     public async Task The_operations_of_an_agent_project_are_refused_for_another_kind()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"mdm","kind":"store"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/mdm/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"mdm","kind":"store"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/mdm/drafts", """{"name":"draft"}""")).Body!["id"]!;
 
-        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/mdm/workspaces/{id}/conversations/test", "{}");
+        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/mdm/drafts/{id}/projects/mdm/conversations/test", "{}");
 
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
     }
