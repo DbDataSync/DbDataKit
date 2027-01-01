@@ -14,14 +14,16 @@
 # the saved packages: scripts/apt-install.sh installs from .apt-archives/postgres-logical when CI saved them (.github/actions/apt-cache fills it from
 # the stage apt-archives), from the package mirror with retries otherwise (docs/ci-lessons.md, "Package mirror outages").
 ARG APT_PACKAGES="postgresql-17-wal2json"
+# DOCKER_HUB: where Docker Hub images are pulled from (testenv/docker-compose.yml)
+ARG DOCKER_HUB=mirror.gcr.io
 
 # The saved packages, as files: `docker build -f testenv/postgres-logical/Dockerfile --target apt-archives --output type=local,dest=.apt-archives/postgres-logical .`
-FROM postgres:17 AS apt-fill
+FROM ${DOCKER_HUB}/library/postgres:17 AS apt-fill
 ARG APT_PACKAGES
 RUN --mount=type=bind,source=scripts/apt-install.sh,target=/tmp/apt-install.sh bash /tmp/apt-install.sh --fill /out $APT_PACKAGES
 FROM scratch AS apt-archives
 COPY --from=apt-fill /out /
 
-FROM postgres:17
+FROM ${DOCKER_HUB}/library/postgres:17
 ARG APT_PACKAGES
 RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/postgres-logical --clean $APT_PACKAGES

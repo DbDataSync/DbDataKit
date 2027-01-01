@@ -53,6 +53,9 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     /// <summary>How long an instance may be silent before it is not live to the group.</summary>
     public TimeSpan Lease => settings.InstanceLease;
 
+    /// <summary>The release channels the group is configured with, as they are now.</summary>
+    public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannels => settings.ReleaseChannels;
+
     /// <summary>
     /// For a test or a diagnosis: while true this process renews neither its instance row nor the leases of its work items, as a process that was stopped or cut off from the database would. Its tasks keep running; the group takes the items
     /// once the lease runs out, and a process that is let go again finds out it lost them.

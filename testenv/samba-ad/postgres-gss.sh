@@ -10,7 +10,7 @@ set -euo pipefail
 name=dbkit-test-samba-ad-postgres
 dc=dbkit-test-samba-ad
 if [ "${1:-}" = down ]; then docker rm -f "$name" >/dev/null 2>&1 || true; exit 0; fi
-image="${DBDATAKIT_TEST_SAMBA_AD_POSTGRES_IMAGE:-postgres:17}"
+image="${DBDATAKIT_TEST_SAMBA_AD_POSTGRES_IMAGE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/library/postgres:17}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

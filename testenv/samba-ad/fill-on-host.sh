@@ -6,7 +6,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-base="${DBDATAKIT_TEST_SAMBA_AD_BASE:-ubuntu:24.04}"
+base="${DBDATAKIT_TEST_SAMBA_AD_BASE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/library/ubuntu:24.04}"
 dir="$root/.apt-archives/samba-ad"
 packages="$(sed -n 's/^ARG APT_PACKAGES="\(.*\)"$/\1/p' "$here/Dockerfile")"
 here_release="$(. /etc/os-release && printf '%s-%s-%s' "$ID" "${VERSION_CODENAME:-$VERSION_ID}" "$(dpkg --print-architecture)")"

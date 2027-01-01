@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Remove="xunit.v3" />
     <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.HangDump" />
     <ProjectReference Include="..\..\src\DbDataKit.Hosting.Children\DbDataKit.Hosting.Children.csproj" />
   </ItemGroup>
 </Project>

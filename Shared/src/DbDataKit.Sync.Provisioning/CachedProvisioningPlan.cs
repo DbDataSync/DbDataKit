@@ -21,16 +21,6 @@ namespace DbDataKit.Sync.Provisioning;
 /// </summary>
 public static class CachedProvisioningPlan
 {
-    /// <summary>The dialect of each built-in driver, by its type: what the plan writes its statements in. A descriptor or plugin driver's dialect is not known offline.</summary>
-    public static readonly IReadOnlyDictionary<string, SqlDialect> BuiltInDialects = new Dictionary<string, SqlDialect>(StringComparer.OrdinalIgnoreCase)
-    {
-        [DriverIds.MsSql] = MsSqlDialect.Instance,
-        [DriverIds.Postgres] = PostgresDialect.Instance,
-        [DriverIds.MySql] = MySqlDialect.Instance,
-        [DriverIds.Oracle] = OracleDialect.Instance,
-        [DriverIds.DuckDb] = DuckDbDialect.Instance,
-    };
-
     public sealed record Step(string Title, string CommandText, string? Rationale, string Scope);
 
     public sealed record SidePlan(string Action, string State, IReadOnlyList<Step> Steps, IReadOnlyList<string> Warnings);
@@ -85,7 +75,7 @@ public static class CachedProvisioningPlan
     {
         note = null;
         var connection = repository.LoadConnection(connectionName);
-        if (BuiltInDialects.FirstOrDefault(d => string.Equals(d.Key, connection.DriverType, StringComparison.OrdinalIgnoreCase)).Value is { } dialect) return dialect;
+        if (BuiltInSqlDialects.Find(connection.DriverType) is { } dialect) return dialect;
         note = $"The '{connection.DriverType}' driver of connection '{connectionName}' is not a built-in driver whose dialect is known offline (a descriptor or plugin driver is planned by the server).";
         return null;
     }
