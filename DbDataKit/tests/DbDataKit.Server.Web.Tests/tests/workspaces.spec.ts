@@ -7,7 +7,8 @@ import { scratchDirectory, workspaceServer } from '../playwright.config'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 22a GP31: the console and a real Workspace server. A `dbdatakit-workspace` that joined the console at its start hosts the project `orders`, the Workspace screen lists its projects, an administrator makes a workspace in it (a git worktree on the
-// server), sees it listed as theirs with its history ("made"), makes a second project from the screen, and abandons the workspace (asked twice), after which the history of the project says so. Everything is asked of the server through the
+// server), sees it listed as theirs with its history ("made"), makes a second project from the screen, puts two projects in the workspace `sales`, adds a third there and removes it, opens the draft `ada-fix` of `sales` on one page listing both projects and commits
+// a file of each in one commit, and abandons the workspace (asked twice), after which the history of the project says so. Everything is asked of the server through the
 // console's relay, as the signed-in administrator. It invites an administrator, so it sorts after identity-home, which needs a console with no user.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
@@ -82,21 +83,80 @@ test('the console lists a Workspace server that joined it, makes a workspace, re
 
   // ---- a project is put in a workspace by name and folder: one repository holds two projects, each in its own folder
   await page.getByTestId('ws-new-project-open').click()
-  await page.getByTestId('ws-new-project-id').fill('sales-models')
+  await page.getByTestId('ws-new-project-id').fill('models')
   await page.getByTestId('ws-new-project-workspace').fill('sales')
   await page.getByTestId('ws-new-project-path').fill('models')
   await page.getByTestId('ws-new-project-create').click()
   await expect(page.getByTestId('ws-project-place-sales-models')).toContainText('sales/models')
   await page.getByTestId('ws-new-project-open').click()
-  await page.getByTestId('ws-new-project-id').fill('sales-portal')
+  await page.getByTestId('ws-new-project-id').fill('portal')
   await page.getByTestId('ws-new-project-workspace').fill('sales')
   await page.getByTestId('ws-new-project-path').fill('apps/portal')
   await page.getByTestId('ws-new-project-create').click()
   await expect(page.getByTestId('ws-project-place-sales-portal')).toContainText('sales/apps/portal')
-  const sales = fs.readFileSync(path.join(workspaceServer.directory, 'projects', 'sales', 'workspace.yaml'), 'utf8')
-  expect(sales).toContain('sales-models: {kind: app, path: models}')
-  expect(sales).toContain('sales-portal: {kind: app, path: apps/portal}')
-  expect(fs.existsSync(path.join(workspaceServer.directory, 'projects', 'sales', 'apps', 'portal', 'app.yaml'))).toBe(true)
+  const salesRoot = path.join(workspaceServer.directory, 'projects', 'sales')
+  const sales = fs.readFileSync(path.join(salesRoot, 'workspace.yaml'), 'utf8')
+  expect(sales).toContain('models: {kind: app, path: models}')
+  expect(sales).toContain('portal: {kind: app, path: apps/portal}')
+  expect(fs.existsSync(path.join(salesRoot, 'apps', 'portal', 'app.yaml'))).toBe(true)
+
+  // ---- the page groups projects by workspace; on the card of sales a project is added and removed (asked twice)
+  const salesCard = page.locator('[data-testid="ws-card"][data-workspace="sales"]')
+  await expect(salesCard.getByTestId('ws-project')).toHaveCount(2)
+  await page.getByTestId('ws-add-project-id-sales').fill('ledger')
+  await page.getByTestId('ws-add-project-path-sales').fill('finance/ledger')
+  await page.getByTestId('ws-add-project-go-sales').click()
+  await expect(page.getByTestId('ws-project-place-sales-ledger')).toContainText('sales/finance/ledger')
+  expect(fs.readFileSync(path.join(salesRoot, 'workspace.yaml'), 'utf8')).toContain('ledger: {kind: app, path: finance/ledger}')
+  await page.getByTestId('ws-project-remove-sales-ledger').click()
+  await page.getByTestId('ws-project-remove-cancel-sales-ledger').click()
+  await expect(salesCard.getByTestId('ws-project')).toHaveCount(3)
+  await page.getByTestId('ws-project-remove-sales-ledger').click()
+  await page.getByTestId('ws-project-remove-confirm-sales-ledger').click()
+  await expect(salesCard.getByTestId('ws-project')).toHaveCount(2)
+  expect(fs.readFileSync(path.join(salesRoot, 'workspace.yaml'), 'utf8')).not.toContain('ledger')
+  expect(fs.existsSync(path.join(salesRoot, 'finance', 'ledger'))).toBe(false)
+  // the project at the root of its workspace is the whole workspace: it is not removed
+  await expect(page.getByTestId(`ws-project-remove-${workspaceServer.project}-${workspaceServer.project}`)).toBeDisabled()
+
+  // ---- the draft ada-fix of sales opens on one page listing models and portal
+  await page.getByTestId('ws-new-name-sales').fill('ada-fix')
+  await page.getByTestId('ws-new-create-sales').click()
+  const adaFix = salesCard.locator('[data-testid="ws-workspace"][data-workspace$="-ada-fix"]')
+  await expect(adaFix).toBeVisible()
+  const draftId = (await adaFix.getAttribute('data-workspace'))!
+  const workspacesPage = page.url()
+  await page.getByTestId(`ws-open-${draftId}`).click()
+  await expect(page.getByTestId('wsd-page')).toBeVisible()
+  await expect(page.getByTestId('wsd-project')).toHaveCount(2)
+  await expect(page.locator('[data-testid="wsd-project"][data-project="models"]')).toBeVisible()
+  await expect(page.locator('[data-testid="wsd-project"][data-project="portal"]')).toBeVisible()
+
+  // ---- a file in each project, each written on its project's page
+  for (const project of ['models', 'portal']) {
+    await page.getByTestId(`wsd-open-${project}`).click()
+    await expect(page.getByTestId('wsp-page')).toBeVisible()
+    await expect(page.getByTestId('wsp-draft-projects')).toBeVisible()
+    await page.getByTestId('wsp-new-path').fill('NOTES.md')
+    await page.getByTestId('wsp-new-file').click()
+    await expect(page.getByTestId('wsp-editor')).toHaveAttribute('data-path', 'NOTES.md')
+    await page.getByTestId('wsp-draft-all').click()
+    await expect(page.getByTestId('wsd-page')).toBeVisible()
+  }
+
+  // ---- one commit takes both projects' edits
+  await expect(page.locator('[data-testid="wsp-change-group"][data-project="models"] [data-testid="wsp-change"]')).toHaveAttribute('data-path', 'models/NOTES.md')
+  await expect(page.locator('[data-testid="wsp-change-group"][data-project="portal"] [data-testid="wsp-change"]')).toHaveAttribute('data-path', 'apps/portal/NOTES.md')
+  await page.getByTestId('wsp-commit-message').fill('Notes in both')
+  await page.getByTestId('wsp-commit').click()
+  await expect(page.getByTestId('wsp-committed')).toContainText('Committed')
+  const draftFolder = path.join(workspaceServer.directory, 'workspaces', 'sales', draftId)
+  const lastCommit = execFileSync('git', ['-C', draftFolder, 'show', '--name-only', '--format=%s', 'HEAD'], { encoding: 'utf8' })
+  expect(lastCommit).toContain('Notes in both')
+  expect(lastCommit).toContain('models/NOTES.md')
+  expect(lastCommit).toContain('apps/portal/NOTES.md')
+  await page.goto(workspacesPage)
+  await expect(page.getByTestId('ws-projects')).toBeVisible()
 
   // ---- abandon is asked twice, and keeping it changes nothing
   await page.getByTestId(`ws-abandon-${id}`).click()

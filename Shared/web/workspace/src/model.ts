@@ -1,4 +1,4 @@
-import type { AdoptionRequest, ProjectKindInfo, ProjectTemplateInfo, WorkspaceEvent } from './api'
+import type { AdoptionRequest, Change, ProjectKindInfo, ProjectSummary, ProjectTemplateInfo, WorkspaceEvent, WorkspaceListing } from './api'
 import { PROJECT_KIND } from './projectKinds'
 
 const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/
@@ -300,3 +300,45 @@ export function checkVerdict(result: { diagnostics: readonly { severity: string 
 /** Where a kind publishes, in words: `a Gateway (app)`, `a Runner (package)`; `nowhere yet` for a kind that has no route. */
 export const publishesTo = (routes: readonly { product: string; what: string }[]) =>
   routes.length === 0 ? 'nowhere yet' : routes.map((r) => `a ${r.product === 'runner' ? 'Runner' : r.product === 'gateway' ? 'Gateway' : r.product} (${r.what})`).join(' and ')
+
+/** A workspace as the Workspaces page shows it: its listing and its projects, in the order its `workspace.yaml` lists them. */
+export interface WorkspaceGroup { workspace: WorkspaceListing; projects: ProjectSummary[] }
+
+/** The projects grouped by their workspace, each workspace in the server's order; a project whose workspace is not listed gets a group of its own. */
+export function workspaceGroups(workspaces: readonly WorkspaceListing[], projects: readonly ProjectSummary[]): WorkspaceGroup[] {
+  const groups: WorkspaceGroup[] = workspaces.map((w) => ({
+    workspace: w,
+    projects: w.projects.map((name) => projects.find((p) => (p.workspace ?? p.id) === w.id && p.id === name)).filter((p): p is ProjectSummary => p !== undefined),
+  }))
+  for (const p of projects) {
+    const id = p.workspace ?? p.id
+    if (groups.some((g) => g.workspace.id === id)) continue
+    groups.push({ workspace: { id, projects: [p.id], drafts: p.drafts, remote: p.remote ?? null }, projects: projects.filter((q) => (q.workspace ?? q.id) === id) })
+  }
+  return groups
+}
+
+/**
+ * Whether an administrator may take a project out of its workspace from the screen: not the project at the repository's root (it is the whole workspace), and not in a workspace that follows a
+ * git remote (that one changes only by a draft merged there). The server refuses the same.
+ */
+export function removeProjectState(input: { canWrite: boolean; atRoot: boolean; followsRemote: boolean; busy: boolean }): { enabled: boolean; why: string | null } {
+  if (!input.canWrite) return { enabled: false, why: 'Removing a project needs the administrator role.' }
+  if (input.atRoot) return { enabled: false, why: 'This project is at the root of its workspace: its files are the whole workspace.' }
+  if (input.followsRemote) return { enabled: false, why: 'This workspace follows a git remote: remove the folder and its line in workspace.yaml in a draft, and merge it there.' }
+  return { enabled: !input.busy, why: null }
+}
+
+/** The changes of a draft under the project each file belongs to (by the project's folder), in the projects' order; files outside every project's folder (such as `workspace.yaml`) last, under `null`. */
+export function changesByProject(changes: readonly Change[], projects: readonly { id: string; path?: string }[]): { project: string | null; changes: Change[] }[] {
+  const owner = (path: string) => projects.find((p) => p.path === '.' || p.path === undefined || path === p.path || path.startsWith(`${p.path}/`))?.id ?? null
+  const groups: { project: string | null; changes: Change[] }[] = projects.map((p) => ({ project: p.id, changes: [] }))
+  const outside: Change[] = []
+  for (const c of changes) {
+    const id = owner(c.path)
+    const group = id === null ? undefined : groups.find((g) => g.project === id)
+    if (group) group.changes.push(c)
+    else outside.push(c)
+  }
+  return [...groups.filter((g) => g.changes.length > 0), ...(outside.length > 0 ? [{ project: null, changes: outside }] : [])]
+}

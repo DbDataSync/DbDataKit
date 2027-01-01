@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { GridView, kindOfType, type GridColumn, type GridRow } from '@dbdatakit/data-grid'
 import { ErrorBanner } from '@dbdatakit/shell'
-import { workspaceApi, type SeedGuard, type SeedPreview, type SeedsResult, type SeedTableInfo } from '../api'
+import { changesKey, workspaceApi, type SeedGuard, type SeedPreview, type SeedsResult, type SeedTableInfo } from '../api'
 import { filesKey, findingsKey, useDraft } from '../draft'
 import { StoreDeployPanel } from './StoreDeployPanel'
 import { PROJECT_KIND } from '../projectKinds'
@@ -111,7 +111,7 @@ export function SeedsPanel({ project, id, kind, canWrite, onOpen }: { project: s
     mutationFn: async ({ path, text }: { path: string; text: string }) => { await workspaceApi.writeFile(project, id, path, text); return path },
     onSuccess: async (path) => {
       await client.invalidateQueries({ queryKey: filesKey(project, id) })
-      await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] })
+      await client.invalidateQueries({ queryKey: changesKey(project, id) })
       await client.invalidateQueries({ queryKey: findingsKey(project, id) })
       await client.invalidateQueries({ queryKey: seedsKey(project, id) })
       onOpen(path)

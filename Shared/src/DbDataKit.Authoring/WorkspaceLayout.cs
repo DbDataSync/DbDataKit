@@ -140,6 +140,12 @@ public sealed partial record WorkspaceLayout(IReadOnlyList<WorkspaceProject> Pro
         return added;
     }
 
+    /// <summary>This file without the project called <paramref name="name"/>. Throws <see cref="WorkspaceLayoutException"/> when the file lists no such project.</summary>
+    public WorkspaceLayout Without(string name) =>
+        Find(name) is null
+            ? throw new WorkspaceLayoutException($"The workspace has no project called '{name}'.")
+            : new WorkspaceLayout([.. Projects.Where(p => p.Name != name)]);
+
     /// <summary>The file's text: the <c>schema:</c> line, then each project on a line of its own.</summary>
     public string Text()
     {

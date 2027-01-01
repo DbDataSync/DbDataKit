@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link as ConsoleLink } from 'react-router-dom'
 import { ErrorBanner, isProduction, PRODUCT, useReleaseChannels } from '@dbdatakit/shell'
-import { workspaceApi, type CheckDiagnostic, type LibraryValidation, type ToolAnswer } from '../api'
+import { changesKey, workspaceApi, type CheckDiagnostic, type LibraryValidation, type ToolAnswer } from '../api'
 import { authoringReadApi } from '../authoringReads'
 import { deployApi, useDeployOn, useHostedServer, useRunnerVersion } from '../deploys'
 import { filesKey, findingsKey } from '../draft'
@@ -57,7 +57,7 @@ export function SyncLibrariesPanel({ project, id, paths, canWrite }: { project: 
     await client.invalidateQueries({ queryKey: ['workspace', 'sync-drivers', project, id] })
     await client.invalidateQueries({ queryKey: filesKey(project, id) })
     await client.invalidateQueries({ queryKey: findingsKey(project, id) })
-    await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] })
+    await client.invalidateQueries({ queryKey: changesKey(project, id) })
   }
   const write = useMutation({ mutationFn: (call: () => Promise<unknown>) => call(), onSuccess: refresh })
 
