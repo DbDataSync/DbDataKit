@@ -74,7 +74,7 @@ internal sealed class FlightSqlRowSource : IRowSource, IMetadataCatalog, IServer
     public static async Task<FlightSqlRowSource> ConnectAsync(string loginValue, CancellationToken ct)
     {
         var login = FlightSqlLogin.Parse(loginValue);
-        var token = await login.ResolveTokenAsync(ct);
+        var token = login.Token;
         var timeout = TimeSpan.FromSeconds(DefaultTimeoutSeconds);
         var settings = new FlightSqlSettings(
             login.Address, token != null ? FlightSqlAuthMethod.Bearer : login.User != null ? FlightSqlAuthMethod.Basic : FlightSqlAuthMethod.None,

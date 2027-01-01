@@ -121,7 +121,7 @@ public sealed class LoginSettings
     private string FlightSqlDescription()
     {
         try { var login = FlightSqlLogin.Parse(ConnectionString); return $"Flight SQL {login.HostAndPort}, {login.AuthenticationDescription}"; }
-        catch (FlightSqlLoginException) { return "Flight SQL (the login value is not a valid Flight SQL URI)"; }
+        catch (FlightSqlLoginException ex) { return $"Flight SQL (the login value is not a valid Flight SQL URI: {ex.Message})"; }                // the sentence is ours and repeats no part of the value
     }
 
     public string? User

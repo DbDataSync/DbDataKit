@@ -158,8 +158,8 @@ What was built is what section 4 says, with these facts the build settled:
 ## 8b. As built, step 4 (the Flight SQL origin, entry 160)
 
 * **Client**: `Apache.Arrow.Flight.Sql` 23.0.0. Evaluated: the ADBC Flight SQL driver (`Apache.Arrow.Adbc.Drivers.FlightSql` 0.21.0) is a managed wrapper over `Apache.Arrow.Flight` (22.1) with the ADBC layer on top; it adds nothing the tool needs (the tool has its own row reader) and trails the Flight packages. Both are managed, so the single-file self-contained publish is unaffected. Its prepared-statement class and its metadata and timeout members have faults (see DESIGN.md 9.4.2), so the protocol messages are used directly where it matters.
-* **Login**: a URI with options (`grpc+tls://host:port;token=...`, `;user=..;password=..`, `token_env`, `token_command`, `ca_file`, `tls_skip_verify`, `header.<name>`), documented in operations.md ("Flight SQL setup").
-* **Entra ID / OIDC**: no flow is built. A token obtained outside the tool is used through `token`, `token_env` or `token_command`; the rest is in OPEN-ITEMS V.
+* **Login**: a URI with options (`grpc+tls://host:port;token=...`, `;user=..;password=..`, `ca_file`, `tls_skip_verify`, `header.<name>`), documented in operations.md ("Flight SQL setup").
+* **Entra ID / OIDC**: no flow is built. A token obtained outside the tool is written to the vault and reaches the tool as the login's `token`; the rest is in OPEN-ITEMS V.
 * **Tested against** voltrondata/sqlflite (C++ Flight SQL server, DuckDB, plain and TLS, JWT after the basic handshake) and an in-process server (DuckDB, typed parameters, no metadata calls). sqlflite binds every parameter as text.
 
 ## 8c. As built, step 5 (the catalog on the new origins, entry 161)

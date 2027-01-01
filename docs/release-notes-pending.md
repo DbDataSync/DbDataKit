@@ -2690,3 +2690,7 @@ Each item below used to get a message of its own naming what replaced it. It now
   it, as a SQL Server or PostgreSQL login does (a SQL Server or PostgreSQL ODBC driver's `Encrypt`, `TrustServerCertificate` or `sslmode` in the
   login no longer decide by themselves), and the driver's read-only attribute is asked for on a read login. What to do: an ODBC origin whose server
   has a certificate that is not trusted needs `tls: { verify: false }` in its connection file.
+- **Changed: a Flight SQL login no longer reads its token from an environment variable or a program.** `token_env` and `token_command` are gone
+  from the Flight SQL login grammar, for Build's origins and everywhere else; a login that has either fails, naming the option. What to do:
+  write the token in the login as `token=...` and keep the login in the vault (the Runner resolves its `vault:` reference); a token that
+  expires is renewed outside the suite and written to the vault.

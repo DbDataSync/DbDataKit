@@ -27,9 +27,8 @@ Each kind is proven against a real system before it is called supported.
 - Build and Sync make every database connection with the shared providers (`DbDataKit.Connections.*`); `scripts/check_shared_connections.py`
   fails on a Build or Sync source file that makes one with a client library of its own. Build still reads its logins from the environment
   the Runner writes (`DBDATAKIT_BUILD_<SLOT>_READ|WRITE`) and cannot read a connection routed through the ODBC proxy (RELEASES-5).
-- Build's Flight SQL login (`Shared/src/DbDataKit.Build.Execution/FlightSqlLogin.cs`) still runs `token_command` and reads `token_env` before the
-  shared provider makes the connection (`FlightSqlProvider.Create` from settings); the shared composer refuses a token from outside
-  (RELEASES-P1).
+- Build's Flight SQL login carries its token in the login value the Runner resolves from its `vault:` reference; `token_env` and `token_command`
+  are refused, naming the option, by the shared `FlightSqlLoginValue` (`DbDataBuild/docs/operations.md`, "Flight SQL setup").
 
 ## Direction
 

@@ -43,10 +43,9 @@ public class FlightSqlOriginTests
         Assert.Equal(("reader", "p;w=}x", true), (login.User, login.Password, login.TlsSkipVerify));
         Assert.Equal([("x-database", "sales"), ("x-team", "a b")], login.Headers.ToArray());          // header names are lower case, as gRPC has them
         Assert.Equal("user reader", login.AuthenticationDescription);
-        var ca = FlightSqlLogin.Parse("grpc+tls://h:31337;ca_file=/etc/ssl/my-ca.pem;token_env=PROXY_TOKEN");
-        Assert.Equal(("/etc/ssl/my-ca.pem", "PROXY_TOKEN", false), (ca.CaFile, ca.TokenEnv, ca.TlsSkipVerify));
-        Assert.Equal("bearer token from the environment", ca.AuthenticationDescription);
-        Assert.Equal("bearer token from a command", FlightSqlLogin.Parse("grpc://h:1;token_command={az account get-access-token}").AuthenticationDescription);
+        var ca = FlightSqlLogin.Parse("grpc+tls://h:31337;ca_file=/etc/ssl/my-ca.pem;token=t");
+        Assert.Equal(("/etc/ssl/my-ca.pem", "t", false), (ca.CaFile, ca.Token, ca.TlsSkipVerify));
+        Assert.Equal("bearer token", ca.AuthenticationDescription);
     }
 
     [Theory]
@@ -57,7 +56,8 @@ public class FlightSqlOriginTests
     [InlineData("grpc://h:31337/path")]
     [InlineData("grpc://user:pw@h:31337")]
     [InlineData("grpc://h:1;token=a;user=u;password=p")]                                             // two ways to authenticate
-    [InlineData("grpc://h:1;token=a;token_env=X")]
+    [InlineData("grpc://h:1;token=a;token_env=X")]                                                  // an option that is gone
+    [InlineData("grpc://h:1;token_command={az account get-access-token}")]
     [InlineData("grpc://h:1;user=u")]                                                                // a user without a password
     [InlineData("grpc://h:1;password=p")]
     [InlineData("grpc://h:1;token=")]
@@ -104,44 +104,23 @@ public class FlightSqlOriginTests
         Assert.Equal(EngineNames.DuckDb, LoginSettings.FromEnvironment(cfg, "duck", Login.Read, Env).Settings!.Dialect.Name);
     }
 
-    // ---- the token sources ----
+    // ---- the token ----
 
-    [Fact]
-    public async Task A_token_comes_from_the_login_the_environment_or_a_command()
+    [Theory]
+    [InlineData("grpc://h:1;token_env=MY_TOKEN", "token_env")]
+    [InlineData("grpc+tls://h:1;token_command={az account get-access-token --query accessToken -o tsv}", "token_command")]
+    public async Task A_login_that_reads_its_token_from_the_environment_or_a_program_fails_naming_the_option_and_its_variable(string value, string option)
     {
-        Assert.Equal("literal", await FlightSqlLogin.Parse("grpc://h:1;token=literal").ResolveTokenAsync(default));
-        Assert.Null(await FlightSqlLogin.Parse("grpc://h:1").ResolveTokenAsync(default));
-        Assert.Null(await FlightSqlLogin.Parse("grpc://h:1;user=u;password=p").ResolveTokenAsync(default));          // the handshake trades these for one
-        Assert.Equal("from-env", await FlightSqlLogin.Parse("grpc://h:1;token_env=MY_TOKEN").ResolveTokenAsync(default, v => v == "MY_TOKEN" ? "  from-env\n" : null));
-        var missing = await Assert.ThrowsAsync<FlightSqlLoginException>(() => FlightSqlLogin.Parse("grpc://h:1;token_env=MY_TOKEN").ResolveTokenAsync(default, _ => null));
-        Assert.Contains("token_env", missing.Message);
-    }
-
-    [Fact]
-    public void A_command_is_split_into_a_program_and_arguments_without_a_shell()
-    {
-        Assert.Equal(["az", "account", "get-access-token", "--query", "accessToken", "-o", "tsv"], FlightSqlLogin.SplitCommand("az account get-access-token --query accessToken -o tsv"));
-        Assert.Equal(["/opt/my tool/get", "a b", "c"], FlightSqlLogin.SplitCommand("\"/opt/my tool/get\" \"a b\" c"));
-        Assert.Equal(["x", "", "y"], FlightSqlLogin.SplitCommand("x \"\" y"));
-        Assert.Equal(["$HOME", "|", "cat"], FlightSqlLogin.SplitCommand("$HOME | cat"));                // nothing is expanded or piped
-        Assert.Empty(FlightSqlLogin.SplitCommand("   "));
-    }
-
-    [Fact]
-    public async Task A_token_command_prints_the_token_and_every_other_outcome_is_a_sentence_of_ours()
-    {
-        // `dotnet --version` prints one word and exits 0 on any machine that builds this
-        var ok = await FlightSqlLogin.Parse("grpc://h:1;token_command={dotnet --version}").ResolveTokenAsync(default);
-        Assert.Matches(@"^\d+\.\d+\.\d+\S*$", ok);
-        var failed = await Assert.ThrowsAsync<FlightSqlLoginException>(() => FlightSqlLogin.Parse("grpc://h:1;token_command={dotnet ddb-no-such-command-qq}").ResolveTokenAsync(default));
-        Assert.Contains("exited with code", failed.Message);
-        Assert.DoesNotContain("ddb-no-such-command-qq", failed.Message);                           // what the program said is never repeated
-        var missing = await Assert.ThrowsAsync<FlightSqlLoginException>(() => FlightSqlLogin.Parse("grpc://h:1;token_command={ddb-no-such-program-qq --secret}").ResolveTokenAsync(default));
-        Assert.Contains("could not be started", missing.Message);
-        Assert.DoesNotContain("ddb-no-such-program-qq", missing.Message);
-        var many = await Assert.ThrowsAsync<FlightSqlLoginException>(() => FlightSqlLogin.Parse("grpc://h:1;token_command={dotnet --info}").ResolveTokenAsync(default));
-        Assert.Contains("the token alone", many.Message);                                          // a JSON document or a banner is not a token
-        Assert.DoesNotContain("SDK", many.Message);
+        // the token is part of the login, which the Runner resolves from its vault: reference; nothing reads a variable or runs a program for it
+        var cfg = ProjectConfigLoader.Load("connections:\n  proxy: { engine: readonly flightsql }\n", "dbdatabuild.yml", [])!;
+        var (login, _) = LoginSettings.FromEnvironment(cfg.Connections["proxy"], Login.Read, v => v == "DBDATAKIT_BUILD_PROXY_READ" ? value : null);
+        Assert.Contains(option, login!.Describe());
+        Assert.Contains("DBDATAKIT_BUILD_PROXY_READ", login.Describe());
+        var ex = await Assert.ThrowsAsync<FlightSqlLoginException>(() => FlightSqlRowSource.ConnectAsync(value, default));
+        Assert.Contains($"'{option}'", ex.Message);
+        Assert.Contains("vault:", ex.Message);
+        Assert.DoesNotContain("MY_TOKEN", ex.Message);
+        Assert.DoesNotContain("get-access-token", ex.Message);
     }
 
     // ---- failures, by kind ----

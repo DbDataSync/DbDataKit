@@ -6,8 +6,7 @@ namespace DbDataKit.Connections.FlightSql;
 
 /// <summary>
 /// The connection string of a Flight SQL data source is the login value of <see cref="FlightSqlLoginValue"/> (<c>grpc+tls://host:port;token=...</c>), which this composer checks and passes on whole. A server that serves other people's
-/// data sources through this provider does not take a token from a program or from its own environment: <c>token_command</c> would run code a data source's author chose, and <c>token_env</c> would read a variable they named, so both
-/// are refused here (a token is written as <c>token</c>, or as a user and password, usually as a secret reference). There is no pass-through of a caller's credentials: the upstream server's login is the data source's.
+/// data sources through this provider takes the token as <c>token</c>, or a user and password, usually as a secret reference. There is no pass-through of a caller's credentials: the upstream server's login is the data source's.
 /// </summary>
 public sealed class FlightSqlComposer : IConnectionStringComposer
 {
@@ -52,8 +51,8 @@ public sealed class FlightSqlComposer : IConnectionStringComposer
     {
         FlightSqlLoginValue login;
         try { login = FlightSqlLoginValue.Parse(text); }
-        catch (FlightSqlLoginValueException ex) { throw new ConnectionPolicyException("the Flight SQL connection string does not follow the grammar (grpc://host:port or grpc+tls://host:port, then ;option=value parts)", inner: ex); }
-        if (login.TokenFromOutside) throw new ConnectionPolicyException("token_env and token_command are not available for a Flight SQL data source (give the token as token, or a user and password, as a secret reference)");
+        // the parser's sentences repeat no part of the value, so it is safe to pass one on: it names the option that is wrong
+        catch (FlightSqlLoginValueException ex) { throw new ConnectionPolicyException($"the Flight SQL connection string does not follow the grammar: {ex.Message}", inner: ex); }
         return login;
     }
 }
