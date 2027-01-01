@@ -106,15 +106,20 @@ public static class PackageLineage
 
     /// <summary>
     /// <see cref="Resolve(LineageGraph, Func{string, ConnectionDefinition?}, List{string}, string?)"/> of a package's graph and of its node descriptions, with one naming: a table or entity model a node reads or writes has the id the graph has
-    /// for it, and each node takes its <c>dbdatakit://</c> id in <paramref name="deployment"/>.
+    /// for it, and each node takes its <c>dbdatakit://</c> id in <paramref name="deployment"/>. A table of a slot the deployment leaves unbound is named in the package's own scope, <c>engine://@&lt;slot&gt;@&lt;package&gt;@&lt;deployment&gt;/schema.table</c>
+    /// (<see cref="UnboundSlotHost"/>), so it joins no table of another package or deployment that leaves a slot of the same name unbound.
     /// </summary>
-    public static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) ResolveNodes(LineageGraph graph, IReadOnlyList<PackageNode> nodes, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string deployment)
+    public static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) ResolveNodes(LineageGraph graph, IReadOnlyList<PackageNode> nodes, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string deployment, string package)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(deployment);
-        return ResolveAll(graph, nodes, connectionOfSlot, problems, deployment);
+        ArgumentException.ThrowIfNullOrWhiteSpace(package);
+        return ResolveAll(graph, nodes, connectionOfSlot, problems, deployment, package);
     }
 
-    private static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) ResolveAll(LineageGraph graph, IReadOnlyList<PackageNode> descriptions, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string? deployment)
+    /// <summary>The host of a table of <paramref name="slot"/> that <paramref name="deployment"/> leaves unbound, in the scope of <paramref name="package"/>: <c>@&lt;slot&gt;@&lt;package&gt;@&lt;deployment&gt;</c>.</summary>
+    public static string UnboundSlotHost(string slot, string package, string deployment) => $"{SlotPrefix}{slot}@{package}@{deployment}";
+
+    private static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) ResolveAll(LineageGraph graph, IReadOnlyList<PackageNode> descriptions, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string? deployment, string? package = null)
     {
         var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
         var missing = new SortedSet<string>(StringComparer.Ordinal);
@@ -125,7 +130,13 @@ public static class PackageLineage
             if (deployment is not null && LineageIdentity.TryPackageReference(id, out var project, out var kind, out var own)) return renamed[id] = LineageIdentity.SuiteObject(deployment, kind, project, own);
             if (SlotOf(id) is not { } slot) return renamed[id] = id;
             if (!known.TryGetValue(slot, out var connection)) known[slot] = connection = connectionOfSlot(slot);
-            if (connection is null) { missing.Add(slot); return renamed[id] = id; }
+            if (connection is null)
+            {
+                missing.Add(slot);
+                if (deployment is null || package is null) return renamed[id] = id;
+                var host = id.IndexOf("://", StringComparison.Ordinal) + 3;
+                return renamed[id] = id[..host] + UnboundSlotHost(slot, package, deployment) + id[(host + SlotPrefix.Length + slot.Length)..];
+            }
             var rest = id[(id.IndexOf('/', id.IndexOf("://", StringComparison.Ordinal) + 3) + 1)..];
             var hash = rest.IndexOf('#', StringComparison.Ordinal);
             var (database, name) = SplitDatabase(hash < 0 ? rest : rest[..hash]);
