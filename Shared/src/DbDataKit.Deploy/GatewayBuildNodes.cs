@@ -63,12 +63,16 @@ public static class GatewayBuildNodes
         return written;
     }
 
-    /// <summary>Writes the node of the page <paramref name="name"/> (<paramref name="text"/>, a <c>page/1</c> document of either kind) in <paramref name="project"/>: it reads the semantic models its widgets query.</summary>
-    public static void WritePage(string folder, string project, string name, string text)
+    /// <summary>
+    /// Writes the node of the page <paramref name="name"/> (<paramref name="text"/>, a <c>page/1</c> document of either kind) in <paramref name="project"/>: it reads the semantic models its widgets query. A document that does not load gets no
+    /// node (the Gateway refuses it in its own words); returns whether one was written.
+    /// </summary>
+    public static bool WritePage(string folder, string project, string name, string text)
     {
         var definition = name.ToLowerInvariant();
-        var models = ViewDefinitions.PinnedModels(ViewDefinitions.DependsOn(ViewDefinitions.Page, definition, text, _ => null)).Keys;
-        Write(folder, DefinitionKindNames.Page, definition, GatewayNodes.Page(project, definition, models));
+        if (ViewsLoader.Load(text, ViewDefinitions.FileName(ViewDefinitions.Page, definition, text)).Document is not { } document) return false;
+        Write(folder, DefinitionKindNames.Page, definition, GatewayNodes.Page(project, definition, ViewDefinitions.Models(document)));
+        return true;
     }
 
     /// <summary>
