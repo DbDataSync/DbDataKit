@@ -36,3 +36,10 @@ The owner paused the review of the recovery and backup design and will say when 
     restore writes `key.json`, or the wrapped `key.json` travels in the copy of the folder, as the services' key rings do. Also: on the console's
     machine the upgrade forgets nothing, so the old certificate whose key was a plain file stays valid until it ends (up to 30 days); should the
     release note tell people to forget the console's own machine?
+12. **Six questions from the publishing faults fix (PR #900).** (1) A Runner's own publish into production and its automatic activation of a
+    staged version skip `require_trial_run`; should they check it? (2) A trial run counts only in the target group, so a promotion into a
+    production-only group that requires one is refused until a trial runs there; should the source group's trial count? (3) A release cannot
+    confirm preflight warnings; an administrator activates the held version on the Runner and resumes the release. Intended? (4) The Gateway
+    serves models, dashboards and reports from production only; should it serve other channels? (5) Deleting a Store row checks no rows in other
+    models that point at it; build that check? (6) A cross-model reference is refused when the Gateway cannot read the other model; refuse or
+    warn? Questions 1 to 4 belong with RELEASES' `requires` conditions (decisions 3 and 6) and serving by channel.
