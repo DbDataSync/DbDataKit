@@ -121,6 +121,10 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
   check "compose: the older engines have their own ports (14333, 15434) and containers, PostgreSQL 16 from the pinned pgvector image" '[[ "$cfg" == *"published: \"14333\""* && "$cfg" == *"published: \"15434\""* && "$cfg" == *"container_name: dbkit-test-mssql2022"* && "$cfg" == *"container_name: dbkit-test-postgres16"* && "$cfg" == *"pgvector/pgvector:pg16"* && "$cfg" == *"mssql/server:2022-latest@sha256:"* ]]'
   check "compose: the slow engines have their own ports (14332, 10000, 9050, 31337, 31338)" '[[ "$cfg" == *"published: \"14332\""* && "$cfg" == *"published: \"10000\""* && "$cfg" == *"published: \"9050\""* && "$cfg" == *"published: \"31337\""* && "$cfg" == *"published: \"31338\""* ]]'
   check "compose: only the TLS Flight server has TLS on, and both share one image" '[ "$(grep -c "TLS_ENABLED: \"1\"" <<<"$cfg")" -eq 1 ] && [ "$(grep -E "^\s+image: voltrondata|^\s+image: .*sqlflite" <<<"$cfg" | sort -u | wc -l)" -eq 1 ]'
+  # an image with no registry in its name is Docker Hub's: every one of those comes from the mirror unless DBDATAKIT_TEST_DOCKER_HUB says otherwise
+  check "compose: Docker Hub images come through mirror.gcr.io" '! grep -E "^\s+image: " <<<"$cfg" | grep -vE "image: (mirror\.gcr\.io|mcr\.microsoft\.com|ghcr\.io)/|image: dbkit-test-"'
+  hub="$(DBDATAKIT_TEST_DOCKER_HUB=docker.io docker compose -f "$here/docker-compose.yml" --profile '*' config 2>&1 || true)"
+  check "compose: DBDATAKIT_TEST_DOCKER_HUB=docker.io pulls from Docker Hub, the built images' bases too" '[[ "$hub" != *mirror.gcr.io* && "$hub" == *"image: docker.io/pgvector/pgvector:pg17"* && "$hub" == *"DOCKER_HUB: docker.io"* ]]'
   check "each profile named in testenv.sh exists in the compose file" '[ "$(docker compose -f "$here/docker-compose.yml" --profile "*" config --services | sort | tr "\n" " ")" = "$(grep "^engines_all=" "$here/testenv.sh" | sed "s/.*(\(.*\))/\1/" | tr " " "\n" | sort | tr "\n" " ")" ]'
 fi
 

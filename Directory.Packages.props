@@ -61,6 +61,8 @@
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <!-- one automatic retry of a failed xunit v3 test in CI; Design: docs/ci-lessons.md#retries-and-the-retry-report -->
     <PackageVersion Include="Microsoft.Testing.Extensions.Retry" Version="2.5.1" />
+    <!-- stops a hung xunit v3 test host with a dump and the test's name; Design: docs/ci-lessons.md#a-test-host-that-hangs -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.1" />
     <PackageVersion Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.117.0" />
     <PackageVersion Include="Mono.Cecil" Version="0.11.6" />
     <PackageVersion Include="MySqlConnector" Version="2.6.2" />
