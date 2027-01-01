@@ -70,7 +70,7 @@ real findings:
   and fixing them means making the command interface async, not editing each line.
 - `Shared/src/DbDataKit.Runner/Scheduler/RunnerScheduler.cs:946` blocks on `SupportsDryRunAsync(...)` inside the Runner's server, and
   `Shared/src/DbDataKit.Runner.Protocol.Server/RunTracking.cs:83` blocks on a store write.
-- `DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainJob.cs:517` (21 in that project) and `DbDataSync/src/DbDataSync.Drivers.Descriptor/DriverScriptHost.cs:34`.
+- `Shared/src/DbDataKit.Sync.Engine/Runner/DrainJob.cs:508` (21 in that project) and `Shared/src/DbDataKit.Sync.Drivers.Descriptor/DriverScriptHost.cs:34`.
 
 Reasonable findings: `Shared/src/DbDataKit.Connections.FlightSql/FlightSqlDataReader.cs:260` (`DbDataReader.Close` is a synchronous interface we
 do not own) and `Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs:320` (a `Dispose` that waits up to 20 seconds for running builds). Both

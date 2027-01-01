@@ -928,7 +928,7 @@ Shared/src/DbDataKit.Authoring.Server/WorkspaceAppSettings.cs: 3
 Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: 5
 Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs: 7
 Shared/src/DbDataKit.Authoring.Server/WorkspacePreview.cs: 3
-Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 5
+Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 4
 Shared/src/DbDataKit.Authoring/DbDataKit.Authoring.csproj: 1
 Shared/src/DbDataKit.Authoring/ProjectKinds.cs: 6
 Shared/src/DbDataKit.Authoring/README.md: 3
