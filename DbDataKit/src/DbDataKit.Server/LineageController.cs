@@ -54,6 +54,7 @@ public sealed class LineageController(ConsoleLineage lineage, ConsoleQuality qua
         var document = LineageJson.Write(graph);
         document["fingerprint"] = joined.Graph.Fingerprint();
         document["runs"] = LineageJson.WriteRuns(joined.Runs ?? []);
+        document["definitions"] = LineageJson.WriteDefinitions(joined.Definitions ?? []);
         document["blocks"] = new JsonArray(graph.Blocks().Select(b => (JsonNode)new JsonObject
         {
             ["node"] = b.Blocked.Id, ["name"] = b.Blocked.Name, ["checks"] = new JsonArray(b.Checks.Select(c => (JsonNode)JsonValue.Create(c)!).ToArray()), ["since"] = b.Since,

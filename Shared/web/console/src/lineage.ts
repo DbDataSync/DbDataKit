@@ -1,5 +1,5 @@
 import type { LineageGraphDoc, LineageNodeDoc } from '@dbdatakit/visuals'
-import type { LineageBlock } from './api'
+import type { LineageBlock, LineageDefinition } from './api'
 
 /** Nodes that are drawn as cards: every node that is not a column. */
 export const isCard = (node: LineageNodeDoc) => node.kind !== 'column'
@@ -68,4 +68,25 @@ export function usageLine(node: LineageNodeDoc): string | null {
   const names = node.properties?.readers
   const who = names ? ` · read by ${names}` : count > 0 ? ` · ${count} reader${count === 1 ? '' : 's'}` : ''
   return `Read ${reads} time${reads === 1 ? '' : 's'}${last}${who}`
+}
+
+/** The definitions that read or write the node selected, or all of them when nothing is selected. */
+export function definitionsFor(definitions: LineageDefinition[], selected: string | null): LineageDefinition[] {
+  return selected ? definitions.filter((d) => selected in d.reads || selected in d.writes) : definitions
+}
+
+/** The deployment a definition runs in, from its id `dbdatakit://<deployment>/<kind>/<project>/<name>` (such as `main~prod`: the group and the channel). */
+export function deploymentOf(definition: LineageDefinition): string {
+  return /^dbdatakit:\/\/([^/]+)\//.exec(definition.id)?.[1] ?? ''
+}
+
+/** What is shown for a table or entity model a definition names: the name of its node in the graph, else the end of its id. */
+export function tableLabel(graph: LineageGraphDoc, id: string): string {
+  return graph.nodes.find((n) => n.id === id)?.name ?? id.slice(id.lastIndexOf('/') + 1)
+}
+
+/** The words about a definition's runs: the job they are recorded under and how often one is expected; empty when it says nothing. */
+export function reportsLine(definition: LineageDefinition): string {
+  const { job, expected_every: every } = definition.reports
+  return [job ? `job ${job}` : '', every ? `expected every ${every}` : ''].filter((w) => w !== '').join(' · ')
 }

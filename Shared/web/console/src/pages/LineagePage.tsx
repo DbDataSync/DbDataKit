@@ -5,6 +5,7 @@ import { ErrorBanner } from '@dbdatakit/shell'
 import { LineageGraphView, projectLineage, reach } from '@dbdatakit/visuals'
 import { consoleApi } from '../api'
 import { ConsoleShell } from '../ConsoleShell'
+import { DefinitionList } from './DefinitionList'
 import { checkLine, checkStatusOf, exactCard, findCards, serverNote, usageLine, withoutDeployments } from '../lineage'
 import { panelLine, qualityApi } from '../quality'
 
@@ -91,6 +92,7 @@ export function LineagePage() {
               )
             })()}
             <LineageGraphView graph={graph} selected={selected} onSelect={setSelected} height={640} runs={lineage.data?.runs} />
+            <DefinitionList graph={graph} definitions={lineage.data?.definitions ?? []} selected={selected} onSelect={setSelected} />
           </>
         )}
         {graph && graph.nodes.length === 0 && graph.servers.length > 0 && !graph.error && <div className="empty" data-testid="lineage-empty">The servers that answered have no lineage to show yet.</div>}

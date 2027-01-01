@@ -101,7 +101,20 @@ public static class PackageLineage
     /// A node the package names by reference (<c>&lt;project&gt;/&lt;kind&gt;:&lt;name&gt;</c>, <see cref="LineageIdentity.PackageReference"/>), and the node an edge belongs to, becomes the node of <paramref name="deployment"/>,
     /// <c>dbdatakit://&lt;deployment&gt;/&lt;kind&gt;/&lt;project&gt;/&lt;name&gt;</c>; with no deployment it is left as the package names it.
     /// </summary>
-    public static LineageGraph Resolve(LineageGraph graph, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string? deployment = null)
+    public static LineageGraph Resolve(LineageGraph graph, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string? deployment = null) =>
+        ResolveAll(graph, [], connectionOfSlot, problems, deployment).Graph;
+
+    /// <summary>
+    /// <see cref="Resolve(LineageGraph, Func{string, ConnectionDefinition?}, List{string}, string?)"/> of a package's graph and of its node descriptions, with one naming: a table or entity model a node reads or writes has the id the graph has
+    /// for it, and each node takes its <c>dbdatakit://</c> id in <paramref name="deployment"/>.
+    /// </summary>
+    public static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) ResolveNodes(LineageGraph graph, IReadOnlyList<PackageNode> nodes, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string deployment)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deployment);
+        return ResolveAll(graph, nodes, connectionOfSlot, problems, deployment);
+    }
+
+    private static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) ResolveAll(LineageGraph graph, IReadOnlyList<PackageNode> descriptions, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string? deployment)
     {
         var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
         var missing = new SortedSet<string>(StringComparer.Ordinal);
@@ -123,8 +136,15 @@ public static class PackageLineage
 
         var nodes = graph.Nodes.Select(n => n with { Id = Rename(n.Id) }).ToList();
         var edges = graph.Edges.Select(e => e with { From = Rename(e.From), To = Rename(e.To), Node = e.Node is null ? null : Rename(e.Node) }).Where(e => e.From != e.To).ToList();
+        var served = descriptions.Select(d => new DependencyNode(LineageIdentity.SuiteObject(deployment!, d.Key.Kind, d.Key.Project, d.Key.Name), d with
+        {
+            Reads = [.. d.Reads.Select(r => r with { Table = Rename(r.Table) })],
+            Writes = [.. d.Writes.Select(w => w with { Table = Rename(w.Table) })],
+            ReadsEntityModels = [.. d.EntityModelReads.Select(r => r with { Model = Rename(r.Model) })],
+            WritesEntityModels = [.. d.EntityModelWrites.Select(w => w with { Model = Rename(w.Model) })],
+        })).ToList();
         foreach (var slot in missing) problems.Add($"The slot `{slot}` is not bound to a connection this runner has, so its tables are named by the slot.");
-        return new LineageGraph(nodes, edges);
+        return (new LineageGraph(nodes, edges), served);
     }
 
     /// <summary>
