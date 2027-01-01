@@ -1,6 +1,6 @@
 # Status
 
-Written 2027-01-01 08:41 UTC from `dev` at [8313d9e15e](https://github.com/DbDataSync/DbDataKit/commit/8313d9e15ee6bfa5f2394fc3ba66731e6aecb951) (committed 2027-01-01 08:40 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2027-01-01 08:42 UTC from `dev` at [8313d9e15e](https://github.com/DbDataSync/DbDataKit/commit/8313d9e15ee6bfa5f2394fc3ba66731e6aecb951) (committed 2027-01-01 08:40 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -294,7 +294,7 @@ xychart-beta
 
 | Week | Found | Fixed | Days open (median) | Open at the end | Commits | Lines | Retried jobs | Reruns |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-28 | 4 | 2 | 0.7 | 21 | 4 | 178 | 90 | 0 |
+| 2026-12-28 | 4 | 2 | 0.7 | 21 | 4 | 178 | 91 | 0 |
 | 2026-12-21 | 22 | 15 | 20.2 | 20 | 18 | 703 | 338 | 0 |
 | 2026-12-14 | 4 | 2 | 7.1 | 30 | 6 | 801 | 163 | 0 |
 | 2026-12-07 | 5 | 6 | 1.0 | 27 | 0 | 0 | 31 | 5 |
@@ -440,11 +440,11 @@ The newest, [8c9e8e3db](https://github.com/DbDataSync/DbDataKit/commit/8c9e8e3db
 
 </details>
 
-GitHub API calls in this run: 176.
+GitHub API calls in this run: 170.
 
 ## Tests retried in the last 7 days
 
-106 test(s), from 195 retry report(s). Flaky: passed on the retry. Failed: failed twice.
+107 test(s), from 196 retry report(s). Flaky: passed on the retry. Failed: failed twice.
 
 | Test | Suite | Flaky | Failed | Where | Last | First failure |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -550,6 +550,7 @@ GitHub API calls in this run: 176.
 | DbDataKit.Signer.Tests.SuiteSignerTests.Keys_made_before_the_signer_kept_a_key_list_sign_no_policy_until_replace_keys_makes_them_again_with_one | DbDataKit.Signer.Tests | 0 | 1 | Pull request / shared-tests-test-ubuntu-latest-rest | [2026-12-29](https://github.com/DbDataSync/DbDataKit/actions/runs/52469883908) | Assert.Equal() Failure: Values differ Expected: 1 Actual: 1797760800 |
 | DbDataKit.Signer.Tests.SuiteSignerTests.The_publisher_key_signs_only_a_version_s_message_the_policy_names_it_and_a_new_one_leaves_the_old_named_as_replaced | DbDataKit.Signer.Tests | 0 | 1 | Pull request / shared-tests-test-ubuntu-latest-rest | [2026-12-29](https://github.com/DbDataSync/DbDataKit/actions/runs/52469883908) | Assert.Equal() Failure: Values differ Expected: Tuple (1, "513d3f9dbd3b423c") Actual: Tuple (1797760800, "513d3f9dbd3b423c") |
 | DbDataKit.Store.Tests.ModelWriterTests.A_reference_to_another_model_is_checked_on_write_through_the_hosts_lookup_and_refused_when_nothing_can_read_that_model(en... | DbDataKit.Store.Tests | 0 | 1 | Pull request / shared-tests-test-ubuntu-latest-rest | [2027-01-01](https://github.com/DbDataSync/DbDataKit/actions/runs/53080297027) | System.InvalidOperationException : BeginExecuteReader requires the command to have a transaction when the connection assigned to the command is in a pending loc... |
+| DbDataKit.Sync.Engine.Tests.BuiltInDriverCapabilitiesTests.Each_driver_registers_what_the_table_says | DbDataKit.Sync.Engine.Tests | 0 | 1 | Pull request / sync-dotnet | [2027-01-01](https://github.com/DbDataSync/DbDataKit/actions/runs/53111439480) | Assert.Equal() Failure: Strings differ ↓ (pos 262) Expected: ···" "NeedsKey": "None"\n }\n ],\n "StagingProviders"··· Actual: ···" "NeedsKey": "None"\n },\n {\n... |
 | DbDataOdbcProxy.Tests.ProxyTests.The_proxy_joins_the_console_with_the_printed_command_and_then_serves_the_callers_the_policy_lets_read | DbDataOdbcProxy.Tests | 0 | 1 | Pull request / odbcproxy-test | [2026-12-29](https://github.com/DbDataSync/DbDataKit/actions/runs/52469883908) | DbDataKit.Trust.PublishedPolicyException : This peer's key list '/tmp/proxy-PLRXH1/peers/runner-1/keys.json' does not read (The key list in this file is not a s... |
 | DbDataRunner.Tests.PublishPromotionTests.A_version_moves_to_another_runner_group_sending_only_the_files_it_lacks_and_an_unbound_slot_or_a_key_its_policy_does_no... | DbDataRunner.Tests | 0 | 1 | Pull request / runner-test | [2026-12-29](https://github.com/DbDataSync/DbDataKit/actions/runs/52469883908) | DbDataKit.State.DefinitionPromotionException : production group refused integration 'orders' version 2 for prod (403): The signature is refused: the key 4d53521... |
 | DbDataSync.TaskRunner.Tests.ReplicationPairsTests.A_runner_owned_replication_keeping_its_state_on_the_target_is_followed_into_the_runners_state_and_a_restored_t... | DbDataSync.TaskRunner.Tests | 1 | 0 | Pull request / sync-dotnet-integration-runner-pairs | [2026-12-29](https://github.com/DbDataSync/DbDataKit/actions/runs/52505510942) | Npgsql.PostgresException : 42P01: relation "dbdatasync.position_log" does not exist POSITION: 22 |
