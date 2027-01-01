@@ -5,7 +5,7 @@
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "1e76703af81d29340599e90fee97d88230f7a20ed14a13b7ae99deca9201f9d1",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "7f12da2737760719350738c1f972dee7ee4f2c9139d12bbeb99342890b8c63b5",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "552897ae196c9c850377cfaf837b51257adbb996e1209b4c0e565808cc7d76cb",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "1f84684835736625c28fcec212c9b7c8667dc9080eba8029d18eaa6f6da52b6c"
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "cebbdf8202afaf1a106a083b454916bfbd455181db06a0cddfb919fd7e86a70d"
   },
   "tools": [
     {
@@ -24525,19 +24525,31 @@
                       "null"
                     ]
                   },
-                  "workspaces": {
+                  "drafts": {
                     "type": "integer"
                   },
                   "created": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "workspace": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
                   "id",
                   "kind",
                   "title",
-                  "workspaces",
+                  "drafts",
                   "created"
                 ],
                 "additionalProperties": false
@@ -24563,13 +24575,17 @@
       "operation": "project_create",
       "tool": {
         "name": "project_create_on_workspace",
-        "description": "Makes a new project of a kind: a git repository on this server with the kind's starter as its first commit, on the development workspace [Repo files only (no target connection)]",
+        "description": "Makes a new project of a kind, as a folder of a workspace (a git repository on this server) with the kind's starter, committed, on the development workspace [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
+            "workspace": {
+              "type": "string",
+              "description": "The workspace (git repository) to put the project in: one this server hosts gets the project as a new folder, a new name makes that workspace. A new workspace of the project's own name has the project at its root."
+            },
             "project": {
               "type": "string",
-              "description": "The new project's id: lower-case letters, digits and '-', starting with a letter."
+              "description": "The new project's name, unique in its workspace: lower-case letters, digits and '-', starting with a letter."
             },
             "kind": {
               "type": [
@@ -24594,9 +24610,18 @@
               ],
               "default": null,
               "description": "A template of that kind to start from; the kind's own starter when left out."
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The project's folder in the workspace; its name when left out (the root for a new workspace of its own name)."
             }
           },
           "required": [
+            "workspace",
             "project"
           ],
           "additionalProperties": false
@@ -24616,19 +24641,31 @@
                 "null"
               ]
             },
-            "workspaces": {
+            "drafts": {
               "type": "integer"
             },
             "created": {
               "type": "string",
               "format": "date-time"
+            },
+            "workspace": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
             "id",
             "kind",
             "title",
-            "workspaces",
+            "drafts",
             "created"
           ],
           "additionalProperties": false
@@ -24645,32 +24682,32 @@
     {
       "route": "console",
       "service": "workspace",
-      "operation": "workspace_list",
+      "operation": "draft_list",
       "tool": {
-        "name": "workspace_list_on_workspace",
-        "description": "Lists the drafts of a project that exist now, with their owners, on the development workspace [Offline only]",
+        "name": "draft_list_on_workspace",
+        "description": "Lists the drafts of a workspace that exist now, with their owners, on the development workspace [Offline only]",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
+            "workspace": {
               "type": "string",
-              "description": "The project's id, as project list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
             }
           },
           "required": [
-            "project"
+            "workspace"
           ],
           "additionalProperties": false
         },
         "outputSchema": {
           "type": "object",
           "properties": {
-            "workspaces": {
+            "drafts": {
               "type": "array",
               "items": {
                 "type": "object",
                 "properties": {
-                  "project": {
+                  "workspace": {
                     "type": "string"
                   },
                   "id": {
@@ -24697,7 +24734,7 @@
                   }
                 },
                 "required": [
-                  "project",
+                  "workspace",
                   "id",
                   "name",
                   "owner",
@@ -24711,7 +24748,7 @@
             }
           },
           "required": [
-            "workspaces"
+            "drafts"
           ],
           "additionalProperties": false
         },
@@ -24726,16 +24763,16 @@
     {
       "route": "console",
       "service": "workspace",
-      "operation": "workspace_create",
+      "operation": "draft_create",
       "tool": {
-        "name": "workspace_create_on_workspace",
-        "description": "Makes a draft of a project: the caller's own branch and folder, started from the project's current commit, on the development workspace [Repo files only (no target connection)]",
+        "name": "draft_create_on_workspace",
+        "description": "Makes a draft of a workspace: the caller's own branch and folder, started from the workspace's current commit, for edits to any of its projects, on the development workspace [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
+            "workspace": {
               "type": "string",
-              "description": "The project's id."
+              "description": "The workspace (the git repository), as project list gives it."
             },
             "name": {
               "type": "string",
@@ -24743,7 +24780,7 @@
             }
           },
           "required": [
-            "project",
+            "workspace",
             "name"
           ],
           "additionalProperties": false
@@ -24751,7 +24788,7 @@
         "outputSchema": {
           "type": "object",
           "properties": {
-            "project": {
+            "workspace": {
               "type": "string"
             },
             "id": {
@@ -24778,7 +24815,7 @@
             }
           },
           "required": [
-            "project",
+            "workspace",
             "id",
             "name",
             "owner",
@@ -24801,41 +24838,41 @@
     {
       "route": "console",
       "service": "workspace",
-      "operation": "workspace_abandon",
+      "operation": "draft_abandon",
       "tool": {
-        "name": "workspace_abandon_on_workspace",
+        "name": "draft_abandon_on_workspace",
         "description": "Abandons the caller's own draft: its folder and branch go, with what was not merged, on the development workspace [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft"
           ],
           "additionalProperties": false
         },
         "outputSchema": {
           "type": "object",
           "properties": {
-            "project": {
+            "workspace": {
               "type": "string"
             },
-            "workspace": {
+            "draft": {
               "type": "string"
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft"
           ],
           "additionalProperties": false
         },
@@ -24852,25 +24889,25 @@
     {
       "route": "console",
       "service": "workspace",
-      "operation": "workspace_changes",
+      "operation": "draft_changes",
       "tool": {
-        "name": "workspace_changes_on_workspace",
+        "name": "draft_changes_on_workspace",
         "description": "Lists the files a draft changed since it started, and whether some are not committed yet, on the development workspace [Offline only]",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft"
           ],
           "additionalProperties": false
         },
@@ -24917,20 +24954,20 @@
     {
       "route": "console",
       "service": "workspace",
-      "operation": "workspace_commit",
+      "operation": "draft_commit",
       "tool": {
-        "name": "workspace_commit_on_workspace",
+        "name": "draft_commit_on_workspace",
         "description": "Commits every change of the caller's own draft, in their name, on the development workspace [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
             },
             "message": {
               "type": "string",
@@ -24938,8 +24975,8 @@
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
             "message"
           ],
           "additionalProperties": false
@@ -24975,25 +25012,25 @@
     {
       "route": "console",
       "service": "workspace",
-      "operation": "workspace_merge",
+      "operation": "draft_merge",
       "tool": {
-        "name": "workspace_merge_on_workspace",
-        "description": "Merges a draft's commits into its project, in the caller's name, and ends the draft; a conflict changes nothing. A project that follows a git remote is merged there: its draft's branch is pushed, with the link where the pull request is opened, on the development workspace [Repo files only (no target connection)]",
+        "name": "draft_merge_on_workspace",
+        "description": "Merges a draft's commits into its workspace, in the caller's name, and ends the draft; a conflict changes nothing. A workspace that follows a git remote is merged there: its draft's branch is pushed, with the link where the pull request is opened, on the development workspace [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft"
           ],
           "additionalProperties": false
         },
@@ -25043,25 +25080,30 @@
     {
       "route": "console",
       "service": "workspace",
-      "operation": "workspace_check",
+      "operation": "draft_check",
       "tool": {
-        "name": "workspace_check_on_workspace",
-        "description": "Checks a draft with its kind's own validators: each finding with its file and line, on the development workspace [Offline only]",
+        "name": "draft_check_on_workspace",
+        "description": "Checks one project of a draft with its kind's own validators: each finding with its file and line, on the development workspace [Offline only]",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft",
+            "project"
           ],
           "additionalProperties": false
         },
@@ -25140,18 +25182,23 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft",
+            "project"
           ],
           "additionalProperties": false
         },
@@ -25304,13 +25351,17 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             },
             "path": {
               "type": [
@@ -25322,8 +25373,9 @@
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft",
+            "project"
           ],
           "additionalProperties": false
         },
@@ -25530,13 +25582,17 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             },
             "path": {
               "type": "string",
@@ -25552,8 +25608,9 @@
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
+            "project",
             "path"
           ],
           "additionalProperties": false
@@ -25674,18 +25731,23 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft",
+            "project"
           ],
           "additionalProperties": false
         },
@@ -25785,13 +25847,17 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             },
             "connection": {
               "type": "string",
@@ -25823,8 +25889,9 @@
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
+            "project",
             "connection",
             "columns"
           ],
@@ -25887,13 +25954,17 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             },
             "name": {
               "type": "string",
@@ -25909,8 +25980,9 @@
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
+            "project",
             "name"
           ],
           "additionalProperties": false
@@ -26009,18 +26081,26 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A project of the workspace, by its name there: the path is inside its folder. Left out: the path is the repository's."
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft"
           ],
           "additionalProperties": false
         },
@@ -26074,22 +26154,30 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
             },
             "path": {
               "type": "string",
-              "description": "The file's path inside the draft, with '/' (models/orders.sql); never under .git."
+              "description": "The file's path, with '/' (models/orders.sql); never under .git."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A project of the workspace, by its name there: the path is inside its folder. Left out: the path is the repository's."
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
             "path"
           ],
           "additionalProperties": false
@@ -26128,26 +26216,34 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
             },
             "path": {
               "type": "string",
-              "description": "The file's path inside the draft, with '/'; folders are made as needed."
+              "description": "The file's path, with '/'; folders are made as needed."
             },
             "content": {
               "type": "string",
               "description": "The file's whole new text (at most 1 MiB)."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A project of the workspace, by its name there: the path is inside its folder. Left out: the path is the repository's."
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
             "path",
             "content"
           ],
@@ -26192,22 +26288,30 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
             },
             "path": {
               "type": "string",
-              "description": "The file's path inside the draft, with '/' (models/orders.sql); never under .git."
+              "description": "The file's path, with '/' (models/orders.sql); never under .git."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A project of the workspace, by its name there: the path is inside its folder. Left out: the path is the repository's."
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
             "path"
           ],
           "additionalProperties": false
@@ -26244,13 +26348,17 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             },
             "path": {
               "type": "string",
@@ -26262,8 +26370,9 @@
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
+            "project",
             "path",
             "content"
           ],
@@ -26308,28 +26417,36 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id, as workspace list gives it."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             }
           },
           "required": [
-            "project",
-            "workspace"
+            "workspace",
+            "draft",
+            "project"
           ],
           "additionalProperties": false
         },
         "outputSchema": {
           "type": "object",
           "properties": {
-            "project": {
+            "workspace": {
               "type": "string"
             },
-            "workspace": {
+            "draft": {
+              "type": "string"
+            },
+            "project": {
               "type": "string"
             },
             "id": {
@@ -26403,8 +26520,9 @@
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
+            "project",
             "id",
             "status",
             "commit",
@@ -26434,13 +26552,17 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "project": {
-              "type": "string",
-              "description": "The project's id."
-            },
             "workspace": {
               "type": "string",
-              "description": "The draft's id."
+              "description": "The workspace (the git repository), as project list gives it."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as draft list gives it."
+            },
+            "project": {
+              "type": "string",
+              "description": "The project of the workspace, by its name there."
             },
             "build": {
               "type": "string",
@@ -26448,8 +26570,9 @@
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
+            "project",
             "build"
           ],
           "additionalProperties": false
@@ -26457,10 +26580,13 @@
         "outputSchema": {
           "type": "object",
           "properties": {
-            "project": {
+            "workspace": {
               "type": "string"
             },
-            "workspace": {
+            "draft": {
+              "type": "string"
+            },
+            "project": {
               "type": "string"
             },
             "id": {
@@ -26534,8 +26660,9 @@
             }
           },
           "required": [
-            "project",
             "workspace",
+            "draft",
+            "project",
             "id",
             "status",
             "commit",
