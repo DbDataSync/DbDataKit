@@ -19,9 +19,18 @@ public sealed class WorkspaceProjectException(string message, int status, Except
 /// <param name="Failure">Why the fetch failed, in a sentence with no login in it; null when it worked.</param>
 public sealed record WorkspaceRemoteFetch(DateTimeOffset At, string? Head, bool Moved, string? Failure);
 
+/// <summary>One project of a hosted workspace as the server serves it, or why the workspace serves none (its workspace file is missing or does not read).</summary>
+public sealed record HostedProject(WorkspaceProjectRow Workspace, WorkspaceProject Project, AuthoringProject Served);
+
+/// <summary>A workspace this server hosts, with its projects as its workspace file lists them, or the sentence that says why the file does not read.</summary>
+public sealed record HostedWorkspace(WorkspaceProjectRow Row, string Root, WorkspaceLayout? File, string? Problem);
+
 /// <summary>
-/// The projects this server hosts (plan 22a GP31), kept in the <c>workspace</c> state module and served to the shared authoring calls (<see cref="IAuthoringProjects"/>, GP30). A project is a git repository: one the server made in
-/// <c>projects/&lt;id&gt;</c> of its directory, one cloned there from a git remote, or one already on this machine that an operator added by path. A project has a kind, which the server records and does not interpret.
+/// The workspaces this server hosts and their projects (plan 22a GP31), kept in the <c>workspace</c> state module and served to the shared authoring calls (<see cref="IAuthoringProjects"/>, GP30). A workspace is a git
+/// repository: one the server made in <c>projects/&lt;id&gt;</c> of its directory, one cloned there from a git remote, or one already on this machine that an operator added by path. Its projects are
+/// the folders its workspace file (<see cref="WorkspaceLayout"/>, <c>workspace.yaml</c> at the repository's root) lists, each with a kind; a repository without the file is refused, naming the file.
+/// A project is served under its name, which is unique on the server: a name two workspaces both list is served by neither, and the list of projects says why.
+/// Design: DbDataWorkspace/README.md#workspaces-and-projects
 /// <para>
 /// A project that follows a git remote (<see cref="WorkspaceProjectRemote"/>) is cloned and fetched through the server's outbound list (operation <c>git.fetch</c>), its drafts are pushed there
 /// (<c>git.push</c>), and its checkout is only ever the remote's branch. The remote's login is a <c>vault:</c> reference, read with <paramref name="secrets"/> each time the server connects and
@@ -60,17 +69,45 @@ public sealed partial class WorkspaceProjects(string directory, WorkspaceStore s
 
     public static bool IsValidId(string id) => IdPattern().IsMatch(id);
 
-    public string RootOf(WorkspaceProjectRow project) => project.Path ?? Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder, project.Id);
+    /// <summary>The checkout of a hosted workspace.</summary>
+    public string RootOf(WorkspaceProjectRow workspace) => workspace.Path ?? Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder, workspace.Id);
 
-    public AuthoringProject? Find(string id) => store.FindProject(id) is { } project ? new AuthoringProject(project.Id, RootOf(project), project.Remote?.Url) : null;
+    /// <summary>The workspaces this server hosts, each with its workspace file as its checkout holds it now, or why that file does not read.</summary>
+    public IReadOnlyList<HostedWorkspace> Workspaces() => [.. store.Projects().Select(row =>
+    {
+        var root = RootOf(row);
+        try { return new HostedWorkspace(row, root, WorkspaceLayout.Read(root), null); }
+        catch (WorkspaceLayoutException ex) { return new HostedWorkspace(row, root, null, ex.Message); }
+    })];
 
-    /// <summary>The login of the project's remote, read from its reference now; null for a project with no remote or a remote that needs none.</summary>
-    public GitCredential? CredentialFor(AuthoringProject project) => store.FindProject(project.Id)?.Remote is { } remote ? CredentialOf(remote) : null;
+    /// <summary>
+    /// Every project the server serves, in the order of its workspaces and of their files. A name two workspaces both list is left out, and <paramref name="problems"/> gets a sentence for it
+    /// (and for each workspace whose file does not read) under the workspace's id.
+    /// </summary>
+    public IReadOnlyList<HostedProject> Projects(IDictionary<string, string>? problems = null)
+    {
+        var all = Workspaces();
+        foreach (var w in all.Where(w => w.Problem is not null)) problems?.TryAdd(w.Row.Id, w.Problem!);
+        var listed = all.Where(w => w.File is not null).SelectMany(w => w.File!.Projects.Select(p => new HostedProject(w.Row, p,
+            new AuthoringProject(p.Name, w.Root, w.Row.Remote?.Url) { Workspace = w.Row.Id, Folder = p.Path, Kind = p.Kind }))).ToList();
+        var twice = listed.GroupBy(p => p.Project.Name).Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.Select(p => p.Workspace.Id).ToList());
+        foreach (var (name, holders) in twice)
+            foreach (var holder in holders) problems?.TryAdd(holder, $"The project name '{name}' is listed by the workspaces {string.Join(" and ", holders)}; a project's name is unique on the server, so neither serves it.");
+        return [.. listed.Where(p => !twice.ContainsKey(p.Project.Name))];
+    }
 
-    /// <summary>Fetches the project's remote into its checkout (the checkout becomes the remote's branch), or, for a project with none, reads the commit its checkout is at.</summary>
+    /// <summary>The project served under <paramref name="id"/>, or null.</summary>
+    public HostedProject? FindHosted(string id) => Projects().FirstOrDefault(p => p.Project.Name == id);
+
+    public AuthoringProject? Find(string id) => FindHosted(id)?.Served;
+
+    /// <summary>The login of the workspace's remote, read from its reference now; null for a workspace with no remote or a remote that needs none.</summary>
+    public GitCredential? CredentialFor(AuthoringProject project) => store.FindProject(project.Workspace)?.Remote is { } remote ? CredentialOf(remote) : null;
+
+    /// <summary>Fetches the workspace's remote into its checkout (the checkout becomes the remote's branch), or, for a workspace with none, reads the commit its checkout is at.</summary>
     public string Refresh(AuthoringProject project)
     {
-        if (store.FindProject(project.Id) is not { Remote: { } remote } row) return GitWorktrees.TipOf(project.Root, CurrentBranch(project.Root)) ?? throw new GitOperationException("The project has no commit yet.");
+        if (store.FindProject(project.Workspace) is not { Remote: { } remote } row) return GitWorktrees.TipOf(project.Root, CurrentBranch(project.Root)) ?? throw new GitOperationException("The project has no commit yet.");
         var fetched = Fetch(row, remote);
         return fetched.Failure is null ? fetched.Head! : throw new GitRemoteException(fetched.Failure);
     }
@@ -154,11 +191,12 @@ public sealed partial class WorkspaceProjects(string directory, WorkspaceStore s
             try
             {
                 var done = GitRemote.CloneOrUpdate(wanted.Url, wanted.Branch, folder, CredentialOf(wanted), Check("git.fetch"));
+                CheckFile(folder, id);
                 store.AddProject(id, kind, title, null, createdBy);
                 store.SetRemote(id, wanted with { Branch = done.Branch });
                 return store.FindProject(id)!;
             }
-            catch (Exception ex) when (ex is GitRemoteException or DbDataKit.Outbound.OutboundRefusedException or IOException or UnauthorizedAccessException or LibGit2Sharp.LibGit2SharpException)
+            catch (Exception ex) when (ex is GitRemoteException or DbDataKit.Outbound.OutboundRefusedException or IOException or UnauthorizedAccessException or LibGit2Sharp.LibGit2SharpException or WorkspaceProjectException)
             {
                 RemoveFolder(folder);
                 throw new WorkspaceProjectException($"The project could not be made from {GitRemote.Redact(wanted.Url)}: {ex.Message}", 409, ex);
@@ -209,59 +247,122 @@ public sealed partial class WorkspaceProjects(string directory, WorkspaceStore s
     }
 
     /// <summary>
-    /// Makes a new project: the folder <c>projects/&lt;id&gt;</c> becomes a git repository with a first commit in the person's name, and is hosted from then on. Nothing is overwritten: an id that is taken, or a folder that is already
-    /// there and not empty, is refused. An app project starts as the app template (plan 22a GP32, `DbDataKit.Apps.AppTemplate`), any other kind with a README; the attributes file is in both.
+    /// Makes a new project from its kind's template (an app: the app template, plan 22a GP32, <c>DbDataKit.Apps.AppTemplate</c>; any other kind its own), with a first commit in the person's name.
+    /// <list type="bullet">
+    /// <item>With no <paramref name="workspace"/>: a new workspace of the same name, the folder <c>projects/&lt;id&gt;</c> made a git repository whose workspace file lists the one project at its root.</item>
+    /// <item>With a <paramref name="workspace"/> the server does not host yet: that workspace is made, and the project is its folder <paramref name="folder"/> (its name when not given).</item>
+    /// <item>With a <paramref name="workspace"/> the server hosts: the project is added to it in the folder, with its line in the workspace file, committed on the workspace's branch. A workspace that
+    /// follows a git remote is changed only by a draft that is merged there, so it is refused.</item>
+    /// </list>
+    /// Nothing is overwritten: a project name the server serves, a folder that is there and not empty, and a folder inside another project's are refused. Returns the workspace.
     /// </summary>
-    public WorkspaceProjectRow Create(string id, string kind, string? title, GitAuthor author, string createdBy, string? template = null)
+    public WorkspaceProjectRow Create(string id, string kind, string? title, GitAuthor author, string createdBy, string? template = null, string? workspace = null, string? folder = null)
     {
         CheckId(id, kind);
         if (template is not null && Kinds.Find(kind)!.Templates.All(t => t.Name != template))
             throw new WorkspaceProjectException($"The {kind} kind has no template called '{template}' ({(Kinds.Find(kind)!.Templates.Count == 0 ? "it has none" : string.Join(", ", Kinds.Find(kind)!.Templates.Select(t => t.Name)))}).", 400);
+        if (workspace is not null && !IsValidId(workspace)) throw new WorkspaceProjectException($"'{workspace}' is not a workspace name: lower-case letters, digits, '-' and '_', starting with a letter or digit, at most 32.", 400);
+        var place = folder is null ? (workspace is null ? WorkspaceLayout.RootFolder : id) : WorkspaceLayout.NormalFolder(folder)
+            ?? throw new WorkspaceProjectException($"'{folder}' is not a folder of the repository: a relative path with '/' between the parts, no '..', no '.git'.", 400);
+        var workspaceId = workspace ?? id;
         lock (gate)
         {
-            if (store.FindProject(id) is not null) throw new WorkspaceProjectException($"This server already hosts a project called '{id}'.", 409);
-            var folder = Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder, id);
-            if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
-                throw new WorkspaceProjectException($"The server already has a folder for '{id}' that is not empty, so no project was made over it.", 409);
+            if (Find(id) is not null || (workspace is null && store.FindProject(id) is not null)) throw new WorkspaceProjectException($"This server already hosts a project called '{id}'.", 409);
+            if (store.FindProject(workspaceId) is { } existing) return AddTo(existing, id, kind, title, author, template, place);
+            var repository = Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceProjectsFolder, workspaceId);
+            if (Directory.Exists(repository) && Directory.EnumerateFileSystemEntries(repository).Any())
+                throw new WorkspaceProjectException($"The server already has a folder for '{workspaceId}' that is not empty, so no project was made over it.", 409);
             try
             {
-                var projectKind = Kinds.Require(kind);
-                // a new project starts as its kind's template (an app: the app template, plan 22a GP32), named for the project; made before the folder, so a kind that cannot make it leaves nothing behind
-                IReadOnlyList<ProjectKindFile> files;
-                try { files = projectKind.Template(id, title, template); }
-                catch (ProjectKindUnavailableException ex) { throw new WorkspaceProjectException(ex.Message, 409, ex); }
-                Directory.CreateDirectory(folder);
-                foreach (var file in files)
-                {
-                    var target = Path.Combine(folder, file.Path.Replace('/', Path.DirectorySeparatorChar));
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    File.WriteAllBytes(target, file.Content);
-                }
-                if (projectKind.GitIgnore is { } ignore) File.WriteAllText(Path.Combine(folder, ".gitignore"), ignore);
-                File.WriteAllText(Path.Combine(folder, ".gitattributes"), "* text=auto eol=lf\n");
-                LibGit2Sharp.Repository.Init(folder);
-                GitWorkspaceOperations.Commit(folder, $"New {kind} project", author);
-                store.AddProject(id, kind, title, null, createdBy);
-                return store.FindProject(id)!;
+                var file = new WorkspaceLayout([]).With(new WorkspaceProject(id, kind, place));
+                Directory.CreateDirectory(repository);
+                WriteTemplate(repository, id, kind, title, template, place);
+                file.Write(repository);
+                File.WriteAllText(Path.Combine(repository, ".gitattributes"), "* text=auto eol=lf\n");
+                LibGit2Sharp.Repository.Init(repository);
+                GitWorkspaceOperations.Commit(repository, $"New {kind} project", author);
+                store.AddProject(workspaceId, kind, title, null, createdBy);
+                return store.FindProject(workspaceId)!;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or GitOperationException or LibGit2Sharp.LibGit2SharpException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or GitOperationException or LibGit2Sharp.LibGit2SharpException or WorkspaceLayoutException or WorkspaceProjectException)
             {
                 // a half-made folder is removed so the name can be tried again
-                try
-                {
-                    if (Directory.Exists(folder))
-                    {
-                        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
-                        Directory.Delete(folder, true);
-                    }
-                }
-                catch (IOException) { }
-                throw new WorkspaceProjectException($"The project could not be made: {ex.Message}", 500, ex);
+                RemoveFolder(repository);
+                throw ex as WorkspaceProjectException ?? new WorkspaceProjectException($"The project could not be made: {ex.Message}", ex is WorkspaceLayoutException ? 400 : 500, ex);
             }
         }
     }
 
-    /// <summary>Hosts a repository that is already on this machine, in place (its folder is where merges land).</summary>
+    /// <summary>Adds a project to a workspace the server hosts: the kind's template in its folder and its line in the workspace file, committed on the workspace's branch.</summary>
+    private WorkspaceProjectRow AddTo(WorkspaceProjectRow workspace, string id, string kind, string? title, GitAuthor author, string? template, string place)
+    {
+        if (workspace.Remote is not null)
+            throw new WorkspaceProjectException($"The workspace '{workspace.Id}' follows a git remote, so it changes only by a draft merged there: add the project's folder and its line in {WorkspaceLayout.FileName} in a draft.", 409);
+        var root = RootOf(workspace);
+        WorkspaceLayout file;
+        try { file = WorkspaceLayout.Read(root).With(new WorkspaceProject(id, kind, place)); }
+        catch (WorkspaceLayoutException ex) { throw new WorkspaceProjectException(ex.Message, 409, ex); }
+        var target = Path.Combine(root, place.Replace('/', Path.DirectorySeparatorChar));
+        if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
+            throw new WorkspaceProjectException($"The workspace '{workspace.Id}' already has a folder {place} that is not empty, so no project was made over it.", 409);
+        try
+        {
+            WriteTemplate(root, id, kind, title, template, place);
+            file.Write(root);
+            GitWorkspaceOperations.Commit(root, $"New {kind} project {id}", author);
+            return workspace;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or GitOperationException or LibGit2Sharp.LibGit2SharpException)
+        {
+            // what was written is taken back, so the checkout is as it was
+            try
+            {
+                using var repo = new LibGit2Sharp.Repository(root);
+                repo.Reset(LibGit2Sharp.ResetMode.Hard, repo.Head.Tip);
+                if (Directory.Exists(target)) RemoveFolder(target);
+            }
+            catch (LibGit2Sharp.LibGit2SharpException) { }   // recovery: the original error is the one the person is told
+            throw new WorkspaceProjectException($"The project could not be added to '{workspace.Id}': {ex.Message}", 500, ex);
+        }
+    }
+
+    /// <summary>Writes the kind's template for project <paramref name="id"/> into its folder of <paramref name="repository"/>; a kind that cannot make it writes nothing.</summary>
+    private void WriteTemplate(string repository, string id, string kind, string? title, string? template, string place)
+    {
+        var projectKind = Kinds.Require(kind);
+        IReadOnlyList<ProjectKindFile> files;
+        try { files = projectKind.Template(id, title, template); }
+        catch (ProjectKindUnavailableException ex) { throw new WorkspaceProjectException(ex.Message, 409, ex); }
+        var folder = place == WorkspaceLayout.RootFolder ? repository : Path.Combine(repository, place.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(folder);
+        foreach (var file in files)
+        {
+            var target = Path.Combine(folder, file.Path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllBytes(target, file.Content);
+        }
+        if (projectKind.GitIgnore is { } ignore) File.WriteAllText(Path.Combine(folder, ".gitignore"), ignore);
+    }
+
+    /// <summary>
+    /// Refuses a repository that is not a workspace this server can host as <paramref name="workspace"/>: no workspace file or one that does not read (named), a kind the server does not know,
+    /// or a project name another workspace already serves.
+    /// </summary>
+    private void CheckFile(string root, string workspace)
+    {
+        WorkspaceLayout file;
+        try { file = WorkspaceLayout.Read(root); }
+        catch (WorkspaceLayoutException ex) { throw new WorkspaceProjectException(ex.Message, 400, ex); }
+        foreach (var project in file.Projects)
+        {
+            if (Kinds.Find(project.Kind) is null)
+                throw new WorkspaceProjectException($"{WorkspaceLayout.FileName}: the project '{project.Name}' is of the kind '{project.Kind}', which this server does not know ({string.Join(", ", Kinds.Names)}).", 400);
+            if (FindHosted(project.Name) is { } taken && taken.Workspace.Id != workspace)
+                throw new WorkspaceProjectException($"{WorkspaceLayout.FileName}: the project name '{project.Name}' is already served from the workspace '{taken.Workspace.Id}'; a project's name is unique on the server.", 409);
+        }
+    }
+
+    /// <summary>Hosts a repository that is already on this machine as the workspace <paramref name="id"/>, in place (its folder is where merges land). A repository without a workspace file is refused, naming the file.</summary>
     public WorkspaceProjectRow Add(string id, string kind, string? title, string path, string createdBy)
     {
         CheckId(id, kind);
@@ -269,6 +370,7 @@ public sealed partial class WorkspaceProjects(string directory, WorkspaceStore s
         if (!GitCommitService.IsRepositoryAt(full)) throw new WorkspaceProjectException($"'{full}' is not the folder of a git repository (it has no .git folder).", 400);
         lock (gate)
         {
+            CheckFile(full, id);
             if (!store.AddProject(id, kind, title, full, createdBy)) throw new WorkspaceProjectException($"This server already hosts a project called '{id}'.", 409);
             return store.FindProject(id)!;
         }

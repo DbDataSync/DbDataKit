@@ -17,7 +17,7 @@ public sealed class WorkspaceBuildTests
 {
     private const string Orders = """{"id":"orders","title":"Orders"}""";
 
-    private static WorkspaceAppSettings Real(NetworkIsolation isolation = NetworkIsolation.IfAvailable, int seconds = 120, string? bun = null, IReadOnlyList<string>? allowed = null) =>
+    internal static WorkspaceAppSettings Real(NetworkIsolation isolation = NetworkIsolation.IfAvailable, int seconds = 120, string? bun = null, IReadOnlyList<string>? allowed = null) =>
         new(AppStoreSupport.Require(), allowed, null, isolation, seconds, bun ?? NeedBun());
 
     /// <summary>The pinned Bun on this machine (the server refuses any other); the tests skip without it, and CI requires it.</summary>

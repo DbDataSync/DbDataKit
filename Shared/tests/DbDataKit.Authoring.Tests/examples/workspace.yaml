@@ -1,0 +1,5 @@
+schema: workspace/1
+projects:
+  models: {kind: build, path: models}
+  replication: {kind: sync, path: replication}
+  portal: {kind: app, path: apps/portal}

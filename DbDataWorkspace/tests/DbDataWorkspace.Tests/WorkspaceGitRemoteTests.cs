@@ -39,6 +39,7 @@ public sealed class WorkspaceGitRemoteTests
         Repository.Init(folder);
         using var repo = new Repository(folder);
         File.WriteAllText(Path.Combine(folder, "app.yaml"), "app: orders\ntitle: Orders\n");
+        File.WriteAllText(Path.Combine(folder, "workspace.yaml"), "schema: workspace/1\nprojects:\n  orders: {kind: app, path: .}\n");
         Directory.CreateDirectory(Path.Combine(folder, "views"));
         File.WriteAllText(Path.Combine(folder, "views", "orders.yaml"), "title: Orders\n");
         Commands.Stage(repo, "*");
