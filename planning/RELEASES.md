@@ -52,7 +52,7 @@ Each of these features has one design and one code path, in place of the several
 - No operation moves several definitions of different kinds, with their connections, as one. Within one service group and one channel,
   `PromoteWithDependencies` and `RollbackWithDependencies` (`DefinitionPublisher`) move a definition and the dependencies it pins in one transaction.
   The console's releases are an ordered list of promotions from one channel to another, which stops at the first failure and carries no bindings
-  (`ConsoleReleases`). Since ACTIONS-1 they also promote and approve action versions.
+  (`ConsoleReleases`). They also promote action versions and approve them.
 - A Build project's copy steps and Sync's replications are two separate ways to copy rows from one database to another.
 - What a definition needs from another is declared in several ways: `depends_on` with an exact version number, Build's mapped models (database tables a
   Build project reads and does not build), the connection slots of Runner package manifests, and the Store models, semantic models and Runner tasks an
@@ -342,6 +342,7 @@ A release can use a release from another workspace. No published web address is 
 | F5 | agreed | Each new file format is listed in `docs/formats.json`, and each has a screen that edits it or a written reason for having none (both are existing repository rules). |
 | F6 | agreed | A deployment is kept in the console's configuration repository and edited on a console screen. |
 | F7 | added | A plain list of names is allowed where an entry has no properties, such as a release's `includes`. A Build model file that refers to a replication mapping keeps the Build model file format. Each of the three new file formats starts at version 1 and may change in place until the owner marks it stable. |
+| F8 | agreed | The new workspace file takes the schema name `workspace/1`. The Workspace server's own settings file (`workspace.yaml` in its configuration folder, `workspace-settings` in `docs/formats.json`), which is `schema: workspace/N` today, moves to a new schema name in phase 1. |
 
 The sections of each file (added, from the examples):
 
@@ -410,9 +411,10 @@ The sections of each file (added, from the examples):
 | # | Status | Requirement |
 | --- | --- | --- |
 | A1 | agreed | A deployment creates the app instances of the apps in its release, and gives their titles and settings. An app instance changes only when its deployment gets a new revision. |
-| A2 | agreed | An app instance's default address is the path `/-/apps/<deployment>/<app>/` on the Gateway. A subdomain or domain reaches it only where an administrator sets one up. |
+| A2 | agreed | An app instance's default address is the path `/-/apps/<deployment>/<app>/` on the Gateway. A subdomain or domain reaches it only where an administrator sets one up. This replaces today's `/-/apps/<instance>/`. It changes `docs/architecture.md` ("an app instance is at `/-/apps/<instance>/`", under "Planned architecture changes") and the rule that an instance's name is its own, chosen by the person who makes it (`docs/apps.md`, "Addresses"); both changes need the owner's approval when the phase that builds A2 lands. |
 | A3 | agreed | App previews (short-lived copies for trying unmerged changes) stay outside deployments. Approving the exact code of an app that needs that approval is part of approving the deployment. |
 | A4 | open | How an app's roles follow the new per-deployment names, and which deployment a task started by an app runs in. |
+| A5 | open | How the path `/-/apps/<deployment>/<app>/` sits beside a portal's mount paths, such as `/-/apps/hub/reports/` for the instance mounted at `reports` in the portal `hub`: `/-/apps/sales-eu/billing/` could be the app `billing` of the deployment `sales-eu` or the mount path `billing` of a portal `sales-eu`. Previews, which stay outside deployments (requirement A3), are at `/-/apps/<instance>/` today: a preview named `team-a` serves every path under `/-/apps/team-a/`, which includes the address of the app `tasks` of a deployment `team-a`. |
 
 ### Build and Sync
 
@@ -439,18 +441,72 @@ The sections of each file (added, from the examples):
 
 ### Slim dev and test environments (a later design)
 
-A dev or test deployment that builds only the tables that changed, and reads the unchanged ones from the `prod` deployment (as a need filled by it).
+This design covers, and is meant to make possible, dev and test deployments that are slim or partly virtualized. It carries forward the open design
+of CHANNELS, "How a test refresh reads the models it does not build, and where Build's test target is", and replaces it and CHANNELS-4's approach.
 
-Agreed: it starts with limits, to be loosened later: on PostgreSQL both deployments use one database, and on SQL Server one server, because a query
-cannot otherwise join their tables.
+A slim dev or test deployment builds only the tables that changed, and reads the unchanged ones from the `prod` deployment. It is for testing a
+change to a warehouse end to end with what uses it (a semantic model, an entity model, an app) without rebuilding the warehouse. For a new model
+`fact_returns` in `dw`, the test refresh builds `fact_returns` and its dependents into the test deployment's tables and reads the unchanged
+`dim_customer` and `dim_date` from `dw`, as dbt's `--defer` does. A sample build is an option of each run, for fast iteration.
+
+| What | Status |
+| --- | --- |
+| It starts with limits, loosened later: on PostgreSQL both deployments use one database, and on SQL Server one server, because a query cannot otherwise join their tables. | agreed |
+| On SQL Server, a view in the test database in place of a three-part name (`dw_test.sales.customers` as a view over `dw.sales.customers`) lets a test refresh read production's unchanged models where they are. | agreed |
+| Copying production's tables into the test deployment's database is allowed, but never automatic and not always in full: a person chooses which tables are copied and how much, such as with a filter or a sample. | agreed |
+| Fully virtual environments, such as SQLMesh's views over tables named by a hash of their definition, are not used. A DBA must be able to tell from a table's name which environments it serves. This holds for the physical names of requirement N1 too: they are readable and name the deployment. | agreed; its application to N1 is added |
+| How PostgreSQL reads production: `postgres_fdw` with Kerberos delegation, so that no password is stored in the database; schemas beside production's; or copies. Who makes the views, and how a test refresh knows which tables are views and which are copies. | open |
+| A slim deployment reads models of its own release from production, so it is not a need: a need is something the release does not contain. It needs a word of its own, so that "need" is not stretched to cover it. | added |
+| The table a slim deployment builds in place of production's is a lineage node of its own, marked with its deployment. CHANNELS-4 marked it with the channel. | added |
+
+Under every option, Build's conformance suite on SQL Server and PostgreSQL shows that a test refresh writes nothing into production's tables.
+
+**Why it is hard today.** A Build refresh runs each query on one connection, and Build never joins across two. On SQL Server a query can read another
+database on the same server by a three-part name, which Build does not write today. On PostgreSQL a query cannot read another database without an
+extension (`postgres_fdw` or `dblink`). Every slot a Build package declares is a write slot, so a test channel binds each one itself and none
+inherits production's binding: binding `warehouse` in `test` to a database `dw_test` moves the reads there too. Making `dw_test` needs a server-level
+right (`CREATE ANY DATABASE` on SQL Server, `CREATEDB` on PostgreSQL) that the write login lacks. A Runner task can make it with a slot of its own bound
+to a login that has the right, on `master` or `postgres`, and the person approves its exact statements; or an administrator makes it by hand. On
+PostgreSQL `CREATE DATABASE` cannot run inside a transaction.
+
+**How the target became a separate database.** The first design of test targets put a test refresh's tables in a schema beside production's
+(`<schema>_<channel>`), a separate file on DuckDB, and a schema made by hand on Oracle. A later review of CHANNELS made the target a Runner task whose
+statements a person approves, and gave the test channel's write slot a connection of its own. Because a Build connection points at a database and
+the models name their own schemas (`sales.customers`), that second connection keeps writes out of production only when it points at another
+database. Nobody chose a database over schemas; the PostgreSQL problem comes from that step.
+
+**The options, as CHANNELS left them.** The scenario: Ana changes the model `orders` of the project `shop`, whose target is the connection
+`warehouse` (database `dw`). `orders` reads the unchanged model `customers` and the mapped model `products`; `order_totals` reads `orders`.
+
+| Option | A test refresh reads | A test refresh writes | Same on both engines | What can go wrong |
+| --- | --- | --- | --- | --- |
+| 1. Copy in: a second database; the unchanged and mapped models are copied in from production through a read slot | production, with the read login | `dw_test` | yes | each refresh copies the unchanged tables in full |
+| 2. Schemas on PostgreSQL, a second database read by three-part names on SQL Server | production in place | schemas in `dw`, or `dw_test` | no | two behaviours to keep correct; option 5's costs on PostgreSQL |
+| 3. Build every model into a second database | production's sources in full | `dw_test` | yes | as long as production's refresh |
+| 4. `postgres_fdw` | production through the extension | `dw_test` | no | a password kept in the database, outside the vault, against the rules for secrets and connections |
+| 5. Schemas beside production's on both engines (`sales__test` beside `sales`), each reference renamed per deployment | production in place | schemas in `dw` | yes | see below |
+| 6. A Sync replication keeps the unchanged tables current in a second database | `dw_test` | `dw_test` | yes | a second project; copying only changed rows needs change tracking on `dw` |
+| 7. An administrator restores a copy of production as `dw_test`, outside the suite | `dw_test` | `dw_test` | yes | as old as its last restore; holds all of production's data |
+
+Option 5's costs: a native model is never lowered, so the rename cannot reach it and it writes where its SQL says; Build's tracking tables are
+shared with production unless they are renamed too; the write login needs the right to create schemas; on PostgreSQL a name is at most 63
+characters, so a suffix can make a name too long; the tables take production's backups and space.
+
+CHANNELS recommended option 1, the only one that builds only the changed models with no second project, no restore and the same behaviour on both
+engines. Two things in this design change that: the agreed one-database limit on PostgreSQL points to schemas side by side (options 2 and 5), which
+need logical and physical names (requirement N1); and option 1's copies are Build copy steps, which requirement B1 removes, so a copy would be a
+Sync mapping (option 6).
 
 ## Phases
 
 The owner agreed this order. The "Done when" of each phase is added and not yet agreed.
 
+No phase starts, and no task is written for one, until the owner says so. This holds after the open decisions are answered too: answering them
+does not start a phase.
+
 | # | Phase | Done when |
 | --- | --- | --- |
-| 1 | Words, file format rules, the identifying keys and the description of a graph node (requirement O2); the lifecycle in every stored record that names a channel (requirements L1 to L5); `release/1` renamed | `docs/formats.md` states requirements F1 to F3; the keys and the node description are written down |
+| 1 | Words, file format rules, the identifying keys and the description of a graph node (requirement O2); the lifecycle in every stored record that names a channel (requirements L1 to L5); `release/1` renamed; the Workspace server's settings file moved off `workspace/N` (requirement F8) | `docs/formats.md` states requirements F1 to F3; the keys and the node description are written down |
 | 2 | Workspaces and projects | one repository holds two projects of different kinds, each edited, checked and built |
 | 3 | Dependencies: one way to declare what a definition reads, needs and offers; column-level compatibility checks; lineage across projects of every kind and referenced workspaces | a change that removes a column another project (of any kind) reads is refused, naming the project that reads it; no second dependency mechanism is left for what this one covers |
 | 4 | Sync and Build | a Build project's run runs a scheduled replication mapping in order, and no Build copy step remains |
@@ -484,7 +540,7 @@ Two faults in the current product, to fix without waiting for this design. Both 
 | --- | --- | --- |
 | `LINEAGE-1`, `MASTERDATA-3`, `RUNNER-8` | they extend lineage, which the dependency system defines | 3 |
 | `CONNECTIONS.md`, "Direction" | it has a channel fill a connection slot, where in this design a deployment does; and Build and Sync move to the shared connection code earlier | 4, 6 |
-| `CHANNELS-4` and the open design "How a test refresh reads the models it does not build" | becomes slim dev and test environments | later |
+| `CHANNELS-4` (held on this subject) | its approach is replaced by [Slim dev and test environments](#slim-dev-and-test-environments-a-later-design), which also carries forward CHANNELS' open design "How a test refresh reads the models it does not build" | later |
 | `MASTERDATA-4` (model instances) | model instances are defined again | 8 |
 | `AGENTS-6` (queued, not started) | it adds an agent model binding and a promotion rule that deployments replace | 6 |
 | `PUBLISHING-2`, `-3`, `-7` | publishing routes, the approver's signature and who activates a version all change | 5, 6 |
@@ -537,7 +593,7 @@ Requirements D12, A4, N5 and P10, and:
 
 ## Tasks
 
-None. Tasks are written one phase at a time, when the owner asks.
+None. Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered.
 
 ## Proposed decisions
 
