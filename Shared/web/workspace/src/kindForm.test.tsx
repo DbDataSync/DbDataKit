@@ -40,11 +40,11 @@ function fakeServer() {
     const path = decodeURIComponent(new URL(String(input), 'http://localhost').pathname)
     if (path === '/api/auth/status') return reply({ authenticated: true, role: 'admin', name: 'ana' })
     if (path === '/api/v1/project-kinds') return reply({ kinds: [checklist] })
-    if (path === '/api/v1/projects') return reply({ projects: [{ id: 'opening', kind: 'checklist', title: null, created: '', workspaces: 1 }] })
-    const m = /^\/api\/v1\/projects\/([^/]+)\/workspaces(?:\/([^/]+)(?:\/(.*))?)?$/.exec(path)
+    if (path === '/api/v1/workspaces') return reply({ projects: [{ id: 'opening', kind: 'checklist', title: null, created: '', drafts: 1 }] })
+    const m = /^\/api\/v1\/workspaces\/([^/]+)\/drafts(?:\/([^/]+)(?:\/projects\/[^/]+)?(?:\/(.*))?)?$/.exec(path)
     if (!m) return reply({ error: 'no' }, 404)
     const [, project, id, rest] = m
-    if (!id) return reply({ workspaces: [{ id: 'ws-a', project, name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
+    if (!id) return reply({ drafts: [{ id: 'ws-a', project, name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
     if (rest === 'files') return reply({ files: Object.keys(files).sort().map((p) => ({ path: p, size: files[p].length })), truncated: false, max_file_bytes: 1 })
     if (rest?.startsWith('files/')) { const p = rest.slice('files/'.length); return p in files ? reply({ path: p, content: files[p] }) : reply({ error: 'none' }, 404) }
     if (rest === 'check') return reply({ kind: 'checklist', ok: true, diagnostics: [] })
@@ -76,7 +76,7 @@ describe('a file of a kind added by the recipe', () => {
   afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); vi.unstubAllGlobals() })
 
   it('opens as the form of the schema the server gives for it', async () => {
-    await mount('/opening/ws-a/files/checklist.yaml')
+    await mount('/opening/opening/ws-a/files/checklist.yaml')
     await vi.waitFor(() => expect(q('[data-testid="wsp-structured"]')).not.toBeNull())
     expect(q('[data-testid="wsp-structured"]')!.dataset.kindPath).toBe('checklist.yaml')
     expect(q('[data-testid="wsp-structured-summary"]')!.textContent).toBe('A Checklist checklist')
@@ -84,7 +84,7 @@ describe('a file of a kind added by the recipe', () => {
   })
 
   it('opens a file the kind has no form for as text', async () => {
-    await mount('/opening/ws-a/files/notes.yaml')
+    await mount('/opening/opening/ws-a/files/notes.yaml')
     await vi.waitFor(() => expect((q('[data-testid="wsp-code"]') as HTMLTextAreaElement | null)?.value).toBe('free: text\n'))
     expect(q('[data-testid="wsp-structured"]')).toBeNull()
   })

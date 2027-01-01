@@ -31,22 +31,22 @@ function fakeConsole() {
     const path = decodeURIComponent(url.pathname)
     asked.push({ path: `${init?.method ?? 'GET'} ${path}${url.search}`, body: init?.body ? JSON.parse(String(init.body)) : null })
     if (init?.method === 'PUT') writes.push(path)
-    const draft = '/relay/ws-1/api/v1/projects/crm-to-dw/workspaces/ws'
-    if (path === `${draft}/files`) return reply({ files: [{ path: 'catalog-cache.yaml', size: 1 }, { path: 'config/connections/crm.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
-    if (path === `${draft}/files/catalog-cache.yaml`) return reply({ path: 'catalog-cache.yaml', content: CACHE })
+    const draft = '/relay/ws-1/api/v1/workspaces/crm-to-dw/drafts/ws'
+    if (path === `${draft}/projects/crm-to-dw/files`) return reply({ files: [{ path: 'catalog-cache.yaml', size: 1 }, { path: 'config/connections/crm.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
+    if (path === `${draft}/projects/crm-to-dw/files/catalog-cache.yaml`) return reply({ path: 'catalog-cache.yaml', content: CACHE })
     if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: 'ws-1', name: 'Workspace', product: PRODUCT.workspace }])
-    if (path === '/api/workspace-catalog/ws-1/crm-to-dw/channels') {
+    if (path === '/api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/channels') {
       return reply({
         package: 'crm-to-dw', connection: 'crm', slot: 'crm', runner: 'r-1', runner_name: 'runners-eu', default: 'dev',
         channels: [{ channel: 'dev', production: false, bound: true, bound_to: 'crm_dev' }, { channel: 'prod', production: true, bound: true, bound_to: 'crm' }],
       })
     }
     const base = { run_id: 'run-1', link: '/servers/r-1/runs?run=run-1', runner: 'r-1', runner_name: 'runners-eu', connection: 'crm' }
-    if (path === '/api/workspace-catalog/ws-1/crm-to-dw/read') {
+    if (path === '/api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read') {
       const body = JSON.parse(String(init!.body)) as { channel: string }
       return reply({ ...base, state: 'running', channel: body.channel, production: body.channel === 'prod' }, 202)
     }
-    if (path === '/api/workspace-catalog/ws-1/crm-to-dw/read/run-1') {
+    if (path === '/api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read/run-1') {
       const channel = url.searchParams.get('channel')!
       return reply({ ...base, state: 'done', channel, production: channel === 'prod', cache: ANSWER.replace("channel: 'dev'", `channel: '${channel}'`), tables: 1, columns: 2 })
     }
@@ -105,9 +105,9 @@ describe('Refresh of a table on the Catalog tab', () => {
     await choose('[data-testid="wsp-runner-refresh-table"]', 'dbo.accounts')
     await click('[data-testid="wsp-refresh-go"]')
 
-    const read = server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/crm-to-dw/read')
+    const read = server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read')
     expect(read?.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'crm', schema: 'dbo', table: 'accounts' })
-    expect(server.asked.some((a) => a.path.startsWith('GET /api/workspace-catalog/ws-1/crm-to-dw/read/run-1?runner=r-1&channel=dev&connection=crm'))).toBe(true)
+    expect(server.asked.some((a) => a.path.startsWith('GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read/run-1?runner=r-1&channel=dev&connection=crm'))).toBe(true)
     expect(q('[data-testid="wsp-refresh-summary"]')?.textContent).toBe('1 column added')
     expect(draftText).toBeUndefined()
 
@@ -129,7 +129,7 @@ describe('Refresh of a table on the Catalog tab', () => {
     expect(q('[data-testid="wsp-channel-production"]')?.textContent).toContain('This reads production')
     expect((q('[data-testid="wsp-refresh-go"]') as HTMLButtonElement).disabled).toBe(false)
     await click('[data-testid="wsp-refresh-go"]')
-    expect(server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/crm-to-dw/read')?.body).toMatchObject({ channel: 'prod' })
+    expect(server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read')?.body).toMatchObject({ channel: 'prod' })
     expect(q('[data-testid="wsp-refresh-summary"]')?.textContent).toBe('1 column added')
   })
 })

@@ -10,7 +10,12 @@ export { MAX_UNSAVED_FILES, isQuestionPath, unsavedOf, type Unsaved } from '@dbd
 import type { Unsaved } from '@dbdatakit/workspace'
 
 const enc = encodeURIComponent
-const sync = (project: string, id: string) => `/api/v1/projects/${enc(project)}/workspaces/${enc(id)}/sync`
+/** A project's sync routes in a draft; the project is named by its key, `<workspace>/<project>` or the name alone when the workspace has the same name. */
+const sync = (project: string, id: string) => {
+  const slash = project.indexOf('/')
+  const [workspace, name] = slash < 0 ? [project, project] : [project.slice(0, slash), project.slice(slash + 1)]
+  return `/api/v1/workspaces/${enc(workspace)}/drafts/${enc(id)}/projects/${enc(name)}/sync`
+}
 const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
 const withUnsaved = (body: Record<string, unknown>, unsaved: Unsaved) => (Object.keys(unsaved).length > 0 ? { ...body, unsaved } : body)
 

@@ -7,7 +7,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataWorkspace.Server;
 
 /// <summary>
-/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-workspace server run</c>, <c>project add|create|list</c>, <c>workspace list</c>, <c>state</c>, <c>secret</c>, <c>service</c> and <c>health check</c>. <c>--repo</c> names the server's directory
+/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-workspace server run</c>, <c>project add|create|list</c>, <c>draft list</c>, <c>state</c>, <c>secret</c>, <c>service</c> and <c>health check</c>. <c>--repo</c> names the server's directory
 /// (<see cref="WorkspaceSettings.DirectoryVariable"/> by default), as it does for the other products' server verbs.
 /// </summary>
 public static class WorkspaceCli
@@ -41,7 +41,7 @@ public static class WorkspaceCli
             })]),
         JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf([.. args.Get("repo") is { } repo ? new[] { "--repo", repo } : []], environment))),
         WorkspaceAdminCommand.Project(environment),
-        WorkspaceAdminCommand.Workspace(environment),
+        WorkspaceAdminCommand.Draft(environment),
         StateNoun(environment),
         OutboundNoun(environment),
         // the store is opened (and its key made on first use) only for the secret verbs

@@ -9,7 +9,7 @@ namespace DbDataKit.Authoring.Tests;
 /// <summary>The file commands of a workspace (plan 22a, GP35a) on the app project: list, read, write, move and delete in a draft, with the roles they need and a path that cannot leave the draft.</summary>
 public sealed partial class WorkspaceApiTests
 {
-    private static string Files(string id, string? path = null) => $"/api/v1/projects/orders/workspaces/{id}/files" + (path is null ? "" : "/" + path);
+    private static string Files(string id, string? path = null) => $"/api/v1/workspaces/orders/drafts/{id}/files" + (path is null ? "" : "/" + path);
 
     private static string Put(string content) => new JsonObject { ["content"] = content }.ToJsonString();
 
@@ -41,12 +41,12 @@ public sealed partial class WorkspaceApiTests
         Assert.Equal("kind: grid\ntitle: Customers\n", File.ReadAllText(Path.Combine(FolderOf(id), "views", "new", "customers.yaml")));
         Assert.False(File.Exists(Path.Combine(app1, "views", "new", "customers.yaml")));
 
-        Assert.Equal(HttpStatusCode.OK, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/move", """{"from":"views/new/customers.yaml","to":"views/customers.yaml"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/move", """{"from":"views/new/customers.yaml","to":"views/customers.yaml"}""")).StatusCode);
         Assert.True(File.Exists(Path.Combine(FolderOf(id), "views", "customers.yaml")));
         Assert.False(Directory.Exists(Path.Combine(FolderOf(id), "views", "new")));      // the folder it left empty goes
-        Assert.Equal(HttpStatusCode.Conflict, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/move", """{"from":"views/customers.yaml","to":"views/orders.yaml"}""")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/move", """{"from":"nope","to":"x"}""")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/move", """{"from":"app.yaml"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/move", """{"from":"views/customers.yaml","to":"views/orders.yaml"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/move", """{"from":"nope","to":"x"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/move", """{"from":"app.yaml"}""")).StatusCode);
 
         Assert.Equal(HttpStatusCode.NoContent, (await AsAda(HttpMethod.Delete, Files(id, "views/customers.yaml"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Delete, Files(id, "views/customers.yaml"))).StatusCode);
@@ -54,9 +54,9 @@ public sealed partial class WorkspaceApiTests
 
         // a commit takes what the commands left: the new file is not in it, the changed one is
         await AsAda(HttpMethod.Put, Files(id, "views/orders.yaml"), Put("kind: form\n"));
-        var committed = await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Edit the grid"}"""));
+        var committed = await Json(await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"Edit the grid"}"""));
         Assert.True((bool)committed["committed"]!);
-        var changes = (await Json(await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/changes")))["changes"]!.AsArray();
+        var changes = (await Json(await AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/changes")))["changes"]!.AsArray();
         Assert.Equal(["views/orders.yaml"], changes.Select(c => (string)c!["path"]!));
     }
 
@@ -68,14 +68,14 @@ public sealed partial class WorkspaceApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await Send("vic", ServerRole.Viewer, HttpMethod.Put, Files(id, "a.yaml"), Put("x"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send("bob", ServerRole.Author, HttpMethod.Put, Files(id, "a.yaml"), Put("x"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send("bob", ServerRole.Author, HttpMethod.Delete, Files(id, "app.yaml"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send("bob", ServerRole.Author, HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/move", """{"from":"app.yaml","to":"b.yaml"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send("bob", ServerRole.Author, HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/move", """{"from":"app.yaml","to":"b.yaml"}""")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send("vic", ServerRole.Viewer, HttpMethod.Delete, Files(id, "app.yaml"))).StatusCode);
         Assert.True(File.Exists(Path.Combine(FolderOf(id), "app.yaml")));
         Assert.False(File.Exists(Path.Combine(FolderOf(id), "a.yaml")));
         Assert.DoesNotContain(changes, c => c.Kind.StartsWith("file-", StringComparison.Ordinal));
 
         await AsAda(HttpMethod.Put, Files(id, "a.yaml"), Put("x"));
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/move", """{"from":"a.yaml","to":"b.yaml"}""");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/move", """{"from":"a.yaml","to":"b.yaml"}""");
         await AsAda(HttpMethod.Delete, Files(id, "b.yaml"));
         Assert.Equal([("file-written", "a.yaml"), ("file-moved", "a.yaml -> b.yaml"), ("file-deleted", "b.yaml")],
             changes.Where(c => c.Kind.StartsWith("file-", StringComparison.Ordinal)).Select(c => (c.Kind, c.Detail!)));
@@ -110,7 +110,7 @@ public sealed partial class WorkspaceApiTests
     public async Task A_move_into_or_out_of_places_it_must_not_reach_is_refused_in_the_body_where_the_client_cannot_tidy_it()
     {
         var id = await Draft();
-        var url = $"/api/v1/projects/orders/workspaces/{id}/move";
+        var url = $"/api/v1/workspaces/orders/drafts/{id}/move";
 
         foreach (var to in new[] { "../escaped.yaml", "views/../../escaped.yaml", "/etc/passwd", ".git/hooks/post-commit", "C:/x", "..\\x" })
         {

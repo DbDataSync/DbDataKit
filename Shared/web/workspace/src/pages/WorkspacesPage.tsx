@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Link, OutboundList, useIsAdmin } from '@dbdatakit/shell'
-import { workspaceApi, type ProjectSummary, type RemoteInput, type WorkspaceSummary } from '../api'
+import { projectKey, workspaceApi, type ProjectSummary, type RemoteInput, type WorkspaceSummary } from '../api'
 import { PROJECT_KIND } from '../projectKinds'
 import { abandonState, createState, describeEvent, publishesTo, remoteLine, remoteProblem, templatesOf, templateToSend } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
+import { draftPath } from '../designers'
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '')
 
@@ -38,7 +39,7 @@ function WorkspaceRow({ project, workspace, canWrite }: { project: string; works
       <td>{when(workspace.created)}</td>
       <td>
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Link to={`/${encodeURIComponent(project)}/${encodeURIComponent(workspace.id)}`} className="btn btn-primary" data-testid={`ws-open-${workspace.id}`}>Open</Link>
+          <Link to={draftPath(project, workspace.id)} className="btn btn-primary" data-testid={`ws-open-${workspace.id}`}>Open</Link>
           <button type="button" className="btn" data-testid={`ws-history-toggle-${workspace.id}`} onClick={() => setShowHistory((v) => !v)}>{showHistory ? 'Hide history' : 'History'}</button>
           {!asking && <button type="button" className="btn" disabled={!can.enabled} title={can.why ?? undefined} data-testid={`ws-abandon-${workspace.id}`} onClick={() => setAsking(true)}>Abandon</button>}
           {asking && (
@@ -77,9 +78,9 @@ export function ProjectRemoteSection({ project, canWrite }: { project: ProjectSu
   const client = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({ url: '', branch: '', credential: '' })
-  const fetched = useQuery({ queryKey: ['workspace', 'remote', project.id], queryFn: () => workspaceApi.fetchRemote(project.id), enabled: !!project.remote, staleTime: 30_000 })
+  const fetched = useQuery({ queryKey: ['workspace', 'remote', projectKey(project)], queryFn: () => workspaceApi.fetchRemote(projectKey(project)), enabled: !!project.remote, staleTime: 30_000 })
   const save = useMutation({
-    mutationFn: (remote: RemoteInput | null) => workspaceApi.setRemote(project.id, remote),
+    mutationFn: (remote: RemoteInput | null) => workspaceApi.setRemote(projectKey(project), remote),
     onSuccess: async () => { setEditing(false); await client.invalidateQueries({ queryKey: ['workspace'] }) },
   })
   const remote = fetched.data ?? project.remote ?? null
@@ -115,9 +116,9 @@ export function ProjectRemoteSection({ project, canWrite }: { project: ProjectSu
 function ProjectCard({ project, canWrite }: { project: ProjectSummary; canWrite: boolean }) {
   const client = useQueryClient()
   const [name, setName] = useState('')
-  const workspaces = useQuery({ queryKey: ['workspace', 'list', project.id], queryFn: () => workspaceApi.workspaces(project.id) })
+  const workspaces = useQuery({ queryKey: ['workspace', 'list', projectKey(project)], queryFn: () => workspaceApi.workspaces(projectKey(project)) })
   const create = useMutation({
-    mutationFn: () => workspaceApi.createWorkspace(project.id, name),
+    mutationFn: () => workspaceApi.createWorkspace(projectKey(project), name),
     onSuccess: async () => { setName(''); await client.invalidateQueries({ queryKey: ['workspace'] }) },
   })
   const state = createState({ name, canWrite, busy: create.isPending, what: 'workspace', taken: (workspaces.data ?? []).filter((w) => w.mine).map((w) => w.name) })
@@ -132,7 +133,7 @@ function ProjectCard({ project, canWrite }: { project: ProjectSummary; canWrite:
         {(workspaces.data?.length ?? 0) > 0 && (
           <table className="table" data-testid={`ws-table-${project.id}`}>
             <thead><tr><th>Name</th><th>Owner</th><th>Branch</th><th>Made</th><th /></tr></thead>
-            <tbody>{(workspaces.data ?? []).map((w) => <WorkspaceRow key={w.id} project={project.id} workspace={w} canWrite={canWrite} />)}</tbody>
+            <tbody>{(workspaces.data ?? []).map((w) => <WorkspaceRow key={w.id} project={projectKey(project)} workspace={w} canWrite={canWrite} />)}</tbody>
           </table>
         )}
         <form className="row" style={{ gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); if (state.enabled) create.mutate() }}>
@@ -215,7 +216,7 @@ export function WorkspacesPage() {
         <ErrorBanner error={projects.error} />
         {projects.isLoading && <div className="empty" data-testid="ws-projects-loading">Loading...</div>}
         {projects.data?.length === 0 && <div className="empty" data-testid="ws-projects-empty">This server hosts no project yet.{canWrite ? ' Make one with New project.' : ''}</div>}
-        {(projects.data ?? []).map((p) => <ProjectCard key={p.id} project={p} canWrite={canWrite} />)}
+        {(projects.data ?? []).map((p) => <ProjectCard key={projectKey(p)} project={p} canWrite={canWrite} />)}
         <OutboundList api={{ get: workspaceApi.outbound, set: workspaceApi.setOutbound }} canEdit={canWrite} server="the Workspace" queryKey={['workspace']} />
       </div>
     </WorkspaceShell>

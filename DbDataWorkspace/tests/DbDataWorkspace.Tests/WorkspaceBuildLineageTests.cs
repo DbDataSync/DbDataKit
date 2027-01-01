@@ -21,19 +21,19 @@ public sealed class WorkspaceBuildLineageTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/shop/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/shop/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Lineage(WorkspaceHarness server, string id, string json = "{}") =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/lineage", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/shop/drafts/{id}/projects/shop/lineage", json);
 
     [Fact]
     public async Task The_edges_of_every_output_column_come_back_as_the_tool_printed_them()
     {
         await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Fake());
         var id = await DraftAsync(server);
-        await server.AsAda(HttpMethod.Put, $"/api/v1/projects/shop/workspaces/{id}/files/models/marts/orders.sql", new JsonObject { ["content"] = "SELECT 1 AS id\n" }.ToJsonString());
+        await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/shop/drafts/{id}/files/models/marts/orders.sql", new JsonObject { ["content"] = "SELECT 1 AS id\n" }.ToJsonString());
 
         var answer = await Lineage(server, id);
         Assert.Equal(HttpStatusCode.OK, answer.Response.StatusCode);
@@ -66,7 +66,7 @@ public sealed class WorkspaceBuildLineageTests
     {
         await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Fake());
         var id = await DraftAsync(server);
-        await server.AsAda(HttpMethod.Put, $"/api/v1/projects/shop/workspaces/{id}/files/models/marts/orders.sql", new JsonObject { ["content"] = "SELECT * FROM broken\n" }.ToJsonString());
+        await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/shop/drafts/{id}/files/models/marts/orders.sql", new JsonObject { ["content"] = "SELECT * FROM broken\n" }.ToJsonString());
 
         var answer = await Lineage(server, id);
         Assert.False((bool)answer.Body!["ok"]!);
@@ -93,11 +93,11 @@ public sealed class WorkspaceBuildLineageTests
     {
         await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Fake());
         var id = await DraftAsync(server);
-        Assert.Equal(HttpStatusCode.OK, (await server.Send("vic", ServerRole.Viewer, HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/lineage", "{}")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await server.Send("vic", ServerRole.Viewer, HttpMethod.Post, $"/api/v1/workspaces/shop/drafts/{id}/projects/shop/lineage", "{}")).Response.StatusCode);
 
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
-        var other = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders-set/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        Assert.Equal(HttpStatusCode.Conflict, (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{other}/lineage", "{}")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
+        var other = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders-set/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Conflict, (await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{other}/projects/orders-set/lineage", "{}")).Response.StatusCode);
     }
 
     [Fact]

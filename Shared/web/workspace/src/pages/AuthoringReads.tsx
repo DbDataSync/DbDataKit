@@ -9,7 +9,7 @@ import {
 import { productionWarning, workspaceServerOf, type CatalogReader, type ChannelList } from '../catalogRefresh'
 import { developmentLoginApi, developmentLoginLine, developmentLoginWarning, developmentLoginWarnings, type DevelopmentLoginAnswer, type DevelopmentLoginRequest } from '../developmentLogin'
 import { useDraftOrNull } from '../draft'
-import { deployApi, useHostedServer, useRunnerVersion, type DeployAnswer, type RunnerVersion } from '../deploys'
+import { deployApi, deployPlace, useHostedServer, useRunnerVersion, type DeployAnswer, type RunnerVersion } from '../deploys'
 import { ReadsProduction, RunnerWarning } from './ProductionReadWarning'
 import { findingsSummary, PREFLIGHT_STEP, PREFLIGHT_TASK, PreflightFindings, preflightFindingsOf } from './PreflightCard'
 
@@ -249,7 +249,7 @@ export function usePublishedChannels(project: string, id: string, task?: string)
   const server = useHostedServer()
   const deploys = useQuery({
     queryKey: ['console', 'deploys', server, project, id, 'per-channel'],
-    queryFn: async () => newestPerChannel(await deployApi.deploys({ workspaceServer: server!, project, workspace: id })), enabled: server !== null, retry: false,
+    queryFn: async () => newestPerChannel(await deployApi.deploys(deployPlace(server!, project, id))), enabled: server !== null, retry: false,
   })
   const channels = (deploys.data ?? []).filter((v) => !task || v.tasks.length === 0 || v.tasks.includes(task))
   return { server, deploys, channels }

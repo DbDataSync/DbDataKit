@@ -15,12 +15,12 @@ public sealed class WorkspaceSyncScriptTests
 {
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders-set/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders-set/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Post(WorkspaceHarness server, string id, string route, string json) =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{id}/{route}", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/{route}", json);
 
     [Fact]
     public async Task A_new_sync_project_has_a_scripts_folder_with_a_manifest_and_its_code()
@@ -28,10 +28,10 @@ public sealed class WorkspaceSyncScriptTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
         Assert.Contains("config/scripts/upper-name.yaml", files);
         Assert.Contains("config/scripts/upper-name.csx", files);
-        var manifest = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files/config/scripts/upper-name.yaml")).Body!["content"]!;
+        var manifest = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files/config/scripts/upper-name.yaml")).Body!["content"]!;
         Assert.Contains("kind: sqlColumnExpression", manifest);
     }
 
@@ -41,7 +41,7 @@ public sealed class WorkspaceSyncScriptTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        var listed = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/scripts");
+        var listed = await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/scripts");
         Assert.Equal(HttpStatusCode.OK, listed.Response.StatusCode);
         Assert.True((bool)listed.Body!["ok"]!, listed.Body.ToJsonString());
         var script = Assert.Single(listed.Body["data"]!["scripts"]!.AsArray())!;
@@ -52,9 +52,9 @@ public sealed class WorkspaceSyncScriptTests
     public async Task A_build_project_has_no_sync_scripts()
     {
         await using var server = await WorkspaceHarness.StartAsync(buildExecutable: FakeBuild.Create());
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
-        var other = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/shop/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        Assert.Equal(HttpStatusCode.Conflict, (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{other}/scripts")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
+        var other = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/shop/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Conflict, (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/shop/drafts/{other}/projects/shop/scripts")).Response.StatusCode);
     }
 
     /// <summary>The skeletons the Scripts tab writes (the same text as <c>Shared/web/workspace/src/syncScripts.ts</c>, kept in step by this test) compile and run in the test host.</summary>
@@ -65,7 +65,7 @@ public sealed class WorkspaceSyncScriptTests
     ];
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> TestAsync(WorkspaceHarness server, string id, string name, int rows = 3) =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{id}/scripts/{name}/test", new JsonObject { ["rows"] = rows }.ToJsonString());
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/scripts/{name}/test", new JsonObject { ["rows"] = rows }.ToJsonString());
 
     [Fact]
     public async Task The_templates_script_and_the_skeletons_of_the_other_slots_compile_and_run_in_the_test_host()
@@ -75,11 +75,11 @@ public sealed class WorkspaceSyncScriptTests
         foreach (var (kind, code) in Skeletons)
         {
             var name = "my-" + kind.ToLowerInvariant();
-            Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/projects/orders-set/workspaces/{id}/files/config/scripts/{name}.yaml", new JsonObject { ["content"] = $"schemaVersion: 1\nname: {name}\nkind: {kind}\nlanguage: CSharp\nparameters: []\nenabled: true\n" }.ToJsonString())).Response.IsSuccessStatusCode);
-            Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/projects/orders-set/workspaces/{id}/files/config/scripts/{name}.csx", new JsonObject { ["content"] = code }.ToJsonString())).Response.IsSuccessStatusCode);
+            Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/orders-set/drafts/{id}/files/config/scripts/{name}.yaml", new JsonObject { ["content"] = $"schemaVersion: 1\nname: {name}\nkind: {kind}\nlanguage: CSharp\nparameters: []\nenabled: true\n" }.ToJsonString())).Response.IsSuccessStatusCode);
+            Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/orders-set/drafts/{id}/files/config/scripts/{name}.csx", new JsonObject { ["content"] = code }.ToJsonString())).Response.IsSuccessStatusCode);
         }
 
-        var names = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/scripts")).Body!["data"]!["scripts"]!.AsArray().Select(s => (string)s!["name"]!).ToList();
+        var names = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/scripts")).Body!["data"]!["scripts"]!.AsArray().Select(s => (string)s!["name"]!).ToList();
         Assert.Equal(3, names.Count);
         foreach (var name in names)
         {
@@ -97,7 +97,7 @@ public sealed class WorkspaceSyncScriptTests
     {
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
-        Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/projects/orders-set/workspaces/{id}/files/config/scripts/upper-name.csx", """{"content":"this is not C#;\nnew X()"}""")).Response.IsSuccessStatusCode);
+        Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/orders-set/drafts/{id}/files/config/scripts/upper-name.csx", """{"content":"this is not C#;\nnew X()"}""")).Response.IsSuccessStatusCode);
 
         var (response, body) = await TestAsync(server, id, "upper-name");
 
@@ -136,9 +136,9 @@ public sealed class WorkspaceSyncScriptTests
         Assert.Equal("not-run", (string)(await TestAsync(server, id, "..upper"))!.Body!["isolation"]!);
         Assert.Equal("not-run", (string)(await TestAsync(server, id, "upper-name", rows: 51)).Body!["isolation"]!);
 
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
-        var other = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/shop/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{other}/scripts/upper-name/test", "{}");
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
+        var other = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/shop/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/shop/drafts/{other}/projects/shop/scripts/upper-name/test", "{}");
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
     }
 }

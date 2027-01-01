@@ -43,8 +43,8 @@ public sealed class ConsoleBuildAgentTests : IAsyncLifetime
         public Task<(int Status, JsonNode? Body)> CallAsync(string server, RelayPerson person, HttpMethod method, string path, object? body, CancellationToken cancellation)
         {
             Calls.Add((server, person.Id, method.Method, path, body is null ? null : System.Text.Json.JsonSerializer.Serialize(body)));
-            if (path == "/api/v1/projects") return Ok(new JsonObject { ["projects"] = new JsonArray(new JsonObject { ["id"] = "sales" }) });
-            if (path == "/api/v1/projects/sales/workspaces") return Ok(new JsonObject { ["workspaces"] = new JsonArray(new JsonObject { ["id"] = "ws1", ["owned"] = true }) });
+            if (path == "/api/v1/workspaces") return Ok(new JsonObject { ["projects"] = new JsonArray(new JsonObject { ["id"] = "sales" }) });
+            if (path == "/api/v1/workspaces/sales/drafts") return Ok(new JsonObject { ["drafts"] = new JsonArray(new JsonObject { ["id"] = "ws1", ["owned"] = true }) });
             if (path == "/api/v1/skill") return Ok(new JsonObject { ["name"] = "dbdatabuild", ["version"] = "9.9", ["content"] = "---\nname: dbdatabuild\ndescription: Work in a dbdatabuild project\n---\nCompile, then read.\n" });
             if (path == "/api/v1/projects/sales/commands")
                 return Ok(new JsonObject

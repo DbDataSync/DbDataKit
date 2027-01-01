@@ -4,7 +4,7 @@ using DbDataKit.State;
 namespace DbDataKit.Deploy;
 
 /// <summary>
-/// The record of the build a deployed version comes from (<c>build-record/1</c>): the Workspace server (its instance id), the project, its kind, the workspace and the build, the commit the build was made from and whether the draft had
+/// The record of the build a deployed version comes from (<c>build-record/1</c>): the Workspace server (its instance id), the workspace, the draft, the project, its kind and the build, the commit the build was made from and whether the draft had
 /// changes not yet committed, the item of the build that was sent and the SHA-256 of its list of files (<see cref="BuildItem.ManifestSha256"/>), and what the kind's validators found (<c>checks</c>: whether the build passed them, and each
 /// finding with its severity, code, message, file and line). The Workspace server describes a build (<see cref="Describe"/>); the control service writes the record of the item it deploys (<see cref="Text"/>), signs it with the
 /// version, and the Runner or Gateway keeps the text as it was sent.
@@ -15,16 +15,16 @@ public static class BuildRecord
     public const string Schema = "build-record/1";
 
     /// <summary>
-    /// The Workspace server's description of a build: <paramref name="result"/> is the build's result file (its <c>status</c>, <c>kind</c>, <c>commit</c>, <c>uncommitted_changes</c> and <c>diagnostics</c>); the server, project, workspace
-    /// and build are named by the caller.
+    /// The Workspace server's description of a build: <paramref name="result"/> is the build's result file (its <c>status</c>, <c>kind</c>, <c>commit</c>, <c>uncommitted_changes</c> and <c>diagnostics</c>); the server, workspace, draft,
+    /// project and build are named by the caller.
     /// </summary>
-    public static JsonObject Describe(string server, string project, string kind, string workspace, Guid build, string status, string? commit, JsonObject? result)
+    public static JsonObject Describe(string server, string workspace, string draft, string project, string kind, Guid build, string status, string? commit, JsonObject? result)
     {
         var findings = new JsonArray();
         foreach (var finding in (result?["diagnostics"] as JsonArray ?? []).OfType<JsonObject>()) findings.Add(Finding(finding));
         return new JsonObject
         {
-            ["server"] = server, ["project"] = project, ["kind"] = kind, ["workspace"] = workspace, ["build"] = build.ToString("D"), ["status"] = status,
+            ["server"] = server, ["workspace"] = workspace, ["draft"] = draft, ["project"] = project, ["kind"] = kind, ["build"] = build.ToString("D"), ["status"] = status,
             ["commit"] = commit ?? (string?)result?["commit"], ["uncommitted_changes"] = result?["uncommitted_changes"]?.GetValue<bool>() ?? false,
             ["checks"] = new JsonObject { ["passed"] = status == WorkspaceBuildStatus.Succeeded, ["findings"] = findings },
         };
@@ -43,7 +43,7 @@ public static class BuildRecord
         var record = new JsonObject
         {
             ["schema"] = Schema,
-            ["server"] = Need(build, "server"), ["project"] = Need(build, "project"), ["kind"] = Need(build, "kind"), ["workspace"] = Need(build, "workspace"), ["build"] = Need(build, "build"),
+            ["server"] = Need(build, "server"), ["workspace"] = Need(build, "workspace"), ["draft"] = Need(build, "draft"), ["project"] = Need(build, "project"), ["kind"] = Need(build, "kind"), ["build"] = Need(build, "build"),
             ["commit"] = build["commit"] is JsonValue c && c.TryGetValue<string>(out var commit) ? commit : null,
             ["uncommitted_changes"] = build["uncommitted_changes"] is JsonValue u && u.TryGetValue<bool>(out var dirty) && dirty,
             ["item"] = item.Id, ["manifest_sha256"] = item.ManifestSha256,

@@ -10,12 +10,12 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// What a person asks the console to deploy: a build (<see cref="Build"/>) of a workspace of a project on a Workspace server, to a registered Runner or Gateway (<see cref="Target"/>), with what the deploy of its kind takes: for a Runner
+/// What a person asks the console to deploy: a build (<see cref="Build"/>) of a project (<see cref="Project"/>) of a workspace (<see cref="Workspace"/>), made in a draft (<see cref="Draft"/>) on a Workspace server, to a registered Runner or Gateway (<see cref="Target"/>), with what the deploy of its kind takes: for a Runner
 /// the channel, staged or served, the version the person saw and the slots to bind; for a Gateway the data source and the adoptions the person confirmed; the model of a Store build, and a note kept with the version.
 /// <see cref="Previews"/> sends an app build as a preview of that instance of the Gateway, in place of publishing a version to production: the build goes to <see cref="Channel"/> (by default <c>dev</c>), and the preview instance
-/// <see cref="PreviewName"/> (by default <c>&lt;app&gt;-&lt;workspace&gt;</c>) runs it.
+/// <see cref="PreviewName"/> (by default <c>&lt;app&gt;-&lt;draft&gt;</c>) runs it.
 /// </summary>
-public sealed record DeployBuildRequest(string WorkspaceServer, string Project, string Workspace, string Build, string Target, string? Channel = null, bool Serve = false, int? ExpectedVersion = null,
+public sealed record DeployBuildRequest(string WorkspaceServer, string Workspace, string Project, string Draft, string Build, string Target, string? Channel = null, bool Serve = false, int? ExpectedVersion = null,
     IReadOnlyDictionary<string, string>? Bind = null, string? DataSource = null, IReadOnlyList<string>? Adopt = null, string? Model = null, string? Note = null, bool ConfirmPreflight = false, string? Previews = null, string? PreviewName = null);
 
 /// <summary>What a deploy answered: the HTTP status and the body (the steps, the target's answer and the deploy record; or the refusal in words, with the data source to confirm when an adoption is asked).</summary>
@@ -26,7 +26,7 @@ public sealed record DeployBuildOutcome(int Status, JsonObject Body);
 /// record from the Workspace server as the signed-in person (<c>GET .../builds/{b}/contents</c>, then each file by hash), lays the files out under their paths and checks them against the hashes the build lists, picks the item the
 /// kind's route to the target's product takes (<see cref="DeployRoutes.RouteFor"/>), and deploys it through <see cref="ArtifactDeploy"/> (or <see cref="AppDeploy"/> for an app) as the person, over the link
 /// <see cref="ConsolePromotions.LinkFor"/> makes: the target decides what the person may do and records them. Each version is signed by the suite's signer with its publisher key (<see cref="IConsoleKeys.Versions"/>) over its manifest, files and
-/// the build record (<see cref="BuildRecord"/>), when the target trusts that key. Every deploy, taken or refused, is kept (<see cref="DeployStore"/>, by Workspace server, project, workspace and build) and audited (<c>build.deploy</c>).
+/// the build record (<see cref="BuildRecord"/>), when the target trusts that key. Every deploy, taken or refused, is kept (<see cref="DeployStore"/>, by Workspace server, workspace, project, draft and build) and audited (<c>build.deploy</c>).
 /// <para>
 /// The console asks only that the person may read the project on the Workspace server: it reads the project, and then the build, as the person, and the Workspace server decides (<see cref="ProjectRefusalAsync"/>). What the person may
 /// do on the target is the target's to decide: a Runner or a Gateway asks for its publisher role to take a version, and refuses in its own words. Only a build that succeeded is deployed, which is one the kind's validators passed.
@@ -48,9 +48,9 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
     /// <summary>How long a deploy waits for the preflight of a version it staged in production before it answers that the run goes on (the person activates it once the run has ended).</summary>
     public TimeSpan PreflightWait { get; set; } = TimeSpan.FromMinutes(2);
 
-    /// <summary>The deploys of the builds of a Workspace server (by its id or name), newest first; each part after the server narrows the one before.</summary>
-    public IReadOnlyList<DeployRecord> List(string workspaceServer, string? project = null, string? workspace = null, string? build = null) =>
-        Store.List(instances.Registry.Find(workspaceServer)?.InstanceId ?? workspaceServer, project, workspace, build);
+    /// <summary>The deploys of the builds of a Workspace server (by its id or name), newest first; each part named after the server narrows the list.</summary>
+    public IReadOnlyList<DeployRecord> List(string workspaceServer, string? workspace = null, string? project = null, string? draft = null, string? build = null) =>
+        Store.List(instances.Registry.Find(workspaceServer)?.InstanceId ?? workspaceServer, workspace, project, draft, build);
 
     /// <summary>The product a deploy to <paramref name="target"/> goes to (<see cref="DeployProducts"/>), or null when no server of that id or name is registered or it is neither a Runner nor a Gateway.</summary>
     public async Task<string?> TargetProductAsync(string target, CancellationToken ct) =>
@@ -74,26 +74,26 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             workspaceServer = instances.Registry.Find(request.WorkspaceServer) ?? throw new Refusal(404, $"No server '{request.WorkspaceServer}' is registered.");
             if (await relay.ProductOfAsync(workspaceServer, ct) is var wsProduct && wsProduct != ServerProducts.Workspace)
                 throw new Refusal(400, $"{workspaceServer.Name} is {(wsProduct is null ? "not answering" : "a " + wsProduct + " server")}; a build is deployed from a Workspace server.");
-            if (await ProjectRefusalAsync(workspaceServer, request.Project, person, ct) is { } unreadable) throw new Refusal(unreadable.Status, unreadable.Error);
+            if (await ProjectRefusalAsync(workspaceServer, request.Workspace, request.Project, person, ct) is { } unreadable) throw new Refusal(unreadable.Status, unreadable.Error);
             target = instances.Registry.Find(request.Target) ?? throw new Refusal(404, $"No server '{request.Target}' is registered.");
             var product = await relay.ProductOfAsync(target, ct);
             var deployProduct = DeployProducts.OfServer(product) ?? throw new Refusal(400, $"{target.Name} is {(product is null ? "not answering" : "a " + product + " server")}; a build is deployed to a Runner or a Gateway.");
             var deployTarget = new DeployTarget(target.Name, target.Url.ToString().TrimEnd('/'), target.InstanceId, deployProduct);
 
-            var buildPath = $"api/v1/projects/{Uri.EscapeDataString(request.Project)}/workspaces/{Uri.EscapeDataString(request.Workspace)}/builds/{Uri.EscapeDataString(request.Build)}";
+            var buildPath = $"{WorkspaceProjectRoutes.DraftPath(request.Workspace, request.Project, request.Draft)}/builds/{Uri.EscapeDataString(request.Build)}";
             var contents = await JsonAsync(workspaceServer, person, buildPath + "/contents", $"the build {request.Build}", ct);
             var described = contents["record"] as JsonObject ?? throw new Refusal(502, $"{workspaceServer.Name} did not describe the build.");
             kind = (string?)described["kind"] ?? throw new Refusal(502, $"{workspaceServer.Name} did not say the kind of the project.");
             var status = (string?)described["status"];
             if (status != WorkspaceBuildStatus.Succeeded) throw new Refusal(409, $"This build is {status}, so there is nothing to publish. Only a build that succeeded is published.");
-            steps.Add($"Read build {request.Build} of {request.Project}/{request.Workspace} from {workspaceServer.Name}.");
+            steps.Add($"Read build {request.Build} of {request.Workspace}/{request.Project} in the draft {request.Draft} from {workspaceServer.Name}.");
 
             var kinds = await JsonAsync(workspaceServer, person, "api/v1/project-kinds", "the kinds of project", ct);
             var routes = (kinds["kinds"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(k => (string?)k["name"] == kind)?["publishes"] as JsonArray
                 ?? throw new Refusal(409, $"{workspaceServer.Name} does not say where a {kind} project is published.");
             var publishes = routes.OfType<JsonObject>().Select(r => new ProjectPublishRoute((string?)r["product"] ?? "", (string?)r["what"] ?? "", (string?)r["description"] ?? "", (string?)r["definition"])).ToList();
             var route = DeployRoutes.RouteFor(kind, publishes, deployTarget);
-            var preview = string.IsNullOrWhiteSpace(request.Previews) ? null : new AppPreview(request.Previews.Trim(), request.Workspace, request.PreviewName, request.Channel);
+            var preview = string.IsNullOrWhiteSpace(request.Previews) ? null : new AppPreview(request.Previews.Trim(), request.Draft, request.PreviewName, request.Channel);
             if (preview is not null && route.What != DefinitionKindNames.App) throw new Refusal(409, "Only an app has a preview with data.");
             // a Gateway takes a version in the channel the deploy names (production when it names none); a channel off the install's list is refused before anything is read
             if (deployProduct == DeployProducts.Gateway && preview is null && !string.IsNullOrWhiteSpace(request.Channel) && ReleaseChannels.NotOnList(request.Channel.Trim(), "The deploy") is { } notListed)
@@ -129,9 +129,9 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
                 signedWith = signature.Split(':') is [_, var keyId, _] ? keyId : null;
                 return signature;
             });
-            var provenance = $"From workspace {request.Workspace} of project {request.Project}, build {request.Build}" + ((string?)described["commit"] is { Length: > 0 } sha ? $", commit {sha[..Math.Min(12, sha.Length)]}" : "")
+            var provenance = $"From draft {request.Draft} of project {request.Project} of workspace {request.Workspace}, build {request.Build}" + ((string?)described["commit"] is { Length: > 0 } sha ? $", commit {sha[..Math.Min(12, sha.Length)]}" : "")
                 + (described["uncommitted_changes"]?.GetValue<bool>() == true ? " (with changes not yet committed)" : "") + $", deployed by {person.Name ?? person.Id}.";
-            var note = (preview is null ? "" : $"Preview of {preview.Previews}. ") + (string.IsNullOrWhiteSpace(request.Note) ? provenance : request.Note.Trim() + " | " + provenance) + " " + DeployOrigin.Token(workspaceServer.InstanceId, request.Project, request.Workspace);
+            var note = (preview is null ? "" : $"Preview of {preview.Previews}. ") + (string.IsNullOrWhiteSpace(request.Note) ? provenance : request.Note.Trim() + " | " + provenance) + " " + DeployOrigin.Token(workspaceServer.InstanceId, request.Workspace, request.Project, request.Draft);
             // a package served in prod is checked first when it declares a preflight: staged held, the preflight run on the staged version, then activated (below)
             var preflightAsked = ConsoleDeployPreflight.AskedFor(request.Channel, request.Serve, deployProduct, route.What, ReleaseChannels);
             var gated = preflightAsked && ArtifactDeploy.PackageTasks(root).Contains(DbDataKit.Runner.Preflight.TaskName);
@@ -177,7 +177,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
                 body["deploy"] = Describe(Keep(request, person, workspaceServer, target, DeployProducts.OfServer(await relay.ProductOfAsync(target, ct)) ?? "", kind, item?.What ?? "", item, record ?? "", AuditEvent.Refused, ex.Message, null));
             else
                 audit.Record(new AuditEvent("user", person.Id, AuditVerb, AuditEvent.Refused, TargetKind: "server", TargetId: target?.InstanceId ?? request.Target,
-                    Detail: JsonSerializer.Serialize(new { workspace_server = request.WorkspaceServer, project = request.Project, workspace = request.Workspace, build = request.Build, error = ex.Message })));
+                    Detail: JsonSerializer.Serialize(new { workspace_server = request.WorkspaceServer, workspace = request.Workspace, project = request.Project, draft = request.Draft, build = request.Build, error = ex.Message })));
             return new DeployBuildOutcome(code is >= 400 and < 600 ? code : 502, body);
         }
         finally
@@ -307,20 +307,20 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
     }
 
     /// <summary>
-    /// Whether the person may read <paramref name="project"/> on <paramref name="workspaceServer"/>, asked of the Workspace server itself as the person (<c>GET /api/v1/projects/{project}</c>): null when it answers with the project,
+    /// Whether the person may read <paramref name="project"/> of <paramref name="workspace"/> on <paramref name="workspaceServer"/>, asked of the Workspace server itself as the person (<c>GET /api/v1/workspaces/{workspace}/projects/{project}</c>): null when it answers with the project,
     /// otherwise the status and the words to refuse with. The Workspace server decides from the person's roles there and on the project; the console adds no role of its own, since the target of a deploy or a run checks the person's
     /// roles again (Design: docs/security.md#when-a-safety-rule-is-worth-adding).
     /// </summary>
-    internal async Task<(int Status, string Error)?> ProjectRefusalAsync(RegisteredInstance workspaceServer, string project, RelayPerson person, CancellationToken ct)
+    internal async Task<(int Status, string Error)?> ProjectRefusalAsync(RegisteredInstance workspaceServer, string workspace, string project, RelayPerson person, CancellationToken ct)
     {
-        var (status, body) = await relay.CallAsAsync(workspaceServer, person.Id, person.Name, HttpMethod.Get, $"/api/v1/projects/{Uri.EscapeDataString(project)}", null, ct);
+        var (status, body) = await relay.CallAsAsync(workspaceServer, person.Id, person.Name, HttpMethod.Get, "/" + WorkspaceProjectRoutes.ProjectPath(workspace, project), null, ct);
         if (status == 200) return null;
         var words = (body as JsonObject)?["error"] is JsonValue error && error.TryGetValue<string>(out var text) ? text : null;
         return status switch
         {
-            404 => (404, $"{workspaceServer.Name} has no project '{project}'."),
+            404 => (404, $"{workspaceServer.Name} has no project '{project}' in the workspace '{workspace}'."),
             401 or 403 => (403, $"{workspaceServer.Name} does not let you read the project '{project}': {words ?? "it refused."}"),
-            _ => (502, $"{workspaceServer.Name} answered {status} when asked for the project '{project}'{(words is null ? "." : ": " + words)}"),
+            _ => (502, $"{workspaceServer.Name} answered {status} when asked for the project '{project}' of the workspace '{workspace}'{(words is null ? "." : ": " + words)}"),
         };
     }
 
@@ -375,10 +375,10 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
         string? name = (string?)answer?["package"] ?? (string?)answer?["app"]
             ?? (answer?["models"] is JsonArray models ? string.Join(",", models.OfType<JsonObject>().Select(m => (string?)m["model"] ?? (string?)m["name"]).Where(n => n is not null)) : null);
         int? version = answer?["version"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : null;
-        var kept = Store.Add(new DeployRecord(DeployStore.NewId(), workspaceServer.InstanceId, request.Project, request.Workspace, request.Build, item?.Id ?? "", kind, target.InstanceId, target.Name, product, route,
+        var kept = Store.Add(new DeployRecord(DeployStore.NewId(), workspaceServer.InstanceId, request.Workspace, request.Project, request.Draft, request.Build, item?.Id ?? "", kind, target.InstanceId, target.Name, product, route,
             string.IsNullOrEmpty(name) ? null : name, (string?)answer?["channel"], version, (string?)answer?["mode"], (string?)answer?["signature"], (string?)answer?["signature"] == "verified" ? keyId : null, record, person.Id, DateTimeOffset.UtcNow, outcome, error, answer?.ToJsonString()));
         audit.Record(new AuditEvent("user", person.Id, AuditVerb, outcome, TargetKind: "server", TargetId: target.InstanceId,
-            Detail: JsonSerializer.Serialize(new { deploy = kept.Id, workspace_server = workspaceServer.InstanceId, project = request.Project, workspace = request.Workspace, build = request.Build, item = item?.Id, target = target.Name, channel = kept.Channel, version, error })));
+            Detail: JsonSerializer.Serialize(new { deploy = kept.Id, workspace_server = workspaceServer.InstanceId, workspace = request.Workspace, project = request.Project, draft = request.Draft, build = request.Build, item = item?.Id, target = target.Name, channel = kept.Channel, version, error })));
         return kept;
     }
 
@@ -388,7 +388,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
     public static JsonObject Describe(DeployRecord d) => new()
     {
         ["tasks"] = TasksOf(d.Answer),
-        ["id"] = d.Id, ["workspace_server"] = d.WorkspaceServer, ["project"] = d.Project, ["workspace"] = d.Workspace, ["build"] = d.Build, ["item"] = d.Item, ["kind"] = d.ProjectKind,
+        ["id"] = d.Id, ["workspace_server"] = d.WorkspaceServer, ["workspace"] = d.Workspace, ["project"] = d.Project, ["draft"] = d.Draft, ["build"] = d.Build, ["item"] = d.Item, ["kind"] = d.ProjectKind,
         ["target"] = d.Target, ["target_name"] = d.TargetName, ["product"] = d.Product, ["route"] = d.Route, ["name"] = d.DefinitionName, ["channel"] = d.Channel, ["version"] = d.Version, ["mode"] = d.Mode,
         ["signature"] = d.Signature, ["build_record"] = BuildRecord.Read(d.BuildRecord), ["deployed_by"] = d.DeployedBy, ["deployed_at"] = d.DeployedAt.UtcDateTime.ToString("O"), ["outcome"] = d.Outcome, ["error"] = d.Error,
         ["preflight"] = PreflightOf(d.Answer),

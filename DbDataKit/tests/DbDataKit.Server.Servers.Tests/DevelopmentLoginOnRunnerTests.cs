@@ -87,10 +87,10 @@ public sealed class DevelopmentLoginOnRunnerTests
                 return (response.StatusCode, JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject());
             }
 
-            var (made, madeBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects", new { id = Package, kind = "sync" });
+            var (made, madeBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/workspaces", new { id = Package, kind = "sync" });
             Assert.True(made == HttpStatusCode.Created, $"{made} {madeBody}");
 
-            var (status, answer) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password });
+            var (status, answer) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password });
             Assert.True(status == HttpStatusCode.OK, $"{status} {answer}\n{runnerProcess.Output}");
             Assert.DoesNotContain(Password, answer.ToJsonString());
             const string passwordName = "dbdatakit:runner:dev-login:crm-to-dw.dev.crm:password";
@@ -123,7 +123,7 @@ public sealed class DevelopmentLoginOnRunnerTests
             }
 
             // a login for prod is stored the same way, its password only, under the name of prod
-            var (prod, prodAnswer) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}", new { runner = runnerId, channel = "prod", connection = "crm", user = User, password = Password });
+            var (prod, prodAnswer) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}/{Package}", new { runner = runnerId, channel = "prod", connection = "crm", user = User, password = Password });
             Assert.True(prod == HttpStatusCode.OK, $"{prod} {prodAnswer}");
             Assert.True((bool?)prodAnswer["production"]);
             Assert.Equal(Password, await Programs.RunnerSecretAsync(runnerDirectory, "dbdatakit:runner:dev-login:crm-to-dw.prod.crm:password"));

@@ -21,17 +21,17 @@ function fakeWorkspace() {
     const url = new URL(String(input), 'http://localhost')
     const path = decodeURIComponent(url.pathname)
     asked.push({ path: `${init?.method ?? 'GET'} ${path}`, body: init?.body ? JSON.parse(String(init.body)) : null })
-    const draft = '/relay/ws-1/api/v1/projects/plant/workspaces/ws'
-    if (path === `${draft}/files`) return reply({ files: [{ path: TASK, size: 1 }, { path: MAPPING, size: 1 }, { path: 'README.md', size: 1 }], truncated: false, max_file_bytes: 1 })
-    if (path === `${draft}/files/${MAPPING}`) return reply({ path: MAPPING, content: 'name: orders\n' })
-    if (path === `${draft}/provisioning-plan`) {
+    const draft = '/relay/ws-1/api/v1/workspaces/plant/drafts/ws'
+    if (path === `${draft}/projects/plant/files`) return reply({ files: [{ path: TASK, size: 1 }, { path: MAPPING, size: 1 }, { path: 'README.md', size: 1 }], truncated: false, max_file_bytes: 1 })
+    if (path === `${draft}/projects/plant/files/${MAPPING}`) return reply({ path: MAPPING, content: 'name: orders\n' })
+    if (path === `${draft}/projects/plant/provisioning-plan`) {
       const read = asked.at(-1)?.body && (asked.at(-1)!.body as { facts?: unknown }).facts
       const side = { action: 'enable-source-change-capture', state: read ? 'missing' : 'unknown', steps: [], warnings: [] }
       return reply({ ok: true, diagnostics: [], data: { replication: 'orders', cache_generated_at: '2026-11-12T10:00:00Z', cache_server: 'runners-eu', mappings: unknownSource.value ? [{ mapping: 'orders', source: { connection: 'source-db', table: 'dbo.Orders' }, target: { connection: 'target-db', table: 'public.orders' }, source_plan: side, target_plan: null, excluded: null }] : [] } })
     }
     if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }])
-    if (path === '/api/workspace-catalog/ws-1/plant/channels') return reply({ package: 'plant', connection: 'source-db', slot: 'source_db', runner: 'r-1', runner_name: 'runners-eu', channels: [{ channel: 'dev', production: false, bound: true, bound_to: 'x' }], default: 'dev' })
-    if (path === '/api/workspace-catalog/ws-1/plant/facts') return reply({ state: 'done', run_id: 'run-1', link: '/l', runner_name: 'runners-eu', channel: 'dev', connection: 'source-db', product: 'SQL Server', version: '16.0', database: 'App', settings: { change_tracking: 'off' } })
+    if (path === '/api/workspace-catalog/ws-1/plant/plant/channels') return reply({ package: 'plant', connection: 'source-db', slot: 'source_db', runner: 'r-1', runner_name: 'runners-eu', channels: [{ channel: 'dev', production: false, bound: true, bound_to: 'x' }], default: 'dev' })
+    if (path === '/api/workspace-catalog/ws-1/plant/plant/facts') return reply({ state: 'done', run_id: 'run-1', link: '/l', runner_name: 'runners-eu', channel: 'dev', connection: 'source-db', product: 'SQL Server', version: '16.0', database: 'App', settings: { change_tracking: 'off' } })
     return reply({ error: `no ${path}` }, 404)
   })
   return { asked, fetcher }
@@ -93,7 +93,7 @@ describe('the Files area\'s Provisioning tab', () => {
     await click('[data-testid="wsp-prov-run"]')
     expect(q('[data-testid="wsp-prov-side"]')?.dataset.state).toBe('unknown')
     await click('[data-testid="wsp-facts-go"]')
-    expect(server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/plant/facts')?.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'source-db' })
+    expect(server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/plant/plant/facts')?.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'source-db' })
     expect(plans().at(-1)?.body).toEqual({ replication: 'orders', facts: { 'source-db': { database: 'App', settings: { change_tracking: 'off' } } } })
     expect(q('[data-testid="wsp-prov-side"]')?.dataset.state).toBe('missing')
     expect(q('[data-testid="wsp-facts-read"]')?.textContent).toContain('change_tracking off')

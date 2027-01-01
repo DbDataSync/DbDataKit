@@ -61,7 +61,7 @@ public sealed partial class Workspaces(string serverDirectory, TimeProvider cloc
         if (!IsValidName(name)) throw new ArgumentException($"'{name}' is not a workspace name: lower-case letters, digits, '-' and '_', at most 32.");
         if (!GitCommitService.IsRepositoryAt(projectRoot)) throw new GitWorktreeException("This project is not a git repository, so it has no workspaces.");
         var id = $"{Slug(ownerId)}-{name}";
-        if (Find(project, id) is not null) throw new ArgumentException($"You already have a workspace called '{name}'.");
+        if (Find(project, id) is not null) throw new ArgumentException($"You already have a draft called '{name}'.");
         var branch = $"ws/{id}";
         var folder = Path.Combine(FolderOf(project), id);
         var start = GitWorktrees.Add(projectRoot, branch, folder);

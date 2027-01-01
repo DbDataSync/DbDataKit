@@ -49,7 +49,7 @@ describe('the words of a test and a description', () => {
 
 describe('the newest check per channel', () => {
   const record = (id: string, target: string, channel: string, over: Partial<DeployRecord> = {}): DeployRecord => ({
-    id, workspace_server: 'ws-1', project: 'crm-to-dw', workspace: 'ws', build: 'b', item: 'crm-to-dw', kind: 'sync', target, target_name: target === 'r-1' ? 'runners-eu' : 'runners-us',
+    id, workspace_server: 'ws-1', workspace: 'crm-to-dw', project: 'crm-to-dw', draft: 'ws', build: 'b', item: 'crm-to-dw', kind: 'sync', target, target_name: target === 'r-1' ? 'runners-eu' : 'runners-us',
     product: 'runner', route: 'x', name: 'crm-to-dw', channel, version: 2, mode: 'serve', signature: null, deployed_by: 'ana', deployed_at: '2026-11-22T10:00:00Z', outcome: 'ok', error: null, tasks: ['preflight'], ...over,
   })
   it('takes the newest deploy of each Runner and channel, and leaves out refused deploys and Gateways', () => {
@@ -83,13 +83,13 @@ describe('the console routes', () => {
     await catalogReadApi.follow('ws-1', 'crm-to-dw', 'run-3', { runner: 'r-1', channel: 'dev', connection: 'crm', reader: 'package' })
     await catalogReadApi.follow('ws-1', 'crm-to-dw', 'run-4', { runner: 'r-1', channel: 'dev', connection: 'crm', reader: 'builtin' })
     expect(asked).toEqual([
-      'POST /api/workspace-catalog/ws-1/crm-to-dw/binding-test {"runner":"r-1","channel":"dev","connection":"crm"}',
-      'POST /api/workspace-catalog/ws-1/crm-to-dw/describe {"runner":"r-1","channel":"dev","connection":"crm","sql":"SELECT 1 AS one"}',
-      'GET /api/workspace-catalog/ws-1/crm-to-dw/describe/run-1?runner=r-1&channel=dev&connection=crm',
+      'POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/binding-test {"runner":"r-1","channel":"dev","connection":"crm"}',
+      'POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/describe {"runner":"r-1","channel":"dev","connection":"crm","sql":"SELECT 1 AS one"}',
+      'GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/describe/run-1?runner=r-1&channel=dev&connection=crm',
       'GET /api/deploys/d-1/runs?task=preflight&step=preflight-findings',
-      'GET /api/workspace-catalog/ws-1/crm-to-dw/describe/run-2?runner=r-1&channel=dev&connection=crm&reader=package',
-      'GET /api/workspace-catalog/ws-1/crm-to-dw/read/run-3?runner=r-1&channel=dev&connection=crm&reader=package',
-      'GET /api/workspace-catalog/ws-1/crm-to-dw/read/run-4?runner=r-1&channel=dev&connection=crm',
+      'GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/describe/run-2?runner=r-1&channel=dev&connection=crm&reader=package',
+      'GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read/run-3?runner=r-1&channel=dev&connection=crm&reader=package',
+      'GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read/run-4?runner=r-1&channel=dev&connection=crm',
     ])
   })
 })
@@ -136,20 +136,20 @@ describe('a read by the project\'s own package that needs a build', () => {
     const asked: string[] = []
     let looks = 0
     const calls: StageCalls = {
-      requestBuild: async (project, id) => { asked.push(`build ${project}/${id}`); return { id: 'b-7', workspace: id, status: 'queued', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null } },
-      build: async (_p, _i, build) => { looks++; asked.push(`look ${build}`); return { build: { id: build, workspace: 'ws', status: looks < 2 ? 'running' : 'succeeded', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null }, result: null } },
+      requestBuild: async (project, id) => { asked.push(`build ${project}/${id}`); return { id: 'b-7', draft: id, status: 'queued', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null } },
+      build: async (_p, _i, build) => { looks++; asked.push(`look ${build}`); return { build: { id: build, draft: 'ws', status: looks < 2 ? 'running' : 'succeeded', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null }, result: null } },
       deploy: async (body) => { asked.push(`deploy ${JSON.stringify(body)}`); return { steps: ['Staged.'], deployed: {} as never, deploy: {} as never } },
     }
     const steps: string[] = []
     await buildAndStage({ workspaceServer: 'ws-1', project: 'crm-to-dw', draft: 'ana-crm', runner: 'r-1', channel: 'dev' }, (l) => steps.push(l), calls, async () => {})
     expect(asked).toEqual([
       'build crm-to-dw/ana-crm', 'look b-7', 'look b-7',
-      'deploy {"workspaceServer":"ws-1","project":"crm-to-dw","workspace":"ana-crm","build":"b-7","target":"r-1","channel":"dev"}',
+      'deploy {"workspaceServer":"ws-1","workspace":"crm-to-dw","project":"crm-to-dw","draft":"ana-crm","build":"b-7","target":"r-1","channel":"dev"}',
     ])
     expect(steps).toEqual(['Building the draft...', 'Built as b-7. Staging it in dev...'])
 
     // a build that fails stops it before anything is deployed
-    const failing: StageCalls = { ...calls, requestBuild: async () => ({ id: 'b-8', workspace: 'ana-crm', status: 'failed', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null }) }
+    const failing: StageCalls = { ...calls, requestBuild: async () => ({ id: 'b-8', draft: 'ana-crm', status: 'failed', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null }) }
     asked.length = 0
     await expect(buildAndStage({ workspaceServer: 'ws-1', project: 'crm-to-dw', draft: 'ana-crm', runner: 'r-1', channel: 'dev' }, undefined, failing, async () => {})).rejects.toThrow('The build b-8 of the draft failed')
     expect(asked).toEqual([])
