@@ -203,6 +203,11 @@ public sealed class WorkspaceBuildTests
         Assert.DoesNotContain("allow-same-origin", policy);
         Assert.Equal("nosniff", html.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.Equal(HttpStatusCode.OK, (await server.Http.SendAsync(WithToken(server, "vic", ServerRole.Viewer, HttpMethod.Get, $"{root}/builds/{id}/preview/main.js"))).StatusCode);
+        // the built app holds its node of the dependency graph, in the project the build belongs to
+        var design = await server.Http.SendAsync(WithToken(server, "vic", ServerRole.Viewer, HttpMethod.Get, $"{root}/builds/{id}/preview/lineage/design.json"));
+        Assert.Equal(HttpStatusCode.OK, design.StatusCode);
+        var node = Assert.Single(DbDataKit.Lineage.PackageLineage.ReadDocument(await design.Content.ReadAsStringAsync(), "lineage/design.json").Nodes);
+        Assert.Equal(("app", "orders"), (node.Key.Kind, node.Key.Name));
 
         // it cannot write: only GET is a preview route, and a path cannot leave the build
         foreach (var method in new[] { HttpMethod.Put, HttpMethod.Post, HttpMethod.Delete, HttpMethod.Patch })
