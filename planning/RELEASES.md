@@ -442,7 +442,7 @@ deployments.
 | P2 | agreed | A change is compatible when every table column, or other member, that the dependent deployment reads is still there with a type that still works. Version numbers do not decide. |
 | P12 | added | A column that keeps its name and type and changes its meaning is not detected. When two dependent deployments need shapes that cannot both be kept, the owning release runs as two deployments. A need lists its columns the way a Build mapped model declares them today. |
 | P3 | agreed | Compatibility is checked when a dependent deployment is deployed, and when an owning deployment is upgraded, against every deployment that depends on it. |
-| P4 | agreed | Where an integration needs a database table with a certain structure, the release declares that structure as a parameter. The deployment fills it with a connection and a table name, and the table is checked against the structure. |
+| P4 | agreed | An integration declares each database table it reads or writes by logical name and structure, as every other kind does (N1), and marks it owned or external. The deployment's planner creates and changes an owned table; an external table, such as a vendor application's staging table, is only checked against the structure. The deployment fills in the physical name, and the Runner gives the task the resolved name when its run starts, through the connection API its code uses (`database/1`). Tables are not parameters of a release; only connections are (owner: the release no longer declares an integration's table as a parameter). |
 | P5 | agreed | A dependent deployment writes to a shared entity model through that model's web service calls, so the owner's validation rules and history apply. Enabling writes when filling the need is what approves the access; who may do that belongs to the permission design. |
 | P6 | proposed | Lineage (which columns are built from which) is followed from one deployment into another. Checks that needed tables and columns still exist also run on a schedule, because someone can change a table directly in the database. |
 | P7 | added | Retiring an owning deployment, or removing an offered shared model, while another deployment needs it is a finding that names the dependent deployments; the approver confirms, and the confirmation is recorded (decision 3). |
@@ -701,7 +701,7 @@ This triage came from each subject's task rows and open designs, some read in fu
 | `SYNC-1`, `SYNC-3` | how their connection slots are bound, and their deploy addresses, change |
 | `TRUSTZONES-9` | a Runner task publishes a definition outside any deployment; decide whether that stays |
 | `REPORTCATALOGS-2`, `-3` | `REPORTCATALOGS-2` binds its slots in `bindings.yaml`, keeps snapshots per channel, and is built in the same pull request as `TRUSTZONES-9` |
-| `INTEGRATIONS` (open designs) | the project kind `integration` and the node kind `integration-task`; an integration's table slots are requirement P4 |
+| `INTEGRATIONS` (open designs) | the project kind `integration` and the node kind `integration-task`; an integration declares its tables by logical name, owned or external (requirement P4) |
 | `AUTHORING`, `SYNCAUTHORING`, `WORKSPACEISOLATION` | phase 2 changes what a workspace and a project are, and the console fetches release bundles from the Workspace (requirement R7). A reference to a workspace hosted elsewhere carries a `vault:` login, while the Workspace service handles no secret |
 | `BUILD` (beyond `BUILD-1`) | phase 4 removes Build's copy steps, and requirement N1 reverses Build's rule that names are not parameters |
 
@@ -904,7 +904,6 @@ Identity:
 - D7's one-definition deployment needs a release per definition, or a deployment of part of a release; neither is defined.
 
 One mechanism each (requirement G5):
-- A need filled by a model or table of the deployment's own (P1) and a `table` parameter (P4) do the same job.
 - `needs.from: reference-data@2.2.0` in the release example and P2 ("version numbers do not decide"): the version is what the need was checked
   against when cut, a lock rather than a constraint.
 - The columns a release reads could be derived at the cut from each node's description (O2), in place of typing them under `needs`.
