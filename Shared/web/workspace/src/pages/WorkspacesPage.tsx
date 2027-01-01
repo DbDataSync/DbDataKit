@@ -3,13 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Link, OutboundList, useIsAdmin } from '@dbdatakit/shell'
 import { projectKey, workspaceApi, type ProjectSummary, type RemoteInput, type WorkspaceSummary } from '../api'
 import { PROJECT_KIND } from '../projectKinds'
-import { abandonState, createState, describeEvent, publishesTo, remoteLine, remoteProblem, templatesOf, templateToSend } from '../model'
+import { abandonState, createState, describeEvent, publishesTo, remoteLine, remoteProblem, removeProjectState, templatesOf, templateToSend, workspaceGroups, type WorkspaceGroup } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
-import { draftPath } from '../designers'
+import { openDraftPath } from '../designers'
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '')
 
-/** What happened to one workspace, newest first. */
+/** What happened to one draft, newest first. */
 function History({ project, id }: { project: string; id: string }) {
   const events = useQuery({ queryKey: ['workspace', 'events', project, id], queryFn: () => workspaceApi.events(project, id) })
   return (
@@ -21,8 +21,8 @@ function History({ project, id }: { project: string; id: string }) {
   )
 }
 
-/** One workspace row: its owner and branch, its history, and Abandon for its owner (asked twice, because what was not merged goes with it). */
-function WorkspaceRow({ project, workspace, canWrite }: { project: string; workspace: WorkspaceSummary; canWrite: boolean }) {
+/** One draft's row: its owner and branch, its history, and Abandon for its owner (asked twice, because what was not merged goes with it). */
+function WorkspaceRow({ project, open, workspace, canWrite }: { project: string; open: string; workspace: WorkspaceSummary; canWrite: boolean }) {
   const client = useQueryClient()
   const [asking, setAsking] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
@@ -39,7 +39,7 @@ function WorkspaceRow({ project, workspace, canWrite }: { project: string; works
       <td>{when(workspace.created)}</td>
       <td>
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Link to={draftPath(project, workspace.id)} className="btn btn-primary" data-testid={`ws-open-${workspace.id}`}>Open</Link>
+          <Link to={open} className="btn btn-primary" data-testid={`ws-open-${workspace.id}`}>Open</Link>
           <button type="button" className="btn" data-testid={`ws-history-toggle-${workspace.id}`} onClick={() => setShowHistory((v) => !v)}>{showHistory ? 'Hide history' : 'History'}</button>
           {!asking && <button type="button" className="btn" disabled={!can.enabled} title={can.why ?? undefined} data-testid={`ws-abandon-${workspace.id}`} onClick={() => setAsking(true)}>Abandon</button>}
           {asking && (
@@ -71,10 +71,10 @@ function RemoteFields({ prefix, url, branch, credential, onChange }: { prefix: s
 const remoteToSend = (r: { url: string; branch: string; credential: string }): RemoteInput => ({ url: r.url.trim(), ...(r.branch.trim() ? { branch: r.branch.trim() } : {}), ...(r.credential.trim() ? { credential: r.credential.trim() } : {}) })
 
 /**
- * The git remote a project follows: where it stands (fetched when the card opens, at most every half minute), and, for an administrator, the form that gives the project a remote,
+ * The git remote a workspace follows (`project` is the workspace, or a project of it): where it stands (fetched when the card opens, at most every half minute), and, for an administrator, the form that gives the project a remote,
  * changes it or takes it away. A project given a remote is pushed to an empty one and moved forward to one that is ahead; one whose commits differ from the remote's is refused.
  */
-export function ProjectRemoteSection({ project, canWrite }: { project: ProjectSummary; canWrite: boolean }) {
+export function ProjectRemoteSection({ project, canWrite }: { project: { id: string; workspace?: string; remote?: ProjectSummary['remote'] }; canWrite: boolean }) {
   const client = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({ url: '', branch: '', credential: '' })
@@ -112,34 +112,108 @@ export function ProjectRemoteSection({ project, canWrite }: { project: ProjectSu
   )
 }
 
-/** A project: its git remote, its workspaces, and the form that makes one. */
-function ProjectCard({ project, canWrite }: { project: ProjectSummary; canWrite: boolean }) {
+/** One project of a workspace, a row of its card: its name, kind and folder, and Remove for an administrator (asked twice: its folder leaves the workspace's branch). */
+function ProjectRow({ workspace, project, canWrite, followsRemote }: { workspace: string; project: ProjectSummary; canWrite: boolean; followsRemote: boolean }) {
+  const client = useQueryClient()
+  const [asking, setAsking] = useState(false)
+  const remove = useMutation({
+    mutationFn: () => workspaceApi.removeProject(workspace, project.id),
+    onSuccess: async () => { setAsking(false); await client.invalidateQueries({ queryKey: ['workspace'] }) },
+  })
+  const can = removeProjectState({ canWrite, atRoot: (project.path ?? '.') === '.', followsRemote, busy: remove.isPending })
+  const key = `${workspace}-${project.id}`
+  return (
+    <tr data-testid="ws-project" data-project={project.id} data-workspace={workspace}>
+      <td className="mono" data-testid="ws-project-title">{project.title ?? project.id}</td>
+      <td>{project.kind}</td>
+      <td className="mono" data-testid={`ws-project-place-${key}`}>{workspace}/{project.path ?? '.'}</td>
+      <td>
+        {canWrite && !asking && <button type="button" className="btn" disabled={!can.enabled} title={can.why ?? undefined} data-testid={`ws-project-remove-${key}`} onClick={() => setAsking(true)}>Remove</button>}
+        {asking && (
+          <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span className="hint">Its folder and its line in workspace.yaml are removed in a commit; the history keeps them.</span>
+            <button type="button" className="btn btn-danger" disabled={remove.isPending} data-testid={`ws-project-remove-confirm-${key}`} onClick={() => remove.mutate()}>Remove it</button>
+            <button type="button" className="btn" data-testid={`ws-project-remove-cancel-${key}`} onClick={() => setAsking(false)}>Keep it</button>
+          </div>
+        )}
+        <ErrorBanner error={remove.error} />
+      </td>
+    </tr>
+  )
+}
+
+/** The form on a workspace's card that adds a project to it: a name, a kind and a folder (the name when left empty). An administrator's; a workspace that follows a git remote gets its projects in a draft. */
+function AddProject({ workspace, taken, canWrite, followsRemote }: { workspace: string; taken: readonly string[]; canWrite: boolean; followsRemote: boolean }) {
+  const client = useQueryClient()
+  const [id, setId] = useState('')
+  const [kind, setKind] = useState<string>(PROJECT_KIND.app)
+  const [folder, setFolder] = useState('')
+  const kinds = useQuery({ queryKey: ['workspace', 'kinds'], queryFn: workspaceApi.projectKinds, staleTime: 60_000 })
+  const add = useMutation({
+    mutationFn: () => workspaceApi.createProject(id, null, kind, undefined, undefined, workspace, folder.trim() || undefined),
+    onSuccess: async () => { setId(''); setFolder(''); await client.invalidateQueries({ queryKey: ['workspace'] }) },
+  })
+  const state = createState({ name: id, canWrite, busy: add.isPending, what: 'project', taken })
+  if (!canWrite || followsRemote) return null
+  return (
+    <form className="row" style={{ gap: 8, alignItems: 'center', margin: '6px 0 10px', flexWrap: 'wrap' }} data-testid={`ws-add-project-${workspace}`} onSubmit={(e) => { e.preventDefault(); if (state.enabled) add.mutate() }}>
+      <input className="input mono" aria-label={`New project in ${workspace}`} placeholder="project" value={id} onChange={(e) => setId(e.target.value)} data-testid={`ws-add-project-id-${workspace}`} />
+      {(kinds.data?.length ?? 0) > 1 && (
+        <select className="input" aria-label="Kind of project" value={kind} onChange={(e) => setKind(e.target.value)} data-testid={`ws-add-project-kind-${workspace}`}>
+          {kinds.data!.map((k) => <option key={k.name} value={k.name}>{k.title}</option>)}
+        </select>
+      )}
+      <input className="input mono" aria-label="Folder in the workspace" placeholder={`folder (${id.trim() || 'the project name'})`} value={folder} onChange={(e) => setFolder(e.target.value)} data-testid={`ws-add-project-path-${workspace}`} />
+      <button type="submit" className="btn" disabled={!state.enabled} data-testid={`ws-add-project-go-${workspace}`}>Add project</button>
+      {state.why && <span className="hint" data-testid={`ws-add-project-why-${workspace}`}>{state.why}</span>}
+      <ErrorBanner error={add.error} />
+    </form>
+  )
+}
+
+/**
+ * A workspace: its git remote, its projects (the editor of its `workspace.yaml`: listed, added, removed), its drafts and the form that makes one. A draft opens on the page of the
+ * workspace's one project, or, with several, on its page across them.
+ */
+function WorkspaceCard({ group, canWrite }: { group: WorkspaceGroup; canWrite: boolean }) {
   const client = useQueryClient()
   const [name, setName] = useState('')
-  const workspaces = useQuery({ queryKey: ['workspace', 'list', projectKey(project)], queryFn: () => workspaceApi.workspaces(projectKey(project)) })
+  const { workspace, projects } = group
+  const drafts = useQuery({ queryKey: ['workspace', 'list', workspace.id], queryFn: () => workspaceApi.workspaces(workspace.id) })
   const create = useMutation({
-    mutationFn: () => workspaceApi.createWorkspace(projectKey(project), name),
+    mutationFn: () => workspaceApi.createWorkspace(workspace.id, name),
     onSuccess: async () => { setName(''); await client.invalidateQueries({ queryKey: ['workspace'] }) },
   })
-  const state = createState({ name, canWrite, busy: create.isPending, what: 'workspace', taken: (workspaces.data ?? []).filter((w) => w.mine).map((w) => w.name) })
+  const state = createState({ name, canWrite, busy: create.isPending, what: 'workspace', taken: (drafts.data ?? []).filter((w) => w.mine).map((w) => w.name) })
+  const followsRemote = !!workspace.remote
   return (
-    <div className="card" data-testid="ws-project" data-project={project.id}>
+    <div className="card" data-testid="ws-card" data-workspace={workspace.id}>
       <div className="card-body">
-        <div className="card-title mono" data-testid="ws-project-title">{project.title ?? project.id} <span className="muted">({project.kind})</span>
-          {project.workspace && project.workspace !== project.id && <span className="muted" data-testid={`ws-project-place-${project.id}`}> in {project.workspace}/{project.path}</span>}</div>
-        <ProjectRemoteSection project={project} canWrite={canWrite} />
-        <ErrorBanner error={workspaces.error} />
-        {workspaces.data?.length === 0 && <div className="empty" data-testid={`ws-empty-${project.id}`}>No one has a workspace in this project yet.</div>}
-        {(workspaces.data?.length ?? 0) > 0 && (
-          <table className="table" data-testid={`ws-table-${project.id}`}>
+        <div className="card-title mono" data-testid="ws-card-title">{workspace.title ?? workspace.id}</div>
+        {workspace.problem && <div className="hint warn" data-testid={`ws-problem-${workspace.id}`}>{workspace.problem}</div>}
+        <ProjectRemoteSection project={{ id: workspace.id, remote: workspace.remote ?? null }} canWrite={canWrite} />
+        <div className="hint" style={{ margin: '4px 0' }}>Projects</div>
+        {projects.length === 0 && !workspace.problem && <div className="empty" data-testid={`ws-projects-none-${workspace.id}`}>This workspace lists no project.</div>}
+        {projects.length > 0 && (
+          <table className="table" data-testid={`ws-projects-${workspace.id}`}>
+            <thead><tr><th>Project</th><th>Kind</th><th>Folder</th><th /></tr></thead>
+            <tbody>{projects.map((p) => <ProjectRow key={p.id} workspace={workspace.id} project={p} canWrite={canWrite} followsRemote={followsRemote} />)}</tbody>
+          </table>
+        )}
+        <AddProject workspace={workspace.id} taken={workspace.projects} canWrite={canWrite} followsRemote={followsRemote} />
+        <div className="hint" style={{ margin: '10px 0 4px' }}>Drafts</div>
+        <ErrorBanner error={drafts.error} />
+        {drafts.data?.length === 0 && <div className="empty" data-testid={`ws-empty-${workspace.id}`}>No one has a draft of this workspace yet.</div>}
+        {(drafts.data?.length ?? 0) > 0 && (
+          <table className="table" data-testid={`ws-table-${workspace.id}`}>
             <thead><tr><th>Name</th><th>Owner</th><th>Branch</th><th>Made</th><th /></tr></thead>
-            <tbody>{(workspaces.data ?? []).map((w) => <WorkspaceRow key={w.id} project={projectKey(project)} workspace={w} canWrite={canWrite} />)}</tbody>
+            <tbody>{(drafts.data ?? []).map((w) => <WorkspaceRow key={w.id} project={workspace.id} open={openDraftPath(workspace.id, projects, w.id)} workspace={w} canWrite={canWrite} />)}</tbody>
           </table>
         )}
         <form className="row" style={{ gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); if (state.enabled) create.mutate() }}>
-          <input className="input mono" aria-label={`New workspace in ${project.id}`} placeholder="new-workspace" value={name} onChange={(e) => setName(e.target.value)} data-testid={`ws-new-name-${project.id}`} />
-          <button type="submit" className="btn btn-primary" disabled={!state.enabled} data-testid={`ws-new-create-${project.id}`}>New workspace</button>
-          {state.why && <span className="hint" data-testid={`ws-new-why-${project.id}`}>{state.why}</span>}
+          <input className="input mono" aria-label={`New draft of ${workspace.id}`} placeholder="new-draft" value={name} onChange={(e) => setName(e.target.value)} data-testid={`ws-new-name-${workspace.id}`} />
+          <button type="submit" className="btn btn-primary" disabled={!state.enabled} data-testid={`ws-new-create-${workspace.id}`}>New draft</button>
+          {state.why && <span className="hint" data-testid={`ws-new-why-${workspace.id}`}>{state.why}</span>}
         </form>
         <ErrorBanner error={create.error} />
       </div>
@@ -168,7 +242,9 @@ function NewProject({ canWrite }: { canWrite: boolean }) {
       : workspaceApi.createProject(id, title.trim() || null, kind, templateToSend(kinds.data, kind, template), undefined, workspace.trim() || undefined, (workspace.trim() && folder.trim()) || undefined),
     onSuccess: async () => { setId(''); setTitle(''); setWorkspace(''); setFolder(''); setRemote({ url: '', branch: '', credential: '' }); setFromRemote(false); setOpen(false); await client.invalidateQueries({ queryKey: ['workspace'] }) },
   })
-  const named = createState({ name: id, canWrite, busy: create.isPending, what: 'project', taken: (projects.data ?? []).map((p) => p.id) })
+  // a project's name is unique in its workspace only: with a workspace named, its projects' names are taken; with none, the new project makes a workspace of its name
+  const taken = workspace.trim() && !fromRemote ? (projects.data ?? []).filter((p) => (p.workspace ?? p.id) === workspace.trim()).map((p) => p.id) : (projects.data ?? []).map((p) => p.workspace ?? p.id)
+  const named = createState({ name: id, canWrite, busy: create.isPending, what: 'project', taken })
   const problem = fromRemote ? remoteProblem(remote) ?? (remote.url.trim() === '' ? 'Give the address of the git remote to clone.' : null) : null
   const state = { enabled: named.enabled && !problem, why: named.why ?? (id.trim() ? problem : null) }
   if (!canWrite) return <span className="hint" data-testid="ws-new-project-why">Making a project needs the administrator role.</span>
@@ -202,10 +278,11 @@ function NewProject({ canWrite }: { canWrite: boolean }) {
   )
 }
 
-/** The projects this Workspace server hosts and the workspaces in each: make one, abandon yours, read what happened to it. */
+/** The workspaces this Workspace server hosts, each with its projects and its drafts: make a project or a draft, remove a project, abandon your draft, read what happened to it. */
 export function WorkspacesPage() {
-  const projects = useQuery({ queryKey: ['workspace', 'projects'], queryFn: workspaceApi.projects })
+  const hosted = useQuery({ queryKey: ['workspace', 'hosted'], queryFn: workspaceApi.hosted })
   const canWrite = useIsAdmin()
+  const groups = hosted.data ? workspaceGroups(hosted.data.workspaces ?? [], hosted.data.projects ?? []) : []
   return (
     <WorkspaceShell crumbs={[{ label: 'Workspaces', heading: true }]}>
       <div className="pane" data-testid="ws-projects">
@@ -213,10 +290,10 @@ export function WorkspacesPage() {
           <h1 className="page-title">Workspaces</h1>
           <div className="row" style={{ gap: 10, alignItems: 'center' }}><NewProject canWrite={canWrite} /></div>
         </div>
-        <ErrorBanner error={projects.error} />
-        {projects.isLoading && <div className="empty" data-testid="ws-projects-loading">Loading...</div>}
-        {projects.data?.length === 0 && <div className="empty" data-testid="ws-projects-empty">This server hosts no project yet.{canWrite ? ' Make one with New project.' : ''}</div>}
-        {(projects.data ?? []).map((p) => <ProjectCard key={projectKey(p)} project={p} canWrite={canWrite} />)}
+        <ErrorBanner error={hosted.error} />
+        {hosted.isLoading && <div className="empty" data-testid="ws-projects-loading">Loading...</div>}
+        {hosted.data && groups.length === 0 && <div className="empty" data-testid="ws-projects-empty">This server hosts no project yet.{canWrite ? ' Make one with New project.' : ''}</div>}
+        {groups.map((g) => <WorkspaceCard key={g.workspace.id} group={g} canWrite={canWrite} />)}
         <OutboundList api={{ get: workspaceApi.outbound, set: workspaceApi.setOutbound }} canEdit={canWrite} server="the Workspace" queryKey={['workspace']} />
       </div>
     </WorkspaceShell>

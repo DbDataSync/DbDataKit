@@ -336,6 +336,52 @@ public sealed partial class WorkspaceProjects(string directory, WorkspaceStore s
         }
     }
 
+    /// <summary>
+    /// Removes the project <paramref name="project"/> from the workspace <paramref name="workspace"/>: its line leaves the workspace file and its folder leaves the repository, in one commit on the
+    /// workspace's branch, so the git history keeps both. Refused, with nothing changed: a workspace the server does not host or a project it does not list (404), a workspace that follows a git
+    /// remote (it changes only by a draft merged there), and a project at the repository's root (it is the whole workspace). A draft made earlier still holds the folder until it is updated from the
+    /// workspace. Design: DbDataWorkspace/README.md#workspaces-and-projects
+    /// </summary>
+    public WorkspaceProjectRow Remove(string workspace, string project, GitAuthor author)
+    {
+        lock (gate)
+        {
+            if (store.FindProject(workspace) is not { } row) throw new WorkspaceProjectException($"This server hosts no workspace called '{workspace}'.", 404);
+            var root = RootOf(row);
+            WorkspaceLayout file;
+            try { file = WorkspaceLayout.Read(root); }
+            catch (WorkspaceLayoutException ex) { throw new WorkspaceProjectException(ex.Message, 409, ex); }
+            if (file.Find(project) is not { } listed) throw new WorkspaceProjectException($"The workspace '{workspace}' has no project called '{project}'.", 404);
+            if (row.Remote is not null)
+                throw new WorkspaceProjectException($"The workspace '{workspace}' follows a git remote, so it changes only by a draft merged there: remove the project's folder and its line in {WorkspaceLayout.FileName} in a draft.", 409);
+            if (listed.AtRoot)
+                throw new WorkspaceProjectException($"The project '{project}' is at the root of the workspace '{workspace}', so its files are the whole workspace and it is not removed.", 409);
+            var folder = Path.Combine(root, listed.Path.Replace('/', Path.DirectorySeparatorChar));
+            try
+            {
+                file.Without(project).Write(root);
+                if (Directory.Exists(folder))
+                {
+                    foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+                    Directory.Delete(folder, true);
+                }
+                GitWorkspaceOperations.Commit(root, $"Remove project {project}", author);
+                return row;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or GitOperationException or LibGit2Sharp.LibGit2SharpException)
+            {
+                // what was changed is taken back, so the checkout is as it was
+                try
+                {
+                    using var repo = new LibGit2Sharp.Repository(root);
+                    repo.Reset(LibGit2Sharp.ResetMode.Hard, repo.Head.Tip);
+                }
+                catch (LibGit2Sharp.LibGit2SharpException) { }   // recovery: the original error is the one the person is told
+                throw new WorkspaceProjectException($"The project '{project}' could not be removed from '{workspace}': {ex.Message}", 500, ex);
+            }
+        }
+    }
+
     /// <summary>Writes the kind's template for project <paramref name="id"/> into its folder of <paramref name="repository"/>; a kind that cannot make it writes nothing.</summary>
     private void WriteTemplate(string repository, string id, string kind, string? title, string? template, string place)
     {

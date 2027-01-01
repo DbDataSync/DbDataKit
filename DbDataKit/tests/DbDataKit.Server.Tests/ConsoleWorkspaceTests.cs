@@ -326,7 +326,8 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         Assert.Null(ServerProducts.RoleNeeded("dbdatakit-runner", "GET", "api/v1/workspaces"));      // another product's table is its own
         Assert.True(ServerProducts.Relayable("dbdatabuild", "DELETE", "api/v1/workspaces/x/projects/x"));   // a product with no table is not limited
         // every route of the table is a call a screen makes: the list is the whole of what passes
-        Assert.Equal(79, ServerProducts.WorkspaceRoutes.Count);
+        Assert.Equal(80, ServerProducts.WorkspaceRoutes.Count);
+        Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdatakit-workspace", "DELETE", "api/v1/workspaces/sales/projects/portal"));
         // a project's git remote: given by an administrator, fetched by anyone who reads the project; a draft updated from it by its author
         Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdatakit-workspace", "PUT", "api/v1/workspaces/orders/remote"));
         Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/workspaces/orders/fetch"));

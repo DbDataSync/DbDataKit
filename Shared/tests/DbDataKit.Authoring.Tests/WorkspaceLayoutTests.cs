@@ -66,4 +66,14 @@ public sealed class WorkspaceLayoutTests
         Assert.Throws<WorkspaceLayoutException>(() => added.With(new WorkspaceProject("inner", "app", "models/inner")));
         Assert.Throws<WorkspaceLayoutException>(() => added.With(new WorkspaceProject("root", "app", ".")));
     }
+
+    [Fact]
+    public void Removing_a_project_leaves_the_others_and_a_name_it_does_not_list_is_refused()
+    {
+        var file = WorkspaceLayout.Parse("schema: workspace/1\nprojects:\n  models: {kind: build, path: models}\n  portal: {kind: app, path: apps/portal}\n");
+        var left = file.Without("portal");
+        Assert.Equal(["models"], left.Projects.Select(p => p.Name));
+        Assert.Equal("schema: workspace/1\nprojects: {}\n", left.Without("models").Text());
+        Assert.Contains("'portal'", Assert.Throws<WorkspaceLayoutException>(() => left.Without("portal")).Message);
+    }
 }

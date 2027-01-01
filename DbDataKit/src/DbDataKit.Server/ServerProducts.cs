@@ -283,6 +283,7 @@ public static class ServerProducts
         ("PUT", "api/v1/outbound", ServerRole.Admin),
         ("POST", "api/v1/workspaces", ServerRole.Admin),   // a workspace cloned from a git remote
         ("POST", "api/v1/workspaces/{w}/projects", ServerRole.Admin),   // a new project, in a new workspace or a new folder of one
+        ("DELETE", "api/v1/workspaces/{w}/projects/{p}", ServerRole.Admin),   // a project taken out of its workspace: its line in workspace.yaml and its folder
         ("PUT", "api/v1/workspaces/{w}/remote", ServerRole.Admin),   // a workspace's git remote: given, changed or taken away
         ("POST", "api/v1/workspaces/{w}/fetch", ServerRole.Viewer),   // a fetch of a workspace's git remote: whether it has moved
         ("GET", "api/v1/workspaces/{w}/drafts", ServerRole.Viewer),

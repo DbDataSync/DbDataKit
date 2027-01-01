@@ -11,8 +11,11 @@ export interface RemoteInput { url: string; branch?: string; credential?: string
  * now) and git remote it shares with the workspace's other projects. Its name is unique in its workspace only.
  */
 export interface ProjectSummary { id: string; kind: string; title: string | null; drafts: number; created: string; remote?: ProjectRemote | null; workspace?: string; path?: string }
-/** A workspace the server hosts, with its projects (`GET /api/v1/workspaces`). */
-export interface WorkspaceListing { id: string; projects: string[]; drafts?: number; remote?: ProjectRemote | null; file?: string | null }
+/**
+ * A workspace the server hosts (`GET /api/v1/workspaces`): the names of the projects its `workspace.yaml` lists, how many drafts it has, its git remote, and `problem`, the sentence that says
+ * why its file does not read (it then serves no project).
+ */
+export interface WorkspaceListing { id: string; title?: string | null; projects: string[]; drafts?: number; remote?: ProjectRemote | null; problem?: string | null }
 
 /**
  * The key the screens hold a project by in memory: `<workspace>/<project>`, or the project's name alone when its workspace has the same name (a workspace of one project, made with
@@ -211,8 +214,10 @@ export const workspaceApi = {
   /** Stores the list (an administrator's); `null` removes it. */
   setOutbound: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
   projects: () => request<{ projects: ProjectSummary[] }>('/api/v1/workspaces').then((r) => r.projects),
-  /** The workspaces hosted, each with its projects. */
-  workspaceList: () => request<{ workspaces: WorkspaceListing[] }>('/api/v1/workspaces').then((r) => r.workspaces),
+  /** The workspaces hosted, each with its projects, and the projects themselves: one read of `GET /api/v1/workspaces`. */
+  hosted: () => request<{ projects: ProjectSummary[]; workspaces: WorkspaceListing[] }>('/api/v1/workspaces'),
+  /** Takes a project out of its workspace (an administrator's): its line in `workspace.yaml` and its folder, in one commit on the workspace's branch. */
+  removeProject: (workspace: string, project: string) => request<void>(`/api/v1/workspaces/${enc(workspace)}/projects/${enc(project)}`, { method: 'DELETE' }),
   /**
    * Makes a project: in `workspace` (made when the server does not host it yet, at `path`), or, with no workspace, a new workspace of that name holding it at its root; with a `remote`,
    * a workspace cloned from that git remote.
