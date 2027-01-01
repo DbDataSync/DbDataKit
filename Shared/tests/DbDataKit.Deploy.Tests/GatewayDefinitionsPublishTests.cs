@@ -33,6 +33,41 @@ public sealed class GatewayDefinitionsPublishTests
     }
 
     [Fact]
+    public async Task A_model_goes_to_the_channel_the_deploy_names_and_its_slot_is_bound_there_and_production_is_the_channel_when_none_is_named()
+    {
+        var tries = 0;
+        using var link = new FakeLink
+        {
+            Answer = (method, path, _) => (method, path) switch
+            {
+                ("GET", "definitions/data-source") => (200, new JsonObject { ["definitions"] = new JsonArray() }),
+                ("PUT", "definitions/entity-model/territories") => ++tries == 1
+                    ? (409, new JsonObject { ["error"] = "The slot 'by-hand' is not bound in test.", ["code"] = "unboundslot" })
+                    : (200, new JsonObject { ["version"] = 2 }),
+                ("PUT", "bindings/test/entity-model/territories") => (200, new JsonObject()),
+                _ => null,
+            },
+        };
+
+        await new GatewayDefinitionsPublish(link, Publisher.Id, DbDataKit.State.Api.DefinitionSigning.With(Publisher.Key), _ => { }, default, null, "test").PublishEntityModelsAsync([("territories.yaml", Territories("by-hand"))], null, null);
+
+        Assert.All(link.Calls.Where(c => c.Method == "PUT" && c.Path.StartsWith("definitions/", StringComparison.Ordinal)), c => Assert.Equal("test", (string?)JsonNode.Parse(c.Body!)!["channel"]));
+        Assert.Contains(link.Calls, c => (c.Method, c.Path) == ("PUT", "bindings/test/entity-model/territories"));
+
+        using var unnamed = new FakeLink
+        {
+            Answer = (method, path, _) => (method, path) switch
+            {
+                ("GET", "definitions/data-source") => (200, new JsonObject { ["definitions"] = new JsonArray(new JsonObject { ["name"] = "mine" }) }),
+                ("PUT", "definitions/entity-model/territories") => (201, new JsonObject { ["version"] = 1, ["created"] = true }),
+                _ => null,
+            },
+        };
+        await new GatewayDefinitionsPublish(unnamed, Publisher.Id, DbDataKit.State.Api.DefinitionSigning.With(Publisher.Key), _ => { }, default, null, " ").PublishEntityModelsAsync([("territories.yaml", Territories("mine"))], null, null);
+        Assert.Equal("prod", (string?)JsonNode.Parse(unnamed.Calls.Single(c => c.Method == "PUT").Body!)!["channel"]);
+    }
+
+    [Fact]
     public async Task A_model_deployed_from_a_build_carries_its_build_record_and_is_signed_over_it()
     {
         const string record = """{"schema":"build-record/1","build":"b1"}""";

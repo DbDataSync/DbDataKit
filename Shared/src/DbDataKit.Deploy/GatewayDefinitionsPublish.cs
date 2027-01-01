@@ -19,7 +19,7 @@ namespace DbDataKit.Deploy;
 /// and the refusal says so and carries the data source for the person's confirmation (<c>adopt</c>), which is the other way.
 /// </para>
 /// </summary>
-public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, string consoleId, VersionSigner? signer, Action<string> step, CancellationToken ct = default, string? build = null)
+public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, string consoleId, VersionSigner? signer, Action<string> step, CancellationToken ct = default, string? build = null, string channel = DefinitionStore.Production)
 {
     public const string ModelKind = DbDataKit.State.DefinitionKindNames.SemanticModel;
 
@@ -28,13 +28,14 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, str
 
     public const string EntityModelKind = DbDataKit.State.DefinitionKindNames.EntityModel;
     public const string DataSourceKind = DbDataKit.State.DefinitionKindNames.DataSource;
-    private const string Channel = DefinitionStore.Production;
+    /// <summary>The channel every version, read and binding of this publish is in: the one the deploy names, production when it names none.</summary>
+    private string Channel { get; } = string.IsNullOrWhiteSpace(channel) ? DefinitionStore.Production : channel.Trim();
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly DefinitionsClient client = new(link, signer);
 
-    /// <summary>Publishes with the build record this deploy carries.</summary>
-    private Task<DefinitionsAnswer> PublishAsync(DefinitionPublishRequest request) => client.PublishAsync(request with { Build = build }, ct);
+    /// <summary>Publishes in <see cref="Channel"/> with the build record this deploy carries.</summary>
+    private Task<DefinitionsAnswer> PublishAsync(DefinitionPublishRequest request) => client.PublishAsync(request with { Build = build, Channel = Channel }, ct);
 
     /// <summary>The Store project's models (<paramref name="models"/>: file name and text) to the Gateway as <c>entity-model</c> definitions, on the data source the model's storage names unless <paramref name="dataSource"/> names another.</summary>
     public async Task<JsonArray> PublishEntityModelsAsync(IReadOnlyList<(string File, string Text)> models, string? dataSource, IReadOnlyList<string>? adopt)
