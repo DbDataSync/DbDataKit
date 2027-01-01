@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every workflow job that builds the JDBC test projects reads their jars from the cache (docs/ci-lessons.md, "Maven Central answers 429").
 
-The JDBC test project (DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests) downloads two jars from Maven Central when it builds, unless JDBC is left out
+The JDBC test project (Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests) downloads two jars from Maven Central when it builds, unless JDBC is left out
 (DBDATAKIT_TEST_SKIP_JDBC=true or -p:SkipJdbc=true). Maven Central answers 429 to a runner that downloads too often, so no job downloads them itself:
 the action .github/actions/jdbc-cache restores them from the Actions cache (keyed on the hash of the project file that names them) or downloads them
 once, and sets DBDATAKIT_TEST_JDBC_JARS for the rest of the job. This fails when
@@ -22,10 +22,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_duckdb_cache import read, split_job_steps, split_jobs  # noqa: E402
 
 CACHE_ACTION = "./.github/actions/jdbc-cache"
-PROJECT = "DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj"
+PROJECT = "Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj"
 VARIABLE = "DBDATAKIT_TEST_JDBC_JARS"
 DOTNET = re.compile(r"\bdotnet\s+(?:build|test|publish|msbuild)\b[^\n]*")
-HOLDERS = ("DbDataKit.slnx", "DbDataSync.slnf", "DbDataSync.Drivers.Jdbc.Tests", "DbDataSync/tests")
+HOLDERS = ("DbDataKit.slnx", "DbDataSync.slnf", "DbDataKit.Sync.Drivers.Jdbc.Tests", "DbDataSync/tests")
 SKIPPED = re.compile(r"DBDATAKIT_TEST_SKIP_JDBC:?\s*=?\s*['\"]?true|SkipJdbc=true", re.I)
 
 

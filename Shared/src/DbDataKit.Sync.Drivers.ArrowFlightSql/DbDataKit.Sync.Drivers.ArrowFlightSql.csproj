@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587</NoWarn>   <!-- doc comments on positional record parameters, and param tags of only some parameters -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Generic\DbDataKit.Sync.Drivers.Generic.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.FlightSql\DbDataKit.Connections.FlightSql.csproj" />   <!-- the client, its settings and its failure mapper; plan 13, A17 -->
+    <Using Include="DbDataKit.Connections.FlightSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A plain reference, not the ExcludeAssets="runtime" + LibraryRegistry treatment the database
+         providers get. That mechanism installs one package whose DbProviderFactory
+         it can name; Flight SQL is a set of managed packages (Apache.Arrow, Apache.Arrow.Flight,
+         Grpc.*) with no factory, so it would need a multi-package catalog entry the installer has
+         not been exercised with. -->
+    <PackageReference Include="Apache.Arrow.Flight.Sql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataKit.Sync.Drivers.ArrowFlightSql.Tests" />
+  </ItemGroup>
+
+</Project>

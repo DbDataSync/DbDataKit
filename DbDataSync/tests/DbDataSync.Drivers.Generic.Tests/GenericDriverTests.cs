@@ -11,7 +11,7 @@ namespace DbDataSync.Drivers.Generic.Tests;
 /// <summary>
 /// Proves <see cref="GenericDriver"/> against PostgreSQL — a real, non-trivial engine — with nothing
 /// but <see cref="NpgsqlFactory"/> and <see cref="PostgresDialect"/> from <c>DbDataKit.Sync.Core.Sql</c>.
-/// This project has no reference to <c>DbDataSync.Drivers.Postgres</c>: the assertion that matters is
+/// This project has no reference to <c>DbDataKit.Sync.Drivers.Postgres</c>: the assertion that matters is
 /// that <see cref="GenericDriver"/>'s behaviour is byte-identical to that driver's own generic Kinds,
 /// proving the extraction (the doc comment: "a new engine is a dialect, a connection factory
 /// and a catalog") lost nothing.

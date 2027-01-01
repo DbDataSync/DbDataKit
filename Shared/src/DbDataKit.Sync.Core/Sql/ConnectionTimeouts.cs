@@ -22,7 +22,7 @@ namespace DbDataKit.Sync.Core.Sql;
 /// and buys nothing. Weak keys mean this holds nothing alive: the entry dies with the connection.
 /// </para>
 /// <para>
-/// **The state store is deliberately not a client of this.** <c>DbDataSync.State</c> owns an internal,
+/// **The state store is deliberately not a client of this.** <c>DbDataKit.Sync.State</c> owns an internal,
 /// single-writer store this process talks to over a local hop, a different risk profile from a network
 /// hop to a database somebody else operates, and out of scope per the planning doc.
 /// </para>

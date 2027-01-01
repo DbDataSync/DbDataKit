@@ -78,7 +78,7 @@ public sealed class ChangeProcessingConfig
     public int BulkLoadDegreeOfParallelism { get; set; } = DefaultDegreeOfParallelism;
 
     /// <summary>The value a lane takes when config says nothing — matches
-    /// <c>DbDataSync.TaskRunner.TaskRunnerOptions</c>'s own default so a worker launched by hand and
+    /// <c>DbDataKit.Sync.Engine.TaskRunnerOptions</c>'s own default so a worker launched by hand and
     /// one launched by the API behave the same when neither is told otherwise.</summary>
     public const int DefaultDegreeOfParallelism = 4;
 }

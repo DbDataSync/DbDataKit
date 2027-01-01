@@ -1,7 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- The program of Sync's runtime package: its entry only. The engine is the shared library DbDataKit.Sync.Engine. -->
   <ItemGroup>
-    <!-- The shared SqlClient, Npgsql, MySqlConnector and ODP.NET composers (plan 13, A08, A09) bring their packages with runtime assets. A direct reference that
+    <!-- The shared SqlClient, Npgsql, MySqlConnector and ODP.NET composers bring their packages with runtime assets. A direct reference that
          excludes them wins over the transitive one, so the drivers still come from <repo>/libraries/ at first touch, as the driver
          projects' own comments describe. -->
     <PackageReference Include="Microsoft.Data.SqlClient" ExcludeAssets="runtime" />
@@ -11,47 +12,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <DbDataKitReference Include="Jobs" />   <!-- DbDataKit.Jobs, the library a drain is written against, and the protocol client it speaks; plan 28c, E03 -->
+    <DbDataKitReference Include="Sync.Engine" />
     <DbDataKitReference Include="Runner.EngineHost" />   <!-- the run loop of a runtime package's program: the task named in the environment, its job class, the exit code -->
-    <DbDataKitReference Include="Catalog.Cache" />   <!-- the answer of the set's `discover`: one connection of catalog-cache/2 -->
-    <DbDataKitReference Include="Sync.Core" />
-    <DbDataKitReference Include="Sync.Scripting" />
-    <DbDataKitReference Include="Sync.Drivers.Abstractions" />
-    <ProjectReference Include="..\DbDataSync.Drivers.MsSql\DbDataSync.Drivers.MsSql.csproj" />
-    <ProjectReference Include="..\DbDataSync.Drivers.ArrowFlightSql\DbDataSync.Drivers.ArrowFlightSql.csproj" />
-    <ProjectReference Include="..\DbDataSync.Drivers.DuckDb\DbDataSync.Drivers.DuckDb.csproj" />
-    <ProjectReference Include="..\DbDataSync.Drivers.Descriptor\DbDataSync.Drivers.Descriptor.csproj" />
-    <ProjectReference Include="..\DbDataSync.Drivers.Postgres\DbDataSync.Drivers.Postgres.csproj" />
-    <ProjectReference Include="..\DbDataSync.Drivers.MySql\DbDataSync.Drivers.MySql.csproj" />
-    <ProjectReference Include="..\DbDataSync.Drivers.Oracle\DbDataSync.Drivers.Oracle.csproj" />
-    <!-- Not used directly here — needed so a driver.yaml naming JdbcGenericDriver as its
-         base can be resolved via Type.GetType (DriverDescriptorReader.BuildDriver, in
-         DbDataSync.Drivers.Descriptor). JdbcGenericDriver is still not in BuiltInDrivers/registered by
-         default; this only makes it reachable if named. -->
-    <ProjectReference Condition="'$(SkipJdbc)' != 'true'" Include="..\DbDataSync.Drivers.Jdbc\DbDataSync.Drivers.Jdbc.csproj" />
-    <DbDataKitReference Include="Sync.Libraries" />
-    <ProjectReference Include="..\DbDataSync.State\DbDataSync.State.csproj" />
-    <ProjectReference Include="..\DbDataSync.Tracking\DbDataSync.Tracking.csproj" />   <!-- the follower of a runner-owned replication's units; plan 28c, E17 -->
-    <ProjectReference Include="..\DbDataSync.Planning\DbDataSync.Planning.csproj" />   <!-- the planner a drain runs at the start of each cycle; plan 28c, E11 -->
-    <DbDataKitReference Include="Sync.Provisioning" />   <!-- a replication's database setup as a manual task; plan 28c, E21 -->
-    <DbDataKitReference Include="Sync.Packaging" />   <!-- the package of a replication set; this engine generates the task declarations it embeds -->
-    <!-- the shared state types come with the project reference; StateDatabase is Sync's own (plan 13, U04) -->
-    <Using Include="DbDataKit.State" />
-    <Using Include="DbDataKit.Monitoring" />
-    <Using Include="DbDataSync.State.StateDatabase" Alias="StateDatabase" />
-    <ProjectReference Include="..\DbDataSync.Verification\DbDataSync.Verification.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="DbDataSync.TaskRunner.Tests" />
   </ItemGroup>
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>dbdatasync-runtime</AssemblyName>   <!-- the program of the runtime package, named as the package is -->
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
   </PropertyGroup>
 
 </Project>

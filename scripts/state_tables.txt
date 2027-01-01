@@ -5,10 +5,10 @@
 #   <source file> <table> <kind> <what it holds>
 # kinds: derived, environment, ephemeral, secret, content, history, people, configuration. A `configuration` line fails the check unless the
 # table is in KNOWN_CONFIGURATION there, a list that only shrinks.
-DbDataSync/src/DbDataSync.State/SyncStateModule.cs run_detail history the details of a replication run
-DbDataSync/src/DbDataSync.State/SyncStateModule.cs change_check history what a run found changed
-DbDataSync/src/DbDataSync.State/SyncStateModule.cs verification_result history the result of a verification
-DbDataSync/src/DbDataSync.State/SyncStateModule.cs bulk_load_batch history the batches of a bulk load
+Shared/src/DbDataKit.Sync.State/SyncStateModule.cs run_detail history the details of a replication run
+Shared/src/DbDataKit.Sync.State/SyncStateModule.cs change_check history what a run found changed
+Shared/src/DbDataKit.Sync.State/SyncStateModule.cs verification_result history the result of a verification
+Shared/src/DbDataKit.Sync.State/SyncStateModule.cs bulk_load_batch history the batches of a bulk load
 DbDataKit/src/DbDataKit.Server/SetupItems.cs item ephemeral the setup checklist's items an administrator hid from the Home banner: a screen's reading state, like how far a person read the feed; nothing the install does depends on it, and losing it only shows the items again
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs client_session ephemeral a client's open session
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs serving_instance environment an instance of the group and its lease

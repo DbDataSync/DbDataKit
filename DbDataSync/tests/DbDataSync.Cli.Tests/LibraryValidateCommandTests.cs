@@ -68,12 +68,12 @@ public sealed class LibraryValidateCommandTests : IDisposable
             Name = "mssql-conn",
             DriverType = DriverIds.MsSql,
             Host = "localhost",
-            Port = TestSupport.TestEngines.MsSql.Port,
+            Port = DbDataKit.Sync.TestSupport.TestEngines.MsSql.Port,
             Properties = new Dictionary<string, string> { ["TrustServerCertificate"] = "true" },
             Database = "master",
             AuthMode = AuthMode.SqlAuth,
             UserId = "sa",
-            Password = TestSupport.TestEngines.MsSql.Password,
+            Password = DbDataKit.Sync.TestSupport.TestEngines.MsSql.Password,
         });
 
         var exitCode = await LibraryCommand.RunAsync(
@@ -83,7 +83,7 @@ public sealed class LibraryValidateCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task Validate_ForADuckDbConnection_FailsCleanlyNamingThatThereIsNothingToStageOrWrite()
+    public async Task Validate_ForADuckDbConnection_WithoutTheEngineInstalled_FailsCleanly()
     {
         SaveConnection(new ConnectionInput
         {
@@ -96,10 +96,9 @@ public sealed class LibraryValidateCommandTests : IDisposable
         var exitCode = await LibraryCommand.RunAsync(
             ["validate", EngineNames.DuckDb, "--connection", "duckdb-conn", "--repo", _root]);
 
-        // DuckDbDriver.StagingProviders/.Writers are both empty — the phase's own explicit "not built"
-        // boundary (only a static IL-surface check applies to DuckDb, not the deep, connection-scoped
-        // one) — this must be a clean, specific failure, not a crash or an IndexOutOfRangeException from
-        // `driver.StagingProviders[0]`.
+        // the DuckDB engine is a library this repository has not installed, so the check stops at building
+        // the connection with a message naming it, not a crash (a replication into a DuckDB file, with the
+        // engine present, is DuckDbTargetTests in DbDataKit.Sync.Engine.Tests)
         Assert.Equal(1, exitCode);
     }
 
@@ -113,21 +112,21 @@ public sealed class LibraryValidateCommandTests : IDisposable
             Name = "mssql-real",
             DriverType = DriverIds.MsSql,
             Host = "localhost",
-            Port = TestSupport.TestEngines.MsSql.Port,
+            Port = DbDataKit.Sync.TestSupport.TestEngines.MsSql.Port,
             Properties = new Dictionary<string, string> { ["TrustServerCertificate"] = "true" },
             Database = "master",
             AuthMode = AuthMode.SqlAuth,
             UserId = "sa",
-            Password = TestSupport.TestEngines.MsSql.Password,
+            Password = DbDataKit.Sync.TestSupport.TestEngines.MsSql.Password,
         });
-        ExposeCredential("mssql-real", TestSupport.TestEngines.MsSql.Password);
+        ExposeCredential("mssql-real", DbDataKit.Sync.TestSupport.TestEngines.MsSql.Password);
 
         var exitCode = await LibraryCommand.RunAsync(
             ["validate", "microsoft-data-sqlclient", "--connection", "mssql-real", "--repo", _root]);
 
         Assert.Equal(0, exitCode);
 
-        await using var connection = new SqlConnection(TestSupport.TestEngines.MsSql.ConnectionString);
+        await using var connection = new SqlConnection(DbDataKit.Sync.TestSupport.TestEngines.MsSql.ConnectionString);
         await connection.OpenAsync();
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = "SELECT COUNT(*) FROM sys.tables WHERE name LIKE 'DbDataSync_LibraryValidation_%';";
@@ -150,14 +149,14 @@ public sealed class LibraryValidateCommandTests : IDisposable
             Name = "pg-real",
             DriverType = DriverIds.Postgres,
             Host = "localhost",
-            Port = TestSupport.TestEngines.Postgres.Port,
+            Port = DbDataKit.Sync.TestSupport.TestEngines.Postgres.Port,
             Properties = new Dictionary<string, string> { ["SSL Mode"] = "Disable" },
             Database = "dbdatasync",
             AuthMode = AuthMode.SqlAuth,
             UserId = "dbdatasync",
-            Password = TestSupport.TestEngines.Postgres.Password,
+            Password = DbDataKit.Sync.TestSupport.TestEngines.Postgres.Password,
         });
-        ExposeCredential("pg-real", TestSupport.TestEngines.Postgres.Password);
+        ExposeCredential("pg-real", DbDataKit.Sync.TestSupport.TestEngines.Postgres.Password);
 
         var exitCode = await LibraryCommand.RunAsync(
             ["validate", "npgsql", "--connection", "pg-real", "--repo", _root]);

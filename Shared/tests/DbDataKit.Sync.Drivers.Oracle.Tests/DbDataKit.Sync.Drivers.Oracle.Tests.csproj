@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- DbDataKit.Sync.Drivers.Oracle.csproj's own PackageReference excludes runtime assets (it
+         compiles against the reference assembly but does not ship the DLL) — see that project's
+         identical comment. This test project needs its own, un-excluded, direct reference so a
+         standalone `dotnet test` run here has a real local copy to actually connect with. -->
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Drivers.Oracle\DbDataKit.Sync.Drivers.Oracle.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\DbDataKit.Sync.TestSupport\ChangeApplyTestsBase.cs" Link="Shared\ChangeApplyTestsBase.cs" />
+  </ItemGroup>
+
+</Project>

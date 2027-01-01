@@ -19,20 +19,20 @@ class SkipJdbcTests(unittest.TestCase):
 
     def test_the_jdbc_references_are_conditional(self):
         for rel in (
-            "DbDataSync/src/DbDataSync.TaskRunner/DbDataSync.TaskRunner.csproj",
-            "DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj",
+            "Shared/src/DbDataKit.Sync.Engine/DbDataKit.Sync.Engine.csproj",
+            "Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj",
         ):
             with self.subTest(rel):
                 text = read(rel)
                 self.assertRegex(
                     text,
-                    r'<ProjectReference Condition="\'\$\(SkipJdbc\)\' != \'true\'" Include="[^"]*DbDataSync\.Drivers\.Jdbc\.csproj"',
+                    r'<ProjectReference Condition="\'\$\(SkipJdbc\)\' != \'true\'" Include="[^"]*DbDataKit\.Sync\.Drivers\.Jdbc\.csproj"',
                 )
 
     def test_ikvm_is_only_referenced_when_not_skipped(self):
         for rel in (
-            "DbDataSync/src/DbDataSync.Drivers.Jdbc/DbDataSync.Drivers.Jdbc.csproj",
-            "DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj",
+            "Shared/src/DbDataKit.Sync.Drivers.Jdbc/DbDataKit.Sync.Drivers.Jdbc.csproj",
+            "Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj",
         ):
             with self.subTest(rel):
                 text = read(rel)
@@ -40,7 +40,7 @@ class SkipJdbcTests(unittest.TestCase):
 
     def test_the_projects_with_jdbc_dependent_code_define_skip_jdbc(self):
         for rel in (
-            "DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj",
+            "Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj",
         ):
             with self.subTest(rel):
                 text = read(rel)

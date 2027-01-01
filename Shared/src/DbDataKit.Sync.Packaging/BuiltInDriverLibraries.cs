@@ -4,8 +4,8 @@ using DbDataKit.Sync.Libraries;
 namespace DbDataKit.Sync.Packaging;
 
 /// <summary>
-/// Neither <c>DbDataSync.Drivers.MsSql.MsSqlDriver</c> nor
-/// <c>DbDataSync.Drivers.Postgres.PostgresDriver</c> calls <see cref="LibraryRegistry.GetFactory"/> —
+/// Neither <c>DbDataKit.Sync.Drivers.MsSql.MsSqlDriver</c> nor
+/// <c>DbDataKit.Sync.Drivers.Postgres.PostgresDriver</c> calls <see cref="LibraryRegistry.GetFactory"/> —
 /// they still <c>new SqlConnection</c>/<c>new NpgsqlConnection</c> directly — but since their csproj
 /// files exclude the runtime asset (see those files' own comments), the assembly is no longer physically
 /// shipped and has to be *loadable* at first touch through an installed library's armed resolver
@@ -13,7 +13,7 @@ namespace DbDataKit.Sync.Packaging;
 /// <para>
 /// This used to live only in <c>DriverConnectionFactory</c> (now <c>DbDataKit.Sync.Scripting</c>), which opens a
 /// driver connection for schema browsing, provisioning, and bulk-load segmenting, and that was the one call site that ever
-/// auto-seeded a built-in driver's library. <c>DbDataSync.TaskRunner</c>
+/// auto-seeded a built-in driver's library. <c>DbDataKit.Sync.Engine</c>
 /// is a genuinely separate process, spawned fresh per replication by <c>ProcessSupervisor</c>, and had no
 /// equivalent — it depended entirely on the API process having already opened a connection for a given
 /// driver type before this process started, with nothing guaranteeing that ordering. When it wasn't true

@@ -1,9 +1,9 @@
 using DbDataKit.Sync.Drivers.Abstractions;
-using DbDataSync.Drivers.DuckDb;
-using DbDataSync.Drivers.MsSql;
-using DbDataSync.Drivers.MySql;
-using DbDataSync.Drivers.Oracle;
-using DbDataSync.Drivers.Postgres;
+using DbDataKit.Sync.Drivers.DuckDb;
+using DbDataKit.Sync.Drivers.MsSql;
+using DbDataKit.Sync.Drivers.MySql;
+using DbDataKit.Sync.Drivers.Oracle;
+using DbDataKit.Sync.Drivers.Postgres;
 
 namespace DbDataSync.Cli;
 

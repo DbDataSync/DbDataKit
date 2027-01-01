@@ -8,7 +8,7 @@ namespace DbDataKit.Sync.Core.Sql;
 /// richer, engine-agnostic dialect of its own is an open question; this class deliberately does not try to answer it.
 /// <para>
 /// <see cref="ParameterReference"/> renders a named marker (<c>@name</c>), the same look every other
-/// dialect here uses — not JDBC's own bare <c>?</c>. <c>DbDataSync.Drivers.Jdbc</c>'s <c>JdbcCommand</c>
+/// dialect here uses — not JDBC's own bare <c>?</c>. <c>DbDataKit.Sync.Drivers.Jdbc</c>'s <c>JdbcCommand</c>
 /// is what translates named markers to ordinal <c>?</c> placeholders at execute time (the same shape
 /// <c>OdbcCommand</c> uses for the identical ordinal-only-placeholder problem).
 /// </para>

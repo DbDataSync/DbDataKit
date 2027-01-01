@@ -21,7 +21,7 @@ public sealed class CommandTimeoutChokepointTests
     /// Projects whose commands run against a source or target, and must therefore carry the operator's
     /// configured timeout.
     /// <para>
-    /// <c>DbDataSync.State</c> is deliberately absent — an internal, single-writer store this process
+    /// <c>DbDataKit.Sync.State</c> is deliberately absent — an internal, single-writer store this process
     /// owns, a different risk profile from a network hop to a database somebody else operates, and
     /// out of scope per the planning doc. If it ever adopts this, it does so on its own terms.
     /// </para>
@@ -30,11 +30,11 @@ public sealed class CommandTimeoutChokepointTests
     [
         "Shared/src/DbDataKit.Sync.Core/Sql",
         "Shared/src/DbDataKit.Sync.Drivers.Generic",
-        "DbDataSync/src/DbDataSync.Drivers.MsSql",
-        "DbDataSync/src/DbDataSync.Drivers.Postgres",
+        "Shared/src/DbDataKit.Sync.Drivers.MsSql",
+        "Shared/src/DbDataKit.Sync.Drivers.Postgres",
         "Shared/src/DbDataKit.Sync.Scripting",
-        "DbDataSync/src/DbDataSync.TaskRunner",
-        "DbDataSync/src/DbDataSync.Verification",
+        "Shared/src/DbDataKit.Sync.Engine",
+        "Shared/src/DbDataKit.Sync.Verification",
     ];
 
     /// <summary>
@@ -71,7 +71,7 @@ public sealed class CommandTimeoutChokepointTests
     }
 
     /// <summary>Walks up from the test binary to the root of the repository (the folder holding <c>DbDataKit.slnx</c>): the scanned folders are
-    /// the shared Sync libraries under <c>Shared/src</c> and Sync's own drivers and engine under <c>DbDataSync/src</c>.</summary>
+    /// the Sync libraries, drivers and engine under <c>Shared/src</c>.</summary>
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

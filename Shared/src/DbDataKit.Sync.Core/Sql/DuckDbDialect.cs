@@ -27,6 +27,10 @@ public sealed class DuckDbDialect : SqlDialect
     /// <summary>DuckDB names a prepared parameter with <c>$name</c>; <c>@name</c> is not its syntax.</summary>
     public override string ParameterReference(string name) => $"${name}";
 
+    /// <summary>A bound parameter's name without the <c>$</c>: DuckDB.NET matches <c>$name</c> in the text to a parameter named <c>name</c>, and
+    /// one named <c>$name</c> is reported as not provided.</summary>
+    public override string ParameterName(string name) => name;
+
     /// <summary>
     /// Accepts anything and does nothing. <c>ChangeDatabase</c> throws on a DuckDB connection, so the
     /// only question is whether to *validate* the name the way <see cref="PostgresDialect"/> does —
@@ -46,6 +50,17 @@ public sealed class DuckDbDialect : SqlDialect
     /// </summary>
     public override Task UseDatabaseAsync(
         DbConnection connection, string database, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>The sequence a staging table's ordinal takes its numbers from: DuckDB has no identity columns. The staging provider of the
+    /// DuckDB driver creates it in the file's <c>main</c> schema before it makes a staging table.</summary>
+    public const string StagingOrdinalSequence = "main.dbdatakit_staging_ordinal";
+
+    /// <summary>The ordinal of a staged row, numbered by <see cref="StagingOrdinalSequence"/>.</summary>
+    public override string RenderStagingOrdinalColumn(string column) =>
+        $"{QuoteIdentifier(column)} BIGINT DEFAULT nextval('{StagingOrdinalSequence}') PRIMARY KEY";
+
+    /// <summary>DuckDB's timestamp without a time zone; <c>DATETIME2</c> is SQL Server's.</summary>
+    public override string ChangedAtColumnType => "TIMESTAMP";
 
     /// <summary>DuckDB's default schema, which is what an unqualified name resolves to.</summary>
     public override string QualifyTable(string schema, string table) =>

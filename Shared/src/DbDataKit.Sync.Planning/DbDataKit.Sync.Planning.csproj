@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587</NoWarn>   <!-- doc comments on positional record parameters, and param tags of only some parameters -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Generic\DbDataKit.Sync.Drivers.Generic.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.MsSql\DbDataKit.Sync.Drivers.MsSql.csproj" />   <!-- the change counters of CDC and Change Tracking the gate asks the source for -->
+    <ProjectReference Include="..\DbDataKit.Sync.State\DbDataKit.Sync.State.csproj" />
+    <ProjectReference Include="..\DbDataKit.Scheduling\DbDataKit.Scheduling.csproj" />   <!-- the schedule evaluator (Cronos comes with it); plan 13, M01 -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <Using Include="DbDataKit.State" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <Description>What decides which mappings of a replication are due and queues them (plan 28c E11): the planner, the polling gate, the schedule evaluator. A library both Sync's API (its scheduler tick) and the engine (the start of each cycle of a drain on a runner) call.</Description>
+  </PropertyGroup>
+
+</Project>

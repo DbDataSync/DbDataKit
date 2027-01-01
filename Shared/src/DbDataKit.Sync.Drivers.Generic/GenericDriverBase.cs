@@ -9,7 +9,7 @@ namespace DbDataKit.Sync.Drivers.Generic;
 /// <summary>
 /// What <see cref="GenericDriverBase{TSpec}"/> needs from a spec — the fields that don't depend on how a
 /// connection actually gets made. Split out of the concrete <see cref="GenericDriverSpec"/>
-/// so a JDBC-backed spec (<c>JdbcDriverSpec</c>, <c>DbDataSync.Drivers.Jdbc</c>) can share this base
+/// so a JDBC-backed spec (<c>JdbcDriverSpec</c>, <c>DbDataKit.Sync.Drivers.Jdbc</c>) can share this base
 /// without carrying ADO.NET-only fields (<see cref="GenericDriverSpec.ProviderFactory"/>,
 /// <see cref="GenericDriverSpec.ConnectionStringKeys"/>) it has no use for.
 /// </summary>
@@ -33,7 +33,7 @@ public interface IGenericDriverSpec
 /// Everything a driver built entirely from <c>DbDataKit.Sync.Drivers.Generic</c>'s engine-neutral components
 /// needs, regardless of how its connection gets made, extracted from what was
 /// <see cref="GenericDriver"/> alone. <see cref="GenericDriver"/> (ADO.NET, via a <see
-/// cref="DbProviderFactory"/>) and <c>JdbcGenericDriver</c> (<c>DbDataSync.Drivers.Jdbc</c>, via IKVM)
+/// cref="DbProviderFactory"/>) and <c>JdbcGenericDriver</c> (<c>DbDataKit.Sync.Drivers.Jdbc</c>, via IKVM)
 /// both extend this; only <see cref="CreateConnection"/>/<see cref="ListDatabasesAsync"/>/
 /// <see cref="SwitchDatabaseAsync"/> differ between them — everything else (which readers/staging/writers
 /// to build, how <see cref="ListTablesAsync"/>/<see cref="ListColumnsAsync"/> consult the catalog, the
@@ -154,14 +154,14 @@ public abstract class GenericDriverBase<TSpec>(TSpec spec, ISegmentValueBinder b
     /// unhandled 500 at the API layer instead of a reported <c>Succeeded: false</c>. That escape is now
     /// fixed at its actual source (<c>JdbcCommand</c>'s execute methods and <c>JdbcDataReader.Read</c>
     /// translate every <c>java.sql.SQLException</c> into <c>Jdbc.Ado.JdbcSqlException</c>, a plain
-    /// <see cref="DbException"/> subtype, before it ever leaves <c>DbDataSync.Drivers.Jdbc</c>) — this
+    /// <see cref="DbException"/> subtype, before it ever leaves <c>DbDataKit.Sync.Drivers.Jdbc</c>) — this
     /// catch stays widened anyway as a general safety net for any *other* provider's non-<see cref="DbException"/>
     /// failure, not because JDBC specifically still needs it. <see cref="OperationCanceledException"/>
     /// stays excluded deliberately — a cancelled test request is not a "connection failed" answer, and
     /// conflating the two would misreport what happened.
     /// <para>
     /// <c>ex.ToString()</c>, not <c>ex.Message</c> — this project has no compile-time visibility into
-    /// <c>DbDataSync.Drivers.Jdbc</c> (would mean depending on it, which itself depends on this project —
+    /// <c>DbDataKit.Sync.Drivers.Jdbc</c> (would mean depending on it, which itself depends on this project —
     /// a cycle) and doesn't need any: by the time a JDBC failure reaches here it is already a plain
     /// <c>DbException</c> whose own <c>Message</c> already carries the <c>SQLState</c>/<c>ErrorCode</c>/
     /// chained-message detail (built once, at the translation site) — <c>ToString()</c> is just the

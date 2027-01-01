@@ -4,7 +4,7 @@ namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
 /// The config writes a TaskRunner performs — the whole boundary between a run and the config
-/// repository, and the config-side sibling of <c>DbDataSync.State.IRunnerState</c>.
+/// repository, and the config-side sibling of <c>DbDataKit.Sync.State.IRunnerState</c>.
 /// <para>
 /// **A sibling interface rather than another method on <c>IRunnerState</c>.** That interface is
 /// explicitly about the state store: its doc comment says so, its two halves (prerequisites and

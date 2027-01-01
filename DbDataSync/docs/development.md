@@ -50,7 +50,8 @@ engines (password `DbKit_Test_Pw1`, PostgreSQL on 15433, Oracle user `dbkit`), s
 dotnet build
 ```
 
-`DbDataSync.Cli` builds `dbdatasync`; `DbDataSync.TaskRunner` builds the engine, the program `dbdatasync-runtime`, whose output is the package `dbdatasync-runtime` a Runner
+`DbDataSync.Cli` builds `dbdatasync`; `DbDataSync.TaskRunner` builds the engine's program `dbdatasync-runtime` (the engine is the shared library
+`DbDataKit.Sync.Engine`), whose output is the package `dbdatasync-runtime` a Runner
 runs (`scripts/runtime-manifest.sh` prints its manifest). To run a replication end to end, write the package with `dbdatasync package publish --to runner --out
 <directory>` and send it to a Runner of your own (`dbdatakit-runner server run`, see the Runner's README) with the Runner client library
 (`RunnerPublishClient` in `DbDataKit.Runner.Client`), as the console's servers suite does (`DbDataKit/tests/DbDataKit.Server.Servers.Tests`,
@@ -59,30 +60,45 @@ runs (`scripts/runtime-manifest.sh` prints its manifest). To run a replication e
 ## Running the tests
 
 ```sh
-dotnet test --filter "Category!=Integration"   # fast, no external dependencies
+dotnet test --filter "Category!=Integration"   # the command line's tests: fast, no external dependencies
 dotnet test --filter "Category=Integration"    # needs the engines from step 1 and the eval of `testenv.sh env dbdatasync`
+```
+
+The engine's and drivers' tests are in `Shared/tests` and run on Microsoft.Testing.Platform, from the `Shared` folder:
+
+```sh
+dotnet test --project tests/DbDataKit.Sync.Engine.Tests --filter-not-trait "Category=Integration"
+dotnet test --project tests/DbDataKit.Sync.Engine.Tests --filter-trait "Category=Integration"   # needs the engines
 ```
 
 ## Repository layout
 
 - `src/DbDataSync.Cli` — the `dbdatasync` command line.
-- `../Shared/src/DbDataKit.Sync.Core` — config models, git-backed config store, secrets. It is a shared library because the Workspace reads a
-  sync project with it too. The other libraries in `../Shared/src/DbDataKit.Sync.*` are `Drivers.Abstractions`, `Drivers.Generic`,
-  `Drivers.Descriptor`, `Scripting.Abstractions`, `Scripting` (the script compiler and host, the script test, schema browsing and the opener of a configured connection) and `Provisioning`. Each library's namespace is its assembly's name (`DbDataKit.Sync.Core.Config`,
-  `DbDataKit.Sync.Scripting.Abstractions`), and Sync's projects reference them with `<DbDataKitReference Include="Sync.Core" />`. Their tests are in
-  `../Shared/tests/DbDataKit.Sync.*.Tests`.
-- `src/DbDataSync.Drivers.Descriptor` — what loads a driver: the library behind a `driver.yaml` (`DriverDescriptorReader.BuildDriver`,
-  `DriverLoader`) and the compiler of a `driver.csx` (`DriverScriptHost`). Reading a `driver.yaml` is the shared `DbDataKit.Sync.Drivers.Descriptor`.
-- `src/DbDataSync.State` — the engine's records (drain requests, batches, positions) kept in a Runner's state.
-- `../Shared/src/DbDataKit.Sync.Drivers.Abstractions` — the driver interfaces and capability discovery.
-- `../Shared/src/DbDataKit.Sync.Drivers.Generic` — the engine-neutral implementations every driver gets for free: a
-  SQL dialect, a watermark reader, a batch-reload reader, a batched-insert staging provider and a
-  delete/insert writer. A new engine's driver is a dialect, a connection factory and a catalog.
-- `src/DbDataSync.Drivers.MsSql` — SQL Server, with its own faster implementations (Change Tracking
-  reader, `SqlBulkCopy` staging, MERGE writers) alongside the generic ones.
-- `src/DbDataSync.Drivers.Postgres` — PostgreSQL, on Npgsql. Registers only the generic pipeline;
-  batch and watermark mode, no CDC.
-- `src/DbDataSync.TaskRunner` — the engine, the program `dbdatasync-runtime` a Runner starts for the replications' tasks.
+- `src/DbDataSync.TaskRunner` — the program `dbdatasync-runtime` a Runner starts for the replications' tasks: its entry only
+  (`Program.cs` runs `SyncRuntime.Options` through the Runner's engine host).
+- `../Shared/src/DbDataKit.Sync.*` — the rest of Sync is shared libraries, because the Workspace and the program above both call them. Each
+  library's namespace is its assembly's name (`DbDataKit.Sync.Core.Config`, `DbDataKit.Sync.Engine`), Sync's projects reference them with
+  `<DbDataKitReference Include="Sync.Engine" />`, and their tests are in `../Shared/tests/DbDataKit.Sync.*.Tests` (xunit v3; the sources
+  several test projects link are in `DbDataKit.Sync.TestSupport`):
+  - `Sync.Core` — config models, git-backed config store, secrets.
+  - `Sync.Engine` — the engine: `RunExecutor` runs one replication's passes, the drain a Runner starts, the jobs of the runtime package
+    (`SyncRuntime`) and the composition of the built-in drivers.
+  - `Sync.State` — the engine's records (runs, drain requests, batches, positions) kept in a Runner's state. `Sync.Tracking` follows a
+    runner-owned replication's units, `Sync.Planning` plans each cycle of a drain, `Sync.Verification` compares a source and a target.
+  - `Sync.Drivers.Abstractions` — the driver interfaces and capability discovery.
+  - `Sync.Drivers.Generic` — the engine-neutral implementations every driver gets for free: a SQL dialect, a watermark reader, a
+    batch-reload reader, a batched-insert staging provider and the `ChangeApply` and delete/insert writers. A new engine's driver is a
+    dialect, a connection factory and a catalog.
+  - `Sync.Drivers.MsSql` — SQL Server, with its own faster implementations (Change Tracking reader, `SqlBulkCopy` staging, MERGE writers)
+    alongside the generic ones. `Sync.Drivers.Postgres`, `Sync.Drivers.MySql` and `Sync.Drivers.Oracle` are the other server engines.
+  - `Sync.Drivers.DuckDb` — DuckDB: a query source, and a file as a target through the generic staging table (its ordinal numbered by the
+    sequence `main.dbdatakit_staging_ordinal`, which the staging provider creates in the file) and the `ChangeApply` and `DeleteInsert`
+    writers.
+  - `Sync.Drivers.ArrowFlightSql` and `Sync.Drivers.Jdbc` — a source over Arrow Flight SQL, and a JDBC driver run through IKVM.
+  - `Sync.Drivers.Descriptor` — reading a `driver.yaml`, the library behind it (`DriverDescriptorReader.BuildDriver`, `DriverLoader`) and the
+    compiler of a `driver.csx` (`DriverScriptHost`).
+  - `Sync.Scripting.Abstractions`, `Sync.Scripting` (the script compiler and host, the script test, schema browsing and the opener of a
+    configured connection), `Sync.Libraries`, `Sync.Packaging` and `Sync.Provisioning`.
 - `tools/DbDataSync.Benchmarks` — `tools/benchmarks`, which measures how much the in-memory shape of a
   change batch costs, through a real `SqlBulkCopy` and through a typed sink. Also not shipped.
 - `architecture/` — two tables the tests are checked against: `staging-value-types.md`, which values each engine's

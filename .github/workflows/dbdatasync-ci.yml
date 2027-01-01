@@ -35,6 +35,11 @@ defaults:
   run:
     working-directory: DbDataSync
 
+env:
+  # The test projects of Sync's engine and drivers, under Shared/tests (xunit v3 on Microsoft.Testing.Platform): the jobs below build and test
+  # them from Shared/, and the shared libraries' jobs leave them out with the same expression (scripts/tests/test_solution_part.py).
+  SYNC_TESTS: '^DbDataKit\.Sync\.(Engine|State|Verification|Drivers\.(MsSql|Postgres|MySql|Oracle|DuckDb|ArrowFlightSql|Jdbc))\.Tests$'
+
 jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
@@ -72,6 +77,16 @@ jobs:
         # MariaDB, Oracle) — see the dotnet-integration job below, which brings up the shared engines
         # from testenv/.
         run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
+      - name: Choose the engine's and drivers' test projects
+        working-directory: .
+        run: python3 -I scripts/solution_part.py Shared/DbDataKit.Shared.slnx Shared/sync.slnf --matching "$SYNC_TESTS"
+      - name: Build the engine's and drivers' tests
+        working-directory: Shared
+        run: dotnet build sync.slnf --configuration Release
+      - name: Test the engine and drivers
+        working-directory: Shared
+        # exit code 8: a project with no test outside Category=Integration
+        run: dotnet test --solution sync.slnf --no-build --configuration Release --filter-not-trait "Category=Integration" --ignore-exit-code 8 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
@@ -92,8 +107,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: runner-pairs, filter: "Category=Integration&(FullyQualifiedName~.DrainOnTheRunnerTests|FullyQualifiedName~.ReplicationPairsTests)" }
-          - { part: rest,         filter: "Category=Integration&FullyQualifiedName!~.DrainOnTheRunnerTests&FullyQualifiedName!~.ReplicationPairsTests" }
+          # the Cli and generic-driver tests of DbDataSync/ (VSTest), and the engine's and drivers' tests of Shared/tests (Microsoft.Testing.Platform)
+          - part: runner-pairs
+            filter: "Category=Integration&(FullyQualifiedName~.DrainOnTheRunnerTests|FullyQualifiedName~.ReplicationPairsTests)"
+            shared: '--filter-trait "Category=Integration" --filter-class "*.DrainOnTheRunnerTests" --filter-class "*.ReplicationPairsTests"'
+          - part: rest
+            filter: "Category=Integration&FullyQualifiedName!~.DrainOnTheRunnerTests&FullyQualifiedName!~.ReplicationPairsTests"
+            shared: '--filter-trait "Category=Integration" --filter-not-class "*.DrainOnTheRunnerTests" --filter-not-class "*.ReplicationPairsTests"'
     name: dotnet-integration (${{ matrix.part }})
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
     steps:
@@ -133,6 +153,19 @@ jobs:
         run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "${{ matrix.filter }}"
         env:
           # The DuckDB extension test downloads httpfs for the pinned engine from DuckDB's extension server (K06).
+          DBDATAKIT_TEST_NETWORK: "true"
+      - name: Choose the engine's and drivers' test projects
+        working-directory: .
+        run: python3 -I scripts/solution_part.py Shared/DbDataKit.Shared.slnx Shared/sync.slnf --matching "$SYNC_TESTS"
+      - name: Build the engine's and drivers' tests
+        working-directory: Shared
+        run: dotnet build sync.slnf --configuration Release
+      - name: Test the engine and drivers (Integration)
+        working-directory: Shared
+        # exit code 8: a project with no test this part selects
+        run: dotnet test --solution sync.slnf --no-build --configuration Release ${{ matrix.shared }} --ignore-exit-code 8 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        env:
+          # The DuckDB extension test downloads httpfs for the pinned engine from DuckDB's extension server.
           DBDATAKIT_TEST_NETWORK: "true"
       - name: Stop the databases
         if: always()

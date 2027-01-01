@@ -290,12 +290,12 @@ has the steps, from a bare Ubuntu machine to the spike's `results.zip`, what to 
 
 ## Building without JDBC (`SkipJdbc`)
 
-`DBDATAKIT_TEST_SKIP_JDBC=true` (or `-p:SkipJdbc=true`) leaves JDBC and IKVM out of the Sync build: `DbDataSync.TaskRunner` does not reference
-`DbDataSync.Drivers.Jdbc` (the define `SKIP_JDBC` guards the rest), and `DbDataSync.Drivers.Jdbc` and `.Jdbc.Tests` build nothing (a message says so). No IKVM
-package is restored. Off by default, so CI is unchanged. Build the Sync projects one by one with it (not a solution that needs the Jdbc projects to produce
-output): `dotnet build DbDataSync/tests/DbDataSync.TaskRunner.Tests`.
+`DBDATAKIT_TEST_SKIP_JDBC=true` (or `-p:SkipJdbc=true`) leaves JDBC and IKVM out of the Sync build: `DbDataKit.Sync.Engine` does not reference
+`DbDataKit.Sync.Drivers.Jdbc` (the define `SKIP_JDBC` guards the rest), and `DbDataKit.Sync.Drivers.Jdbc` and `.Jdbc.Tests` build nothing (a message says so). No IKVM
+package is restored. Off by default; the shared libraries' CI jobs turn it on, and Sync's jobs, which run the JDBC tests, leave it off. Build the Sync projects one by one with it (not a solution that needs the Jdbc projects to produce
+output): `dotnet build Shared/tests/DbDataKit.Sync.Engine.Tests`.
 
-With JDBC on, the JDBC test project (`DbDataSync.Drivers.Jdbc.Tests`) downloads its two jars from Maven Central into `obj/jdbc-jars/`.
+With JDBC on, the JDBC test project (`DbDataKit.Sync.Drivers.Jdbc.Tests`) downloads its two jars from Maven Central into `obj/jdbc-jars/`.
 `DBDATAKIT_TEST_JDBC_JARS=<folder>` makes it read them from that folder, and download only a jar the folder lacks, into it. CI sets it through
 `.github/actions/jdbc-cache` (`docs/ci-lessons.md`, "Maven Central answers 429").
 
@@ -325,7 +325,7 @@ Measured on all the `DbDataSync` .NET suites under `SkipJdbc` (VSTest `--logger 
 
 Whole projects under `SkipJdbc` with `Category!=Integration` (run time): `TaskRunner.Tests` 150 s (125 tests), `Cli.Tests` 103 s (347), `State.Tests` 55 s (227), everything else under 6 s. The two Jdbc projects and `Loader.Tests` have no test outside `Category=Integration` and run nothing.
 
-Every other class of the projects above is under 5 s. Tests that shell out (cost is the child process, usually `dotnet publish` of a fixture project, a Bun bundle or a spawned host): `Shared/tests/DbDataKit.Sync.Libraries.Tests/FixturePublisher.cs` and `Shared/tests/DbDataKit.Runner.Execution.Tests/PackageFixture.cs` (`dotnet publish`; run once per class fixture), `DbDataSync.Cli.Tests` (`LauncherTests`, `PackagePublishOnRealRunnerTests`: spawn the CLI and a runner), `DbDataSync.TaskRunner.Tests` (`RunnerWithoutItsOwnerTests`, `SyncRuntimePackageTests`: spawn the TaskRunner), `Shared/tests/DbDataKit.Apps.Bundling.Tests` (Bun), `Shared/tests/DbDataKit.Scripting.Tests/CsxCompilerTests.cs`, `DbDataBuild.Tests.Conformance` (engines) and `DbDataRunner.Tests/SamplePackage.cs`. The ones that need an engine or the network already carry `Category=Integration`.
+Every other class of the projects above is under 5 s. Tests that shell out (cost is the child process, usually `dotnet publish` of a fixture project, a Bun bundle or a spawned host): `Shared/tests/DbDataKit.Sync.Libraries.Tests/FixturePublisher.cs` and `Shared/tests/DbDataKit.Runner.Execution.Tests/PackageFixture.cs` (`dotnet publish`; run once per class fixture), `DbDataSync.Cli.Tests` (`LauncherTests`, `PackagePublishOnRealRunnerTests`: spawn the CLI and a runner), `DbDataKit.Sync.Engine.Tests` (`RunnerWithoutItsOwnerTests`, `SyncRuntimePackageTests`: spawn the TaskRunner), `Shared/tests/DbDataKit.Apps.Bundling.Tests` (Bun), `Shared/tests/DbDataKit.Scripting.Tests/CsxCompilerTests.cs`, `DbDataBuild.Tests.Conformance` (engines) and `DbDataRunner.Tests/SamplePackage.cs`. The ones that need an engine or the network already carry `Category=Integration`.
 
 ## Sharing one machine between builds (agents and verifiers)
 

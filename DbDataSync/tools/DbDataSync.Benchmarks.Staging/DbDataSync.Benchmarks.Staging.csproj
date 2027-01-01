@@ -21,8 +21,8 @@
     <DbDataKitReference Include="Sync.Core" />
     <DbDataKitReference Include="Sync.Drivers.Abstractions" />
     <DbDataKitReference Include="Sync.Drivers.Generic" />
-    <ProjectReference Include="..\..\src\DbDataSync.Drivers.MsSql\DbDataSync.Drivers.MsSql.csproj" />
-    <ProjectReference Include="..\..\src\DbDataSync.Drivers.Postgres\DbDataSync.Drivers.Postgres.csproj" />
+    <DbDataKitReference Include="Sync.Drivers.MsSql" />
+    <DbDataKitReference Include="Sync.Drivers.Postgres" />
     <!-- The drivers exclude their providers' runtime assets (Sync loads them from libraries/); the tool runs them directly. -->
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Npgsql" />
