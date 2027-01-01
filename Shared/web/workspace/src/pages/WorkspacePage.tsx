@@ -4,7 +4,7 @@ import { DraftProvider, findingsKey, filesKey, useDraft, useDraftFile } from '..
 import { designerOf, designerPath, draftPath, filesPath, workspaceDraftPath } from '../designers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, CodeEditor, DiffViewer, ErrorBanner, Link, Navigate, useIsAdmin, useNavigate } from '@dbdatakit/shell'
-import { projectKey, workspaceApi, type Change } from '../api'
+import { changesKey, historyKey, eventsKey, projectKey, workspaceApi, type Change } from '../api'
 import { changesByProject, commitState, conflictsOf, describeEvent, fileTree, languageOf, mergeState, pathProblem, pulledLine, saveState, statusWord, type TreeNode } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
 import { BuildsPanel } from './BuildsPanel'
@@ -76,7 +76,7 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
   const loaded = { data: file.saved, isLoading: file.loading, error: file.error }
   const text = file.text ?? ''
   const dirty = file.dirty
-  const refresh = async () => { await client.invalidateQueries({ queryKey: findingsKey(project, id) }); await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] }) }
+  const refresh = async () => { await client.invalidateQueries({ queryKey: findingsKey(project, id) }); await client.invalidateQueries({ queryKey: changesKey(project, id) }) }
   const save = useMutation({ mutationFn: () => draft.saveOne(path) })
   const move = useMutation({
     mutationFn: () => workspaceApi.moveFile(project, id, path, target.trim()),
@@ -179,9 +179,9 @@ export function ChangesPanel({ project, id, editable, canWrite, onMerged, projec
 }) {
   const client = useQueryClient()
   const [message, setMessage] = useState('')
-  const changes = useQuery({ queryKey: ['workspace', 'changes', project, id], queryFn: () => workspaceApi.changes(project, id) })
-  const history = useQuery({ queryKey: ['workspace', 'history', project, id], queryFn: () => workspaceApi.history(project, id) })
-  const refresh = async () => { await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] }); await client.invalidateQueries({ queryKey: ['workspace', 'history', project, id] }); await client.invalidateQueries({ queryKey: ['workspace', 'events', project, id] }) }
+  const changes = useQuery({ queryKey: changesKey(project, id), queryFn: () => workspaceApi.changes(project, id) })
+  const history = useQuery({ queryKey: historyKey(project, id), queryFn: () => workspaceApi.history(project, id) })
+  const refresh = async () => { await client.invalidateQueries({ queryKey: changesKey(project, id) }); await client.invalidateQueries({ queryKey: historyKey(project, id) }); await client.invalidateQueries({ queryKey: eventsKey(project, id) }) }
   const commit = useMutation({ mutationFn: () => workspaceApi.commit(project, id, message.trim()), onSuccess: async () => { setMessage(''); await refresh() } })
   const push = useMutation({ mutationFn: () => workspaceApi.push(project, id), onSuccess: refresh })
   const merge = useMutation({ mutationFn: () => workspaceApi.merge(project, id), onSuccess: async (r) => { if (r.merged) onMerged(r.sha ?? null); else await refresh() } })
@@ -244,8 +244,8 @@ export function ChangesPanel({ project, id, editable, canWrite, onMerged, projec
 
 /** The commits of the draft, and what the server recorded as happening to it. */
 export function HistoryPanel({ project, id }: { project: string; id: string }) {
-  const history = useQuery({ queryKey: ['workspace', 'history', project, id], queryFn: () => workspaceApi.history(project, id) })
-  const events = useQuery({ queryKey: ['workspace', 'events', project, id], queryFn: () => workspaceApi.events(project, id) })
+  const history = useQuery({ queryKey: historyKey(project, id), queryFn: () => workspaceApi.history(project, id) })
+  const events = useQuery({ queryKey: eventsKey(project, id), queryFn: () => workspaceApi.events(project, id) })
   return (
     <div data-testid="wsp-history">
       <ErrorBanner error={history.error ?? events.error} />
@@ -272,7 +272,7 @@ function useMakeFiles(project: string, id: string, openFile: (path: string) => v
     mutationFn: async (made: { path: string; text: string }[]) => { for (const f of made) await workspaceApi.writeFile(project, id, f.path, f.text); return made[0].path },
     onSuccess: async (first) => {
       await client.invalidateQueries({ queryKey: filesKey(project, id) })
-      await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] })
+      await client.invalidateQueries({ queryKey: changesKey(project, id) })
       await client.invalidateQueries({ queryKey: findingsKey(project, id) })
       openFile(first)
     },

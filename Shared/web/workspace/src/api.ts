@@ -29,6 +29,14 @@ export const splitProjectKey = (key: string): { workspace: string; project: stri
   return slash < 0 ? { workspace: key, project: key } : { workspace: key.slice(0, slash), project: key.slice(slash + 1) }
 }
 
+/**
+ * The query keys of what belongs to a whole draft (its changes, its commits, its events), by the draft's workspace: a project's page and the draft's page across the projects read and
+ * refresh the same entries, so a file saved on one is a change on the other.
+ */
+export const changesKey = (project: string, id: string) => ['workspace', 'changes', splitProjectKey(project).workspace, id] as const
+export const historyKey = (project: string, id: string) => ['workspace', 'history', splitProjectKey(project).workspace, id] as const
+export const eventsKey = (project: string, id: string) => ['workspace', 'events', splitProjectKey(project).workspace, id] as const
+
 /** A draft: one person's branch of a workspace, shared by the workspace's projects. `mine` is whether the signed-in person owns it, and only they abandon it. */
 export interface WorkspaceSummary { id: string; name: string; owner: string; mine: boolean; branch: string; base: string; created: string }
 

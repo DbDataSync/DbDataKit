@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Link, OutboundList, useIsAdmin } from '@dbdatakit/shell'
-import { projectKey, workspaceApi, type ProjectSummary, type RemoteInput, type WorkspaceSummary } from '../api'
+import { eventsKey, projectKey, workspaceApi, type ProjectSummary, type RemoteInput, type WorkspaceSummary } from '../api'
 import { PROJECT_KIND } from '../projectKinds'
 import { abandonState, createState, describeEvent, publishesTo, remoteLine, remoteProblem, removeProjectState, templatesOf, templateToSend, workspaceGroups, type WorkspaceGroup } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
@@ -11,7 +11,7 @@ const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '')
 
 /** What happened to one draft, newest first. */
 function History({ project, id }: { project: string; id: string }) {
-  const events = useQuery({ queryKey: ['workspace', 'events', project, id], queryFn: () => workspaceApi.events(project, id) })
+  const events = useQuery({ queryKey: eventsKey(project, id), queryFn: () => workspaceApi.events(project, id) })
   return (
     <div className="hint" data-testid={`ws-history-${id}`}>
       <ErrorBanner error={events.error} />

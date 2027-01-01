@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ApiError, SUCCEEDED } from '@dbdatakit/shell'
-import { workspaceApi, type Commit, type StagedRun } from './api'
+import { historyKey, workspaceApi, type Commit, type StagedRun } from './api'
 import { deployApi, useRunnerVersion, type RunnerVersion } from './deploys'
 import { findingsKey } from './draft'
 
@@ -45,7 +45,7 @@ export function useDraftPublication(project: string, id: string): { data: DraftP
   const version = useRunnerVersion(project, id)
   const build = version.data?.build
   const detail = useQuery({ queryKey: ['workspace', 'build', project, id, build], queryFn: () => workspaceApi.build(project, id, build!), enabled: !!build, retry: false })
-  const history = useQuery({ queryKey: ['workspace', 'history', project, id], queryFn: () => workspaceApi.history(project, id), enabled: !!build, retry: false })
+  const history = useQuery({ queryKey: historyKey(project, id), queryFn: () => workspaceApi.history(project, id), enabled: !!build, retry: false })
   if (version.isLoading) return { data: undefined, isLoading: true, error: null }
   if (version.error) return { data: undefined, isLoading: false, error: version.error }
   if (!version.data) return { data: { version: null, buildCommit: null, commitsSince: null }, isLoading: false, error: null }
