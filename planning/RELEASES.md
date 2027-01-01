@@ -58,13 +58,13 @@ Each of these features has one design and one code path, in place of the several
   Build project reads and does not build), the connection slots of Runner package manifests, and the Store models, semantic models and Runner tasks an
   app manifest lists.
 - A Gateway data source's address is part of its version, so it already changes and rolls back with the version. A Runner connection is outside the
-  version, so it does neither.
+  version, so it stays as it is when the version changes or rolls back.
 - On a Runner, a file `connections/<name>.yaml` in the Runner's own folder answers before a copy the console sent under the same name (the
   connection list marks the copy `shadowed_by_file`). Requirement D13 reverses this.
 - An app instance in any channel currently reads and writes production's Store data, because the Gateway serves each entity model from production only;
   saving the instance warns where a production instance uses the same data. A task that an app instance or its preview starts runs in a production
-  channel whatever the instance's channel. The sentence "a test deployment never writes production's data" under
-  [Channels and the lifecycle](#channels-and-the-lifecycle), and requirement A4, reverse or depend on this.
+  channel whatever the instance's channel. The rule under [Channels and the lifecycle](#channels-and-the-lifecycle) that a test deployment never
+  writes production's data reverses this, and requirement A4 depends on it.
 - A connection copy on a Runner is kept by name. Replacing it changes every slot bound to that name, in every channel, at once. Going back to an
   earlier version of a definition does not bring back its earlier bindings or copies.
 - An app instance follows its channel unless it is pinned: publishing or promoting an app version moves every unpinned instance of that channel at
@@ -123,7 +123,7 @@ names say where it runs, and its model instances say whose data it holds.
 | --- | --- |
 | The install lists its channels on the console's **Settings, Channels** page (`channels.yaml`). A new install has `dev`, `test` and `prod`. | built |
 | Each channel is either **production** or names the production channel it **reads from**. More than one channel may be production. Rules about production ask this list, never the channel's name. | built |
-| Two defaults still go by name: a publish, a read or a delivery message that names no channel goes to `prod`, and a preview, a draft's run or a Runner command-line install that names none goes to `dev`. The lifecycle has to define the default channel. | built |
+| Two defaults still go by name: a publish, a read or a delivery message without a channel goes to `prod`, and a preview, a draft's run or a Runner command-line install without one goes to `dev`. | built; the lifecycle has to define the default channel instead |
 
 How one change to the `sales` solution goes from an author to production:
 
@@ -152,7 +152,7 @@ One definition, the **lifecycle**, names the channels and says how a release ver
 
 Today the channels list, `channels.yaml` (`channels/1`) at the root of the console's configuration repository, gives each channel a name and either
 `production: true` or `reads_from`. It says nothing about how versions move. Its order matters in one place: a task an app starts for an app
-instance the Gateway does not know runs in the list's first production channel, when the default channel `prod` is not production. Other rules that
+instance the Gateway does not know runs in `prod` when `prod` is production, and otherwise in the list's first production channel. Other rules that
 depend on the channel are set elsewhere: which channels a Runner group serves (`runner.yaml`), the requirement of a trial run before production (the
 Runner group setting `require_trial_run` in `runner.yaml`), and the minimum evaluation score of an agent per channel (`evaluation.minimums` in the
 console's `agent-policy.yml`).
@@ -199,7 +199,7 @@ What each kind does, taken from the rules that ask about production today (`docs
 
 | Behaviour | `development` | `test` | `production` |
 | --- | --- | --- | --- |
-| Draft branches are tried here when no channel is named (today this goes by the name `dev`, not by a setting of the list) | yes | no | no |
+| Draft branches are tried here when no channel is named (today: the channel named `dev`) | yes | no | no |
 | A version runs its preflight and, where the Runner group requires one, a trial run before it serves | no | no | yes |
 | The console holds a version staged here until someone serves it | no | no | yes |
 | App previews may run here | yes | yes | no |
@@ -220,9 +220,9 @@ What each kind does, taken from the rules that ask about production today (`docs
 | L5 | added | While there is one lifecycle, screens and commands do not ask for it. |
 
 L3 is designed together with CHANNELS' open design "A stable id for each channel", which keys the same tables and files by an id, with the name as
-its label. Designed apart, they would re-key the same records twice. The **Settings, Channels** page's list of what is left under a channel that is off the list,
-with its operations `channel-orphan list`, `move` and `remove`, is part of that design: it lists what is left under a channel, or a lifecycle, that is
-gone.
+its label. Designed apart, they would re-key the same records twice. The **Settings, Channels** page's list of what is left under a channel that is
+off the list, with its operations `channel-orphan list`, `move` and `remove`, is part of that design: it lists what is left under a channel, or a
+lifecycle, that is gone.
 
 What names a channel today, and so has to name its lifecycle too. This list comes from a search of the code and is not complete:
 
@@ -477,7 +477,8 @@ writes through the web service calls with a name of its own.
 | A2 | agreed | An app instance's default address is the path `/-/apps/<deployment>/<app>/` on the Gateway. A subdomain or domain reaches it only where an administrator sets one up. This replaces today's `/-/apps/<instance>/`. It changes `docs/architecture.md` ("an app instance is at `/-/apps/<instance>/`", under "Planned architecture changes") and the rule that an instance's name is its own, chosen by the person who makes it (`docs/apps.md`, "Addresses"); both changes need the owner's approval when the phase that builds A2 lands. |
 | A3 | agreed | App previews (short-lived copies for trying unmerged changes) stay outside deployments. Approving the exact code of an app that needs that approval is part of approving the deployment. |
 | A4 | open | How an app's roles follow the new per-deployment names, and which deployment a task started by an app runs in. |
-| A6 | added | An administrator binds host names, such as `tasks.example.com` to the app `tasks` of the deployment `team-a`; a release cannot claim one. The person who approves a deployment with a trusted app needs the right to trust it. A suite of apps is one release that holds several apps and a portal or a navigation set, so no other layer of app authoring is needed (proposed). |
+| A6 | added | An administrator binds host names, such as `tasks.example.com` to the app `tasks` of the deployment `team-a`; a release cannot claim one. The person who approves a deployment with a trusted app needs the right to trust it. |
+| A7 | proposed | A suite of apps is one release that holds several apps and a portal or a navigation set, so no other layer of app authoring is needed. |
 | A5 | open | How the path `/-/apps/<deployment>/<app>/` sits beside a portal's mount paths, such as `/-/apps/hub/reports/` for the instance mounted at `reports` in the portal `hub`: `/-/apps/sales-eu/billing/` could be the app `billing` of the deployment `sales-eu` or the mount path `billing` of a portal `sales-eu`. Previews, which stay outside deployments (requirement A3), are at `/-/apps/<instance>/` today: a preview named `team-a` serves every path under `/-/apps/team-a/`, which includes the address of the app `tasks` of a deployment `team-a`. |
 
 ### Build and Sync
@@ -536,9 +537,9 @@ change to a warehouse end to end with what uses it (a semantic model, an entity 
 | Fully virtual environments, such as SQLMesh's views over tables named by a hash of their definition, are not used. A DBA must be able to tell from a table's name which environments it serves. This holds for the physical names of requirement N1 too: they are readable and name the deployment. | agreed; its application to N1 is added |
 | How PostgreSQL reads production: `postgres_fdw` with Kerberos delegation, so that no password is stored in the database; schemas beside production's; or copies. Who makes the views, and how a test refresh knows which tables are views and which are copies. | open |
 | A slim deployment reads models of its own release from production, so it is not a need: a need is something the release does not contain. It needs a word of its own, so that "need" is not stretched to cover it. | added |
-| The table a slim deployment builds in place of production's is a lineage node of its own, marked with its deployment. CHANNELS-4 marked it with the channel. | added |
+| The table a slim deployment builds in place of production's is a lineage node of its own, marked with its deployment. CHANNELS-4 marks it with the channel. | added |
 
-Under every option, Build's conformance suite on SQL Server and PostgreSQL shows that a test refresh writes nothing into production's tables.
+Under every option, Build's conformance suite on SQL Server and PostgreSQL shows that a test refresh leaves production's tables unchanged.
 
 **Why it is hard today.** A Build refresh runs each query on one connection, and Build never joins across two. On SQL Server a query can read another
 database on the same server by a three-part name, which Build does not write today. On PostgreSQL a query cannot read another database without an
@@ -689,9 +690,9 @@ This triage came from each subject's task rows and open designs, some read in fu
 The container subjects, `KERBEROS`, `ODBCPROXY`, `CERTIFICATES`, `CI`, `WINDOWSVM`, `SECURITYREVIEW`, `FABRICSERVING`, `CODEQUALITY`, `DEADCODE`,
 `DOCSREVIEW`, `NAMING` and `TESTING` are about other things. `NAMING` and phase 1 both choose words, so each reads the other's list. `TESTING`'s
 browser story of the Releases screen, `releases.spec.ts`, goes when phase 6 removes the screen. `SANDBOX` can continue; its hosted connections check
-each call against the binding of the run's channel, which phase 6 makes the deployment's. `SAMPLEDATA-13` moves Sync's engine into a shared library, which
-helps phase 4. `CLI` beyond `CLI-9` removes the command lines of Build, Sync and the Store, as this design expects. `RUNNER` beyond `RUNNER-1` and
-`RUNNER-8`, `AGENTS` beyond `AGENTS-2` and `AGENTS-6`, and `KNOWLEDGE` beyond the tasks above can continue. `CODECLEANUP` can continue; its
+each call against the binding of the run's channel, which phase 6 makes the deployment's. `SAMPLEDATA-13` moves Sync's engine into a shared library,
+which helps phase 4. `CLI` beyond `CLI-9` removes the command lines of Build, Sync and the Store, as this design expects. `RUNNER` beyond `RUNNER-1`
+and `RUNNER-8`, `AGENTS` beyond `AGENTS-2` and `AGENTS-6`, and `KNOWLEDGE` beyond the tasks above can continue. `CODECLEANUP` can continue; its
 comment cleanup of Build and Sync code is wasted where phase 4 rewrites that code.
 
 ### Built code that the phases replace
@@ -701,7 +702,7 @@ comment cleanup of Build and Sync code is wasted where phase 4 rewrites that cod
   (`ReleaseStore`), `POST /api/promotions` (`PromotionsController`, `ConsolePromotions`), the Releases screen (`ReleasesPage.tsx`) with its story
   `releases.spec.ts`, the Release rows of `docs/ui-editors.md`, and the release operations in `AGENTTOOLS`. Console releases also promote action
   versions and approve them: a release cannot take an action through two groups at once, because the approval needs the version on its source, and
-  it activates an action under the approver's name, not the starter's.
+  it activates an action under the approver's name, even when someone else starts the release.
 - **The channels list** (requirement L1 onward): the operations `channels show` and `channels set` and `channel-orphan list`, `move` and `remove`
   (`ConsoleChannels`), `GET /api/channels`, the console's copy of `channels.yaml` into `servers/<instance id>/` of every Gateway and Runner,
   `ReleaseChannelList` and `ReleaseChannelNames`, and `scripts/check_production_channel.py`. Each moves to the lifecycle: the operations and the copy
@@ -744,8 +745,8 @@ From searches of the docs, the planning subjects and the code. Nothing was run, 
   the old server's position is applied to the new one; requirement P11 makes the replication stop and ask.
 - A PostgreSQL replication slot is one per source table by default (`PgLogicalSlotStatement.DefaultSlotName`). With `advanceSlot` on, one reader
   discards changes another has not read.
-- Nothing drops a replication slot that is no longer read, and it fills the source's disk (`PostgresProvisioner`); triggers and shadow tables also
-  stay. Requirement D11 lists them for removal.
+- A replication slot that is no longer read stays and fills the source's disk, because no code removes it (`PostgresProvisioner`); triggers and
+  shadow tables stay too. Requirement D11 lists them for removal.
 - Build's apply lock is per tracking schema (`ApplyEngine`). Adding the deployment to the lock's key removes its protection where two deployments
   change the same table.
 - An activation waits 10 minutes by default for runs in flight and then gives up (`PackageActivator`), and a busy continuous replication stops only
@@ -755,7 +756,7 @@ From searches of the docs, the planning subjects and the code. Nothing was run, 
 
 | This design's idea | What exists | Reuse, extend or differ, and why |
 | --- | --- | --- |
-| A release | the console's releases (`ReleaseStore`, `ConsoleReleases`) | differ and replace (R9): they are a sequence of promotions that carries no bindings and cannot go back |
+| A release | the console's releases (`ReleaseStore`, `ConsoleReleases`) | differ and replace (R9): they are a sequence of promotions without bindings, and cannot go back |
 | Moving several definitions as one | `PromoteWithDependencies` and `RollbackWithDependencies` (`DefinitionPublisher`) | extend: they are atomic within one service group and one channel; a switch spans groups |
 | A definition's content hash | `definition_version.hash` and the content store (`HEAD` and `PUT artifacts/{sha}`) | reuse, and extend the hash to cover `depends_on` (R3) |
 | A release's version | `ReleaseVersion` (semantic versions) and `VersionRange`, which runtime packages already use | reuse |
@@ -799,8 +800,8 @@ These belong to other subjects. They are kept here until each is a proposed deci
 
 ### Decide before any phase
 
-These questions decide the shape of the design, so they come before any phase other than the two faults and the written part of phase 1. Each
-suggestion comes from the design review and is not agreed.
+These questions decide the shape of the design, so they are answered before any phase starts. The two faults under [Phases](#phases) do not wait
+for them. Each suggestion comes from the design review and is not agreed.
 
 1. **How unreleased work runs once deployments hold the bindings.** Step 1 of the lifecycle and requirement A3 keep drafts, trial runs and previews
    outside deployments, and phase 6 removes the `bindings.yaml` files. Nothing then says which connection a draft's run, a **Try** or a preview
@@ -808,19 +809,19 @@ suggestion comes from the design review and is not agreed.
    deployment in a `development` channel may name a branch head in place of a cut version, with no approval and no switch; a preview is the app of
    such a deployment, and "tried here when no channel is named" becomes the workspace's default development deployment.
 2. **The unit of one approval and one switch when a change spans deployments.** Requirement P8 changes dependent deployments in the owner's switch,
-   which their own approvers did not approve. A connection used by many deployments changes nowhere until each gets a new revision, and fifty team
-   deployments of one app are fifty upgrades. Suggestion: name a larger unit, a change of one or more deployment revisions with one approval view and
-   one switch; say who approves a change that spans deployments of different owners, and that going back from a change reverts all its revisions.
-   Or remove the need for P8: offer a shared model at a place that does not move (the views or synonyms of requirement N2).
+   which their own approvers did not approve. A change to a connection that many deployments use takes effect in each only when it gets a new
+   revision, and fifty team deployments of one app are fifty upgrades. Suggestion: name a larger unit, a change of one or more deployment revisions
+   with one approval view and one switch; say who approves a change that spans deployments of different owners, and that going back from a change
+   reverts all its revisions. Or remove the need for P8: offer a shared model at a place that does not move (the views or synonyms of requirement N2).
 3. **Refuse or warn.** Requirements G4, P3, P7 and P8, the `requires` conditions and the kind table's rule on host names refuse, with an
    administrator's override; D10, I3 and writing production's data warn and record the confirmation. `docs/architecture.md`, "Risky actions",
    refuses only what access does not allow or what cannot work. Suggestion: one rule for all of them. A failed check is a finding the approver sees,
    naming what breaks and for whom; the approver confirms, and the confirmation is recorded with the affected deployments. Refuse only what cannot
    work, such as a dependent that cannot reach the new database. Who may confirm is left to the permission design.
-4. **What makes a connection production's**, now that a connection belongs to no channel. Today a connection is production's when a production
-   channel binds it, and the kind table and the rule on writing production's data still depend on that. Suggestion: define it once, either derived (an active deployment in a
-   `production` channel writes through it) or written in the connection file. Keep `may_read` only if it changes what a screen offers without a
-   warning, and say that it never refuses.
+4. **What makes a connection production's**, now that a connection belongs to no channel. Today a connection is production's when a production channel
+   binds it, and the kind table and the rule on writing production's data still depend on that. Suggestion: define it once, either derived (an active
+   deployment in a `production` channel writes through it) or written in the connection file. Keep `may_read` only if it changes what a screen offers
+   without a warning, and say that it never refuses.
 5. **What the deployment file in the configuration repository is.** The repository is copied whole to each server, which applies it on arrival,
    while a revision has nine states, an approval and a coordinated switch. Suggestion: the repository holds the approved desired state, one file per
    deployment and each approved revision a commit; revision states and switch progress are console state; each service group reports the revision it
@@ -867,6 +868,8 @@ Requirements D12, A4, A5, N5 and P10, and:
 
 ### Open points from the reviews
 
+Each point is open. Where a point says what to do, that is a review's suggestion and is not agreed.
+
 Switching:
 - Requirement D3 lets a run keep its revision and D6 makes changes additive until the switch, so runs in flight could finish on the old revision
   while new ones start. Which cases need a drain (the same node writing the same table or progress record), and which may overlap, is open; D19
@@ -907,7 +910,7 @@ Fit with the rest of the suite:
   fetches the tag is open.
 - Phase 1 adds the lifecycle to every record keyed by channel, and phase 6 re-keys most of them by deployment. A table of each stored record, keyed
   by channel today and by what afterwards, comes first, and the lifecycle is added only where the channel stays the key.
-- Two Runner targets in one release need each project or task assigned to one of them; the example's `targets` has no such assignment. A Gateway
+- Two Runner targets in one release need each project or task assigned to one of them; the example's `targets` does not assign them. A Gateway
   group has one linked Runner group, which limits the pairs a deployment may name.
 - A release includes every project its projects refer to in the workspace, such as the Sync project a Build model refers to (B1), or its cut fails.
 - Requirement W2 gives the right to read to the whole workspace, which is a permission in a design that leaves permissions out.
@@ -938,7 +941,6 @@ Phasing:
   copy and the end of `bindings.yaml`; then apps.
 - Between phases 6 and 7, G2 and D4 do not hold across groups. Either a phase 6 deployment names one group of each kind, or the mix is accepted for
   that time.
-- Phase 4's lookup of a mapping "in the same Runner group and channel" is replaced in phase 6.
 - Work with no phase: the draft path (decision 1), retiring (D11), schedules (D16), scheduled checks (P6), the permission design, B4, B7 and the
   trust policy changes.
 - "Rewrite before the phases start" lists subjects for late phases, such as `MASTERDATA-4` and `SEEDS`. Holding them with a pointer to this subject,
