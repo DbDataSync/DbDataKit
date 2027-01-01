@@ -52,7 +52,7 @@ public sealed class AlertTests
         using var connection = h.Database.OpenConnection();
         using var count = h.Database.Command(DeliveryModule.Name, connection, "SELECT COUNT(*) FROM {table:alert_state};");
         Assert.Equal(0L, Convert.ToInt64(count.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Contains("DROP TABLE {table:alert_rule}", DeliveryModule.Module.Migrations[^1]);
+        Assert.Contains(DeliveryModule.Module.Migrations, m => m.Contains("DROP TABLE {table:alert_rule}", StringComparison.Ordinal));
     }
 
     [Theory]

@@ -1,4 +1,5 @@
 using DbDataKit.Scripting.Tests;
+using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Authoring.Server.Tests;
 
@@ -32,6 +33,23 @@ public sealed class ActionPackagesTests : IDisposable
         var changed = packages.Pin(Code, LockFile, "actions/ship.lock");
         Assert.Null(changed.Lock);
         Assert.Contains("actions/ship.lock", changed.Problem);
+    }
+
+    [Fact]
+    public void A_resolve_that_fails_is_logged_with_its_exception()
+    {
+        var log = new Errors();
+        var packages = new ActionPackages(_feed.Directory, log: log);
+        Assert.Contains("could not be resolved", packages.Pin(Code, LockFile, "actions/ship.lock").Problem);
+        Assert.NotNull(Assert.Single(log.Exceptions));
+    }
+
+    private sealed class Errors : ILogger
+    {
+        public List<Exception?> Exceptions { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Exceptions.Add(exception);
     }
 
     [Fact]

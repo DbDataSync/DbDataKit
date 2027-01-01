@@ -622,8 +622,10 @@ to the console with a token the console makes for it ([Joining the console](#joi
 
 The first administrator signs in to the console with the setup link and a passkey of the console. That account is one of the console's
 break-glass administrators: it holds `admin` and works when the Gateway is stopped. Everyone else is a person of the identity home, which
-the Gateway serves on its public listener (7820 in a container install). When the Gateway joins, the console registers itself at the
-Gateway's home and its sign-in page offers **Sign in with the identity home**; nobody sets this up by hand. The administrator invites
+the Gateway serves on its public listener (7820 in a container install). When the first Gateway joins, the console registers itself at that
+Gateway's home, writes its group into `identity.home` in `settings.yaml`, and its sign-in page offers **Sign in with the identity home**;
+nobody sets this up by hand, and a later join changes nothing. The **Users** page (or `setup identity-home`) moves the console to another
+Gateway group's home. The administrator invites
 people on the console's **Users** page, and each one opens the link at the home, makes a passkey there and signs in to the console
 through the home. A person's roles on the console and on each server are what the home assigns them. When the Gateway is stopped, the
 break-glass administrators still sign in, and people of the home cannot until it is back

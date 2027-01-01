@@ -131,6 +131,8 @@ public sealed class ActionDefinitionTests
         Assert.Equal(ActionDefinitionLoader.Keys.Order(StringComparer.Ordinal), properties.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(ActionDefinitionLoader.CodeKeys.Order(StringComparer.Ordinal), properties.GetProperty("code").GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(ActionDefinitionLoader.DeclarativeKeys.Order(StringComparer.Ordinal), properties.GetProperty("declarative").GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        var language = properties.GetProperty("code").GetProperty("properties").GetProperty("language");
+        Assert.Equal(ActionDefinitionLoader.LanguageNames, language.GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
         var value = schema.RootElement.GetProperty("$defs").GetProperty("value");
         Assert.Equal(ActionDefinitionLoader.ValueKeys.Order(StringComparer.Ordinal), value.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(ActionDefinitionLoader.TypeNames, value.GetProperty("properties").GetProperty("type").GetProperty("enum").EnumerateArray().Select(e => e.GetString()));

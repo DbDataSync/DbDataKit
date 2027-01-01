@@ -3,7 +3,10 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
 using DbDataKit.Identity;
+using DbDataKit.Secrets;
+using DbDataKit.Secrets.Store;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -48,6 +51,7 @@ public sealed class ConsoleIdentityHomeTests : IAsyncLifetime
         public List<string> Registered { get; } = [];
         public List<string> Removed { get; } = [];
         public bool RefusesClients { get; set; }
+        public string? Fingerprint { get; set; }
 
         public async ValueTask DisposeAsync()
         {
@@ -77,7 +81,7 @@ public sealed class ConsoleIdentityHomeTests : IAsyncLifetime
         var gateway = new Gateway { Group = group, Home = app, Issuer = new Uri(url), Clients = clients, Users = users, Directory = directory };
         gateway.Server = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-" + group, map: server =>
         {
-            server.MapGet("/api/v1/identity/home", () => Results.Json(new { issuer = gateway.Issuer.AbsoluteUri, port = gateway.Issuer.Port, certificate_fingerprint = (string?)null }));
+            server.MapGet("/api/v1/identity/home", () => Results.Json(new { issuer = gateway.Issuer.AbsoluteUri, port = gateway.Issuer.Port, certificate_fingerprint = gateway.Fingerprint }));
             server.MapPost("/api/v1/identity/clients", async (HttpContext context) =>
             {
                 if (gateway.RefusesClients) return Results.Json(new { error = "the home takes no more clients" }, statusCode: 400);
@@ -123,6 +127,12 @@ public sealed class ConsoleIdentityHomeTests : IAsyncLifetime
         var gateway = await StartGatewayAsync(group);
         await gateway.Server.JoinAsync(console, ServerRole.Admin, name: "Gateway " + group, kind: "gateway", group: group);
         return gateway;
+    }
+
+    private async Task<string> KeptSecretAsync()
+    {
+        using var held = await console.Services.GetRequiredService<EncryptedFileSecretStore>().TryResolveAsync(SecretRef.Parse("secret:" + ConsoleHome.ClientSecret));
+        return held!.RevealString();
     }
 
     private Task PassAsync() => console.Services.GetRequiredService<ConsoleHomeService>().PassAsync(TestContext.Current.CancellationToken);
@@ -267,6 +277,33 @@ public sealed class ConsoleIdentityHomeTests : IAsyncLifetime
         Assert.Equal(before, Home.Record);
         Assert.Equal("first", ConsoleIdentitySettings.Load(SettingsFile));
         Assert.Empty(first.Removed);
+    }
+
+    [Fact]
+    public async Task A_home_the_console_cannot_record_leaves_the_setting_the_home_and_its_sessions_as_they_were()
+    {
+        // a text column of PostgreSQL holds no NUL character, so the home's record cannot be written after the console registered there
+        Assert.SkipUnless(TestStateEngines.RunEngine.Id == TestStateEngines.Postgres, "the fault is one PostgreSQL has");
+        var first = await JoinAsync("first");
+        await PassAsync();
+        var dora = await SignInAsync(first, "Dora");
+        var second = await JoinAsync("second");
+        second.Fingerprint = "no\0such";
+        var before = Home.Record;
+        var secret = await KeptSecretAsync();
+        var admin = TestPeople.Session(console.Services, "Break Glass", ConsoleRole.Admin);
+
+        var refused = await SendAsync(HttpMethod.Put, "/api/identity/home/choice", admin, new { gateway = "second" });
+
+        Assert.False(refused.IsSuccessStatusCode);
+        Assert.Contains("could not record it", await refused.Content.ReadAsStringAsync());
+        Assert.Equal("first", ConsoleIdentitySettings.Load(SettingsFile));
+        Assert.Equal(before, Home.Record);
+        Assert.Equal(second.Registered, second.Removed);
+        Assert.Empty(first.Removed);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, ConsoleFederation.HomePath, dora)).StatusCode);
+        // the old home's client secret is still the one kept
+        Assert.Equal(secret, await KeptSecretAsync());
     }
 
     [Fact]

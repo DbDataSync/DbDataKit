@@ -152,7 +152,13 @@ public sealed class AlertService(IAlertRules rules, AlertStore store, DeliverySe
             foreach (var recipient in Recipients(rule))
             {
                 states.TryGetValue((reading.Source, recipient), out var state);
-                if (state is { Status: AlertStateRow.Failing } && now - state.LastSentAt < quietFor) { quiet++; continue; }
+                if (state is { Status: AlertStateRow.Failing } && now - state.LastSentAt < quietFor)
+                {
+                    // a severity that changed during the cool-down is kept, so what is read back while a server is silent is as severe
+                    if (state.Severity != reading.Severity.ToString()) store.SetSeverity(reading.Source, recipient, reading.Severity.ToString());
+                    quiet++;
+                    continue;
+                }
                 if (rule.Channel is not null)
                 {
                     if (!await TrySend(rule, reading.Kind, recipient, $"Alert: {AlertKinds.Title(reading.Kind)}", reading.Message, problems, cancellationToken).ConfigureAwait(false)) continue;
@@ -160,7 +166,7 @@ public sealed class AlertService(IAlertRules rules, AlertStore store, DeliverySe
                 }
                 else feedOnly++;
                 anyTold = true;
-                store.Record(reading.Source, recipient, reading.Kind, AlertStateRow.Failing, reading.Message);
+                store.Record(reading.Source, recipient, reading.Kind, AlertStateRow.Failing, reading.Message, reading.Severity.ToString());
             }
 
             if (anyTold) feed?.Raise(FeedKind, reading.Message, mappingName: reading.Source);
@@ -185,7 +191,7 @@ public sealed class AlertService(IAlertRules rules, AlertStore store, DeliverySe
                 }
             }
 
-            store.Record(state.Source, state.Recipient, state.Kind, AlertStateRow.Ok, state.LastMessage);
+            store.Record(state.Source, state.Recipient, state.Kind, AlertStateRow.Ok, state.LastMessage, state.Severity);
         }
 
         return new AlertRunResult(sent, recovered, quiet, feedOnly, problems);
