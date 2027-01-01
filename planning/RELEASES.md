@@ -665,7 +665,47 @@ comment cleanup of Build and Sync code is wasted where phase 4 rewrites that cod
 
 ## Open questions
 
-Requirements D12, A4, N5 and P10, and:
+### Decide before any phase
+
+These questions decide the shape of the design, so they come before any phase other than the two faults and the written part of phase 1. Each
+suggestion comes from the design review and is not agreed.
+
+1. **How unreleased work runs once deployments hold the bindings.** Step 1 of the lifecycle and requirement A3 keep drafts, trial runs and previews
+   outside deployments, and phase 6 removes the `bindings.yaml` files. Nothing then says which connection a draft's run, a **Try** or a preview
+   uses, which model instance a preview writes, or what key its progress records carry. Suggestion: make the draft path a deployment too. A
+   deployment in a `development` channel may name a branch head in place of a cut version, with no approval and no switch; a preview is the app of
+   such a deployment, and "tried here when no channel is named" becomes the workspace's default development deployment.
+2. **The unit of one approval and one switch when a change spans deployments.** Requirement P8 changes dependent deployments in the owner's switch,
+   which their own approvers did not approve. A connection used by many deployments changes nowhere until each gets a new revision, and fifty team
+   deployments of one app are fifty upgrades. Suggestion: name a larger unit, a change of one or more deployment revisions with one approval view and
+   one switch; say who approves a change that spans deployments of different owners, and that going back from a change reverts all its revisions.
+   Or remove the need for P8: offer a shared model at a place that does not move (the views or synonyms of requirement N2).
+3. **Refuse or warn.** Requirements G4, P3, P7 and P8, the `requires` conditions and the kind table's rule on host names refuse, with an
+   administrator's override; D10, I3 and writing production's data warn and record the confirmation. `docs/architecture.md`, "Risky actions",
+   refuses only what access does not allow or what cannot work. Suggestion: one rule for all of them. A failed check is a finding the approver sees,
+   naming what breaks and for whom; the approver confirms, and the confirmation is recorded with the affected deployments. Refuse only what cannot
+   work, such as a dependent that cannot reach the new database. Who may confirm is left to the permission design.
+4. **What makes a connection production's**, now that a connection belongs to no channel. Today a connection is production's when a production
+   channel binds it, and the kind table and the rule on writing production's data still depend on that. Suggestion: define it once, either derived (an active deployment in a
+   `production` channel writes through it) or written in the connection file. Keep `may_read` only if it changes what a screen offers without a
+   warning, and say that it never refuses.
+5. **What the deployment file in the configuration repository is.** The repository is copied whole to each server, which applies it on arrival,
+   while a revision has nine states, an approval and a coordinated switch. Suggestion: the repository holds the approved desired state, one file per
+   deployment and each approved revision a commit; revision states and switch progress are console state; each service group reports the revision it
+   runs, and the console shows the expected and the running revision of each group.
+6. **Whether the release or the deployment names the lifecycle.** Under requirement L4 each deployment names its lifecycle, so nothing ties
+   `sales-test` and `sales-eu` to one lifecycle, and `requires: run in test` is met by a test deployment of the version anywhere. Suggestion: the
+   release, or its workspace, names the lifecycle, and a deployment names only its channel.
+7. **Whether agents and actions deploy through deployments from phase 6.** Requirement W1 has the project kinds `agent` and `action`, but F4's kinds
+   and the phases leave them out, and two deploy paths would remain. Suggestion: decide it before phase 6 is written, and add their kinds to F4 if
+   they join.
+8. **Whether a deployment's approval includes the trust policy change it needs.** A connection with a new vault path needs a change of the signed
+   policy, with a fresh sign-in, and the new calls need rules in it. Suggestion: answer it with requirement D12, and list the policy change among
+   what the approver sees.
+
+### Other open questions
+
+Requirements D12, A4, A5, N5 and P10, and:
 
 - **Which of the channel rules set elsewhere today move into the lifecycle:** channels a service group serves, the trial run requirement, agent evaluation minimums.
 - **Permissions**, as a design of its own.
@@ -681,7 +721,89 @@ Requirements D12, A4, N5 and P10, and:
   evaluations, alert channels, paused tasks, triggers that start a task after another, and requests to run a task.
 - **Service groups that are not linked**, as when a deployment's Gateway group and Runner group are in different zones.
 - **Renaming `release-images`** when an installed host service accepts only the current name.
-- **Keeping and backing up** release bundles and deployments.
+- **Keeping and backing up** release bundles and deployments. Bundles are content kept by the console, so they are in the backup set before phase 5
+  ships; which store keeps them is open.
+- **Terms.** Cut, switch, need, offer and bundle are general words given a special meaning. Phase 1 chooses names that carry their meaning alone.
+
+### Open points from the reviews
+
+Switching:
+- Requirement D3 lets a run keep its revision and D6 makes changes additive until the switch, so runs in flight could finish on the old revision
+  while new ones start. Which cases need a drain (the same node writing the same table or progress record), and which may overlap, is open; D19
+  cancels the switch when a long run does not finish.
+- Only the service groups and nodes whose content or bindings changed need to take part in a switch; a title change need not pause replication.
+- The hold of D18 never expires, so a console outage between "all prepared" and "switch" stops new runs of that deployment. Bound it to that window
+  and alert on it.
+- Service groups switch moments apart (D5). A request between groups, such as a run request in a Gateway's outbox, carries its revision, and the
+  receiver's rule when the revision differs is open.
+- Removing the old column or table after a switch (D6) is in no state of D9 and no phase. It is the point after which going back at once no longer
+  works, so it is an approved step that marks the previous revision as no longer restorable.
+
+Identity:
+- A deployment names its release as `sales@2.3.0`, with no workspace, which is ambiguous once two workspaces have a `sales`. A workspace hosted
+  elsewhere, with no name on a Workspace server, needs an identity too.
+- A deployment name appears in addresses, schema names and progress keys, so it cannot be renamed. The rule that turns it into a SQL name is open:
+  `sales-eu` and `sales_eu` would both become `sales_eu`, and PostgreSQL names are at most 63 bytes.
+- Requirement I1 has the owning deployment name every instance, while I2 lets a dependent deployment choose one; where the list of a shared model's
+  instances is defined is open.
+- D7's one-definition deployment needs a release per definition, or a deployment of part of a release; neither is defined.
+
+One mechanism each (requirement G5):
+- A need filled by a model or table of the deployment's own (P1) and a `table` parameter (P4) do the same job.
+- `needs.from: reference-data@2.2.0` in the release example and P2 ("version numbers do not decide"): the version is what the need was checked
+  against when cut, a lock rather than a constraint.
+- The columns a release reads could be derived at the cut from each node's description (O2), in place of typing them under `needs`.
+- Whether the one declaration of dependencies is `depends_on` reshaped or something new, given that R3 and N4 build on `depends_on`.
+- A deployment and a model instance can both separate the EU from the US. The rule for choosing: a deployment where the copies upgrade on their own,
+  an instance where several sets of data share one version.
+- Including another workspace's definitions in a release is a third way to get a model, beside a shared and an owned need.
+- A replication mapping is started by its own schedule (D16), by a Build project's run (B2), and by a Runner trigger after another task. Whether
+  ordering across kinds is a Runner plan over the graph is open.
+- A version waits before it serves on `requires`, the preflight, the approval, `require_trial_run`, the evaluation minimum, `DATAQUALITY-5` and
+  `PUBLISHING-5`. Each could be either a `requires` condition or part of the preflight.
+
+Fit with the rest of the suite:
+- A reference to a workspace hosted elsewhere carries a `vault:` login, and the Workspace service handles no secret. Which service reads it and
+  fetches the tag is open.
+- Phase 1 adds the lifecycle to every record keyed by channel, and phase 6 re-keys most of them by deployment. A table of each stored record, keyed
+  by channel today and by what afterwards, comes first, and the lifecycle is added only where the channel stays the key.
+- Two Runner targets in one release need each project or task assigned to one of them; the example's `targets` has no such assignment. A Gateway
+  group has one linked Runner group, which limits the pairs a deployment may name.
+- A release includes every project its projects refer to in the workspace, such as the Sync project a Build model refers to (B1), or its cut fails.
+- Requirement W2 gives the right to read to the whole workspace, which is a permission in a design that leaves permissions out.
+- Requirement I1's "for its channel" is left over: a deployment has one channel.
+
+Gaps:
+- Failure and going back: what removes the columns and tables a failed revision added; rows written under the new revision before going back; going
+  back on an owner whose dependents followed it; going back after an approved reload (S2).
+- Health: a node's report (O3) has the shape of the shared run model `DbDataKit.Monitoring` (last run and its outcome, lag, the expected interval and
+  the health rules over them), and the two could be one model. The revision each group runs, stuck switches and holds are needed by phases 6 and 7,
+  not phase 10.
+- Permissions: phase 6 already decides who approves, who overrides, W2's right to read and P5's enabling of writes. The stopgap for each is written
+  in one place.
+- Records: "recorded" appears in several requirements with no single record. Whether the deployment's revisions replace today's three records of
+  what went where (deploys, releases and each server's events) is open.
+- Promotion copies no data: the same bundle is deployed again with other values. A main screen of release version by channel and deployment is not
+  yet named.
+- A title change of an app is a revision with an approval (A1). Requirement A4 is answered before phase 6, which includes apps.
+
+Phasing:
+- Phase 1 holds a document and the widest change, the lifecycle in every stored record, while its "Done when" covers only the document and no
+  phase says where `requires` and `may_read` are enforced. Splitting it: the words, format rules and keys; then the lifecycle with its enforcement.
+- Phase 3 checks against what a channel serves, which phase 6 replaces. A static check in the Workspace, on merged source across one workspace's
+  projects, meets its "Done when" and lasts.
+- Phase 6 re-keys every record, adds the deployment file, approval, the kept copy and apps, and removes `bindings.yaml` and the Releases screen.
+  Between phases 6 and 8, links between things published separately stop working unless they are in one release. Splitting it, adapter first: every
+  channel and group pair becomes an implicit deployment with the new keys and nothing visible changes; then the deployment file, approval, the kept
+  copy and the end of `bindings.yaml`; then apps.
+- Between phases 6 and 7, G2 and D4 do not hold across groups. Either a phase 6 deployment names one group of each kind, or the mix is accepted for
+  that time.
+- Phase 4's lookup of a mapping "in the same Runner group and channel" is replaced in phase 6.
+- Work with no phase: the draft path (decision 1), retiring (D11), schedules (D16), scheduled checks (P6), the permission design, B4, B7 and the
+  trust policy changes.
+- "Rewrite before the phases start" lists subjects for late phases, such as `MASTERDATA-4` and `SEEDS`. Holding them with a pointer to this subject,
+  and rewriting each when its phase is written, would leave for now only what would be built soon in a direction this design reverses:
+  `CONNECTIONS.md`, "Direction", `PUBLISHING-2`, `-3` and `-7`, and the planned text of `docs/architecture.md`.
 
 ## Tasks
 
