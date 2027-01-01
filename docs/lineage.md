@@ -16,7 +16,7 @@ The first version follows these rules:
 | DbDataRunner | the deployment graph of its group: package, version, channel, group, instance, runtime, and the runs that name a version; the outside systems the tasks read from and wrote to (what a task reports with `run.Lineage`, kept in the runner module's `task_lineage`): a job node under its package and an `external_system` node for each `external://<kind>/<name>` line | `RunnerDeploymentLineage`, `TaskLineageStore`, `ExternalSystemLineage` |
 | DbDataGateway | its data sources and the tables they serve, with a per-table summary of reads (count, last read, readers: never per query); the semantic models it serves, their members bound to the columns they read, and `serves` edges to the model and the data source | `GatewayLineageGraph`, `GatewayLineage`, `TableReadStore` |
 | DbDataStore | each model's entities as tables with their columns, a serving node for the model, written into the model's deploy package (`lineage/design.json`) and read by the Runner; what feeds an entity is shown as unknown (people and apps write it); documents, extractions and promotions are not built (the Store has none yet) | `EntityModelLineage`, `ModelDeployPackage` |
-| apps, dashboards, reports | consumers with `reads` edges: a dashboard or report from the semantic model it depends on, an app instance from the tables of the Store model it is bound to (emitted by the Gateway that publishes them, one node for each channel they are published in, with the property `channel`; the contract guard of Build's apply and the Store's contract step reads it, plan 21 CH06, `GatewayLineageClient`) | `GatewayLineageGraph` |
+| apps, dashboards, reports | consumers with `reads` edges: a dashboard or report from the semantic model it depends on, an app instance from the tables of the Store model it is bound to (emitted by the Gateway that publishes them, one node for each channel they are published in, with the property `channel`; the contract guard of Build's apply and the Store's contract step reads it, plan 21 CH06, `GatewayLineageClient`); each semantic model, app and page (a dashboard or a report) as a node of the dependency graph, written by the Workspace's build into the version the Gateway serves ([Nodes of what a Gateway serves](#nodes-of-what-a-gateway-serves)) | `GatewayLineageGraph`, `GatewayNodes`, `GatewayDefinitionNodes` |
 
 ## The model
 
@@ -44,13 +44,13 @@ The ids of the earlier scheme, `suite://<instance>/<kind>/<name>`, are refused w
 
 ## The node description
 
-A node is one definition: a Build model, a replication mapping, an integration task, an entity model, a semantic model or an app. Each kind's build works out the node's description, and the author never types it. A Runner package carries the descriptions of its definitions in the `nodes` section of its `lineage/design.json` (`package-lineage/1`, `PackageLineage.Write`, `PackageNode`). Build writes them, one per model; a Sync package one per mapping; and a Store model's deploy package one for its model.
+A node is one definition: a Build model, a replication mapping, an integration task, an entity model, a semantic model, an app or a page (a dashboard or a report). Each kind's build works out the node's description, and the author never types it. A Runner package carries the descriptions of its definitions in the `nodes` section of its `lineage/design.json` (`package-lineage/1`, `PackageLineage.Write`, `PackageNode`). Build writes them, one per model; a Sync package one per mapping; and a Store model's deploy package one for its model. A semantic model, an app and a page are published to a Gateway group and have no Runner package: each version carries a `lineage/design.json` of its own with its one node ([Nodes of what a Gateway serves](#nodes-of-what-a-gateway-serves)).
 
 | Field | What it holds |
 | --- | --- |
 | `key` | project, kind and name; the section is keyed by `<kind>:<name>` under the file's `project`, and the deployment is added where the package runs |
-| `reads` | each table it reads, by its package-lineage id (`engine://@<slot>/schema.table`), with the columns it reads; each entity model it reads, as `<project>/entity-model:<name>` with its attributes |
-| `writes` | each table it writes, by the same id, with the shape it needs: columns, their types as the target engine names them, and the key; each entity model it writes through the model's web service calls |
+| `reads` | each table it reads, by its package-lineage id (`engine://@<slot>/schema.table`), with the columns it reads; each entity model it reads, as `<project>/entity-model:<name>` with its attributes; in a node published to a Gateway, each semantic model or entity model of that Gateway it reads, as `semantic-model:<name>` or `entity-model:<name>` |
+| `writes` | each table it writes, by the same id, with the shape it needs: columns, their types as the target engine names them, and the key; each entity model it writes through the model's web service calls, named as it is read |
 | `reports` | the job its runs are recorded under, what is expected of it (`expected_every`, `max_runtime`, `max_lag`, as `JobExpectation` has them), and the id of the `freshness` check on a table it writes; each is left out when the definition says nothing |
 
 For example, the node of the Build model `marts.fct_events` of the package `sales`, built on the slot `sqlserver` and loaded by the refresh plan `hourly`:
@@ -121,6 +121,68 @@ The node names its tables and their shape. It does not list structure changes: e
 
 A file whose `nodes` section is not this shape is refused, naming the file and the place, as the rest of the file is.
 
+### Nodes of what a Gateway serves
+
+The Workspace's build works out the node of each semantic model, app and page it publishes to a Gateway (`GatewayNodes`, `GatewayBuildNodes`), and the version carries it as `lineage/design.json`:
+
+- A Build project's build writes one file per semantic model and per page in its models folder, under `lineage/semantic-model/<name>.json` and `lineage/page/<name>.json`. The deploy sends each as the file `lineage/design.json` of its version.
+- An app project's build writes `lineage/design.json` into the built app, so it is one of the files of the app's package. The app's host serves it with the app's other files; it names only what the manifest lists.
+
+The file is a `package-lineage/1` document with an empty graph and one node, in the project the build publishes (the project's name as a package name takes it, `sales-dw`):
+
+- **A semantic model**, `semantic-model:<name>`, reads each table of its catalog by the data source that serves it. The data source is the model's slot, and the table id is `engine://@<data source>/schema.table` with the engine `gateway.json` gives the data source. Its columns are the physical columns its measures, its attributes and its relationships use; a table none of them uses is read with every column the catalog declares for it. A member bound through an expression that is not a column name, such as `amount - cost`, may read any column of its table, so that table is read with no columns listed. A source the model is not published over, such as an Analysis Services source, has no table in the node. The model writes nothing and reports nothing, since it is served and never run.
+- **An app**, `app:<name>`, reads each semantic model and each entity model its manifest lists (`semantic`, `models`). It writes each entity model with an entity it may write or propose a change to, since both go through the model's web service calls.
+- **A page**, `page:<name>`, reads each semantic model its widgets query. A page that does not load gets no node, and the Gateway refuses it at publish.
+
+A node published to a Gateway names what it reads of that Gateway by the definition's kind and name, `semantic-model:sales` or `entity-model:territories`, as the Gateway's registry names a dependency. An app's manifest names a semantic model by its name only, and a semantic model's name is unique in a Gateway group whatever project published it.
+
+For example, the semantic model `sales` of the Build project `sales-dw`, whose measure `orders.total` sums `amount` of `mart.fct_orders` on the data source `warehouse` (PostgreSQL), and the dashboard `orders_overview` that queries it:
+
+```json
+{
+  "project": "sales-dw",
+  "nodes": {
+    "semantic-model:sales": {
+      "reads": { "postgres://@warehouse/mart.fct_orders": { "columns": ["amount"] } },
+      "writes": {},
+      "reports": {}
+    }
+  }
+}
+```
+
+```json
+{
+  "project": "sales-dw",
+  "nodes": {
+    "page:orders_overview": { "reads": { "semantic-model:sales": { "attributes": [] } }, "writes": {}, "reports": {} }
+  }
+}
+```
+
+And the app `orders` of the app project `orders-app`, which lists `sales` and writes the entity `territory` of the Store model `territories`:
+
+```json
+{
+  "project": "orders-app",
+  "nodes": {
+    "app:orders": {
+      "reads": { "entity-model:territories": { "attributes": [] }, "semantic-model:sales": { "attributes": [] } },
+      "writes": { "entity-model:territories": {} },
+      "reports": {}
+    }
+  }
+}
+```
+
+The Gateway's lineage lists the nodes of the versions each channel serves in `definitions` (`GatewayDefinitionNodes`), as a Runner lists those of its packages. Each node is in its channel's implicit deployment, such as `dbdatakit://gateway-1a2b~prod/semantic-model/sales-dw/sales`. The Gateway names what each node names:
+
+- A table of a slot is named by the data source of the same name (`ServingSlots.DataSourceOf`), under the identity the Gateway's graph gives that data source's tables. A slot the Gateway has no data source for keeps the slot's name, and `problems` says so.
+- `semantic-model:<name>` is the node of the semantic model of that name in the same channel. When no version there carries a node, it is the graph's serving node of the model, `dbdatakit://<group>/semantic-model/<name>`.
+- `entity-model:<name>` is the node of the model's package in production, `dbdatakit://<group>~prod/entity-model/model-<name>/<name>`, where the Gateway serves entity models.
+
+A version published before its build wrote a node has none. A file that does not read is left out, and `problems` names the version and why.
+
 ### Nodes in the Runner's graph
 
 The Runner's lineage lists the nodes of the versions each channel serves in `definitions`, beside the graph's tables and edges (`LineageJson.WriteDefinitions`). Each has its `id` (`dbdatakit://<group>~<channel>/<kind>/<project>/<name>`), its `project`, `kind` and `name`, and its `reads`, `writes` and `reports` as the package has them, with each table and entity model named by the id the graph gives it (`PackageLineage.ResolveNodes`). The edges keep running from table to table and name their node, so a node groups edges and adds none.
@@ -131,7 +193,7 @@ A package whose lineage is left out of the graph, such as one the Runner cannot 
 
 ## Where it lives
 
-- **Each server owns the lineage of its own objects**, builds it from its definitions and runs, and serves it: `GET /api/v1/lineage` on a Runner (the packages it runs, with what was left out in `problems`) and on a Gateway, viewer role, in one strict wire form (`LineageJson`; a document of another shape or with an unknown kind is refused saying where). The wire carries design lineage and, optionally, `definitions` (from a Runner) and `runs` (the newest `EdgeRun` of each edge: `LineageJson.WriteRuns`); a Runner and a Gateway send them, the console joins them (the newest per edge) and the Lineage page marks a failed run on its line red, an overdue one amber and the others green. A run may say `late` (additive): the server worked out with the shared rule `Overdue` of `DbDataKit.Monitoring` (`LineageFreshness.Mark`, from an expectation of how often the edge runs) that the edge is overdue; a replication that loops with a frequency is late after two passes, the Gateway sends the last read of a table as a run of its `serves` edge and has no expectation.
+- **Each server owns the lineage of its own objects**, builds it from its definitions and runs, and serves it: `GET /api/v1/lineage` on a Runner (the packages it runs, with what was left out in `problems`) and on a Gateway, viewer role, in one strict wire form (`LineageJson`; a document of another shape or with an unknown kind is refused saying where). The wire carries design lineage and, optionally, `definitions` (from a Runner and a Gateway) and `runs` (the newest `EdgeRun` of each edge: `LineageJson.WriteRuns`); a Runner and a Gateway send them, the console joins them (the newest per edge) and the Lineage page marks a failed run on its line red, an overdue one amber and the others green. A run may say `late` (additive): the server worked out with the shared rule `Overdue` of `DbDataKit.Monitoring` (`LineageFreshness.Mark`, from an expectation of how often the edge runs) that the edge is overdue; a replication that loops with a frequency is late after two passes, the Gateway sends the last read of a table as a run of its `serves` edge and has no expectation.
 - **The packages' design lineage on the Runner** (G18): Build and Sync have no server; the graph their servers served travels with the package. Build's `project publish`, Sync's `package publish` and a Store model's deploy package write `lineage/design.json` (`PackageLineage`, format `package-lineage/1`): Build's models, their column edges and semantic members with each table named by its slot (host `@<slot>`, since a Build project's addresses come from the logins of the environment it runs in), Sync's replications and their column edges the same way (the slot each connection becomes), a Store model's entity tables on the slot `storage`, and each definition as a node ([The node description](#the-node-description)). `dbdatasync lineage` and the Workspace's sync tools show the same replications by the identity of the repository's connections, which they have and a package does not. The Runner's `GET /api/v1/lineage` lays the file of each channel's active version beside the deployment, names a slot's tables by the connection the channel binds to the slot (`PackageLineage.Resolve`; a read slot the channel leaves unbound takes its production channel's binding, as a run does; another unbound slot is said in `problems` and its tables keep the slot's name), lists the nodes of those versions in `definitions` ([Nodes in the Runner's graph](#nodes-in-the-runners-graph)), and sends as `runs` the newest run of each task that reported writing a table (`run.Lineage`), along the edges into the table and its columns (`PackageLineage.Runs`). A package without the file (published before) shows its deployment only.
 - **Commands** on the shared surface: `DbDataKit.Lineage.Cli` gives the `lineage` noun (`graph [--kind]`, `impact <node> [--depth]`, `provenance <node> [--depth]`, each with a declared schema, so also `--format json`). It is mounted on Build's server command line, the Runner's, the Gateway's (over its local channel, so the names of a table's readers are in the answer) and on Sync's command line, over the replications of its repository (offline; the runs are the running server's).
 - **The Gateway's graph** (G08, G11b): a `serving` node for each data source and each served semantic model; a `serves` edge from a table to the data source that serves it (*observed* when statements read it, *derived* when a served model names it); for each measure and attribute of a served model a `semantic_member` node, a `binds` edge from the column it reads (the table, with the expression as the detail, when the catalog's column is an expression) and a `serves` edge to the model. The member nodes are in the Gateway group's implicit deployment (`dbdatakit://<group>/semantic/<model>/<member>`), so Build's node for a measure and the Gateway's are two nodes that meet on the column they are bound from, and a measure's path from the source table through the Sync replication and the Build model to the Gateway is a path of that column. A served entity model is a `serving` node named as a Runner names the node of the model's package, `dbdatakit://<group>~prod/entity-model/model-<name>/<name>` (the Gateway serves entity models from `prod`), and each entity's table `serves` it. The tables of a data source are not listed in the graph (that would read the database on every call): a data source shows the tables something read or modelled. **The run summary** of a table is on its node as properties (`reads`, `last_read`, `reader_count`, `readers` for an administrator): counted from the statement text by a scanner (`SqlTableReferences`), kept in the Gateway's state module `table_reads` as one row per table and reader (never a record per query, which belongs to the Gateway's activity), under the 30 days of run detail the Gateway keeps.
