@@ -434,7 +434,7 @@ public static class GatewayHost
         // a stale link to the console is told from the Gateway itself, through its own outbox (GatewayAlerts)
         services.AddSingleton(sp => GatewayAlerts.Create(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.State.StateDatabase>(),
             sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Links, sp.GetRequiredService<SecretsRuntime>().ResolverWith(Management.GatewayConnectionCopies.Vaults(Management.GatewayConnectionCopies.In(sp.GetRequiredService<DbDataKit.State.StateDatabase>()))), sp.GetRequiredService<GatewayOutboundParts>().Gate,
-            () => sp.GetRequiredService<DbDataKit.Connections.Bindings.ReleaseChannelsSource>().Current, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Alerts")));
+            () => sp.GetRequiredService<DbDataKit.Connections.Bindings.LifecycleSource>().Current, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Alerts")));
         services.AddHostedService(sp => sp.GetRequiredService<GatewayAlerts>());
 
         // The shared providers: one registry, one composer, one failure model per engine. A failed connection's driver text stays on the failure's
@@ -509,8 +509,8 @@ public static class GatewayHost
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls")));
         // the group's host-name list, and the certificate the public and Flight SQL listeners serve for each of its names; the management listener keeps the Gateway's own
         builder.Services.AddSingleton(sp => new GatewayHostNames(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
-        // the install's channels list: which channels are production, kept in channels.yaml of the configuration folder, as the console sends it
-        builder.Services.AddSingleton(sp => new DbDataKit.Connections.Bindings.ReleaseChannelsSource(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder));
+        // the install's channels list: which channels are production, kept in lifecycles/default.yaml of the configuration folder, as the console sends it
+        builder.Services.AddSingleton(sp => new DbDataKit.Connections.Bindings.LifecycleSource(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder));
         // the group's host bindings: the app instance at the root of a name of the list
         builder.Services.AddSingleton(sp => new DbDataGateway.Server.Serving.GatewayHostBindings(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<GatewayHostNames>(), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new PublicCertificates(sp.GetRequiredService<GatewayHostNames>(), sp.GetRequiredService<GatewayOwnCertificate>(),

@@ -195,7 +195,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | console | volume | `agent-policy.yml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `bindings.yml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `alerts.yml` | Configuration | A file or folder of the console's configuration repository. |  |
-| console | volume | `channels.yaml` | Configuration | A file or folder of the console's configuration repository. |  |
+| console | volume | `lifecycles/` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `logs.yml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `outbound.yml` | Configuration | A file or folder of the console's configuration repository. |  |
 | console | volume | `trust-policy.yaml` | Configuration | A file or folder of the console's configuration repository. |  |
@@ -224,7 +224,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | runner | volume | `connections/` | Configuration | The Runner's connection files: a local copy of `servers/<instance id>/connections/` of the console's configuration repository. |  |
 | runner | volume | `runner.yaml` | Configuration | The group's settings: a local copy of `servers/<instance id>/runner.yaml` of the console's configuration repository. |  |
 | runner | volume | `bindings.yaml` | Configuration | The bindings of the group's package slots: a local copy of `servers/<instance id>/bindings.yaml` of the console's configuration repository. |  |
-| runner | volume | `channels.yaml` | Configuration | The install's channels list: a local copy of `servers/<instance id>/channels.yaml` of the console's configuration repository. |  |
+| runner | volume | `lifecycles/default.yaml` | Configuration | The install's lifecycle (its channels): a local copy of `servers/<instance id>/lifecycles/default.yaml` of the console's configuration repository. |  |
 | runner | volume | `.config-copy.json` | Configuration | The console's commit the Runner's copy is. |  |
 | runner | volume | `tls.pfx` | Not backed up | The Runner's certificate, with its password in the secret store. | The Runner makes a new one. |
 | runner | volume | `tls.cer` | Not backed up | The public half of the Runner's certificate. | It is written again with the certificate. |

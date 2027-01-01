@@ -33,7 +33,7 @@ namespace DbDataGateway.Server.Management;
 public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers> approvers, IAuditLog audit, TimeProvider? clock = null, Func<Uri?>? appsAddress = null, Action<string>? instanceSaved = null, Action<string>? instanceRemoved = null, Func<HostBindingList>? hostBindings = null,
     Func<DbDataKit.Dialect.ReleaseChannelList>? releaseChannels = null) : IDisposable
 {
-    // the install's channels list (channels.yaml of the Gateway's configuration folder): which channels are production, and the channel a call that names none goes to
+    // the install's channels list (lifecycles/default.yaml of the Gateway's configuration folder): which channels are production, and the channel a call that names none goes to
     private DbDataKit.Dialect.ReleaseChannelList Channels => releaseChannels?.Invoke() ?? DbDataKit.Dialect.ReleaseChannelList.Default;
 
     private AppInstanceStore Store() => new(definitions, Channels);

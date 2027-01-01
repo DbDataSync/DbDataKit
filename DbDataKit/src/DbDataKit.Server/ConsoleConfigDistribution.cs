@@ -215,10 +215,10 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         if (keep is null && Conflict(instance, read, heldCommit, commit, files) is { } conflict)
             return Blocked(await Hold(instance, read, conflict, ct));
 
-        var newGroup = files.Count == 0;
+        var newGroup = files.Keys.All(CopiedByConsole);
         var taken = keep == KeepSide.Console ? 0 : Take(instance, read, held is null);
         // a server's first folder holds its own files, so its group's links are written after they are taken, never under them; only a group the
-        // repository had no folder of is linked by default, so a link an administrator removed stays removed
+        // repository held no files of (the console's own copies aside) is linked by default, so a link an administrator removed stays removed
         if (held is null && keep is null) links?.LinkJoined(instance, defaults: newGroup);
         (commit, files) = ConfigFolderOf(instance.InstanceId);
         digest = LocalConfigCopy.Digest(files);
@@ -279,6 +279,14 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         }
         return block;
     }
+
+    /// <summary>
+    /// The files the console writes into every Gateway's and Runner's folder of its own accord, before the server's own files are taken: the install's
+    /// lifecycle (<see cref="ConsoleChannels"/>) and the alert settings (<see cref="ConsoleServerAlerts"/>). A folder that holds only these is still the
+    /// folder of a group the repository has never taken in.
+    /// </summary>
+    public static bool CopiedByConsole(string path) =>
+        path == DbDataKit.Connections.Bindings.LifecycleFile.FileName || path.StartsWith(DbDataKit.Delivery.ServerAlertFolder.Folder, StringComparison.Ordinal);
 
     private static string Short(string commit) => commit.Length > 7 ? commit[..7] : commit;
 

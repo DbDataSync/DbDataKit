@@ -55,10 +55,10 @@ describe('a read slot', () => {
   it("inherits from the production channel the install's list names for the channel, in an install whose production channels are live-eu and live-us", () => {
     const channels = {
       channels: [
-        { name: 'live-eu', production: true, reads_from: null }, { name: 'live-us', production: true, reads_from: null },
-        { name: 'test-us', production: false, reads_from: 'live-us' },
+        { name: 'live-eu', kind: 'production', may_read: [] }, { name: 'live-us', kind: 'production', may_read: [] },
+        { name: 'test-us', kind: 'test', may_read: ['live-us'] },
       ],
-      channel_when_none_named: null, is_default: false, problem: null,
+      channel_when_none_named: null, problem: null,
     }
     const live = detail({
       slots: [{ channel: 'test-us', slot: 'source', kind: 'sqlserver', access: 'read', tasks: ['load'], versions: [1] }, { channel: 'live-us', slot: 'source', kind: 'sqlserver', access: 'read', tasks: ['load'], versions: [1] }],

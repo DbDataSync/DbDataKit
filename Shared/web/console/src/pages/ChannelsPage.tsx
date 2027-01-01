@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
-import { channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
+import { CHANNEL_KINDS, channelsApi, ErrorBanner, releaseChannelsKey, useIsAdmin, useReleaseChannels, type ReleaseChannels } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
-import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, evaluationWarning, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
+import { channelOrphansApi, channelOrphansKey, channelRows, channelsBody, channelsProblem, leavingWarning, removeChannel, renameChannel, orphanDoneText, orphanLabel, orphanProductionWarning, preflightRefusal, evaluationWarning, productionNames, type ChannelOrphan, type ChannelOrphans, type ChannelRow } from '../channels'
 
 export interface ChannelsViewProps {
   list: ReleaseChannels | undefined
@@ -20,43 +20,51 @@ export interface ChannelsViewProps {
 }
 
 /**
- * The install's channels list as the administrator edits it: each channel, whether it is production, and the production channel each other channel reads from. Saving writes `channels.yaml` in the console's
- * configuration repository in the person's name and sends it to every Gateway and Runner with its configuration folder. Hook-free so a test can draw it.
- * Design: docs/publishing.md#the-channels-list
+ * The install's lifecycle as the administrator edits it: each channel, its kind (development, test or production) and the channels whose data it may read. Saving writes
+ * `lifecycles/default.yaml` in the console's configuration repository in the person's name and sends it to every Gateway and Runner with its configuration folder. Hook-free
+ * so a test can draw it.
+ * Design: docs/publishing.md#the-lifecycle
  */
 export function ChannelsView(p: ChannelsViewProps) {
   const problem = channelsProblem(p.rows)
-  const production = productionNames(p.rows)
   const leaving = leavingWarning(p.failure)
   const set = (i: number, change: Partial<ChannelRow>) => p.onChange(p.rows.map((r, j) => (j === i ? { ...r, ...change } : r)))
-  const grid = { gridTemplateColumns: '2fr 1fr 2fr 0.8fr', gap: 14 } as const
+  const toggleRead = (i: number, other: string, on: boolean) =>
+    set(i, { mayRead: on ? [...p.rows[i].mayRead, other] : p.rows[i].mayRead.filter((m) => m !== other) })
+  const grid = { gridTemplateColumns: '2fr 1.2fr 2.6fr 0.8fr', gap: 14 } as const
   return (
     <div data-testid="channels-view">
-      {p.list?.problem && <div className="banner error" role="alert" data-testid="channels-file-problem"><span className="mark">!</span><span>{p.list.problem} Until it reads, the console refuses each action that needs the list, and each Gateway and Runner keeps the list it last received. The rows below are a new install's list; saving them replaces the file.</span></div>}
-      {p.list?.is_default && <div className="hint" data-testid="channels-default">This is a new install's list: no channels.yaml is saved yet. Saving writes it.</div>}
+      {p.list?.problem && <div className="banner error" role="alert" data-testid="channels-file-problem"><span className="mark">!</span><span>{p.list.problem} Until it is put right, the console refuses each action that needs the channels, and each Gateway and Runner keeps the channels it last received. The rows below are a new install's channels; saving them writes lifecycles/default.yaml.</span></div>}
       <div className="card flush" role="table" aria-label="Channels" data-testid="channels-rows">
-        <div className="grid-head" role="row" style={grid}><span>Channel</span><span>Production</span><span>Reads from</span><span /></div>
-        {p.rows.map((r, i) => (
-          <div key={i} role="row" className="grid-row" style={grid} data-testid="channels-row" data-channel={r.name} data-production={r.production}>
-            {p.canEdit
-              ? <input className="input mono" aria-label="Channel name" value={r.name} onChange={(e) => set(i, { name: e.target.value })} data-testid="channels-name" />
-              : <span className="mono">{r.name}</span>}
-            <label className="row" style={{ gap: 4 }}>
-              <input type="checkbox" checked={r.production} disabled={!p.canEdit} onChange={(e) => set(i, { production: e.target.checked, readsFrom: e.target.checked ? '' : r.readsFrom })} data-testid="channels-production" /> production
-            </label>
-            {r.production
-              ? <span className="hint">itself</span>
-              : p.canEdit
+        <div className="grid-head" role="row" style={grid}><span>Channel</span><span>Kind</span><span>May read</span><span /></div>
+        {p.rows.map((r, i) => {
+          const others = p.rows.filter((o, j) => j !== i && o.name.trim() !== '').map((o) => o.name.trim())
+          return (
+            <div key={i} role="row" className="grid-row" style={grid} data-testid="channels-row" data-channel={r.name} data-kind={r.kind}>
+              {p.canEdit
+                ? <input className="input mono" aria-label="Channel name" value={r.name} onChange={(e) => p.onChange(renameChannel(p.rows, i, e.target.value))} data-testid="channels-name" />
+                : <span className="mono">{r.name}</span>}
+              {p.canEdit
                 ? (
-                  <select className="input" aria-label="Reads from" value={r.readsFrom} onChange={(e) => set(i, { readsFrom: e.target.value })} data-testid="channels-reads-from">
-                    <option value="">{production.length === 1 ? `${production[0]} (the only production channel)` : 'Choose a production channel'}</option>
-                    {production.map((n) => <option key={n} value={n}>{n}</option>)}
+                  <select className="input" aria-label="Kind" value={r.kind} onChange={(e) => set(i, { kind: e.target.value as ChannelRow['kind'] })} data-testid="channels-kind">
+                    {CHANNEL_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
                   </select>
                   )
-                : <span className="mono">{r.readsFrom || production[0] || ''}</span>}
-            {p.canEdit ? <button type="button" className="btn btn-sm" onClick={() => p.onChange(p.rows.filter((_, j) => j !== i))} data-testid="channels-remove">Remove</button> : <span />}
-          </div>
-        ))}
+                : <span>{r.kind}</span>}
+              <span className="row" style={{ gap: 10, flexWrap: 'wrap' }} data-testid="channels-may-read">
+                {p.canEdit
+                  ? others.map((o) => (
+                    <label key={o} className="row" style={{ gap: 4 }}>
+                      <input type="checkbox" checked={r.mayRead.includes(o)} onChange={(e) => toggleRead(i, o, e.target.checked)} data-testid="channels-may-read-channel" data-other={o} /> <span className="mono">{o}</span>
+                    </label>
+                  ))
+                  : <span className="mono">{r.mayRead.join(', ')}</span>}
+                {p.canEdit && others.length === 0 && <span className="hint">no other channel</span>}
+              </span>
+              {p.canEdit ? <button type="button" className="btn btn-sm" onClick={() => p.onChange(removeChannel(p.rows, i))} data-testid="channels-remove">Remove</button> : <span />}
+            </div>
+          )
+        })}
       </div>
       {leaving && (
         <div className="banner warn" role="status" data-testid="channels-leaving">
@@ -66,7 +74,7 @@ export function ChannelsView(p: ChannelsViewProps) {
       )}
       {p.canEdit && (
         <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          <button type="button" className="btn" onClick={() => p.onChange([...p.rows, { name: '', production: false, readsFrom: '' }])} data-testid="channels-add">Add a channel</button>
+          <button type="button" className="btn" onClick={() => p.onChange([...p.rows, { name: '', kind: 'development', mayRead: [] }])} data-testid="channels-add">Add a channel</button>
           <button type="button" className="btn btn-primary" disabled={!p.dirty || problem !== null || p.busy} onClick={p.onSave} data-testid="channels-save">{p.busy ? 'Saving...' : 'Save the list'}</button>
           {p.dirty && <button type="button" className="btn" onClick={p.onReset} data-testid="channels-reset">Undo the changes</button>}
           {p.dirty && problem && <span className="hint" data-testid="channels-why">{problem}</span>}
@@ -183,8 +191,9 @@ export function ChannelsPage() {
         <div className="page-head">
           <h1 className="page-title">Channels</h1>
           <span className="page-note">
-            The release channels of the install. A channel marked production gets every rule that keeps work away from production: the preflight before it serves, the confirmation before another channel uses its
-            connections, the warning on its recordings. Each other channel reads the read slots it leaves unbound from the production channel it names.
+            The channels of the install's lifecycle. A channel of kind production gets every rule that keeps work away from production: the preflight before it serves, the confirmation before another channel
+            uses its connections, the warning on its recordings. May read lists the channels whose data a channel may read; it refuses nothing. Until deployments fill every connection, a read slot a channel
+            leaves unbound uses the binding of the first production channel it may read.
           </span>
         </div>
         <ChannelsView

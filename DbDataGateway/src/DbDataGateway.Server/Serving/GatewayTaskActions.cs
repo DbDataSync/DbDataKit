@@ -16,17 +16,19 @@ namespace DbDataGateway.Server.Serving;
 public sealed class GatewayTaskActions(RunRequestOutbox outbox, TimeSpan? wait = null, Func<DbDataKit.Dialect.ReleaseChannelList>? channels = null, Func<string, string?>? channelOf = null)
 {
     /// <summary>
-    /// The Runner channel a task of the app instance <paramref name="instance"/> runs in, always a production channel of the install's list: the instance's own channel when it is production, else the
-    /// production channel it reads from; null for an instance whose channel is not on the list, since no production channel can be chosen for it (<see cref="OffTheList"/>). For an instance
-    /// the Gateway does not know, the channel a call that names none goes to when that one is production, else the list's first production channel.
-    /// A task an action starts runs on production data whatever the instance's channel, so a test instance on <c>test-us</c> (reading from <c>live-us</c>) starts its tasks in <c>live-us</c>.
+    /// The Runner channel a task of the app instance <paramref name="instance"/> runs in, always a channel of kind production in the install's lifecycle: the instance's own channel when it is
+    /// production, else the first production channel its <c>may_read</c> names, else the install's default production channel; null for an instance whose channel is not on the list, since no
+    /// production channel can be chosen for it (<see cref="OffTheList"/>). The install's default production channel, which an instance the Gateway does not know also gets, is the channel a call
+    /// that names none goes to when that one is production, else the list's first production channel.
+    /// A task an action starts runs on production data whatever the instance's channel, so a test instance on <c>test-us</c> (which may read <c>live-us</c>) starts its tasks in <c>live-us</c>.
     /// </summary>
     public string? ChannelFor(string? instance)
     {
         var list = channels?.Invoke() ?? DbDataKit.Dialect.ReleaseChannelList.Default;
+        var fallback = list.ChannelWhenNoneNamedOrNull() is { } none && list.IsProduction(none) ? none : list.ProductionChannels[0];
         if (instance is not null && channelOf?.Invoke(instance) is { } channel)
-            return list.Contains(channel) ? list.ReadsFrom(channel) ?? channel : null;
-        return list.ChannelWhenNoneNamedOrNull() is { } none && list.IsProduction(none) ? none : list.ProductionChannels[0];
+            return !list.Contains(channel) ? null : list.IsProduction(channel) ? channel : list.ReadsFrom(channel) ?? fallback;
+        return fallback;
     }
 
     /// <summary>The refusal of a task action of an instance whose channel is not on the install's channels list.</summary>

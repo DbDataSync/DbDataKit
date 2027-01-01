@@ -1,88 +1,114 @@
 namespace DbDataKit.Dialect;
 
-/// <summary>One channel of an install's channels list.</summary>
-/// <param name="Name">The channel's name (<see cref="ReleaseChannelNames.ChannelNameRuleText"/>).</param>
-/// <param name="Production">Whether the channel is production: its bindings use production's connections, and every rule that treats production
-/// differently applies to it.</param>
-/// <param name="ReadsFrom">For a channel that is not production, the production channel its read slots fall back to when it has no binding of its own;
-/// null for a production channel.</param>
-public sealed record ReleaseChannel(string Name, bool Production, string? ReadsFrom);
+/// <summary>
+/// The kinds of channel a lifecycle names: what sort of stage a channel is. Every rule that treats production differently asks whether a channel's kind is
+/// <see cref="Production"/>, never its name; <see cref="Development"/> and <see cref="Test"/> behave alike today.
+/// Design: docs/publishing.md#the-lifecycle
+/// </summary>
+public static class ChannelKinds
+{
+    /// <summary>A stage where work is built and tried.</summary>
+    public const string Development = "development";
 
-/// <summary>A channels list that cannot be used; the message names the channel and what to change.</summary>
+    /// <summary>A stage where a version is tested before production.</summary>
+    public const string Test = "test";
+
+    /// <summary>A stage whose channels serve the users: the preflight, the trial run, the held staging and the production warnings apply to it.</summary>
+    public const string Production = "production";
+
+    /// <summary>Every kind, in the order the screens offer them.</summary>
+    public static IReadOnlyList<string> All { get; } = [Development, Test, Production];
+
+    /// <summary>Whether <paramref name="kind"/> is one of <see cref="All"/>, compared as written.</summary>
+    public static bool IsKind(string? kind) => kind is Development or Test or Production;
+}
+
+/// <summary>One channel of an install's lifecycle.</summary>
+/// <param name="Name">The channel's name (<see cref="ReleaseChannelNames.ChannelNameRuleText"/>).</param>
+/// <param name="Kind">What sort of stage the channel is (<see cref="ChannelKinds"/>).</param>
+/// <param name="MayRead">The channels of the same lifecycle whose data a deployment in this channel may read, in the order written.</param>
+public sealed record ReleaseChannel(string Name, string Kind, IReadOnlyList<string> MayRead)
+{
+    /// <summary>Whether the channel's kind is <see cref="ChannelKinds.Production"/>: every rule that treats production differently applies to it.</summary>
+    public bool Production => Kind == ChannelKinds.Production;
+}
+
+/// <summary>A lifecycle that cannot be used; the message names the file or the list, the channel and what to change.</summary>
 public sealed class ReleaseChannelListException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// The channels an install has (its <c>channels.yaml</c>, format <c>channels/1</c>): each channel's name, whether it is production, and for every other
-/// channel the production channel it reads from. More than one channel may be production. This is the one place the suite decides whether a channel is
-/// production and where a channel's reads come from; the screens are given the same list by the console.
+/// The channels of an install's lifecycle (its <c>lifecycles/default.yaml</c>, format <c>lifecycle/1</c>): each channel's name, its kind, and the channels
+/// whose data it may read. More than one channel may be production. This is the one place the suite decides whether a channel is production; the screens
+/// are given the same list by the console.
 /// <para>
-/// The rules of a list: at least one channel is production; a production channel names no <c>reads_from</c>; a channel that is not production names
-/// the production channel it reads from, and may leave it out only when the list has a single production channel, which it then reads from.
+/// The rules of a list: at least one channel is of kind production; each kind is one of <see cref="ChannelKinds.All"/>; <c>may_read</c> names other channels
+/// of the list, each once. <c>may_read</c> only allows a read; it never refuses one.
 /// </para>
-/// Design: docs/publishing.md#the-channels-list
+/// Design: docs/publishing.md#the-lifecycle
 /// </summary>
 public sealed class ReleaseChannelList
 {
     private readonly Dictionary<string, ReleaseChannel> _byName;
 
-    private ReleaseChannelList(IReadOnlyList<ReleaseChannel> channels)
+    private ReleaseChannelList(string lifecycle, IReadOnlyList<ReleaseChannel> channels)
     {
+        Lifecycle = lifecycle;
         Channels = channels;
         _byName = channels.ToDictionary(c => c.Name, StringComparer.Ordinal);
     }
 
-    /// <summary>The list of an install whose console holds no <c>channels.yaml</c>: <c>prod</c> is production, and <c>test</c> and <c>dev</c> read from it.</summary>
-    public static ReleaseChannelList Default { get; } = new(
+    /// <summary>The name of the lifecycle an install starts with, and the only one it has today.</summary>
+    public const string DefaultLifecycle = "default";
+
+    /// <summary>
+    /// A new install's lifecycle: <c>prod</c> of kind production, <c>test</c> of kind test and <c>dev</c> of kind development, both of which may read
+    /// <c>prod</c>.
+    /// </summary>
+    public static ReleaseChannelList Default { get; } = new(DefaultLifecycle,
     [
-        new ReleaseChannel(ReleaseChannelNames.Production, true, null),
-        new ReleaseChannel(ReleaseChannelNames.Test, false, ReleaseChannelNames.Production),
-        new ReleaseChannel(ReleaseChannelNames.Dev, false, ReleaseChannelNames.Production),
+        new ReleaseChannel(ReleaseChannelNames.Production, ChannelKinds.Production, []),
+        new ReleaseChannel(ReleaseChannelNames.Test, ChannelKinds.Test, [ReleaseChannelNames.Production]),
+        new ReleaseChannel(ReleaseChannelNames.Dev, ChannelKinds.Development, [ReleaseChannelNames.Production]),
     ]);
 
     /// <summary>
-    /// The list of <paramref name="channels"/> (name, production, reads_from as written, null when left out), in their order. Throws
+    /// The list of <paramref name="channels"/> (name, kind, may_read as written, null or empty when left out), in their order. Throws
     /// <see cref="ReleaseChannelListException"/>, naming <paramref name="source"/> and the channel, when they break a rule of the list.
     /// </summary>
-    public static ReleaseChannelList Create(IEnumerable<(string Name, bool Production, string? ReadsFrom)> channels, string source = "The channels list")
+    public static ReleaseChannelList Create(IEnumerable<(string Name, string Kind, IReadOnlyList<string>? MayRead)> channels, string source = "The channels list", string lifecycle = DefaultLifecycle)
     {
         ArgumentNullException.ThrowIfNull(channels);
         var written = channels.ToList();
-        if (written.Count == 0) throw new ReleaseChannelListException($"{source} names no channel: it needs at least one, marked `production: true`.");
+        if (written.Count == 0) throw new ReleaseChannelListException($"{source} names no channel: it needs at least one, of kind `{ChannelKinds.Production}`.");
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (name, _, _) in written)
+        foreach (var (name, kind, _) in written)
         {
             if (ReleaseChannelNames.ChannelNameProblem(name) is { } bad) throw new ReleaseChannelListException($"{source}: {bad}");
             if (!seen.Add(name)) throw new ReleaseChannelListException($"{source} names the channel '{name}' twice.");
+            if (!ChannelKinds.IsKind(kind))
+                throw new ReleaseChannelListException($"{source}: the channel '{name}' has the kind '{kind}'; a channel's kind is one of {string.Join(", ", ChannelKinds.All)}.");
         }
-        var production = written.Where(c => c.Production).Select(c => c.Name).ToList();
-        if (production.Count == 0)
-            throw new ReleaseChannelListException($"{source} marks no channel as production: mark the channel that serves your users with `production: true`.");
+        if (!written.Any(c => c.Kind == ChannelKinds.Production))
+            throw new ReleaseChannelListException($"{source} has no channel of kind `{ChannelKinds.Production}`: give the channel that serves your users `kind: {ChannelKinds.Production}`.");
         var list = new List<ReleaseChannel>();
-        foreach (var (name, isProduction, readsFrom) in written)
+        foreach (var (name, kind, mayRead) in written)
         {
-            if (isProduction)
+            var reads = new List<string>();
+            foreach (var other in mayRead ?? [])
             {
-                if (readsFrom is not null)
-                    throw new ReleaseChannelListException($"{source}: the channel '{name}' is production and names `reads_from: {readsFrom}`; a production channel reads from its own bindings, so remove `reads_from`.");
-                list.Add(new ReleaseChannel(name, true, null));
-                continue;
+                if (other == name) throw new ReleaseChannelListException($"{source}: the channel '{name}' names itself in `may_read`; a channel always reads its own data, so remove it.");
+                if (!seen.Contains(other))
+                    throw new ReleaseChannelListException($"{source}: the channel '{name}' may read '{other}', which is not on the list. Name channels of the list: {string.Join(", ", written.Select(c => c.Name))}.");
+                if (reads.Contains(other)) throw new ReleaseChannelListException($"{source}: the channel '{name}' names '{other}' twice in `may_read`.");
+                reads.Add(other);
             }
-            string from;
-            if (readsFrom is null)
-            {
-                if (production.Count > 1)
-                    throw new ReleaseChannelListException($"{source}: the channel '{name}' does not name the production channel it reads from, and the list has {production.Count} ({string.Join(", ", production)}). Add `reads_from:` with one of them.");
-                from = production[0];
-            }
-            else if (!seen.Contains(readsFrom))
-                throw new ReleaseChannelListException($"{source}: the channel '{name}' reads from '{readsFrom}', which is not on the list. Name one of the production channels: {string.Join(", ", production)}.");
-            else if (!production.Contains(readsFrom))
-                throw new ReleaseChannelListException($"{source}: the channel '{name}' reads from '{readsFrom}', which is not production. Name one of the production channels: {string.Join(", ", production)}.");
-            else from = readsFrom;
-            list.Add(new ReleaseChannel(name, false, from));
+            list.Add(new ReleaseChannel(name, kind, reads));
         }
-        return new ReleaseChannelList(list);
+        return new ReleaseChannelList(lifecycle, list);
     }
+
+    /// <summary>The name of the lifecycle these channels belong to (<see cref="DefaultLifecycle"/> while an install has one).</summary>
+    public string Lifecycle { get; }
 
     /// <summary>Every channel of the list, in its order.</summary>
     public IReadOnlyList<ReleaseChannel> Channels { get; }
@@ -90,7 +116,7 @@ public sealed class ReleaseChannelList
     /// <summary>The names of the channels, in the list's order.</summary>
     public IReadOnlyList<string> Names => [.. Channels.Select(c => c.Name)];
 
-    /// <summary>The production channels, in the list's order.</summary>
+    /// <summary>The channels of kind production, in the list's order.</summary>
     public IReadOnlyList<string> ProductionChannels => [.. Channels.Where(c => c.Production).Select(c => c.Name)];
 
     /// <summary>The channel of that name; null when the list has none.</summary>
@@ -99,14 +125,21 @@ public sealed class ReleaseChannelList
     /// <summary>Whether the list has a channel of that name.</summary>
     public bool Contains(string? name) => Find(name) is not null;
 
-    /// <summary>Whether <paramref name="channel"/> is one of the list's production channels; null, and a channel not on the list, are not.</summary>
+    /// <summary>The kind of <paramref name="channel"/>; null for null and for a channel not on the list.</summary>
+    public string? KindOf(string? channel) => Find(channel)?.Kind;
+
+    /// <summary>Whether <paramref name="channel"/> is a channel of kind production; null, and a channel not on the list, are not.</summary>
     public bool IsProduction(string? channel) => Find(channel)?.Production == true;
 
     /// <summary>
-    /// The production channel whose bindings the read slots of <paramref name="channel"/> fall back to: its <c>reads_from</c>. Null for a production
-    /// channel, which reads from its own bindings only, and for a channel not on the list, which falls back to nothing.
+    /// The production channel whose bindings the read slots of <paramref name="channel"/> fall back to when the channel binds none: the first channel of
+    /// kind production its <c>may_read</c> names. Null for a production channel, which reads from its own bindings only, for a channel whose
+    /// <c>may_read</c> names no production channel, and for a channel not on the list. This fallback lasts until deployments fill every connection slot
+    /// themselves.
+    /// Design: docs/channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound
     /// </summary>
-    public string? ReadsFrom(string? channel) => Find(channel)?.ReadsFrom;
+    public string? ReadsFrom(string? channel) =>
+        Find(channel) is { Production: false } found ? found.MayRead.FirstOrDefault(IsProduction) : null;
 
     /// <summary>
     /// The channel a publish or a read that names no channel goes to: <see cref="ReleaseChannelNames.Production"/>. Throws
@@ -137,6 +170,6 @@ public sealed class ReleaseChannelList
         return Channels.Count;
     }
 
-    /// <summary>A short line for a log: each channel, production marked, and what each other channel reads from.</summary>
-    public override string ToString() => string.Join(", ", Channels.Select(c => c.Production ? $"{c.Name} (production)" : $"{c.Name} (reads from {c.ReadsFrom})"));
+    /// <summary>A short line for a log: each channel with its kind and the channels it may read.</summary>
+    public override string ToString() => string.Join(", ", Channels.Select(c => c.MayRead.Count == 0 ? $"{c.Name} ({c.Kind})" : $"{c.Name} ({c.Kind}, may read {string.Join(" ", c.MayRead)})"));
 }

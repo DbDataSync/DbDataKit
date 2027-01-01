@@ -181,7 +181,7 @@ public sealed class TriggerTests
         Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: false, RetentionSettings.Defaults, DbDataKit.Dialect.ReleaseChannelList.Default));
         Assert.Null(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "dev", "a"), recordHttp: true, RetentionSettings.Defaults, DbDataKit.Dialect.ReleaseChannelList.Default));
         // production is the setting of the install's channels list: with live-eu and live-us as production, prod is a channel like any other
-        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("prod", false, "live-eu")]);
+        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", DbDataKit.Dialect.ChannelKinds.Production, null), ("live-us", DbDataKit.Dialect.ChannelKinds.Production, null), ("prod", DbDataKit.Dialect.ChannelKinds.Test, ["live-eu"])]);
         Assert.NotNull(RunnerScheduler.RecordingWarning(new TaskRef("pkg", "live-us", "a"), recordHttp: true, RetentionSettings.Defaults, live));
         Assert.Null(RunnerScheduler.RecordingWarning(A, recordHttp: true, RetentionSettings.Defaults, live));
         Assert.NotNull(scheduler.RunNow(A, null, "test", recordHttp: true));
