@@ -798,7 +798,7 @@ public sealed partial class RunnerPublishing
 
     private JsonArray Channels(string name) => new([.. Publisher.HeadsOf(Kind, name).Select(h => (JsonNode)new JsonObject { ["channel"] = h.Channel, ["active"] = h.Active, ["previous"] = h.Previous, ["staged"] = h.Staged })]);
 
-    /// <summary>For each channel with a staged version: how far the instances are, and the progress its activation would lose (what an administrator confirms).</summary>
+    /// <summary>For each channel with a staged version: how far the instances are, the progress its activation would lose (what an administrator confirms) and the hold it waits behind.</summary>
     private JsonArray Staging(string name) => new([.. Publisher.HeadsOf(Kind, name).Where(h => h.Staged is not null).Select(h =>
     {
         var progress = Publisher.Status.Progress(Kind, name, h.Channel, LiveInstanceIds());
@@ -809,6 +809,8 @@ public sealed partial class RunnerPublishing
             ["failed"] = new JsonArray([.. progress.Failed.Select(f => (JsonNode)new JsonObject { ["instance"] = f.Instance, ["error"] = f.Error })]),
             ["losses"] = new JsonArray([.. (preview?.Losses ?? []).Select(l => (JsonNode)JsonValue.Create(l)!)]),
             ["needs_confirmation"] = (preview?.Losses.Count ?? 0) > 0,
+            // what the staged version waits for an administrator for (a preflight, the readers a compatibility warning names); null when it activates by itself
+            ["hold"] = Publisher.HoldOf(Kind, name, h.Channel)?.Reason,
         };
     })]);
 

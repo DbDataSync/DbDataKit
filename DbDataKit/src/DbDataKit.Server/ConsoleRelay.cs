@@ -47,6 +47,12 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
     /// </summary>
     public Func<RegisteredInstance, string, string, RelayPerson, CancellationToken, Task>? DraftEnded { get; set; }
 
+    /// <summary>
+    /// Asked before a Runner is sent a call that moves a package's version into a channel (a publish, an activation, a switch, a rollback), with the Runner, the person, the method, the path and the body: it answers the body to send
+    /// (the check may add a hold or a note) or an answer to give in place of the call (<see cref="ConsoleCompatibility"/>). Unset, every call goes as it came.
+    /// </summary>
+    public Func<RegisteredInstance, RelayPerson, string, string, string?, CancellationToken, Task<RelayGuard>>? MoveGuard { get; set; }
+
     private static readonly string[] ForwardedRequestHeaders = ["Accept", "Accept-Language", "If-Match", "If-None-Match", "Content-Type"];
     private static readonly string[] ForwardedResponseHeaders = ["ETag", "Content-Disposition", "Cache-Control", "Last-Modified", "Location", "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"];   // the last three are a Workspace preview's: a built app is shown in a sandbox the server describes
 
@@ -246,6 +252,14 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
             }
         }
 
+        if (product == ServerProducts.Runner && MoveGuard is { } guard && ConsoleCompatibility.MoveOf(method.Method, path) is not null)
+        {
+            var text = content is null ? null : await content.ReadAsStringAsync(ct);
+            var guarded = await guard(instance, new RelayPerson(userId, userName), method.Method, path, text, ct);
+            if (guarded.Status != 0) return new((System.Net.HttpStatusCode)guarded.Status) { Content = System.Net.Http.Json.JsonContent.Create(guarded.Answer) };
+            if (guarded.Body is { } sent) content = new StringContent(sent, System.Text.Encoding.UTF8, "application/json");
+        }
+
         var upload = method == HttpMethod.Put && path.StartsWith("api/v1/artifacts/", StringComparison.Ordinal);
         using var request = new HttpRequestMessage(method, new Uri(instance.Url, path));
         request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, await TokenForAsync(instance, userId, userName, ct));
@@ -344,7 +358,22 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
         DbDataKit.Telemetry.HostTelemetry.Inject(request.Headers);   // the trace goes on at the server (W3C traceparent; plan 22a GP29); nothing when telemetry is off
         foreach (var name in ForwardedRequestHeaders.Where(n => n != "Content-Type"))
             if (context.Request.Headers.TryGetValue(name, out var values)) request.Headers.TryAddWithoutValidation(name, (IEnumerable<string>)values.ToArray()!);
-        if (context.Request.ContentLength is > 0 || context.Request.Headers.ContainsKey("Transfer-Encoding"))
+        if (product == ServerProducts.Runner && MoveGuard is { } guard && ConsoleCompatibility.MoveOf(context.Request.Method, path) is not null)
+        {
+            // a move is read whole so the check can see the version it serves; the check answers in its place or sends it on, with a hold or a note it added
+            string? text = null;
+            if (context.Request.ContentLength is > 0 || context.Request.Headers.ContainsKey("Transfer-Encoding"))
+                using (var reader = new StreamReader(context.Request.Body)) text = await reader.ReadToEndAsync(context.RequestAborted);
+            var guarded = await guard(instance, new RelayPerson(userId, current.Name), context.Request.Method, path, text, context.RequestAborted);
+            if (guarded.Status != 0)
+            {
+                context.Response.StatusCode = guarded.Status;
+                await context.Response.WriteAsJsonAsync(guarded.Answer, context.RequestAborted);
+                return;
+            }
+            if (guarded.Body is { } sent) request.Content = new StringContent(sent, System.Text.Encoding.UTF8, "application/json");
+        }
+        else if (context.Request.ContentLength is > 0 || context.Request.Headers.ContainsKey("Transfer-Encoding"))
         {
             request.Content = new StreamContent(context.Request.Body);
             if (context.Request.ContentType is { } type) request.Content.Headers.TryAddWithoutValidation("Content-Type", type);

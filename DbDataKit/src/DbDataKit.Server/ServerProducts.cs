@@ -82,6 +82,7 @@ public static class ServerProducts
         new("HEAD", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.Publisher),                    // UE10: does the runner have this file
         new("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer),                                           // PB06: a file by hash, which the console reads from one group to send to another
         new("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer),             // PB06: one version whole (manifest, files, dependencies, signature), what a promotion publishes in another group
+        new("POST", "api/v1/definitions/integration/{name}/compatibility", ServerRole.Viewer),             // what a move would change in the package's nodes and which of the group's nodes it breaks, asked by the console before it relays the move
         new("GET", "api/v1/trust/integration", ServerRole.Viewer),                                       // the publisher keys the runner's policy names, for the Publishing card
         // the agents and skills a package depends on, and an agent's evaluations: Design: docs/agent-tools.md#unattended-agents-on-a-runner
         new("GET", "api/v1/definitions/agent", ServerRole.Viewer),

@@ -51,7 +51,23 @@ public static class GatewayCalls
     /// </summary>
     public static async Task<(IReadOnlyList<(string Server, LineageGraph Graph)> Graphs, IReadOnlyList<(string Server, string Why)> Unreachable)> LineageAsync(IEnumerable<GatewayLineageSource> sources, CancellationToken ct = default)
     {
-        var graphs = new List<(string, LineageGraph)>();
+        var (documents, unreachable) = await ReadAsync(sources, LineageJson.Read, ct);
+        return (documents, unreachable);
+    }
+
+    /// <summary>
+    /// The nodes of the dependency graph each Gateway of <paramref name="sources"/> serves (the <c>definitions</c> of <c>GET /api/v1/lineage</c>: its semantic models, apps, dashboards and reports), for the compatibility check of a move on a
+    /// Runner linked with them. A Gateway that does not answer is named in <c>Unreachable</c> with why, as in <see cref="LineageAsync"/>.
+    /// </summary>
+    public static async Task<(IReadOnlyList<(string Server, IReadOnlyList<DependencyNode> Nodes)> Definitions, IReadOnlyList<(string Server, string Why)> Unreachable)> DefinitionsAsync(IEnumerable<GatewayLineageSource> sources, CancellationToken ct = default)
+    {
+        var (documents, unreachable) = await ReadAsync(sources, LineageJson.ReadDefinitions, ct);
+        return (documents, unreachable);
+    }
+
+    private static async Task<(IReadOnlyList<(string Server, T Read)> Read, IReadOnlyList<(string Server, string Why)> Unreachable)> ReadAsync<T>(IEnumerable<GatewayLineageSource> sources, Func<JsonNode?, T> read, CancellationToken ct)
+    {
+        var graphs = new List<(string, T)>();
         var unreachable = new List<(string, string)>();
         foreach (var source in sources)
         {
@@ -68,7 +84,7 @@ public static class GatewayCalls
                     unreachable.Add((source.Server, $"it answered {(int)response.StatusCode}{(detail is { Length: > 0 } ? " " + detail : "")}"));
                     continue;
                 }
-                graphs.Add((source.Server, LineageJson.Read(JsonNode.Parse(text))));
+                graphs.Add((source.Server, read(JsonNode.Parse(text))));
             }
             catch (Exception ex) when (ex is DeployException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or LineageGraphException or InvalidOperationException or FormatException)
             {
