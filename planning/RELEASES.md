@@ -768,6 +768,10 @@ does not start a phase.
 - A permission design is needed before phase 8.
 - The new Sync features (requirement B4) can start beside phase 1.
 - In phase 4, a Build project's run finds a replication mapping in another published Runner package (the Sync project's) in the same Runner group and channel. Phase 6 replaces that lookup.
+- A Sync mapping that reads a table in another database of its connection's server (`reporting.dbo.Orders` through the connection `crm`)
+  declares it as a logical table like any other (N1), and the deployment's `tables` gives its physical database, schema and name. Phase 6
+  removes the node id form that carries the typed database (`sqlserver://@crm/reporting/dbo.Orders`, `docs/lineage.md`) with the other physical
+  names a definition holds today.
 - Phase 6 replaces the `bindings.yaml` files with deployments. That changes three passages of files only the owner changes, so each needs the
   owner's approval: `docs/architecture.md`, "One source of configuration" and the planned "One connection system" ("the connection and login the
   channel binding gives"), and `CLAUDE.md`, "Follow the planned architecture" ("a Runner's channel binding").
