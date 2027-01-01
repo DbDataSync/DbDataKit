@@ -868,10 +868,9 @@ Requirements D12, A4, A5, N5 and P10, and:
 - **Stored records filed by channel or package** that the new keys move: knowledge items and their search index, agent conversations and
   evaluations, alert channels, paused tasks, triggers that start a task after another, and requests to run a task.
 - **Service groups that are not linked**, as when a deployment's Gateway group and Runner group are in different zones.
-- **Renaming `release-images`** when an installed host service accepts only `release-images/3` exactly (`HostInstall`): an installed suite then
-  needs one upgrade by hand, or the next release publishes both files. `dbdatakit-release` stays a format apart from `downloaded-dependencies/1` (what
-  we publish, against what a package build fetches); they share words, such as `platform` against `rid`, and the code that downloads, checks and
-  unpacks.
+- **Renaming `release-images`:** answered by the owner: rename with no migration (RELEASES-1). `dbdatakit-release` stays a format apart from
+  `downloaded-dependencies/1` (what we publish, against what a package build fetches); they share words, such as `platform` against `rid`, and the
+  code that downloads, checks and unpacks.
 - **Format rules against the examples.** `includes` is a list in a release and a mapping in a deployment, and `settings: {theme: blue}` has free
   keys, which requirement F2 does not cover.
 - **A release's parameters** have no outbound hosts yet.
@@ -963,7 +962,12 @@ Phasing:
 
 ## Tasks
 
-None. Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered.
+Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered. The owner has
+started the format renames of phase 1.
+
+| Task | What | Depends on | Size | Done when |
+| --- | --- | --- | --- | --- |
+| RELEASES-1 | Rename the suite's own release formats and the Workspace server's settings (requirements R10 and F8), each keeping its number: `release/1` becomes `dbdatakit-release/1`, `release-images/3` becomes `dbdatakit-release-images/3`, `release-trust/1` becomes `dbdatakit-release-trust/1`, and the Workspace server's `workspace.yaml` changes from `schema: workspace/N` to `schema: workspace-settings/N`. No migration: a file with the old name is refused with a message that names the file and the new name, and the release notes say so, including that an installed host service that accepts only `release-images/3` needs one upgrade by hand. Every writer, reader, test, script under `dist/`, doc and `docs/formats.json` entry follows. | none | M | `scripts/check_formats.py` passes with the new names; a test of each format shows a file with the old name refused, naming the file and the new name; the `dist/` script tests and the suites that read these files pass in CI |
 
 ## Proposed decisions
 
