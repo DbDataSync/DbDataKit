@@ -1,0 +1,151 @@
+using System.Text.Json.Nodes;
+
+namespace DbDataKit.Lineage;
+
+/// <summary>What identifies a definition in a package: its project, its kind (<c>build-model</c>, <c>sync-mapping</c>, ...) and its name. <see cref="Reference"/> is how the package names it.</summary>
+public sealed record PackageNodeKey(string Project, string Kind, string Name)
+{
+    /// <summary><c>&lt;project&gt;/&lt;kind&gt;:&lt;name&gt;</c> (<see cref="LineageIdentity.PackageReference"/>).</summary>
+    public string Reference => LineageIdentity.PackageReference(Project, Kind, Name);
+
+    /// <summary><c>&lt;kind&gt;:&lt;name&gt;</c>, the key of the node in the file's <c>nodes</c> section (the project is the file's).</summary>
+    public string Local => $"{Kind}:{Name}";
+}
+
+/// <summary>A table a node reads, by its package-lineage id (<c>engine://@&lt;slot&gt;/schema.table</c>), with the columns it reads (none when nothing says which).</summary>
+public sealed record TableRead(string Table, IReadOnlyList<string> Columns);
+
+/// <summary>An entity model a node reads, as <c>&lt;project&gt;/entity-model:&lt;name&gt;</c>, with the attributes it reads.</summary>
+public sealed record EntityModelRead(string Model, IReadOnlyList<string> Attributes);
+
+/// <summary>A column of a table a node writes, with its type as the target engine names it.</summary>
+public sealed record WrittenColumn(string Name, string Type);
+
+/// <summary>A table a node writes, by its package-lineage id, with the shape it needs: its columns and their types, and its key.</summary>
+public sealed record TableWrite(string Table, IReadOnlyList<WrittenColumn> Columns, IReadOnlyList<string> Key);
+
+/// <summary>An entity model a node writes through the model's web service calls, as <c>&lt;project&gt;/entity-model:&lt;name&gt;</c>.</summary>
+public sealed record EntityModelWrite(string Model);
+
+/// <summary>
+/// What a node's runs are recorded under and what is expected of them: the job, <c>expected_every</c>, <c>max_runtime</c> and <c>max_lag</c> as <c>JobExpectation</c> of <c>DbDataKit.Monitoring</c> has them (written as durations, <c>15m</c>, <c>1d</c>),
+/// and the id of the <c>freshness</c> check (<c>check/1</c>) on a table it writes. Each is left out when the definition says nothing.
+/// </summary>
+public sealed record NodeReports(string? Job = null, string? ExpectedEvery = null, string? MaxRuntime = null, string? MaxLag = null, string? Freshness = null)
+{
+    public static readonly NodeReports None = new();
+}
+
+/// <summary>
+/// The description of one definition as a node of the dependency graph: which tables and entity models it reads and writes, the shape of each table it writes, and what its runs report. Each kind's build computes it; the author never writes it.
+/// Design: docs/lineage.md#the-node-description
+/// </summary>
+public sealed record PackageNode(PackageNodeKey Key, IReadOnlyList<TableRead> Reads, IReadOnlyList<TableWrite> Writes, NodeReports Reports,
+    IReadOnlyList<EntityModelRead>? ReadsEntityModels = null, IReadOnlyList<EntityModelWrite>? WritesEntityModels = null)
+{
+    public IReadOnlyList<EntityModelRead> EntityModelReads => ReadsEntityModels ?? [];
+
+    public IReadOnlyList<EntityModelWrite> EntityModelWrites => WritesEntityModels ?? [];
+}
+
+/// <summary>
+/// The <c>nodes</c> section of <c>package-lineage/1</c> (<see cref="PackageLineage"/>): <c>{"project": "sales-dw", "nodes": {"build-model:fct_orders": {"reads": {...}, "writes": {...}, "reports": {...}}}}</c>. A read is
+/// <c>"&lt;table id&gt;": {"columns": [...]}</c> or <c>"&lt;project&gt;/entity-model:&lt;name&gt;": {"attributes": [...]}</c>; a write is <c>"&lt;table id&gt;": {"columns": {"name": "type"}, "key": [...]}</c> or
+/// <c>"&lt;project&gt;/entity-model:&lt;name&gt;": {}</c>. Reading is strict: another shape is a <see cref="LineageGraphException"/> saying where.
+/// </summary>
+public static class PackageNodeJson
+{
+    public static void Write(JsonObject document, IReadOnlyList<PackageNode> nodes)
+    {
+        if (nodes.Count == 0) return;
+        var projects = nodes.Select(n => n.Key.Project).Distinct(StringComparer.Ordinal).ToList();
+        if (projects.Count != 1) throw new ArgumentException($"The nodes of one package are of one project; these are of {string.Join(", ", projects)}.", nameof(nodes));
+        var section = new JsonObject();
+        foreach (var node in nodes.OrderBy(n => n.Key.Local, StringComparer.Ordinal))
+        {
+            var reads = new JsonObject();
+            foreach (var read in node.Reads.OrderBy(r => r.Table, StringComparer.Ordinal))
+                reads[read.Table] = new JsonObject { ["columns"] = Texts(read.Columns) };
+            foreach (var read in node.EntityModelReads.OrderBy(r => r.Model, StringComparer.Ordinal))
+                reads[read.Model] = new JsonObject { ["attributes"] = Texts(read.Attributes) };
+            var writes = new JsonObject();
+            foreach (var write in node.Writes.OrderBy(w => w.Table, StringComparer.Ordinal))
+                writes[write.Table] = new JsonObject
+                {
+                    ["columns"] = new JsonObject(write.Columns.Select(c => KeyValuePair.Create(c.Name, (JsonNode?)JsonValue.Create(c.Type)))),
+                    ["key"] = Texts(write.Key),
+                };
+            foreach (var write in node.EntityModelWrites.OrderBy(w => w.Model, StringComparer.Ordinal))
+                writes[write.Model] = new JsonObject();
+            var reports = new JsonObject();
+            void Report(string key, string? value) { if (value is not null) reports[key] = value; }
+            Report("job", node.Reports.Job);
+            Report("expected_every", node.Reports.ExpectedEvery);
+            Report("max_runtime", node.Reports.MaxRuntime);
+            Report("max_lag", node.Reports.MaxLag);
+            Report("freshness", node.Reports.Freshness);
+            section[node.Key.Local] = new JsonObject { ["reads"] = reads, ["writes"] = writes, ["reports"] = reports };
+        }
+        document["project"] = projects[0];
+        document["nodes"] = section;
+    }
+
+    public static IReadOnlyList<PackageNode> Read(JsonObject document)
+    {
+        if (document["nodes"] is null) return [];
+        if (document["nodes"] is not JsonObject section) throw new LineageGraphException("`nodes` is not an object.");
+        var project = document["project"] is JsonValue p && p.TryGetValue<string>(out var text) && text.Length > 0 ? text : throw new LineageGraphException("The file has `nodes` and no `project`.");
+        var nodes = new List<PackageNode>();
+        foreach (var (local, value) in section)
+        {
+            var where = $"nodes.{local}";
+            var colon = local.IndexOf(':');
+            if (colon <= 0 || colon == local.Length - 1) throw new LineageGraphException($"{where}: a node is named `<kind>:<name>`.");
+            if (value is not JsonObject node) throw new LineageGraphException($"{where} is not an object.");
+            foreach (var (key, _) in node)
+                if (key is not ("reads" or "writes" or "reports")) throw new LineageGraphException($"{where} has `{key}`, which is not one of: reads, writes, reports.");
+            var reads = new List<TableRead>();
+            var entityReads = new List<EntityModelRead>();
+            foreach (var (id, read) in Section(node, "reads", where))
+            {
+                if (read is not JsonObject r) throw new LineageGraphException($"{where}.reads.{id} is not an object.");
+                if (IsTable(id)) reads.Add(new TableRead(id, List(r, "columns", $"{where}.reads.{id}")));
+                else entityReads.Add(new EntityModelRead(id, List(r, "attributes", $"{where}.reads.{id}")));
+            }
+            var writes = new List<TableWrite>();
+            var entityWrites = new List<EntityModelWrite>();
+            foreach (var (id, write) in Section(node, "writes", where))
+            {
+                if (write is not JsonObject w) throw new LineageGraphException($"{where}.writes.{id} is not an object.");
+                if (!IsTable(id)) { entityWrites.Add(new EntityModelWrite(id)); continue; }
+                if (w["columns"] is not JsonObject columns) throw new LineageGraphException($"{where}.writes.{id} has no `columns` object.");
+                var written = new List<WrittenColumn>();
+                foreach (var (name, type) in columns)
+                    written.Add(new WrittenColumn(name, type is JsonValue t && t.TryGetValue<string>(out var s) ? s : throw new LineageGraphException($"{where}.writes.{id}.columns.{name} is not a type name.")));
+                writes.Add(new TableWrite(id, written, List(w, "key", $"{where}.writes.{id}")));
+            }
+            var reports = node["reports"] is null ? new JsonObject() : node["reports"] as JsonObject ?? throw new LineageGraphException($"{where}.reports is not an object.");
+            string? Report(string key) => reports[key] is null ? null : reports[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : throw new LineageGraphException($"{where}.reports.{key} is not text.");
+            foreach (var (key, _) in reports)
+                if (key is not ("job" or "expected_every" or "max_runtime" or "max_lag" or "freshness")) throw new LineageGraphException($"{where}.reports has `{key}`, which is not one of: job, expected_every, max_runtime, max_lag, freshness.");
+            nodes.Add(new PackageNode(new PackageNodeKey(project, local[..colon], local[(colon + 1)..]), reads, writes,
+                new NodeReports(Report("job"), Report("expected_every"), Report("max_runtime"), Report("max_lag"), Report("freshness")), entityReads, entityWrites));
+        }
+        return nodes;
+    }
+
+    // a table is named by its package-lineage id, which has a scheme; an entity model by its package reference, which has none
+    private static bool IsTable(string id) => id.Contains("://", StringComparison.Ordinal);
+
+    private static JsonArray Texts(IEnumerable<string> values) => new([.. values.Select(v => (JsonNode?)JsonValue.Create(v))]);
+
+    private static JsonObject Section(JsonObject node, string key, string where) =>
+        node[key] is null ? new JsonObject() : node[key] as JsonObject ?? throw new LineageGraphException($"{where}.{key} is not an object.");
+
+    private static IReadOnlyList<string> List(JsonObject o, string key, string where)
+    {
+        if (o[key] is null) return [];
+        if (o[key] is not JsonArray list) throw new LineageGraphException($"{where}.{key} is not a list.");
+        return [.. list.Select((v, i) => v is JsonValue s && s.TryGetValue<string>(out var t) ? t : throw new LineageGraphException($"{where}.{key}[{i}] is not text."))];
+    }
+}

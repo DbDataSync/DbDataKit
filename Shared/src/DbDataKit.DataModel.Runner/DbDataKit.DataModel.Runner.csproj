@@ -10,6 +10,7 @@
     <ProjectReference Include="..\DbDataKit.DataModel\DbDataKit.DataModel.csproj" />
     <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections\DbDataKit.Connections.csproj" />
-    <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />   <!-- the lineage names of the columns a contract drops -->
+    <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />   <!-- the lineage names of the columns a contract drops, and the design lineage of a package -->
+    <ProjectReference Include="..\DbDataKit.Store\DbDataKit.Store.csproj" />   <!-- the entity tables of a model in the lineage graph -->
   </ItemGroup>
 </Project>

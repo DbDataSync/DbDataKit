@@ -118,7 +118,7 @@ public sealed class GatewayLineageTests : IDisposable
         var sync = LineageIdentity.Dataset(new ConnectionDefinition { Name = "w", Engine = EngineNames.SqlServer, Address = new AddressSpec { Host = "WAREHOUSE01", Port = 1433, Database = "Sales" } }, "dbo", "fact_sales").ToString();
         var table = Assert.IsType<LineageNode>(graph.Node(sync));
         Assert.Equal(("7", "2026-11-12T09:30:00Z", "2", "ada, cy"), (table.PropertyMap["reads"], table.PropertyMap["last_read"], table.PropertyMap["reader_count"], table.PropertyMap["readers"]));
-        var serving = graph.Node("suite://gw1/data-source/sqlserver_sales")!;
+        var serving = graph.Node("dbdatakit://gw1/data-source/sqlserver_sales")!;
         Assert.Equal(NodeKind.Serving, serving.Kind);
         var edge = Assert.Single(graph.Downstream(sync));
         Assert.Equal((serving.Id, EdgeKind.Serves, Confidence.Observed), (edge.To, edge.Kind, edge.Confidence));
@@ -130,7 +130,7 @@ public sealed class GatewayLineageTests : IDisposable
     {
         var graph = GatewayLineageGraph.Design("gw1", Sources(), [Model()], Resolve, [Read("fact_sales")], readers: false);
         var run = Assert.Single(GatewayLineageGraph.Runs(graph));
-        Assert.Equal((EdgeKind.Serves, RunOutcome.Succeeded, DateTimeOffset.Parse("2026-11-12T09:30:00Z"), "suite://gw1/data-source/sqlserver_sales"), (run.Kind, run.Outcome, run.At, run.To));
+        Assert.Equal((EdgeKind.Serves, RunOutcome.Succeeded, DateTimeOffset.Parse("2026-11-12T09:30:00Z"), "dbdatakit://gw1/data-source/sqlserver_sales"), (run.Kind, run.Outcome, run.At, run.To));
         Assert.Contains(graph.Edges, e => e.Key == run.EdgeKey);                          // a run only along an edge the graph has
         Assert.Empty(GatewayLineageGraph.Runs(GatewayLineageGraph.Design("gw1", Sources(), [Model()], Resolve, [], readers: false)));
     }
@@ -160,9 +160,9 @@ public sealed class GatewayLineageTests : IDisposable
         var notes = new List<string>();
         var graph = GatewayLineageGraph.Design("gw1", Sources(), [Model()], Resolve, [], readers: false, notes);
 
-        var model = graph.Node("suite://gw1/semantic-model/sales_catalog")!;
+        var model = graph.Node("dbdatakit://gw1/semantic-model/sales_catalog")!;
         Assert.Equal(("semantic-model", "3"), (model.PropertyMap["serving"], model.PropertyMap["version"]));
-        var revenue = graph.Node("suite://gw1/semantic/sales_catalog/" + graph.Nodes.Where(n => n.Kind == NodeKind.SemanticMember && n.PropertyMap["member_kind"] == "measure").Select(n => n.PropertyMap["member"]).First())!;
+        var revenue = graph.Node("dbdatakit://gw1/semantic/sales_catalog/" + graph.Nodes.Where(n => n.Kind == NodeKind.SemanticMember && n.PropertyMap["member_kind"] == "measure").Select(n => n.PropertyMap["member"]).First())!;
         Assert.Equal(NodeKind.SemanticMember, revenue.Kind);
         // each member reads a column (a column edge), which is a column of a table on the data source under the shared identity
         var bound = Assert.Single(graph.Upstream(revenue.Id));
@@ -173,7 +173,7 @@ public sealed class GatewayLineageTests : IDisposable
         var table = bound.From[..bound.From.IndexOf('#', StringComparison.Ordinal)];
         var impact = graph.Impact(bound.From, 5);
         Assert.Contains(impact.Reached, r => r.Node.Id == model.Id);
-        Assert.Contains(graph.Edges, e => e.Kind == EdgeKind.Serves && e.From == table && e.To == "suite://gw1/data-source/sqlserver_sales" && e.Confidence == Confidence.Derived);
+        Assert.Contains(graph.Edges, e => e.Kind == EdgeKind.Serves && e.From == table && e.To == "dbdatakit://gw1/data-source/sqlserver_sales" && e.Confidence == Confidence.Derived);
         // the model's Analysis Services source is not a data source of the Gateway and is no gap to report
         Assert.DoesNotContain(notes, n => n.Contains("ssas_finance", StringComparison.Ordinal));
         _ = LineageJson.Read(LineageJson.Write(graph));
@@ -208,17 +208,17 @@ public sealed class GatewayLineageTests : IDisposable
 
         var table = "sqlserver://warehouse01/Sales.territories.territory";
         Assert.Equal(NodeKind.Dataset, graph.Node(table)!.Kind);
-        Assert.Contains(graph.Edges, e => e is { Kind: EdgeKind.Reads } && e.From == table && e.To == "suite://gw1/app/territory-notes");
-        var dashboard = graph.Node("suite://gw1/page/sales_overview")!;
+        Assert.Contains(graph.Edges, e => e is { Kind: EdgeKind.Reads } && e.From == table && e.To == "dbdatakit://gw1/app/territory-notes");
+        var dashboard = graph.Node("dbdatakit://gw1~prod/page/sales_overview")!;
         Assert.Equal(NodeKind.Consumer, dashboard.Kind);
-        Assert.Equal("suite://gw1/semantic-model/sales_catalog", Assert.Single(graph.Upstream(dashboard.Id)).From);
-        Assert.Null(graph.Node("suite://gw1/page/orphan_report"));
+        Assert.Equal("dbdatakit://gw1/semantic-model/sales_catalog", Assert.Single(graph.Upstream(dashboard.Id)).From);
+        Assert.Null(graph.Node("dbdatakit://gw1~prod/page/orphan_report"));
         // the impact of a source column reaches the dashboard through the model
         var column = graph.Edges.First(e => e.Kind == EdgeKind.Binds).From;
         Assert.Contains(graph.Impact(column, 6).Reached, r => r.Node.Id == dashboard.Id);
     }
 
-    /// <summary>Plan 21 CH06: a consumer is a node for each channel it is published in, with the property <c>channel</c>, so the contract guard of Build and the Store names the channel; production keeps its address.</summary>
+    /// <summary>Plan 21 CH06: a consumer is a node for each channel it is published in, with the property <c>channel</c>, so the contract guard of Build and the Store names the channel; each is in its channel's implicit deployment, <c>&lt;group&gt;~&lt;channel&gt;</c>.</summary>
     [Fact]
     public void A_consumer_published_in_several_channels_is_one_node_each_and_the_contract_guard_names_every_channel()
     {
@@ -230,8 +230,10 @@ public sealed class GatewayLineageTests : IDisposable
 
         var graph = GatewayLineageGraph.Design("gw1", Sources(), [Model()], Resolve, [], readers: false, consumers: consumers);
 
-        Assert.Equal("prod", graph.Node("suite://gw1/page/sales_overview")!.PropertyMap["channel"]);
-        Assert.Equal("test", graph.Node("suite://gw1/page/sales_overview~test")!.PropertyMap["channel"]);
+        Assert.Equal("prod", graph.Node("dbdatakit://gw1~prod/page/sales_overview")!.PropertyMap["channel"]);
+        Assert.Equal("test", graph.Node("dbdatakit://gw1~test/page/sales_overview")!.PropertyMap["channel"]);
+        // what belongs to no channel is in the group's own implicit deployment
+        Assert.All(graph.Nodes.Where(n => n.Kind is NodeKind.Serving or NodeKind.SemanticMember), n => Assert.StartsWith("dbdatakit://gw1/", n.Id));
         // the column the model's measures read is read by the dashboard in both channels
         var column = graph.Edges.First(e => e.Kind == EdgeKind.Binds).From;
         var found = ContractGuard.Consumers(graph, [column]);

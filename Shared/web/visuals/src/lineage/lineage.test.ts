@@ -7,7 +7,7 @@ import type { LineageGraphDoc } from './types'
 const crm = 'sqlserver://sql01/crm.dbo.customers'
 const warehouse = 'postgres://pg01/dwh.public.customers'
 const model = 'postgres://pg01/dwh.marts.dim_customer'
-const measure = 'suite://build-1/semantic/retail_sales/customers.region'
+const measure = 'dbdatakit://build-1/semantic/retail_sales/customers.region'
 
 /** Sync writes the warehouse table from the CRM, Build derives a mart from it, a semantic attribute is bound from a column of the mart. */
 const graph: LineageGraphDoc = {
@@ -121,7 +121,7 @@ describe('reach', () => {
 
 describe('an outside system a task touched (plan 27a IX12)', () => {
   const api = 'external://http-api/crm'
-  const task = 'suite://main/task/orders/pull'
+  const task = 'dbdatakit://main/task/orders/pull'
   const outside: LineageGraphDoc = {
     nodes: [
       { id: api, kind: 'externalsystem', name: 'crm', unknown_upstream: true, properties: { system: 'http-api' } },

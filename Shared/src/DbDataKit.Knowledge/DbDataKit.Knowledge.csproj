@@ -10,5 +10,6 @@
     <EmbeddedResource Include="schemas\*.schema.json" LogicalName="DbDataKit.Knowledge.schemas.%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <ProjectReference Include="..\DbDataKit.Dialect.Abstractions\DbDataKit.Dialect.Abstractions.csproj" />
   </ItemGroup>
 </Project>

@@ -11,7 +11,8 @@ public sealed class QualityStoreTests : IDisposable
 {
     private static readonly DateTimeOffset Start = DateTimeOffset.Parse("2026-11-08T12:00:00Z");
     private const string Orders = "sqlserver://sql1/sales.dbo.orders";
-    private const string Customers = "suite://store-1/entity/customer";
+    private const string Customers = "dbdatakit://store-1/entity/customer";
+    private const string Retired = "suite://store-1/entity/customer";
 
     private readonly TestStateDatabases _engines = new();
 
@@ -38,6 +39,27 @@ public sealed class QualityStoreTests : IDisposable
     }
 
     // ---- convention, layout, retention declared in the module ----
+
+    [Theory, MemberData(nameof(Engines))]
+    public void A_result_for_a_dataset_of_the_retired_suite_scheme_is_refused_when_written_and_when_read_naming_the_record(string engine)
+    {
+        var (store, database, _) = Open(engine);
+        var written = Assert.Throws<ArgumentException>(() => store.Record(Result(CheckOutcome.Pass, Start, id: "customer_code", dataset: Retired)));
+        Assert.StartsWith($"The result of the check 'customer_code' holds the lineage id `{Retired}`", written.Message);
+
+        // a result kept before the scheme changed: the same record with its dataset written in the old scheme
+        store.Record(Result(CheckOutcome.Pass, Start, id: "customer_code", dataset: Customers));
+        using (var connection = database.OpenConnection())
+            foreach (var table in new[] { "check_status", "check_result" })
+            {
+                using var update = database.Command(QualityModule.Name, connection, $"UPDATE {{table:{table}}} SET dataset = $old;");
+                update.Bind(database, "old", Retired);
+                update.ExecuteNonQuery();
+            }
+
+        Assert.StartsWith($"The stored quality result of the check 'customer_code' holds the lineage id `{Retired}`", Assert.Throws<InvalidDataException>(() => store.All()).Message);
+        Assert.StartsWith($"The stored quality result of the check 'customer_code' holds the lineage id `{Retired}`", Assert.Throws<InvalidDataException>(() => store.History(Customers, "customer_code")).Message);
+    }
 
     [Fact]
     public void The_module_follows_the_conventions_in_both_scopes()

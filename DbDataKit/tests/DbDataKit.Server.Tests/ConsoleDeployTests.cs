@@ -859,11 +859,11 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     public async Task A_plan_that_drops_a_column_a_linked_gateway_serves_is_refused_before_it_is_queued_naming_the_consumer_and_runs_once_allowed_by_name()
     {
         // a Gateway of the Runner's group's partner group, whose graph shows the dashboard 'sales' in channel 'test' reading the column the plan drops
-        var consumer = new DbDataKit.Lineage.LineageNode("suite://gateway-1/dashboard/sales~test", DbDataKit.Lineage.NodeKind.Consumer, "sales", false, new Dictionary<string, string> { ["consumer"] = "dashboard", ["channel"] = "test" });
+        var consumer = new DbDataKit.Lineage.LineageNode("dbdatakit://gateway-1~test/dashboard/sales", DbDataKit.Lineage.NodeKind.Consumer, "sales", false, new Dictionary<string, string> { ["consumer"] = "dashboard", ["channel"] = "test" });
         var graph = new DbDataKit.Lineage.LineageGraph(
-            [new(WarehouseOrders, DbDataKit.Lineage.NodeKind.Dataset, "sales.orders"), new(WarehouseOrders + "#region", DbDataKit.Lineage.NodeKind.Column, "region"), new("suite://gateway-1/semantic/sales", DbDataKit.Lineage.NodeKind.Serving, "sales"), consumer],
-            [new(WarehouseOrders + "#region", "suite://gateway-1/semantic/sales", DbDataKit.Lineage.EdgeKind.Binds, DbDataKit.Lineage.Granularity.Column, DbDataKit.Lineage.Confidence.Derived),
-                new("suite://gateway-1/semantic/sales", consumer.Id, DbDataKit.Lineage.EdgeKind.Reads, DbDataKit.Lineage.Granularity.Table, DbDataKit.Lineage.Confidence.Declared)]);
+            [new(WarehouseOrders, DbDataKit.Lineage.NodeKind.Dataset, "sales.orders"), new(WarehouseOrders + "#region", DbDataKit.Lineage.NodeKind.Column, "region"), new("dbdatakit://gateway-1/semantic/sales", DbDataKit.Lineage.NodeKind.Serving, "sales"), consumer],
+            [new(WarehouseOrders + "#region", "dbdatakit://gateway-1/semantic/sales", DbDataKit.Lineage.EdgeKind.Binds, DbDataKit.Lineage.Granularity.Column, DbDataKit.Lineage.Confidence.Derived),
+                new("dbdatakit://gateway-1/semantic/sales", consumer.Id, DbDataKit.Lineage.EdgeKind.Reads, DbDataKit.Lineage.Granularity.Table, DbDataKit.Lineage.Confidence.Declared)]);
         await using var gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1",
             map: server => server.MapGet("/api/v1/lineage", () => Microsoft.AspNetCore.Http.Results.Json(DbDataKit.Lineage.LineageJson.Write(graph))));
         var joined = await gateway.JoinAsync(console, ServerRole.Viewer, "Edge gateway");

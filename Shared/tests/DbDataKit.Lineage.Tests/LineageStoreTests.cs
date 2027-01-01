@@ -43,16 +43,27 @@ public sealed class LineageStoreTests : IDisposable
         Assert.Empty(store.Load("build").Nodes);
 
         var graph = new LineageGraph(
-            [new LineageNode("postgres://db/app.public.orders", NodeKind.Dataset, "orders", Properties: new Dictionary<string, string> { ["schema"] = "public" }), new LineageNode("suite://b/model/m", NodeKind.Job, "m", UnknownUpstream: true)],
-            [new LineageEdge("postgres://db/app.public.orders", "suite://b/model/m", EdgeKind.Derives, Granularity.Column, Confidence.Derived, "aggregate")]);
+            [new LineageNode("postgres://db/app.public.orders", NodeKind.Dataset, "orders", Properties: new Dictionary<string, string> { ["schema"] = "public" }), new LineageNode("dbdatakit://b/model/m", NodeKind.Job, "m", UnknownUpstream: true)],
+            [new LineageEdge("postgres://db/app.public.orders", "dbdatakit://b/model/m", EdgeKind.Derives, Granularity.Column, Confidence.Derived, "aggregate")]);
         Assert.True(store.Replace("build", graph));
 
         var loaded = store.Load("build");
         Assert.Equal(graph.Fingerprint(), loaded.Fingerprint());
         Assert.Equal(graph.Fingerprint(), store.Version("build"));
         Assert.Equal("public", loaded.Node("postgres://db/app.public.orders")!.PropertyMap["schema"]);
-        Assert.True(loaded.Node("suite://b/model/m")!.UnknownUpstream);
+        Assert.True(loaded.Node("dbdatakit://b/model/m")!.UnknownUpstream);
         Assert.Equal("aggregate", Assert.Single(loaded.Edges).Detail);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public void Stored_lineage_with_an_id_of_the_retired_suite_scheme_is_refused_naming_the_record(string engine)
+    {
+        var store = Open(engine);
+        store.Replace("build", new LineageGraph([new LineageNode("suite://b/model/m", NodeKind.Job, "m")], []));
+
+        var refused = Assert.Throws<LineageGraphException>(() => store.Load("build"));
+
+        Assert.StartsWith("The stored lineage of 'build' (dbdatabuild) holds the lineage id `suite://b/model/m`", refused.Message);
     }
 
     [Theory, MemberData(nameof(Engines))]

@@ -46,7 +46,7 @@ public class BuildLineageTests
         var lineage = BuildLineage.Design(ctx, Identity(ctx), "build-1");
 
         var measure = lineage.Nodes.Single(n => n.Kind == NodeKind.SemanticMember && n.PropertyMap["member"] == "sales.net_amount");
-        Assert.Equal("suite://build-1/semantic/retail_sales/sales.net_amount", measure.Id);
+        Assert.Equal("build-1/semantic:retail_sales/sales.net_amount", measure.Id);       // a package holds no deployment: the package reference form
         Assert.Equal("measure", measure.PropertyMap["member_kind"]);
         var bound = Assert.Single(lineage.Upstream(measure.Id));
         Assert.Equal((EdgeKind.Binds, Granularity.Column, Confidence.Declared, "sum"), (bound.Kind, bound.Granularity, bound.Confidence, bound.Detail));

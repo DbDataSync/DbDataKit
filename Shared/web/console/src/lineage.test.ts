@@ -27,7 +27,7 @@ const graph: LineageGraphDoc = {
     { id: 'postgres://pg01/dwh.public.customers', kind: 'dataset', name: 'public.customers', unknown_upstream: false },
     { id: 'postgres://pg01/dwh.public.customers#region', kind: 'column', name: 'region', unknown_upstream: false },
     { id: 'postgres://pg01/dwh.marts.dim_customer', kind: 'dataset', name: 'marts.dim_customer', unknown_upstream: false },
-    { id: 'suite://build-1/semantic/retail_sales/customers.region', kind: 'semanticmember', name: 'retail_sales: customers.region', unknown_upstream: false },
+    { id: 'dbdatakit://build-1/semantic/retail_sales/customers.region', kind: 'semanticmember', name: 'retail_sales: customers.region', unknown_upstream: false },
   ],
   edges: [],
 }

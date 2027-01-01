@@ -191,13 +191,13 @@ public sealed class GatewayCacheTests : IDisposable
         return new LineageGraph(
             [
                 new LineageNode(table, NodeKind.Dataset, "orders", false), new LineageNode(other, NodeKind.Dataset, "people", false),
-                new LineageNode("suite://gw/data-source/erp", NodeKind.Serving, "erp", false), new LineageNode("suite://gw/data-source/hr", NodeKind.Serving, "hr", false),
-                new LineageNode("suite://gw/semantic-model/sales", NodeKind.Serving, "sales", false),
+                new LineageNode("dbdatakit://gw/data-source/erp", NodeKind.Serving, "erp", false), new LineageNode("dbdatakit://gw/data-source/hr", NodeKind.Serving, "hr", false),
+                new LineageNode("dbdatakit://gw/semantic-model/sales", NodeKind.Serving, "sales", false),
             ],
             [
-                new LineageEdge(table, "suite://gw/data-source/erp", EdgeKind.Serves, Granularity.Table, Confidence.Observed),
-                new LineageEdge(other, "suite://gw/data-source/hr", EdgeKind.Serves, Granularity.Table, Confidence.Observed),
-                new LineageEdge("suite://gw/data-source/erp", "suite://gw/semantic-model/sales", EdgeKind.Reads, Granularity.Table, Confidence.Derived),
+                new LineageEdge(table, "dbdatakit://gw/data-source/erp", EdgeKind.Serves, Granularity.Table, Confidence.Observed),
+                new LineageEdge(other, "dbdatakit://gw/data-source/hr", EdgeKind.Serves, Granularity.Table, Confidence.Observed),
+                new LineageEdge("dbdatakit://gw/data-source/erp", "dbdatakit://gw/semantic-model/sales", EdgeKind.Reads, Granularity.Table, Confidence.Derived),
             ]);
     }
 

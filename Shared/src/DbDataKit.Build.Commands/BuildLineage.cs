@@ -20,6 +20,7 @@ namespace DbDataKit.Build.Commands;
 /// </summary>
 internal static class BuildLineage
 {
+
     /// <summary>The connection a project names, as lineage identifies it: the address from its login when there is one in the environment, else a placeholder host made of the connection's name.</summary>
     public static Func<string, ConnectionDefinition> IdentityOf(ProjectConfig config, Func<string, string?> environment) => name =>
     {
@@ -42,8 +43,23 @@ internal static class BuildLineage
         }));
     }
 
-    /// <summary>The design lineage of the project: what its definitions say can flow where. Offline; nothing is connected to.</summary>
-    public static LineageGraph Design(ProjectContext ctx, Func<string, ConnectionDefinition> connectionOf, string instanceId = "local")
+    /// <summary>
+    /// The design lineage of the project: what its definitions say can flow where. Offline; nothing is connected to. A semantic member is named as the package names a node of its own project
+    /// (<see cref="LineageIdentity.PackageReference"/>: <c>&lt;project&gt;/semantic:&lt;model&gt;/&lt;member&gt;</c>), since a package holds no deployment; the Runner names it in the deployment that serves the package.
+    /// </summary>
+    public static LineageGraph Design(ProjectContext ctx, Func<string, ConnectionDefinition> connectionOf, string project = "local") => Describe(ctx, connectionOf, project, _ => NodeReports.None).Graph;
+
+    /// <summary>The kind of a Build model's node in the dependency graph.</summary>
+    public const string ModelNodeKind = "build-model";
+
+    /// <summary>
+    /// <see cref="Design"/> with each model as a node of the dependency graph (<see cref="PackageNode"/>), and each edge into a model's table or one of its columns naming that node. A node is made for every model the project
+    /// builds and for every native model (whose rows its engine-native query gives, from the tables its <c>reads:</c> names). Its writes are the model's table on each connection it is built for, with the columns and their types
+    /// as the connection's engine names them (the declared type where the engine has no Build target) and its key (the unique key, else the grain); a copy's columns are its origin's. Its reads are each table an edge into
+    /// its table comes from, with the columns the column edges take from that table; a mapped model that no column edge names is read with its declared columns. <paramref name="reportsOf"/> gives what a model's runs report
+    /// (its refresh plan's task and <c>expected_every</c>); the id of the model's <c>freshness</c> check is added to it.
+    /// </summary>
+    public static (LineageGraph Graph, IReadOnlyList<PackageNode> Nodes) Describe(ProjectContext ctx, Func<string, ConnectionDefinition> connectionOf, string project, Func<string, NodeReports> reportsOf)
     {
         var nodes = new Dictionary<string, LineageNode>(StringComparer.Ordinal);
         var edges = new List<LineageEdge>();
@@ -176,7 +192,7 @@ internal static class BuildLineage
                 // the binding names the generated table (`model` or `model@source`); the model is the table's
                 if (compiled.Tables.FirstOrDefault(t => t.Name == binding.Model && t.Source == binding.Source) is not { } table || !file.Connections.TryGetValue(binding.Source, out var connection)) continue;
                 if (!built.ContainsKey(table.Model) && !declared.ContainsKey(table.Model)) continue;
-                var member = LineageIdentity.SuiteObject(instanceId, "semantic", $"{file.Name}/{binding.Member}");
+                var member = LineageIdentity.PackageReference(project, LineageIdentity.SemanticMemberKind, $"{file.Name}/{binding.Member}");
                 nodes[member] = new LineageNode(member, NodeKind.SemanticMember, $"{file.Name}: {binding.Member}", UnknownUpstream: false,
                     new Dictionary<string, string> { ["catalog"] = file.Name, ["member"] = binding.Member, ["member_kind"] = binding.Kind });
                 var modelBuilt = built.TryGetValue(table.Model, out var owner) && !owner.Definition.IsCopy;
@@ -185,7 +201,66 @@ internal static class BuildLineage
                 edges.Add(new LineageEdge(ColumnId(connection, table.Model, binding.Column), member, EdgeKind.Binds, Granularity.Column, Confidence.Declared, binding.Aggregate));
             }
         }
-        return new LineageGraph(nodes.Values, edges);
+        // the models as nodes: which tables each writes, and from them what it reads
+        var owners = new Dictionary<string, PackageNodeKey>(StringComparer.Ordinal);
+        var described = new List<(PackageNodeKey Key, IReadOnlyList<ColumnDefinition> Declared, IReadOnlyList<string> TableKey, List<string> Tables, NodeReports Reports)>();
+        foreach (var model in ctx.Project.BuiltModels.OrderBy(m => m.Definition.Name, StringComparer.Ordinal))
+        {
+            var def = model.Definition;
+            var key = new PackageNodeKey(project, ModelNodeKind, def.Name);
+            var declaredColumns = def.IsCopy && def.From is { } origin
+                ? built.TryGetValue(origin, out var ob) && !ob.Definition.IsCopy ? ob.Definition.Columns : declared.TryGetValue(origin, out var od) ? od.Columns : []
+                : def.Columns;
+            var freshness = def.Checks.FirstOrDefault(c => c.Check.Kind == DbDataKit.Quality.CheckKind.Freshness)?.Check.Id;
+            var tables = ctx.TargetsOf(def).Select(c => DatasetId(c, def.Name)).Distinct(StringComparer.Ordinal).ToList();
+            foreach (var table in tables) owners[table] = key;
+            described.Add((key, declaredColumns, def.UniqueKey.Count > 0 ? def.UniqueKey : def.Grain, tables, reportsOf(def.Name) with { Freshness = freshness }));
+        }
+        foreach (var d in declared.Values.Where(d => d.IsNative).OrderBy(d => d.Name, StringComparer.Ordinal))
+        {
+            var key = new PackageNodeKey(project, ModelNodeKind, d.Name);
+            var tables = (d.Connections ?? ctx.Config.DefaultConnections).Select(c => DatasetId(c, d.Name)).Distinct(StringComparer.Ordinal).ToList();
+            foreach (var table in tables) owners.TryAdd(table, key);
+            described.Add((key, d.Columns, d.Grain, tables, reportsOf(d.Name)));
+        }
+        // a mapped model's declared columns, for a read no column edge names
+        var mappedColumns = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var d in declared.Values.Where(d => !d.IsNative))
+            foreach (var connection in d.Connections ?? ctx.Config.DefaultConnections)
+                mappedColumns[DatasetId(connection, d.Name)] = [.. d.Columns.Select(c => c.Name)];
+
+        static string TableOf(string id) => id.IndexOf('#') is var hash and >= 0 ? id[..hash] : id;
+        var named = edges.Select(e => owners.TryGetValue(TableOf(e.To), out var owner) && e.Kind != EdgeKind.Binds ? e with { Node = owner.Reference } : e).ToList();
+        var packageNodes = new List<PackageNode>();
+        foreach (var (key, declaredColumns, tableKey, tables, reports) in described)
+        {
+            var reads = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+            foreach (var edge in named.Where(e => e.Node == key.Reference && e.Kind is EdgeKind.Derives or EdgeKind.Copies))
+            {
+                var from = TableOf(edge.From);
+                if (tables.Contains(from)) continue;
+                if (!reads.TryGetValue(from, out var columns)) reads[from] = columns = new SortedSet<string>(StringComparer.Ordinal);
+                if (edge.Granularity == Granularity.Column && nodes.TryGetValue(edge.From, out var column)) columns.Add(column.Name);
+            }
+            var tableReads = reads.Select(r => new TableRead(r.Key, r.Value.Count > 0 ? [.. r.Value] : mappedColumns.GetValueOrDefault(r.Key) ?? [])).ToList();
+            var writes = new List<TableWrite>();
+            foreach (var table in tables)
+            {
+                var connection = nodes.TryGetValue(table, out var node) ? node.PropertyMap.GetValueOrDefault("connection") : null;
+                writes.Add(new TableWrite(table, [.. declaredColumns.Select(c => new WrittenColumn(c.Name, TypeOn(connection, key.Name, c)))], tableKey));
+            }
+            packageNodes.Add(new PackageNode(key, tableReads, writes, reports));
+        }
+        return (new LineageGraph(nodes.Values, named), packageNodes);
+
+        // the type of a column as the connection's engine names it: Build's own type table for its targets, the declared type for any other engine
+        string TypeOn(string? connection, string model, ColumnDefinition column)
+        {
+            if (connection is null || ctx.Config.EngineOf(connection) is not { } engine || DbDataKit.Build.Targets.TargetRegistry.Find(engine) is not { } target) return column.Type;
+            try { return target.CreateDdl(ctx.Config).Map(model, column).Declaration; }
+            // recovery: a type the engine cannot hold is refused by the plan, which names it; the node says the type as declared
+            catch (DbDataKit.Build.Targets.Ddl.DdlUnsupportedException) { return column.Type; }
+        }
 
         // what feeds a table is unknown to the project unless it builds it from a query or a copy, or a native model says what it reads
         bool UnknownUpstreamOf(string table)

@@ -96,13 +96,13 @@ public sealed class BuildContractGuardTests
         var dataset = LineageIdentity.Dataset(definition, "marts", "fct");
         var column = LineageIdentity.Column(definition, dataset, "price");
         LineageNode Consumer(string id, string name, string kind, string channel) => new(id, NodeKind.Consumer, name, false, new Dictionary<string, string> { ["consumer"] = kind, ["channel"] = channel });
-        var prod = Consumer("suite://g/dashboard/sales", "sales", "dashboard", "prod");
-        var test = Consumer("suite://g/dashboard/sales~test", "sales", "dashboard", "test");
-        var graph = new LineageGraph([new(dataset.ToString(), NodeKind.Dataset, "marts.fct"), new(column, NodeKind.Column, "price"), new("suite://g/semantic-model/sales", NodeKind.Serving, "sales"), prod, test],
+        var prod = Consumer("dbdatakit://g/dashboard/sales", "sales", "dashboard", "prod");
+        var test = Consumer("dbdatakit://g~test/dashboard/sales", "sales", "dashboard", "test");
+        var graph = new LineageGraph([new(dataset.ToString(), NodeKind.Dataset, "marts.fct"), new(column, NodeKind.Column, "price"), new("dbdatakit://g/semantic-model/sales", NodeKind.Serving, "sales"), prod, test],
         [
-            new(column, "suite://g/semantic-model/sales", EdgeKind.Binds, Granularity.Column, Confidence.Derived),
-            new("suite://g/semantic-model/sales", prod.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared),
-            new("suite://g/semantic-model/sales", test.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared),
+            new(column, "dbdatakit://g/semantic-model/sales", EdgeKind.Binds, Granularity.Column, Confidence.Derived),
+            new("dbdatakit://g/semantic-model/sales", prod.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared),
+            new("dbdatakit://g/semantic-model/sales", test.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared),
         ]);
         return new Fake(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(LineageJson.Write(graph).ToJsonString(), System.Text.Encoding.UTF8, "application/json") });
     }

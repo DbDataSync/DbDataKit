@@ -88,7 +88,8 @@ A model's tables are deployed by a Runner. `DbDataStore/scripts/publish-runtime.
 `dbdatastore-runtime` and the manifest of `scripts/runtime-manifest.sh`, which starts it with no arguments. A model becomes a definition package with
 `ModelDeployPackage.Build` (`DbDataKit.DataModel.Runner`): one manual-only task, `deploy`, one connection slot, `storage`,
 and the model as `files/model/model.yaml`. A channel binds `storage` to the model's connection on the Runner (the login is the
-Runner's). Running `deploy` (`schema` defaults to the model's name) creates
+Runner's). The package also carries the model's design lineage, so the console's Lineage page shows each entity table and its columns on the bound
+connection (`docs/lineage.md`, "The node description"). Running `deploy` (`schema` defaults to the model's name) creates
 the model's storage when the schema has nothing of it, adds what is missing when it has some (the expand step above), or does
 nothing; a change that would remove or retype is left for a contract step (noted in the run's `deploy-report` step) and a
 blocked one fails the run without writing. The run is recorded under the name of whoever started it.

@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace DbDataKit.Lineage;
 
 /// <summary>
-/// A graph as the servers send it to a console (plan 18, G09): <c>{"nodes": [{"id", "kind", "name", "unknown_upstream", "properties"?}], "edges": [{"from", "to", "kind", "granularity", "confidence", "detail"?}]}</c>, kinds in lower case.
+/// A graph as the servers send it to a console (plan 18, G09): <c>{"nodes": [{"id", "kind", "name", "unknown_upstream", "properties"?}], "edges": [{"from", "to", "kind", "granularity", "confidence", "detail"?, "node"?}]}</c>, kinds in lower case.
 /// Reading is strict: a document that is not this shape, or names a kind that does not exist, is a <see cref="LineageGraphException"/> saying where, so a server that sends something else is reported and not half-read.
 /// </summary>
 public static class LineageJson
@@ -26,6 +26,7 @@ public static class LineageJson
                 ["granularity"] = e.Granularity.ToString().ToLowerInvariant(), ["confidence"] = e.Confidence.ToString().ToLowerInvariant(),
             };
             if (e.Detail is not null) edge["detail"] = e.Detail;
+            if (e.Node is not null) edge["node"] = e.Node;          // additive: the definition the edge belongs to
             edges.Add(edge);
         }
         return new JsonObject { ["nodes"] = nodes, ["edges"] = edges };
@@ -80,7 +81,7 @@ public static class LineageJson
         {
             if (edgeList[i] is not JsonObject e) throw new LineageGraphException($"edges[{i}] is not an object.");
             edges.Add(new LineageEdge(Text(e, "from", $"edges[{i}]"), Text(e, "to", $"edges[{i}]"), Parse<EdgeKind>(Text(e, "kind", $"edges[{i}]"), $"edges[{i}].kind"),
-                Parse<Granularity>(Text(e, "granularity", $"edges[{i}]"), $"edges[{i}].granularity"), Parse<Confidence>(Text(e, "confidence", $"edges[{i}]"), $"edges[{i}].confidence"), e["detail"]?.GetValue<string>()));
+                Parse<Granularity>(Text(e, "granularity", $"edges[{i}]"), $"edges[{i}].granularity"), Parse<Confidence>(Text(e, "confidence", $"edges[{i}]"), $"edges[{i}].confidence"), e["detail"]?.GetValue<string>(), e["node"]?.GetValue<string>()));
         }
         return new LineageGraph(nodes, edges);
     }

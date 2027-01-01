@@ -34,9 +34,9 @@ public sealed class GatewayLineageClientTests
 
     private static HttpResponseMessage Graph()
     {
-        var consumer = new LineageNode("suite://g/dashboard/sales~test", NodeKind.Consumer, "sales", false, new Dictionary<string, string> { ["consumer"] = "dashboard", ["channel"] = "test" });
-        var graph = new LineageGraph([new(Table, NodeKind.Dataset, "sales.orders"), new(Table + "#price", NodeKind.Column, "price"), new("suite://g/semantic/sales", NodeKind.Serving, "sales"), consumer],
-            [new(Table + "#price", "suite://g/semantic/sales", EdgeKind.Binds, Granularity.Column, Confidence.Derived), new("suite://g/semantic/sales", consumer.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared)]);
+        var consumer = new LineageNode("dbdatakit://g~test/dashboard/sales", NodeKind.Consumer, "sales", false, new Dictionary<string, string> { ["consumer"] = "dashboard", ["channel"] = "test" });
+        var graph = new LineageGraph([new(Table, NodeKind.Dataset, "sales.orders"), new(Table + "#price", NodeKind.Column, "price"), new("dbdatakit://g/semantic/sales", NodeKind.Serving, "sales"), consumer],
+            [new(Table + "#price", "dbdatakit://g/semantic/sales", EdgeKind.Binds, Granularity.Column, Confidence.Derived), new("dbdatakit://g/semantic/sales", consumer.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared)]);
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(LineageJson.Write(graph).ToJsonString(), System.Text.Encoding.UTF8, "application/json") };
     }
 
