@@ -185,10 +185,10 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         var files = (await Read("file_list_on_workspace", (JsonObject)at.DeepClone()))["files"]!.ToJsonString();
 
         Assert.Null(await Change("file_write_on_workspace", new JsonObject { ["workspace"] = "territories", ["draft"] = draft, ["project"] = "territories", ["path"] = "models/extra.md", ["content"] = "no" }, approve: false));
-        Assert.Null(await Change("draft_abandon_on_workspace", (JsonObject)at.DeepClone(), approve: false));
+        Assert.Null(await Change("draft_abandon_on_workspace", new JsonObject { ["workspace"] = "territories", ["draft"] = draft }, approve: false));
 
         Assert.Equal(files, (await Read("file_list_on_workspace", (JsonObject)at.DeepClone()))["files"]!.ToJsonString());
-        Assert.Empty((await Read("draft_changes_on_workspace", (JsonObject)at.DeepClone()))["changes"]!.AsArray());
+        Assert.Empty((await Read("draft_changes_on_workspace", new JsonObject { ["workspace"] = "territories", ["draft"] = draft }))["changes"]!.AsArray());
         Assert.Single((await Read("draft_list_on_workspace", new JsonObject { ["workspace"] = "territories" }))["drafts"]!.AsArray());
     }
 }
