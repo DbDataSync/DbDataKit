@@ -1,12 +1,14 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using DbDataKit.DataModel.Runner;
+using DbDataKit.Lineage;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Api;
 using DbDataKit.Monitoring;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
+using RunOutcome = DbDataKit.Monitoring.RunOutcome;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -133,6 +135,23 @@ public sealed class StoreDeployOnRunnerTests
             var ana = TestPeople.Create(console.Services, "Ana", ConsoleRole.Admin, "ana@example.com", emailVerified: true);
             var session = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ISessionStore>(console.Services).Create(ana.Id).Id;
             http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
+            // the console's graph has the entity tables and their columns, named by the connection the channel binds to the slot storage
+            using (var request = new HttpRequestMessage(HttpMethod.Get, "/api/lineage?refresh=true"))
+            {
+                request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
+                using var response = await http.SendAsync(request);
+                var body = await response.Content.ReadAsStringAsync();
+                Assert.True(response.IsSuccessStatusCode, body);
+                var lineage = LineageJson.Read(JsonNode.Parse(body));
+                var bound = DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(ConnectionFile(engine, database.Login), "storedb.yaml").Definition!;
+                foreach (var (entity, attributes) in new[] { ("territory", new[] { "code", "name" }), ("region", ["code"]) })
+                {
+                    var table = LineageIdentity.Dataset(bound, "sales", entity);
+                    Assert.True(lineage.Node(table.ToString()) is not null, body);
+                    foreach (var attribute in attributes) Assert.True(lineage.Node(LineageIdentity.Column(bound, table, attribute)) is not null, body);
+                }
+            }
+
             var runs = new RunStore(state, RunnerNames.EngineService);
             var job = $"{package}/{Channel}/{ModelDeployPackage.DeployTask}";
 
