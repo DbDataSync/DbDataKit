@@ -154,18 +154,13 @@ public static class GatewayLineageGraph
             var json = model.Catalog.Source;
             // the tables of the catalog by name: the serving source, the physical table and the columns' own names for each column
             var tables = new Dictionary<string, (string Source, string? Schema, string Table, Dictionary<string, string> Columns)>(StringComparer.Ordinal);
-            foreach (var table in json["tables"] is JsonArray list ? list.OfType<JsonObject>() : [])
+            foreach (var table in GatewayNodes.Tables(json))
             {
-                if (table["name"]?.GetValue<string>() is not { } name || table["x_source"]?.GetValue<string>() is not { } sourceId || table["source"]?.GetValue<string>() is not { } physical) continue;
-                if (model.Ssas?.ContainsKey(SemanticModel.BaseSource(sourceId)) == true) continue;       // an Analysis Services source is not a table of a data source of the Gateway
-                var serving = model.ServingSource(sourceId);
-                if (!dataSources.ContainsKey(serving) || Definition(serving) is null) { notes?.Add($"The model `{model.Name}` reads `{sourceId}`, which no data source named `{serving}` serves here, so it has no tables in the graph."); continue; }
-                var (schema, tableName) = Split(physical);
-                var columns = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var column in table["columns"] is JsonArray cols ? cols.OfType<JsonObject>() : [])
-                    if (column["name"]?.GetValue<string>() is { } columnName)
-                        columns[columnName] = PlainExpression(column) ?? "";
-                tables[name] = (serving, schema, tableName, columns);
+                if (model.Ssas?.ContainsKey(SemanticModel.BaseSource(table.SourceId)) == true) continue;       // an Analysis Services source is not a table of a data source of the Gateway
+                var serving = model.ServingSource(table.SourceId);
+                if (!dataSources.ContainsKey(serving) || Definition(serving) is null) { notes?.Add($"The model `{model.Name}` reads `{table.SourceId}`, which no data source named `{serving}` serves here, so it has no tables in the graph."); continue; }
+                var (schema, tableName) = Split(table.Physical);
+                tables[table.Name] = (serving, schema, tableName, table.Columns.ToDictionary(c => c.Key, c => c.Value ?? "", StringComparer.Ordinal));
             }
 
             void Member(string member, string kind, string table, string column, string? detail)
@@ -191,18 +186,8 @@ public static class GatewayLineageGraph
                 _ = ds;
             }
 
-            if (json["dimensions"] is JsonObject dimensions)
-                foreach (var (dimension, node) in dimensions)
-                    if (node?["attributes"] is JsonObject attributes)
-                        foreach (var (attribute, a) in attributes)
-                            if (a?["bindings"] is JsonObject bindings)
-                                foreach (var (_, b) in bindings)
-                                    if (b is JsonObject binding && binding["table"]?.GetValue<string>() is { } table && binding["column"]?.GetValue<string>() is { } column)
-                                        Member($"{dimension}.{attribute}", "attribute", table, column, null);
-            if (json["measures"] is JsonObject measures)
-                foreach (var (name, m) in measures)
-                    if (m is JsonObject measure && measure["of"] is JsonObject of && of["table"]?.GetValue<string>() is { } table && of["column"]?.GetValue<string>() is { } column)
-                        Member(name, "measure", table, column, measure["agg"]?.GetValue<string>());
+            foreach (var member in GatewayNodes.Members(json))
+                Member(member.Name, member.Kind, member.Table, member.Column, member.Aggregation);
         }
     }
 
@@ -223,17 +208,25 @@ public static class GatewayLineageGraph
     /// <summary>The lineage identity of a physical table of a data source (the one <see cref="Design"/> gives it), or null when the data source is not one of these; a connection string that cannot be resolved names the table by the data source.</summary>
     internal static string? DatasetIdentity(IReadOnlyDictionary<string, DataSourceOptions> dataSources, Func<string, string, string> resolve, string source, string physical)
     {
-        if (!dataSources.TryGetValue(source, out var options)) return null;
-        ConnectionDefinition definition;
-        try
-        {
-            definition = DefinitionOf(source, options, resolve(source, options.ConnectionString));
-            var probe = LineageIdentity.Dataset(definition, null, "t");
-            if (probe.Namespace.EndsWith("://", StringComparison.Ordinal) && probe.Name == "t") definition = Placeholder(source, options);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { definition = Placeholder(source, options); }
+        if (ConnectionOf(dataSources, resolve, source) is not { } definition) return null;
         var (schema, table) = Split(physical);
         return LineageIdentity.Dataset(definition, schema, table).ToString();
+    }
+
+    /// <summary>
+    /// A data source as lineage identifies it (its engine and address, no secret kept), or null when the Gateway has no data source of that name. A connection string that cannot be resolved, or that names no server or database, gives a placeholder
+    /// named by the data source, so its tables join with no other product's.
+    /// </summary>
+    internal static ConnectionDefinition? ConnectionOf(IReadOnlyDictionary<string, DataSourceOptions> dataSources, Func<string, string, string> resolve, string source)
+    {
+        if (!dataSources.TryGetValue(source, out var options)) return null;
+        try
+        {
+            var definition = DefinitionOf(source, options, resolve(source, options.ConnectionString));
+            var probe = LineageIdentity.Dataset(definition, null, "t");
+            return probe.Namespace.EndsWith("://", StringComparison.Ordinal) && probe.Name == "t" ? Placeholder(source, options) : definition;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return Placeholder(source, options); }
     }
 
     private static ConnectionDefinition Placeholder(string name, DataSourceOptions options) =>
@@ -254,26 +247,15 @@ public static class GatewayLineageGraph
     }
 
     /// <summary>A physical table as the catalog writes it (<c>marts.fct_sales</c>, <c>[dbo].[orders]</c>, <c>"S"."T"</c>) as its schema and table.</summary>
-    internal static (string? Schema, string Table) Split(string physical)
-    {
-        var parts = physical.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(p => p.Trim('[', ']', '"', '`')).ToArray();
-        return parts.Length switch { 0 => (null, physical), 1 => (null, parts[0]), _ => (parts[^2], parts[^1]) };
-    }
-
-    private static string? PlainExpression(JsonObject column)
-    {
-        if (column["expression"]?["dialects"] is not JsonArray dialects) return null;
-        foreach (var d in dialects.OfType<JsonObject>())
-            if (d["expression"]?.GetValue<string>() is { } text) return text.Trim().Trim('[', ']', '"', '`');
-        return null;
-    }
+    internal static (string? Schema, string Table) Split(string physical) => GatewayNodes.SplitPhysical(physical);
 }
 
 /// <summary>
 /// <c>GET /api/v1/lineage</c> (plan 18, G08; viewer role): the Gateway's graph in the wire form every server's lineage has (<see cref="LineageJson"/>), so the console joins it with the others. The graph is built on request from the
 /// data sources and models in force and the counted reads (<see cref="TableReadStore"/>), which are written first so a read a moment ago is in the answer. An administrator also gets the names of the readers.
 /// </summary>
-public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerable<SemanticModel>> models, Func<IEnumerable<ServedEntityModel>> entityModels, Func<IEnumerable<GatewayConsumer>> consumers, Func<string, string, string> resolve, TableReadRecorder recorder, TableReadStore reads, string group)
+public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerable<SemanticModel>> models, Func<IEnumerable<ServedEntityModel>> entityModels, Func<IEnumerable<GatewayConsumer>> consumers, Func<string, string, string> resolve, TableReadRecorder recorder, TableReadStore reads, string group,
+    Func<IEnumerable<GatewayNodeFile>>? nodeFiles = null)
 {
     public const string Route = GatewayManagement.Prefix + "/lineage";
 
@@ -289,6 +271,8 @@ public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerabl
             var graph = Build(caller.Holds(ServerRole.Admin), out var notes);
             var body = LineageJson.Write(graph);
             body["runs"] = LineageJson.WriteRuns(GatewayLineageGraph.Runs(graph));
+            var definitions = Definitions(notes);
+            if (definitions.Count > 0) body["definitions"] = LineageJson.WriteDefinitions(definitions);
             if (notes.Count > 0) body["problems"] = new JsonArray([.. notes.Select(n => (JsonNode)JsonValue.Create(n)!)]);
             return ManagementResult.Ok(body);
         }
@@ -301,5 +285,16 @@ public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerabl
         recorder.Flush();
         notes = [];
         return GatewayLineageGraph.Design(group, options().DataSources, models(), resolve, reads.Summaries(), readers, notes, entityModels(), consumers());
+    }
+
+    /// <summary>
+    /// The nodes of the semantic models, pages and apps each channel serves, from the <c>lineage/design.json</c> their active versions carry (<see cref="GatewayDefinitionNodes"/>), with each slot named by the data source of the same name.
+    /// What cannot be read is said in <paramref name="notes"/>.
+    /// </summary>
+    public IReadOnlyList<DependencyNode> Definitions(List<string> notes)
+    {
+        if (nodeFiles is null) return [];
+        var sources = options().DataSources;
+        return GatewayDefinitionNodes.Resolve(group, nodeFiles(), slot => ServingSlots.DataSourceOf(slot, sources.Keys) is { } source ? GatewayLineageGraph.ConnectionOf(sources, resolve, source) : null, notes);
     }
 }

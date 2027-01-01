@@ -24,6 +24,9 @@ internal static class ServingSlots
                 throw new DefinitionsRefusalException(400, $"The manifest declares the slot '{slot}', and nothing in the version reads that data source ({(known.Count == 0 ? "it names none" : string.Join(", ", known.Order(StringComparer.Ordinal).Select(k => "'" + k + "'")))}): a slot is named by a data source the version uses.");
     }
 
+    /// <summary>The data source a slot of a serving kind names: the one of the same name, when the Gateway has it; null otherwise. Lineage names a table of the slot by it.</summary>
+    public static string? DataSourceOf(string slot, IEnumerable<string> dataSources) => dataSources.FirstOrDefault(d => string.Equals(d, slot, StringComparison.Ordinal));
+
     /// <summary>Whether the version declares the data source as a slot.</summary>
     public static bool Declared(IReadOnlyList<string>? slots, string dataSource) => slots?.Contains(dataSource, StringComparer.Ordinal) == true;
 

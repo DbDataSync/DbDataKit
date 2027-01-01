@@ -143,7 +143,7 @@ public static class PackageLineage
             ReadsEntityModels = [.. d.EntityModelReads.Select(r => r with { Model = Rename(r.Model) })],
             WritesEntityModels = [.. d.EntityModelWrites.Select(w => w with { Model = Rename(w.Model) })],
         })).ToList();
-        foreach (var slot in missing) problems.Add($"The slot `{slot}` is not bound to a connection this runner has, so its tables are named by the slot.");
+        foreach (var slot in missing) problems.Add($"The slot `{slot}` is not bound to a connection or data source this server has, so its tables are named by the slot.");
         return (new LineageGraph(nodes, edges), served);
     }
 

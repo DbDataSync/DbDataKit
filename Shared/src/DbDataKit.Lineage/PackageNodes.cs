@@ -15,7 +15,10 @@ public sealed record PackageNodeKey(string Project, string Kind, string Name)
 /// <summary>A table a node reads, by its package-lineage id (<c>engine://@&lt;slot&gt;/schema.table</c>), with the columns it reads (none when nothing says which).</summary>
 public sealed record TableRead(string Table, IReadOnlyList<string> Columns);
 
-/// <summary>An entity model a node reads, as <c>&lt;project&gt;/entity-model:&lt;name&gt;</c>, with the attributes it reads.</summary>
+/// <summary>
+/// A node a node reads by reference, with the attributes it reads (none when nothing says which): an entity model as <c>&lt;project&gt;/entity-model:&lt;name&gt;</c>, or, in a node published to a Gateway, a semantic model or an entity model of that
+/// Gateway by its definition name, <c>semantic-model:&lt;name&gt;</c> or <c>entity-model:&lt;name&gt;</c> (<see cref="GatewayNodes.DefinitionReference"/>).
+/// </summary>
 public sealed record EntityModelRead(string Model, IReadOnlyList<string> Attributes);
 
 /// <summary>A column of a table a node writes, with its type as the target engine names it.</summary>
@@ -24,7 +27,7 @@ public sealed record WrittenColumn(string Name, string Type);
 /// <summary>A table a node writes, by its package-lineage id, with the shape it needs: its columns and their types, and its key.</summary>
 public sealed record TableWrite(string Table, IReadOnlyList<WrittenColumn> Columns, IReadOnlyList<string> Key);
 
-/// <summary>An entity model a node writes through the model's web service calls, as <c>&lt;project&gt;/entity-model:&lt;name&gt;</c>.</summary>
+/// <summary>An entity model a node writes through the model's web service calls, as <c>&lt;project&gt;/entity-model:&lt;name&gt;</c>, or as <c>entity-model:&lt;name&gt;</c> in a node published to a Gateway.</summary>
 public sealed record EntityModelWrite(string Model);
 
 /// <summary>
@@ -56,7 +59,7 @@ public sealed record DependencyNode(string Id, PackageNode Node);
 /// <summary>
 /// The <c>nodes</c> section of <c>package-lineage/1</c> (<see cref="PackageLineage"/>): <c>{"project": "sales-dw", "nodes": {"build-model:fct_orders": {"reads": {...}, "writes": {...}, "reports": {...}}}}</c>. A read is
 /// <c>"&lt;table id&gt;": {"columns": [...]}</c> or <c>"&lt;project&gt;/entity-model:&lt;name&gt;": {"attributes": [...]}</c>; a write is <c>"&lt;table id&gt;": {"columns": {"name": "type"}, "key": [...]}</c> or
-/// <c>"&lt;project&gt;/entity-model:&lt;name&gt;": {}</c>. Reading is strict: another shape is a <see cref="LineageGraphException"/> saying where.
+/// <c>"&lt;project&gt;/entity-model:&lt;name&gt;": {}</c>; a node published to a Gateway names what it reads of that Gateway as <c>"&lt;kind&gt;:&lt;name&gt;"</c>. Reading is strict: another shape is a <see cref="LineageGraphException"/> saying where.
 /// </summary>
 public static class PackageNodeJson
 {
@@ -127,6 +130,7 @@ public static class PackageNodeJson
         foreach (var (id, read) in Section(node, "reads", where))
         {
             if (read is not JsonObject r) throw new LineageGraphException($"{where}.reads.{id} is not an object.");
+            if (!IsTable(id) && !IsReference(id)) throw new LineageGraphException($"{where}.reads has `{id}`, which is neither a table (`engine://...`), a node of a project (`<project>/<kind>:<name>`) nor a definition (`<kind>:<name>`).");
             if (IsTable(id)) reads.Add(new TableRead(id, List(r, "columns", $"{where}.reads.{id}")));
             else entityReads.Add(new EntityModelRead(id, List(r, "attributes", $"{where}.reads.{id}")));
         }
@@ -135,6 +139,7 @@ public static class PackageNodeJson
         foreach (var (id, write) in Section(node, "writes", where))
         {
             if (write is not JsonObject w) throw new LineageGraphException($"{where}.writes.{id} is not an object.");
+            if (!IsTable(id) && !IsReference(id)) throw new LineageGraphException($"{where}.writes has `{id}`, which is neither a table (`engine://...`), a node of a project (`<project>/<kind>:<name>`) nor a definition (`<kind>:<name>`).");
             if (!IsTable(id)) { entityWrites.Add(new EntityModelWrite(id)); continue; }
             if (w["columns"] is not JsonObject columns) throw new LineageGraphException($"{where}.writes.{id} has no `columns` object.");
             var written = new List<WrittenColumn>();
@@ -152,6 +157,8 @@ public static class PackageNodeJson
 
     // a table is named by its package-lineage id, which has a scheme; an entity model by its package reference, which has none
     private static bool IsTable(string id) => id.Contains("://", StringComparison.Ordinal);
+
+    private static bool IsReference(string id) => LineageIdentity.TryPackageReference(id, out _, out _, out _) || GatewayNodes.TryDefinitionReference(id, out _, out _);
 
     private static JsonArray Texts(IEnumerable<string> values) => new([.. values.Select(v => (JsonNode?)JsonValue.Create(v))]);
 
