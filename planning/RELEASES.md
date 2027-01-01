@@ -367,7 +367,7 @@ A release can use a release from another workspace. No published web address is 
 | F1 | agreed | Each new file format of this design (workspace, release, deployment) starts with `schema: name/N`. The key `kind:` says what something is; the key `type:` is used only for data types. Keys are written in `snake_case`. |
 | F2 | agreed | Where the entries of a section need unique names and their order does not matter, the names are the keys. Otherwise the section is a list whose entries have `name:`. Under a section, every key is a name, and every key inside an entry is a fixed property. `default` and `"*"` are allowed as ordinary entries. |
 | F3 | agreed | A section of a release introduces names; the section of the same name in a deployment refers to them. A repeated key is an error. A reference says what kind of thing it points at, by its key (`connection:`) or as `kind:name` and `kind:name@version`. |
-| F4 | proposed | The values of `kind:` are: for a project, a project kind (requirement W1); for a need, an offer or a graph node, `build-model`, `sync-mapping`, `entity-model`, `semantic-model`, `integration-task` or `app`; for a service group, `gateway` or `runner`; for a parameter, `connection` or `table`. |
+| F4 | proposed | The values of `kind:` are: for a project, a project kind (requirement W1); for a need, an offer or a graph node, `build-model`, `sync-mapping`, `entity-model`, `semantic-model`, `integration-task` or `app`; for a definition a deployment holds, also `agent` and `action` (decision 7); for a service group, `gateway` or `runner`; for a parameter, `connection` or `table`. |
 | F5 | agreed | Each new file format is listed in `docs/formats.json`, and each has a screen that edits it or a written reason for having none (both are existing repository rules). |
 | F6 | agreed | A deployment is kept in the console's configuration repository and edited on a console screen. |
 | F7 | added | A plain list of names is allowed where an entry has no properties, such as a release's `includes`. A Build model file that refers to a replication mapping keeps the Build model file format. Each new format in the table below starts at version 1 and may change in place until the owner marks it stable. |
@@ -631,7 +631,7 @@ does not start a phase.
 | 3 | Dependencies: one way to declare what a definition reads, needs and offers; column-level compatibility checks; lineage across projects of every kind and referenced workspaces | a change that removes a column another project (of any kind) reads is a warning naming the project that reads it, and goes ahead only when confirmed; no second dependency mechanism is left for what this one covers |
 | 4 | Sync and Build | a Build project's run runs a scheduled replication mapping in order, and no Build copy step remains |
 | 5 | Releases | a release is cut, and shows its contents, suggested version and changes |
-| 6 | Deployments: each is its own namespace for every kind of definition, apps included; approval; the kept copy. A release has no needs yet, and each deployment has its own database. Today's Releases screen is removed. | one release runs as two deployments on one service group, on different versions |
+| 6 | Deployments: each is its own namespace for every kind of definition, apps, agents and actions included; approval; the kept copy. A release has no needs yet, and each deployment has its own database. Today's Releases screen is removed. | one release runs as two deployments on one service group, on different versions |
 | 7 | Switching several service groups together | a connection change across a Gateway group and a Runner group takes effect as one, and completes after a console restart |
 | 8 | Dependencies between deployments (filling needs, checking against what runs, dependents following the owner), logical and physical names, model instances | an upgrade that removes a column another deployment reads warns, naming that deployment, and goes ahead only when confirmed; two deployments share one database |
 | 9 | Apps in portals across deployments | two team deployments serve the same app into one portal |
@@ -833,9 +833,9 @@ agreed.
    business units can follow different lifecycles, because their regulations and controls differ. A `requires` condition names a channel of its own
    lifecycle: `{kind: run, channel: test}` in the lifecycle `default` is met by a deployment in `default`'s `test`, never by one in another
    lifecycle's `test`.
-7. **Whether agents and actions deploy through deployments from phase 6.** Requirement W1 has the project kinds `agent` and `action`, but F4's kinds
-   and the phases leave them out, and two deploy paths would remain. Suggestion: decide it before phase 6 is written, and add their kinds to F4 if
-   they join.
+7. **Whether agents and actions deploy through deployments from phase 6.** Answered: they join deployments in phase 6, like every other kind,
+   and their kinds are in F4. An agent's AI model and its evaluation minimum become choices and checks of the deployment, and today's separate deploy
+   paths for agents and actions go.
 8. **Whether a deployment's approval includes the trust policy change it needs.** A connection with a new vault path needs a change of the signed
    policy, with a fresh sign-in, and the new calls need rules in it. Suggestion: answer it with requirement D12, and list the policy change among
    what the approver sees.
@@ -848,7 +848,7 @@ Requirements D12, A4, A5, N5 and P10, and:
 - **Permissions**, as a design of its own.
 - **Features that refer to a definition of any kind by name**, which now needs a deployment: report subscriptions, knowledge items about a subject, roles, and
   the console's Deployments screen (the lineage view of what is deployed).
-- **Agents:** whether the AI model an agent uses, and the evaluation score the agent must reach, are choices and checks of a deployment.
+- **Agents:** answered by decision 7: the AI model an agent uses and the evaluation score it must reach are choices and checks of a deployment.
 - **Reference data and sample data** (the Store's and Build's seeds): whether a deployment chooses them.
 - **Whether entity models keep the `column` storage** (several instances in shared tables).
 - **Settings that are kept with a channel's binding today** and need a new place: `production_confirmed` (replaced by the confirmation stored with a revision, decision 4) and `run_without_sandbox`. Settings keyed by channel elsewhere need one too: the `channels` of a Runner group and
