@@ -50,12 +50,12 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, await Get("/health/live", null));
         using (var version = await server.Http.GetAsync("/version")) Assert.Equal("dbdatakit-workspace", (string)JsonNode.Parse(await version.Content.ReadAsStringAsync())!["product"]!);
-        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/projects", null));
-        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/projects", "garbage"));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/workspaces", null));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/workspaces", "garbage"));
         Assert.NotEmpty(server.Log);
         // a token for another server is no use here
         var elsewhere = server.Console.Issuer().Issue(new ConsoleTokenRequest("someone-else", "ada", "Ada", ServerRole.Viewer));
-        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/projects", elsewhere));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/api/v1/workspaces", elsewhere));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     {
         await using var narrow = await WorkspaceHarness.StartAsync(ceiling: ServerRole.Viewer);
 
-        var (response, _) = await narrow.Send("ada", ServerRole.Admin, HttpMethod.Get, "/api/v1/projects");
+        var (response, _) = await narrow.Send("ada", ServerRole.Admin, HttpMethod.Get, "/api/v1/workspaces");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -150,7 +150,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         Assert.Contains("orders", listed);
         Assert.Contains("billing", listed);
 
-        Assert.Contains("There is no workspace", Run("workspace", "list"));
+        Assert.Contains("There is no draft", Run("draft", "list"));
     }
 
     [Fact]
@@ -180,16 +180,16 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     {
         var bo = new Dictionary<string, ServerRole> { ["sales"] = ServerRole.Author };
         foreach (var project in new[] { "sales", "orders" })
-            Assert.Equal(HttpStatusCode.OK, (await server.AsAdmin(HttpMethod.Post, ServerOperations.RouteOf("project", "create"), $$"""{"project":"{{project}}","kind":"store"}""")).Response.StatusCode);
-        var (made, sales) = await server.Send("bo", ServerRole.Viewer, HttpMethod.Post, "/api/v1/projects/sales/workspaces", """{"name":"bo-draft"}""", bo);
+            Assert.Equal(HttpStatusCode.OK, (await server.AsAdmin(HttpMethod.Post, ServerOperations.RouteOf("project", "create"), $$"""{"workspace":"{{project}}","project":"{{project}}","kind":"store"}""")).Response.StatusCode);
+        var (made, sales) = await server.Send("bo", ServerRole.Viewer, HttpMethod.Post, "/api/v1/workspaces/sales/drafts", """{"name":"bo-draft"}""", bo);
         Assert.True(made.StatusCode == HttpStatusCode.Created, sales?.ToJsonString());
-        var (_, orders) = await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"ada-draft"}""");
+        var (_, orders) = await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"ada-draft"}""");
         string Draft(JsonNode? made) => (string)made!["id"]!;
         Task<(HttpResponseMessage Response, JsonNode? Body)> Save(string project, string draft) =>
-            server.Send("bo", ServerRole.Viewer, HttpMethod.Put, $"/api/v1/projects/{project}/workspaces/{draft}/files/models/orders.sql", """{"content":"select 1 as id\n"}""", bo);
+            server.Send("bo", ServerRole.Viewer, HttpMethod.Put, $"/api/v1/workspaces/{project}/drafts/{draft}/files/models/orders.sql", """{"content":"select 1 as id\n"}""", bo);
         Task<(HttpResponseMessage Response, JsonNode? Body)> AgentWrite(string project, string draft) =>
             server.Send("bo", ServerRole.Viewer, HttpMethod.Post, ServerOperations.RouteOf("file", "write"),
-                new JsonObject { ["project"] = project, ["workspace"] = draft, ["path"] = "models/customers.sql", ["content"] = "select 2 as id\n" }.ToJsonString(), bo);
+                new JsonObject { ["workspace"] = project, ["draft"] = draft, ["project"] = project, ["path"] = "models/customers.sql", ["content"] = "select 2 as id\n" }.ToJsonString(), bo);
 
         var (saved, savedBody) = await Save("sales", Draft(sales));
         Assert.True(saved.StatusCode == HttpStatusCode.Created, savedBody?.ToJsonString());
@@ -207,7 +207,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         Assert.Equal(["ok", "ok", "role: " + Refusal, "role: " + Refusal], writes.Select(a => a.Outcome));
         Assert.Equal(["sales", "sales", "orders", "orders"], writes.Select(a => a.Target));
         Assert.Equal("path 'models/orders.sql'", writes[0].Detail);
-        var (_, files) = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{Draft(orders)}/files");
+        var (_, files) = await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{Draft(orders)}/files");
         Assert.DoesNotContain(files!["files"]!.AsArray(), f => (string)f!["path"]! is "models/orders.sql" or "models/customers.sql");
     }
 }

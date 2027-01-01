@@ -19,18 +19,18 @@ public sealed class WorkspaceKindBuildTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server, string project, string kind)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = project, ["kind"] = kind }.ToJsonString())).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{project}/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = project, ["kind"] = kind }.ToJsonString())).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static async Task<JsonNode> BuildAsync(WorkspaceHarness server, string project, string workspace, bool expectSuccess)
     {
-        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{project}/workspaces/{workspace}/builds");
+        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{project}/drafts/{workspace}/projects/{project}/builds");
         Assert.Equal(HttpStatusCode.Accepted, made.Response.StatusCode);
         var build = (string)made.Body!["id"]!;
         for (var i = 0; i < 300; i++)
         {
-            var detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{project}/workspaces/{workspace}/builds/{build}")).Body!;
+            var detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{project}/drafts/{workspace}/projects/{project}/builds/{build}")).Body!;
             var status = (string)detail["build"]!["status"]!;
             if (status is "succeeded" or "failed")
             {
@@ -53,7 +53,7 @@ public sealed class WorkspaceKindBuildTests
         var built = await BuildAsync(server, project, workspace, expectSuccess: true);
         Assert.Equal(("orders-set", "orders"), ((string)built["result"]!["info"]!["package"]!, (string)built["result"]!["info"]!["tasks"]!));
 
-        var path = $"/api/v1/projects/{project}/workspaces/{workspace}/files/config/replications/orders/table-mappings/orders.yaml";
+        var path = $"/api/v1/workspaces/{project}/drafts/{workspace}/files/config/replications/orders/table-mappings/orders.yaml";
         var mapping = (string)(await server.AsAda(HttpMethod.Get, path)).Body!["content"]!;
         await server.AsAda(HttpMethod.Put, path, new JsonObject { ["content"] = mapping.Replace("sourceColumns:\n- name: id\n  nativeType: bigint\n  isPrimaryKey: true\n  keyOrdinal: 1\n", "sourceColumns: []\n") }.ToJsonString());
         var failed = await BuildAsync(server, project, workspace, expectSuccess: false);
@@ -68,14 +68,14 @@ public sealed class WorkspaceKindBuildTests
         await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Fake(FakeBuild.Create(), "dbdatabuild"));
         const string project = "orders-set";
         var workspace = await DraftAsync(server, project, "build");
-        var plan = $"/api/v1/projects/{project}/workspaces/{workspace}/files/rendered/refresh.plan.yaml";
+        var plan = $"/api/v1/workspaces/{project}/drafts/{workspace}/files/rendered/refresh.plan.yaml";
         Assert.True((await server.AsAda(HttpMethod.Put, plan, """{"content":"cron: bad\n"}""")).Response.IsSuccessStatusCode);
 
         var detail = await BuildAsync(server, project, workspace, expectSuccess: false);
         Assert.Contains("rendered/refresh.plan.yaml: schedule.cron", (string)detail["build"]!["message"]!);
 
         Assert.True((await server.AsAda(HttpMethod.Put, plan, """{"content":"cron: \"0 2 * * *\"\n"}""")).Response.IsSuccessStatusCode);
-        Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/projects/{project}/workspaces/{workspace}/files/dbdatabuild.yml", """{"content":"schema: dbdatabuild.project/2\ngarbage\n"}""")).Response.IsSuccessStatusCode);
+        Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/{project}/drafts/{workspace}/files/dbdatabuild.yml", """{"content":"schema: dbdatabuild.project/2\ngarbage\n"}""")).Response.IsSuccessStatusCode);
         var finding = (await BuildAsync(server, project, workspace, expectSuccess: false))["result"]!["diagnostics"]!.AsArray()[0]!;
         Assert.Equal(("DDB-101", "dbdatabuild.yml", 3), ((string)finding["code"]!, (string)finding["file"]!, (int)finding["line"]!));
     }
@@ -86,7 +86,7 @@ public sealed class WorkspaceKindBuildTests
         await using var server = await WorkspaceHarness.StartAsync();
         const string project = "territories";
         var workspace = await DraftAsync(server, project, "store");
-        var path = $"/api/v1/projects/{project}/workspaces/{workspace}/files/models/{project}.yaml";
+        var path = $"/api/v1/workspaces/{project}/drafts/{workspace}/files/models/{project}.yaml";
         var text = (string)(await server.AsAda(HttpMethod.Get, path)).Body!["content"]!;
         Assert.True((await server.AsAda(HttpMethod.Put, path, new JsonObject { ["content"] = text + "garbage: [\n" }.ToJsonString())).Response.IsSuccessStatusCode);
 

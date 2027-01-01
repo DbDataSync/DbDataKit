@@ -18,7 +18,7 @@ test('a project with three references shows each with its binding on the Runner 
   await mockWorkspace(page, { syncFiles: { 'config/connections/files.yaml': 'schema: connection/2\nkind: sftp\nname: files\nsign_in: { method: key, key_secret: "env:SFTP_KEY" }\n' } })
   await page.route((url) => url.pathname === '/api/deploys', (route) => route.request().method() === 'GET'
     ? json(route, { deploys: [{
-      id: 'deploy-9', workspace_server: SERVER, project: 'plant', workspace: 'any', build: 'b-9', item: 'package', kind: 'sync', target: RUNNER, target_name: RUNNER, product: 'runner', route: 'package',
+      id: 'deploy-9', workspace_server: SERVER, workspace: 'plant', project: 'plant', draft: 'any', build: 'b-9', item: 'package', kind: 'sync', target: RUNNER, target_name: RUNNER, product: 'runner', route: 'package',
       name: 'plant', channel: 'prod', version: 3, mode: 'serve', signature: 'verified', deployed_by: 'ana', deployed_at: '2026-12-01T10:00:00Z', outcome: 'ok', error: null, tasks: ['orders'],
     }] })
     : route.fallback())

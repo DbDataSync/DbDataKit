@@ -61,16 +61,16 @@ public sealed class DraftReadBeforePublishTests
             }
 
             // a sync project (the Workspace server builds no Build project without dbdatabuild beside it) and a draft with the connection warehouse: the address of the test database, its user, and a reference for the password
-            var (made, madeBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects", new { id = Package, kind = "sync" });
+            var (made, madeBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/workspaces", new { id = Package, kind = "sync" });
             Assert.True(made == HttpStatusCode.Created, $"{made} {madeBody}");
-            var (opened, draftBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects/{Package}/workspaces", new { name = "draft" });
+            var (opened, draftBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/workspaces/{Package}/drafts", new { name = "draft" });
             Assert.True(opened is HttpStatusCode.OK or HttpStatusCode.Created, $"{opened} {draftBody}");
             var draft = (string)draftBody["id"]!;
             var pg = database.Login;
             var file = $"schema: connection/1\nname: warehouse\nengine: postgres\nconnection_string: 'Host={pg.Host};Port={pg.Port};Database={pg.Database}'\ntls: {{ encrypt: false }}\nauth:\n  mode: sql\n  user: {pg.User}\n  password_secret: secret:dbdatakit:sync:connection:warehouse\n";
-            var (saved, savedBody) = await As(HttpMethod.Put, $"/relay/{workspaceId}/api/v1/projects/{Package}/workspaces/{draft}/files/config/connections/warehouse.yaml", new { content = file });
+            var (saved, savedBody) = await As(HttpMethod.Put, $"/relay/{workspaceId}/api/v1/workspaces/{Package}/drafts/{draft}/files/config/connections/warehouse.yaml", new { content = file });
             Assert.True(saved is HttpStatusCode.OK or HttpStatusCode.Created, $"{saved} {savedBody}");
-            var routes = $"/api/workspace-catalog/{workspaceId}/{Package}";
+            var routes = $"/api/workspace-catalog/{workspaceId}/{Package}/{Package}";
 
             // the picker: the runner holds no version of sales-dw, so it lists the channels the runner serves, none bound
             var (listed, channels) = await As(HttpMethod.Get, $"{routes}/channels?runner={runnerId}&connection=warehouse");
@@ -80,7 +80,7 @@ public sealed class DraftReadBeforePublishTests
             Assert.Null((string?)channels["default"]);
 
             // Set up for development binds the slot in dev to a copy of the draft's connection
-            var (setUp, setUpBody) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}", new { runner = runnerId, channel = "dev", connection = "warehouse", password = pg.Password, draft });
+            var (setUp, setUpBody) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}/{Package}", new { runner = runnerId, channel = "dev", connection = "warehouse", password = pg.Password, draft });
             Assert.True(setUp == HttpStatusCode.OK && (bool?)setUpBody["bound"] == true, $"{setUp} {setUpBody}\n{runnerProcess.Output}");
             var (_, after) = await As(HttpMethod.Get, $"{routes}/channels?runner={runnerId}&connection=warehouse");
             Assert.Equal("dev", (string?)after["default"]);

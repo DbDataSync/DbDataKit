@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Routing;
 namespace DbDataKit.Authoring;
 
 /// <summary>A project a server serves, as authoring needs to know it: a folder of a workspace, the git repository that holds it.</summary>
-/// <param name="Id">The id the server serves it under: the project's name in its workspace file.</param>
+/// <param name="Id">The project's name in its workspace file, unique in that workspace; the workspace's own name for <see cref="IAuthoringProjects.FindWorkspace"/>.</param>
 /// <param name="Root">The checkout of the workspace the project is in (what a merge changes and a draft starts at).</param>
 /// <param name="RemoteUrl">The address of the git remote the workspace follows, or null when it lives only in this server.</param>
 /// <remarks>
@@ -36,6 +36,9 @@ public sealed record AuthoringProject(string Id, string Root, string? RemoteUrl)
     /// <summary>The project's folder in a draft (or a checkout) whose root is <paramref name="draftRoot"/>: where its kind reads and its file calls write.</summary>
     public string FolderIn(string draftRoot) => Folder == WorkspaceLayout.RootFolder ? draftRoot : Path.Combine(draftRoot, Folder.Replace('/', Path.DirectorySeparatorChar));
 
+    /// <summary>What names the project on the server: its workspace and its name, <c>sales/models</c>. A project's name is unique in its workspace only.</summary>
+    public string Key => $"{Workspace}/{Id}";
+
     /// <summary>A path inside the project as a path inside the repository (what git's history names).</summary>
     public string InRepository(string path) => Folder == WorkspaceLayout.RootFolder ? path : $"{Folder}/{path}";
 }
@@ -43,7 +46,11 @@ public sealed record AuthoringProject(string Id, string Root, string? RemoteUrl)
 /// <summary>What a server tells the authoring calls: which projects it serves and how it reaches a project's remote. Read again on every call, so a project added or removed is served or gone at once.</summary>
 public interface IAuthoringProjects
 {
-    AuthoringProject? Find(string id);
+    /// <summary>The project <paramref name="project"/> of the workspace <paramref name="workspace"/>, or null when the workspace does not serve it.</summary>
+    AuthoringProject? Find(string workspace, string project);
+
+    /// <summary>The whole workspace as the calls that are the workspace's see it (a draft's files, changes, history, commit, push, pull, merge): its root folder, named by the workspace, of no kind; null when the server hosts no such workspace. Its file need not read, so a draft can fix it.</summary>
+    AuthoringProject? FindWorkspace(string workspace);
 
     /// <summary>The login for the project's remote, or null for one that needs none.</summary>
     GitCredential? CredentialFor(AuthoringProject project);
@@ -74,17 +81,29 @@ public sealed record WorkspaceApiOptions(string MailDomain, Action<string>? Endi
 public sealed record WorkspaceChange(string Kind, Workspace Workspace, string ActorId, string ActorName, string? Detail);
 
 /// <summary>
-/// The workspace calls of a server's management API that its operations do not answer, the same for every kind of project (the drafts of a project, a draft's files and its commit are the host's
-/// operations, mapped beside these): <c>POST .../workspaces/{id}/move</c> (<c>{"from","to"}</c>, the owner's, author role, limited by <see cref="WorkspaceFiles"/>: inside the folder, no <c>.git</c>),
-/// <c>GET .../changes</c>, <c>.../history</c>, <c>.../file-history/{**path}</c> and <c>.../file-at/{sha}/{**path}</c> (a viewer's), <c>POST .../push</c> (the owner, author role) and
-/// <c>POST .../merge</c> (the approver role, because it changes what the scheduler and the deploys read).
-/// A project with a git remote is pushed to and never merged inside the server, since the server's copy of a remote is reset to the remote's branch: its merge pushes the draft's branch and answers
-/// where the pull request is opened, and the draft stays. A project without one is merged inside the server, in the author's name. A merge that conflicts changes nothing and answers 409 with the
-/// files. A merged workspace is abandoned. <c>POST .../pull</c> (the owner, author role) updates a draft from its project, from the remote first when it follows one; files that conflict wait for
-/// the person to resolve them and commit, or for <c>POST .../pull/abort</c>.
+/// The calls of a draft that a server's operations do not answer, the same for every kind of project (a workspace's drafts, a draft's files and its commit are the host's operations, mapped
+/// beside these). On the whole draft (<see cref="DraftRoute"/>, <c>/api/v1/workspaces/{workspace}/drafts/{draft}</c>), whose paths are the repository's: <c>POST .../move</c>
+/// (<c>{"from","to"}</c>, the owner's, author role, limited by <see cref="WorkspaceFiles"/>: inside the folder, no <c>.git</c>), <c>GET .../changes</c>, <c>.../history</c>,
+/// <c>.../file-history/{**path}</c> and <c>.../file-at/{sha}/{**path}</c> (a viewer's), <c>POST .../push</c> (the owner, author role) and <c>POST .../merge</c> (the approver role, because it
+/// changes what the scheduler and the deploys read). The file calls (move, file-history, file-at) are also served on one project of the draft (<see cref="ProjectRoute"/>), with paths inside
+/// the project's folder.
+/// A workspace with a git remote is pushed to and never merged inside the server, since the server's copy of a remote is reset to the remote's branch: its merge pushes the draft's branch and
+/// answers where the pull request is opened, and the draft stays. A workspace without one is merged inside the server, in the author's name. A merge that conflicts changes nothing and answers
+/// 409 with the files. A merged draft is abandoned. <c>POST .../pull</c> (the owner, author role) updates a draft from its workspace, from the remote first when it follows one; files that
+/// conflict wait for the person to resolve them and commit, or for <c>POST .../pull/abort</c>.
+/// Design: DbDataWorkspace/README.md#workspaces-and-projects
 /// </summary>
 public static class WorkspaceApi
 {
+    /// <summary>The route of a draft: what is the whole workspace's (its files by their paths in the repository, changes, history, commit, push, pull, merge, events).</summary>
+    public const string DraftRoute = "/api/v1/workspaces/{workspace}/drafts/{draft}";
+
+    /// <summary>The route of one project of a draft: its kind's calls, builds and previews, and its files by their paths inside the project's folder.</summary>
+    public const string ProjectRoute = DraftRoute + "/projects/{project}";
+
+    /// <summary>The project a call names in its route; null for a call on the whole draft.</summary>
+    public static string? ProjectOf(HttpContext context) => context.Request.RouteValues.TryGetValue("project", out var value) ? value as string : null;
+
     public static IResult Refused(AuthorizationDecision decision) => Results.Json(new { error = $"This needs the {decision.Needed.ToString().ToLowerInvariant()} role." }, statusCode: StatusCodes.Status403Forbidden);
 
     /// <summary>
@@ -94,7 +113,7 @@ public static class WorkspaceApi
     /// </summary>
     public static (string Branch, string? PullRequestUrl) PushDraft(IAuthoringProjects projects, AuthoringProject project, string worktree, string branch, OutboundGate? outbound)
     {
-        if (!project.IsRemote) throw new GitOperationException("This project has no git remote to push to; merge it inside the server instead.");
+        if (!project.IsRemote) throw new GitOperationException("This workspace has no git remote to push to; merge it inside the server instead.");
         GitWorkspaceOperations.Push(worktree, branch, projects.CredentialFor(project), outbound is null ? null : remote => outbound.CheckGitRemote("git.push", remote));
         return (branch, GitPullRequestLink.For(project.RemoteUrl, branch));
     }
@@ -139,20 +158,21 @@ public static class WorkspaceApi
     {
         static GitAuthor AuthorOf(ValidatedToken token, string domain) => new(token.SubjectName ?? token.SubjectId, $"{token.SubjectId}@{domain}");
 
-        // the project, the workspace, and whether this caller may do this to it; the failure is the answer
-        IResult? Resolve(string project, string id, HttpContext context, ServerRole needed, bool ownerOnly, out AuthoringProject hosted, out Workspace workspace)
+        // the workspace (or one project of it), the draft, and whether this caller may do this to it; the failure is the answer. `project` null: the call is the whole workspace's, and its
+        // paths are the repository's; a project's calls read and write inside the project's folder
+        IResult? Resolve(string workspaceName, string? project, string id, HttpContext context, ServerRole needed, bool ownerOnly, out AuthoringProject hosted, out Workspace workspace)
         {
             hosted = null!;
             workspace = null!;
-            if (projects.Find(project) is not { } found) return Results.NotFound();
+            if ((project is null ? projects.FindWorkspace(workspaceName) : projects.Find(workspaceName, project)) is not { } found) return Results.NotFound();
             hosted = found;
             var token = context.ManagementToken();
-            // the right to read, and every other role on a project, is held on its workspace
+            // the right to read, and every other role, is held on the workspace
             var decision = ManagementAuthorization.Authorize(token, needed, hosted.Workspace);
             if (!decision.Allowed) return Refused(decision);
             if (workspaces.Find(hosted.Workspace, id) is not { } w) return Results.NotFound();
             workspace = w;
-            return ownerOnly && w.Owner != token.SubjectId ? Results.Json(new { error = "A workspace is its owner's." }, statusCode: StatusCodes.Status403Forbidden) : null;
+            return ownerOnly && w.Owner != token.SubjectId ? Results.Json(new { error = "A draft is its owner's." }, statusCode: StatusCodes.Status403Forbidden) : null;
         }
 
         static IResult Failed(GitOperationException ex) => Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict);
@@ -174,80 +194,84 @@ public static class WorkspaceApi
             options.Changed?.Invoke(new WorkspaceChange(kind, workspace, who.SubjectId, who.SubjectName ?? who.SubjectId, detail));
         }
 
-        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/move", async (string project, string id, HttpContext context) =>
+        // a file's calls: on the whole draft (paths of the repository) and on one project of it (paths inside the project's folder)
+        foreach (var prefix in new[] { DraftRoute, ProjectRoute })
         {
-            if (Resolve(project, id, context, ServerRole.Author, true, out var hosted, out var workspace) is { } refused) return refused;
-            var body = await BodyOf(context);
-            if (Text(body, "from") is not { } from || Text(body, "to") is not { } to) return Results.Json(new { error = "The body is a JSON object with the file's \"from\" and \"to\" paths." }, statusCode: StatusCodes.Status400BadRequest);
-            try
+            app.MapPost(prefix + "/move", async (string workspace, string draft, HttpContext context) =>
             {
-                WorkspaceFiles.Move(hosted.FolderIn(workspaces.RootOf(workspace)), from, to);
-                Told(context, workspace, "file-moved", $"{WorkspaceFiles.Normalize(from)} -> {WorkspaceFiles.Normalize(to)}");
-                return Results.Json(new { from = WorkspaceFiles.Normalize(from), to = WorkspaceFiles.Normalize(to) });
-            }
-            catch (WorkspaceFileException ex) { return FileFailed(ex); }
-        });
+                if (Resolve(workspace, ProjectOf(context), draft, context, ServerRole.Author, true, out var hosted, out var found) is { } refused) return refused;
+                var body = await BodyOf(context);
+                if (Text(body, "from") is not { } from || Text(body, "to") is not { } to) return Results.Json(new { error = "The body is a JSON object with the file's \"from\" and \"to\" paths." }, statusCode: StatusCodes.Status400BadRequest);
+                try
+                {
+                    WorkspaceFiles.Move(hosted.FolderIn(workspaces.RootOf(found)), from, to);
+                    Told(context, found, "file-moved", $"{WorkspaceFiles.Normalize(from)} -> {WorkspaceFiles.Normalize(to)}");
+                    return Results.Json(new { from = WorkspaceFiles.Normalize(from), to = WorkspaceFiles.Normalize(to) });
+                }
+                catch (WorkspaceFileException ex) { return FileFailed(ex); }
+            });
 
-        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/changes", (string project, string id, HttpContext context) =>
+            // the earlier texts of one file (plan 33 SC21e): the commits in which it changed, and its text as one of them committed it; a screen shows it beside the current text and the author puts it into the editor
+            app.MapGet(prefix + "/file-history/{**path}", (string workspace, string draft, string path, HttpContext context) =>
+            {
+                if (Resolve(workspace, ProjectOf(context), draft, context, ServerRole.Viewer, false, out var hosted, out var found) is { } refused) return refused;
+                try
+                {
+                    var normal = WorkspaceFiles.Normalize(path);
+                    return Results.Json(new { path = normal, commits = GitWorkspaceOperations.FileHistory(workspaces.RootOf(found), hosted.InRepository(normal)).Select(c => new { sha = c.Sha, message = c.Message, author = c.AuthorName, when = c.WhenUtc }) });
+                }
+                catch (WorkspaceFileException ex) { return FileFailed(ex); }
+                catch (GitOperationException ex) { return Failed(ex); }
+            });
+
+            app.MapGet(prefix + "/file-at/{sha}/{**path}", (string workspace, string draft, string sha, string path, HttpContext context) =>
+            {
+                if (Resolve(workspace, ProjectOf(context), draft, context, ServerRole.Viewer, false, out var hosted, out var found) is { } refused) return refused;
+                if (sha.Length is < 7 or > 40 || !sha.All(Uri.IsHexDigit)) return Results.Json(new { error = "A commit is named by its hexadecimal id (7 to 40 digits)." }, statusCode: StatusCodes.Status400BadRequest);
+                try
+                {
+                    var normal = WorkspaceFiles.Normalize(path);
+                    var content = GitWorkspaceOperations.FileAt(workspaces.RootOf(found), sha, hosted.InRepository(normal));
+                    return content is null ? Results.Json(new { error = $"{normal} is not a text file of that commit (it has none there, or it is binary or too large)." }, statusCode: StatusCodes.Status404NotFound) : Results.Json(new { path = normal, sha, content });
+                }
+                catch (WorkspaceFileException ex) { return FileFailed(ex); }
+                catch (GitOperationException ex) { return Failed(ex); }
+            });
+        }
+
+        app.MapGet(DraftRoute + "/changes", (string workspace, string draft, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out var hosted, out var workspace) is { } refused) return refused;
+            if (Resolve(workspace, null, draft, context, ServerRole.Viewer, false, out var hosted, out var found) is { } refused) return refused;
             try
             {
-                var root = workspaces.RootOf(workspace);
-                var changes = GitWorkspaceOperations.Changes(root, workspace.ChangesFrom).Select(c => new { path = c.Path, status = c.Status, patch = c.Patch, before = c.Before, after = c.After, sides = c.Sides }).ToList();
+                var root = workspaces.RootOf(found);
+                var changes = GitWorkspaceOperations.Changes(root, found.ChangesFrom).Select(c => new { path = c.Path, status = c.Status, patch = c.Patch, before = c.Before, after = c.After, sides = c.Sides }).ToList();
                 // whether a commit has not taken some of them yet: a merge takes what is committed. `behind` counts the project's commits the draft does not have (for a project that
                 // follows a remote, as of the server's last fetch), so the screen offers the update. An update in progress names the commit it takes in and the files it left to
                 // resolve, those still holding conflict markers among them
                 return Results.Json(new
                 {
                     changes, uncommitted = GitWorkspaceOperations.HasUncommitted(root), behind = ProjectTip(hosted) is { } tip ? GitWorkspaceOperations.Behind(root, tip) : 0,
-                    updating = workspace.Updating, conflicts = workspace.Conflicts, unresolved = GitWorkspaceOperations.Unresolved(root, workspace.Conflicts),
+                    updating = found.Updating, conflicts = found.Conflicts, unresolved = GitWorkspaceOperations.Unresolved(root, found.Conflicts),
                 });
             }
             catch (GitOperationException ex) { return Failed(ex); }
         });
 
-        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/history", (string project, string id, HttpContext context) =>
+        app.MapGet(DraftRoute + "/history", (string workspace, string draft, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out _, out var workspace) is { } refused) return refused;
-            return Results.Json(new { commits = GitWorkspaceOperations.History(workspaces.RootOf(workspace), workspace.Base).Select(c => new { sha = c.Sha, message = c.Message, author = c.AuthorName, when = c.WhenUtc }) });
+            if (Resolve(workspace, null, draft, context, ServerRole.Viewer, false, out _, out var found) is { } refused) return refused;
+            return Results.Json(new { commits = GitWorkspaceOperations.History(workspaces.RootOf(found), found.Base).Select(c => new { sha = c.Sha, message = c.Message, author = c.AuthorName, when = c.WhenUtc }) });
         });
 
-        // the earlier texts of one file (plan 33 SC21e): the commits in which it changed, and its text as one of them committed it; a screen shows it beside the current text and the author puts it into the editor
-        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/file-history/{**path}", (string project, string id, string path, HttpContext context) =>
+        app.MapPost(DraftRoute + "/push", (string workspace, string draft, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out var hosted, out var workspace) is { } refused) return refused;
+            if (Resolve(workspace, null, draft, context, ServerRole.Author, true, out var hosted, out var found) is { } refused) return refused;
+            if (!hosted.IsRemote) return Results.Json(new { error = "This workspace has no git remote to push to; merge it inside the server instead." }, statusCode: StatusCodes.Status409Conflict);
             try
             {
-                var normal = WorkspaceFiles.Normalize(path);
-                return Results.Json(new { path = normal, commits = GitWorkspaceOperations.FileHistory(workspaces.RootOf(workspace), hosted.InRepository(normal)).Select(c => new { sha = c.Sha, message = c.Message, author = c.AuthorName, when = c.WhenUtc }) });
-            }
-            catch (WorkspaceFileException ex) { return FileFailed(ex); }
-            catch (GitOperationException ex) { return Failed(ex); }
-        });
-
-        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/file-at/{sha}/{**path}", (string project, string id, string sha, string path, HttpContext context) =>
-        {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out var hosted, out var workspace) is { } refused) return refused;
-            if (sha.Length is < 7 or > 40 || !sha.All(Uri.IsHexDigit)) return Results.Json(new { error = "A commit is named by its hexadecimal id (7 to 40 digits)." }, statusCode: StatusCodes.Status400BadRequest);
-            try
-            {
-                var normal = WorkspaceFiles.Normalize(path);
-                var content = GitWorkspaceOperations.FileAt(workspaces.RootOf(workspace), sha, hosted.InRepository(normal));
-                return content is null ? Results.Json(new { error = $"{normal} is not a text file of that commit (it has none there, or it is binary or too large)." }, statusCode: StatusCodes.Status404NotFound) : Results.Json(new { path = normal, sha, content });
-            }
-            catch (WorkspaceFileException ex) { return FileFailed(ex); }
-            catch (GitOperationException ex) { return Failed(ex); }
-        });
-
-        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/push", (string project, string id, HttpContext context) =>
-        {
-            if (Resolve(project, id, context, ServerRole.Author, true, out var hosted, out var workspace) is { } refused) return refused;
-            if (!hosted.IsRemote) return Results.Json(new { error = "This project has no git remote to push to; merge it inside the server instead." }, statusCode: StatusCodes.Status409Conflict);
-            try
-            {
-                var (branch, link) = PushDraft(projects, hosted, workspaces.RootOf(workspace), workspace.Branch, options.Outbound);
-                Told(context, workspace, "pushed", branch);
+                var (branch, link) = PushDraft(projects, hosted, workspaces.RootOf(found), found.Branch, options.Outbound);
+                Told(context, found, "pushed", branch);
                 // where the person opens the pull request: a link built from the remote's address (GitHub, Azure DevOps, GitLab), null for any other remote
                 return Results.Json(new { pushed = true, branch, pull_request_url = link });
             }
@@ -258,45 +282,45 @@ public static class WorkspaceApi
 
         // an update of the draft from its project (from the remote, for a project that follows one): the owner's, author role. Files that conflict are left with both texts for the
         // person to resolve, and the answer names them; the commit that follows ends the update, and .../pull/abort puts the draft back
-        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/pull", (string project, string id, HttpContext context) =>
+        app.MapPost(DraftRoute + "/pull", (string workspace, string draft, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Author, true, out var hosted, out var workspace) is { } refused) return refused;
+            if (Resolve(workspace, null, draft, context, ServerRole.Author, true, out var hosted, out var found) is { } refused) return refused;
             try
             {
-                var (_, result) = UpdateDraft(projects, workspaces, hosted, workspace, AuthorOf(context.ManagementToken(), options.MailDomain));
+                var (_, result) = UpdateDraft(projects, workspaces, hosted, found, AuthorOf(context.ManagementToken(), options.MailDomain));
                 var status = StatusName(result.Status);
-                if (result.Status != GitPullStatus.UpToDate) Told(context, workspace, "updated", result.Status == GitPullStatus.Conflicts ? $"conflicts in {string.Join(", ", result.Conflicts)}" : $"{status} to {result.Sha}");
+                if (result.Status != GitPullStatus.UpToDate) Told(context, found, "updated", result.Status == GitPullStatus.Conflicts ? $"conflicts in {string.Join(", ", result.Conflicts)}" : $"{status} to {result.Sha}");
                 return Results.Json(new { status, sha = result.Sha, conflicts = result.Conflicts });
             }
             // recovery: the person is answered with git's, the remote's or the outbound list's refusal, and the draft is as it was
             catch (Exception ex) when (ex is GitOperationException or GitRemoteException or OutboundRefusedException) { return Failed(new GitOperationException(ex.Message, ex)); }
         });
 
-        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/pull/abort", (string project, string id, HttpContext context) =>
+        app.MapPost(DraftRoute + "/pull/abort", (string workspace, string draft, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Author, true, out _, out var workspace) is { } refused) return refused;
+            if (Resolve(workspace, null, draft, context, ServerRole.Author, true, out _, out var found) is { } refused) return refused;
             try
             {
-                GitWorkspaceOperations.AbortPull(workspaces.RootOf(workspace));
-                workspaces.Save(workspace with { Updating = null, Conflicts = [] });
+                GitWorkspaceOperations.AbortPull(workspaces.RootOf(found));
+                workspaces.Save(found with { Updating = null, Conflicts = [] });
                 return Results.Json(new { aborted = true });
             }
             // recovery: the person is answered with git's refusal
             catch (GitOperationException ex) { return Failed(ex); }
         });
 
-        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/merge", (string project, string id, HttpContext context) =>
+        app.MapPost(DraftRoute + "/merge", (string workspace, string draft, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Approver, false, out var hosted, out var workspace) is { } refused) return refused;
+            if (Resolve(workspace, null, draft, context, ServerRole.Approver, false, out var hosted, out var found) is { } refused) return refused;
             if (hosted.IsRemote)
             {
                 // a project that follows a remote is merged where the remote lives: the merge pushes the draft's branch and answers where the pull request is opened; the draft stays
-                if (GitWorkspaceOperations.HasUncommitted(workspaces.RootOf(workspace)))
-                    return Failed(new GitOperationException("The workspace has changes that are not committed; commit them first, so the pull request holds them."));
+                if (GitWorkspaceOperations.HasUncommitted(workspaces.RootOf(found)))
+                    return Failed(new GitOperationException("The draft has changes that are not committed; commit them first, so the pull request holds them."));
                 try
                 {
-                    var (branch, link) = PushDraft(projects, hosted, workspaces.RootOf(workspace), workspace.Branch, options.Outbound);
-                    Told(context, workspace, "pushed", branch);
+                    var (branch, link) = PushDraft(projects, hosted, workspaces.RootOf(found), found.Branch, options.Outbound);
+                    Told(context, found, "pushed", branch);
                     return Results.Json(new { merged = false, pushed = true, branch, pull_request_url = link });
                 }
                 // recovery: the approver is answered with the push's refusal, and the draft stays
@@ -305,11 +329,11 @@ public static class WorkspaceApi
             try
             {
                 var approver = context.ManagementToken();
-                var merged = GitWorkspaceOperations.Merge(hosted.Root, workspace.Branch, AuthorOf(approver, options.MailDomain));
-                if (!merged.Merged) return Results.Json(new { error = "The workspace conflicts with the project's branch; nothing was merged.", conflicts = merged.Conflicts }, statusCode: StatusCodes.Status409Conflict);
-                options.Ending?.Invoke(workspaces.RootOf(workspace));
-                workspaces.Abandon(workspace, hosted.Root);
-                options.Changed?.Invoke(new WorkspaceChange("merged", workspace, approver.SubjectId, approver.SubjectName ?? approver.SubjectId, merged.Sha));
+                var merged = GitWorkspaceOperations.Merge(hosted.Root, found.Branch, AuthorOf(approver, options.MailDomain));
+                if (!merged.Merged) return Results.Json(new { error = "The draft conflicts with the workspace's branch; nothing was merged.", conflicts = merged.Conflicts }, statusCode: StatusCodes.Status409Conflict);
+                options.Ending?.Invoke(workspaces.RootOf(found));
+                workspaces.Abandon(found, hosted.Root);
+                options.Changed?.Invoke(new WorkspaceChange("merged", found, approver.SubjectId, approver.SubjectName ?? approver.SubjectId, merged.Sha));
                 return Results.Json(new { merged = true, sha = merged.Sha, fast_forward = merged.FastForward });
             }
             catch (GitOperationException ex) { return Failed(ex); }

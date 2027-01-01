@@ -51,9 +51,9 @@ describe('installing a library or a driver into a Sync draft', () => {
 })
 
 describe('a library validated on a Runner', () => {
-  const place = { workspaceServer: 'ws-1', project: 'orders-set', workspace: 'draft', runner: 'r-1', channel: 'dev' }
+  const place = { workspaceServer: 'ws-1', project: 'orders-set', draft: 'draft', runner: 'r-1', channel: 'dev' }
   const answer: LibraryValidation = { library: 'MySqlConnector', connection: 'dw', ok: true, stagingProvider: 'mysql-load-data', writer: 'mysql-upsert', rowsWritten: 3, message: null }
-  const summary = (status: string, message: string | null = null): BuildSummary => ({ id: 'b-3', workspace: 'draft', status, commit: null, requested_by: 'ana', message, requested: '', started: null, finished: null })
+  const summary = (status: string, message: string | null = null): BuildSummary => ({ id: 'b-3', draft: 'draft', status, commit: null, requested_by: 'ana', message, requested: '', started: null, finished: null })
   const runAnswer = (state: RunAnswer<LibraryValidation>['state'], extra: Partial<RunAnswer<LibraryValidation>> = {}): RunAnswer<LibraryValidation> =>
     ({ state, run_id: 'r-7', runner: 'r-1', runner_name: 'jobs', channel: 'dev', production: false, link: '/servers/r-1/runs/r-7', ...extra })
   const fake = (over: Partial<RunnerTaskCalls<LibraryValidation>> = {}) => {

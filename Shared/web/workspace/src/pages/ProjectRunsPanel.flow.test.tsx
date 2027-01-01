@@ -26,7 +26,7 @@ function fakeConsole() {
     const url = new URL(String(input), 'http://localhost')
     const path = decodeURIComponent(url.pathname)
     if (path === '/api/deploys') {
-      return reply({ deploys: [{ id: deploy, workspace_server: 'ws-1', project: 'p', workspace: 'd', build: 'b1', item: OPERATIONS_ROUTE, kind: 'build', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: OPERATIONS_ROUTE, name: 'p-ops', channel: 'prod', version: 3, mode: 'stage', tasks: ['apply_plan', 'ack', 'sample_data', 'seeds'], outcome: 'ok' }] })
+      return reply({ deploys: [{ id: deploy, workspace_server: 'ws-1', workspace: 'p', project: 'p', draft: 'd', build: 'b1', item: OPERATIONS_ROUTE, kind: 'build', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: OPERATIONS_ROUTE, name: 'p-ops', channel: 'prod', version: 3, mode: 'stage', tasks: ['apply_plan', 'ack', 'sample_data', 'seeds'], outcome: 'ok' }] })
     }
     if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }])
     if (path.endsWith('/production-read-warning')) return reply({ warning: null })

@@ -103,7 +103,7 @@ test('a build draft with no binding offers Set up for development, which binds d
   await expect(page.getByTestId('wsp-channel-picker')).toHaveAttribute('data-channel', 'dev')
   // the login went to the console's own route only, with the draft, and is not on the page
   const logins = reads.sent.filter((s) => s.body.includes(PASSWORD))
-  expect(logins.map((s) => s.path)).toEqual(['/api/workspace-dev-logins/ws-1/sales-dw'])
+  expect(logins.map((s) => s.path)).toEqual(['/api/workspace-dev-logins/ws-1/sales-dw/sales-dw'])
   expect(JSON.parse(logins[0]!.body).draft).toMatch(/-reads$/)
   expect(await page.content()).not.toContain(PASSWORD)
   await page.getByTestId('wsp-setup-open').click()

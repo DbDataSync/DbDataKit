@@ -51,9 +51,8 @@ public sealed partial class WorkspaceBuilds : IDisposable
         this.log = log;
         Objects = new ContentFolder(Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceBuildsFolder, ObjectsFolder));
         // a build that was queued or running when the server stopped will not finish: say so, instead of leaving it running for ever
-        foreach (var project in store.Projects())
-            foreach (var build in store.Builds(project.Id, null, 200).Where(b => WorkspaceBuildStatus.IsBusy(b.Status)))
-                store.SetBuildStatus(build.Id, WorkspaceBuildStatus.Failed, "The server stopped while this build was waiting or running. Build again.");
+        foreach (var build in store.BusyBuilds())
+            store.SetBuildStatus(build.Id, WorkspaceBuildStatus.Failed, "The server stopped while this build was waiting or running. Build again.");
     }
 
     /// <summary>
@@ -85,7 +84,10 @@ public sealed partial class WorkspaceBuilds : IDisposable
     /// </summary>
     public ContentFolder Objects { get; }
 
-    public string FolderOf(string project, Guid id) => Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceBuildsFolder, project, id.ToString("D"));
+    public string FolderOf(string project, Guid id) => Path.Combine(directory, DbDataKit.Recovery.RecoveryFiles.WorkspaceBuildsFolder, project.Replace('/', Path.DirectorySeparatorChar), id.ToString("D"));
+
+    /// <summary>The project's name in its workspace, from the key a build's row names it by (<see cref="AuthoringProject.Key"/>, <c>sales/models</c>).</summary>
+    public static string NameOf(string key) => key[(key.IndexOf('/') + 1)..];
 
     public string AppFolderOf(string project, Guid id) => Path.Combine(FolderOf(project, id), "app");
 
@@ -113,7 +115,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
 
         var current = settings();
         var (commit, dirty) = Head(workspaces.RootOf(workspace));
-        var row = store.RequestBuild(project.Id, workspace.Id, requestedBy, commit);
+        var row = store.RequestBuild(project.Key, workspace.Id, requestedBy, commit);
         lock (running)
         {
             running.RemoveAll(t => t.IsCompleted);
@@ -132,7 +134,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
         if (!projectKind.Produces) throw new WorkspaceBuildException($"A {kind} project is not built here: it is checked, and has nothing to publish.", 409);
         var root = project.FolderIn(workspaces.RootOf(workspace));
         var (commit, dirty) = Head(workspaces.RootOf(workspace));
-        var row = store.RequestBuild(project.Id, workspace.Id, requestedBy, commit);
+        var row = store.RequestBuild(project.Key, workspace.Id, requestedBy, commit);
         lock (running)
         {
             running.RemoveAll(t => t.IsCompleted);
@@ -164,7 +166,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
                 if (findings.Any(d => d.IsError)) artifact = new(false, findings.First(d => d.IsError).Message, findings);
                 else
                 {
-                    var made = await projectKind.ProduceAsync(root, row.Project, ArtifactFolderOf(row.Project, row.Id), limit.Token);
+                    var made = await projectKind.ProduceAsync(root, NameOf(row.Project), ArtifactFolderOf(row.Project, row.Id), limit.Token);
                     artifact = made with { Diagnostics = [.. findings, .. made.Diagnostics] };
                     if (made.Succeeded) KeepOnce(row);
                 }

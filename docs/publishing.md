@@ -85,28 +85,29 @@ The Workspace server does not hold a publisher key. The calls it had for sending
 | `POST .../builds/{b}/run`, `GET .../builds/{b}/runs/{run}` | `POST /api/deploys/{id}/runs`, `GET /api/deploys/{id}/runs/{run}` |
 | `POST .../builds/{b}/binding-test` | `POST /api/deploys/{id}/binding-test` |
 | `POST .../builds/{b}/contract` | `POST /api/deploys/{id}/contract` |
-| `POST .../catalog/refresh` | **Refresh** from a Gateway on the Catalog tab, or `POST /api/workspace-catalog/{workspace}/{project}/gateway-read` |
+| `POST .../catalog/refresh` | **Refresh** from a Gateway on the Catalog tab, or `POST /api/workspace-catalog/{server}/{workspace}/{project}/gateway-read` |
 | `GET /api/v1/publish-targets` | `GET /api/instances`: the Runners and Gateways the console manages |
 | `GET`, `PUT`, `DELETE /api/v1/publisher-keys/{name}`, `POST .../pair` | none: the suite's signer signs each version the console deploys ([Who signs a version](#who-signs-a-version)) |
 
 The Workspace server's former command `publisher` (its verbs `pair` and `list`) answers the same way and exits with code 2.
 
-Example: a script sends `POST /api/v1/projects/orders/workspaces/ana-draft/builds/4f1c.../publish` to the Workspace server. It answers 410 with
+Example: a script sends `POST /api/v1/workspaces/orders/drafts/ana-draft/projects/orders/builds/4f1c.../publish` to the Workspace server. It answers 410 with
 "The Workspace server never calls a Runner or a Gateway and does not hold a publisher key; the console does this, as the signed-in person: deploy
 the build from the Builds tab, or with the console's POST /api/deploys." The console's relay does not pass these calls.
 
-1. The person asks the console: `POST /api/deploys` with the Workspace server, the project, the workspace, the build and the target, and what the
+1. The person asks the console: `POST /api/deploys` with the Workspace server, the `workspace`, the `project` (its name in the workspace), the
+   `draft` the build was made in, the `build` and the `target`, and what the
    kind's deploy takes (for a Runner the `channel`, `serve`, `expectedVersion`, `bind`; for a Gateway the `channel`, `dataSource` and `adopt`; the `model` of a
    Store build; for an app sent as a preview, the instance it `previews` and optionally the preview's `previewName` and `channel`; a `note`).
    A deploy to a Gateway publishes, reads and binds in the `channel` it names, and in `prod` when it names none; a channel that is not on the
    install's channels list is refused before anything is read. An app that is not a preview goes through the Gateway's route for that channel
    (`PUT /api/v1/apps/{app}/channels/{channel}`), or `PUT /api/v1/apps/{app}` for `prod`. The Gateway serves models, data sources, dashboards and
    reports from `prod` only, so a version deployed to another channel waits there until a release promotes it to `prod`.
-2. The console asks the Workspace server for the project as the person (`GET /api/v1/projects/{project}`). The Workspace server answers a person who
+2. The console asks the Workspace server for the project as the person (`GET /api/v1/workspaces/{workspace}/projects/{project}`). The Workspace server answers a person who
    may read the project: one with the viewer role, or a role above it, on the project or on the whole server. Otherwise the deploy is refused in the
    Workspace server's words: "Workspace does not let you read the project 'orders': This needs the viewer role." The console also checks that the
    target is a registered Runner or Gateway. The console asks for no other role. The target decides what the person may do there (step 6).
-3. The console reads `GET /api/v1/projects/{project}/workspaces/{workspace}/builds/{build}/contents` from the Workspace server, as the person. The
+3. The console reads `GET /api/v1/workspaces/{workspace}/drafts/{draft}/projects/{project}/builds/{build}/contents` from the Workspace server, as the person. The
    answer has the build record and the items the build holds to send. A build that did not succeed is refused: "This build is failed, so there is
    nothing to publish. Only a build that succeeded is published."
 4. The console picks the item that the kind's route to the target's product takes (`GET /api/v1/project-kinds`). A kind that does not go to that
@@ -120,9 +121,10 @@ the build from the Builds tab, or with the console's POST /api/deploys." The con
    do there: a Runner or a Gateway takes a version from a person who holds its publisher or administrator role, and records them as the publisher.
    Each version is signed by the suite's signer with the publisher key over its manifest, its files and the build record
    ([Who signs a version](#who-signs-a-version)). A target whose policy does not name the key refuses the version, and the deploy keeps its words.
-7. The console keeps the deploy (the `deploys` state module) and audits it as `build.deploy`. `GET /api/deploys?workspace_server=&project=&workspace=&build=`
-   lists the deploys of a Workspace server's builds, newest first. A refused deploy is kept too, with the target's words. Anyone signed in to the
-   console can read this list, for every project: each deploy shows its build record (the commit, the workspace, what the validators found), the
+7. The console keeps the deploy (the `deploys` state module) and audits it as `build.deploy`. `GET /api/deploys?workspace_server=&workspace=&project=&draft=&build=`
+   lists the deploys of a Workspace server's builds, newest first; each part named narrows the list, so `workspace` and `draft` alone list the
+   deploys of every project of that draft. A refused deploy is kept too, with the target's words. Anyone signed in to the
+   console can read this list, for every project: each deploy shows its workspace, project and draft, and its build record (the commit, what the validators found), the
    Runner, the channel and the version. The calls on one deploy are checked against the project ([Runs of a deployed build](#runs-of-a-deployed-build)).
 
 A deploy to a Runner and the calls on it are operations of the console, which an agent calls as the person through `/mcp`
@@ -145,7 +147,7 @@ Example: Ana stages build `4f1c...` of the Sync project `orders` on the Runner `
 
 ```
 POST /api/deploys
-{"workspaceServer": "Workspace", "project": "orders", "workspace": "draft-1", "build": "4f1c...", "target": "jobs",
+{"workspaceServer": "Workspace", "workspace": "orders", "project": "orders", "draft": "draft-1", "build": "4f1c...", "target": "jobs",
  "channel": "dev", "bind": {"source": "erp"}}
 ```
 
@@ -165,7 +167,7 @@ Example: Ana sends build `7d20...` of the app `sales` as a preview of the instan
 
 ```
 POST /api/deploys
-{"workspaceServer": "Workspace", "project": "sales", "workspace": "draft-3", "build": "7d20...", "target": "edge", "previews": "sales"}
+{"workspaceServer": "Workspace", "workspace": "sales", "project": "sales", "draft": "draft-3", "build": "7d20...", "target": "edge", "previews": "sales"}
 ```
 
 The answer's `deployed` has `channel` `dev`, the app's `version`, `instance` `sales-draft-3`, `previews` `sales` and `preview_address`,
@@ -253,7 +255,7 @@ on the connection `warehouse`:
 
 ```
 POST /api/deploys
-{"workspaceServer": "Workspace", "project": "sales", "workspace": "draft-2", "build": "9c2e...", "target": "jobs", "channel": "prod", "serve": true}
+{"workspaceServer": "Workspace", "workspace": "sales", "project": "sales", "draft": "draft-2", "build": "9c2e...", "target": "jobs", "channel": "prod", "serve": true}
 
 409 {"error": "The preflight of version 4 found 1 error, so it was not activated in prod: warehouse: marts.dim_region is not on the connection ...",
      "deployed": {"mode": "stage", "version": 4, "preflight": {"run": "0193...", "link": "/servers/jobs/runs?run=0193...", "errors": 1, "warnings": 0,
@@ -406,7 +408,7 @@ The person approves the statements of a dry run, and the run that follows is of 
 serves version 2 of `shop-ops`, and Ana stages version 3, whose seed table `ref.country` has a wider `code`. **Dry run** of `seeds` reports
 version 3's `CREATE TABLE`, and **Apply** runs version 3 with it. **Run now** of the refresh package's tasks runs what `prod` serves.
 
-Each tab takes the newest deploy of a build of the draft that the Runner took (`GET /api/deploys?workspace_server=&project=&workspace=`). A refused
+Each tab takes the newest deploy of a build of the draft that the Runner took (`GET /api/deploys?workspace_server=&workspace=&project=&draft=`). A refused
 deploy and a deploy to a Gateway are skipped. When no deploy put a version on a Runner, the tab says to publish the build first.
 
 The calls name the deploy by its id. For each call the console first asks the Workspace server for the deploy's project as the person, as a deploy

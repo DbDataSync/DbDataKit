@@ -24,7 +24,7 @@ function fakeConsole() {
   const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost')
     const path = decodeURIComponent(url.pathname)
-    const draft = '/relay/ws-1/api/v1/projects/sales/workspaces/ws'
+    const draft = '/relay/ws-1/api/v1/workspaces/sales/drafts/ws'
     if (path === '/api/deploys') {
       return reply({ deploys: [{ id: 'd-ops', route: 'operations-package', product: 'runner', outcome: 'ok', name: 'sales-ops', channel: 'dev', version: 3, build: 'b', target: 'r-1', target_name: 'runners-eu', tasks: ['deploy_plan', 'apply_plan'] }] })
     }

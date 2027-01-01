@@ -5,7 +5,7 @@ import { readRecording } from '@dbdatakit/shell'
 import { RunRecordingsView, type OpenReview, type RunRecordingsViewProps } from './RunRecordings'
 
 const recording = { slot: 'supplier', connection: 'supplier-api', entries: 3, size: 900, stopped: null, recorded: '2026-12-24T10:00:00Z' }
-const origin = { instance: 'workspace-1', project: 'orders', workspace: 'ana-supplier' }
+const origin = { instance: 'workspace-1', workspace: 'orders', project: 'orders', draft: 'ana-supplier' }
 const text = JSON.stringify({ schema: 'http-recording/1', entries: [{ request: { method: 'GET', url: 'https://api.supplier.example/v1/orders' }, response: { status: 200, json: { orders: [1] } } }] })
 const review: OpenReview = { slot: 'supplier', text, recording: readRecording(text)! }
 

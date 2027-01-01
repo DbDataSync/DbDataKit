@@ -1,8 +1,9 @@
 import type { ComponentType } from 'react'
+import { splitProjectKey } from './api'
 
 /**
  * A kind's Designer: its own screens over a draft, beside the Files area every kind has (`DbDataWorkspace/README.md`, "A project's two areas").
- * `Navigation` draws the kind's entries in the project's navigation; `Page` draws what is under `/:project/:draft/designer/` and routes the rest of
+ * `Navigation` draws the kind's entries in the project's navigation; `Page` draws what is under `/:workspace/:project/:draft/designer/` and routes the rest of
  * the address itself (`rest` is the address after `designer/`, empty for the Designer's landing page). Both read and write the draft through
  * `useDraft`, and link with `designerPath` and `filesPath`.
  */
@@ -35,7 +36,8 @@ export function unregisterDesigner(kind: string): void {
 }
 
 const enc = encodeURIComponent
-const draftPath = (project: string, id: string) => `/${enc(project)}/${enc(id)}`
+/** A draft's page for one project: `/<workspace>/<project>/<draft>`, from the key the screens hold the project by. */
+export const draftPath = (project: string, id: string) => { const p = splitProjectKey(project); return `/${enc(p.workspace)}/${enc(p.project)}/${enc(id)}` }
 
 /** The address of a place in a draft's Designer, `rest` after `designer/` (each part escaped). */
 export const designerPath = (project: string, id: string, rest = '') =>

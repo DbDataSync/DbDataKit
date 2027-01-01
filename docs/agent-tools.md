@@ -417,7 +417,9 @@ A build of a Workspace project goes to a Runner through the console, and its run
 These calls are operations of the console. The Builds, Runs, Deploy and Provisioning tabs of a Workspace project call them as the signed-in person,
 and an agent calls the same tools through `/mcp`. Each tool needs only `viewer` on the console. The console asks the Workspace server whether you may
 read the project the build comes from, and the Runner, or for `deploy_handover` the Gateway, decides what you may do there: publish a version, run a task, test a login or activate a
-version. A refusal of either is the tool's error, in that server's words.
+version. A refusal of either is the tool's error, in that server's words. A build is named by its Workspace server (`workspace_server`), its
+`workspace`, its `project` (the project's name in the workspace), the `draft` it was made in and its `build`; `deploy_list` takes the same names
+to narrow its list, and each deploy it lists names them too.
 
 | Tool | What it does |
 | --- | --- |
@@ -549,13 +551,13 @@ with the name the console lists the Workspace under.
 | --- | --- | --- |
 | `project_list_on_workspace` | lists the projects, with their kinds and how many drafts each has | viewer on the Workspace |
 | `project_create_on_workspace` | makes a project of a kind (`app`, `build`, `store`, `sync`, `integration`) from the kind's starter | admin on the Workspace |
-| `workspace_list_on_workspace` | lists a project's drafts, with their owners | viewer in the project |
-| `workspace_create_on_workspace` | makes a draft of a project: your own branch, started from the project's current commit | author in the project |
-| `workspace_abandon_on_workspace` | abandons your own draft, with what was not merged | author in the project |
-| `workspace_changes_on_workspace` | lists the files a draft changed, and whether some are not committed yet | viewer in the project |
-| `workspace_commit_on_workspace` | commits your own draft's changes, in your name | author in the project |
-| `workspace_merge_on_workspace` | merges a draft into its project, in your name; a conflict changes nothing | approver in the project |
-| `workspace_check_on_workspace` | checks a draft with its kind's validators, each finding with its file and line | viewer in the project |
+| `draft_list_on_workspace` | lists a workspace's drafts, with their owners | viewer in the workspace |
+| `draft_create_on_workspace` | makes a draft of a workspace: your own branch, started from the workspace's current commit | author in the workspace |
+| `draft_abandon_on_workspace` | abandons your own draft, with what was not merged | author in the workspace |
+| `draft_changes_on_workspace` | lists the files a draft changed, and whether some are not committed yet | viewer in the workspace |
+| `draft_commit_on_workspace` | commits your own draft's changes, in your name | author in the workspace |
+| `draft_merge_on_workspace` | merges a draft into its workspace, in your name; a conflict changes nothing | approver in the workspace |
+| `draft_check_on_workspace` | checks one project of a draft with its kind's validators, each finding with its file and line | viewer in the workspace |
 | `matrix_show_on_workspace` | shows how each engine of a build draft's connections supports each construct of DuckDB's SQL | viewer in the project |
 | `model_columns_on_workspace` | turns the columns a query on a build project's connection returns into the types a model declares | viewer in the project |
 | `conversation_run_on_workspace` | runs an agent project's scripted test conversations, with no model called, and answers each turn's calls, answer, what was given and which checks held | viewer in the project |
@@ -568,7 +570,8 @@ with the name the console lists the Workspace under.
 | `build_start_on_workspace` | starts a build of a draft: the kind's check, then what the project publishes | author in the project |
 | `build_show_on_workspace` | shows a build's status and, once it ended, its findings | viewer in the project |
 
-Every tool that acts in a project takes the project's id as `project`, and a draft's id as `workspace`. A draft is its owner's: a write, a
+Every tool that acts in a draft takes the workspace as `workspace`, the draft's id as `draft`, and a project's name in the workspace as
+`project`. A draft is its owner's: a write, a
 commit or an abandon of someone else's draft is refused with "A workspace is its owner's." A change waits in your inbox like any other agent's
 change, and the Workspace runs it as you once you approve it. The Workspace records each change it runs in its management audit as yours, with the agent's MCP client in the entry's details.
 
@@ -576,9 +579,9 @@ A role in the project is a role you hold on the whole Workspace or in that proje
 the project `sales`. Bo's agent may call `file_write_on_workspace` in `sales` and is refused it in `orders`, as Bo is on the Files screen
 ([Who may run an operation](#who-may-run-an-operation)).
 
-Example: Ana asks her agent to add a model to the Store project `territories`. The agent calls `workspace_create_on_workspace`,
-`file_write_on_workspace` and `workspace_commit_on_workspace`, and each call waits in Ana's inbox until she approves it. The agent then calls
-`workspace_check_on_workspace` and `build_start_on_workspace`, and reads the build's findings with `build_show_on_workspace`. Publishing the
+Example: Ana asks her agent to add a model to the Store project `territories`. The agent calls `draft_create_on_workspace`,
+`file_write_on_workspace` and `draft_commit_on_workspace`, and each call waits in Ana's inbox until she approves it. The agent then calls
+`draft_check_on_workspace` and `build_start_on_workspace`, and reads the build's findings with `build_show_on_workspace`. Publishing the
 build is done on the console's Builds tab: an agent cannot publish a build yet. An agent cannot preview a build or ask for a Build draft's
 compile or sample yet either.
 

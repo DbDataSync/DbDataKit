@@ -25,7 +25,7 @@ public sealed class ConsoleDraftBindingTest(ConsoleCatalogRead projects, Console
     /// Checks the request, asks the Workspace server for the project's package as the person, then the Runner's test of the connection's slot in the channel as the person. 200 with the Runner's answer and its steps; a refusal of the
     /// console (400, 404, 409) before anything is sent; a refusal of the Workspace server or the Runner with its own words.
     /// </summary>
-    public async Task<CatalogReadAnswer> TestAsync(string workspace, string project, DraftBindingTestBody body, string personId, CancellationToken ct)
+    public async Task<CatalogReadAnswer> TestAsync(string server, string workspace, string project, DraftBindingTestBody body, string personId, CancellationToken ct)
     {
         if (ConsoleCatalogRead.SlotProblem(body.Connection) is { } bad) return CatalogReadAnswer.Error(400, bad.Replace("to read", "to test", StringComparison.Ordinal));
         if (!PackageManifestValidator.NameRule.IsMatch(body.Channel ?? "")) return CatalogReadAnswer.Error(400, "Name the channel to test in: `channel` (lower-case letters, digits, - and _).");
@@ -33,7 +33,7 @@ public sealed class ConsoleDraftBindingTest(ConsoleCatalogRead projects, Console
         if (role is not ("default" or "read" or "write")) return CatalogReadAnswer.Error(400, "The role of the login to test is `default`, `read` or `write`.");
         if (string.IsNullOrWhiteSpace(body.Runner)) return CatalogReadAnswer.Error(400, "Name the Runner to test on: `runner`.");
 
-        var (package, refused) = await projects.PackageAsync(workspace, project, ct);
+        var (package, refused) = await projects.PackageAsync(server, workspace, project, ct);
         if (refused is not null) return refused;
         var (target, problem) = await projects.RunnerAsync(body.Runner, ct);
         if (problem is not null) return problem;
@@ -43,12 +43,12 @@ public sealed class ConsoleDraftBindingTest(ConsoleCatalogRead projects, Console
         if (status != 200 || answer is not JsonObject tested || tested["ok"] is not JsonValue okValue || !okValue.TryGetValue<bool>(out var ok))
         {
             var passed = ConsoleCatalogRead.Passed(status, answer, $"{target!.Name} did not test the slot '{slot}'.");
-            Audit(personId, target!, workspace, project, package!, body.Channel!, slot, AuditEvent.Refused, new { error = (string?)passed.Body["error"] });
+            Audit(personId, target!, server, workspace, project, package!, body.Channel!, slot, AuditEvent.Refused, new { error = (string?)passed.Body["error"] });
             return passed;
         }
 
         var step = (string?)tested["step"];
-        Audit(personId, target!, workspace, project, package!, body.Channel!, slot, ok ? AuditEvent.Ok : AuditEvent.Failed, new { step });
+        Audit(personId, target!, server, workspace, project, package!, body.Channel!, slot, ok ? AuditEvent.Ok : AuditEvent.Failed, new { step });
         return new(200, new JsonObject
         {
             ["package"] = package, ["connection"] = body.Connection, ["slot"] = slot, ["channel"] = body.Channel, ["production"] = projects.IsProduction(body.Channel), ["role"] = role,
@@ -72,7 +72,7 @@ public sealed class ConsoleDraftBindingTest(ConsoleCatalogRead projects, Console
         })]);
     }
 
-    private void Audit(string personId, RegisteredInstance runner, string workspace, string project, string package, string channel, string slot, string outcome, object result) =>
+    private void Audit(string personId, RegisteredInstance runner, string server, string workspace, string project, string package, string channel, string slot, string outcome, object result) =>
         audit.Record(new AuditEvent("user", personId, ConsoleDeployRuns.BindingTestVerb, outcome, TargetKind: "server", TargetId: runner.InstanceId,
-            Detail: JsonSerializer.Serialize(new { workspace_server = workspace, project, what = $"{package}/{channel}/{slot} on {runner.Name}", result })));
+            Detail: JsonSerializer.Serialize(new { workspace_server = server, workspace, project, what = $"{package}/{channel}/{slot} on {runner.Name}", result })));
 }

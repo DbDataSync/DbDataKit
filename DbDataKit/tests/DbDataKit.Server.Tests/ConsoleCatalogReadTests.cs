@@ -70,7 +70,7 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
 
     /// <summary>A Workspace server's project route: <c>crm-to-dw</c> (a sync project, its package), <c>sales-dw</c> and <c>legacy-dw</c> (build projects the Runner holds no version of), <c>site</c> (an app, no package), <c>payroll</c> (the person may not read it).</summary>
     private void MapWorkspace(WebApplication server) =>
-        server.MapGet("/api/v1/projects/{project}", (string project, HttpContext c) =>
+        server.MapGet("/api/v1/workspaces/{project}/projects/{name}", (string project, HttpContext c) =>
         {
             reached.Enqueue($"workspace GET {project} by {c.ManagementToken().SubjectName}");
             return project switch
@@ -185,7 +185,7 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
         return (response.StatusCode, JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject());
     }
 
-    private const string Base = $"/api/workspace-catalog/{WorkspaceId}/crm-to-dw";
+    private const string Base = $"/api/workspace-catalog/{WorkspaceId}/crm-to-dw/crm-to-dw";
 
     [Fact]
     public async Task The_settings_of_a_source_are_read_for_the_person_by_the_built_in_task_and_passed_on_as_text()
@@ -211,14 +211,14 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
         Assert.Contains(reached, r => r == "workspace GET crm-to-dw by Ada Admin");
 
         // a project the Workspace server does not have is not listed
-        var (_, none) = await Call(HttpMethod.Get, $"/api/workspace-catalog/{WorkspaceId}/unknown/channels?runner={RunnerId}&connection=crm");
+        var (_, none) = await Call(HttpMethod.Get, $"/api/workspace-catalog/{WorkspaceId}/unknown/unknown/channels?runner={RunnerId}&connection=crm");
         Assert.Contains("no project 'unknown'", (string)none["error"]!);
     }
 
     [Fact]
     public async Task The_picker_lists_every_channel_the_runner_serves_with_the_bindings_it_holds_for_the_package()
     {
-        var (status, body) = await Call(HttpMethod.Get, $"/api/workspace-catalog/{WorkspaceId}/sales-dw/channels?runner={RunnerId}&connection=warehouse");
+        var (status, body) = await Call(HttpMethod.Get, $"/api/workspace-catalog/{WorkspaceId}/sales-dw/sales-dw/channels?runner={RunnerId}&connection=warehouse");
         Assert.True(status == HttpStatusCode.OK, body.ToJsonString());
         Assert.Equal(["dev", "prod"], body["channels"]!.AsArray().Select(c => (string)c!["channel"]!).ToArray());
         Assert.Equal([true, false], body["channels"]!.AsArray().Select(c => (bool)c!["bound"]!).ToArray());
@@ -229,13 +229,13 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
         Assert.Contains(reached, r => r == "runner GET metadata/channels sales-dw by Ada Admin");
 
         // a connection nothing binds yet: every channel is listed, none offered first, and Set up for development is how to bind one
-        var (_, unbound) = await Call(HttpMethod.Get, $"/api/workspace-catalog/{WorkspaceId}/sales-dw/channels?runner={RunnerId}&connection=staging");
+        var (_, unbound) = await Call(HttpMethod.Get, $"/api/workspace-catalog/{WorkspaceId}/sales-dw/sales-dw/channels?runner={RunnerId}&connection=staging");
         Assert.Equal([false, false], unbound["channels"]!.AsArray().Select(c => (bool)c!["bound"]!).ToArray());
         Assert.Null((string?)unbound["default"]);
         Assert.Contains("Set up for development", (string)unbound["note"]!);
 
         // a Runner that does not answer the call (an older one) lists the channels that hold a version of the package, and none for a package it does not hold
-        var (_, older) = await Call(HttpMethod.Get, $"/api/workspace-catalog/{WorkspaceId}/legacy-dw/channels?runner={RunnerId}&connection=warehouse");
+        var (_, older) = await Call(HttpMethod.Get, $"/api/workspace-catalog/{WorkspaceId}/legacy-dw/legacy-dw/channels?runner={RunnerId}&connection=warehouse");
         Assert.Empty(older["channels"]!.AsArray());
         Assert.Contains("has no package legacy-dw yet", (string)older["note"]!);
     }
@@ -400,7 +400,7 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
         Assert.Empty(started);
 
         // a project the Runner holds nothing of says the same
-        var (none, why) = await Call(HttpMethod.Post, $"/api/workspace-catalog/{WorkspaceId}/sales-dw/read", new { runner = RunnerId, channel = "dev", connection = "warehouse", reader = "package" });
+        var (none, why) = await Call(HttpMethod.Post, $"/api/workspace-catalog/{WorkspaceId}/sales-dw/sales-dw/read", new { runner = RunnerId, channel = "dev", connection = "warehouse", reader = "package" });
         Assert.Equal(HttpStatusCode.Conflict, none);
         Assert.True((bool)why["needs_build"]!);
 
@@ -418,11 +418,11 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
     [Fact]
     public async Task The_workspace_servers_refusal_is_passed_on_and_nothing_reaches_the_runner_and_a_project_with_no_package_is_not_read()
     {
-        var (status, body) = await Call(HttpMethod.Post, $"/api/workspace-catalog/{WorkspaceId}/payroll/read", new { runner = RunnerId, channel = "dev", connection = "crm" });
+        var (status, body) = await Call(HttpMethod.Post, $"/api/workspace-catalog/{WorkspaceId}/payroll/payroll/read", new { runner = RunnerId, channel = "dev", connection = "crm" });
         Assert.Equal(HttpStatusCode.Forbidden, status);
         Assert.Contains("viewer role on the project payroll", (string)body["error"]!);
 
-        var (app, why) = await Call(HttpMethod.Post, $"/api/workspace-catalog/{WorkspaceId}/site/read", new { runner = RunnerId, channel = "dev", connection = "crm" });
+        var (app, why) = await Call(HttpMethod.Post, $"/api/workspace-catalog/{WorkspaceId}/site/site/read", new { runner = RunnerId, channel = "dev", connection = "crm" });
         Assert.Equal(HttpStatusCode.Conflict, app);
         Assert.Contains("app project", (string)why["error"]!);
 

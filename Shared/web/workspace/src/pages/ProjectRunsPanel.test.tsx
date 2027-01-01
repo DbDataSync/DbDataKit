@@ -123,7 +123,7 @@ describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
     expect(row({ ...read, statements: '' })).toContain('No table is created')
   })
   it('keeps the operations package apart from the refresh package it goes with', () => {
-    const record = (name: string, route: string): DeployRecord => ({ id: name, workspace_server: 'w', project: 'p', workspace: 'd', build: 'b', item: route, kind: 'build', target: 'run-1', target_name: 'Runner one', product: 'runner', route, name, channel: 'dev', version: 1, mode: 'stage', signature: null, deployed_by: 'ada', deployed_at: '', outcome: 'ok', error: null })
+    const record = (name: string, route: string): DeployRecord => ({ id: name, workspace_server: 'w', workspace: 'p', project: 'p', draft: 'd', build: 'b', item: route, kind: 'build', target: 'run-1', target_name: 'Runner one', product: 'runner', route, name, channel: 'dev', version: 1, mode: 'stage', signature: null, deployed_by: 'ada', deployed_at: '', outcome: 'ok', error: null })
     const deploys = [record('shop-ops', OPERATIONS_ROUTE), record('shop', 'package')]
     expect(runnerVersionOf(deploys)?.package).toBe('shop')
     expect(runnerVersionOf(deploys, undefined, OPERATIONS_ROUTE)?.package).toBe('shop-ops')
