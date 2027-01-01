@@ -11,6 +11,13 @@
   entry     each entry is well formed: a unique id, `current` and `previous` whole numbers with previous <= current, a status of `open` or
             `frozen`, a version source that matches, files that exist, and a hash on every file of a frozen format.
 
+  rules     a format not listed in scripts/format_rules_baseline.txt keeps the rules for a new file format (docs/formats.md#rules-for-a-new-file-format).
+            Its entry names an `example` file, whose first key is `schema: name/N` with N the current version, whose keys are snake_case
+            and whose mappings hold no key twice. `name_keys` lists the dotted paths of the sections whose keys are names the author
+            chooses (`*` stands for any one name; list entries add nothing to a path); those keys are not held to snake_case. A format
+            that is no document, such as a wire protocol, says why in `no_example` instead. The baseline lists the formats that existed
+            before the rules, each with how it differs; they do not fail, and the run prints those that differ.
+
 An open format records no hashes (`sha256` is null): it may still be edited. To freeze one, set its status to frozen and write the hashes
 printed by `python3 -I scripts/check_formats.py --hash <file>`.
 
@@ -27,6 +34,9 @@ import json
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import format_rules  # noqa: E402
 
 REGISTRY = "docs/formats.json"
 STATUSES = ("open", "frozen")
@@ -113,6 +123,7 @@ def check(root):
                 problems.append(f"{where}: each of `files` has a `path`")
                 continue
             problems.extend(check_file(root, where, item, status))
+    problems.extend(format_rules.check(root, entries, REGISTRY))
     return problems
 
 
@@ -200,6 +211,8 @@ def main(argv, env=None):
     problems = check(root)
     for p in problems:
         print(p)
+    for name, difference in format_rules.differing(root):
+        print(f"predates the rules for a new format: {name}: {difference}")
     print(f"{len(problems)} problem(s)" if problems else "the formats agree with docs/formats.json")
     return 1 if problems else 0
 
