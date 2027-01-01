@@ -156,7 +156,7 @@ What each kind does, taken from the rules that ask about production today:
 | App previews may run here | yes | yes | no |
 | An app instance may have its own host name | no | no | yes |
 | Using a production connection needs a confirmation | yes | yes | not applicable |
-| A new version is held until its preflight passes | no | no | yes |
+| Extra warnings on recording a run, reading a catalog and sending a message | no | no | yes |
 
 #### One lifecycle now, built for several
 
@@ -494,7 +494,7 @@ Requirements D12, A4, N5 and P10, and:
 - **Agents:** whether the AI model an agent uses, and the evaluation score the agent must reach, are choices and checks of a deployment.
 - **Reference data and sample data** (the Store's and Build's seeds): whether a deployment chooses them.
 - **Whether entity models keep the `column` storage** (several instances in shared tables).
-- **Settings that are kept with a channel's binding today** and need a new place: `reads_from` (which server a channel's preview reads), the
+- **Settings that are kept with a channel's binding today** and need a new place: the
   confirmation required to use a production connection elsewhere, `run_without_sandbox`, `require_trial_run` (a version must have had a trial run
   before it serves) and the minimum evaluation score of a channel.
 - **Stored records filed by channel or package** that the new keys move: knowledge items and their search index, agent conversations and
