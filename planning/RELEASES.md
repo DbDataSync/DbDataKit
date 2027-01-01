@@ -492,7 +492,7 @@ writes through the web service calls with a name of its own.
 | B1 | agreed | Sync projects remain, with their own replication files and editor. Build's copy steps are removed. In their place, a Build model file refers to one replication mapping of a Sync project in the same workspace. |
 | B2 | agreed | A Build project's run **runs** a scheduled replication mapping it refers to, at its place in the dependency order, and a failed copy stops the Build models that depend on it. It does **not run** a continuous mapping: it reads whatever rows have arrived. |
 | B3 | agreed | Build models are calculated in runs; there is no continuous calculation. |
-| B4 | agreed | Sync gains what Build's copy does and Sync may lack: many source databases into one table (with a column saying which source each row came from), one source into several target databases, skipping or filling in a source whose tables do not match, and reading from DuckDB files, ODBC and Arrow Flight. Removing Build's copy before Sync has all of these is acceptable for a short time. |
+| B4 | agreed | Sync gains what Build's copy does and Sync may lack: many source databases into one table (with a column saying which source each row came from), one source into several target databases, skipping or filling in a source whose tables do not match, and reading from Arrow Flight and from Windows-only ODBC drivers through the ODBC proxy (RELEASES-5). Reading DuckDB files in a production replication and a general ODBC source on Linux are not needed: Sync reads and writes DuckDB files for sample runs (SAMPLEDATA-4, SAMPLEDATA-13). Removing Build's copy before Sync has all of these is acceptable for a short time. |
 | B5 | agreed | Build and Sync open database connections through the suite's shared connection code. |
 | B6 | proposed | A replication keeps its progress separately for each pair of source and target database, so that one failing pair does not stop the others. |
 | B7 | agreed, a later phase | One connection parameter of a replication can take a list of source databases, such as one per physical site. Each has a name, stored in a column that is part of the table's key. How each source's columns are filled is decided and stored at deployment, so the running replication does not keep re-reading the source's structure. A column can declare a default for sources that lack it. |
@@ -509,8 +509,8 @@ Going back to an earlier revision restores the old expression and does not recal
 
 What Sync has today of what requirement B4 asks: a Build step cannot run one mapping inside its order (the Runner can only start a whole task after
 another ends); many sources into one table is Build's `slice`, and Sync's file format allows several sources, which is not confirmed to run; one
-source into several target databases is not confirmed; skipping or filling a source that does not match is Build's `on_mismatch`; reading DuckDB
-files, ODBC and Arrow Flight is done by Build's copies, and Sync's readers for them are not checked. Until a Build project's run can run one
+source into several target databases is not confirmed; skipping or filling a source that does not match is Build's `on_mismatch`; Sync reads Arrow Flight
+through the shared client, tested only against a fake server, and reaches ODBC only for SQL Server, with no route through the proxy. Until a Build project's run can run one
 mapping, a Runner trigger can run a whole Sync task before the build starts.
 
 ### One dependency graph
