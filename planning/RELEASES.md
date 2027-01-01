@@ -47,14 +47,36 @@ Each of these features has one design and one code path, in place of the several
 
 ## What exists today
 
-- A binding is kept per channel, and is written before the version that needs it starts serving. The version already serving picks the new
-  connection up at its next run.
-- No operation moves several definitions (of the same or different kinds) and their connections as one. The console's releases are an ordered list of promotions from one channel to
-  another, which stops at the first failure and carries no bindings (`ConsoleReleases`).
+- A binding is kept per channel, in the `bindings.yaml` file of each Runner and Gateway and in the console's copy of it, and is written before the
+  version that needs it starts serving. The version already serving picks the new connection up at its next run.
+- No operation moves several definitions of different kinds, with their connections, as one. Within one service group and one channel,
+  `PromoteWithDependencies` and `RollbackWithDependencies` (`DefinitionPublisher`) move a definition and the dependencies it pins in one transaction.
+  The console's releases are an ordered list of promotions from one channel to another, which stops at the first failure and carries no bindings
+  (`ConsoleReleases`). Since ACTIONS-1 they also promote and approve action versions.
 - A Build project's copy steps and Sync's replications are two separate ways to copy rows from one database to another.
 - What a definition needs from another is declared in several ways: `depends_on` with an exact version number, Build's mapped models (database tables a
-  Build project reads and does not build), and the connection slots listed in Runner package and app manifests.
-- "Release" also names the file that describes a new version of the suite's own software, `release/1`.
+  Build project reads and does not build), the connection slots of Runner package manifests, and the Store models, semantic models and Runner tasks an
+  app manifest lists.
+- A Gateway data source's address is part of its version, so it already changes and rolls back with the version. A Runner connection is outside the
+  version, so it does neither.
+- On a Runner, a file `connections/<name>.yaml` in the Runner's own folder answers before a copy the console sent under the same name (the
+  connection list marks the copy `shadowed_by_file`). Requirement D13 reverses this.
+- An app instance in any channel currently reads and writes production's Store data, because the Gateway serves each entity model from production only;
+  saving the instance warns where a production instance uses the same data. A task that an app instance or its preview starts runs in a production
+  channel whatever the instance's channel. The sentence "a test deployment never writes production's data" under
+  [Channels and the lifecycle](#channels-and-the-lifecycle), and requirement A4, reverse or depend on this.
+- A preview of an app and a **Try** of a replication each currently need a console deploy of the draft's build (`ConsoleDeploys`). The console's
+  deploy records are a third record of what went where, beside the console's releases and each server's own definition events.
+- Requirements C1 and W1 reverse today's meanings of two words. Today a **project** is a git repository of one kind, and a **workspace** is one
+  person's draft of it: a git worktree on its own branch (`DbDataWorkspace/README.md`; the routes `/api/v1/projects/{project}/workspaces/{id}`). In this
+  design a workspace is the git repository and a project is a folder in it. The rename reaches every Workspace route, screen, operation and the
+  Workspace rows of `docs/ui-editors.md`.
+- Several words this design uses are already taken in the suite:
+  - **Release:** the console's releases; the suite's own release files `release/1`, `release-images` and `release-trust`; "release channel", which
+    the code and `docs/channel-bindings.md` use for a channel (`ReleaseChannelNames`, `ReleaseChannelList`, the title of the `channels` format).
+  - **Deployment:** the console's Deployments screen and `/api/lineage/deployments`, and the lineage node type `deployment` (`DeploymentLineage`).
+  - **Deploy:** the console's deploy records and the operations `deploy list`, `create`, `handover`, `binding-test`, `activate` and `contract`;
+    Build's deploy plan; a Store model's deploy task.
 
 ## Design
 
@@ -90,12 +112,13 @@ are) and not a set of data (model instances are).
 | --- | --- |
 | The install lists its channels on the console's Channels page (`channels.yaml`). A new install has `dev`, `test` and `prod`. | built |
 | Each channel is either **production** or names the production channel it **reads from**. More than one channel may be production. Rules about production ask this list, never the channel's name. | built |
+| Two defaults still go by name: a publish, a read or a delivery message that names no channel goes to `prod`, and a preview, a draft's run or a Runner command-line install that names none goes to `dev`. The lifecycle has to define the default channel. | built |
 
 How one change to the `sales` solution goes from an author to production:
 
 | Step | What happens | Channel | Status |
 | --- | --- | --- | --- |
-| 1. Edit | A person changes projects on a draft branch. They build, check, preview an app and try a replication with a row limit. No release or deployment is involved. | a channel that is not production, normally `dev` | built, except a Build project's test target |
+| 1. Edit | A person changes projects on a draft branch. They build, check, preview an app and try a replication with a row limit. No release or deployment is involved. | a channel that is not production, normally `dev` | editing, building and checking are built; a preview and a **Try** currently need a console deploy of the draft's build, and doing them with no deployment is the design; a Build project's test target is not built |
 | 2. Merge | The draft branch is merged. Previews of it are removed. | none | built |
 | 3. Cut | `sales 2.4.0` is cut. A release has no channel: the same version goes to every stage. | none | agreed |
 | 4. Test | The deployment `sales-test` is upgraded to 2.4.0, approved and switched. Its preflight runs, and people test it against its own data. | `test` | agreed |
@@ -106,7 +129,7 @@ How one change to the `sales` solution goes from an author to production:
   version from channel to channel, as promotion does today (proposed).
 - **One release can be in several stages and places at once**, such as 2.4.0 in `sales-test` and `sales-eu` while `sales-us` runs 2.3.0.
 - **A test deployment never writes production's data** unless a person fills a connection or a model instance with production's and confirms the warning
-  (agreed).
+  (agreed). This reverses today's rule for Store data ([What exists today](#what-exists-today)).
 - **Reading production from a test deployment.** Today a channel that binds no connection for a read slot uses the connection its production channel
   binds. With several production deployments, "production's connection" is no longer one thing: a test deployment names the production deployment it
   reads from, or fills every connection itself (added).
@@ -116,9 +139,11 @@ One definition, the **lifecycle**, names the channels and says how a release ver
 (agreed in direction; the file below is proposed).
 
 Today the channels list, `channels.yaml` (`channels/1`) at the root of the console's configuration repository, gives each channel a name and either
-`production: true` or `reads_from`. It has no order and nothing about how versions move. Other rules that depend on the channel are set elsewhere:
-which channels a Runner group serves (`runner.yaml`), the requirement of a trial run before production (a Runner setting), and the minimum
-evaluation score of an agent (the agent policy).
+`production: true` or `reads_from`. It says nothing about how versions move. Its order matters in one place: a task an app starts for an app
+instance the Gateway does not know runs in the list's first production channel, when the default channel `prod` is not production. Other rules that
+depend on the channel are set elsewhere: which channels a Runner group serves (`runner.yaml`), the requirement of a trial run before production (the
+Runner group setting `require_trial_run` in `runner.yaml`), and the minimum evaluation score of an agent per channel (`evaluation.minimums` in the
+console's `agent-policy.yml`).
 
 ```yaml
 # illustration: lifecycles/default.yaml
@@ -150,15 +175,19 @@ A channel answers three questions, each with one property, so that a new rule is
 - An administrator can override a condition for an urgent fix, and the override is recorded.
 - Later conditions, such as a minimum evaluation score, a waiting time or an approval count, are new kinds under `requires`, with no format change.
 
-What each kind does, taken from the rules that ask about production today:
+What each kind does, taken from the rules that ask about production today (`docs/publishing.md`, "The channels list"):
 
 | Behaviour | `development` | `test` | `production` |
 | --- | --- | --- | --- |
-| Draft branches are tried here when no channel is named | yes | no | no |
+| Draft branches are tried here when no channel is named (today this goes by the name `dev`, not by a setting of the list) | yes | no | no |
+| A version runs its preflight and, where the Runner group requires one, a trial run before it serves | no | no | yes |
+| The console holds a version staged here until someone serves it | no | no | yes |
 | App previews may run here | yes | yes | no |
 | An app instance may have its own host name | no | no | yes |
-| Using a production connection needs a confirmation | yes | yes | not applicable |
-| Extra warnings on recording a run, reading a catalog and sending a message | no | no | yes |
+| A task an app starts runs here, whatever the app instance's channel | no | no | yes |
+| Using a production connection needs a confirmation (the Runner command line refuses the confirmation in a production channel) | yes | yes | not applicable |
+| Recording a run warns, and a catalog read warns and is the default | no | no | yes |
+| The development-login, binding-test and deploy-run answers carry the flag `production` | no | no | yes |
 
 #### One lifecycle now, built for several
 
@@ -444,7 +473,8 @@ Two faults in the current product, to fix without waiting for this design. Both 
 - **Promoting a Runner package with a console release (or `POST /api/promotions`) skips its checks.** It runs no preflight and no required trial run,
   and the release item is marked done before the new version is serving.
 - **Deploying to a Gateway ignores the chosen channel.** Every Gateway deploy that is not an app preview goes to the production channel, whatever
-  `channel` the request names.
+  `channel` the request names: the console accepts `DeployBuildRequest.Channel` and drops it without saying so (`GatewayDefinitionsPublish` always
+  publishes to production, and an app deploy is `PUT apps/{name}`). `docs/publishing.md` lists no channel for a Gateway deploy.
 
 ## Existing work
 
@@ -456,7 +486,7 @@ Two faults in the current product, to fix without waiting for this design. Both 
 | `CONNECTIONS.md`, "Direction" | it has a channel fill a connection slot, where in this design a deployment does; and Build and Sync move to the shared connection code earlier | 4, 6 |
 | `CHANNELS-4` and the open design "How a test refresh reads the models it does not build" | becomes slim dev and test environments | later |
 | `MASTERDATA-4` (model instances) | model instances are defined again | 8 |
-| `AGENTS-6` (held) | it adds an agent model binding and a promotion rule that deployments replace | 6 |
+| `AGENTS-6` (queued, not started) | it adds an agent model binding and a promotion rule that deployments replace | 6 |
 | `PUBLISHING-2`, `-3`, `-7` | publishing routes, the approver's signature and who activates a version all change | 5, 6 |
 | `PUBLISHING` open design "An approval chain across groups" | one approval covers several server groups | 6 |
 | `AGENTTOOLS-38`, and the publishing part of `AGENTTOOLS-8` | they make agent operations of the deploy actions being replaced | 6 |
@@ -496,9 +526,9 @@ Requirements D12, A4, N5 and P10, and:
 - **Agents:** whether the AI model an agent uses, and the evaluation score the agent must reach, are choices and checks of a deployment.
 - **Reference data and sample data** (the Store's and Build's seeds): whether a deployment chooses them.
 - **Whether entity models keep the `column` storage** (several instances in shared tables).
-- **Settings that are kept with a channel's binding today** and need a new place: the
-  confirmation required to use a production connection elsewhere, `run_without_sandbox`, `require_trial_run` (a version must have had a trial run
-  before it serves) and the minimum evaluation score of a channel.
+- **Settings that are kept with a channel's binding today** and need a new place: the confirmation to use a production connection in another
+  channel (`production_confirmed`) and `run_without_sandbox`. Settings keyed by channel elsewhere need one too: the `channels` of a Runner group and
+  `require_trial_run` in `runner.yaml`, and `evaluation.minimums` in the console's `agent-policy.yml`.
 - **Stored records filed by channel or package** that the new keys move: knowledge items and their search index, agent conversations and
   evaluations, alert channels, paused tasks, triggers that start a task after another, and requests to run a task.
 - **Server groups that are not linked**, as when a deployment's Gateway group and Runner group are in different network zones.
