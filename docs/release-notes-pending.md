@@ -2671,3 +2671,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Changed: a Gateway's lineage names a served entity model `dbdatakit://<group>~prod/entity-model/model-<name>/<name>` (it was `dbdatakit://<group>/entity-model/<name>`), and the console shows one node where a Runner runs the model's package and a Gateway serves the model.** What to do: a script or saved link that names the old id in `lineage impact`, `lineage provenance` or `?node=` takes the new one.
 - **Changed: a Runner's lineage ids start with the group's instance id (`dbdatakit://runner-<guid>/...`, `runner-<guid>~<channel>`), not the group's name (`main`).** Two Runner groups with no `group:` line no longer get the same ids. What to do: a script or saved link that names a Runner's node id takes the new one.
+
+## The Lineage page lists what each definition reads and writes
+
+- **New: a Runner's lineage has a `definitions` list.** For each version a channel serves, it holds every definition of the package (a Build model, a replication mapping, an entity model) with the tables it reads and writes, named as in the graph. `GET /api/v1/lineage` on a Runner, `GET /api/lineage` on the console and the operation `lineage show` send it, and the console's Lineage page lists it under the graph. What to do: nothing; a package published before without a `nodes` section in `lineage/design.json` adds no entry until it is built and published again.
