@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using DbDataKit.Lineage;
+using DbDataKit.State;
 
 namespace DbDataKit.Server;
 
@@ -32,13 +33,49 @@ public sealed class ConsoleLineage(ConsoleInstances instances, ConsoleRelay rela
         var kept = answers.Where(a => a is not null).Select(a => a!).OrderBy(a => a.Server, StringComparer.Ordinal).ToList();
         try
         {
-            var graph = LineageGraph.Merge(kept.Where(a => a.Graph is not null).Select(a => a.Graph!));
+            var joined = JoinServedModels(kept);
+            var graph = LineageGraph.Merge(joined.Where(a => a.Graph is not null).Select(a => a.Graph!));
             var edges = graph.Edges.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
             // two servers can know one edge (a table both read); the newer run is what happened last
-            var runs = kept.SelectMany(a => a.Runs ?? []).Where(r => edges.Contains(r.EdgeKey)).GroupBy(r => r.EdgeKey, StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.At).First()).ToList();
+            var runs = joined.SelectMany(a => a.Runs ?? []).Where(r => edges.Contains(r.EdgeKey)).GroupBy(r => r.EdgeKey, StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.At).First()).ToList();
             return new JoinedLineage(graph, kept, null, runs);
         }
         catch (LineageGraphException ex) { return new JoinedLineage(LineageGraph.Empty, kept, $"The servers' graphs cannot be joined: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// The answers with each served entity model under one id. A Runner that runs a model's package and a Gateway that serves the model name it by the same channel, project and model, each in its own group, so where both name it, every
+    /// such node takes the Runner's id (the first in ordinal order when several Runner groups run the package). A model that only Runners or only Gateways name keeps each group's node.
+    /// </summary>
+    private static IReadOnlyList<ServerLineageAnswer> JoinServedModels(IReadOnlyList<ServerLineageAnswer> answers)
+    {
+        var served = new List<(string? Product, string Channel, string Name, string Id)>();
+        foreach (var answer in answers)
+            foreach (var node in answer.Graph?.Nodes ?? [])
+                if (node.Kind == NodeKind.Serving && LineageIdentity.TrySuiteObject(node.Id, out var deployment, out var kind, out var name) && kind == DefinitionKindNames.EntityModel
+                    && deployment.Split(LineageIdentity.ChannelSeparator) is [_, var channel])
+                    served.Add((answer.Product, channel, name, node.Id));
+
+        var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
+        var targets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var model in served.GroupBy(s => (s.Channel, s.Name)))
+        {
+            if (!model.Any(s => s.Product == ServerProducts.Gateway)) continue;
+            var target = model.Where(s => s.Product == ServerProducts.Runner).Select(s => s.Id).Order(StringComparer.Ordinal).FirstOrDefault();
+            if (target is null) continue;
+            targets.Add(target);
+            foreach (var other in model) renamed[other.Id] = target;
+        }
+        if (targets.Count == 0) return answers;
+
+        string Id(string id) => renamed.GetValueOrDefault(id, id);
+        // the Gateway's edges name no definition; into a joined node they belong to it, as the Runner's do, so that joining the two edges of one table keeps it
+        LineageEdge Edge(LineageEdge e) => e with { From = Id(e.From), To = Id(e.To), Node = e.Node is not null ? Id(e.Node) : targets.Contains(Id(e.To)) ? Id(e.To) : null };
+        return [.. answers.Select(a => a with
+        {
+            Graph = a.Graph is null ? null : new LineageGraph(a.Graph.Nodes.Select(n => n with { Id = Id(n.Id) }), a.Graph.Edges.Select(Edge)),
+            Runs = a.Runs is null ? null : [.. a.Runs.Select(r => r with { From = Id(r.From), To = Id(r.To) })],
+        })];
     }
 
     private async Task<ServerLineageAnswer?> AnswerAsync(InstanceStatus status, bool refresh, CancellationToken ct)

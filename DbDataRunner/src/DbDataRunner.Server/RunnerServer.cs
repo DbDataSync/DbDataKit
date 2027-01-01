@@ -55,7 +55,7 @@ public static class RunnerServer
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }
 
-    public static string InstanceId(StateDatabase state) => GroupIdentity.InstanceId(new GroupSettings(state), "runner");
+    public static string InstanceId(StateDatabase state) => RunnerIdentity.InstanceId(state);
 
     /// <summary>The server's instance id as the directory's state holds it (opens the state the settings name).</summary>
     public static string InstanceId(string directory, StateSettings? settings = null, Func<string, string?>? environment = null)
