@@ -1,18 +1,26 @@
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.State;
 
-namespace DbDataKit.Sync.Engine.Tests;
+namespace DbDataKit.Sync.Engine;
+
+/// <summary>Enqueues the bulk loads a pass on <see cref="StoreRunnerState"/> asks for.</summary>
+public interface IStoreBulkLoads
+{
+    Task EnqueueForInitialLoadAsync(string replicationName, string mappingName, string batchId, CancellationToken cancellationToken);
+
+    Task<string> EnqueueSegmentsAsync(string replicationName, string mappingName, IReadOnlyList<BatchReloadSegment> segments, CancellationToken cancellationToken);
+}
 
 /// <summary>
-/// <see cref="IRunnerState"/> over Sync's state stores in one SQLite file, for the tests that run a pass with <see cref="RunExecutor"/> and then read what it
-/// left in the stores (runs, the work queue, positions, logs). A Runner's drain uses <c>ProtocolRunnerState</c>; this double gives these tests the same calls
-/// without a runner around them.
+/// <see cref="IRunnerState"/> over Sync's state stores in one database, for a pass run with <see cref="RunExecutor"/> in the caller's own process, with no runner around it: the
+/// Workspace's sample run of a replication (in a SQLite file of a temporary folder) and the engine's tests. The caller reads the runs, positions and logs from the stores afterwards.
+/// A Runner's drain uses <c>ProtocolRunnerState</c>.
 /// <para>
-/// A bulk load the pass asks for (<see cref="RequestInitialLoad"/>, <see cref="RequestSegmentedLoad"/>) is enqueued by <c>bulkLoads</c>; a state
-/// made without it throws when a pass asks for one, so a test that does not expect a bulk load fails if one starts.
+/// A bulk load the pass asks for (<see cref="RequestInitialLoad"/>, <see cref="RequestSegmentedLoad"/>) is enqueued by <c>bulkLoads</c>; a state made without it
+/// throws when a pass asks for one.
 /// </para>
 /// </summary>
-internal sealed class StoreRunnerState(
+public sealed class StoreRunnerState(
     TaskRunStore taskRuns,
     WorkQueueStore workQueue,
     RunLockStore runLocks,
@@ -20,10 +28,10 @@ internal sealed class StoreRunnerState(
     VerificationResultStore verificationResults,
     LogWriter logs,
     BulkLoadBatchStore bulkLoadBatches,
-    RealInitialLoadEnqueuer? bulkLoads = null) : IRunnerState
+    IStoreBulkLoads? bulkLoads = null) : IRunnerState
 {
-    private RealInitialLoadEnqueuer BulkLoads => bulkLoads ?? throw new InvalidOperationException(
-        "This test's state was not expected to start a bulk load: it was made without an enqueuer.");
+    private IStoreBulkLoads BulkLoads => bulkLoads ?? throw new InvalidOperationException(
+        "This state was not expected to start a bulk load: it was made without one to enqueue it.");
 
     public void UpsertTask(string taskName, bool enabled) => taskRuns.UpsertTask(taskName, enabled);
 

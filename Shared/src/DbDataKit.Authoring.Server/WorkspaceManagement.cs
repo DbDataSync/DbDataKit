@@ -427,7 +427,7 @@ public static class WorkspaceManagement
             return Results.Json(await Task.Run(() => storeSample(root, seed, scale, limit), context.RequestAborted));
         });
 
-        // a replication's sample source tables: each table its mappings read, typed by the draft's catalog cache and filled from samples/ or by the generator, run in process by the host's SyncSampleRunner (DuckDB runs in the host, never in this library), the draft untouched
+        // a replication's sample source tables: each table its mappings read, typed by the draft's catalog cache and filled from samples/ or by the generator, and the replication run on them, in process by the host's SyncSampleRunner (DuckDB runs in the host, never in this library), the draft untouched
         app.MapPost(WorkspaceApi.ProjectRoute + "/sync-sample", async (string workspace, string draft, string project, HttpContext context) =>
         {
             if (InProject(workspace, project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
@@ -442,7 +442,7 @@ public static class WorkspaceManagement
             catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
             if (!SyncSampleSources.IsReplicationName(replication) || scale is < 1 or > 10000 || limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
             var root = hosted.FolderIn(workspaces.RootOf(draftRow));
-            return Results.Json(await Task.Run(() => syncSample(root, replication!, seed, scale, limit), context.RequestAborted));
+            return Results.Json(await Task.Run(() => syncSample(root, replication!, seed, scale, limit, context.RequestAborted), context.RequestAborted));
         });
 
         // a build or store draft's seeds run as a deploy would run them, in process by the host's SeedPreviewRunner (DuckDB runs in the host, never in this library), the draft untouched and no target opened

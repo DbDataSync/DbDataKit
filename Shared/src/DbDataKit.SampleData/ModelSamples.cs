@@ -70,12 +70,13 @@ public static class ModelSamples
     /// Runs the samples of the project at <paramref name="root"/> for the tables <paramref name="shapes"/> name (any project's tables: a store model's entities, a
     /// replication's source tables): <c>samples/&lt;schema&gt;/&lt;table&gt;.sql</c> or <c>.yaml</c> where there is one, the generator for the rest, and the first
     /// <paramref name="limit"/> rows of each in a fixed order. With <paramref name="only"/>, only the files of those tables (and of the tables they read) run, so
-    /// <c>samples/</c> may hold files for other tables.
+    /// <c>samples/</c> may hold files for other tables. With <paramref name="file"/>, the tables are written into that new DuckDB file instead of memory, for a caller
+    /// that reads all of their rows; the run leaves it closed.
     /// </summary>
-    public static ModelSampleResult Run(string root, IReadOnlyList<TableShape> shapes, int seed, int scale, int limit, IReadOnlyCollection<string>? only = null)
+    public static ModelSampleResult Run(string root, IReadOnlyList<TableShape> shapes, int seed, int scale, int limit, IReadOnlyCollection<string>? only = null, string? file = null)
     {
         var set = Directory.Exists(Path.Combine(root, TableQueryLoader.SamplesFolder)) ? TableQueryLoader.Load(root) : TableQuerySet.Empty(TableQueryLoader.SamplesFolder);
-        using var db = new DuckDBConnection("DataSource=:memory:");
+        using var db = new DuckDBConnection("DataSource=" + (file ?? ":memory:"));
         db.Open();
         try
         {
@@ -85,8 +86,8 @@ public static class ModelSamples
             // with only, a table outside it is declared (its file is not refused) but neither generated nor shown unless a file of the run read it
             foreach (var shape in shapes.Where(s => only == null || only.Contains(s.Name, StringComparer.OrdinalIgnoreCase) || loaded.ContainsKey(s.Name)))
             {
-                string? file = null;
-                if (loaded.TryGetValue(shape.Name, out var table)) file = table.File;
+                string? source = null;
+                if (loaded.TryGetValue(shape.Name, out var table)) source = table.File;
                 else
                 {
                     TableQueryRunner.Create(db, shape);
@@ -94,7 +95,7 @@ public static class ModelSamples
                     foreach (var row in SampleGenerator.Rows(shape, scale, seed))
                         Exec(db, $"INSERT INTO {Q(schema)}.{Q(name)} VALUES ({string.Join(", ", row)})");
                 }
-                entities.Add(Read(db, shape, file, limit));
+                entities.Add(Read(db, shape, source, limit));
             }
             return new ModelSampleResult(true, null, entities);
         }

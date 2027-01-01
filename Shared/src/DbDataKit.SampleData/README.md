@@ -128,7 +128,20 @@ fills a table that has neither, `scale` rows of it.
   store project's run. With `only`, the files of the other declared tables are not refused and do not run, so `samples/` can hold the files of
   every replication while one is sampled.
 - The Workspace reads the tables with `SyncSampleSources` (`DbDataKit.Authoring.Server`) and runs them in its own process, on the draft as it is,
-  writing nothing (`DbDataWorkspace/README.md`, "A sync project's sample source tables").
+  writing nothing in the draft (`DbDataWorkspace/README.md`, "A sync project's sample source tables").
+- The replication then runs on those rows. `ModelSamples.Run` with `file` writes the tables into a DuckDB file in a temporary folder, and
+  `WorkspaceSyncRun` copies the replication into a configuration whose source is that file and whose target is a second DuckDB file, with external
+  access off on both. Sync's engine (`RunExecutor`, its state in SQLite) runs each mapping with the `BatchReload` reader and the `StagingTable`
+  cache. Where the target has a key it writes with `ChangeApply`, else with `DeleteInsert`, which empties the table and fills it again.
+- Each target table has the mapped columns, each in the type of the source column that feeds it, and the key of the mapping (`primaryKey`, else the
+  source's cached key). The mappings that write one table share it.
+- The copy takes the table names, the column mappings, the source filter and the key. The filter and the column expressions are SQL in the source's
+  dialect, and DuckDB runs them here as it runs a sample query: with external access off, so they read no file or address. Each is first tried on
+  the source table; one DuckDB refuses (`ISNULL(x, '')` of SQL Server, `read_text('/etc/passwd')`) is left out, and the target table's answer gives
+  DuckDB's message. A column with an expression takes the type DuckDB gives the expression.
+- The draft's scripts and hooks are never copied, because they would run in the Workspace's process. Columns that come from a relationship are left
+  out, because the joined table has no sample rows. Another writer than `ChangeApply` or `DeleteInsert` is not run, so a table of versions or of
+  deletion flags has only its mapped columns. Each target table's answer lists what was left out.
 
 For a replication `orders` whose mappings read `dbo.orders` (cached as `id int` key, `status nvarchar(20)`) and `dbo.customers`, with the file
 `samples/dbo/customers.yaml`, seed 7 and scale 20 give:
@@ -136,6 +149,8 @@ For a replication `orders` whose mappings read `dbo.orders` (cached as `id int` 
 ```
 dbo.customers: 2 rows, from samples/dbo/customers.yaml
 dbo.orders: 20 rows, generated from its columns (id INTEGER NOT NULL, status VARCHAR)
+public.customers: 2 rows after the run
+public.orders: 20 rows after the run
 ```
 
 ## Data files
