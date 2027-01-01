@@ -282,7 +282,7 @@ public static class RecoveryFiles
         Add(workspace, RecoveryPlace.Volume, DirectoryCertificate.CerFileName, NotBackedUp, "The public half of the Workspace's certificate.", "It is written again with the certificate.");
         Add(workspace, RecoveryPlace.Volume, WorkspaceProjectsFolder + "/", Content, "Each project, a git repository.");
         Add(workspace, RecoveryPlace.Volume, WorkspaceWorkspacesFolder + "/", Content,
-            "Each workspace, a worktree of a project. What is committed there is in the project; changes saved and not committed are in no backup.");
+            "Each draft, a worktree of a workspace. What is committed there is in the project; changes saved and not committed are in no backup.");
         Add(workspace, RecoveryPlace.Volume, WorkspaceBuildsFolder + "/", NotBackedUp, "The output of builds.", "A build makes it again.");
         Add(workspace, RecoveryPlace.Volume, WorkspaceIntegrationCacheFolder + "/", NotBackedUp, "The packages of integrations the Workspace fetched.", "A cache.");
 

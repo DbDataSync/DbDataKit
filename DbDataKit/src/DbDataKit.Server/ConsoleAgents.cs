@@ -507,7 +507,7 @@ public sealed class ConsoleAgents
         var wanted = definition.Tools.Select(t => t.ToolName).ToHashSet(StringComparer.Ordinal);
         var named = operations.Where(o => wanted.Contains(o.ToolName)).ToList();
         var buildWanted = wanted.Where(w => named.All(o => o.ToolName != w)).ToHashSet(StringComparer.Ordinal);
-        if (buildWanted.Count > 0 && build is null) return (null, $"The agent '{agentName}' works on a Build project: say which server, project and workspace.");
+        if (buildWanted.Count > 0 && build is null) return (null, $"The agent '{agentName}' works on a Build project: say which server, project and draft.");
         // each call runs as the person as they are then (one who is not a user here, such as an evaluation's run, or who can no longer sign in, holds no role, so every operation is refused), through the model provider that answered the turn that asked for it, with the definition's prompting beside the install policy's
         AgentSession? running = null;
         var agentSettings = definition.Tools.Where(t => t.Prompting is not null).ToDictionary(t => t.ToolName, t => t.Prompting!.Value, StringComparer.Ordinal);

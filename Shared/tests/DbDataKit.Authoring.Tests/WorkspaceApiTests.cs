@@ -169,7 +169,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         // a name the operation refuses is a failure it does not classify (422), with its sentence; a body without one does not fit the input (400)
         var invalid = await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"Has Spaces"}""");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
-        Assert.Contains("is not a workspace name", (string)(await Json(invalid))["error"]!);
+        Assert.Contains("is not a draft name", (string)(await Json(invalid))["error"]!);
         Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", "{}")).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).StatusCode);
         var taken = await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""");

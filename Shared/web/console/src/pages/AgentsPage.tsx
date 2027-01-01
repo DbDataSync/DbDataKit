@@ -96,8 +96,8 @@ function BuildTargetPicker({ server, project, workspace, onChange, withWorkspace
         </select>
       )}
       {server && project && withWorkspace && (
-        <select value={workspace} onChange={(e) => onChange({ server, project, workspace: e.target.value })} aria-label="Workspace" data-testid="build-workspace">
-          <option value="">No workspace (read only)</option>
+        <select value={workspace} onChange={(e) => onChange({ server, project, workspace: e.target.value })} aria-label="Draft" data-testid="build-workspace">
+          <option value="">No draft (read only)</option>
           {targets.data?.workspaces?.map((w) => <option key={w.id} value={w.id}>{w.name ?? w.id}</option>)}
         </select>
       )}
@@ -375,7 +375,7 @@ function MemoriesPanel({ work }: { work?: string }) {
   return (
     <details style={{ marginTop: 16 }} data-testid="memories" open>
       <summary><strong>What agents remember</strong> ({memories.data?.length ?? 0})</summary>
-      <p className="hint">Only you see what is kept about you. A memory about the work is seen by whoever opens that workspace. Deleting one removes it from the next turn. A memory never holds a secret.</p>
+      <p className="hint">Only you see what is kept about you. A memory about the work is seen by whoever opens that draft. Deleting one removes it from the next turn. A memory never holds a secret.</p>
       <ErrorBanner error={memories.error ?? edit.error ?? forget.error} />
       {memories.data?.length === 0 && <div className="hint" data-testid="memories-none">Nothing is remembered.</div>}
       {memories.data?.map((m) => (
@@ -516,10 +516,10 @@ function BuildHelperInstall() {
     <div className="card" style={{ marginBottom: 12 }} data-testid="build-helper-install">
       <div className="card-body">
         <strong>The build helper</strong>
-        <div className="hint">An agent that works in a workspace of a Build project, as you, with Build's own skill. It is made from the commands the chosen server offers an agent (reads, and changes to the project's files in a workspace); never a command that reaches a database.</div>
+        <div className="hint">An agent that works in a draft of a Build project, as you, with Build's own skill. It is made from the commands the chosen server offers an agent (reads, and changes to the project's files in a draft); never a command that reaches a database.</div>
         <BuildTargetPicker {...where} withWorkspace={false} onChange={setWhere} />
         <button type="button" className="btn btn-sm btn-primary" disabled={!where.server || !where.project || install.isPending} onClick={() => install.mutate()} data-testid="build-helper-make">Make or update the build helper</button>
-        {install.isSuccess && <span className="hint" data-testid="build-helper-done"> The build helper is ready: choose it in Chat with a project and a workspace.</span>}
+        {install.isSuccess && <span className="hint" data-testid="build-helper-done"> The build helper is ready: choose it in Chat with a project and a draft.</span>}
         <ErrorBanner error={install.error} />
       </div>
     </div>
@@ -695,7 +695,7 @@ function PolicyTab() {
       <div className="card" style={{ marginBottom: 12 }}><div className="card-body">
         <strong>Memories</strong>
         <label style={{ display: 'block' }}><input type="checkbox" checked={form.memoryPerson} disabled={!isAdmin} onChange={(e) => set({ memoryPerson: e.target.checked })} data-testid="policy-memory-person" /> Agents may remember things about a person</label>
-        <label style={{ display: 'block' }}><input type="checkbox" checked={form.memoryWork} disabled={!isAdmin} onChange={(e) => set({ memoryWork: e.target.checked })} data-testid="policy-memory-work" /> Agents may remember things about the work in a workspace</label>
+        <label style={{ display: 'block' }}><input type="checkbox" checked={form.memoryWork} disabled={!isAdmin} onChange={(e) => set({ memoryWork: e.target.checked })} data-testid="policy-memory-work" /> Agents may remember things about the work in a draft</label>
         <div className="hint">Off means nothing of that kind is written or given to a model; an agent&apos;s own file can turn a kind off too. Shared learning goes through suggestions to the knowledge owner, never memory.</div>
       </div></div>
       <DataRulesCard form={form} isAdmin={isAdmin} onChange={(agentDataRules) => set({ agentDataRules })} />

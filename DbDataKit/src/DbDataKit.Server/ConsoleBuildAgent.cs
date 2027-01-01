@@ -25,7 +25,7 @@ public interface IBuildRelay
 public sealed record BuildCommand(string Tool, string Name, string Purpose, string Impact, string? WriteFlag, bool Allowed, JsonObject InputSchema)
 {
     /// <summary>
-    /// What an agent may be offered: commands that read, and commands that write the project's own files (in a workspace). A command that touches a target database or its tracking tables is never an agent's, whatever role the person
+    /// What an agent may be offered: commands that read, and commands that write the project's own files (in a draft). A command that touches a target database or its tracking tables is never an agent's, whatever role the person
     /// holds: applying a plan is a person's act in Build, and the write login stays on the server. A command that sends a project to another server is outward and kept out too.
     /// </summary>
     public bool OfferedToAgents => Impact is "None" or "RepoFiles" && Name is not ("project publish" or "project publish-model" or "project publish-view") && !Name.StartsWith("ui ", StringComparison.Ordinal);
@@ -55,7 +55,7 @@ public static class BuildAgentTools
     private static string Problem(int status, JsonNode? body, string what) => $"{what} ({status}{((string?)body?["error"] is { } e ? ": " + e : "")}).";
 
     /// <summary>
-    /// The tools for an agent that named <paramref name="wanted"/> (tool names) from the live list. A command the person may not run, a write with no workspace and anything an agent is never offered are left out. The
+    /// The tools for an agent that named <paramref name="wanted"/> (tool names) from the live list. A command the person may not run, a write with no draft and anything an agent is never offered are left out. The
     /// <paramref name="person"/> is asked for on every call, so an account disabled or changed during a conversation is what the next call carries (null refuses it).
     /// </summary>
     public static IReadOnlyList<AgentTool> Tools(IBuildRelay relay, BuildTarget target, IReadOnlyList<BuildCommand> commands, ISet<string> wanted, Func<RelayPerson?> person)
@@ -70,7 +70,7 @@ public static class BuildAgentTools
     public static IReadOnlyList<AgentTool> Described(IEnumerable<BuildCommand> commands) =>
         [.. commands.Where(c => c.OfferedToAgents).Select(c => new AgentTool(c.Tool, Describe(c), c.Traits, c.InputSchema, $"build command {c.Name}", (_, _) => Task.FromResult(new ToolOutcome("This tool runs in a conversation.", true))))];
 
-    private static string Describe(BuildCommand c) => $"{c.Purpose}. Effect: {c.Impact switch { "RepoFiles" => "changes the project's files in your workspace", _ => "reads" }}.";
+    private static string Describe(BuildCommand c) => $"{c.Purpose}. Effect: {c.Impact switch { "RepoFiles" => "changes the project's files in your draft", _ => "reads" }}.";
 
     private static AgentTool Tool(IBuildRelay relay, BuildTarget target, BuildCommand command, Func<RelayPerson?> person) =>
         new(command.Tool, Describe(command), command.Traits, command.InputSchema, $"build command {command.Name} on {target.Server}/{target.Project}{(target.Workspace is null ? "" : "/" + target.Workspace)}", async (arguments, cancellation) =>
@@ -94,14 +94,14 @@ public static class BuildAgentTools
     public static IReadOnlyDictionary<string, string> HelperFiles(IEnumerable<BuildCommand> commands, string modelSlot = "default")
     {
         var yaml = new StringBuilder();
-        yaml.Append("agent: 1\nname: build-helper\ntitle: Build helper\ndescription: Helps write and check dbdatabuild models in a workspace; the person decides what is kept and what reaches a database.\naudience: back-end\n");
+        yaml.Append("agent: 1\nname: build-helper\ntitle: Build helper\ndescription: Helps write and check dbdatabuild models in a draft; the person decides what is kept and what reaches a database.\naudience: back-end\n");
         yaml.Append($"model: {{ slot: {modelSlot} }}\ninstructions: [instructions/role.md]\nskills: [{SkillName}]\ntools:\n");
         foreach (var c in commands.Where(c => c.OfferedToAgents).OrderBy(c => c.Tool, StringComparer.Ordinal)) yaml.Append($"  - command: {c.Name}\n");
         return new Dictionary<string, string>
         {
             ["agent.yml"] = yaml.ToString(),
             ["instructions/role.md"] = """
-                You are the build helper. You work in one dbdatabuild project, in a workspace that is the person's own branch of it, as that person: you can do what they can and no more.
+                You are the build helper. You work in one dbdatabuild project, in a draft that is the person's own branch of it, as that person: you can do what they can and no more.
 
                 Load the skill `dbdatabuild` first and follow it. Read before you write: look at the project, compile it, read what the commands report, then change model files with the commands that change files. Say what you changed and why.
 

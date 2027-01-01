@@ -213,7 +213,7 @@ export function preflightOfPublish(answer: DeployAnswer | null, error: unknown):
   return body?.deployed?.preflight && body.deploy?.id ? { deploy: body.deploy.id, preflight: body.deployed.preflight } : null
 }
 
-/** The builds of a draft: build it, follow the build, read what it said, preview it (read only) and publish it to a Gateway or a Runner (by what its kind makes). A merged workspace (`closed`) keeps its builds: they can still be previewed and published. */
+/** The builds of a draft: build it, follow the build, read what it said, preview it (read only) and publish it to a Gateway or a Runner (by what its kind makes). A merged draft (`closed`) keeps its builds: they can still be previewed and published. */
 export function BuildsPanel({ project, id, canWrite, closed = false }: { project: string; id: string; canWrite: boolean; closed?: boolean }) {
   const client = useQueryClient()
   // the build shown is in the address (`?build=<id>`, see `buildsPath`), so a link can open one build's publish panel
@@ -242,10 +242,10 @@ export function BuildsPanel({ project, id, canWrite, closed = false }: { project
       <div className="row" style={{ gap: 10, margin: '8px 0', alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-primary" disabled={!button.enabled} title={button.why ?? undefined} data-testid="wsp-build" onClick={() => ask.mutate()}>{makeLabel(kind)}</button>
         {button.why && (closed || !app || !readiness.data?.problems.length) && <span className="hint" data-testid="wsp-build-why">{button.why}</span>}
-        <span className="hint">{app ? 'Builds' : 'Checks and makes'} what is in this workspace now, committed or not.</span>
+        <span className="hint">{app ? 'Builds' : 'Checks and makes'} what is in this draft now, committed or not.</span>
       </div>
       <ErrorBanner error={ask.error ?? builds.error} />
-      {builds.data?.length === 0 && <div className="empty" data-testid="wsp-builds-none">{app ? 'This workspace has not been built.' : 'Nothing has been made from this workspace yet.'}</div>}
+      {builds.data?.length === 0 && <div className="empty" data-testid="wsp-builds-none">{app ? 'This draft has not been built.' : 'Nothing has been made from this draft yet.'}</div>}
       {(builds.data ?? []).map((b) => (
         <button key={b.id} type="button" className={`grid-row ${shown === b.id ? 'active' : ''}`} style={{ width: '100%', textAlign: 'left', gap: 14 }} data-testid="wsp-build-row" data-build={b.id} data-status={b.status} aria-current={shown === b.id} onClick={() => setSelected(b.id)}>
           <span className="mono">{buildWord(b.status)}</span>

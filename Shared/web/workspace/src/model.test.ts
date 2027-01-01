@@ -8,7 +8,7 @@ describe('names', () => {
     for (const bad of ['', 'A', '_a', '-a', 'a b', 'a.b', 'a'.repeat(33), '../x']) expect(isName(bad)).toBe(false)
   })
   it('says why a name would be refused', () => {
-    expect(nameProblem('', 'workspace')).toBe('Give the workspace a name.')
+    expect(nameProblem('', 'draft')).toBe('Give the draft a name.')
     expect(nameProblem('a'.repeat(33), 'project')).toBe('At most 32 characters.')
     expect(nameProblem('Has Space', 'project')).toContain('Lower-case')
     expect(nameProblem('fine', 'project')).toBeNull()
@@ -16,7 +16,7 @@ describe('names', () => {
 })
 
 describe('create', () => {
-  const ok = { name: 'draft', canWrite: true, busy: false, what: 'workspace' as const }
+  const ok = { name: 'draft', canWrite: true, busy: false, what: 'draft' as const }
   it('is on for a good name by someone who may', () => {
     expect(createState(ok)).toEqual({ enabled: true, why: null })
   })
@@ -24,7 +24,7 @@ describe('create', () => {
     expect(createState({ ...ok, busy: true })).toEqual({ enabled: false, why: null })
     expect(createState({ ...ok, name: '' })).toEqual({ enabled: false, why: null })
     expect(createState({ ...ok, name: 'Bad' }).why).toContain('Lower-case')
-    expect(createState({ ...ok, taken: ['draft'] }).why).toBe('There is a workspace called "draft" already.')
+    expect(createState({ ...ok, taken: ['draft'] }).why).toBe('There is a draft called "draft" already.')
     expect(createState({ ...ok, canWrite: false }).why).toContain('author')
     expect(createState({ ...ok, canWrite: false, what: 'project' }).why).toContain('administrator')
   })
@@ -33,7 +33,7 @@ describe('create', () => {
 describe('abandon', () => {
   it('is the owner\'s, with the author role', () => {
     expect(abandonState({ mine: true, canWrite: true })).toEqual({ enabled: true, why: null })
-    expect(abandonState({ mine: false, canWrite: true }).why).toBe('A workspace is abandoned by its owner.')
+    expect(abandonState({ mine: false, canWrite: true }).why).toBe('A draft is abandoned by its owner.')
     expect(abandonState({ mine: true, canWrite: false }).why).toContain('author')
   })
 })
@@ -61,7 +61,7 @@ describe('the file tree', () => {
 })
 
 describe('paths as you type them', () => {
-  it('accepts a path inside the workspace', () => {
+  it('accepts a path inside the draft', () => {
     for (const ok of ['', 'a', 'views/orders.yaml', '.gitignore', '.gitattributes']) expect(pathProblem(ok)).toBeNull()
   })
   it('refuses what the server refuses', () => {
@@ -71,7 +71,7 @@ describe('paths as you type them', () => {
 
 describe('the buttons of a workspace', () => {
   it('save is the owners and needs a change', () => {
-    expect(saveState({ mine: false, canWrite: true, dirty: true, busy: false })).toEqual({ enabled: false, why: 'A workspace is edited by its owner.' })
+    expect(saveState({ mine: false, canWrite: true, dirty: true, busy: false })).toEqual({ enabled: false, why: 'A draft is edited by its owner.' })
     expect(saveState({ mine: true, canWrite: false, dirty: true, busy: false }).why).toContain('author')
     expect(saveState({ mine: true, canWrite: true, dirty: false, busy: false })).toEqual({ enabled: false, why: null })
     expect(saveState({ mine: true, canWrite: true, dirty: true, busy: false })).toEqual({ enabled: true, why: null })
