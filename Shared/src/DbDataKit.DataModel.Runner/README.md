@@ -5,7 +5,8 @@ A Store model's tables deployed as a manual Runner task (plan 33 SC24, the Store
 - `ModelDeployPackage.Build(modelText, problems)` makes a model's definition package: `package.yaml` with one manual-only task,
   `deploy`, run by the runtime `dbdatastore-runtime` (`DbDataStore/scripts/runtime-manifest.sh`), with one connection slot,
   `storage`, and the model as `files/model/model.yaml`. `Write` puts it in a folder that `dbdatakit-runner package install` or a
-  publish takes.
+  publish takes. The package carries the model's design lineage in `files/lineage/design.json`: the entity tables and their columns on the slot
+  `storage`, and the model as a node (`docs/lineage.md`, "The node description"), so the Runner's lineage shows them once the channel binds the slot.
 - `ModelDeployJob` is the task. Its inputs are `dry_run` (default `true`: report, change nothing), `schema` (default the
   model's name) and `model_file`. It opens the `storage` slot with the login the channel binds and creates the model's
   storage when the schema has nothing of it, adds the tables and columns that are missing when it has some (an expand,

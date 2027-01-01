@@ -543,8 +543,7 @@ Whether integration tasks and entity models run in the same engine as the other 
 
 A node is one definition: a Build model, a replication mapping, an integration task, an entity model, a semantic model or an app. What a node
 holds (`key`, `reads`, `writes`, `reports`), how a package carries it (the `nodes` section of `package-lineage/1`) and how Build fills it are in
-`docs/lineage.md`, "The node description"; the ids of the suite's objects and the implicit deployments are in its "Identity". Sync's and the Store's
-describers are RELEASES-11 and RELEASES-12. Semantic models and apps are served by the Gateway and have no Runner package; where their
+`docs/lineage.md`, "The node description"; the ids of the suite's objects and the implicit deployments are in its "Identity". Sync's describer is RELEASES-11. Semantic models and apps are served by the Gateway and have no Runner package; where their
 descriptions are written is open ([Open points from the reviews](#open-points-from-the-reviews)). An integration task declares its tables by
 logical name and structure, owned or external, like every other kind (requirement P4), and its build writes them into its node.
 
@@ -1104,7 +1103,7 @@ Phasing:
 ## Tasks
 
 Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered. The owner has
-started these foundational tasks of phases 1 and 2, and phase 3's tasks (RELEASES-11 and RELEASES-12 are left; the key scheme and Build's describer are built). The parts of phase 3 that wait on open points
+started these foundational tasks of phases 1 and 2, and phase 3's tasks (RELEASES-11 is left; the key scheme and the describers of Build and the Store are built). The parts of phase 3 that wait on open points
 (integration tasks, the compatibility check and the removal of `ContractGuard`) have no rows yet.
 
 | Task | What | Depends on | Size | Done when |
@@ -1115,7 +1114,6 @@ started these foundational tasks of phases 1 and 2, and phase 3's tasks (RELEASE
 | RELEASES-7 | Sync's `on_mismatch` (`fail`, `skip`) and a mapped column's default for a source that lacks it, checked per source at preflight and when a run starts | RELEASES-6 | M | a test: a source missing a column stops the run naming it with `fail`, is left out with a warning with `skip`, and is loaded with the default when one is declared |
 | RELEASES-8 | Sync runs one source into several targets, each pair with its own progress (B6); a reader that consumes changes as it reads (a PostgreSQL logical slot that advances) is refused with several targets, naming the mapping | RELEASES-6 | M | a test replicates one source into two targets, a failing target does not stop the other, SQL Server change tracking feeds both, and a mapping with an advancing logical slot and two targets is refused naming it |
 | RELEASES-11 | Sync's describer. Sync's design lineage moves from the repository's connection identity to `@<slot>` ids (`engine://@<slot>/schema.table`), so the Runner resolves its tables with the channel's bindings (`PackageLineage.Resolve`), as it resolves Build's. The Workspace's build of a Sync project (`ReplicationSetPackage`) writes a node `sync-mapping:<replication>/<mapping>` for each mapping. Its reads are each source table with the columns the mapping copies: the mapping's column list, or its cached `sourceColumns` when it lists none. Its writes are the target table with its columns, key and types as the target engine names them, worked out offline as `CachedProvisioningPlan` does: `ProvisioningColumnBuilder` over the cached source columns, rendered by the target engine's dialect (`WriteColumnType`, used by `CreateTargetTablePlanner`). | none | M | a test builds a Sync project with two mappings and finds every table edge of its `lineage/design.json` inside one node, every table id is `@<slot>`, and a PostgreSQL target's columns carry PostgreSQL's type names; whichever of RELEASES-6 and RELEASES-11 lands second adds a test that a mapping with two sources has a node that reads from each source |
-| RELEASES-12 | The Store's describer. `ModelDeployPackage` writes `lineage/design.json` for the first time: a node `entity-model:<name>` whose writes are the entity tables of `EntityModelLineage.Design` on the slot `storage`, with columns, types and key, and whose reads are the other entity models the model names. A published Store model's package then shows its entities in the console's graph through the Runner's lineage route. This is the Store's design lineage. | none | M | a test publishes a Store model to a Runner and the console's graph shows its entity tables and their columns, resolved through the channel's binding of `storage` |
 
 ## Proposed decisions
 

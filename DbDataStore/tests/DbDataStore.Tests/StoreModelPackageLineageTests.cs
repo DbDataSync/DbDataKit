@@ -20,7 +20,7 @@ public sealed class StoreModelPackageLineageTests : IDisposable
               manager: {type: VARCHAR(20), references: {model: people, entity: person, attribute: id}}
               team: {type: VARCHAR(20), references: {model: people, entity: team}}
         checks:
-          - {id: fresh-territory, kind: freshness, entity: territory, max_age: 1d}
+          - {id: fresh-territory, kind: freshness, dataset: territory, max_age: 1d}
         """;
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "dbds-lineage-" + Guid.NewGuid().ToString("N")[..8]);
