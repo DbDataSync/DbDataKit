@@ -52,7 +52,7 @@ public sealed class ConsoleCatalogGatewayReadTests : IAsyncLifetime
         workspaceId = (await TestJoins.WorkspaceAsync(console, workspace, workspaceDirectory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
         await gateway.JoinAsync(console, ServerRole.Admin | ServerRole.Publisher, "Gateway one");
 
-        var (made, body) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects", new { id = Project, kind = "sync" });
+        var (made, body) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/workspaces", new { id = Project, kind = "sync" });
         Assert.True(made == HttpStatusCode.Created, $"{made} {body}");
     }
 

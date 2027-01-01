@@ -71,7 +71,7 @@ public sealed class WorkspaceGitRemoteTests
         await using var server = await WorkspaceHarness.StartAsync(engine, outbound: [remote.BaseAddress.TrimEnd('/')], gitSecrets: vault);
 
         // made from the remote: cloned as the remote's login, which is read from its reference and kept nowhere
-        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", $$$"""{"id":"orders","remote":{"url":"{{{url}}}","branch":"main","credential":"{{{Reference}}}"}}""");
+        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", $$$"""{"id":"orders","remote":{"url":"{{{url}}}","branch":"main","credential":"{{{Reference}}}"}}""");
         Assert.Equal(HttpStatusCode.Created, made.Response.StatusCode);
         Assert.Equal((url, "main", Reference), ((string)made.Body!["remote"]!["url"]!, (string)made.Body["remote"]!["branch"]!, (string)made.Body["remote"]!["credential"]!));
         Assert.True(vault.Reads > 0);
@@ -81,29 +81,29 @@ public sealed class WorkspaceGitRemoteTests
         var stored = server.Store().FindProject("orders")!.Remote!;
         Assert.Equal((url, "main", Reference), (stored.Url, stored.Branch, stored.Credential));
 
-        var draft = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"titles"}""")).Body!["id"]!;
+        var draft = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"titles"}""")).Body!["id"]!;
         var folder = Path.Combine(server.Directory, "workspaces", "orders", draft);
         File.WriteAllText(Path.Combine(folder, "views", "orders.yaml"), "title: Orders by day\n");
-        Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{draft}/commit", """{"message":"Title by day"}""")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{draft}/commit", """{"message":"Title by day"}""")).Response.StatusCode);
 
         // a commit made on the remote shows on the project after a fetch, and in the draft as a commit it does not have
         var theirs = CommitOnRemote(elsewhere, "app.yaml", "app: orders\ntitle: Orders and returns\n", "Rename the app");
-        var fetched = await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/fetch");
+        var fetched = await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/fetch");
         Assert.Equal(HttpStatusCode.OK, fetched.Response.StatusCode);
         Assert.Equal((theirs, true), ((string)fetched.Body!["remote"]!["head"]!, (bool)fetched.Body["remote"]!["moved"]!));
-        Assert.Equal(1, (int)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{draft}/changes")).Body!["behind"]!);
+        Assert.Equal(1, (int)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{draft}/changes")).Body!["behind"]!);
 
         // the draft is updated from it: the remote's change and the draft's own both stand
-        var pulled = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{draft}/pull");
+        var pulled = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{draft}/pull");
         Assert.Equal("merged", (string)pulled.Body!["status"]!);
         Assert.Contains("Orders and returns", File.ReadAllText(Path.Combine(folder, "app.yaml")));
         Assert.Contains("by day", File.ReadAllText(Path.Combine(folder, "views", "orders.yaml")));
-        var changes = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{draft}/changes")).Body!;
+        var changes = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{draft}/changes")).Body!;
         Assert.Equal(0, (int)changes["behind"]!);
         Assert.Equal(["views/orders.yaml"], changes["changes"]!.AsArray().Select(c => (string)c!["path"]!));
 
         // a merge is the push: the branch reaches the remote, and the answer is where its pull request is opened
-        var merged = await server.Send("ann", DbDataKit.Web.Trust.ServerRole.Approver, HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{draft}/merge");
+        var merged = await server.Send("ann", DbDataKit.Web.Trust.ServerRole.Approver, HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{draft}/merge");
         Assert.Equal(HttpStatusCode.OK, merged.Response.StatusCode);
         Assert.Equal((false, true, "ws/" + draft), ((bool)merged.Body!["merged"]!, (bool)merged.Body["pushed"]!, (string)merged.Body["branch"]!));
         Assert.True(merged.Body.AsObject().ContainsKey("pull_request_url"));   // null for a host that is none of GitHub, Azure DevOps and GitLab
@@ -120,17 +120,17 @@ public sealed class WorkspaceGitRemoteTests
         var url = remote.CreateBare("orders");
         await using var server = await WorkspaceHarness.StartAsync(outbound: ["https://git.example.com"], gitSecrets: new Vault());
 
-        var refused = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", $$$"""{"id":"orders","remote":{"url":"{{{url}}}","credential":"{{{Reference}}}"}}""");
+        var refused = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", $$$"""{"id":"orders","remote":{"url":"{{{url}}}","credential":"{{{Reference}}}"}}""");
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
         Assert.Contains(new Uri(url).Authority, (string)refused.Body!["error"]!);
         Assert.Empty(remote.Requests);   // nothing connected
         Assert.Null(server.Store().FindProject("orders"));
         Assert.False(Directory.Exists(Path.Combine(server.Directory, "projects", "orders")));
 
-        var secret = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders","remote":{"url":"https://git.example.com/orders.git","credential":"secret:git-token"}}""");
+        var secret = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders","remote":{"url":"https://git.example.com/orders.git","credential":"secret:git-token"}}""");
         Assert.Equal(HttpStatusCode.BadRequest, secret.Response.StatusCode);
         Assert.Contains("not a vault reference", (string)secret.Body!["error"]!);
-        var login = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", $$$"""{"id":"orders","remote":{"url":"https://ada:{{{Token}}}@git.example.com/orders.git"}}""");
+        var login = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", $$$"""{"id":"orders","remote":{"url":"https://ada:{{{Token}}}@git.example.com/orders.git"}}""");
         Assert.Equal(HttpStatusCode.BadRequest, login.Response.StatusCode);
         Assert.DoesNotContain(Token, (string)login.Body!["error"]!);
     }
@@ -141,17 +141,17 @@ public sealed class WorkspaceGitRemoteTests
         using var remote = new AuthenticatedGitServer("ada", Token);
         var url = remote.CreateBare("orders");
         await using var server = await WorkspaceHarness.StartAsync(outbound: [remote.BaseAddress.TrimEnd('/')], gitSecrets: new Vault());
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders"}""")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders"}""")).Response.StatusCode);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await server.AsAda(HttpMethod.Put, "/api/v1/projects/orders/remote", $$$"""{"remote":{"url":"{{{url}}}"}}""")).Response.StatusCode);
-        var given = await server.AsAdmin(HttpMethod.Put, "/api/v1/projects/orders/remote", $$$"""{"remote":{"url":"{{{url}}}","branch":"main","credential":"{{{Reference}}}"}}""");
+        Assert.Equal(HttpStatusCode.Forbidden, (await server.AsAda(HttpMethod.Put, "/api/v1/workspaces/orders/remote", $$$"""{"remote":{"url":"{{{url}}}"}}""")).Response.StatusCode);
+        var given = await server.AsAdmin(HttpMethod.Put, "/api/v1/workspaces/orders/remote", $$$"""{"remote":{"url":"{{{url}}}","branch":"main","credential":"{{{Reference}}}"}}""");
         Assert.Equal(HttpStatusCode.OK, given.Response.StatusCode);
         Assert.Equal("pushed", (string)given.Body!["outcome"]!);
         using (var bare = new Repository(remote.PathOf("orders"))) Assert.NotNull(bare.Branches["main"]);
         Assert.Contains(server.Audit(), e => e.Command == "project.remote" && e.Outcome == "ok");
 
         // taken away: the project lives only in the server again, and its drafts are merged there
-        var taken = await server.AsAdmin(HttpMethod.Put, "/api/v1/projects/orders/remote", """{"remote":null}""");
+        var taken = await server.AsAdmin(HttpMethod.Put, "/api/v1/workspaces/orders/remote", """{"remote":null}""");
         Assert.Equal(HttpStatusCode.OK, taken.Response.StatusCode);
         Assert.Null(server.Store().FindProject("orders")!.Remote);
     }

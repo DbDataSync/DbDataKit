@@ -233,9 +233,9 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
                 reached.Enqueue($"{c.Request.Method} {c.Request.Path}");
                 return ManagementAuthorization.Authorize(c.ManagementToken(), role, project).Allowed ? Results.Ok() : Results.Json(new { error = "the server refused" }, statusCode: 403);
             }
-            app.MapPost("/api/v1/projects", (HttpContext c) => Needs(c, "", ServerRole.Admin));
-            app.MapPost("/api/v1/projects/{project}/workspaces", (string project, HttpContext c) => Needs(c, project, ServerRole.Author));
-            app.MapPost("/api/v1/projects/{project}/workspaces/{id}/merge", (string project, HttpContext c) => Needs(c, project, ServerRole.Approver));
+            app.MapPost("/api/v1/workspaces", (HttpContext c) => Needs(c, "", ServerRole.Admin));
+            app.MapPost("/api/v1/workspaces/{project}/drafts", (string project, HttpContext c) => Needs(c, project, ServerRole.Author));
+            app.MapPost("/api/v1/workspaces/{project}/drafts/{id}/merge", (string project, HttpContext c) => Needs(c, project, ServerRole.Approver));
         });
         await workspace.JoinAsync(appA, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspaces");
         var adaSubject = AssignmentSubject.User(ada.Id);
@@ -250,12 +250,12 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
             return (await consoleA.SendAsync(request)).StatusCode;
         }
 
-        Assert.Equal(HttpStatusCode.OK, await Call(HttpMethod.Post, "api/v1/projects/orders/workspaces"));
-        Assert.Equal(HttpStatusCode.OK, await Call(HttpMethod.Post, "api/v1/projects/other/workspaces"));
-        Assert.Equal(HttpStatusCode.OK, await Call(HttpMethod.Post, "api/v1/projects/orders/workspaces/ada-x/merge"));          // approver in that project
+        Assert.Equal(HttpStatusCode.OK, await Call(HttpMethod.Post, "api/v1/workspaces/orders/drafts"));
+        Assert.Equal(HttpStatusCode.OK, await Call(HttpMethod.Post, "api/v1/workspaces/other/drafts"));
+        Assert.Equal(HttpStatusCode.OK, await Call(HttpMethod.Post, "api/v1/workspaces/orders/drafts/ada-x/merge"));          // approver in that project
         var before = reached.Count;
-        Assert.Equal(HttpStatusCode.Forbidden, await Call(HttpMethod.Post, "api/v1/projects/other/workspaces/ada-x/merge"));    // not in this one
-        Assert.Equal(HttpStatusCode.Forbidden, await Call(HttpMethod.Post, "api/v1/projects"));                                  // the home gave no administrator role there
+        Assert.Equal(HttpStatusCode.Forbidden, await Call(HttpMethod.Post, "api/v1/workspaces/other/drafts/ada-x/merge"));    // not in this one
+        Assert.Equal(HttpStatusCode.Forbidden, await Call(HttpMethod.Post, "api/v1/workspaces"));                                  // the home gave no administrator role there
         Assert.Equal(before, reached.Count);                                                                                      // the server was not asked
     }
 

@@ -32,8 +32,9 @@ public delegate JsonObject SeedPreviewRunner(string root, string kind, int limit
 /// The management API of the Workspace server (plan 22a GP31). Every call needs a token a paired console issued, and the role the call says:
 /// <list type="bullet">
 /// <item><c>GET /api/v1/info</c>: who the server is (any role).</item>
-/// <item><c>GET /api/v1/workspaces</c> (viewer): the workspaces hosted and their projects. <c>POST /api/v1/workspaces/{workspace}/projects</c> (admin, <c>{"id", "title"?, "kind"?, "template"?, "path"?}</c>):
-/// a new project, in a new workspace or a new folder of one; <c>POST /api/v1/workspaces</c> (admin, <c>{"id", "remote"}</c>): a workspace cloned from a git remote. <c>PUT .../{workspace}/remote</c>
+/// <item><c>GET /api/v1/workspaces</c> (viewer): the workspaces hosted and their projects. <c>POST /api/v1/workspaces</c> (admin, <c>{"id", "remote"}</c> or <c>{"id", "kind"?, "title"?, "template"?}</c>):
+/// a workspace cloned from a git remote, or made with its first project of that name at its root; <c>POST /api/v1/workspaces/{workspace}/projects</c> (admin, <c>{"id", "title"?, "kind"?,
+/// "template"?, "path"?}</c>): a new project, in a new workspace or a new folder of one. <c>PUT .../{workspace}/remote</c>
 /// (admin) and <c>POST .../{workspace}/fetch</c> (viewer): its remote. <c>GET /api/v1/workspaces/{workspace}/projects/{project}</c> (viewer of the workspace): one project and the package it
 /// becomes on a Runner (<c>package</c>, null for a kind that makes none).</item>
 /// <item>the calls of a draft, the same as every kind of project has: those the Workspace's operations cover run them (<see cref="WorkspaceScreenRoutes"/>: list, create, abandon, the files of a draft:
@@ -150,7 +151,7 @@ public static class WorkspaceManagement
             catch (InvalidOperationException) { return (null, "The remote is an object with a \"url\" and, optionally, a \"branch\" and a \"credential\" (a vault reference)."); }
         }
 
-        // a new project in a workspace (made when the server does not host it yet), or, on /api/v1/workspaces with a "remote", a workspace cloned from a git remote
+        // a new project in a workspace (made when the server does not host it yet); on /api/v1/workspaces, a new workspace: cloned from a git remote, or made with its first project at its root
         async Task<IResult> CreateAsync(HttpContext context, string? workspace)
         {
             var token = context.ManagementToken();
@@ -165,24 +166,22 @@ public static class WorkspaceManagement
             catch (InvalidOperationException) { id = title = kind = template = path = null; }
             var (remote, problem) = RemoteIn(body);
             if (problem is not null) return Results.Json(new { error = problem }, statusCode: StatusCodes.Status400BadRequest);
-            if (workspace is null)
-            {
-                // a workspace of its own is made with its first project (POST .../{workspace}/projects), or cloned from a remote whose workspace.yaml lists its projects
-                if (id is null || remote is null)
-                    return Results.Json(new { error = "The body is a JSON object with the workspace's \"id\" and the \"remote\" to clone it from; a workspace with a first project of a kind is made with POST /api/v1/workspaces/{workspace}/projects." }, statusCode: StatusCodes.Status400BadRequest);
-                if (template is not null || path is not null) return Results.Json(new { error = "A workspace made from a git remote lists its projects in its own workspace.yaml, so it takes no \"template\" or \"path\"." }, statusCode: StatusCodes.Status400BadRequest);
-            }
-            else if (id is null || kind is null || remote is not null)
-                return Results.Json(new { error = "The body is a JSON object with the project's \"id\" (and optionally a \"title\", a \"kind\", app by default, a \"template\" of that kind and the \"path\" of its folder); a workspace is cloned from a git remote with POST /api/v1/workspaces." }, statusCode: StatusCodes.Status400BadRequest);
-            var target = workspace ?? id!;
+            if (id is null || kind is null)
+                return Results.Json(new { error = workspace is null
+                    ? "The body is a JSON object with the new workspace's \"id\" and either the \"remote\" to clone it from or its first project's \"kind\" (app by default), \"title\" and \"template\"; the project is named as the workspace and is at its root."
+                    : "The body is a JSON object with the project's \"id\" (and optionally a \"title\", a \"kind\", app by default, a \"template\" of that kind and the \"path\" of its folder)." }, statusCode: StatusCodes.Status400BadRequest);
+            if (remote is not null && workspace is not null) return Results.Json(new { error = "A workspace is cloned from a git remote with POST /api/v1/workspaces; a project is added to a workspace that follows one in a draft." }, statusCode: StatusCodes.Status400BadRequest);
+            if (remote is not null && template is not null) return Results.Json(new { error = "A workspace made from a git remote starts as the remote's branch, so it takes no template." }, statusCode: StatusCodes.Status400BadRequest);
+            if (remote is not null && path is not null) return Results.Json(new { error = "A workspace made from a git remote lists its projects in its own workspace.yaml, so it takes no \"path\"." }, statusCode: StatusCodes.Status400BadRequest);
+            var target = workspace ?? id;
             try
             {
                 // from a remote: cloned through the outbound list as the remote's login; else the kind's starter in a new repository or a new folder of the workspace
                 var made = remote is not null
-                    ? projects.CreateFromRemote(id!, kind ?? ProjectKindNames.App, title, remote, token.SubjectId)
-                    : projects.Create(id!, kind!, title, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdatakit-workspace.local"), token.SubjectId, template, workspace, path);
-                Audit(token, workspace is null ? "workspace.create" : "project.create", workspace is null ? target : $"{target}/{id}", "ok");
-                var hosted = workspace is null ? null : projects.FindHosted(made.Id, id!);
+                    ? projects.CreateFromRemote(id, kind, title, remote, token.SubjectId)
+                    : projects.Create(id, kind, title, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdatakit-workspace.local"), token.SubjectId, template, workspace, path);
+                Audit(token, "project.create", $"{target}/{id}", "ok");
+                var hosted = projects.FindHosted(made.Id, id);
                 return Results.Json(new
                 {
                     id, kind = hosted?.Project.Kind ?? made.Kind, title = made.Title, drafts = store.Workspaces().Count(w => w.Project == made.Id), created = made.CreatedAt,
@@ -191,7 +190,7 @@ public static class WorkspaceManagement
             }
             catch (WorkspaceProjectException ex)
             {
-                Audit(token, workspace is null ? "workspace.create" : "project.create", workspace is null ? target : $"{target}/{id}", "refused: " + ex.Message);
+                Audit(token, "project.create", $"{target}/{id}", "refused: " + ex.Message);
                 return Results.Json(new { error = ex.Message }, statusCode: ex.Status);
             }
         }

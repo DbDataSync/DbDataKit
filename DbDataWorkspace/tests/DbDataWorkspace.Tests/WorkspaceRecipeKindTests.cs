@@ -33,10 +33,10 @@ public sealed class WorkspaceRecipeKindTests
         Assert.Equal(("gateway", ProjectPublishRoute.DefinitionWhat, ChecklistKind.KindName), ((string?)route["product"], (string?)route["what"], (string?)route["definition"]));
 
         // a project of it starts as its template, and its check reads the draft
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = Project, ["kind"] = ChecklistKind.KindName }.ToJsonString())).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = Project, ["kind"] = ChecklistKind.KindName }.ToJsonString())).Response.StatusCode);
         Assert.Equal(ChecklistKind.KindName, server.Store().FindProject(Project)!.Kind);
-        var draft = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var root = $"/api/v1/projects/{Project}/workspaces/{draft}";
+        var draft = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var root = $"/api/v1/workspaces/{Project}/drafts/{draft}";
         Assert.Equal($"name: {Project}\nitems:\n  - unlock the doors\n", (string?)(await server.AsAda(HttpMethod.Get, root + "/files/checklist.yaml")).Body!["content"]);
         Assert.True((bool)(await server.AsAda(HttpMethod.Get, root + "/check")).Body!["ok"]!);
 

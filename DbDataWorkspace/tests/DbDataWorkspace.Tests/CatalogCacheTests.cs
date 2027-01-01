@@ -147,9 +147,9 @@ public sealed class CatalogCacheTests
     public async Task The_check_of_any_kind_reports_a_damaged_cache_in_the_draft()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var url = $"/api/v1/projects/orders/workspaces/{id}";
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var url = $"/api/v1/workspaces/orders/drafts/{id}";
         Assert.True((bool)(await server.AsAda(HttpMethod.Get, url + "/check")).Body!["ok"]!);
 
         var write = await server.AsAda(HttpMethod.Put, url + "/files/catalog-cache.yaml", new JsonObject { ["content"] = File.ReadAllText(Path.Combine(Fixtures, "secrets.yaml")) }.ToJsonString());

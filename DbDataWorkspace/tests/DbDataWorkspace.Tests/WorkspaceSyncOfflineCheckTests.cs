@@ -432,10 +432,10 @@ public sealed class WorkspaceSyncOfflineCheckTests
     public async Task The_drafts_check_carries_the_offline_findings_and_a_missing_table_stops_it()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = "orders-set", ["kind"] = "sync", ["title"] = "Orders set" }.ToJsonString());
+        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = "orders-set", ["kind"] = "sync", ["title"] = "Orders set" }.ToJsonString());
         Assert.Equal(HttpStatusCode.Created, made.Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders-set/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var url = $"/api/v1/projects/orders-set/workspaces/{id}";
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders-set/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var url = $"/api/v1/workspaces/orders-set/drafts/{id}";
 
         var before = (await server.AsAda(HttpMethod.Get, url + "/check")).Body!;
         Assert.True((bool)before["ok"]!, before.ToJsonString());

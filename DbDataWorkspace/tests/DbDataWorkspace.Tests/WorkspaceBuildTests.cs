@@ -43,8 +43,8 @@ public sealed class WorkspaceBuildTests
 
     private static async Task<(string Project, string Workspace)> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", Orders)).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", Orders)).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).Body!["id"]!;
         return ("orders", id);
     }
 
@@ -52,7 +52,7 @@ public sealed class WorkspaceBuildTests
     {
         for (var i = 0; i < 600; i++)
         {
-            var read = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{workspace}/builds/{build}");
+            var read = await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds/{build}");
             if ((string)read.Body!["build"]!["status"]! is "succeeded" or "failed" or "canceled") return read.Body!;
             await Task.Delay(200);
         }
@@ -65,12 +65,12 @@ public sealed class WorkspaceBuildTests
         await using var server = await WorkspaceHarness.StartAsync();
         var (_, workspace) = await DraftAsync(server);
 
-        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{workspace}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{workspace}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
         Assert.Contains("app.yaml", files);
         Assert.Contains("package.json", files);
         Assert.Contains("src/main.tsx", files);
         Assert.Contains("views/dashboard.yaml", files);
-        var manifest = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{workspace}/files/app.yaml")).Body!["content"]!;
+        var manifest = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{workspace}/files/app.yaml")).Body!["content"]!;
         Assert.Contains("name: orders", manifest);
         Assert.Contains("title: \"Orders\"", manifest);
         Assert.True(DbDataKit.Apps.AppManifestLoader.Load(manifest).Ok);
@@ -87,7 +87,7 @@ public sealed class WorkspaceBuildTests
         Assert.Contains("apps.packageStore", string.Join(" ", status["problems"]!.AsArray().Select(p => (string)p!)));
         Assert.Contains("app-store/build.mjs", string.Join(" ", status["problems"]!.AsArray().Select(p => (string)p!)));
 
-        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds");
+        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds");
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
         Assert.Contains("No package store is set", (string)refused.Body!["error"]!);
         Assert.Empty(server.Store().Builds("orders"));                       // nothing was asked for, so no row
@@ -148,7 +148,7 @@ public sealed class WorkspaceBuildTests
         var settings = Real(NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable);
         await using var server = await WorkspaceHarness.StartAsync(apps: settings);
         var (_, workspace) = await DraftAsync(server);
-        var root = $"/api/v1/projects/orders/workspaces/{workspace}";
+        var root = $"/api/v1/workspaces/orders/drafts/{workspace}";
 
         Assert.True((bool)(await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!["ready"]!);
         var asked = await server.AsAda(HttpMethod.Post, root + "/builds");
@@ -225,7 +225,7 @@ public sealed class WorkspaceBuildTests
     {
         await using var server = await WorkspaceHarness.StartAsync(apps: Real(NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable));
         var (_, workspace) = await DraftAsync(server);
-        var root = $"/api/v1/projects/orders/workspaces/{workspace}";
+        var root = $"/api/v1/workspaces/orders/drafts/{workspace}";
         var main = (string)(await server.AsAda(HttpMethod.Get, root + "/files/src/main.tsx")).Body!["content"]!;
         await server.AsAda(HttpMethod.Put, root + "/files/src/main.tsx", new JsonObject { ["content"] = "import leftPad from 'left-pad'\n" + main }.ToJsonString());
 
@@ -246,8 +246,8 @@ public sealed class WorkspaceBuildTests
         // the administrator's allow-list is what lets it build: the package must be in the store too, so a name the store lacks is named by the check
         await using var allowing = await WorkspaceHarness.StartAsync(apps: Real(NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable, allowed: ["left-pad"]));
         var (_, again) = await DraftAsync(allowing);
-        await allowing.AsAda(HttpMethod.Put, $"/api/v1/projects/orders/workspaces/{again}/files/src/main.tsx", new JsonObject { ["content"] = "import leftPad from 'left-pad'\n" + main }.ToJsonString());
-        var second = (string)(await allowing.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{again}/builds")).Body!["id"]!;
+        await allowing.AsAda(HttpMethod.Put, $"/api/v1/workspaces/orders/drafts/{again}/files/src/main.tsx", new JsonObject { ["content"] = "import leftPad from 'left-pad'\n" + main }.ToJsonString());
+        var second = (string)(await allowing.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{again}/projects/orders/builds")).Body!["id"]!;
         var secondDone = await FinishedAsync(allowing, again, second);
         Assert.Equal("failed", (string)secondDone["build"]!["status"]!);
         Assert.Contains("allow", string.Join(" ", secondDone["result"]!["diagnostics"]!.AsArray().Select(d => (string)d!["message"]!)));     // listed, and not in the store
@@ -263,7 +263,7 @@ public sealed class WorkspaceBuildTests
         var (fake, sha) = Script(folder, $"touch '{mark}'\nexit 1\n");
         await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 60, fake) { Pin = PinOf(sha) });
         var (_, workspace) = await DraftAsync(server);
-        var root = $"/api/v1/projects/orders/workspaces/{workspace}";
+        var root = $"/api/v1/workspaces/orders/drafts/{workspace}";
         await server.AsAda(HttpMethod.Put, root + "/files/src/stamp.ts", new JsonObject { ["content"] = "export const stamp = () => Date.now();\n" }.ToJsonString());
         var main = (string)(await server.AsAda(HttpMethod.Get, root + "/files/src/main.tsx")).Body!["content"]!;
         await server.AsAda(HttpMethod.Put, root + "/files/src/main.tsx", new JsonObject { ["content"] = "import { stamp } from './stamp.ts' with { type: 'macro' };\n" + main }.ToJsonString());
@@ -293,7 +293,7 @@ public sealed class WorkspaceBuildTests
         }
         await using var relaxed = await WorkspaceHarness.StartAsync(apps: Real(NetworkIsolation.IfAvailable));
         var (_, workspace) = await DraftAsync(relaxed);
-        var id = (string)(await relaxed.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
+        var id = (string)(await relaxed.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds")).Body!["id"]!;
         var done = await FinishedAsync(relaxed, workspace, id);
         Assert.Equal("succeeded", (string)done["build"]!["status"]!);
         Assert.False((bool)done["result"]!["isolated"]!);
@@ -326,7 +326,7 @@ public sealed class WorkspaceBuildTests
             var (_, workspace) = await DraftAsync(server);
             Assert.True((bool)(await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!["sandbox"]!["launcher"]!);
 
-            var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
+            var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds")).Body!["id"]!;
             var done = await FinishedAsync(server, workspace, id);
 
             var result = done["result"]!;
@@ -393,7 +393,7 @@ public sealed class WorkspaceBuildTests
         Assert.Contains("set `sandbox.missing: allow`", problems);
         Assert.Equal(("refuse", false), ((string)status["sandbox"]!["missing"]!, (bool)status["sandbox"]!["launcher"]!));
 
-        var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds");
+        var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds");
         Assert.Equal(HttpStatusCode.Conflict, asked.Response.StatusCode);
         Assert.Contains("sandbox.missing: allow", asked.Body!.ToJsonString());
         Assert.Empty(server.Store().Builds("orders", workspace));
@@ -407,7 +407,7 @@ public sealed class WorkspaceBuildTests
         await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 1, fake) { Pin = PinOf(sha) });
         var (_, workspace) = await DraftAsync(server);
 
-        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
+        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds")).Body!["id"]!;
         var done = await FinishedAsync(server, workspace, id);
 
         Assert.Equal("failed", (string)done["build"]!["status"]!);
@@ -449,7 +449,7 @@ public sealed class WorkspaceBuildTests
         Assert.True((bool)readiness["ready"]!, readiness.ToJsonString());
         Assert.Equal((installed, BunLocator.ProgramFolderSource), ((string)readiness["bun"]!["path"]!, (string)readiness["bun"]!["source"]!));
 
-        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
+        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds")).Body!["id"]!;
         var done = await FinishedAsync(server, workspace, id);
         var result = done["result"]!;
         Assert.True("succeeded" == (string)done["build"]!["status"]!, result.ToJsonString());
@@ -478,7 +478,7 @@ public sealed class WorkspaceBuildTests
         Assert.Contains($"(found by --bun) has SHA-256 {sha}", problem);
         Assert.Contains("Use the pinned Bun", problem);
 
-        var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds");
+        var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds");
         Assert.Equal(HttpStatusCode.Conflict, asked.Response.StatusCode);
         Assert.Contains(sha, asked.Body!.ToJsonString());
         Assert.False(File.Exists(mark), "the refused bun was started");

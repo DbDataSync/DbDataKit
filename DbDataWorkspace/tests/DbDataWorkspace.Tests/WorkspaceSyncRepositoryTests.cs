@@ -10,12 +10,12 @@ namespace DbDataWorkspace.Tests;
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceSyncRepositoryTests
 {
-    private const string Project = "/api/v1/projects/orders-set/workspaces/";
+    private const string Project = "/api/v1/workspaces/orders-set/drafts/";
 
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders-set/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders-set/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static async Task<JsonNode> OkAsync(WorkspaceHarness server, HttpMethod method, string path, string? json = null)

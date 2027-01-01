@@ -41,7 +41,8 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     /// <summary>The server's projects, each with the git remote a test gave it: a project of the Workspace's own folder has none.</summary>
     private sealed class WithRemotes(WorkspaceProjects hosted, Dictionary<string, string> remotes) : IAuthoringProjects
     {
-        public AuthoringProject? Find(string id) => hosted.Find(id) is { } project ? project with { RemoteUrl = remotes.GetValueOrDefault(id) } : null;
+        public AuthoringProject? Find(string workspace, string project) => hosted.Find(workspace, project) is { } found ? found with { RemoteUrl = remotes.GetValueOrDefault(workspace) } : null;
+        public AuthoringProject? FindWorkspace(string workspace) => hosted.FindWorkspace(workspace) is { } found ? found with { RemoteUrl = remotes.GetValueOrDefault(workspace) } : null;
         public GitCredential? CredentialFor(AuthoringProject project) => null;
     }
 
@@ -136,28 +137,28 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     private static async Task<JsonNode> Json(HttpResponseMessage response) => JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
 
     private async Task<string> Draft(string name = "draft", string project = "orders") =>
-        (string)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/{project}/workspaces", $$"""{"name":"{{name}}"}""")))["id"]!;
+        (string)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/workspaces/{project}/drafts", $$"""{"name":"{{name}}"}""")))["id"]!;
 
     private string FolderOf(string id, string project = "orders") => Path.Combine(ServerDir, "workspaces", project, id);
 
     [Fact]
     public async Task A_workspace_is_made_listed_and_abandoned_by_its_owner()
     {
-        var made = await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"new-orders"}""");
+        var made = await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"new-orders"}""");
         Assert.Equal(HttpStatusCode.Created, made.StatusCode);
         var id = (string)(await Json(made))["id"]!;
         Assert.Equal("ada-new-orders", id);
         Assert.True(File.Exists(Path.Combine(FolderOf(id), "app.yaml")));
         Assert.Equal("ws/ada-new-orders", (string)(await Json(made))["branch"]!);
 
-        var listed = (await Json(await AsAda(HttpMethod.Get, "/api/v1/projects/orders/workspaces")))["workspaces"]!.AsArray();
+        var listed = (await Json(await AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/drafts")))["workspaces"]!.AsArray();
         Assert.Equal([id], listed.Select(w => (string)w!["id"]!));
         Assert.True((bool)listed[0]!["mine"]!);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await AsAda(HttpMethod.Delete, $"/api/v1/projects/orders/workspaces/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await AsAda(HttpMethod.Delete, $"/api/v1/workspaces/orders/drafts/{id}")).StatusCode);
         Assert.False(Directory.Exists(FolderOf(id)));
         Assert.Equal([FolderOf(id)], ending);           // the host was told before the folder went
-        Assert.Empty((await Json(await AsAda(HttpMethod.Get, "/api/v1/projects/orders/workspaces")))["workspaces"]!.AsArray());
+        Assert.Empty((await Json(await AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/drafts")))["workspaces"]!.AsArray());
         using var repo = new Repository(app1);
         Assert.Null(repo.Branches["ws/ada-new-orders"]);
     }
@@ -166,17 +167,17 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     public async Task A_name_that_is_not_valid_or_is_taken_is_refused_and_so_is_a_viewer()
     {
         // a name the operation refuses is a failure it does not classify (422), with its sentence; a body without one does not fit the input (400)
-        var invalid = await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"Has Spaces"}""");
+        var invalid = await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"Has Spaces"}""");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
         Assert.Contains("is not a workspace name", (string)(await Json(invalid))["error"]!);
-        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", "{}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Created, (await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""")).StatusCode);
-        var taken = await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""");
+        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", "{}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).StatusCode);
+        var taken = await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, taken.StatusCode);
         Assert.Contains("already have a workspace called 'draft'", (string)(await Json(taken))["error"]!);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send("vic", ServerRole.Viewer, HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"mine"}""")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Send("vic", ServerRole.Viewer, HttpMethod.Get, "/api/v1/projects/orders/workspaces")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Get, "/api/v1/projects/nope/workspaces")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send("vic", ServerRole.Viewer, HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"mine"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send("vic", ServerRole.Viewer, HttpMethod.Get, "/api/v1/workspaces/orders/drafts")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Get, "/api/v1/workspaces/nope/drafts")).StatusCode);
     }
 
     [Fact]
@@ -184,9 +185,9 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     {
         var id = await Draft();
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send("bob", ServerRole.Author, HttpMethod.Delete, $"/api/v1/projects/orders/workspaces/{id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send("bob", ServerRole.Author, HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"x"}""")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Delete, "/api/v1/projects/orders/workspaces/nope")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send("bob", ServerRole.Author, HttpMethod.Delete, $"/api/v1/workspaces/orders/drafts/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send("bob", ServerRole.Author, HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"x"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Delete, "/api/v1/workspaces/orders/drafts/nope")).StatusCode);
         Assert.True(Directory.Exists(FolderOf(id)));
     }
 
@@ -213,7 +214,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(plain, "app.yaml"), "schemaVersion: 1\n");
         Serve("plain", plain);
 
-        var refused = await AsAda(HttpMethod.Post, "/api/v1/projects/plain/workspaces", """{"name":"draft"}""");
+        var refused = await AsAda(HttpMethod.Post, "/api/v1/workspaces/plain/drafts", """{"name":"draft"}""");
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Contains("not a git repository", (string)(await Json(refused))["error"]!);
@@ -225,7 +226,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         var id = await Draft();
         File.AppendAllText(Path.Combine(FolderOf(id), "views", "orders.yaml"), "title: Orders\n");
 
-        var shown = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/changes"));
+        var shown = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/changes"));
         var changes = shown["changes"]!.AsArray();
         Assert.True((bool)shown["uncommitted"]!);
         Assert.Single(changes);
@@ -234,16 +235,16 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         Assert.Contains("title: Orders", (string)changes[0]!["after"]!);
         Assert.DoesNotContain("title: Orders", (string)changes[0]!["before"]!);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send("vic", ServerRole.Viewer, HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"x"}""")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", "{}")).StatusCode);
-        var committed = await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Title the grid"}"""));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send("vic", ServerRole.Viewer, HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"x"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", "{}")).StatusCode);
+        var committed = await Json(await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"Title the grid"}"""));
         Assert.True((bool)committed["committed"]!);
-        Assert.False((bool)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"again"}""")))["committed"]!);
-        var after = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/changes"));
+        Assert.False((bool)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"again"}""")))["committed"]!);
+        var after = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/changes"));
         Assert.False((bool)after["uncommitted"]!);
         Assert.Single(after["changes"]!.AsArray());
 
-        var commits = (await Json(await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/history")))["commits"]!.AsArray();
+        var commits = (await Json(await AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/history")))["commits"]!.AsArray();
         Assert.Equal(("Title the grid", "ada"), ((string)commits.Single()!["message"]!, (string)commits[0]!["author"]!));
         using var repo = new Repository(FolderOf(id));
         Assert.Equal("ada@dbdatakit-workspace.local", repo.Head.Tip.Author.Email);
@@ -255,24 +256,24 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         var id = await Draft();
         var file = Path.Combine(FolderOf(id), "views", "orders.yaml");
         File.AppendAllText(file, "title: Orders\n");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Title the grid"}""");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"Title the grid"}""");
         File.AppendAllText(Path.Combine(FolderOf(id), "views", "other.yaml"), "x: 1\n");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Another file"}""");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"Another file"}""");
 
-        var listed = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/file-history/views/orders.yaml"));
+        var listed = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/file-history/views/orders.yaml"));
         var commits = listed["commits"]!.AsArray();
         Assert.Equal(2, commits.Count);                                   // the first commit of the project (the file was added) and the title; the commit of another file is not in it
         Assert.Equal("Title the grid", (string)commits[0]!["message"]!);
 
-        var before = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/file-at/{(string)commits[1]!["sha"]!}/views/orders.yaml"));
+        var before = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/file-at/{(string)commits[1]!["sha"]!}/views/orders.yaml"));
         Assert.Equal("schemaVersion: 1\nkind: grid\n", (string)before["content"]!);
-        var titled = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/file-at/{(string)commits[0]!["sha"]!}/views/orders.yaml"));
+        var titled = await Json(await Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/file-at/{(string)commits[0]!["sha"]!}/views/orders.yaml"));
         Assert.Contains("title: Orders", (string)titled["content"]!);
 
-        Assert.Empty((await Json(await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/file-history/views/none.yaml")))["commits"]!.AsArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/file-at/{(string)commits[1]!["sha"]!}/views/other.yaml")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/file-at/not-a-sha/views/orders.yaml")).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/file-at/0000000000000000000000000000000000000000/views/orders.yaml")).StatusCode);
+        Assert.Empty((await Json(await AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/file-history/views/none.yaml")))["commits"]!.AsArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/file-at/{(string)commits[1]!["sha"]!}/views/other.yaml")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/file-at/not-a-sha/views/orders.yaml")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/file-at/0000000000000000000000000000000000000000/views/orders.yaml")).StatusCode);
     }
 
     [Fact]
@@ -280,10 +281,10 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     {
         var id = await Draft();
         File.AppendAllText(Path.Combine(FolderOf(id), "views", "orders.yaml"), "title: Merged\n");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Merge me"}""");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"Merge me"}""");
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/merge")).StatusCode);
-        var merged = await Json(await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/merge"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/merge")).StatusCode);
+        var merged = await Json(await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/merge"));
 
         Assert.True((bool)merged["merged"]!);
         Assert.Contains("title: Merged", File.ReadAllText(Path.Combine(app1, "views", "orders.yaml")));
@@ -299,11 +300,11 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     {
         var id = await Draft();
         File.WriteAllText(Path.Combine(FolderOf(id), "views", "orders.yaml"), "kind: form\n");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Draft"}""");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"Draft"}""");
         File.WriteAllText(Path.Combine(app1, "views", "orders.yaml"), "kind: detail\n");
         Commit(app1, "Main");
 
-        var refused = await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/merge");
+        var refused = await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/merge");
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal(["views/orders.yaml"], (await Json(refused))["conflicts"]!.AsArray().Select(c => (string)c!));
@@ -321,17 +322,17 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         Serve("far", far, bare);
         var id = await Draft("draft", "far");
         File.AppendAllText(Path.Combine(FolderOf(id, "far"), "views", "orders.yaml"), "title: Pushed\n");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/commit", """{"message":"Push me"}""");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/far/drafts/{id}/commit", """{"message":"Push me"}""");
 
-        Assert.True((bool)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/push")))["pushed"]!);
+        Assert.True((bool)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/workspaces/far/drafts/{id}/push")))["pushed"]!);
         using (var remote = new Repository(bare)) Assert.Equal("Push me", remote.Branches["ws/" + id].Tip.Message.Trim());
 
         // the approver's merge is the push: the project's own branch is left alone, and the draft stays for the pull request
         string before;
         using (var checkout = new Repository(far)) before = checkout.Head.Tip.Sha;
         File.AppendAllText(Path.Combine(FolderOf(id, "far"), "views", "orders.yaml"), "title: Merged\n");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/commit", """{"message":"Merge me"}""");
-        var merged = await Json(await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/merge"));
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/far/drafts/{id}/commit", """{"message":"Merge me"}""");
+        var merged = await Json(await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/workspaces/far/drafts/{id}/merge"));
         Assert.Equal((false, true, "ws/" + id), ((bool)merged["merged"]!, (bool)merged["pushed"]!, (string)merged["branch"]!));
         using (var remote = new Repository(bare)) Assert.Equal("Merge me", remote.Branches["ws/" + id].Tip.Message.Trim());
         using (var checkout = new Repository(far)) Assert.Equal(before, checkout.Head.Tip.Sha);
@@ -344,7 +345,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         var id = await Draft("draft");
         var file = Path.Combine(FolderOf(id), "views", "orders.yaml");
         File.WriteAllText(file, "title: Draft\n");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Draft title"}""");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"Draft title"}""");
         // the project moves on the same line
         File.WriteAllText(Path.Combine(app1, "views", "orders.yaml"), "title: Project\n");
         using (var repo = new Repository(app1))
@@ -354,21 +355,21 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
             repo.Commit("project title", who, who);
         }
 
-        var pulled = await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/pull"));
+        var pulled = await Json(await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/pull"));
         Assert.Equal("conflicts", (string)pulled["status"]!);
         Assert.Equal(["views/orders.yaml"], pulled["conflicts"]!.AsArray().Select(n => (string)n!).ToList());
-        var waiting = await Json(await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/changes"));
+        var waiting = await Json(await AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/changes"));
         Assert.Equal(["views/orders.yaml"], waiting["unresolved"]!.AsArray().Select(n => (string)n!).ToList());
-        Assert.Equal(HttpStatusCode.Conflict, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"too soon"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"too soon"}""")).StatusCode);
 
         File.WriteAllText(file, "title: Both\n");
-        Assert.Equal(HttpStatusCode.OK, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Resolve"}""")).StatusCode);
-        var after = await Json(await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/changes"));
+        Assert.Equal(HttpStatusCode.OK, (await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"Resolve"}""")).StatusCode);
+        var after = await Json(await AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/changes"));
         Assert.Null(after["updating"]);
         // the changes are counted from the commit the update took in: only the draft's own line differs
         Assert.Equal(["views/orders.yaml"], after["changes"]!.AsArray().Select(n => (string)n!["path"]!).ToList());
         Assert.Contains(changes, c => c.Kind == "updated");
-        Assert.Equal("up-to-date", (string)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/pull")))["status"]!);
+        Assert.Equal("up-to-date", (string)(await Json(await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/pull")))["status"]!);
     }
 
     [Fact]
@@ -380,9 +381,9 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         Serve("far", far, "https://runner.internal:7840/packages/orders.git");
         var id = await Draft("draft", "far");
         File.AppendAllText(Path.Combine(FolderOf(id, "far"), "views", "orders.yaml"), "title: Pushed\n");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/commit", """{"message":"Push me"}""");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/far/drafts/{id}/commit", """{"message":"Push me"}""");
 
-        var refused = await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/push");
+        var refused = await AsAda(HttpMethod.Post, $"/api/v1/workspaces/far/drafts/{id}/push");
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Contains("runner.internal:7840", (string)(await Json(refused))["error"]!);
@@ -396,7 +397,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     {
         var id = await Draft();
 
-        Assert.Equal(HttpStatusCode.Conflict, (await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/push")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/push")).StatusCode);
     }
 
     [Fact]
@@ -404,8 +405,8 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     {
         Serve("other", MakeAppProject(Path.Combine(root, "other-app")));
         var id = await Draft();
-        Assert.Equal(HttpStatusCode.OK, (await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/history")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Get, $"/api/v1/projects/other/workspaces/{id}/history")).StatusCode);   // a workspace belongs to its project
+        Assert.Equal(HttpStatusCode.OK, (await AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders/drafts/{id}/history")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Get, $"/api/v1/workspaces/other/drafts/{id}/history")).StatusCode);   // a workspace belongs to its project
     }
 
     [Fact]
@@ -413,11 +414,11 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     {
         var id = await Draft();
         File.AppendAllText(Path.Combine(FolderOf(id), "views", "orders.yaml"), "title: Told\n");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"Say it"}""");
-        await AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/commit", """{"message":"nothing to commit"}""");     // takes nothing: no event
-        await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{id}/merge");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"Say it"}""");
+        await AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/commit", """{"message":"nothing to commit"}""");     // takes nothing: no event
+        await Send("ann", ServerRole.Approver, HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{id}/merge");
         var second = await Draft("again");
-        await AsAda(HttpMethod.Delete, $"/api/v1/projects/orders/workspaces/{second}");
+        await AsAda(HttpMethod.Delete, $"/api/v1/workspaces/orders/drafts/{second}");
 
         Assert.Equal([("created", "ada", id, "ws/" + id), ("committed", "ada", id, "Say it"), ("merged", "ann", id, null), ("created", "ada", second, "ws/" + second), ("abandoned", "ada", second, "ws/" + second)],
             changes.Select(c => (c.Kind, c.ActorId, c.Workspace.Id, c.Kind == "merged" ? null : c.Detail)));

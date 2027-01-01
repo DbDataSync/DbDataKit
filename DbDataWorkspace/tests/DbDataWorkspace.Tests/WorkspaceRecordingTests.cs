@@ -15,9 +15,9 @@ public sealed class WorkspaceRecordingTests
     public async Task A_recording_is_added_to_the_drafts_tests_and_one_holding_a_cookie_or_put_outside_tests_is_refused_with_nothing_written()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = "pull", ["kind"] = "integration", ["title"] = "Pull" }.ToJsonString())).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/pull/workspaces", """{"name":"supplier"}""")).Body!["id"]!;
-        var root = $"/api/v1/projects/pull/workspaces/{id}";
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = "pull", ["kind"] = "integration", ["title"] = "Pull" }.ToJsonString())).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/pull/drafts", """{"name":"supplier"}""")).Body!["id"]!;
+        var root = $"/api/v1/workspaces/pull/drafts/{id}";
 
         var added = await server.AsAda(HttpMethod.Post, root + "/recordings", new JsonObject { ["path"] = "tests/recordings/supplier.json", ["content"] = Recording() }.ToJsonString());
         Assert.Equal(HttpStatusCode.Created, added.Response.StatusCode);

@@ -15,15 +15,15 @@ public sealed class WorkspaceBuildEngineTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", $$"""{"id":"{{Project}}","kind":"build"}""")).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", $$"""{"id":"{{Project}}","kind":"build"}""")).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Post(WorkspaceHarness server, string id, string route, string json = "{}") =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{id}/{route}", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts/{id}/{route}", json);
 
     private static async Task<List<string>> FilesAsync(WorkspaceHarness server, string id) =>
-        (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
 
     [Fact]
     public async Task The_engine_compiles_the_starter_on_a_copy_and_the_draft_is_untouched()
@@ -77,19 +77,19 @@ public sealed class WorkspaceBuildEngineTests
 
         var compiled = (await Post(server, id, "compile")).Body!;
         foreach (var file in compiled["files"]!.AsArray().Where(f => f!["content"] is not null))
-            Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/projects/{Project}/workspaces/{id}/files/{(string)file!["path"]!}", new JsonObject { ["content"] = (string)file["content"]! }.ToJsonString())).Response.IsSuccessStatusCode);
+            Assert.True((await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/{Project}/drafts/{id}/files/{(string)file!["path"]!}", new JsonObject { ["content"] = (string)file["content"]! }.ToJsonString())).Response.IsSuccessStatusCode);
         var built = await BuildAsync(server, id);
         Assert.True((string)built["build"]!["status"]! == "succeeded", built.ToJsonString());
     }
 
     private static async Task<JsonNode> BuildAsync(WorkspaceHarness server, string id)
     {
-        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{Project}/workspaces/{id}/builds");
+        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}/builds");
         Assert.Equal(HttpStatusCode.Accepted, made.Response.StatusCode);
         var build = (string)made.Body!["id"]!;
         for (var i = 0; i < 600; i++)
         {
-            var detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{id}/builds/{build}")).Body!;
+            var detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}/builds/{build}")).Body!;
             var status = (string)detail["build"]!["status"]!;
             if (status is "succeeded" or "failed") return detail;
             await Task.Delay(100);

@@ -90,13 +90,13 @@ public sealed class DevelopmentSetUpOnRunnerTests
             }
 
             // a sync project and a draft with the connection crm, as a person saves it: its own user and a reference, never a password
-            var (made, madeBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects", new { id = Package, kind = "sync" });
+            var (made, madeBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/workspaces", new { id = Package, kind = "sync" });
             Assert.True(made == HttpStatusCode.Created, $"{made} {madeBody}");
-            var (opened, draftBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects/{Package}/workspaces", new { name = "draft" });
+            var (opened, draftBody) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/workspaces/{Package}/drafts", new { name = "draft" });
             Assert.True(opened is HttpStatusCode.OK or HttpStatusCode.Created, $"{opened} {draftBody}");
             var draft = (string)draftBody["id"]!;
             const string file = "schema: connection/1\nname: crm\nengine: postgres\nconnection_string: 'Host=crm.example;Database=crm'\nauth:\n  mode: sql\n  user: sync\n  password_secret: secret:dbdatakit:sync:connection:crm\n";
-            var (saved, savedBody) = await As(HttpMethod.Put, $"/relay/{workspaceId}/api/v1/projects/{Package}/workspaces/{draft}/files/config/connections/crm.yaml", new { content = file });
+            var (saved, savedBody) = await As(HttpMethod.Put, $"/relay/{workspaceId}/api/v1/workspaces/{Package}/drafts/{draft}/files/config/connections/crm.yaml", new { content = file });
             Assert.True(saved is HttpStatusCode.OK or HttpStatusCode.Created, $"{saved} {savedBody}");
 
             var (status, answer) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });

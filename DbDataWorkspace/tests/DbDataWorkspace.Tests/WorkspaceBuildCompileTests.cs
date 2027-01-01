@@ -21,18 +21,18 @@ public sealed class WorkspaceBuildCompileTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/shop/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/shop/drafts", """{"name":"draft"}""")).Body!["id"]!;
         await Put(server, id, "models/marts/orders.sql", "SELECT 1 AS id\n");
         await Put(server, id, "rendered/stale.sql", "-- old\n");
         return id;
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Put(WorkspaceHarness server, string id, string path, string text) =>
-        server.AsAda(HttpMethod.Put, $"/api/v1/projects/shop/workspaces/{id}/files/{path}", new JsonObject { ["content"] = text }.ToJsonString());
+        server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/shop/drafts/{id}/files/{path}", new JsonObject { ["content"] = text }.ToJsonString());
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Post(WorkspaceHarness server, string id, string route, string json = "{}") =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/{route}", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/shop/drafts/{id}/{route}", json);
 
     [Fact]
     public async Task A_compile_shows_what_it_would_add_change_and_remove_against_the_committed_plan_and_writes_nothing_in_the_draft()
@@ -51,7 +51,7 @@ public sealed class WorkspaceBuildCompileTests
         Assert.Null(files["rendered/refresh.plan.yaml"]["content"]);
 
         // the draft is as it was: the compile ran on a copy
-        var list = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        var list = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/shop/drafts/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
         Assert.DoesNotContain("rendered/sqlserver/orders.sql", list);
         Assert.Contains("rendered/stale.sql", list);
     }
@@ -119,9 +119,9 @@ public sealed class WorkspaceBuildCompileTests
     public async Task A_kind_with_nothing_to_compile_and_a_missing_program_answer_409()
     {
         await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Fake());
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders"}""")).Response.StatusCode);
-        var app = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{app}/compile", "{}");
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders"}""")).Response.StatusCode);
+        var app = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{app}/projects/orders/compile", "{}");
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
         Assert.Contains("nothing to compile", (string)refused.Body!["error"]!);
 

@@ -14,18 +14,18 @@ public sealed class WorkspaceProjectsTests
 {
     private static async Task<JsonNode> MadeAsync(WorkspaceHarness server, string body, HttpStatusCode expected = HttpStatusCode.Created)
     {
-        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", body);
+        var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", body);
         Assert.True(expected == made.Response.StatusCode, made.Body?.ToJsonString());
         return made.Body!;
     }
 
     private static async Task<JsonNode> BuiltAsync(WorkspaceHarness server, string project, string draft)
     {
-        var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{project}/workspaces/{draft}/builds");
+        var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{project}/drafts/{draft}/projects/{project}/builds");
         Assert.True(HttpStatusCode.Accepted == asked.Response.StatusCode, asked.Body?.ToJsonString());
         for (var i = 0; i < 600; i++)
         {
-            var detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{project}/workspaces/{draft}/builds/{(string)asked.Body!["id"]!}")).Body!;
+            var detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{project}/drafts/{draft}/projects/{project}/builds/{(string)asked.Body!["id"]!}")).Body!;
             if ((string)detail["build"]!["status"]! is "succeeded" or "failed") return detail;
             await Task.Delay(100);
         }
@@ -47,59 +47,59 @@ public sealed class WorkspaceProjectsTests
         Assert.Contains("portal: {kind: app, path: apps/portal}", File.ReadAllText(Path.Combine(checkout, "workspace.yaml")));
         Assert.True(File.Exists(Path.Combine(checkout, "models", "dbdatabuild.yml")));
         Assert.True(File.Exists(Path.Combine(checkout, "apps", "portal", "app.yaml")));
-        var listed = (await server.AsAda(HttpMethod.Get, "/api/v1/projects")).Body!;
+        var listed = (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces")).Body!;
         Assert.Equal(["models", "portal"], listed["workspaces"]!.AsArray().Single(w => (string)w!["id"]! == "sales")!["projects"]!.AsArray().Select(p => (string)p!));
 
         // one draft of the workspace, reached from either project
-        var draft = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/models/workspaces", """{"name":"both"}""")).Body!["id"]!;
-        var fromPortal = (await server.AsAda(HttpMethod.Get, "/api/v1/projects/portal/workspaces")).Body!.ToJsonString();
+        var draft = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/models/drafts", """{"name":"both"}""")).Body!["id"]!;
+        var fromPortal = (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/portal/drafts")).Body!.ToJsonString();
         Assert.Contains(draft, fromPortal);
 
         // each project's files are its folder's
-        var buildFiles = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/models/workspaces/{draft}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        var buildFiles = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/models/drafts/{draft}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
         Assert.Contains("dbdatabuild.yml", buildFiles);
         Assert.DoesNotContain("app.yaml", buildFiles);
-        var appFiles = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/portal/workspaces/{draft}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
+        var appFiles = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/portal/drafts/{draft}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
         Assert.Contains("app.yaml", appFiles);
         Assert.DoesNotContain("dbdatabuild.yml", appFiles);
 
         // each edited on the one draft
-        var readme = $"/api/v1/projects/models/workspaces/{draft}/files/README.md";
+        var readme = $"/api/v1/workspaces/models/drafts/{draft}/files/README.md";
         Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Put, readme, new JsonObject { ["content"] = "# Sales models\n" }.ToJsonString())).Response.StatusCode);
-        var manifest = $"/api/v1/projects/portal/workspaces/{draft}/files/app.yaml";
+        var manifest = $"/api/v1/workspaces/portal/drafts/{draft}/files/app.yaml";
         var text = (string)(await server.AsAda(HttpMethod.Get, manifest)).Body!["content"]!;
         Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Put, manifest, new JsonObject { ["content"] = text + "# edited\n" }.ToJsonString())).Response.StatusCode);
-        var changes = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/portal/workspaces/{draft}/changes")).Body!["changes"]!.AsArray().Select(c => (string)c!["path"]!).ToList();
+        var changes = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/portal/drafts/{draft}/changes")).Body!["changes"]!.AsArray().Select(c => (string)c!["path"]!).ToList();
         Assert.Equal(["apps/portal/app.yaml", "models/README.md"], changes.Order(StringComparer.Ordinal));
 
         // each checked by its own kind, on its own folder
-        var buildCheck = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/models/workspaces/{draft}/check")).Body!;
+        var buildCheck = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/models/drafts/{draft}/projects/models/check")).Body!;
         Assert.Equal("build", (string)buildCheck["kind"]!);
         Assert.True((bool)buildCheck["ok"]!, buildCheck.ToJsonString());
-        var appCheck = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/portal/workspaces/{draft}/check")).Body!;
+        var appCheck = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/portal/drafts/{draft}/projects/portal/check")).Body!;
         Assert.Equal("app", (string)appCheck["kind"]!);
         Assert.True((bool)appCheck["ok"]!, appCheck.ToJsonString());
 
         // the build project is compiled on a copy of its folder, the author keeps what the compile made, and it is built from its folder; the build is the project's
-        var compiled = (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/models/workspaces/{draft}/compile", "{}")).Body!;
+        var compiled = (await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/models/drafts/{draft}/projects/models/compile", "{}")).Body!;
         Assert.True((bool)compiled["ok"]!, compiled.ToJsonString());
         foreach (var file in compiled["files"]!.AsArray())
         {
-            var at = $"/api/v1/projects/models/workspaces/{draft}/files/{(string)file!["path"]!}";
+            var at = $"/api/v1/workspaces/models/drafts/{draft}/files/{(string)file!["path"]!}";
             if ((string)file["status"]! is "added" or "changed") await server.AsAda(HttpMethod.Put, at, new JsonObject { ["content"] = (string)file["content"]! }.ToJsonString());
             else if ((string)file["status"]! == "removed") await server.AsAda(HttpMethod.Delete, at);
         }
         var built = await BuiltAsync(server, "models", draft);
         Assert.True((string)built["build"]!["status"]! == "succeeded", built.ToJsonString());
-        Assert.Empty((await server.AsAda(HttpMethod.Get, $"/api/v1/projects/portal/workspaces/{draft}/builds")).Body!["builds"]!.AsArray());
+        Assert.Empty((await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/portal/drafts/{draft}/projects/portal/builds")).Body!["builds"]!.AsArray());
 
         // one commit and one merge take both projects' edits
-        Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Post, $"/api/v1/projects/models/workspaces/{draft}/commit", """{"message":"Both"}""")).Response.StatusCode);
-        var merged = await server.Send("ann", DbDataKit.Web.Trust.ServerRole.Approver, HttpMethod.Post, $"/api/v1/projects/portal/workspaces/{draft}/merge");
+        Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/models/drafts/{draft}/commit", """{"message":"Both"}""")).Response.StatusCode);
+        var merged = await server.Send("ann", DbDataKit.Web.Trust.ServerRole.Approver, HttpMethod.Post, $"/api/v1/workspaces/portal/drafts/{draft}/merge");
         Assert.True(HttpStatusCode.OK == merged.Response.StatusCode, merged.Body?.ToJsonString());
         Assert.Equal("# Sales models\n", File.ReadAllText(Path.Combine(checkout, "models", "README.md")));
         Assert.EndsWith("# edited\n", File.ReadAllText(Path.Combine(checkout, "apps", "portal", "app.yaml")));
-        Assert.Empty((await server.AsAda(HttpMethod.Get, "/api/v1/projects/models/workspaces")).Body!["workspaces"]!.AsArray());
+        Assert.Empty((await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/models/drafts")).Body!["workspaces"]!.AsArray());
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class WorkspaceProjectsTests
         await using var server = await WorkspaceHarness.StartAsync(apps: WorkspaceBuildTests.Real(NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable));
         await MadeAsync(server, """{"id":"models","kind":"build","workspace":"sales"}""");
         await MadeAsync(server, """{"id":"portal","kind":"app","workspace":"sales","path":"apps/portal"}""");
-        var draft = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/portal/workspaces", """{"name":"app"}""")).Body!["id"]!;
+        var draft = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/portal/drafts", """{"name":"app"}""")).Body!["id"]!;
         var built = await BuiltAsync(server, "portal", draft);
         Assert.True((string)built["build"]!["status"]! == "succeeded", built.ToJsonString());
     }
@@ -127,9 +127,9 @@ public sealed class WorkspaceProjectsTests
         // a hosted workspace whose file stops reading serves no projects, and the list says why
         var checkout = Path.Combine(server.Directory, "projects", "sales");
         File.Delete(Path.Combine(checkout, "workspace.yaml"));
-        var listed = (await server.AsAda(HttpMethod.Get, "/api/v1/projects")).Body!;
+        var listed = (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces")).Body!;
         Assert.DoesNotContain(listed["projects"]!.AsArray(), p => (string)p!["id"]! == "models");
         Assert.Contains("workspace.yaml", (string)listed["workspaces"]!.AsArray().Single(w => (string)w!["id"]! == "sales")!["problem"]!);
-        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, "/api/v1/projects/models/workspaces")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/models/drafts")).Response.StatusCode);
     }
 }

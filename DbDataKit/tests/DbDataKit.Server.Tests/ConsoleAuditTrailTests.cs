@@ -58,9 +58,9 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [InlineData("GET", "/relay/s1/api/things", null)]
     [InlineData("POST", "/relay/s1/api/models/m/check", null)]
     [InlineData("POST", "/relay/s1/api/models/m/diagnostics", null)]
-    [InlineData("POST", "/relay/s1/api/v1/projects/mdm/workspaces/w1/store-sample", null)]
-    [InlineData("POST", "/relay/s1/api/v1/projects/crm/workspaces/w1/sync-sample", null)]
-    [InlineData("POST", "/relay/s1/api/v1/projects/mdm/workspaces/w1/commit", "relay.write")]
+    [InlineData("POST", "/relay/s1/api/v1/workspaces/mdm/drafts/w1/projects/mdm/store-sample", null)]
+    [InlineData("POST", "/relay/s1/api/v1/workspaces/crm/drafts/w1/projects/crm/sync-sample", null)]
+    [InlineData("POST", "/relay/s1/api/v1/workspaces/mdm/drafts/w1/commit", "relay.write")]
     [InlineData("PUT", "/relay/s1/api/models/m", "relay.write")]
     [InlineData("DELETE", "/relay/s1/api/models/m/", "relay.write")]
     [InlineData("POST", "/api/instances", null)]
@@ -136,12 +136,12 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
 
         // the Sample tab of the store project mdm, tried with three seeds: it changes nothing in the draft
         foreach (var seed in new[] { 1, 2, 3 })
-            await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/projects/mdm/workspaces/w1/store-sample", admin, $$"""{"seed":{{seed}}}""");
-        await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/projects/mdm/workspaces/w1/commit", admin, """{"message":"m"}""");
+            await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/workspaces/mdm/drafts/w1/projects/mdm/store-sample", admin, $$"""{"seed":{{seed}}}""");
+        await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/workspaces/mdm/drafts/w1/commit", admin, """{"message":"m"}""");
 
         var entry = Assert.Single(await Audit(admin, "?verb=relay."))!;
         Assert.Equal("relay.write", (string)entry["verb"]!);
-        Assert.Equal($"/relay/{paired.InstanceId}/api/v1/projects/mdm/workspaces/w1/commit", (string)entry["detail"]!["path"]!);
+        Assert.Equal($"/relay/{paired.InstanceId}/api/v1/workspaces/mdm/drafts/w1/commit", (string)entry["detail"]!["path"]!);
     }
 
     [Fact]
@@ -152,12 +152,12 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
 
         // the Sample tab of the sync project crm, tried with two seeds on the replication orders: it changes nothing in the draft
         foreach (var seed in new[] { 1, 2 })
-            await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/projects/crm/workspaces/w1/sync-sample", admin, $$"""{"replication":"orders","seed":{{seed}}}""");
-        await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/projects/crm/workspaces/w1/commit", admin, """{"message":"m"}""");
+            await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/workspaces/crm/drafts/w1/projects/crm/sync-sample", admin, $$"""{"replication":"orders","seed":{{seed}}}""");
+        await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/workspaces/crm/drafts/w1/commit", admin, """{"message":"m"}""");
 
         var entry = Assert.Single(await Audit(admin, "?verb=relay."))!;
         Assert.Equal("relay.write", (string)entry["verb"]!);
-        Assert.Equal($"/relay/{paired.InstanceId}/api/v1/projects/crm/workspaces/w1/commit", (string)entry["detail"]!["path"]!);
+        Assert.Equal($"/relay/{paired.InstanceId}/api/v1/workspaces/crm/drafts/w1/commit", (string)entry["detail"]!["path"]!);
     }
 
     [Fact]
