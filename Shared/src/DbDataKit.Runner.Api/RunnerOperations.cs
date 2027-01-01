@@ -83,7 +83,7 @@ public sealed record RunnerPackagePublishInput(
     [property: Description("serve to serve it at once, stage (the default) to have every runner prepare it first.")] string? Mode = null,
     [property: Description("The latest version you read; the publish is refused when another was published since. Leave out for the first.")] int? ExpectedVersion = null,
     [property: Description("A note kept with the version.")] string? Note = null,
-    [property: Description("Runtime packages this one needs, as name@range.")] IReadOnlyList<string>? DependsOn = null);
+    [property: Description("Definitions this version needs active in the channel, each as kind:name@version (that exact version, for example integration:erp-base@3) or kind:name (any version); the Runner serves the version only while each is active there.")] IReadOnlyList<string>? DependsOn = null);
 
 /// <summary>A version published.</summary>
 /// <param name="Package">The package.</param>

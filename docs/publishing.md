@@ -10,9 +10,11 @@ Back-end products (Build, the apps back end, DbDataStore, DbDataIntegration) **p
 | --- | --- |
 | versions | every version of a definition, keyed by kind, name and number: the manifest as text, its SHA-256, the format of the manifest (`definition_version.format`, plan 24a UC01), what it depends on (`kind:name@version`), the files (path, SHA-256, size, media type, payload id), who published it, when, a note. Never changed or removed |
 | serving | per kind, name and **channel**: the active version, the one before it and a staged version |
-| bindings | per channel, kind and name: what each **slot** the definition declares (a connection, a secret, a data source) is bound to there |
 | instance status | per instance, kind, name and channel: the version it holds and its state (`preparing`, `ready`, `active`, `failed`), the error; an instance that left the group is marked gone and removed by retention (`InstanceStatusStore`) |
 | events | append-only: publish, stage, activate, switch, rollback, retire, bind; followers poll it and it is the audit of what a channel serves |
+
+What each **slot** a definition declares (a connection, a secret, a data source) is bound to, per channel, kind and name, is not a table: it is
+`bindings.yaml` of each server's part of the central configuration, which the server reads from its own copy (`DefinitionBindings`).
 
 - **Publish** (`DefinitionPublisher`) validates with the kind's validator, stores the next version and points the channel at it (`serve`) or stores it as the channel's staged version (`stage`), in one transaction. The same content again changes nothing, so a retry is safe. `expected_version` is the optimistic check.
 - **Activate** makes the staged version active; `ActivateIfAllReady` does it when every live instance reports `ready`. A version staged with a `hold` (the publish body's text, which says what it waits for) is never activated by `ActivateIfAllReady`; an administrator's activation ends the hold, and the next stage in the channel replaces it. A failed preparation never activates silently; an administrator may activate anyway as a recorded choice. **Switch** points a channel at any stored version (promotion), **rollback** returns to the previous one, **retire** stops serving and keeps the versions.
@@ -41,7 +43,7 @@ key `dbdatakit signer replace-keys` replaced, when. Every Runner and Gateway gro
 A group with no policy yet names no key, so it refuses every signed version until the console pushes one. The console's deploy signs every
 version, and the group's own rule decides whether an unsigned one would do.
 
-**Promotion between groups** (plan 30 PB06). `DefinitionPromoter` (`DbDataKit.State`) moves a version from one group to another over their shared APIs, each reached through an `IDefinitionsLink` (a request relative to `/api/v1/`): it reads `GET definitions/{kind}/{name}/versions/{n}` (the manifest, format, `depends_on`, files by hash and the signature) from the source, asks the target `HEAD artifacts/{sha}` for each file, reads only the missing ones (`GET artifacts/{sha}`) and sends them (`PUT`), then publishes the same manifest in the channel asked (`mode` the kind's default unless `serve` or `stage` is asked) with the signature, which the target verifies against its own trust store. The target's checks decide: a slot its channel does not bind and a dependency that is not active there refuse the move naming it (nothing is stored; the files stay and are not sent again). `PromoteRequest.Bindings` writes the target channel's own bindings first (slot to the name of what it is bound to there). The groups number their versions on their own; the same content again changes nothing and sends nothing. The source is read as a viewer or an administrator (a publisher may not read a runner), the target is written as a publisher or an administrator. `RunnerPublishClient.PromoteToGroupAsync` is the client for two runner groups the console manages (`PromoteAsync` moves a version between channels of one group); no command line sends a version between groups; tests: `PromotionTests` (two in-process groups) and `PublishPromotionTests` (two runner servers). **The console's action:** `POST /api/promotions` of the console (`ConsolePromotions`) runs the promoter as the signed-in person over two links: a registered runner through `ConsoleRelay.SendAsAsync` (the relay's table and roles apply, the answer stays a stream); the Packages screen of a runner shown by a console has the **Promote** action. The body's `kind` is `integration` (the default), `agent` or `skill`; an agent whose source group's latest evaluation of the version does not reach the minimum the console's agent policy sets for the target channel, or that was never evaluated, is held with a warning naming the score (409, code `evaluation`) and goes on when the body says `confirmEvaluation`, which the console keeps in its audit and in the version's note ([agent-tools.md](agent-tools.md#evaluation-on-a-runner)). Tests: `ConsolePromotionTests`, `EmbeddedRunnerTests`. **Releases of Gateway definitions** (plan 21 CH02): a release item of product `gateway` promotes a Gateway's `semantic-model`, `data-source`, `entity-model`, `dashboard`, `report`, `report-catalog`, `app`, `app-nav` or `action` the same way, between two registered Gateways, as the person who starts the release (the approval and activation of an action run as the release's approver); the relay passes a Gateway's publish routes with the role each needs (`ServerProducts.GatewayRoutes`, the Gateway's own roles: a viewer reads, an administrator or a publisher writes) and the approval permission of the item is the administrator role on the target Gateway.
+**Promotion between groups** (plan 30 PB06). `DefinitionPromoter` (`DbDataKit.State`) moves a version from one group to another over their shared APIs, each reached through an `IDefinitionsLink` (a request relative to `/api/v1/`): it reads `GET definitions/{kind}/{name}/versions/{n}` (the manifest, format, `depends_on`, files by hash and the signature) from the source, asks the target `HEAD artifacts/{sha}` for each file, reads only the missing ones (`GET artifacts/{sha}`) and sends them (`PUT`), then publishes the same manifest in the channel asked (`mode` the kind's default unless `serve` or `stage` is asked) with the signature, which the target verifies against its own trust store. The target's checks decide: a slot its channel does not bind and a dependency that is not active there refuse the move naming it (nothing is stored; the files stay and are not sent again). `PromoteRequest.Bindings` writes the target channel's own bindings first (slot to the name of what it is bound to there). The groups number their versions on their own; the same content again changes nothing and sends nothing. The source is read as a viewer or an administrator (a publisher may not read a runner), the target is written as a publisher or an administrator. `RunnerPublishClient.PromoteToGroupAsync` is the client for two runner groups the console manages (`PromoteAsync` moves a version between channels of one group); no command line sends a version between groups; tests: `PromotionTests` (two in-process groups) and `PublishPromotionTests` (two runner servers). **The console's action:** `POST /api/promotions` of the console (`ConsolePromotions`) runs the promoter as the signed-in person over two links: a registered runner through `ConsoleRelay.SendAsAsync` (the relay's table and roles apply, the answer stays a stream); the Packages screen of a runner shown by a console has the **Promote** action. The body's `kind` is `integration` (the default), `agent` or `skill`; an agent whose source group's latest evaluation of the version does not reach the minimum the console's agent policy sets for the target channel, or that was never evaluated, is held with a warning naming the score (409, code `evaluation`) and goes on when the body says `confirmEvaluation`, which the console keeps in its audit and in the version's note ([agent-tools.md](agent-tools.md#evaluation-on-a-runner)). A package promoted into a production channel goes through the checks of a deploy there ([Promotion into production](#promotion-into-production)). Tests: `ConsolePromotionTests`, `EmbeddedRunnerTests`. **Releases of Gateway definitions** (plan 21 CH02): a release item of product `gateway` promotes a Gateway's `semantic-model`, `data-source`, `entity-model`, `dashboard`, `report`, `report-catalog`, `app`, `app-nav` or `action` the same way, between two registered Gateways, as the person who starts the release (the approval and activation of an action run as the release's approver); the relay passes a Gateway's publish routes with the role each needs (`ServerProducts.GatewayRoutes`, the Gateway's own roles: a viewer reads, an administrator or a publisher writes) and the approval permission of the item is the administrator role on the target Gateway.
 
 A release promotes packages between Runner groups, and between Gateway groups every definition kind the Gateway's registry accepts except `app-instance` and `app-approval`, which each group keeps as its own (`GatewayDefinitionKinds` in `DbDataKit.State`). An item of a kind of trusted code (`action`) is approved on its target by the release's approver ([below](#approving-a-version-of-trusted-code)). The console answers that list at `GET /api/releases/kinds`, and the Releases screen offers it.
 
@@ -94,8 +96,12 @@ Example: a script sends `POST /api/v1/projects/orders/workspaces/ana-draft/build
 the build from the Builds tab, or with the console's POST /api/deploys." The console's relay does not pass these calls.
 
 1. The person asks the console: `POST /api/deploys` with the Workspace server, the project, the workspace, the build and the target, and what the
-   kind's deploy takes (for a Runner the `channel`, `serve`, `expectedVersion`, `bind`; for a Gateway the `dataSource` and `adopt`; the `model` of a
+   kind's deploy takes (for a Runner the `channel`, `serve`, `expectedVersion`, `bind`; for a Gateway the `channel`, `dataSource` and `adopt`; the `model` of a
    Store build; for an app sent as a preview, the instance it `previews` and optionally the preview's `previewName` and `channel`; a `note`).
+   A deploy to a Gateway publishes, reads and binds in the `channel` it names, and in `prod` when it names none; a channel that is not on the
+   install's channels list is refused before anything is read. An app that is not a preview goes through the Gateway's route for that channel
+   (`PUT /api/v1/apps/{app}/channels/{channel}`), or `PUT /api/v1/apps/{app}` for `prod`. The Gateway serves models, data sources, dashboards and
+   reports from `prod` only, so a version deployed to another channel waits there until a release promotes it to `prod`.
 2. The console asks the Workspace server for the project as the person (`GET /api/v1/projects/{project}`). The Workspace server answers a person who
    may read the project: one with the viewer role, or a role above it, on the project or on the whole server. Otherwise the deploy is refused in the
    Workspace server's words: "Workspace does not let you read the project 'orders': This needs the viewer role." The console also checks that the
@@ -268,6 +274,31 @@ On the Builds tab the publish panel shows the preflight: the findings (errors fi
 
 A version staged with a hold says so on the Runner. The package's `channels` list shows `held` with the reason and who asked. An administrator can
 activate it on the Runner too, and the activation ends the hold. A later stage of the package in that channel replaces the hold.
+
+### Promotion into production
+
+A promotion of a Runner package into a production channel goes through the same checks as a deploy there. This holds for the **Promote** action
+(`POST /api/promotions`), for a release's item and for a version moved off a channel that left the list
+([What is left under a channel off the list](#what-is-left-under-a-channel-off-the-list)). The console (`ConsoleServedPromotions`):
+
+1. publishes the version staged with a hold in the target channel, so the Runner does not activate it by itself;
+2. runs the package's `preflight` on the staged version as the person, when the package declares one ([Preflight before activation](#preflight-before-activation));
+3. activates the version through the Runner's administrator call. The Runner makes its own checks of an activation there: a version that has had no
+   trial run, where the group requires one (`require_trial_run`), is refused in the Runner's words, as a `switch` into production is.
+
+Anything refused leaves the version staged and held in the target channel, and the channel serves what it served before. A preflight that found errors
+answers 409 with the code `preflight`; the same promotion with `confirmPreflight: true` activates the version, and the Runner keeps the confirmation
+in its record of the activation. The Promote dialog shows **Activate anyway** for it. A promotion that stages without serving (`mode: stage`) is
+staged with a hold, as **Build and stage for prod** is. A promotion into any other channel, and a promotion of another kind, is published as asked.
+
+A release's item is done only once its version serves in the item's channel. An item into a channel that is not production is published served.
+An item into production goes through the steps above; an item the Runner refuses, or whose preflight finds errors, stops the release at that item.
+A release does not confirm a preflight's errors: an administrator activates the held version on the Runner, where the activation is recorded, and
+then resumes the release, which finds the version served and goes on.
+
+Example: the Runner group `jobs-prod` requires a trial run. Ana promotes version 4 of `orders` from `jobs-test`, channel `test`, to `jobs-prod`,
+channel `prod`. `jobs-prod` stores it as its version 2, staged and held, and refuses the activation: "Version 2 of 'orders' has had no trial run, and
+this runner requires one before a version reaches production ... Version 2 stays staged in prod." `prod` on `jobs-prod` still serves version 1.
 
 ### Publishing from the Builds tab
 
@@ -528,7 +559,7 @@ action with Bo as its approver.
 
 ## Rules that hold for every kind
 
-- **A channel is part of a version's key** (preview, test, prod). Promotion publishes the same version to the next channel; bindings, not the definition, differ between channels.
+- **A channel points at a version; it is not part of the version's key.** A version is kept by kind, name and number, and each channel (preview, test, prod) serves one of them, with one before it and one staged. Promotion within a group points the next channel at the same stored version (`switch`); a promotion to another group publishes the same manifest and files there, where the group numbers the version on its own. Bindings, not the definition, differ between channels.
 - **The publisher holds the Publisher role** with an owner scope (plan 13 W12): it sees and changes only what it published.
 - **Versions are kept** until an administrator prunes them, through an API and a screen that show the active, staged and previous versions, each instance's status and what pruning would remove; an artifact goes when no kept version names it. `DefinitionPublisher.Prune` removes the versions an administrator names (or all but the newest N), never one a channel has active, staged or as its previous, nor one another version pins in `depends_on`; a file goes when no kept version names it. It is `POST /api/v1/definitions/integration/{name}/prune` on the runner and `POST /api/v1/definitions/{kind}/{name}/prune` on the Gateway's management listener (administrator; body `keep` or `versions`, and `dry_run`, which is true unless the call says false). The runner's `PackagesPage.tsx` and the Gateway's models screen show the dry run before the button that removes works. The console's versions panel of dashboards and reports (UE04) uses it too; plan 14a SL07 does not yet.
 - **Clean break, not silent:** a version in a format the program does not read is refused naming the kind, the name and both numbers.
@@ -660,7 +691,8 @@ person's call, so the move goes ahead. A Runner package goes into production as 
 ([Preflight before activation](#preflight-before-activation)): when it declares the preflight task it is staged held, the preflight runs on the staged
 version as the person, and it is activated when the preflight finds no error; errors refuse the activation until the person confirms them (`Activate
 anyway` on the page, `confirm_preflight` in the call), and the Runner keeps the confirmation in its record of the activation. A package that declares no
-preflight is served at once, and the answer says nothing was checked. A preflight that has not ended within the wait leaves the version staged and held in the new channel, the old channel
+preflight is staged held and activated through the Runner's checks of an activation ([Promotion into production](#promotion-into-production)), and the
+answer says no preflight ran. A preflight that has not ended within the wait leaves the version staged and held in the new channel, the old channel
 unchanged and the move refused; move it again once the run has ended. A staged version of a Runner package moved into production is staged held. Until the version is active
 in the new channel, nothing is taken out of the old one.
 
@@ -676,8 +708,8 @@ then empty.
 
 - **Channels live in one install**, not an install per environment. Promotion publishes the same version to the next channel; what changes is what it is
   bound to.
-- **Promotion is per product, with dependency checks and releases.** A promotion is refused when something it depends on is not in the target channel at
-  a compatible version. A release is a named, ordered list of promotions: it runs in order, stops at the first failure, says where and can be resumed; it is
+- **Promotion is per product, with dependency checks and releases.** A promotion is refused when something it depends on is not active in the target
+  channel at the exact version it names (`kind:name@3`); a dependency that names no version (`kind:name`) needs only some version active there. A release is a named, ordered list of promotions: it runs in order, stops at the first failure, says where and can be resumed; it is
   a sequence, not a transaction. One approval covers a release, by an approver who may approve every item in it.
 - **Reads are inherited; writes are not, except a Store model's data.** A channel uses the binding of a read slot in the production channel it reads from
   unless it overrides it; a write slot of a Runner package in a non-production channel is an explicit override that points elsewhere, and without one the

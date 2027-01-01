@@ -12,7 +12,7 @@ public sealed partial class ModelWriter
 {
     /// <summary>
     /// How a write checks a reference to an entity of another model, which no foreign key covers: the host that serves the models reads the other model's rows. A writer with none refuses such a value, naming the reference, since
-    /// nothing could say the row is there. Design: DbDataStore/README.md#the-model-format
+    /// nothing could say the row is there. Design: DbDataStore/README.md#the-model-model1
     /// </summary>
     public OtherModelReference? OtherModels { get; set; }
 
