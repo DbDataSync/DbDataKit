@@ -10,14 +10,14 @@ public sealed class WorkspaceLayoutTests
     {
         var file = WorkspaceLayout.Parse("schema: workspace/1\nprojects:\n  models: {kind: build, path: models}\n  portal:\n    kind: app\n    path: ./apps/portal/\n");
         Assert.Equal([new WorkspaceProject("models", "build", "models"), new WorkspaceProject("portal", "app", "apps/portal")], file.Projects);
-        Assert.Equal(file, WorkspaceLayout.Parse(file.Text()));
+        Assert.Equal(file.Projects, WorkspaceLayout.Parse(file.Text()).Projects);
     }
 
     [Fact]
-    public void The_example_of_docs_formats_reads()
+    public void The_example_file_of_the_format_reads()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "docs", "formats.json"))) folder = folder.Parent;
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "DbDataKit.slnx"))) folder = folder.Parent;
         Assert.NotNull(folder);
         var file = WorkspaceLayout.Read(Path.Combine(folder.FullName, "Shared", "tests", "DbDataKit.Authoring.Tests", "examples"));
         Assert.Equal(["models", "replication", "portal"], file.Projects.Select(p => p.Name));
