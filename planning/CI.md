@@ -167,21 +167,14 @@ Open questions:
 
 ### Which CI jobs take the JDBC jars from the cache
 
-**Later** (the owner, 2026-12-01). The owner allowed the JDBC jar cache for CI only, and only where the JDBC tests run. Today the cache is used by
-every job that builds the JDBC test project (`docs/ci-lessons.md`, "Maven Central answers 429"), and `scripts/check_jdbc_cache.py` requires it there.
-Nothing outside CI uses it: local builds leave JDBC out (`DBDATAKIT_TEST_SKIP_JDBC=true`, set by `scripts/build-slot.sh`).
-
-| Job | Builds the JDBC project | Runs its tests |
-| --- | --- | --- |
-| Sync `dotnet-integration` | yes | yes, with the engines |
-| Sync `dotnet` | yes | the tests outside `Category=Integration` only |
-| Repository checks `solution` | yes (`DbDataKit.slnx`) | no |
+**Later** (the owner, 2026-12-01). The owner allowed the JDBC jar cache for CI only, and only where the JDBC tests run. JDBC is off by default
+(`docs/testing-environment.md`, "Building with JDBC"), so no CI job builds the JDBC project, runs its tests or uses the cache.
+`scripts/check_jdbc_cache.py` requires the cache of a job that turns JDBC on.
 
 Open questions:
 
-- Do the JDBC tests outside `Category=Integration` need the jars? If not, `dotnet` builds with JDBC left out.
-- Should `solution` build with JDBC left out and no cache, so the jars are fetched only where their tests run?
-- Should `check_jdbc_cache.py` change from "a job that builds the project uses the cache" to "only a job that runs the JDBC tests builds it"?
+- Does a CI job build and test JDBC again, and which one (a weekly run, Sync's `dotnet-integration`)? Until one does, nothing in CI compiles the
+  JDBC driver.
 
 ### Pinning Actions and scanning dependencies
 

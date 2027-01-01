@@ -59,8 +59,6 @@ jobs:
       - uses: ./.github/actions/setup-product
         with:
           product: DbDataSync
-      # the JDBC test project's jars from the Actions cache, so its build makes no request to Maven Central
-      - uses: ./.github/actions/jdbc-cache
       - name: Restore
         run: dotnet restore DbDataSync.slnf
       - name: Build
@@ -134,8 +132,6 @@ jobs:
         with:
           product: DbDataSync
           duckdb: 'false'
-      # the JDBC test project's jars from the Actions cache, so its build makes no request to Maven Central
-      - uses: ./.github/actions/jdbc-cache
       # postgres-logical installs wal2json from .apt-archives/postgres-logical (its build context), not from Debian's and PGDG's servers
       - uses: ./.github/actions/apt-cache
         with:

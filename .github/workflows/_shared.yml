@@ -70,8 +70,6 @@ jobs:
       # the test projects of Sync's engine and drivers, which need Sync's test engines: .github/workflows/dbdatasync-ci.yml runs them with the
       # same expression, and neither part here holds them (scripts/tests/test_solution_part.py)
       SYNC_TESTS: '^DbDataKit\.Sync\.(Engine|State|Verification|Drivers\.(MsSql|Postgres|MySql|Oracle|DuckDb|ArrowFlightSql|Jdbc))\.Tests$'
-      # JDBC and IKVM (about 3.5 GB of packages) are built and tested only in Sync's jobs, with the JDBC test project
-      DBDATAKIT_TEST_SKIP_JDBC: 'true'
     defaults:
       run:
         working-directory: Shared
