@@ -1,6 +1,6 @@
 # DbDataWorkspace
 
-The server where people (and, later, agents) author projects in git workspaces. A project is a git repository of some kind (an app, a Build, Store, Sync, integration or agent project, see [`docs/integrations.md`](../docs/integrations.md), or a project of actions, see [`DbDataKit.Actions`](../Shared/src/DbDataKit.Actions/README.md); a new kind is added by the recipe in "Adding a kind of project"); a **workspace** is one person's draft of it, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
+The server where people (and, later, agents) author projects in git workspaces. A workspace is a git repository, and a project is a folder of it with a kind (an app, a Build, Store, Sync, integration or agent project, see [`docs/integrations.md`](../docs/integrations.md), or a project of actions, see [`DbDataKit.Actions`](../Shared/src/DbDataKit.Actions/README.md); a new kind is added by the recipe in "Adding a kind of project"), listed in the workspace's `workspace.yaml` ([below](#workspaces-and-projects)). A **draft** is one person's edits to a whole workspace, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The screens and routes still call a draft a workspace. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. A preview with live data is a preview instance on the Gateway, sent by the console ([docs/apps.md](../docs/apps.md#building-previewing-and-publishing-in-the-workspace-server)). A project can follow a git remote ([below](#a-project-that-follows-a-git-remote)). The builds write the `build` table of the state module.
 
 The commands below are those of the program `dbdatakit-workspace`. On an install the program is in the Workspace's container, and a person runs a
@@ -11,8 +11,8 @@ is read or written inside the container. The host service runs `server run` itse
 ```
 dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlserver|postgres --state-connection <connection string>]
 dbdatakit-workspace pair --host <console address> --token <token|-> --suite-root sha256:<hex> [--address <https address>] [--name <name>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
-dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration|action] [--template <name>] [--repo <server directory>]   # a git repository in projects/<id> with a first commit
-dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration|action] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine, in place
+dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration|action] [--template <name>] [--workspace <name> [--path <folder>]] [--repo <server directory>]   # a project in a workspace, with a first commit
+dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration|action] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine as the workspace <id>, in place; it needs workspace.yaml
 dbdatakit-workspace project list [--repo <server directory>]
 dbdatakit-workspace workspace list [--project <id>] [--repo <server directory>]
 dbdatakit-workspace state init --topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml: the database the server keeps its state in, on SQL Server or PostgreSQL
@@ -29,6 +29,45 @@ dbdatakit-workspace health check [--url <url>] [--repo <server directory>]
 
 Merging a draft of a project that has a git remote pushes the draft's branch there, and the person opens the pull request where the remote is hosted;
 the Workspace gives the link. A project without a remote is merged in the Workspace, under the author's name.
+
+## Workspaces and projects
+
+A **workspace** is a git repository the server hosts. A **project** is a folder in it with a kind, and the file `workspace.yaml` at the
+repository's root lists them (format `workspace/1`, read by `WorkspaceLayout` in `DbDataKit.Authoring`):
+
+```yaml
+schema: workspace/1
+projects:
+  models: {kind: build, path: models}
+  portal: {kind: app, path: apps/portal}
+```
+
+- Each project has a name, a kind the server knows and a folder. The folder `.` is the repository's root, and a project there is the workspace's
+  only one. No project's folder is inside another's, so each file belongs to one project.
+- A repository without `workspace.yaml` is not a workspace. Adding it (`project add`) or cloning it from a remote is refused, and the message
+  names the file to add. A hosted workspace whose file stops reading, after a merge say, serves no projects until it is fixed; the list of
+  projects names the workspace with the reason.
+- A draft is a draft of the whole workspace: one branch, `ws/<owner>-<name>`, holds a person's edits to every project of it, and one commit and
+  one merge take them all. Each project of the workspace reaches the same drafts.
+- The right to read, and every role a token holds on a project, belong to the workspace: a token scoped to `sales` reads every project of the
+  workspace `sales`.
+- Checking, building, previewing and the other calls of a kind are done project by project, on the project's folder of the draft. A draft's file
+  calls read and write inside the project's folder. Its changes and history are the whole workspace's.
+- A project is served under its name, which is unique on the server. When two workspaces list the same name, neither serves it, and the list
+  of projects names both workspaces.
+
+Today's routes, screens and operations still name a project and its drafts (`/api/v1/projects/{p}/workspaces/{id}`): the project is the one
+the call is about, and `{id}` is a draft of that project's workspace.
+
+Making a project (`POST /api/v1/projects`, `project create`) puts it in a workspace:
+
+- With no `workspace`, the server makes a workspace of the project's name, with the project at its root. For example, `project create orders`
+  makes the repository `projects/orders` with the app template at its root and `workspace.yaml` listing `orders: {kind: app, path: .}`.
+- With a `workspace` the server does not host, it makes that workspace with the project in the folder `path` (the project's name by default).
+- With a `workspace` it hosts, the project's template goes into its folder, its line into `workspace.yaml`, and both are committed on the
+  workspace's branch. For example, `project create portal --kind app --workspace sales` adds `portal/` to `sales`, beside its `models/`. A
+  workspace that follows a git remote changes only by a draft merged there, so this is refused: the person adds the folder and its line in a
+  draft.
 
 ## A project that follows a git remote
 

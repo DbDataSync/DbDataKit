@@ -149,6 +149,7 @@ public sealed class WorkspaceBuildKindTests
         var folder = Directory.CreateTempSubdirectory("ddw-inplace-").FullName;
         LibGit2Sharp.Repository.Init(folder);
         File.WriteAllText(Path.Combine(folder, "dbdatabuild.yml"), "schema: dbdatabuild.project/2\n");
+        File.WriteAllText(Path.Combine(folder, "workspace.yaml"), "schema: workspace/1\nprojects:\n  shop: {kind: build, path: .}\n");
         DbDataKit.Config.Git.GitWorkspaceOperations.Commit(folder, "first", new DbDataKit.Config.Git.GitAuthor("t", "t@x"));
         Assert.True(store.AddProject("shop", "build", null, folder, "root"));
         var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/shop/workspaces", """{"name":"draft"}""")).Body!["id"]!;

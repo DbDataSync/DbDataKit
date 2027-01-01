@@ -14,6 +14,16 @@ public sealed class WorkspaceLayoutTests
     }
 
     [Fact]
+    public void The_example_of_docs_formats_reads()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "docs", "formats.json"))) folder = folder.Parent;
+        Assert.NotNull(folder);
+        var file = WorkspaceLayout.Read(Path.Combine(folder.FullName, "Shared", "tests", "DbDataKit.Authoring.Tests", "examples"));
+        Assert.Equal(["models", "replication", "portal"], file.Projects.Select(p => p.Name));
+    }
+
+    [Fact]
     public void A_repository_without_the_file_is_refused_naming_the_file()
     {
         var folder = Directory.CreateTempSubdirectory("workspace-file-").FullName;

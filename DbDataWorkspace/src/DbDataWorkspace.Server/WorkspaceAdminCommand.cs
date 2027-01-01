@@ -84,7 +84,7 @@ public static class WorkspaceAdminCommand
         {
             var (_, projects) = Open(DirectoryOf(parsed, environment), environment);
             var added = projects.Add(parsed.Words[0], parsed.Get("kind") ?? ProjectKindNames.App, parsed.Get("title"), path, Operator);
-            await context.Out.WriteLineAsync($"Hosting {added.Path} as the {added.Kind} project {added.Id}.");
+            await context.Out.WriteLineAsync($"Hosting {added.Path} as the workspace {added.Id}.");
             context.Data["id"] = added.Id;
             context.Data["kind"] = added.Kind;
             context.Data["path"] = added.Path ?? "";
