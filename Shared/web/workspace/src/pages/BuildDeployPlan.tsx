@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, ErrorBanner } from '@dbdatakit/shell'
-import { workspaceApi } from '../api'
+import { changesKey, workspaceApi } from '../api'
 import { awaitedAnswer } from '../authoringReads'
 import { OPERATIONS_ROUTE, useRunnerVersion, type RunnerVersion } from '../deploys'
 import { answersPath, DEPLOY_PLAN, isAnswered, optionOf, withAnswers, type Choice, type DeployPlanAnswer, type Question } from '../deployPlan'
@@ -126,7 +126,7 @@ export function BuildDeployPlan({ project, id, paths, canWrite }: { project: str
     mutationFn: async (on: RunnerVersion) => {
       await workspaceApi.writeFile(project, id, kept, withAnswers(await answersText(), questions, choices))
       await client.invalidateQueries({ queryKey: filesKey(project, id) })
-      await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] })
+      await client.invalidateQueries({ queryKey: changesKey(project, id) })
       return plan.mutateAsync(on)
     },
   })

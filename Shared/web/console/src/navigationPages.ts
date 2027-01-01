@@ -44,6 +44,7 @@ export const pagesUnder: Record<string, Record<string, PageUnder>> = {
     '*': { under: '/', from: 'any address the runner\'s screens do not know (it goes to Tasks)' },
   },
   workspace: {
+    '/:workspace/:id': { under: '/', from: 'Workspaces (a draft across its workspace\'s projects: their changes, one commit and one merge)' },
     '/:workspace/:project/:id/*': { under: '/', from: 'Workspaces (a draft of a project: its Files and its Designer)' },
     '*': { under: '/', from: 'any address the Workspace\'s screens do not know (it goes to Workspaces)' },
   },
