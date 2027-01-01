@@ -46,20 +46,32 @@ public sealed class PreparedHandle(FlightSqlClient client, FlightClient flight, 
     /// The DoPut of the parameters. The server's answer is read while the parameters are written: a server that does not take them (or does not
     /// offer DoPut) answers before it has read them, and the write then either waits on the connection's flow control for good (a batch larger
     /// than the server's receive window) or fails with a cancellation that hides the answer. The server's own status is what the caller sees,
-    /// so a refusal is the refusal it is (gRPC <c>Unimplemented</c>).
+    /// so a refusal is the refusal it is (gRPC <c>Unimplemented</c>). Ending the call does not always stop such a write (nothing grants it more
+    /// window once the server has answered), so the write is waited for only briefly and then left to fail when the connection closes.
     /// </summary>
     private async Task PutAsync(FlightDescriptor descriptor, RecordBatch parameters, FlightCallOptions options, CancellationToken ct)
     {
         using var call = flight.StartPut(descriptor, options.Headers, deadline: null, ct);
         var answer = ReadAnswerAsync(call.ResponseStream, ct);
         var write = WriteAsync(call.RequestStream, parameters);
-        if (await Task.WhenAny(write, answer).ConfigureAwait(false) == answer && answer.IsFaulted)
+        if (await Task.WhenAny(write, answer).ConfigureAwait(false) == answer)
         {
-            call.Dispose();     // the server has ended the call: stop the write
-            Exception? stopped = null;
-            try { await write.ConfigureAwait(false); }
-            catch (Exception ex) { stopped = ex; }
-            throw stopped is null ? answer.Exception!.InnerException! : new AggregateException("The server ended the DoPut of the parameters before it read them: its answer first, then the stopped write.", answer.Exception!.InnerException!, stopped);
+            if (answer.IsFaulted) call.Dispose();     // the server has ended the call: stop the write
+            if (await Task.WhenAny(write, Task.Delay(EndedCallWriteWait, ct)).ConfigureAwait(false) != write)
+            {
+                ct.ThrowIfCancellationRequested();
+                _ = write.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                await answer.ConfigureAwait(false);     // the server's refusal, when that is how it ended the call
+                return;
+            }
+
+            if (answer.IsFaulted)
+            {
+                Exception? stopped = null;
+                try { await write.ConfigureAwait(false); }
+                catch (Exception ex) { stopped = ex; }
+                throw stopped is null ? answer.Exception!.InnerException! : new AggregateException("The server ended the DoPut of the parameters before it read them: its answer first, then the stopped write.", answer.Exception!.InnerException!, stopped);
+            }
         }
 
         try
@@ -79,6 +91,9 @@ public sealed class PreparedHandle(FlightSqlClient client, FlightClient flight, 
 
         await answer.ConfigureAwait(false);
     }
+
+    /// <summary>How long the write of the parameters may still take once the server has ended the call.</summary>
+    private static readonly TimeSpan EndedCallWriteWait = TimeSpan.FromSeconds(2);
 
     private static async Task WriteAsync(FlightClientRecordBatchStreamWriter request, RecordBatch parameters)
     {
