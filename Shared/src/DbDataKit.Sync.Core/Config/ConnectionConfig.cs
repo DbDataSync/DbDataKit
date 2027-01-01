@@ -43,6 +43,15 @@ public static class DriverIds
 
     /// <summary>Every Arrow Flight SQL driver id — for the places that ask "is this one of ours" (the
     /// drivers list's built-in marker, the readiness check that every connection's driver resolves).</summary>
+    /// <summary>
+    /// An ODBC data source, source only, read through the ODBC proxy: the Runner opens it for a task, because the proxy runs the Windows-only or 32-bit driver, and the task reads it in
+    /// ANSI SQL. A connection of this driver is the file's <c>engine: odbc</c>; Sync reads no ODBC data source with a driver of its own machine.
+    /// </summary>
+    public const string Odbc = "Odbc";
+
+    /// <summary>The engine a connection of <paramref name="driverType"/> names in its file (<c>sqlserver</c> for <see cref="MsSql"/>, <c>flightsql</c> for every Flight SQL variant), which a bound connection's engine must be.</summary>
+    public static string EngineOf(string driverType) => SyncConnectionFile.EngineFor(driverType).Engine;
+
     public static readonly IReadOnlyList<string> ArrowFlightSqlVariants =
     [
         ArrowFlightSql, ArrowFlightSqlMsSql, ArrowFlightSqlPostgres,
@@ -104,6 +113,13 @@ public sealed class ConnectionConfig
     /// </para>
     /// </summary>
     public string? ConnectionString { get; set; }
+
+    /// <summary>
+    /// The ODBC proxy and the source on it, for an <see cref="DriverIds.Odbc"/> connection (<c>odbc_proxy:</c> in its file): the connection has no address or login of its own, because the proxy holds them,
+    /// and only a Runner task opens it (<see cref="Hosted"/>). Null for every other connection.
+    /// </summary>
+    [YamlDotNet.Serialization.YamlIgnore]
+    public DbDataKit.Connections.OdbcProxySpec? OdbcProxy { get; set; }
 
     /// <summary>Which database to work in. Allowed with either addressing mode: "how do I connect" and
     /// "which database" are separate questions, and <c>SqlDialect.UseDatabaseAsync</c> already answers
@@ -225,6 +241,9 @@ public sealed class ConnectionInput
 
     /// <inheritdoc cref="ConnectionConfig.ConnectionString"/>
     public string? ConnectionString { get; set; }
+
+    /// <inheritdoc cref="ConnectionConfig.OdbcProxy"/>
+    public DbDataKit.Connections.OdbcProxySpec? OdbcProxy { get; set; }
 
     public string? Database { get; set; }
     public required AuthMode AuthMode { get; set; }

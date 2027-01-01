@@ -28,16 +28,15 @@ public sealed class TrialTests
     [Fact]
     public void ABoundConnection_TakesTheGrantsAddressAndLogin_AndKeepsTheDefinitionsDriverAndProperties()
     {
-        var bound = ChannelConnections.Bound("dw", "conn_dw", Defined(), Grant());
-        var connection = bound.Apply(Defined());
+        var connection = ChannelConnections.Bound("dw", "conn_dw", Defined(), Grant());
 
         Assert.Equal(("sql-test", (int?)14330, "dw_test", "svc_test", AuthMode.SqlAuth), (connection.Host, connection.Port, connection.Database, connection.UserId, connection.AuthMode));
         Assert.Equal(SecretRefs.ForConnection("dw"), connection.CredentialSecretRef);
         Assert.False(connection.HasRunLogin);
         Assert.Equal(DriverIds.MsSql, connection.DriverType);
         Assert.Equal("true", connection.Properties["TrustServerCertificate"]);
-        Assert.Equal("dw_test", bound.DatabaseFor("dw", "dw"));
-        Assert.Equal("archive", bound.DatabaseFor("archive", "dw"));
+        Assert.Equal("dw_test", ConfigRepository.FollowsBinding("dw", "dw", connection.Database));
+        Assert.Equal("archive", ConfigRepository.FollowsBinding("archive", "dw", connection.Database));
     }
 
     [Fact]
@@ -60,7 +59,7 @@ public sealed class TrialTests
     [Fact]
     public void AnIntegratedLogin_CarriesNoUserOrSecret()
     {
-        var connection = ChannelConnections.Bound("dw", "conn_dw", Defined(), Grant(authMode: "integrated", user: null, password: null)).Apply(Defined());
+        var connection = ChannelConnections.Bound("dw", "conn_dw", Defined(), Grant(authMode: "integrated", user: null, password: null));
 
         Assert.Equal(AuthMode.IntegratedAuth, connection.AuthMode);
         Assert.Null(connection.UserId);

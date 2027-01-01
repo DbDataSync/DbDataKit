@@ -60,6 +60,7 @@ internal static partial class SyncConnectionFile
         (DriverIds.MySql, EngineNames.MySql, null),
         (DriverIds.Oracle, EngineNames.Oracle, null),
         (DriverIds.DuckDb, EngineNames.DuckDb, null),
+        (DriverIds.Odbc, EngineNames.Odbc, null),
         (DriverIds.ArrowFlightSql, EngineNames.FlightSql, null),
         (DriverIds.ArrowFlightSqlMsSql, EngineNames.FlightSql, EngineNames.SqlServer),
         (DriverIds.ArrowFlightSqlPostgres, EngineNames.FlightSql, EngineNames.Postgres),
@@ -99,7 +100,14 @@ internal static partial class SyncConnectionFile
         var (engine, dialect) = EngineFor(c.DriverType);
         var document = new Document { Name = c.Name, Engine = engine, Dialect = dialect };
 
-        if (!string.IsNullOrWhiteSpace(c.Host))
+        if (c.OdbcProxy is { } proxy)
+        {
+            // the proxy holds the source's address and login, and the source is only read
+            document.Access = "readonly";
+            document.OdbcProxy = new OdbcProxyDocument { Proxy = proxy.Proxy, Source = proxy.Source, Address = proxy.Address };
+            ext.Database = c.Database;
+        }
+        else if (!string.IsNullOrWhiteSpace(c.Host))
             document.Address = new AddressDocument { Host = c.Host, Port = c.Port, Database = c.Database };
         else
         {
@@ -107,7 +115,7 @@ internal static partial class SyncConnectionFile
             ext.Database = c.Database;
         }
 
-        document.Auth = c.AuthMode switch
+        document.Auth = c.OdbcProxy is not null ? null : c.AuthMode switch
         {
             AuthMode.SqlAuth => new AuthDocument { Mode = "sql", User = c.UserId, PasswordSecret = c.CredentialSecretRef is null ? null : SecretPrefix + c.CredentialSecretRef },
             AuthMode.IntegratedAuth => new AuthDocument { Mode = "integrated" },
@@ -149,7 +157,8 @@ internal static partial class SyncConnectionFile
         if (diags.Count == 0 && root is YamlMapping first && first.Get("schema") is null && IsEarlierForm(first))
             throw new ConfigFileException(path, [EarlierFormDiagnostic(path, name)]);
 
-        var loaded = ConnectionDefinitionLoader.LoadDatabaseConnection(text, path);
+        // an odbc connection with an odbc_proxy section is one the Runner reads through the ODBC proxy for a task
+        var loaded = ConnectionDefinitionLoader.Load(text, path, ConnectionKindGroup.Database | ConnectionKindGroup.OdbcProxy);
         var errors = loaded.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).ToList();
         if (errors.Count > 0 || loaded.Definition is null) throw new ConfigFileException(path, errors);
         var d = loaded.Definition;
@@ -162,7 +171,7 @@ internal static partial class SyncConnectionFile
             Error($"`name` is `{d.Name}`, and the file is called `{name}.yaml`; the file name is the name of the connection.", "name", map.GetEntry("name"), $"Name the file `{d.Name}.yaml`, or set `name: {name}`.");
 
         foreach (var key in new[] { "tls", "read_login", "write_login", "connection_string_secret", "access", "managed_by" })
-            if (map.GetEntry(key) is { } entry)
+            if (map.GetEntry(key) is { } entry && !(key == "access" && d.OdbcProxy is not null))   // a proxy connection is read-only, and says so
                 Error($"`{key}` is not a setting Sync uses.", key, entry, "Remove it; Sync reads `address` or `connection_string`, `auth`, `timeouts`, `properties` and `extensions.sync`.");
 
         var (driver, driverError) = DriverFor(d);
@@ -218,6 +227,7 @@ internal static partial class SyncConnectionFile
             Host = hasHost ? d.Address!.Host : null,
             Port = hasHost ? d.Address!.Port : null,
             ConnectionString = d.ConnectionString,
+            OdbcProxy = d.OdbcProxy,
             Database = hasHost ? d.Address!.Database : ext.Database,
             AuthMode = auth?.Mode switch
             {
@@ -237,7 +247,7 @@ internal static partial class SyncConnectionFile
             Hooks = ext.Hooks ?? [],
             TestQuery = ext.TestQuery,
         };
-        if (!hasHost && string.IsNullOrWhiteSpace(config.ConnectionString))
+        if (!hasHost && string.IsNullOrWhiteSpace(config.ConnectionString) && config.OdbcProxy is null)
             throw new ConfigFileException(path, [DefaultDiagnosticCatalog.Instance.Create(SharedCodes.InvalidValue, path, 1, 1, "Sync addresses a connection by `address.host` (with `port` and `database`) or by `connection_string`.", keyPath: "address")]);
         return config;
     }
@@ -317,6 +327,8 @@ internal static partial class SyncConnectionFile
         [YamlMember(Alias = "dialect", ApplyNamingConventions = false)] public string? Dialect { get; set; }
         [YamlMember(Alias = "address", ApplyNamingConventions = false)] public AddressDocument? Address { get; set; }
         [YamlMember(Alias = "connection_string", ApplyNamingConventions = false)] public string? ConnectionString { get; set; }
+        [YamlMember(Alias = "access", ApplyNamingConventions = false)] public string? Access { get; set; }
+        [YamlMember(Alias = "odbc_proxy", ApplyNamingConventions = false)] public OdbcProxyDocument? OdbcProxy { get; set; }
         [YamlMember(Alias = "auth", ApplyNamingConventions = false)] public AuthDocument? Auth { get; set; }
         [YamlMember(Alias = "timeouts", ApplyNamingConventions = false)] public TimeoutsDocument? Timeouts { get; set; }
         [YamlMember(Alias = "extensions", ApplyNamingConventions = false)] public ExtensionsDocument? Extensions { get; set; }
@@ -327,6 +339,13 @@ internal static partial class SyncConnectionFile
         [YamlMember(Alias = "host", ApplyNamingConventions = false)] public string? Host { get; set; }
         [YamlMember(Alias = "port", ApplyNamingConventions = false)] public int? Port { get; set; }
         [YamlMember(Alias = "database", ApplyNamingConventions = false)] public string? Database { get; set; }
+    }
+
+    private sealed class OdbcProxyDocument
+    {
+        [YamlMember(Alias = "proxy", ApplyNamingConventions = false)] public string Proxy { get; set; } = "";
+        [YamlMember(Alias = "source", ApplyNamingConventions = false)] public string Source { get; set; } = "";
+        [YamlMember(Alias = "address", ApplyNamingConventions = false)] public string? Address { get; set; }
     }
 
     private sealed class AuthDocument

@@ -16,7 +16,7 @@ public sealed class ConfigRepository
     private readonly string _configRoot;
     private readonly GitCommitService? _git;
     private readonly SecretStore _secrets;
-    private readonly IReadOnlyDictionary<string, ChannelBoundConnection>? _bound;
+    private readonly IReadOnlyDictionary<string, ConnectionConfig>? _bound;
 
     public ConfigRepository(string configRoot, GitCommitService git, SecretStore secrets)
     {
@@ -35,14 +35,14 @@ public sealed class ConfigRepository
     public static ConfigRepository ReadOnly(string configRoot, SecretStore secrets) => new(configRoot, secrets, null);
 
     /// <summary>
-    /// <see cref="ReadOnly(string, SecretStore)"/> with the connections of <paramref name="bound"/> where a Runner's channel binds them: each loads with the bound address and login
-    /// (<see cref="ChannelBoundConnection.Apply"/>), and a replication's endpoints and a mapping's sides on it follow the bound database (<see cref="ChannelBoundConnection.DatabaseFor"/>).
-    /// A connection not named keeps its file. The files are not changed.
+    /// <see cref="ReadOnly(string, SecretStore)"/> with the connections of <paramref name="bound"/> as a Runner's channel binds them: each loads as given (a copy), with the bound connection's
+    /// address, login, timeouts and properties and its shared definition (<see cref="ConnectionConfig.Bound"/>), and a replication's endpoints and a mapping's sides on it follow the bound
+    /// database (<see cref="FollowsBinding"/>). A connection not named keeps its file. The files are not changed.
     /// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
     /// </summary>
-    public static ConfigRepository ReadOnly(string configRoot, SecretStore secrets, IReadOnlyDictionary<string, ChannelBoundConnection> bound) => new(configRoot, secrets, bound);
+    public static ConfigRepository ReadOnly(string configRoot, SecretStore secrets, IReadOnlyDictionary<string, ConnectionConfig> bound) => new(configRoot, secrets, bound);
 
-    private ConfigRepository(string configRoot, SecretStore secrets, IReadOnlyDictionary<string, ChannelBoundConnection>? bound)
+    private ConfigRepository(string configRoot, SecretStore secrets, IReadOnlyDictionary<string, ConnectionConfig>? bound)
     {
         _configRoot = configRoot;
         _secrets = secrets;
@@ -60,7 +60,8 @@ public sealed class ConfigRepository
         // Before anything with a side effect. This used to sit after the credential block, which meant
         // a save rejected for having a password in its connection string had already written that
         // password to the secret store on the way to being rejected.
-        ConfigValidation.ValidateAddressing(input.Host, input.ConnectionString, input.Name);
+        if (input.OdbcProxy is null) ConfigValidation.ValidateAddressing(input.Host, input.ConnectionString, input.Name);
+        else ValidateOdbcProxy(input);
 
         string? secretRef = null;
         if (input.AuthMode == AuthMode.SqlAuth)
@@ -112,6 +113,7 @@ public sealed class ConfigRepository
             DriverType = input.DriverType,
             Host = input.Host,
             ConnectionString = input.ConnectionString,
+            OdbcProxy = input.OdbcProxy,
             Port = input.Port,
             Database = input.Database,
             AuthMode = input.AuthMode,
@@ -141,7 +143,7 @@ public sealed class ConfigRepository
     public ConnectionConfig LoadConnection(string name)
     {
         var definition = LoadDefinedConnection(name);
-        return _bound is not null && _bound.TryGetValue(name, out var bound) ? bound.Apply(definition) : definition;
+        return _bound is not null && _bound.TryGetValue(name, out var bound) ? bound.ForRole(CredentialRole.Read) : definition;
     }
 
     /// <summary>The connection as its file has it, whatever a channel binds.</summary>
@@ -154,11 +156,22 @@ public sealed class ConfigRepository
         return SyncConnectionFile.Read(text, path, name);
     }
 
-    /// <summary>The database an endpoint on <paramref name="connection"/> uses where the channel binds the connection (<see cref="ChannelBoundConnection.DatabaseFor"/>); the endpoint's own when the connection is not bound.</summary>
+    /// <summary>The database an endpoint on <paramref name="connection"/> uses where the channel binds the connection (<see cref="FollowsBinding"/>); the endpoint's own when the connection is not bound.</summary>
     private string? BoundDatabase(string? connection, string? database) =>
         _bound is not null && !string.IsNullOrWhiteSpace(connection) && _bound.TryGetValue(connection, out var bound)
-            ? bound.DatabaseFor(database, LoadDefinedConnection(connection).Database)
+            ? FollowsBinding(database, LoadDefinedConnection(connection).Database, bound.Database)
             : database;
+
+    /// <summary>
+    /// The database an endpoint uses on a connection a channel binds: the bound connection's (<paramref name="boundDatabase"/>) when the endpoint names the database of the definition's connection and the
+    /// bound connection names another; else the endpoint's own. So a mapping that writes <c>dw</c> on a connection whose database is <c>dw</c> writes <c>dw_test</c> when the slot is bound to a connection
+    /// whose database is <c>dw_test</c>, and an endpoint that names another database of the same server keeps it.
+    /// </summary>
+    public static string? FollowsBinding(string? endpointDatabase, string? definitionDatabase, string? boundDatabase) =>
+        !string.IsNullOrWhiteSpace(endpointDatabase) && !string.IsNullOrWhiteSpace(definitionDatabase) && !string.IsNullOrWhiteSpace(boundDatabase)
+            && string.Equals(endpointDatabase, definitionDatabase, StringComparison.OrdinalIgnoreCase)
+            ? boundDatabase
+            : endpointDatabase;
 
     /// <summary>
     /// Every connection, or one <see cref="ConfigFileException"/> naming each file that cannot be read (plan 13, E01: a repository holding connections in the form of earlier releases fails as a whole, with every such file named, not at the first).
@@ -187,6 +200,17 @@ public sealed class ConfigRepository
         return TryReadAllTextAllowingConcurrentReplace(ConfigPaths.ConnectionFile(_configRoot, name));
     }
 
+    /// <summary>A connection read through the ODBC proxy is an <c>odbc</c> connection with the proxy's name and the source's, and no address or login of its own: the proxy holds them.</summary>
+    private static void ValidateOdbcProxy(ConnectionInput input)
+    {
+        if (input.DriverType != DriverIds.Odbc)
+            throw new ConfigValidationException($"Connection '{input.Name}' names an ODBC proxy, and only an odbc connection is read through one.");
+        if (string.IsNullOrWhiteSpace(input.OdbcProxy!.Proxy) || string.IsNullOrWhiteSpace(input.OdbcProxy.Source))
+            throw new ConfigValidationException($"Connection '{input.Name}' names an ODBC proxy, and needs both the proxy's name and the source's.");
+        if (!string.IsNullOrWhiteSpace(input.Host) || !string.IsNullOrWhiteSpace(input.ConnectionString) || input.AuthMode != AuthMode.None)
+            throw new ConfigValidationException($"Connection '{input.Name}' is read through the ODBC proxy, which holds its address and login: remove the host, the connection string and the login.");
+    }
+
     /// <summary>
     /// A <c>connection/1</c> file read as a save of the connection called <paramref name="name"/> (plan 13, E05): the same strict reading a file on disk gets (<see cref="ConfigFileException"/> naming each fault with its line), and the checks a save makes.
     /// The password is never in a file; a login names <c>secret:dbdatakit:sync:connection:&lt;name&gt;</c>, the one reference Sync reads, so a file naming another connection's secret is refused rather than saved under the wrong one.
@@ -207,6 +231,7 @@ public sealed class ConfigRepository
             Host = config.Host,
             Port = config.Port,
             ConnectionString = config.ConnectionString,
+            OdbcProxy = config.OdbcProxy,
             Database = config.Database,
             AuthMode = config.AuthMode,
             UserId = config.UserId,
@@ -498,7 +523,7 @@ public sealed class ConfigRepository
 
     /// <summary>
     /// <paramref name="mapping"/> of <paramref name="task"/> with each side that names its database itself following the binding of its own connection, or of the replication's endpoint it inherits the
-    /// connection from (<see cref="ChannelBoundConnection.DatabaseFor"/>); unchanged where no connection is bound. A mapping read from a draft's text goes through it as a mapping of the version does.
+    /// connection from (<see cref="FollowsBinding"/>); unchanged where no connection is bound. A mapping read from a draft's text goes through it as a mapping of the version does.
     /// </summary>
     public TableMappingConfig FollowBinding(ReplicationTaskConfig task, TableMappingConfig mapping)
     {
