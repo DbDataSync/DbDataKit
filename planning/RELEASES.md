@@ -110,7 +110,7 @@ names say where it runs, and its model instances say whose data it holds.
 
 | What a channel is today, and stays | Status |
 | --- | --- |
-| The install lists its channels on the console's Channels page (`channels.yaml`). A new install has `dev`, `test` and `prod`. | built |
+| The install lists its channels on the console's **Settings, Channels** page (`channels.yaml`). A new install has `dev`, `test` and `prod`. | built |
 | Each channel is either **production** or names the production channel it **reads from**. More than one channel may be production. Rules about production ask this list, never the channel's name. | built |
 | Two defaults still go by name: a publish, a read or a delivery message that names no channel goes to `prod`, and a preview, a draft's run or a Runner command-line install that names none goes to `dev`. The lifecycle has to define the default channel. | built |
 
@@ -208,7 +208,7 @@ What each kind does, taken from the rules that ask about production today (`docs
 | L5 | added | While there is one lifecycle, screens and commands do not ask for it. |
 
 L3 is designed together with CHANNELS' open design "A stable id for each channel", which keys the same tables and files by an id, with the name as
-its label. Designed apart, they would re-key the same records twice. The Channels page's list of what is left under a channel that is off the list,
+its label. Designed apart, they would re-key the same records twice. The **Settings, Channels** page's list of what is left under a channel that is off the list,
 with its operations `channel-orphan list`, `move` and `remove`, is part of that design: it lists what is left under a channel, or a lifecycle, that is
 gone.
 
@@ -358,8 +358,27 @@ A release can use a release from another workspace. No published web address is 
 | F4 | proposed | The values of `kind:` are: for a project, a project kind (requirement W1); for a need, an offer or a graph node, `build-model`, `sync-mapping`, `entity-model`, `semantic-model`, `integration-task` or `app`; for a service group, `gateway` or `runner`; for a parameter, `connection` or `table`. |
 | F5 | agreed | Each new file format is listed in `docs/formats.json`, and each has a screen that edits it or a written reason for having none (both are existing repository rules). |
 | F6 | agreed | A deployment is kept in the console's configuration repository and edited on a console screen. |
-| F7 | added | A plain list of names is allowed where an entry has no properties, such as a release's `includes`. A Build model file that refers to a replication mapping keeps the Build model file format. Each of the three new file formats starts at version 1 and may change in place until the owner marks it stable. |
+| F7 | added | A plain list of names is allowed where an entry has no properties, such as a release's `includes`. A Build model file that refers to a replication mapping keeps the Build model file format. Each new format in the table below starts at version 1 and may change in place until the owner marks it stable. |
 | F8 | agreed | The new workspace file takes the schema name `workspace/1`. The Workspace server's own settings file (`workspace.yaml` in its configuration folder, `workspace-settings` in `docs/formats.json`), which is `schema: workspace/N` today, moves to a new schema name in phase 1. |
+
+Every format this design adds or renames, with its version rule and its editor (added). Requirement F5 applies to each: an entry in
+`docs/formats.json` and a row in `docs/ui-editors.md` when it is built.
+
+| Format | What it is | Version rule | Editor screen | Phase |
+| --- | --- | --- | --- | --- |
+| `workspace/1` | the workspace file at the root of a workspace's repository | starts at 1, open, changes in place until marked stable; then a change is the next number with its own entry | a Workspace screen that lists, adds and removes projects | 2 |
+| `release/1` | a release file in a workspace | as `workspace/1` | a Workspace screen for the release, with the suggested version and the list of changes (requirement R4) | 5 |
+| `deployment/1` | a deployment, in the console's configuration repository (requirement F6) | as `workspace/1` | a console screen (requirement F6) | 6 |
+| `lifecycle/1` | a lifecycle, `lifecycles/<name>.yaml`; replaces `channels/1` | as `workspace/1`; a `channels.yaml` found after the change fails with a message naming the file | the console's **Settings, Channels** page, which grows into the lifecycle's editor | 1 |
+| the references lock file | the commit and content hash of each release of another workspace, first found at its tag | as `workspace/1` | none: the Workspace writes it when it first reads a tag, and a person never edits it | 3 |
+| the release bundle | the stored copy of a cut release: its built files, the list of changes and the content hashes | as `workspace/1`; a bundle is never changed after it is cut, so a new version of the format applies to bundles cut after it | none: it is written once, when the release is cut; the release screen shows it read-only | 5 |
+| the stored list of changes | the structure changes of a release and their effect on its version number, kept with the bundle and the git tag (requirement R6) | as the bundle, of which it is a part | none: it is calculated; the release screen shows it | 5 |
+| the node description (requirement O2) | what a node of the dependency graph reads, writes, needs changed and reports | versioned with each kind's own definition format, which carries it | none of its own: each kind's editor shows it | 1 |
+| `dbdatakit-release/1`, and `release-images` and `release-trust` under the same prefix | today's `release/1`, `release-images/3` and `release-trust/1`, renamed (requirement R10) | each keeps its number; a file under the old name fails with a message naming the file, and how an installed host service reads the next release is open | unchanged | 1 |
+| the Workspace server's settings file | today's `workspace/N` (`workspace-settings`), under a new schema name (requirement F8) | keeps its number | unchanged | 1 |
+
+In every new format the `schema:` line and the rules F1 to F3 stay the same across versions, so a reader can always tell which format and version a
+file is before reading the rest.
 
 The sections of each file (added, from the examples):
 
@@ -574,7 +593,7 @@ This triage came from each subject's task rows and open designs, some read in fu
 | `LINEAGE-1`, `MASTERDATA-3`, `RUNNER-8` | they extend lineage, which the dependency system defines | 3 |
 | `CONNECTIONS.md`, "Direction" | it has a channel fill a connection slot ("a connection is set ... after it is deployed"), where in this design a deployment does, and it now disagrees with this subject; Build and Sync also move to the shared connection code earlier | 4, 6 |
 | `CHANNELS-4` (held on this subject) | its approach is replaced by [Slim dev and test environments](#slim-dev-and-test-environments-a-later-design), which also carries forward CHANNELS' open design "How a test refresh reads the models it does not build" | later |
-| CHANNELS' open design "A stable id for each channel", and the Channels page's list of what is left under a channel off the list | they re-key the same records as requirement L3, and are designed with it | 1 |
+| CHANNELS' open design "A stable id for each channel", and the **Settings, Channels** page's list of what is left under a channel off the list | they re-key the same records as requirement L3, and are designed with it | 1 |
 | CHANNELS' open design "The tabs that run a deployed build, when a draft goes to several channels" | the Runs, Provisioning and Deploy tabs act on the newest deploy of a draft, which becomes a deployment | 6 |
 | `MASTERDATA-4` (model instances) | model instances are defined again | 8 |
 | `AGENTS-6` (queued, not started) | it adds an agent model binding and a promotion rule that deployments replace | 6 |
