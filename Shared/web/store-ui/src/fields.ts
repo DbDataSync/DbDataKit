@@ -1,4 +1,4 @@
-import { inputKind, parseCell, type GridColumn, type Parsed } from '@dbdatakit/data-grid'
+import { cellId, inputKind, parseCell, type GridColumn, type Parsed } from '@dbdatakit/data-grid'
 import type { AttributeSchema, EntitySchema, RowChange, RowValues, StoredRow } from './types'
 
 /**
@@ -139,12 +139,42 @@ export function pastedKeyOf(entity: EntitySchema, row: PastedRow): RowValues | n
   return keyOf(entity, row.values)
 }
 
-/** What a paste writes: the changes in the pasted order, and how many rows are new, update a row or are the same as the row stored. */
+/** The pasted rows the Store cannot take because a key attribute it does not fill (one with no default) has no value. */
+export interface KeylessRows {
+  /** The indexes of those rows in the grid; they are not sent. */
+  rows: Set<number>
+  /** The mark for each of their empty key cells, by `cellId`. */
+  problems: Map<string, string>
+  /** The key attributes with no default that the grid does not show: every pasted row lacks them. */
+  hidden: AttributeSchema[]
+}
+
+export const KEY_NEEDED = 'The key is needed to add or update a row.'
+
+export function keylessRows(entity: EntitySchema, attributes: readonly AttributeSchema[], rows: readonly (readonly (string | null)[])[]): KeylessRows {
+  const needed = entity.attributes.filter((a) => entity.key.includes(a.name) && a.default === null)
+  const hidden = needed.filter((a) => !attributes.some((shown) => shown.name === a.name))
+  const keyless: KeylessRows = { rows: new Set(), problems: new Map(), hidden }
+  rows.forEach((row, r) => {
+    if (row.every((cell) => cell === null || cell.trim() === '')) return
+    if (hidden.length > 0) keyless.rows.add(r)
+    for (const key of needed) {
+      const c = attributes.findIndex((a) => a.name === key.name)
+      if (c < 0 || (row[c] ?? '').trim() !== '') continue
+      keyless.rows.add(r)
+      keyless.problems.set(cellId(r, c), KEY_NEEDED)
+    }
+  })
+  return keyless
+}
+
+/** What a paste writes: the changes in the pasted order; how many rows are new, update a row or are the same as the row stored; and how many stored values the updates clear. */
 export interface PastePlan {
   changes: RowChange[]
   inserts: number
   updates: number
   unchanged: number
+  cleared: number
 }
 
 /**
@@ -153,7 +183,7 @@ export interface PastePlan {
  * attribute that differs from it: an empty cell clears the value, as it does in the row's form. A row equal to the stored one writes nothing.
  */
 export function pastePlan(entity: EntitySchema, rows: readonly PastedRow[], stored: ReadonlyMap<string, StoredRow>): PastePlan {
-  const plan: PastePlan = { changes: [], inserts: 0, updates: 0, unchanged: 0 }
+  const plan: PastePlan = { changes: [], inserts: 0, updates: 0, unchanged: 0, cleared: 0 }
   for (const row of rows) {
     const key = pastedKeyOf(entity, row)
     const current = key ? stored.get(rowIdOf(entity, key)) : undefined
@@ -170,6 +200,7 @@ export function pastePlan(entity: EntitySchema, rows: readonly PastedRow[], stor
     if (Object.keys(values).length === 0) { plan.unchanged++; continue }
     plan.changes.push({ action: 'update', entity: entity.name, key, expected_version: current.version, values })
     plan.updates++
+    plan.cleared += Object.values(values).filter((value) => value === null).length
   }
   return plan
 }
