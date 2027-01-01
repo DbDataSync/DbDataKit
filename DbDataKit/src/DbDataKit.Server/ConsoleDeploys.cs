@@ -10,7 +10,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// What a person asks the console to deploy: a build (<see cref="Build"/>) of a workspace of a project on a Workspace server, to a registered Runner or Gateway (<see cref="Target"/>), with what the deploy of its kind takes: for a Runner
+/// What a person asks the console to deploy: a build (<see cref="Build"/>) of a project (<see cref="Project"/>, its key <c>workspace/name</c>, <see cref="WorkspaceProjectKey"/>) in a draft (<see cref="Workspace"/>) on a Workspace server, to a registered Runner or Gateway (<see cref="Target"/>), with what the deploy of its kind takes: for a Runner
 /// the channel, staged or served, the version the person saw and the slots to bind; for a Gateway the data source and the adoptions the person confirmed; the model of a Store build, and a note kept with the version.
 /// <see cref="Previews"/> sends an app build as a preview of that instance of the Gateway, in place of publishing a version to production: the build goes to <see cref="Channel"/> (by default <c>dev</c>), and the preview instance
 /// <see cref="PreviewName"/> (by default <c>&lt;app&gt;-&lt;workspace&gt;</c>) runs it.
@@ -80,7 +80,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var deployProduct = DeployProducts.OfServer(product) ?? throw new Refusal(400, $"{target.Name} is {(product is null ? "not answering" : "a " + product + " server")}; a build is deployed to a Runner or a Gateway.");
             var deployTarget = new DeployTarget(target.Name, target.Url.ToString().TrimEnd('/'), target.InstanceId, deployProduct);
 
-            var buildPath = $"api/v1/projects/{Uri.EscapeDataString(request.Project)}/workspaces/{Uri.EscapeDataString(request.Workspace)}/builds/{Uri.EscapeDataString(request.Build)}";
+            var buildPath = $"{WorkspaceProjectKey.DraftPath(request.Project, request.Workspace)}/builds/{Uri.EscapeDataString(request.Build)}";
             var contents = await JsonAsync(workspaceServer, person, buildPath + "/contents", $"the build {request.Build}", ct);
             var described = contents["record"] as JsonObject ?? throw new Refusal(502, $"{workspaceServer.Name} did not describe the build.");
             kind = (string?)described["kind"] ?? throw new Refusal(502, $"{workspaceServer.Name} did not say the kind of the project.");
@@ -129,7 +129,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
                 signedWith = signature.Split(':') is [_, var keyId, _] ? keyId : null;
                 return signature;
             });
-            var provenance = $"From workspace {request.Workspace} of project {request.Project}, build {request.Build}" + ((string?)described["commit"] is { Length: > 0 } sha ? $", commit {sha[..Math.Min(12, sha.Length)]}" : "")
+            var provenance = $"From draft {request.Workspace} of project {request.Project}, build {request.Build}" + ((string?)described["commit"] is { Length: > 0 } sha ? $", commit {sha[..Math.Min(12, sha.Length)]}" : "")
                 + (described["uncommitted_changes"]?.GetValue<bool>() == true ? " (with changes not yet committed)" : "") + $", deployed by {person.Name ?? person.Id}.";
             var note = (preview is null ? "" : $"Preview of {preview.Previews}. ") + (string.IsNullOrWhiteSpace(request.Note) ? provenance : request.Note.Trim() + " | " + provenance) + " " + DeployOrigin.Token(workspaceServer.InstanceId, request.Project, request.Workspace);
             // a package served in prod is checked first when it declares a preflight: staged held, the preflight run on the staged version, then activated (below)
@@ -307,13 +307,13 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
     }
 
     /// <summary>
-    /// Whether the person may read <paramref name="project"/> on <paramref name="workspaceServer"/>, asked of the Workspace server itself as the person (<c>GET /api/v1/projects/{project}</c>): null when it answers with the project,
+    /// Whether the person may read <paramref name="project"/> on <paramref name="workspaceServer"/>, asked of the Workspace server itself as the person (<c>GET /api/v1/workspaces/{workspace}/projects/{project}</c>; <paramref name="project"/> is its key, <see cref="WorkspaceProjectKey"/>): null when it answers with the project,
     /// otherwise the status and the words to refuse with. The Workspace server decides from the person's roles there and on the project; the console adds no role of its own, since the target of a deploy or a run checks the person's
     /// roles again (Design: docs/security.md#when-a-safety-rule-is-worth-adding).
     /// </summary>
     internal async Task<(int Status, string Error)?> ProjectRefusalAsync(RegisteredInstance workspaceServer, string project, RelayPerson person, CancellationToken ct)
     {
-        var (status, body) = await relay.CallAsAsync(workspaceServer, person.Id, person.Name, HttpMethod.Get, $"/api/v1/projects/{Uri.EscapeDataString(project)}", null, ct);
+        var (status, body) = await relay.CallAsAsync(workspaceServer, person.Id, person.Name, HttpMethod.Get, "/" + WorkspaceProjectKey.ProjectPath(project), null, ct);
         if (status == 200) return null;
         var words = (body as JsonObject)?["error"] is JsonValue error && error.TryGetValue<string>(out var text) ? text : null;
         return status switch

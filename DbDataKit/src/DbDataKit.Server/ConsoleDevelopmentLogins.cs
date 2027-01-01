@@ -105,7 +105,7 @@ public sealed class ConsoleDevelopmentLogins(ConsoleCatalogRead projects, Consol
     private async Task<(string? File, string? Text, CatalogReadAnswer? Error)> ConnectionFileAsync(string workspace, string project, string draft, string connection, CancellationToken ct)
     {
         var server = instances.Registry.Find(workspace)!;
-        var root = $"/api/v1/projects/{Uri.EscapeDataString(project)}/workspaces/{Uri.EscapeDataString(draft)}/files";
+        var root = $"/{DbDataKit.Deploy.WorkspaceProjectKey.DraftPath(project, draft)}/files";
         var (listed, files) = await relay.CallAsync(server, HttpMethod.Get, root, null, ct);
         if (listed == 404) return (null, null, CatalogReadAnswer.Error(404, $"{server.Name} has no draft '{draft}' of the project '{project}'."));
         if (listed != 200) return (null, null, ConsoleCatalogRead.Passed(listed, files, $"{server.Name} did not list the draft's files."));

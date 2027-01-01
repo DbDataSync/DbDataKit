@@ -481,7 +481,7 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     {
         if (instances.Registry.Find(workspace) is not { } server) return (null, CatalogReadAnswer.Error(404, $"No server '{workspace}' is registered."));
         if (await relay.ProductOfAsync(server, ct) != ServerProducts.Workspace) return (null, CatalogReadAnswer.Error(409, $"'{server.Name}' is not a Workspace server."));
-        var (status, body) = await relay.CallAsync(server, HttpMethod.Get, $"/api/v1/projects/{Uri.EscapeDataString(project)}", null, ct);
+        var (status, body) = await relay.CallAsync(server, HttpMethod.Get, "/" + DbDataKit.Deploy.WorkspaceProjectKey.ProjectPath(project), null, ct);
         if (status == 404) return (null, CatalogReadAnswer.Error(404, $"{server.Name} has no project '{project}'."));
         if (status != 200 || body is not JsonObject found) return (null, Passed(status, body, $"{server.Name} did not say whether you may read the project '{project}'."));
         return (found, null);

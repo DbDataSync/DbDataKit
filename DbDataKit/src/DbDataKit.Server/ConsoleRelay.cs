@@ -316,7 +316,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
         if (!ServerProducts.ServerDecides(product, context.Request.Method, path) && ServerProducts.RoleNeeded(product, context.Request.Method, path) is { } needed)
         {
             var (roles, projects) = HeldOn(instance, userId);
-            if (ServerProducts.ProjectOf(product, context.Request.Method, path) is { } project && projects?.TryGetValue(project, out var inProject) == true) roles |= inProject;
+            if (ServerProducts.WorkspaceOf(product, context.Request.Method, path) is { } workspace && projects?.TryGetValue(workspace, out var inProject) == true) roles |= inProject;
             if (!ServerRoles.Allows(roles, needed))
             {
                 await Refuse(context, StatusCodes.Status403Forbidden, $"This needs the {ServerRoles.Name(needed)} role.");
