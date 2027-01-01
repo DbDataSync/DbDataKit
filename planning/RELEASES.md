@@ -75,11 +75,10 @@ Each of these features has one design and one code path, in place of the several
 - A Build project's refresh package and its operations package are two deploys; when the second is refused, the first stays.
 - A preview of an app and a **Try** of a replication each currently need a console deploy of the draft's build (`ConsoleDeploys`). The console's
   deploy records are a third record of what went where, beside the console's releases and each server's own definition events.
-- Requirements C1 and W1 reverse the meanings of two words. The Workspace server already hosts a workspace as a git repository whose
-  `workspace.yaml` lists its projects, each a folder, with one draft of the whole workspace (`DbDataWorkspace/README.md`, "Workspaces and
-  projects"). Its routes, screens, operations and MCP tools still use the old words: `/api/v1/projects/{project}/workspaces/{id}`, where
-  `{project}` is a project and `{id}` a draft of its workspace. The rename reaches every Workspace route, screen, operation and the Workspace rows
-  of `docs/ui-editors.md`.
+- Requirements C1 and W1 reverse the meanings of two words. The Workspace server hosts a workspace as a git repository whose `workspace.yaml`
+  lists its projects, each a folder, with one draft of the whole workspace, and its routes, operations and MCP tools use those words
+  (`DbDataWorkspace/README.md`, "Workspaces and projects"). Its screens still list projects one card each, naming a project by the key
+  `<workspace>/<project>` (RELEASES-4).
 - Several words this design uses are already taken in the suite:
   - **Release:** the console's releases; the suite's own release files `dbdatakit-release/1`, `dbdatakit-release-images/3` and `dbdatakit-release-trust/1`; "release channel", which
     the code and `docs/channel-bindings.md` use for a channel (`ReleaseChannelNames`, `ReleaseChannelList`, the title of the `channels` format).
