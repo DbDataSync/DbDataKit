@@ -238,7 +238,7 @@ the Recovery suite and in the script tests, so they cannot drift apart.
 | workspace | volume | `tls.pfx` | Not backed up | The Workspace's certificate, with its password in the secret store. | The Workspace makes a new one. |
 | workspace | volume | `tls.cer` | Not backed up | The public half of the Workspace's certificate. | It is written again with the certificate. |
 | workspace | volume | `projects/` | Content | Each project, a git repository. |  |
-| workspace | volume | `workspaces/` | Content | Each workspace, a worktree of a project. What is committed there is in the project; changes saved and not committed are in no backup. |  |
+| workspace | volume | `workspaces/` | Content | Each draft, a worktree of a workspace. What is committed there is in the workspace's repository; changes saved and not committed are in no backup. |  |
 | workspace | volume | `builds/` | Not backed up | The output of builds. | A build makes it again. |
 | workspace | volume | `integration-cache/` | Not backed up | The packages of integrations the Workspace fetched. | A cache. |
 | signer | data folder | `secrets/secrets.yaml` | Keys | The signer's secret store: the suite's issuing key and policy key, and the root until it is exported. Only a copy of the whole folder, taken while the signer's container is stopped, keeps the keys; the sealed root export replaces a stolen issuing or policy key but cannot bring back a lost one. |  |

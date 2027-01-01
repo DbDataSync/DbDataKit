@@ -14,7 +14,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// The build-helper agent and Build's commands through the relay as the person (plan 27a AG14): the agent is made from what a Build server offers an agent, its tools run on that server as the person who talks to it (the
-/// console's own authority is never used), a command that writes files is offered only in a workspace and waits for the person, a command that reaches a database is never offered, and a denied step leaves the workspace as it was.
+/// console's own authority is never used), a command that writes files is offered only in a draft and waits for the person, a command that reaches a database is never offered, and a denied step leaves the draft as it was.
 /// The Build server is a fake that records who called what; the real routes it stands for are tested in DbDataBuild's server tests.
 /// </summary>
 public sealed class ConsoleBuildAgentTests : IAsyncLifetime
@@ -153,21 +153,21 @@ public sealed class ConsoleBuildAgentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_conversation_needs_a_target_and_a_write_is_offered_only_in_a_workspace()
+    public async Task A_conversation_needs_a_target_and_a_write_is_offered_only_in_a_draft()
     {
         await Install();
         models.Client = new ScriptedChatClient(ScriptStep.Say("ok"), ScriptStep.Say("ok"));
 
         var (status, refused) = await Call(HttpMethod.Post, "/api/agents/conversations", admin, new StartConversationBody("build-helper"));
         Assert.Equal(HttpStatusCode.Conflict, status);
-        Assert.Contains("which server, project and workspace", (string)refused!["error"]!);
+        Assert.Contains("which server, project and draft", (string)refused!["error"]!);
 
         var readOnly = await StartConversation(null);
         await Call(HttpMethod.Post, $"/api/agents/conversations/{readOnly}/messages", admin, new SendMessageBody("hi"));
         await app.Services.GetRequiredService<ConsoleAgents>().WhenIdle(readOnly);
         var inProject = models.Client.Options.Last()!.Tools!.Select(t => t.Name).ToList();
         Assert.Contains("project_show_graph", inProject);
-        Assert.DoesNotContain("project_compile", inProject);   // no workspace: the files of the project are not an agent's to change
+        Assert.DoesNotContain("project_compile", inProject);   // no draft: the files of the project are not an agent's to change
 
         var inWorkspace = await StartConversation("ws1");
         await Call(HttpMethod.Post, $"/api/agents/conversations/{inWorkspace}/messages", admin, new SendMessageBody("hi"));
@@ -179,7 +179,7 @@ public sealed class ConsoleBuildAgentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_read_runs_on_the_server_as_the_person_in_their_workspace_and_a_write_waits_and_a_denied_one_changes_nothing()
+    public async Task A_read_runs_on_the_server_as_the_person_in_their_draft_and_a_write_waits_and_a_denied_one_changes_nothing()
     {
         await Install();
         models.Client = new ScriptedChatClient(
@@ -202,7 +202,7 @@ public sealed class ConsoleBuildAgentTests : IAsyncLifetime
         await Call(HttpMethod.Post, $"/api/agents/approvals/{(string)pending["id"]!}", admin, new AnswerBody(false, "not that"));
         await app.Services.GetRequiredService<ConsoleAgents>().WhenIdle(id);
 
-        Assert.DoesNotContain(build.Calls, c => c.Path.Contains("project_compile"));       // a denied write leaves the workspace unchanged
+        Assert.DoesNotContain(build.Calls, c => c.Path.Contains("project_compile"));       // a denied write leaves the draft unchanged
         var (_, view) = await Call(HttpMethod.Get, $"/api/agents/conversations/{id}", admin);
         var audit = view!["audit"]!.AsArray();
         Assert.Contains(audit, a => (string)a!["kind"]! == "approval-denied");

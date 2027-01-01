@@ -94,7 +94,7 @@ public sealed partial class StoreProjectKind : IProjectKind
                   name: {type: VARCHAR(100), required: true}
                   active: {type: BOOLEAN, required: true, default: true}
             """.Replace("\r\n", "\n") + "\n";
-        var readme = $"# {title ?? id}\n\nMaster data models of the Store. One file per model in `{Folder}/`; edit it in a workspace, check it, merge it, publish it.\n`storage.connection` names the connection the rows live in on the server that serves the model.\n";
+        var readme = $"# {title ?? id}\n\nMaster data models of the Store. One file per model in `{Folder}/`; edit it in a draft, check it, merge it, publish it.\n`storage.connection` names the connection the rows live in on the server that serves the model.\n";
         return [new($"{Folder}/{name}.yaml", Utf8.GetBytes(model)), new("README.md", Utf8.GetBytes(readme))];
     }
 

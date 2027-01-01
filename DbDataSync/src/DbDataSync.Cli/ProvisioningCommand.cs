@@ -71,7 +71,7 @@ public static class ProvisioningCommand
         var path = Path.Combine(repoRoot, CatalogCache.FileName);
         if (!File.Exists(path))
         {
-            Console.Error.WriteLine($"{CatalogCache.FileName} is not in {repoRoot}: refresh the catalog cache of the project first (the Catalog tab of the workspace).");
+            Console.Error.WriteLine($"{CatalogCache.FileName} is not in {repoRoot}: refresh the catalog cache of the project first (the Catalog tab of the draft).");
             return Task.FromResult(1);
         }
         var load = CatalogCache.Load(File.ReadAllText(path), CatalogCache.FileName);

@@ -764,7 +764,10 @@ does not start a phase.
 
 - Before deployments exist, phase 3 checks compatibility against what a channel serves, where `depends_on` is checked today. It is the only compatibility check in phase 3: no static check runs in the Workspace over a workspace's projects before publish. Phase 8 moves
   that check to deployments and removes `depends_on`: inside a release, definitions ship together as one set, so they need no version pins between
-  them, and a need from another deployment is a `needs` entry (a logical table with its columns, P12).
+  them, and a need from another deployment is a `needs` entry: a logical table with its columns (P12), or another deployment's definition by
+  kind and name (the kinds F4 lists for a need), such as a dashboard in `sales-eu` that uses the semantic model `finance` of `finance-prod`. An
+  agent or a skill is never a need: it ships in the release that runs it. `needs` is then the one way a definition says what it depends on;
+  `depends_on`, Build's mapped models and the other declarations listed under "Today" fold into it.
 - A permission design is needed before phase 8.
 - The new Sync features (requirement B4) can start beside phase 1.
 - In phase 4, a Build project's run finds a replication mapping in another published Runner package (the Sync project's) in the same Runner group and channel. Phase 6 replaces that lookup.
