@@ -29,6 +29,20 @@ local break-glass administrators, who sign in when the home cannot be reached. R
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 
+## Proposed decisions
+
+### IDENTITY-P3: The console sends vault connections to Gateways (awaiting the owner)
+
+Tess sets up Entra ID sign-in on the **Identity home** page of the Gateway group `edge`, which has two instances. The Entra app's secret is
+`vault:corp/identity/entra#client-secret`. The console keeps the vault connection `corp` on its Connections page, and sends vault connections to a
+Runner before a connection that reads from them, but never to a Gateway. A Gateway reads vault connections only from the files in the `vaults/`
+folder of its data directory (`docs/vaults.md`, "Where a service finds its vault connections"). So Tess has to write `vaults/corp.yaml` by hand on
+both instances before anyone can sign in through Entra ID, and the page cannot do it for her.
+
+- Option A (recommended): the console sends vault connections to Gateways as it does to Runners, so Entra ID sign-in is set up from screens alone,
+  and a new instance of the group gets the file without anyone writing it.
+- Option B: the files stay written by hand. The **Identity home** page and `DbDataGateway/README.md` say which file to write on each instance.
+
 ## Open designs
 
 ### The console's ceiling and the home's assignments

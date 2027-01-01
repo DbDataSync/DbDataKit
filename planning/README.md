@@ -28,7 +28,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 19 | [APPHOSTING](APPHOSTING.md) | Host names, modules and apps on the Gateway's listeners: one front door, host bindings, certificates per name | queued | unassigned |
 | 20 | [BACKUPRESTORE](BACKUPRESTORE.md) | One backup set, one key backup, one restore drill in CI | queued | unassigned |
 | 21 | [KNOWLEDGE](KNOWLEDGE.md) | Knowledge served by the Gateway and authored in the Workspace | queued | unassigned |
-| 22 | [CHANNELS](CHANNELS.md) | Build test targets and Sync trial runs from the Workspace; previews removed on merge | queued | unassigned |
+| 22 | [CHANNELS](CHANNELS.md) | Sync trial runs from the Workspace; previews removed on merge (Build test targets moved to RELEASES) | queued | unassigned |
 | 23 | [SEMANTICS](SEMANTICS.md) | Semantic models checked, typed, described and configurable; SSAS bounded | queued | unassigned |
 | 24 | [MASTERDATA](MASTERDATA.md) | A change feed on the store module, native entity ids, instances, entities over Flight SQL | queued | unassigned |
 | 25 | [RUNNER](RUNNER.md) | Runner limits and accounts, Sync state on the target, lineage retention, availability tests | queued | unassigned |
@@ -57,6 +57,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 50 | [SECURITYREVIEW](SECURITYREVIEW.md) | Fresh reviews on the Fable model of the security design and its critical code: trust, the signer and OpenBao now; backups and recovery once the recovery key design is approved | queued | unassigned |
 | 51 | [NAMING](NAMING.md) | Clear names for the suite's services, chosen with the owner and applied everywhere; not urgent | queued | unassigned |
 | 52 | [WINDOWSVM](WINDOWSVM.md) | The keeper's Linux VM runs and stops cleanly on every targeted Windows host | queued | unassigned |
+| 53 | [RELEASES](RELEASES.md) | Releases and deployments that carry their connections, one dependency system, and Build running Sync mappings | open design | unassigned |
 
 ## Plans
 
