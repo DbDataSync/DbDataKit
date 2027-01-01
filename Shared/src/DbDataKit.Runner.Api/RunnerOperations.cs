@@ -695,7 +695,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             var running = engine();
             try
             {
-                var (graph, problems, runs, definitions) = RunnerDeploymentLineage.BuildWithDesign(state, running.Group, running.Lease, ConnectionOf, channels: running.ReleaseChannels);
+                var (graph, problems, runs, definitions) = RunnerDeploymentLineage.BuildWithDesign(state, RunnerIdentity.InstanceId(state), running.Group, running.Lease, ConnectionOf, channels: running.ReleaseChannels);
                 return Task.FromResult(LineageView.Of(graph, runs, problems, definitions));
             }
             catch (LineageGraphException ex) { throw new OperationFailedException($"The deployment lineage cannot be built: {ex.Message}", ex); }

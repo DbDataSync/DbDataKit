@@ -124,7 +124,8 @@ public static class GatewayLineageGraph
         foreach (var served in entityModels ?? [])
         {
             if (!dataSources.ContainsKey(served.DataSource) || Definition(served.DataSource) is not { } definition) { notes?.Add($"The entity model `{served.Model.Name}` is on the data source `{served.DataSource}`, which is not served here, so it has no tables in the graph."); continue; }
-            var graph = EntityModelLineage.Design(served.Model, definition, deployment, served.DataSource);
+            // entity models are served from production only, so the node is in that channel's implicit deployment, as the Runner that runs the model's package names it
+            var graph = EntityModelLineage.Design(served.Model, definition, LineageIdentity.ImplicitDeployment(group, DbDataKit.Dialect.ReleaseChannelNames.Production), served.DataSource);
             foreach (var node in graph.Nodes) nodes[node.Id] = nodes.TryGetValue(node.Id, out var known) ? node with { Properties = known.PropertyMap.Concat(node.PropertyMap).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.Last().Value) } : node;
             edges.AddRange(graph.Edges);
             entityTables[served.Model.Name] = [.. graph.Nodes.Where(n => n.Kind == NodeKind.Dataset).Select(n => n.Id)];

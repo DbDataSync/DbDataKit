@@ -46,7 +46,7 @@ export const allowancesOf = (text: string): string[] => text.split(/[\s,]+/).map
 export const modelsOf = (paths: readonly string[]): string[] =>
   paths.map((p) => /^models\/([^/]+)\.ya?ml$/.exec(p)?.[1]).filter((n): n is string => !!n).sort()
 
-/** The package a model's deploy runs as on a Runner (`ModelDeployPackage.NameOf`): `model-<name>`, lower case, what a package name does not take made a dash, at most 64. */
+/** The package a model's deploy runs as on a Runner (`ModelPackage.NameOf`): `model-<name>`, lower case, what a package name does not take made a dash, at most 64. */
 export const packageOf = (model: string): string =>
   ('model-' + [...model.toLowerCase()].map((c) => (/[a-z0-9_-]/.test(c) ? c : '-')).join('')).slice(0, 64)
 

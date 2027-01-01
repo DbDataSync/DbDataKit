@@ -14,6 +14,7 @@ public sealed class DeploymentLineageTests
 {
     public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
+    private const string Id = "runner-1";
     private const string Group = "main";
     private const string Kind = DefinitionVersionSource.Kind;
     private const string Name = "orders";
@@ -44,7 +45,7 @@ public sealed class DeploymentLineageTests
         public void Report(Guid instance, int version, string state, string? error = null) =>
             Publisher.Status.Report(instance.ToString("D"), Kind, Name, "prod", version, state, error);
 
-        public LineageGraph Graph() => RunnerDeploymentLineage.Build(Database, Group, Lease);
+        public LineageGraph Graph() => RunnerDeploymentLineage.Build(Database, Id, Group, Lease);
 
         public void Dispose() => _engines.Dispose();
     }
@@ -105,15 +106,15 @@ public sealed class DeploymentLineageTests
         Assert.Single(graph.RunsOf(Name, 1));
         var two = Assert.Single(graph.RunsOf($"{Kind}/{Name}", 2));
         Assert.Equal($"{Name}/prod/load", two.Name);
-        Assert.Equal(DeploymentIds.Run(Group, old.ToString()), Assert.Single(graph.RunsOf(Name, 1)).Id);
+        Assert.Equal(DeploymentIds.Run(Id, old.ToString()), Assert.Single(graph.RunsOf(Name, 1)).Id);
         Assert.Empty(graph.RunsOf(Name, 3));
         // the version node says who published it
-        Assert.Equal("ada", graph.Node(DeploymentIds.Version(Group, Kind, Name, 2))!.PropertyMap[DeploymentProperties.PublishedBy]);
+        Assert.Equal("ada", graph.Node(DeploymentIds.Version(Id, Kind, Name, 2))!.PropertyMap[DeploymentProperties.PublishedBy]);
         // and the version reaches its channel, runners and runs downstream (impact), the package upstream (provenance)
-        var impact = graph.Impact(DeploymentIds.Version(Group, Kind, Name, 2));
+        var impact = graph.Impact(DeploymentIds.Version(Id, Kind, Name, 2));
         Assert.Contains(impact.Reached, r => r.Node.PropertyMap.GetValueOrDefault(DeploymentProperties.Type) == DeploymentTypes.Channel);
         Assert.Contains(impact.Reached, r => r.Node.Kind == NodeKind.Job);
-        Assert.Contains(graph.Provenance(DeploymentIds.Version(Group, Kind, Name, 2)).Reached, r => r.Node.Id == DeploymentIds.Package(Group, Kind, Name));
+        Assert.Contains(graph.Provenance(DeploymentIds.Version(Id, Kind, Name, 2)).Reached, r => r.Node.Id == DeploymentIds.Package(Id, Kind, Name));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -153,22 +154,22 @@ public sealed class DeploymentLineageTests
             store.Record(Name, "prod", "pull", run, ["external://http-api/crm", "crm.orders"], ["sqlserver://wh/Sales.dbo.orders", "external://sftp/exports"]);
         store.Record("gone", "prod", "pull", run, ["external://http-api/ghost"], []);       // its package is not deployed any more
 
-        var (graph, problems) = RunnerDeploymentLineage.BuildWithProblems(rig.Database, Group, Lease);
+        var (graph, problems) = RunnerDeploymentLineage.BuildWithProblems(rig.Database, Id, Group, Lease);
 
         Assert.Empty(problems);
         var api = LineageIdentity.ExternalSystem("http-api", "crm");
         var share = LineageIdentity.ExternalSystem("sftp", "exports");
         Assert.Equal([api, share], graph.Nodes.Where(n => n.Kind == NodeKind.ExternalSystem).Select(n => n.Id).Order());
-        var job = ExternalSystemLineage.TaskId(Group, Name, "pull");
+        var job = ExternalSystemLineage.TaskId(Id, Name, "pull");
         Assert.Contains(graph.Edges, e => e.From == api && e.To == job && e.Kind == EdgeKind.Reads);
         Assert.Contains(graph.Edges, e => e.From == job && e.To == share && e.Kind == EdgeKind.Serves && e.Detail == "wrote to");
-        Assert.Contains(graph.Edges, e => e.From == DeploymentIds.Package(Group, Kind, Name) && e.To == job && e.Kind == EdgeKind.Deploys);
+        Assert.Contains(graph.Edges, e => e.From == DeploymentIds.Package(Id, Kind, Name) && e.To == job && e.Kind == EdgeKind.Deploys);
         // what the API is upstream of, as `lineage provenance` asks: the share is downstream of the API through the task
         Assert.Contains(share, graph.Impact(api).Reached.Select(r => r.Node.Id));
         Assert.True(graph.Node(api)!.UnknownUpstream);
         Assert.DoesNotContain(graph.Nodes, n => n.Id.Contains("ghost", StringComparison.Ordinal));
         Assert.Equal(graph.Fingerprint(), LineageJson.Read(LineageJson.Write(graph)).Fingerprint());      // the wire form carries the kind
-        Assert.Equal(graph.Fingerprint(), RunnerDeploymentLineage.Build(rig.Database, Group, Lease).Fingerprint());   // asking again adds nothing
+        Assert.Equal(graph.Fingerprint(), RunnerDeploymentLineage.Build(rig.Database, Id, Group, Lease).Fingerprint());   // asking again adds nothing
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -179,12 +180,12 @@ public sealed class DeploymentLineageTests
         var store = new TaskLineageStore(rig.Database);
         store.Record(Name, "prod", "pull", Guid.NewGuid(), ["external://http-api/crm", "suite://old-group/task/pull"], []);
 
-        var (graph, problems) = RunnerDeploymentLineage.BuildWithProblems(rig.Database, Group, Lease);
+        var (graph, problems) = RunnerDeploymentLineage.BuildWithProblems(rig.Database, Id, Group, Lease);
 
         var problem = Assert.Single(problems);
         Assert.StartsWith($"The task lineage record of task '{Name}/pull' on channel 'prod' (reads) holds the lineage id `suite://old-group/task/pull`", problem);
-        Assert.All(graph.Nodes.Where(n => n.Kind is NodeKind.Deployment or NodeKind.Job), n => Assert.StartsWith($"dbdatakit://{Group}/", n.Id));
-        Assert.Contains(graph.Nodes, n => n.Id == $"dbdatakit://{Group}/task/{Name}/pull");
+        Assert.All(graph.Nodes.Where(n => n.Kind is NodeKind.Deployment or NodeKind.Job), n => Assert.StartsWith($"dbdatakit://{Id}/", n.Id));
+        Assert.Contains(graph.Nodes, n => n.Id == $"dbdatakit://{Id}/task/{Name}/pull");
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -196,12 +197,12 @@ public sealed class DeploymentLineageTests
         store.Record(Name, "prod", "a", Guid.NewGuid(), ["external://queue/x"], ["external://queue/y"]);
         store.Record(Name, "prod", "b", Guid.NewGuid(), ["external://queue/y"], ["external://queue/x"]);
 
-        var (graph, problems) = RunnerDeploymentLineage.BuildWithProblems(rig.Database, Group, Lease);
+        var (graph, problems) = RunnerDeploymentLineage.BuildWithProblems(rig.Database, Id, Group, Lease);
 
         var problem = Assert.Single(problems);
         Assert.Contains($"{Name}/b", problem);
-        Assert.Contains(graph.Nodes, n => n.Id == ExternalSystemLineage.TaskId(Group, Name, "a"));
-        Assert.DoesNotContain(graph.Nodes, n => n.Id == ExternalSystemLineage.TaskId(Group, Name, "b"));
+        Assert.Contains(graph.Nodes, n => n.Id == ExternalSystemLineage.TaskId(Id, Name, "a"));
+        Assert.DoesNotContain(graph.Nodes, n => n.Id == ExternalSystemLineage.TaskId(Id, Name, "b"));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -227,7 +228,7 @@ public sealed class DeploymentLineageTests
         rig.Publisher.Publish(new PublishRequest(Kind, Name, Manifest, "ada", "test", PublishMode.Serve, Artifacts: [artifact]));
         rig.Publisher.Bind("prod", Kind, Name, "erp", "warehouse", "ada");
 
-        var (graph, problems, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Group, Lease, name => name == "warehouse" ? warehouse : null);
+        var (graph, problems, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, name => name == "warehouse" ? warehouse : null);
 
         Assert.Empty(problems);
         Assert.NotNull(graph.Node(LineageIdentity.Dataset(warehouse, "dbo", "orders").ToString()));
@@ -251,7 +252,7 @@ public sealed class DeploymentLineageTests
         rig.Publisher.Publish(new PublishRequest(Kind, Name, "manifest", "ada", "prod", PublishMode.Serve, Artifacts: [artifact]));
 
         // not bound yet: the tables keep the slot's name, and that is said
-        var (unbound, said, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Group, Lease, _ => warehouse);
+        var (unbound, said, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, _ => warehouse);
         Assert.NotNull(unbound.Node(orders.ToString()));
         Assert.Contains(said, p => p.Contains("`wh`", StringComparison.Ordinal) && p.Contains($"{Name} v1 on prod", StringComparison.Ordinal));
 
@@ -263,12 +264,12 @@ public sealed class DeploymentLineageTests
         var real = LineageIdentity.Dataset(warehouse, "dbo", "orders");
         new TaskLineageStore(rig.Database).Record(Name, "prod", "refresh", run, [], [real.ToString()]);
 
-        var (graph, problems, laid, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Group, Lease, name => name == "warehouse" ? warehouse : null);
+        var (graph, problems, laid, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, name => name == "warehouse" ? warehouse : null);
         Assert.Empty(problems);
         Assert.NotNull(graph.Node(real.ToString()));
         Assert.Contains(graph.Edges, e => e.To == LineageIdentity.Column(warehouse, real, "id") && e.Granularity == Granularity.Column);
         Assert.DoesNotContain(graph.Nodes, n => n.Id.Contains("://@", StringComparison.Ordinal));
-        Assert.NotNull(graph.Node(DeploymentIds.Package(Group, Kind, Name)));      // beside the deployment
+        Assert.NotNull(graph.Node(DeploymentIds.Package(Id, Kind, Name)));      // beside the deployment
         Assert.Equal(2, laid.Count);
         Assert.All(laid, r => Assert.Equal(DbDataKit.Lineage.RunOutcome.Succeeded, r.Outcome));
         Assert.Contains(laid, r => r.To == real.ToString() && r.Kind == EdgeKind.Derives);
@@ -276,7 +277,7 @@ public sealed class DeploymentLineageTests
         // a file the runner cannot read is said, and the rest of the graph stands
         var broken = files.Add(DbDataKit.Lineage.PackageLineage.Path, "{\"schema\":\"package-lineage/9\"}"u8);
         rig.Publisher.Publish(new PublishRequest(Kind, Name, "manifest 2", "ada", "prod", PublishMode.Serve, Artifacts: [broken]));
-        var (_, after, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Group, Lease, _ => warehouse);
+        var (_, after, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, _ => warehouse);
         Assert.Contains(after, p => p.Contains("package-lineage/9", StringComparison.Ordinal) && p.Contains($"{Name} v2 on prod", StringComparison.Ordinal));
     }
 
@@ -316,10 +317,10 @@ public sealed class DeploymentLineageTests
         rig.Publisher.Bind("prod", Kind, "erp-copy", "warehouse", "dw", "ada");
         rig.Publisher.Bind("prod", Kind, "sales-dw", "warehouse", "dw", "ada");
 
-        var (graph, problems, _, nodes) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Group, Lease, connections.GetValueOrDefault);
+        var (graph, problems, _, nodes) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, connections.GetValueOrDefault);
 
         Assert.Empty(problems);
-        Assert.Equal([$"dbdatakit://{Group}~prod/build-model/sales-dw/fct_orders", $"dbdatakit://{Group}~prod/sync-mapping/erp-copy/erp/orders"], nodes.Select(n => n.Id).Order());
+        Assert.Equal([$"dbdatakit://{Id}~prod/build-model/sales-dw/fct_orders", $"dbdatakit://{Id}~prod/sync-mapping/erp-copy/erp/orders"], nodes.Select(n => n.Id).Order());
         var copy = nodes.Single(n => n.Node.Key.Kind == "sync-mapping");
         var model = nodes.Single(n => n.Node.Key.Kind == "build-model");
         var staging = LineageIdentity.Dataset(connections["dw"], "staging", "orders").ToString();
@@ -338,7 +339,7 @@ public sealed class DeploymentLineageTests
 
         // the same two packages with their slot bound to two connections are not joined
         rig.Publisher.Bind("prod", Kind, "sales-dw", "warehouse", "other", "ada");
-        var (apart, _, _, parted) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Group, Lease, connections.GetValueOrDefault);
+        var (apart, _, _, parted) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, connections.GetValueOrDefault);
         var elsewhere = LineageIdentity.Dataset(connections["other"], "staging", "orders").ToString();
         Assert.Equal(elsewhere, Assert.Single(parted.Single(n => n.Node.Key.Kind == "build-model").Node.Reads).Table);
         Assert.Equal(staging, Assert.Single(parted.Single(n => n.Node.Key.Kind == "sync-mapping").Node.Writes).Table);

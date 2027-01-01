@@ -24,7 +24,7 @@ public static class RunnerLineageApi
             var running = engine();
             try
             {
-                var (graph, problems, runs, definitions) = RunnerDeploymentLineage.BuildWithDesign(state, running.Group, running.Lease, connectionOf, channels: running.ReleaseChannels);
+                var (graph, problems, runs, definitions) = RunnerDeploymentLineage.BuildWithDesign(state, RunnerIdentity.InstanceId(state), running.Group, running.Lease, connectionOf, channels: running.ReleaseChannels);
                 var document = LineageJson.Write(graph);
                 if (runs.Count > 0) document["runs"] = LineageJson.WriteRuns(runs);
                 if (definitions.Count > 0) document["definitions"] = LineageJson.WriteDefinitions(definitions);

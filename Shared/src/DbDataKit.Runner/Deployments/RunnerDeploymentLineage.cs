@@ -21,18 +21,19 @@ public static class RunnerDeploymentLineage
     private static readonly string[] ChangesOfTheServingVersion = ["publish", "activate", "switch", "rollback", "retire"];
 
     /// <param name="state">The group's state database.</param>
-    /// <param name="group">The runner group's name, the instance id of the identities.</param>
+    /// <param name="groupInstance">The group's instance id (<c>runner-&lt;guid&gt;</c>), the start of every id of the graph, so that two groups of one name never share a node.</param>
+    /// <param name="group">The runner group's name, which the group's nodes show.</param>
     /// <param name="lease">How long after its last heartbeat an instance is live.</param>
     /// <param name="runsPerPackage">How many of the newest runs of each package are laid in the graph.</param>
-    public static LineageGraph Build(StateDatabase state, string group, TimeSpan lease, int runsPerPackage = RunsPerPackage) => BuildWithProblems(state, group, lease, runsPerPackage).Graph;
+    public static LineageGraph Build(StateDatabase state, string groupInstance, string group, TimeSpan lease, int runsPerPackage = RunsPerPackage) => BuildWithProblems(state, groupInstance, group, lease, runsPerPackage).Graph;
 
     /// <summary>
     /// <see cref="Build"/> and what was left out, in words (plan 27a IX12): the outside systems the tasks of the packages reported reading and writing (<see cref="OutsideSystems"/>), as nodes beside the deployment, and a task whose systems
     /// would make data flow in a circle with another's, which the graph refuses and this names instead of failing the whole graph.
     /// </summary>
-    public static (LineageGraph Graph, List<string> Problems) BuildWithProblems(StateDatabase state, string group, TimeSpan lease, int runsPerPackage = RunsPerPackage)
+    public static (LineageGraph Graph, List<string> Problems) BuildWithProblems(StateDatabase state, string groupInstance, string group, TimeSpan lease, int runsPerPackage = RunsPerPackage)
     {
-        var (graph, problems, _, _) = BuildWithDesign(state, group, lease, null, runsPerPackage);
+        var (graph, problems, _, _) = BuildWithDesign(state, groupInstance, group, lease, null, runsPerPackage);
         return (graph, problems);
     }
 
@@ -42,12 +43,13 @@ public static class RunnerDeploymentLineage
     /// the nodes of the dependency graph the file describes, each in the channel's implicit deployment and naming its tables as the graph does, so two definitions meet where their resolved table ids are the same and nowhere else;
     /// and the runs along it: the newest run of a task that reported writing a table, laid on the edges into the table and its columns. A package whose graph does not read, or would close a circle, is left out and named in the problems.
     /// </summary>
-    public static (LineageGraph Graph, List<string> Problems, IReadOnlyList<EdgeRun> Runs, IReadOnlyList<DependencyNode> Nodes) BuildWithDesign(StateDatabase state, string group, TimeSpan lease, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, int runsPerPackage = RunsPerPackage,
+    public static (LineageGraph Graph, List<string> Problems, IReadOnlyList<EdgeRun> Runs, IReadOnlyList<DependencyNode> Nodes) BuildWithDesign(StateDatabase state, string groupInstance, string group, TimeSpan lease, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, int runsPerPackage = RunsPerPackage,
         Func<DbDataKit.Dialect.ReleaseChannelList>? channels = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(groupInstance);
         ArgumentException.ThrowIfNullOrWhiteSpace(group);
         var publisher = new DefinitionPublisher(state, RunnerPackages.Kinds(), null, "runner") { ReleaseChannels = channels ?? (() => DbDataKit.Dialect.ReleaseChannelList.Default) };
-        var instances = new RunnerInstances(state);
+        var registered = new RunnerInstances(state);
         var runs = new RunStore(state, RunnerNames.EngineService);
         var kind = DefinitionVersionSource.Kind;
 
@@ -66,13 +68,13 @@ public static class RunnerDeploymentLineage
         string Time(DateTimeOffset at) => at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
 
         // the group, and every instance of it with the runtime it runs on
-        var groupId = DeploymentIds.Group(group);
+        var groupId = DeploymentIds.Group(groupInstance);
         Put(groupId, group, DeploymentTypes.Group, (DeploymentProperties.Group, group));
-        var known = instances.ListAll();
-        var liveIds = instances.ListLive(lease).Select(i => i.Id).ToHashSet();
+        var known = registered.ListAll();
+        var liveIds = registered.ListLive(lease).Select(i => i.Id).ToHashSet();
         foreach (var instance in known)
         {
-            var id = DeploymentIds.Instance(group, instance.Id.ToString());
+            var id = DeploymentIds.Instance(groupInstance, instance.Id.ToString());
             var runtime = instance.SoftwareVersion ?? instance.Version;
             var modules = ModuleVersionText.Parse(instance.ModuleVersions);
             Put(id, instance.Host, DeploymentTypes.Instance, (DeploymentProperties.InstanceId, instance.Id.ToString()), (DeploymentProperties.Group, group), (DeploymentProperties.Host, instance.Host),
@@ -81,7 +83,7 @@ public static class RunnerDeploymentLineage
             edges.Add(new LineageEdge(groupId, id, EdgeKind.Deploys, Granularity.Table, Confidence.Observed, "member"));
             if (!string.IsNullOrEmpty(runtime))
             {
-                var runtimeId = DeploymentIds.Runtime(group, runtime);
+                var runtimeId = DeploymentIds.Runtime(groupInstance, runtime);
                 Put(runtimeId, $"runtime {runtime}", DeploymentTypes.Runtime, (DeploymentProperties.Version, runtime), (DeploymentProperties.Group, group));
                 edges.Add(new LineageEdge(runtimeId, id, EdgeKind.Deploys, Granularity.Table, Confidence.Observed, "runs on"));
             }
@@ -89,14 +91,14 @@ public static class RunnerDeploymentLineage
 
         foreach (var name in publisher.Names(kind))
         {
-            var packageId = DeploymentIds.Package(group, kind, name);
+            var packageId = DeploymentIds.Package(groupInstance, kind, name);
             packages.Add(name);
             Put(packageId, name, DeploymentTypes.Package, (DeploymentProperties.Kind, kind), (DeploymentProperties.Name, name), (DeploymentProperties.Group, group));
             var events = publisher.EventsOf(kind, name, 200);
 
             string VersionNode(int version)
             {
-                var id = DeploymentIds.Version(group, kind, name, version);
+                var id = DeploymentIds.Version(groupInstance, kind, name, version);
                 if (nodes.ContainsKey(id)) return id;
                 var published = events.Where(e => e.Version == version && e.Action is "publish" or "stage").OrderBy(e => e.Id).FirstOrDefault();
                 Put(id, $"{name} v{version}", DeploymentTypes.Version, (DeploymentProperties.Kind, kind), (DeploymentProperties.Name, name), (DeploymentProperties.Version, version.ToString(CultureInfo.InvariantCulture)),
@@ -107,7 +109,7 @@ public static class RunnerDeploymentLineage
 
             foreach (var head in publisher.HeadsOf(kind, name))
             {
-                var channelId = DeploymentIds.Channel(group, kind, name, head.Channel);
+                var channelId = DeploymentIds.Channel(groupInstance, kind, name, head.Channel);
                 var channelEvents = events.Where(e => e.Channel == head.Channel).ToList();
                 var last = channelEvents.FirstOrDefault(e => ChangesOfTheServingVersion.Contains(e.Action));
                 var history = string.Join("; ", channelEvents.Take(5).Select(e => $"{Time(e.At)} {e.Action} v{e.Version} by {e.ActorId}"));
@@ -119,7 +121,7 @@ public static class RunnerDeploymentLineage
 
                 foreach (var status in publisher.Status.List(kind, name, head.Channel))
                 {
-                    var instanceId = DeploymentIds.Instance(group, status.Instance);
+                    var instanceId = DeploymentIds.Instance(groupInstance, status.Instance);
                     if (!nodes.ContainsKey(instanceId))      // an instance that reported and is no longer registered
                     {
                         Put(instanceId, status.Instance, DeploymentTypes.Instance, (DeploymentProperties.InstanceId, status.Instance), (DeploymentProperties.Group, group), (DeploymentProperties.Live, "false"));
@@ -133,7 +135,7 @@ public static class RunnerDeploymentLineage
             foreach (var stored in runs.Read(new RunQuery(RunnerNames.EngineService, Package: name, Limit: runsPerPackage)))
             {
                 if (!int.TryParse(stored.PackageVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var version)) continue;
-                var runId = DeploymentIds.Run(group, stored.Id.ToString());
+                var runId = DeploymentIds.Run(groupInstance, stored.Id.ToString());
                 nodes[runId] = new LineageNode(runId, NodeKind.Job, stored.Run.JobId, false, new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     [DeploymentProperties.Type] = DeploymentTypes.Run, [DeploymentProperties.Name] = name, [DeploymentProperties.Version] = version.ToString(CultureInfo.InvariantCulture),
@@ -145,15 +147,15 @@ public static class RunnerDeploymentLineage
 
         var problems = new List<string>();
         var taskLineage = Current(new TaskLineageStore(state).Read(), problems);
-        var graph = OutsideSystems(new LineageGraph(nodes.Values, edges), taskLineage, group, kind, packages, problems);
-        var (designed, definitions) = PackageDesigns(graph, state, publisher, group, kind, packages, connectionOf, problems);
+        var graph = OutsideSystems(new LineageGraph(nodes.Values, edges), taskLineage, groupInstance, kind, packages, problems);
+        var (designed, definitions) = PackageDesigns(graph, state, publisher, groupInstance, kind, packages, connectionOf, problems);
         return (designed, problems, DesignRuns(designed, state, taskLineage, packages), definitions);
     }
 
     /// <summary>
     /// Lays beside <paramref name="graph"/> the design lineage each package's active versions carry (<see cref="PackageLineage"/>): one graph per channel that serves a version with the file, its slots named by what that channel binds them to.
     /// </summary>
-    private static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) PackageDesigns(LineageGraph graph, StateDatabase state, DefinitionPublisher publisher, string group, string kind, IEnumerable<string> packages, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
+    private static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) PackageDesigns(LineageGraph graph, StateDatabase state, DefinitionPublisher publisher, string groupInstance, string kind, IEnumerable<string> packages, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
     {
         var payloads = new PayloadStore(state);
         var definitions = new List<DependencyNode>();
@@ -175,7 +177,7 @@ public static class RunnerDeploymentLineage
                     var slotProblems = new List<string>();
                     var (read, descriptions) = PackageLineage.ReadDocument(text, $"{PackageLineage.Path} of {where}");
                     var (design, nodes) = PackageLineage.ResolveNodes(read, descriptions,
-                        slot => connectionOf is not null && bound.TryGetValue(slot, out var connection) ? Find(connectionOf, connection) : null, slotProblems, LineageIdentity.ImplicitDeployment(group, head.Channel));
+                        slot => connectionOf is not null && bound.TryGetValue(slot, out var connection) ? Find(connectionOf, connection) : null, slotProblems, LineageIdentity.ImplicitDeployment(groupInstance, head.Channel));
                     graph = LineageGraph.Merge([graph, design]);
                     definitions.AddRange(nodes);
                     problems.AddRange(slotProblems.Select(p => $"{where}: {p}"));
@@ -235,7 +237,7 @@ public static class RunnerDeploymentLineage
     /// an <c>external_system</c> node for every <c>external://kind/name</c> line it read from or wrote to (<see cref="ExternalSystemLineage"/>); a rerun names the same ids and adds nothing. Lines that are not outside systems (a task's own name for a table)
     /// are not nodes. A task whose systems would close a circle with the others is left out and named in <paramref name="problems"/>.
     /// </summary>
-    public static LineageGraph OutsideSystems(LineageGraph deployment, IReadOnlyList<TaskLineageRow> rows, string group, string kind, IReadOnlySet<string> packages, List<string> problems)
+    public static LineageGraph OutsideSystems(LineageGraph deployment, IReadOnlyList<TaskLineageRow> rows, string groupInstance, string kind, IReadOnlySet<string> packages, List<string> problems)
     {
         var graph = deployment;
         foreach (var task in rows.Where(r => packages.Contains(r.Package)).GroupBy(r => (r.Package, r.Task)).OrderBy(g => g.Key.Package, StringComparer.Ordinal).ThenBy(g => g.Key.Task, StringComparer.Ordinal))
@@ -254,9 +256,9 @@ public static class RunnerDeploymentLineage
             var label = $"{task.Key.Package}/{task.Key.Task}";
             try
             {
-                var systems = ExternalSystemLineage.Design(group, task.Key.Package, task.Key.Task, reads, writes);
-                var jobId = ExternalSystemLineage.TaskId(group, task.Key.Package, task.Key.Task);
-                var packageId = DeploymentIds.Package(group, kind, task.Key.Package);
+                var systems = ExternalSystemLineage.Design(groupInstance, task.Key.Package, task.Key.Task, reads, writes);
+                var jobId = ExternalSystemLineage.TaskId(groupInstance, task.Key.Package, task.Key.Task);
+                var packageId = DeploymentIds.Package(groupInstance, kind, task.Key.Package);
                 var attach = new LineageGraph([deployment.Node(packageId)!, systems.Node(jobId)!], [new LineageEdge(packageId, jobId, EdgeKind.Deploys, Granularity.Table, Confidence.Declared, "task")]);
                 graph = LineageGraph.Merge([graph, systems, attach]);
             }

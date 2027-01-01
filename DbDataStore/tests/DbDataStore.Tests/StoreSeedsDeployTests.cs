@@ -1,4 +1,5 @@
 using System.Data.Common;
+using DbDataKit.DataModel;
 using DbDataKit.DataModel.Runner;
 using DbDataKit.DataModel.Storage;
 using DbDataKit.Jobs;
@@ -78,7 +79,7 @@ public sealed class StoreSeedsDeployTests : IDisposable
         Environment.SetEnvironmentVariable(RunnerProtocolNames.PackageDirectoryVariable, package);
         try
         {
-            using var simulator = new RunSimulator<ModelDeployJob>(new ModelDeployInput(Schema: schema), slots, package: ModelDeployPackage.NameOf("ref"), channel: "dev", dryRun: dryRun,
+            using var simulator = new RunSimulator<ModelDeployJob>(new ModelDeployInput(Schema: schema), slots, package: ModelPackage.NameOf("ref"), channel: "dev", dryRun: dryRun,
                 approvedStatements: approvedStatements);
             var attempt = await simulator.RunAsync();
             if (succeeds) Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
