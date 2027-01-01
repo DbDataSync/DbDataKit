@@ -80,6 +80,24 @@ test('the console lists a Workspace server that joined it, makes a workspace, re
   await expect(page.locator('[data-testid="ws-project"][data-project="billing"]')).toBeVisible()
   expect(fs.existsSync(path.join(workspaceServer.directory, 'projects', 'billing', '.git'))).toBe(true)
 
+  // ---- a project is put in a workspace by name and folder: one repository holds two projects, each in its own folder
+  await page.getByTestId('ws-new-project-open').click()
+  await page.getByTestId('ws-new-project-id').fill('sales-models')
+  await page.getByTestId('ws-new-project-workspace').fill('sales')
+  await page.getByTestId('ws-new-project-path').fill('models')
+  await page.getByTestId('ws-new-project-create').click()
+  await expect(page.getByTestId('ws-project-place-sales-models')).toContainText('sales/models')
+  await page.getByTestId('ws-new-project-open').click()
+  await page.getByTestId('ws-new-project-id').fill('sales-portal')
+  await page.getByTestId('ws-new-project-workspace').fill('sales')
+  await page.getByTestId('ws-new-project-path').fill('apps/portal')
+  await page.getByTestId('ws-new-project-create').click()
+  await expect(page.getByTestId('ws-project-place-sales-portal')).toContainText('sales/apps/portal')
+  const sales = fs.readFileSync(path.join(workspaceServer.directory, 'projects', 'sales', 'workspace.yaml'), 'utf8')
+  expect(sales).toContain('sales-models: {kind: app, path: models}')
+  expect(sales).toContain('sales-portal: {kind: app, path: apps/portal}')
+  expect(fs.existsSync(path.join(workspaceServer.directory, 'projects', 'sales', 'apps', 'portal', 'app.yaml'))).toBe(true)
+
   // ---- abandon is asked twice, and keeping it changes nothing
   await page.getByTestId(`ws-abandon-${id}`).click()
   await page.getByTestId(`ws-abandon-cancel-${id}`).click()
