@@ -31,16 +31,17 @@ export function recordingText(r: RunRecording): string {
 export const recordingTooLarge = (r: RunRecording, maxBytes: number | null): string | null =>
   maxBytes !== null && r.size > maxBytes ? `Over the ${formatBytes(maxBytes)} a file of a draft may be: download it and keep a smaller part.` : null
 
-const draftPath = (origin: WorkspaceOrigin) =>
-  `/relay/${encodeURIComponent(origin.instance)}/api/v1/workspaces/${encodeURIComponent(origin.workspace)}/drafts/${encodeURIComponent(origin.draft)}`
+/** The project of the draft the version came from: a recording's path is inside the project's folder, where its tests read it. */
+const projectPath = (origin: WorkspaceOrigin) =>
+  `/relay/${encodeURIComponent(origin.instance)}/api/v1/workspaces/${encodeURIComponent(origin.workspace)}/drafts/${encodeURIComponent(origin.draft)}/projects/${encodeURIComponent(origin.project)}`
 
-/** The size a file of the draft may be, as the Workspace answers it with the draft's file list (`max_file_bytes`), read through the console's relay. */
+/** The size a file of the draft may be, as the Workspace answers it with the project's file list (`max_file_bytes`), read through the console's relay. */
 export const draftFileLimit = async (origin: WorkspaceOrigin): Promise<number> =>
-  (await request<{ max_file_bytes: number }>(`${draftPath(origin)}/files`)).max_file_bytes
+  (await request<{ max_file_bytes: number }>(`${projectPath(origin)}/files`)).max_file_bytes
 
 /** The Workspace's call that adds a recording to a draft's tests, through the console's relay as the signed-in person (`recording add`); the Workspace checks the file and that the draft is theirs. */
 export const addRecordingToDraft = (origin: WorkspaceOrigin, path: string, content: string) =>
   request<{ path: string; created: boolean; size: number }>(
-    `${draftPath(origin)}/recordings`,
+    `${projectPath(origin)}/recordings`,
     { method: 'POST', body: JSON.stringify({ path: path.trim(), content }) },
   )
