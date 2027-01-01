@@ -125,14 +125,38 @@ evaluation score of an agent (the agent policy).
 schema: lifecycle/1
 name: default
 channels:
-  dev:  {reads_from: prod}
-  test: {reads_from: prod}
-  prod: {production: true, after: [test], requires: [trial_run]}
+  dev:  {kind: development, may_read: [prod]}
+  test: {kind: test, may_read: [prod]}
+  prod:
+    kind: production
+    entry:
+      - {kind: ran_in, channel: test}
+      - {kind: trial_run}
 ```
 
-- `after` lists the channels a release version must have run in before a deployment in this channel takes it (proposed).
-- `requires` lists checks it must have passed (proposed).
-- An administrator can override either for an urgent fix, and the override is recorded (proposed).
+A channel answers three questions, each with one property, so that a new rule is a new value of one of them (proposed):
+
+| Question | Property | Values |
+| --- | --- | --- |
+| What sort of stage is it? | `kind` | a fixed list, each with defined behaviour: `development`, `test`, `production` |
+| What must be true before a deployment here takes a release version? | `entry` | a list of conditions of fixed kinds: `ran_in` (the version ran in the named channel), `trial_run` (the version had a row-limited trial run) |
+| Which other channels' data may a deployment here read? | `may_read` | channel names of the same lifecycle; writing another channel's data is never allowed by the lifecycle |
+
+- `kind` replaces `production: true`. Screens and rules ask the kind, never the channel's name.
+- `may_read` replaces `reads_from`. It only allows: the deployment still names the deployment or connection it reads. Today's `reads_from` also
+  supplies the connection when a channel binds none, which a deployment, with every choice made, does not need.
+- An administrator can override an `entry` condition for an urgent fix, and the override is recorded.
+- Later conditions, such as a minimum evaluation score, a waiting time or an approval count, are new kinds under `entry`, with no format change.
+
+What each kind does, taken from the rules that ask about production today:
+
+| Behaviour | `development` | `test` | `production` |
+| --- | --- | --- | --- |
+| Draft branches are tried here when no channel is named | yes | no | no |
+| App previews may run here | yes | yes | no |
+| An app instance may have its own host name | no | no | yes |
+| Using a production connection needs a confirmation | yes | yes | not applicable |
+| A new version is held until its preflight passes | no | no | yes |
 
 #### One lifecycle now, built for several
 
@@ -141,7 +165,7 @@ channels:
 | L1 | agreed | An install starts with one lifecycle, named `default`. |
 | L2 | agreed | Everything stored allows for several lifecycles from the start: every file, definition, table, database join and unique key that would otherwise need more detail or restructuring later. |
 | L3 | added | A channel is identified by its lifecycle and its name, so two lifecycles may each have a `prod` with its own rules. Each lifecycle is a file of its own, `lifecycles/<name>.yaml`. |
-| L4 | added | A deployment names its lifecycle and channel. `reads_from` and `after` refer to channels of the same lifecycle. A Runner group or Gateway group lists the lifecycle and channel pairs it serves. |
+| L4 | added | A deployment names its lifecycle and channel. `may_read` and `ran_in` refer to channels of the same lifecycle. A Runner group or Gateway group lists the lifecycle and channel pairs it serves. |
 | L5 | added | While there is one lifecycle, screens and commands do not ask for it. |
 
 What names a channel today, and so has to name its lifecycle too. This list comes from a search of the code and is not complete:
