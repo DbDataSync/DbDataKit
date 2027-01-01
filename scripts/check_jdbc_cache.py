@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Every workflow job that builds the JDBC test projects reads their jars from the cache (docs/ci-lessons.md, "Maven Central answers 429").
 
-The JDBC test project (Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests) downloads two jars from Maven Central when it builds, unless JDBC is left out
-(DBDATAKIT_TEST_SKIP_JDBC=true or -p:SkipJdbc=true). Maven Central answers 429 to a runner that downloads too often, so no job downloads them itself:
+The JDBC test project (Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests) downloads two jars from Maven Central when it builds with JDBC on. JDBC is
+off unless it is turned on (DBDATAKIT_TEST_SKIP_JDBC=false or -p:SkipJdbc=false). Maven Central answers 429 to a runner that downloads too often, so no job downloads them itself:
 the action .github/actions/jdbc-cache restores them from the Actions cache (keyed on the hash of the project file that names them) or downloads them
 once, and sets DBDATAKIT_TEST_JDBC_JARS for the rest of the job. This fails when
 
   * a job has a step that builds, tests or publishes something that holds the JDBC test project (DbDataKit.slnx, DbDataSync.slnf, the
-    project itself) with JDBC on, and no earlier step of the job uses the jdbc-cache action, and the job, the workflow or the step does not set
+    project itself) with JDBC turned on (by the step, the job or the workflow), and no earlier step of the job uses the jdbc-cache action, and the job, the workflow or the step does not set
     DBDATAKIT_TEST_JDBC_JARS itself, or
   * the action is not as the rule needs it: jdbc-cache keys on the hash of the project file, fills the folder with the project's DownloadJdbcJars
     target, saves a miss and exports DBDATAKIT_TEST_JDBC_JARS.
@@ -26,7 +26,7 @@ PROJECT = "Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers
 VARIABLE = "DBDATAKIT_TEST_JDBC_JARS"
 DOTNET = re.compile(r"\bdotnet\s+(?:build|test|publish|msbuild)\b[^\n]*")
 HOLDERS = ("DbDataKit.slnx", "DbDataSync.slnf", "DbDataKit.Sync.Drivers.Jdbc.Tests", "DbDataSync/tests")
-SKIPPED = re.compile(r"DBDATAKIT_TEST_SKIP_JDBC:?\s*=?\s*['\"]?true|SkipJdbc=true", re.I)
+TURNED_ON = re.compile(r"DBDATAKIT_TEST_SKIP_JDBC:?\s*=?\s*['\"]?false|SkipJdbc=false", re.I)
 
 
 def step_builds_jdbc_tests(step):
@@ -36,8 +36,6 @@ def step_builds_jdbc_tests(step):
         return None
     command = re.sub(r"#.*", "", step[run.start():])  # comments in a run block are not commands
     for line in DOTNET.findall(command):
-        if SKIPPED.search(line):
-            continue
         for holder in HOLDERS:
             if holder in line:
                 return f"it runs `{line.strip()}`, which builds the JDBC test project"
@@ -70,12 +68,13 @@ def check(root):
         if not name.endswith((".yml", ".yaml")):
             continue
         header, jobs = split_jobs(read(os.path.join(workflows, name)))
-        if VARIABLE in header or SKIPPED.search(header):
+        if VARIABLE in header:
             continue
         for job, job_text in sorted(jobs.items()):
             job_header, steps = split_job_steps(job_text)
-            if VARIABLE in job_header or SKIPPED.search(job_header):
+            if VARIABLE in job_header:
                 continue
+            on = bool(TURNED_ON.search(header) or TURNED_ON.search(job_header))
             cached = False
             for number, step in enumerate(steps, 1):
                 uses = re.search(r"^\s*-?\s*uses:\s*(\S+)", step, re.M)
@@ -83,10 +82,10 @@ def check(root):
                     cached = True
                     continue
                 why = step_builds_jdbc_tests(step)
-                if why is None or cached or VARIABLE in step or SKIPPED.search(step):
+                if why is None or cached or VARIABLE in step or not (on or TURNED_ON.search(step)):
                     continue
                 problems.append(f".github/workflows/{name}: job {job}, step {number}: {why}, but no step before it uses {CACHE_ACTION} "
-                                f"(or sets {VARIABLE}, or DBDATAKIT_TEST_SKIP_JDBC: true); Maven Central answers 429 to a runner that downloads too often")
+                                f"(or sets {VARIABLE}); Maven Central answers 429 to a runner that downloads too often")
                 break
     return problems
 

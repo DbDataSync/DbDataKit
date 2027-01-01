@@ -12,6 +12,13 @@ namespace DbDataKit.Sync.Drivers.Descriptor;
 /// the library registry that holds its provider.</summary>
 public static class DriverDescriptorReader
 {
+    private const string JdbcAssembly = "DbDataKit.Sync.Drivers.Jdbc";
+    private const string JdbcDriverTypeName = JdbcAssembly + ".JdbcGenericDriver, " + JdbcAssembly;
+
+    /// <summary>Whether <paramref name="baseName"/> names a type of the JDBC driver in a build that was made without it.</summary>
+    private static bool IsJdbcLeftOut(string baseName) =>
+        baseName.Split(',') is [_, var assembly, ..] && assembly.Trim() == JdbcAssembly && Type.GetType(JdbcDriverTypeName) is null;
+
     public static DriverDescriptorYaml Read(string path) => DriverDescriptors.Read(path);
 
     public static DriverDescriptorYaml Deserialize(string yaml) => DriverDescriptors.Deserialize(yaml);
@@ -38,12 +45,17 @@ public static class DriverDescriptorReader
         if (descriptor.Base is null)
             return new GenericDriver(DriverDescriptors.ToSpec(descriptor, libraries.GetFactory(descriptor.Library)));
 
-        var type = Type.GetType(descriptor.Base)
-            ?? throw new NotSupportedException(
+        var type = Type.GetType(descriptor.Base);
+        if (type is null && IsJdbcLeftOut(descriptor.Base))
+            throw new NotSupportedException(
+                $"Driver '{descriptor.Id}': the JDBC driver is not in this build. JDBC sources are off by default; " +
+                "build with -p:SkipJdbc=false (or DBDATAKIT_TEST_SKIP_JDBC=false) to include them.");
+        if (type is null)
+            throw new NotSupportedException(
                 $"Driver '{descriptor.Id}': base '{descriptor.Base}' could not be resolved to a type. " +
                 (RenamedNamespaces.RenameTypeName(descriptor.Base) is { } renamed
                     ? $"Its namespace was renamed: write '{renamed}'."
-                    : "Use an assembly-qualified name, e.g. 'DbDataKit.Sync.Drivers.Jdbc.JdbcGenericDriver, DbDataKit.Sync.Drivers.Jdbc'."));
+                    : $"Use an assembly-qualified name, e.g. '{JdbcDriverTypeName}'."));
 
         var method = type.GetMethod(
                 "FromDescriptor", BindingFlags.Public | BindingFlags.Static, [typeof(DriverDescriptorYaml), typeof(string)])

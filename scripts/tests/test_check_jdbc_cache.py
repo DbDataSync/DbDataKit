@@ -41,10 +41,11 @@ def workflow(steps, header=""):
 CHECKOUT = "      - uses: actions/checkout@v7\n"
 CACHE = "      - uses: ./.github/actions/jdbc-cache\n"
 BUILD = "      - name: Build\n        run: dotnet build DbDataSync.slnf --configuration Release\n"
+ON = "env:\n  DBDATAKIT_TEST_SKIP_JDBC: 'false'\n"
 
 
 class CheckJdbcCache(unittest.TestCase):
-    def problems(self, steps, header="", **files):
+    def problems(self, steps, header=ON, **files):
         return check.check(tree({".github/workflows/t.yml": workflow(steps, header), **files}))
 
     def test_a_job_with_the_cache_before_the_build_passes(self):
@@ -65,8 +66,12 @@ class CheckJdbcCache(unittest.TestCase):
         self.assertEqual([], self.problems(CHECKOUT + "      - run: dotnet build DbDataKit.Shared.slnx -c Release\n"))
         self.assertEqual([], self.problems(CHECKOUT + "      - run: dotnet restore DbDataSync.slnf\n"))
 
+    def test_a_build_with_jdbc_off_by_default_needs_no_cache(self):
+        self.assertEqual([], self.problems(CHECKOUT + BUILD, header=""))
+        self.assertEqual(1, len(self.problems(CHECKOUT + "      - run: dotnet build DbDataSync.slnf -p:SkipJdbc=false\n", header="")))
+
     def test_jdbc_left_out_passes(self):
-        self.assertEqual([], self.problems(CHECKOUT + "      - run: dotnet build DbDataSync.slnf -p:SkipJdbc=true\n"))
+        self.assertEqual([], self.problems(CHECKOUT + "      - run: dotnet build DbDataSync.slnf -p:SkipJdbc=true\n", header=""))
         self.assertEqual([], self.problems(CHECKOUT + BUILD, header="env:\n  DBDATAKIT_TEST_SKIP_JDBC: 'true'\n"))
 
     def test_setting_the_variable_by_hand_passes(self):

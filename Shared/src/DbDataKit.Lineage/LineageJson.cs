@@ -65,6 +65,36 @@ public static class LineageJson
         return runs;
     }
 
+    /// <summary>
+    /// The nodes of the dependency graph a server serves, as the <c>definitions</c> list of a lineage document (additive: a document without it has none): <c>[{"id", "project", "kind", "name", "reads", "writes", "reports"}]</c>, ordered by id,
+    /// the last three as the <c>nodes</c> section of a package writes them (<see cref="PackageNodeJson"/>), with the ids of this graph.
+    /// </summary>
+    public static JsonArray WriteDefinitions(IEnumerable<DependencyNode> definitions)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+        var list = new JsonArray();
+        foreach (var d in definitions.OrderBy(d => d.Id, StringComparer.Ordinal))
+        {
+            var entry = new JsonObject { ["id"] = d.Id, ["project"] = d.Node.Key.Project, ["kind"] = d.Node.Key.Kind, ["name"] = d.Node.Key.Name };
+            foreach (var (key, value) in PackageNodeJson.Body(d.Node)) entry[key] = value!.DeepClone();
+            list.Add(entry);
+        }
+        return list;
+    }
+
+    /// <summary>The definitions of a lineage document: none when it has no <c>definitions</c>; a list that is not this shape is a <see cref="LineageGraphException"/> saying where.</summary>
+    public static IReadOnlyList<DependencyNode> ReadDefinitions(JsonNode? document)
+    {
+        if (document is not JsonObject root || root["definitions"] is null) return [];
+        if (root["definitions"] is not JsonArray list) throw new LineageGraphException("`definitions` is not a list.");
+        return [.. list.Select((item, i) =>
+        {
+            var where = $"definitions[{i}]";
+            if (item is not JsonObject d) throw new LineageGraphException($"{where} is not an object.");
+            return new DependencyNode(Text(d, "id", where), PackageNodeJson.ReadBody(new PackageNodeKey(Text(d, "project", where), Text(d, "kind", where), Text(d, "name", where)), d, where));
+        })];
+    }
+
     public static LineageGraph Read(JsonNode? document)
     {
         if (document is not JsonObject root || root["nodes"] is not JsonArray nodeList || root["edges"] is not JsonArray edgeList)
