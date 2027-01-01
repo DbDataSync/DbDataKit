@@ -826,10 +826,9 @@ agreed.
    the revision. Every revision takes effect only through approval (D1), so a deployment file edited by hand or by a commit is checked there too:
    today's run-time backstops (the Runner refusing a run, the console refusing a message) and the confirmations kept on each server are not carried
    into deployments. `may_read` only narrows what a screen offers without a warning, and never refuses.
-5. **What the deployment file in the configuration repository is.** The repository is copied whole to each server, which applies it on arrival,
-   while a revision has nine states, an approval and a coordinated switch. Suggestion: the repository holds the approved desired state, one file per
-   deployment and each approved revision a commit; revision states and switch progress are console state; each service group reports the revision it
-   runs, and the console shows the expected and the running revision of each group.
+5. **What the deployment file in the configuration repository is.** Answered: the repository holds only approved deployments, one file per
+   deployment, and each approved revision is a commit. Drafts and the progress of a switch are console state. Each service group reports the
+   revision it runs, and the console shows where a group differs from what was approved.
 6. **Whether the release or the deployment names the lifecycle.** Under requirement L4 each deployment names its lifecycle, so nothing ties
    `sales-test` and `sales-eu` to one lifecycle, and `requires: run in test` is met by a test deployment of the version anywhere. Suggestion: the
    release, or its workspace, names the lifecycle, and a deployment names only its channel.
