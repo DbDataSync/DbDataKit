@@ -28,10 +28,14 @@ public static class PackageLineage
     public static ConnectionDefinition SlotConnection(string slot, string engine) =>
         new() { Name = slot, Engine = engine, Address = new AddressSpec { Host = SlotPrefix + slot } };
 
-    /// <summary>The document, LF and indented, the same bytes for the same graph (so publishing it again sends nothing).</summary>
-    public static string Write(LineageGraph graph)
+    /// <summary>
+    /// The document, LF and indented, the same bytes for the same graph (so publishing it again sends nothing). <paramref name="nodes"/> are the descriptions of the package's definitions as nodes of the dependency graph
+    /// (<see cref="PackageNodeJson"/>); a package that has none writes no <c>nodes</c> section.
+    /// </summary>
+    public static string Write(LineageGraph graph, IReadOnlyList<PackageNode>? nodes = null)
     {
         var document = new JsonObject { ["schema"] = Schema, ["graph"] = LineageJson.Write(graph) };
+        PackageNodeJson.Write(document, nodes ?? []);
         return document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).Replace("\r\n", "\n") + "\n";
     }
 
@@ -39,7 +43,10 @@ public static class PackageLineage
     /// The graph of a document; a document of another schema or shape is a <see cref="LineageGraphException"/> naming <paramref name="file"/> (a newer number says so: a clean break, never a silent one), and so is one that holds an id
     /// of the retired scheme <c>suite://</c> (<see cref="LineageSchemes.Retired"/>): the package is built again with this version.
     /// </summary>
-    public static LineageGraph Read(string text, string file)
+    public static LineageGraph Read(string text, string file) => ReadDocument(text, file).Graph;
+
+    /// <summary><see cref="Read"/> and the <c>nodes</c> section (none when the file has none); a section of another shape is refused naming <paramref name="file"/>.</summary>
+    public static (LineageGraph Graph, IReadOnlyList<PackageNode> Nodes) ReadDocument(string text, string file)
     {
         JsonNode? root;
         try { root = JsonNode.Parse(text); }
@@ -51,7 +58,10 @@ public static class PackageLineage
         try { graph = LineageJson.Read(root!["graph"]); }
         catch (LineageGraphException ex) { throw new LineageGraphException($"{file}: {ex.Message}", ex); }
         if (RetiredId(graph) is { } retired) throw new LineageGraphException(LineageSchemes.RetiredRefusal(file, retired));
-        return graph;
+        IReadOnlyList<PackageNode> nodes;
+        try { nodes = PackageNodeJson.Read((JsonObject)root!); }
+        catch (Exception ex) when (ex is LineageGraphException or InvalidOperationException) { throw new LineageGraphException($"{file}: {ex.Message}", ex); }
+        return (graph, nodes);
     }
 
     /// <summary>The first id of the graph, a node's or an edge end's, that is of the retired scheme <c>suite://</c>; null when it has none.</summary>
@@ -70,7 +80,7 @@ public static class PackageLineage
     /// <summary>
     /// The graph with every table and column of a slot named by the connection <paramref name="connectionOfSlot"/> gives for it (the one the channel binds, as the Runner holds it): <c>engine://@slot/schema.table#column</c> becomes the identity
     /// <see cref="LineageIdentity.Dataset"/> and <see cref="LineageIdentity.Column"/> give. A slot it gives none for is left as it is and said once in <paramref name="problems"/>, so its tables stay apart rather than joining a wrong node.
-    /// A node the package names by reference (<c>&lt;project&gt;/&lt;kind&gt;:&lt;name&gt;</c>, <see cref="LineageIdentity.PackageReference"/>) becomes the node of <paramref name="deployment"/>,
+    /// A node the package names by reference (<c>&lt;project&gt;/&lt;kind&gt;:&lt;name&gt;</c>, <see cref="LineageIdentity.PackageReference"/>), and the node an edge belongs to, becomes the node of <paramref name="deployment"/>,
     /// <c>dbdatakit://&lt;deployment&gt;/&lt;kind&gt;/&lt;project&gt;/&lt;name&gt;</c>; with no deployment it is left as the package names it.
     /// </summary>
     public static LineageGraph Resolve(LineageGraph graph, Func<string, ConnectionDefinition?> connectionOfSlot, List<string> problems, string? deployment = null)
@@ -94,7 +104,7 @@ public static class PackageLineage
         }
 
         var nodes = graph.Nodes.Select(n => n with { Id = Rename(n.Id) }).ToList();
-        var edges = graph.Edges.Select(e => e with { From = Rename(e.From), To = Rename(e.To) }).Where(e => e.From != e.To).ToList();
+        var edges = graph.Edges.Select(e => e with { From = Rename(e.From), To = Rename(e.To), Node = e.Node is null ? null : Rename(e.Node) }).Where(e => e.From != e.To).ToList();
         foreach (var slot in missing) problems.Add($"The slot `{slot}` is not bound to a connection this runner has, so its tables are named by the slot.");
         return new LineageGraph(nodes, edges);
     }

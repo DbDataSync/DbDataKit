@@ -541,21 +541,14 @@ Whether integration tasks and entity models run in the same engine as the other 
 
 #### The node description
 
-A node is one definition: a Build model, a replication mapping, an integration task, an entity model, a semantic model or an app. Each kind's
-build computes the node's description. Build, Sync, the Store and integrations write it into their Runner package, in a `nodes` section of
-`package-lineage/1`, in the design lineage file `lineage/design.json` that Build and Sync write today. Semantic models and apps are served by the
-Gateway and have no Runner package; where their descriptions are written is open ([Open points from the reviews](#open-points-from-the-reviews)). The author never types it. An integration task declares its tables by logical name and
-structure, owned or external, like every other kind (requirement P4), and its build writes them into its node. This description moves into
-`docs/lineage.md` when its code lands in phase 3.
+A node is one definition: a Build model, a replication mapping, an integration task, an entity model, a semantic model or an app. What a node
+holds (`key`, `reads`, `writes`, `reports`), how a package carries it (the `nodes` section of `package-lineage/1`) and how Build fills it are in
+`docs/lineage.md`, "The node description"; the ids of the suite's objects and the implicit deployments are in its "Identity". Sync's and the Store's
+describers are RELEASES-11 and RELEASES-12. Semantic models and apps are served by the Gateway and have no Runner package; where their
+descriptions are written is open ([Open points from the reviews](#open-points-from-the-reviews)). An integration task declares its tables by
+logical name and structure, owned or external, like every other kind (requirement P4), and its build writes them into its node.
 
-| Field | What it holds |
-| --- | --- |
-| `key` | project, kind and name; the deployment is added where the package runs |
-| `reads` | each table it reads, by its package-lineage id (`engine://@<slot>/schema.table`), with the columns it reads; each entity model it reads, as `<project>/entity-model:<name>` with its attributes |
-| `writes` | each table it writes, by the same id, with the shape it needs: columns, their types as the target engine names them, and the key; each entity model it writes through the model's web service calls |
-| `reports` | the job its runs are recorded under, what is expected of it (`expected_every`, `max_runtime`, `max_lag`, as `JobExpectation` has them), and the id of the `freshness` check on a table it writes |
-
-The node names its tables and their shape. It does not list structure changes. Each kind's planner computes the steps at preflight and approval
+The node does not list structure changes. Each kind's planner computes the steps at preflight and approval
 (requirements D10, D12), against the live tables, in the shape of `StructureStep` (`DbDataKit.Schema`): object, description, SQL text, risk
 (`safe`, `risky`, `destructive`) and reasons. `StructureStep`'s other fields (`IsTrack`, `HashAfter`, `ShapeSource`, `Expect`) record Build's tracked
 shapes and stay Build's.
@@ -563,33 +556,22 @@ shapes and stay Build's.
 The answer a node reports (requirement O3) is the shared run model of `DbDataKit.Monitoring`: the last `RunRecord` and its `RunOutcome`, a
 `LagReading` for a continuous replication, and the `HealthFinding`s of `HealthEvaluator` (overdue, slow, running too long, failed, lagging, a failed
 check). `LineageFreshness` already marks an edge late with the same `Overdue` rule. The lineage library has a second, smaller `RunOutcome`
-(succeeded or failed) on `EdgeRun`; a node uses the one of `DbDataKit.Monitoring`. How fresh the data is comes from the node's `freshness` check
-(`check/1`): the check names its column and its `MaxAge` (`FreshnessParameters`), and `CheckEvaluator` reads `MAX(column)`, or the last load's time
-when no column is named. The age of served data that DATAQUALITY-4 reports is that check's result.
+(succeeded or failed) on `EdgeRun`; a node uses the one of `DbDataKit.Monitoring`. The age of served data that DATAQUALITY-4 reports is the result
+of the node's `freshness` check.
 
 ##### The key, from today's identities
 
 | Kind | Today's identity | Key |
 | --- | --- | --- |
-| Build model | the table node `engine://@<slot>/schema.table` in the package's `lineage/design.json`, written with the instance id `runner-package-<package>`; the model itself has no node | project: the Build project (today the package name); kind `build-model`; name: the model's name |
+| Build model | built: the node `<package>/build-model:<name>` in the `nodes` section of the package's `lineage/design.json` | project: the Build project (today the package name); kind `build-model`; name: the model's name |
 | Replication mapping | none: `SyncLineage.Design` draws `replicates` edges from source table to target table, and labels the mapping `<replication>/<mapping>` only in its problems | project: the Sync project (today the replication set's package); kind `sync-mapping`; name `<replication>/<mapping>` |
-| Entity model | the serving node `suite://<server instance id>/entity-model/<name>` (`EntityModelLineage`, drawn by the Gateway) | project: the Store project; kind `entity-model`; name: the model's name |
-| Integration task | `suite://<runner group>/task/<package>/<task>` (`RunnerDeploymentLineage`, `ExternalSystemLineage`) | project: the integration project (today the package); kind `integration-task`; name: the task's name |
+| Entity model | the serving node `dbdatakit://<group>/entity-model/<name>` (`EntityModelLineage`, drawn by the Gateway) | project: the Store project; kind `entity-model`; name: the model's name |
+| Integration task | `dbdatakit://<runner group>/task/<package>/<task>`, of kind `task` (`RunnerDeploymentLineage`, `ExternalSystemLineage`) | project: the integration project (today the package); kind `integration-task`; name: the task's name |
 
-- In a package, a node refers to another as `<project>/<kind>:<name>`, such as `sales-dw/build-model:fct_orders` or `masters/entity-model:customers`.
-- In the traced graph, a node's id is `dbdatakit://<deployment>/<kind>/<project>/<name>`, such as
-  `dbdatakit://sales-eu/build-model/sales-dw/fct_orders`. `LineageIdentity.SuiteObject` takes the deployment in place of the server instance id,
-  and its scheme `suite://` becomes `dbdatakit://`. Both are a clean break (requirement G6): a `package-lineage/1` file or stored run lineage with a `suite://` id is refused, naming the file; a
-  test says so.
+- How a package names a node (`<project>/<kind>:<name>`), the traced graph's ids (`dbdatakit://<deployment>/<kind>/<project>/<name>`) and the
+  implicit deployment each caller passes until phase 6 are built (`docs/lineage.md`, "Identity").
 - The server instance id and the Runner group leave the key. Where a node runs is a fact of its deployment, as "How things are identified" says.
-- Until phase 6 there are no deployments; each pair of channel and service group is an implicit deployment, as the point on splitting phase 6 under
-  [Open points from the reviews](#open-points-from-the-reviews) describes.
-- Until phase 6, the callers of `LineageIdentity.SuiteObject` that have no deployment pass that implicit deployment in its place:
-  - A node that belongs to one channel, such as a dashboard or report in `GatewayLineage`'s consumers, passes its channel and its service group.
-  - A node that belongs to no channel passes its service group alone. These are `GatewayLineage`'s data sources and app instances, and the
-    package, version, group, instance, runtime and run nodes of `DeploymentIds` (`Shared/src/DbDataKit.Lineage/DeploymentLineage.cs`), whose
-    `group` is the Runner group.
-  - Phase 6 replaces the deployment nodes of `DeploymentIds` and gives every caller its deployment.
+- Phase 6 replaces the deployment nodes of `DeploymentIds` and the implicit deployments, and gives every caller its deployment.
 
 ##### Two halves: the logical node and the physical graph
 
@@ -798,7 +780,7 @@ Phase 3 builds [the node description](#the-node-description) in two pieces of wo
 
 - **The description in the code.** `DbDataKit.Lineage` gains the node types and the `nodes` section of `package-lineage/1`, with a describer for
   each kind that builds a package today:
-  - Build: from its lineage, metadata and mapped models.
+  - Build: from its lineage, metadata and mapped models (built).
   - Sync: from its mappings and `catalog-cache/2`; its lineage moves to `@<slot>` ids.
   - The Store: from its model. `ModelDeployPackage` writes the file for the first time, so a published Store model's package shows its entities
     in the console's graph.
@@ -1122,7 +1104,7 @@ Phasing:
 ## Tasks
 
 Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered. The owner has
-started these foundational tasks of phases 1 and 2, and phase 3's tasks (RELEASES-9 to RELEASES-12). The parts of phase 3 that wait on open points
+started these foundational tasks of phases 1 and 2, and phase 3's tasks (RELEASES-11 and RELEASES-12 are left; the key scheme and Build's describer are built). The parts of phase 3 that wait on open points
 (integration tasks, the compatibility check and the removal of `ContractGuard`) have no rows yet.
 
 | Task | What | Depends on | Size | Done when |
@@ -1132,10 +1114,8 @@ started these foundational tasks of phases 1 and 2, and phase 3's tasks (RELEASE
 | RELEASES-6 | Sync runs many sources into one table, as "How Sync does what B4 asks" says: named sources from a list parameter, a physical table name per source connection, the source column in the key, replace by scope per source, progress per source (B6); the engine's one-source-one-target refusals go from the planner, positions, preflight, trial, preview and lineage; the Designer edits several sources; `sync-mapping-config` gains the keys in place (open format). Build's fan-in conformance scenario is ported as Sync's test | RELEASES-5 | L | a test replicates one table from two source databases, each with its own physical table name, into one target; each source's rows carry its name, and a pass of one source leaves the other's rows untouched; whichever of RELEASES-6 and RELEASES-11 lands second adds a test that a mapping with two sources has a node that reads from each source |
 | RELEASES-7 | Sync's `on_mismatch` (`fail`, `skip`) and a mapped column's default for a source that lacks it, checked per source at preflight and when a run starts | RELEASES-6 | M | a test: a source missing a column stops the run naming it with `fail`, is left out with a warning with `skip`, and is loaded with the default when one is declared |
 | RELEASES-8 | Sync runs one source into several targets, each pair with its own progress (B6); a reader that consumes changes as it reads (a PostgreSQL logical slot that advances) is refused with several targets, naming the mapping | RELEASES-6 | M | a test replicates one source into two targets, a failing target does not stop the other, SQL Server change tracking feeds both, and a mapping with an advancing logical slot and two targets is refused naming it |
-| RELEASES-9 | The key scheme. `LineageIdentity.SuiteObject` takes a deployment in place of the server instance id, and its scheme `suite://` becomes `dbdatakit://`. A node with a project gets `dbdatakit://<deployment>/<kind>/<project>/<name>`. A node with no project, such as the nodes of `DeploymentIds` (`DeploymentLineage.cs`) and the Gateway's data sources, gets `dbdatakit://<deployment>/<kind>/<name>`. A package holds no deployment, so the semantic members that Build's design lineage writes into `lineage/design.json` (`BuildLineage.cs`, today `suite://runner-package-<package>/semantic/...`) use the package reference form `<project>/<kind>:<name>`. Until phase 6, each caller passes the implicit deployment that "The key, from today's identities" gives it: a node of one channel passes its channel and its service group (`GatewayLineage`'s dashboards and reports); a node of no channel passes its service group alone (`GatewayLineage`'s data sources, semantic models, semantic members and app instances, `DeploymentIds`, `ExternalSystemLineage`, `RunnerDeploymentLineage`'s task nodes, `EntityModelLineage`'s serving node). How a channel and a service group are written as one deployment name is documented in `docs/lineage.md`. The readers of `suite://` ids follow: `CheckModel`'s entity targets, `GatewayCacheManagement`, and the tests that build `suite://` ids. A `suite://` id is a clean break: a `package-lineage/1` file, a `check/1` file, stored run lineage, a stored quality result or a knowledge subject that holds one is refused, naming the file or the record. Replaces the `suite://` scheme. | none | M | Lineage, Gateway, Build, Runner, Quality and Knowledge tests: every node these callers make starts with `dbdatakit://` and names its implicit deployment, Build's semantic members use the package reference form, and a `package-lineage/1` file, stored run lineage, a stored quality result and a knowledge subject with a `suite://` id are each refused naming the file or the record |
-| RELEASES-10 | The node in the code, and Build's describer. `DbDataKit.Lineage` gains the node types (`key`, `reads`, `writes`, `reports`, as the node description's table has them), and `PackageLineage` writes and reads the `nodes` section of `package-lineage/1` (open format, changed in place). Each table edge names the node it belongs to. Build's publish (`ProjectPublish`) writes a node for each model. Its reads and writes come from `BuildLineage.Design` and the model's metadata (`build-model/2`). A read lists the columns that the query analysis's column edges give; where the analysis gives none for a mapped model, it lists the mapped model's declared columns. Its `reports` name the refresh plan's job, its `expected_every` when the plan declares one (as `RefreshViews` reads it; left out otherwise), and the id of a `freshness` check (`check/1`) on its table when it has one. The node description moves from `planning/RELEASES.md` into `docs/lineage.md`; the `package-lineage` entry of `docs/formats.json` and its row in `docs/ui-editors.md` change with it. | RELEASES-9 | L | a test publishes a Build project and finds every table edge of its `lineage/design.json` inside one node's reads and writes; a model's reads list the columns of the query analysis's column edges, and a model that reads a mapped model with no column edges lists the mapped model's declared columns |
-| RELEASES-11 | Sync's describer. Sync's design lineage moves from the repository's connection identity to `@<slot>` ids (`engine://@<slot>/schema.table`), so the Runner resolves its tables with the channel's bindings (`PackageLineage.Resolve`), as it resolves Build's. The Workspace's build of a Sync project (`ReplicationSetPackage`) writes a node `sync-mapping:<replication>/<mapping>` for each mapping. Its reads are each source table with the columns the mapping copies: the mapping's column list, or its cached `sourceColumns` when it lists none. Its writes are the target table with its columns, key and types as the target engine names them, worked out offline as `CachedProvisioningPlan` does: `ProvisioningColumnBuilder` over the cached source columns, rendered by the target engine's dialect (`WriteColumnType`, used by `CreateTargetTablePlanner`). | RELEASES-10 | M | a test builds a Sync project with two mappings and finds every table edge of its `lineage/design.json` inside one node, every table id is `@<slot>`, and a PostgreSQL target's columns carry PostgreSQL's type names; whichever of RELEASES-6 and RELEASES-11 lands second adds a test that a mapping with two sources has a node that reads from each source |
-| RELEASES-12 | The Store's describer. `ModelDeployPackage` writes `lineage/design.json` for the first time: a node `entity-model:<name>` whose writes are the entity tables of `EntityModelLineage.Design` on the slot `storage`, with columns, types and key, and whose reads are the other entity models the model names. A published Store model's package then shows its entities in the console's graph through the Runner's lineage route. This is the Store's design lineage that `RUNNER-8` held. | RELEASES-10 | M | a test publishes a Store model to a Runner and the console's graph shows its entity tables and their columns, resolved through the channel's binding of `storage` |
+| RELEASES-11 | Sync's describer. Sync's design lineage moves from the repository's connection identity to `@<slot>` ids (`engine://@<slot>/schema.table`), so the Runner resolves its tables with the channel's bindings (`PackageLineage.Resolve`), as it resolves Build's. The Workspace's build of a Sync project (`ReplicationSetPackage`) writes a node `sync-mapping:<replication>/<mapping>` for each mapping. Its reads are each source table with the columns the mapping copies: the mapping's column list, or its cached `sourceColumns` when it lists none. Its writes are the target table with its columns, key and types as the target engine names them, worked out offline as `CachedProvisioningPlan` does: `ProvisioningColumnBuilder` over the cached source columns, rendered by the target engine's dialect (`WriteColumnType`, used by `CreateTargetTablePlanner`). | none | M | a test builds a Sync project with two mappings and finds every table edge of its `lineage/design.json` inside one node, every table id is `@<slot>`, and a PostgreSQL target's columns carry PostgreSQL's type names; whichever of RELEASES-6 and RELEASES-11 lands second adds a test that a mapping with two sources has a node that reads from each source |
+| RELEASES-12 | The Store's describer. `ModelDeployPackage` writes `lineage/design.json` for the first time: a node `entity-model:<name>` whose writes are the entity tables of `EntityModelLineage.Design` on the slot `storage`, with columns, types and key, and whose reads are the other entity models the model names. A published Store model's package then shows its entities in the console's graph through the Runner's lineage route. This is the Store's design lineage that `RUNNER-8` held. | none | M | a test publishes a Store model to a Runner and the console's graph shows its entity tables and their columns, resolved through the channel's binding of `storage` |
 
 ## Proposed decisions
 
