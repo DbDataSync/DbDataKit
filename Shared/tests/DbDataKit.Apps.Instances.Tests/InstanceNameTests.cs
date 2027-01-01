@@ -176,7 +176,7 @@ public sealed class InstanceNameTests : IDisposable
     [Fact]
     public void In_an_install_whose_production_channels_are_live_eu_and_live_us_an_instance_runs_either_and_a_preview_is_refused_on_both()
     {
-        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("prod", false, "live-eu")]);
+        var live = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", DbDataKit.Dialect.ChannelKinds.Production, null), ("live-us", DbDataKit.Dialect.ChannelKinds.Production, null), ("prod", DbDataKit.Dialect.ChannelKinds.Test, ["live-eu"])]);
         var liveStore = new AppInstanceStore(new DefinitionStore(states.Open("live.db", [DefinitionsModule.Module])), live);
         liveStore.PublishApp(Manifest("1.0.0"), "ada", "live-us");
         liveStore.PublishApp(Manifest("1.0.1"), "ada", "prod");
@@ -204,7 +204,7 @@ public sealed class InstanceNameTests : IDisposable
     public void The_instances_stay_where_they_are_kept_whatever_the_channels_list_says_and_each_checks_its_app_in_its_own_channel()
     {
         var definitions = new DefinitionStore(states.Open("kept.db", [DefinitionsModule.Module]));
-        var list = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("test-us", false, "live-us")]);
+        var list = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", DbDataKit.Dialect.ChannelKinds.Production, null), ("live-us", DbDataKit.Dialect.ChannelKinds.Production, null), ("test-us", DbDataKit.Dialect.ChannelKinds.Test, ["live-us"])]);
         var store = new AppInstanceStore(definitions, () => list);
         store.PublishApp(Manifest("1.0.0"), "ada", "live-us");
         store.Save(new AppInstance("billing-us", "billing", Channel: "live-us"), "ada");
@@ -213,7 +213,7 @@ public sealed class InstanceNameTests : IDisposable
         Assert.Contains("has not been published to live-eu", notThere.Message, StringComparison.Ordinal);
 
         // the administrator reorders the production channels, then takes live-eu off the list: the instance is still found, and saves again
-        list = DbDataKit.Dialect.ReleaseChannelList.Create([("live-us", true, null), ("test-us", false, "live-us")]);
+        list = DbDataKit.Dialect.ReleaseChannelList.Create([("live-us", DbDataKit.Dialect.ChannelKinds.Production, null), ("test-us", DbDataKit.Dialect.ChannelKinds.Test, ["live-us"])]);
         Assert.Equal("live-us", store.Get("billing-us")!.Channel);
         Assert.Equal(["billing-us"], store.List().Select(i => i.Name));
         store.Save(new AppInstance("billing-us", "billing", Channel: "live-us", Settings: new Dictionary<string, string> { ["title"] = "Billing" }), "ada");

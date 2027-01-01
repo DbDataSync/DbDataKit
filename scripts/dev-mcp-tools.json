@@ -1435,7 +1435,7 @@
       "remote": "channels_show",
       "tool": {
         "name": "channels_show",
-        "description": "Shows the install's channels list: every channel, whether it is production, the production channel each other channel reads from, and the channel a call that names none goes to [Offline only]",
+        "description": "Shows the install's lifecycle: every channel with its kind (development, test or production) and the channels whose data it may read, and the channel a call that names none goes to [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -1452,26 +1452,29 @@
                     "type": "string",
                     "description": "The channel's name: 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit."
                   },
-                  "production": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "True when the channel is production: its bindings use production's connections, and every rule that treats production differently applies to it."
+                  "kind": {
+                    "type": "string",
+                    "description": "What sort of stage the channel is: development, test or production. Every rule that treats production differently applies to a channel of kind production."
                   },
-                  "reads_from": {
+                  "may_read": {
                     "type": [
-                      "string",
+                      "array",
                       "null"
                     ],
+                    "items": {
+                      "type": "string"
+                    },
                     "default": null,
-                    "description": "For a channel that is not production, the production channel its read slots fall back to; it may be left out when the list has one production channel."
+                    "description": "The channels of the same lifecycle whose data a deployment in this channel may read. It only allows: it refuses nothing. Until deployments fill every connection slot, a read slot this channel leaves unbound uses the binding of the first production channel named here, with the read login only."
                   }
                 },
                 "required": [
-                  "name"
+                  "name",
+                  "kind"
                 ],
                 "additionalProperties": false
               },
-              "description": "Every channel, in the list's order, each with whether it is production and, for another channel, the production channel it reads from."
+              "description": "Every channel, in the list's order, each with its kind and the channels it may read."
             },
             "channel_when_none_named": {
               "type": [
@@ -1480,22 +1483,17 @@
               ],
               "description": "The channel a publish or a read that names no channel goes to (prod); null when the install has no channel of that name."
             },
-            "is_default": {
-              "type": "boolean",
-              "description": "True when the console holds no channels.yaml and the list is the one a new install starts with."
-            },
             "problem": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "Why channels.yaml does not read, naming the file and the line; null when it reads. While it does not read, the list shown is the default one."
+              "description": "Why lifecycles/default.yaml does not read, or why the console refuses its configuration repository's channels (the retired channels.yaml is there), naming the file; null when it reads. While it does not read, the list shown is a new install's."
             }
           },
           "required": [
             "channels",
             "channel_when_none_named",
-            "is_default",
             "problem"
           ],
           "additionalProperties": false
@@ -1513,7 +1511,7 @@
       "remote": "channels_set",
       "tool": {
         "name": "channels_set",
-        "description": "Stores the install's channels list and sends it to every Gateway and Runner; a list that leaves out a channel waits for confirm_leaving (what is stored under that name stays there), and a list with no production channel, a channel that names no production channel to read from while there are several, or one that leaves out a channel a Runner group serves is refused naming the channel [Repo files only (no target connection)]",
+        "description": "Stores the channels of the install's lifecycle (lifecycles/default.yaml) and sends it to every Gateway and Runner; a list that leaves out a channel waits for confirm_leaving (what is stored under that name stays there), and a list with no channel of kind production, a kind that is not development, test or production, a may_read that names a channel not on the list, or one that leaves out a channel a Runner group serves is refused naming the channel [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1526,26 +1524,29 @@
                     "type": "string",
                     "description": "The channel's name: 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit."
                   },
-                  "production": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "True when the channel is production: its bindings use production's connections, and every rule that treats production differently applies to it."
+                  "kind": {
+                    "type": "string",
+                    "description": "What sort of stage the channel is: development, test or production. Every rule that treats production differently applies to a channel of kind production."
                   },
-                  "reads_from": {
+                  "may_read": {
                     "type": [
-                      "string",
+                      "array",
                       "null"
                     ],
+                    "items": {
+                      "type": "string"
+                    },
                     "default": null,
-                    "description": "For a channel that is not production, the production channel its read slots fall back to; it may be left out when the list has one production channel."
+                    "description": "The channels of the same lifecycle whose data a deployment in this channel may read. It only allows: it refuses nothing. Until deployments fill every connection slot, a read slot this channel leaves unbound uses the binding of the first production channel named here, with the read login only."
                   }
                 },
                 "required": [
-                  "name"
+                  "name",
+                  "kind"
                 ],
                 "additionalProperties": false
               },
-              "description": "Every channel of the install, in the order the screens list them; at least one is production."
+              "description": "Every channel of the install's lifecycle, in the order the screens list them; at least one is of kind production."
             },
             "confirm_leaving": {
               "type": "boolean",
@@ -1570,26 +1571,29 @@
                     "type": "string",
                     "description": "The channel's name: 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit."
                   },
-                  "production": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "True when the channel is production: its bindings use production's connections, and every rule that treats production differently applies to it."
+                  "kind": {
+                    "type": "string",
+                    "description": "What sort of stage the channel is: development, test or production. Every rule that treats production differently applies to a channel of kind production."
                   },
-                  "reads_from": {
+                  "may_read": {
                     "type": [
-                      "string",
+                      "array",
                       "null"
                     ],
+                    "items": {
+                      "type": "string"
+                    },
                     "default": null,
-                    "description": "For a channel that is not production, the production channel its read slots fall back to; it may be left out when the list has one production channel."
+                    "description": "The channels of the same lifecycle whose data a deployment in this channel may read. It only allows: it refuses nothing. Until deployments fill every connection slot, a read slot this channel leaves unbound uses the binding of the first production channel named here, with the read login only."
                   }
                 },
                 "required": [
-                  "name"
+                  "name",
+                  "kind"
                 ],
                 "additionalProperties": false
               },
-              "description": "Every channel, in the list's order, each with whether it is production and, for another channel, the production channel it reads from."
+              "description": "Every channel, in the list's order, each with its kind and the channels it may read."
             },
             "channel_when_none_named": {
               "type": [
@@ -1598,22 +1602,17 @@
               ],
               "description": "The channel a publish or a read that names no channel goes to (prod); null when the install has no channel of that name."
             },
-            "is_default": {
-              "type": "boolean",
-              "description": "True when the console holds no channels.yaml and the list is the one a new install starts with."
-            },
             "problem": {
               "type": [
                 "string",
                 "null"
               ],
-              "description": "Why channels.yaml does not read, naming the file and the line; null when it reads. While it does not read, the list shown is the default one."
+              "description": "Why lifecycles/default.yaml does not read, or why the console refuses its configuration repository's channels (the retired channels.yaml is there), naming the file; null when it reads. While it does not read, the list shown is a new install's."
             }
           },
           "required": [
             "channels",
             "channel_when_none_named",
-            "is_default",
             "problem"
           ],
           "additionalProperties": false

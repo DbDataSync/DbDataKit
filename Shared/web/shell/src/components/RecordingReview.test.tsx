@@ -43,7 +43,7 @@ describe('the review of a recording', () => {
     expect(productionRecordingWarning('dev')).toBeNull()
   })
   it('warns in each production channel of the install, whatever its name', () => {
-    const channels = { channels: [{ name: 'live-eu', production: true, reads_from: null }, { name: 'live-us', production: true, reads_from: null }, { name: 'test', production: false, reads_from: 'live-eu' }], channel_when_none_named: null, is_default: false, problem: null }
+    const channels = { channels: [{ name: 'live-eu', kind: 'production', may_read: [] }, { name: 'live-us', kind: 'production', may_read: [] }, { name: 'test', kind: 'test', may_read: ['live-eu'] }], channel_when_none_named: null, problem: null }
     expect(productionRecordingWarning('live-us', channels)).toContain('live-us, a production channel')
     expect(productionRecordingWarning('prod', channels)).toBeNull()
     expect(renderToStaticMarkup(<RecordingReview recording={readRecording(file({ channel: 'live-eu' }))!} channels={channels} />)).toContain('recording-review-production')

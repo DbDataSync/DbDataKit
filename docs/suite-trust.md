@@ -691,6 +691,10 @@ over them:
 - An instance joins a group that is already linked: the instance reads the link from its group's folder, and the policy's rule names the group, so its
   calls are allowed at once. A group whose link an administrator removed is not linked again by default.
 
+A group counts as new while its folder in the console's repository holds only the files the console copies into every Gateway's and Runner's folder
+itself: the install's lifecycle (`lifecycles/default.yaml`) and the alert settings (`alerting/`). The console writes those before it takes in the
+server's own files, so a new Gateway's folder already holds the lifecycle when its files arrive, and it is still linked.
+
 An administrator links, moves and removes links on the Servers page, where the card "Links of Runner groups and gateway groups" lists each link and
 each group with no partner. An agent uses the console's tools `server_link`, `server_unlink` and `server_link_list`. Linking a Gateway group that is
 linked with another Runner group moves it: the old Runner group's entry and the old rules are removed in the same commit.

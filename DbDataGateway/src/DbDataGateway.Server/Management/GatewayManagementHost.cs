@@ -154,7 +154,7 @@ public static class GatewayManagementHost
     /// <summary>Maps the token check and the calls, and starts the local channel if asked. Called once, with the options the server started with.</summary>
     /// <summary>What this Gateway's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
     // the install's channels list in the Gateway's configuration folder, as it is now
-    private static DbDataKit.Dialect.ReleaseChannelList ReleaseChannels(WebApplication app) => app.Services.GetRequiredService<DbDataKit.Connections.Bindings.ReleaseChannelsSource>().Current;
+    private static DbDataKit.Dialect.ReleaseChannelList ReleaseChannels(WebApplication app) => app.Services.GetRequiredService<DbDataKit.Connections.Bindings.LifecycleSource>().Current;
 
     private static DbDataKit.Recovery.RecoverySources RecoverySources(WebApplication app, GatewayOptions options, string hostDirectory, string dataDirectory, string serverYaml, string configDirectory,
         string instanceId, GatewayOwnCertificate holder, DbDataKit.State.StateDatabase state)

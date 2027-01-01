@@ -96,10 +96,10 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>Variables of the runner's environment a task process sees in addition to the executor's default list (<see cref="TaskEnvironmentVariable"/>).</summary>
     public IReadOnlyList<string> TaskEnvironment { get; init; } = [];
 
-    /// <summary>The install's channels list as it is now; null: <c>channels.yaml</c> of the runner's copy of its configuration folder in <see cref="Volume"/>.</summary>
+    /// <summary>The install's channels list as it is now; null: <c>lifecycles/default.yaml</c> of the runner's copy of its configuration folder in <see cref="Volume"/>.</summary>
     public Func<DbDataKit.Dialect.ReleaseChannelList>? ReleaseChannels { get; init; }
 
-    private DbDataKit.Connections.Bindings.ReleaseChannelsSource? _channelsSource;
+    private DbDataKit.Connections.Bindings.LifecycleSource? _channelsSource;
 
     /// <summary>The channels list this runner reads: <see cref="ReleaseChannels"/>, or the one in its copy.</summary>
     public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannelsNow => ReleaseChannels ?? (() => (_channelsSource ??= RunnerConfigCopyApi.ChannelsOf(Volume)).Current);
@@ -270,7 +270,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// </summary>
     public static IReadOnlyList<string> ChannelsOf(string volume)
     {
-        var list = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(volume);
+        var list = DbDataKit.Connections.Bindings.LifecycleFile.Read(volume);
         return [.. RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), list).Where(list.Contains)];
     }
 
@@ -280,7 +280,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// </summary>
     public static IReadOnlyList<string> StrayChannelsOf(string volume)
     {
-        var list = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(volume);
+        var list = DbDataKit.Connections.Bindings.LifecycleFile.Read(volume);
         return [.. RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)), list)
             .Select(c => list.NotOnList(c, $"{RunnerGroupConfig.FileName}: `{RunnerGroupConfig.ChannelsKey}`"))
             .OfType<string>().Select(p => p + " The Runner does not serve it; the console's Channels page lists it under what is left under a channel off the list, to move or remove.")];

@@ -22,7 +22,7 @@ public sealed record RunnerHostSettings(string Directory)
 
     /// <summary>
     /// The install's channels list as it is now: which channels are production (a recorded run's warning, the production-connection check of a run) and
-    /// which production channel each other channel reads from. <c>dbdatakit-runner</c> reads it from <c>channels.yaml</c> of its configuration folder.
+    /// which production channel each other channel reads from. <c>dbdatakit-runner</c> reads it from <c>lifecycles/default.yaml</c> of its configuration folder.
     /// </summary>
     public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannels { get; init; } = () => DbDataKit.Dialect.ReleaseChannelList.Default;
 

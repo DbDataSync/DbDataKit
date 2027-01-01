@@ -5,18 +5,17 @@ import { isProduction, PRODUCTION, productionChannels, readsFrom, sortChannels }
 // an install whose production channels are live-eu and live-us, with no channel named prod
 const LIVE: ReleaseChannels = {
   channels: [
-    { name: 'test-eu', production: false, reads_from: 'live-eu' },
-    { name: 'live-eu', production: true, reads_from: null },
-    { name: 'live-us', production: true, reads_from: null },
-    { name: 'test-us', production: false, reads_from: 'live-us' },
+    { name: 'test-eu', kind: 'test', may_read: ['live-eu'] },
+    { name: 'live-eu', kind: 'production', may_read: [] },
+    { name: 'live-us', kind: 'production', may_read: [] },
+    { name: 'test-us', kind: 'test', may_read: ['live-us'] },
   ],
   channel_when_none_named: null,
-  is_default: false,
   problem: null,
 }
 
 describe('isProduction', () => {
-  it('reads the production setting of the list, not the name', () => {
+  it('reads the kind of the channel, not the name', () => {
     expect(isProduction(LIVE, 'live-eu')).toBe(true)
     expect(isProduction(LIVE, 'live-us')).toBe(true)
     expect(isProduction(LIVE, 'test-eu')).toBe(false)
@@ -38,6 +37,16 @@ describe('the list', () => {
     expect(readsFrom(LIVE, 'test-us')).toBe('live-us')
     expect(readsFrom(LIVE, 'live-eu')).toBe('live-eu')
     expect(readsFrom(LIVE, 'nowhere')).toBeNull()
+  })
+
+  it('reads the first production channel may_read names, and none when it names no production channel', () => {
+    const list: ReleaseChannels = {
+      channels: [{ name: 'prod', kind: 'production', may_read: [] }, { name: 'test', kind: 'test', may_read: ['dev', 'prod'] }, { name: 'dev', kind: 'development', may_read: [] }],
+      channel_when_none_named: 'prod', problem: null,
+    }
+    expect(readsFrom(list, 'test')).toBe('prod')
+    expect(readsFrom(list, 'dev')).toBeNull()
+    expect(isProduction(list, 'dev')).toBe(false)
   })
 
   it('sorts the production channels first, then the others in the list order, then the rest by name', () => {

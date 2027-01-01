@@ -469,7 +469,7 @@ logs:
 
 | Setting | What it does | Absent |
 | --- | --- | --- |
-| `channels` | the channels the Runner schedules tasks for, each a channel of the install's channels list (`channels.yaml` beside it, [docs/publishing.md](../docs/publishing.md#the-channels-list)); read when the Runner starts, so a change applies at its next start | every channel of the list |
+| `channels` | the channels the Runner schedules tasks for, each a channel of the install's channels list (`lifecycles/default.yaml` beside it, [docs/publishing.md](../docs/publishing.md#the-lifecycle)); read when the Runner starts, so a change applies at its next start | every channel of the list |
 | `outbound` | the group's outbound list ([Where the Runner connects](#where-the-runner-connects)) | the Runner connects anywhere |
 | `require_signatures` | a version that is not signed by a key the group trusts is refused ([Publishing packages](#publishing-packages)) | `false` |
 | `require_trial_run` | `activate` and `switch` on a production channel need a trial run of the version first ([What is served](#what-is-served)) | `false` |

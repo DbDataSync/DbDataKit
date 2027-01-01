@@ -27,7 +27,7 @@ describe('Preview with data', () => {
     expect(previewDataButton({ ...ok, busy: true }).enabled).toBe(false)
     expect(previewDataButton({ ...ok, channel: 'prod' }).why).toBe('A preview goes to a channel that is not production; prod is a production channel.')
     // an install whose production channels are live-eu and live-us: the list decides, not the name
-    const channels = { channels: [{ name: 'live-eu', production: true, reads_from: null }, { name: 'live-us', production: true, reads_from: null }, { name: 'prod', production: false, reads_from: 'live-eu' }], channel_when_none_named: 'prod', is_default: false, problem: null }
+    const channels = { channels: [{ name: 'live-eu', kind: 'production', may_read: [] }, { name: 'live-us', kind: 'production', may_read: [] }, { name: 'prod', kind: 'test', may_read: ['live-eu'] }], channel_when_none_named: 'prod', problem: null }
     expect(previewDataButton({ ...ok, channel: 'live-us', channels }).why).toContain('live-us is a production channel')
     expect(previewDataButton({ ...ok, channel: 'prod', channels }).enabled).toBe(true)
     expect(previewDataButton({ ...ok, channel: 'test' }).enabled).toBe(true)

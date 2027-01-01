@@ -28,7 +28,7 @@ public static class IdentityCommand
 
     /// <summary>The install's channels list in the configuration folder of the server these arguments name.</summary>
     internal static DbDataKit.Dialect.ReleaseChannelList ChannelsOf(CliArgs parsed) =>
-        DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(Configuration.GatewayConfigFile.DirectoryIn(GatewayHost.ResolveHostDirectory(OptionsOf(parsed))));
+        DbDataKit.Connections.Bindings.LifecycleFile.Read(Configuration.GatewayConfigFile.DirectoryIn(GatewayHost.ResolveHostDirectory(OptionsOf(parsed))));
 
     /// <summary>The state database the server uses, opened the same way (the password of a server engine resolved from its reference).</summary>
     internal static StateDatabase Open(CliArgs parsed) => OpenState(OptionsOf(parsed));

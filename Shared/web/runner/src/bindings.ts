@@ -22,7 +22,7 @@ export interface SlotRow {
 export type BindingEdits = Record<string, string>
 
 /**
- * The binding of a read slot this channel leaves unbound in the production channel it reads from (`reads_from` of the install's channels list); null for a write slot, for a production
+ * The binding of a read slot this channel leaves unbound in the first production channel its `may_read` names in the install's lifecycle (`readsFrom`); null for a write slot, for a production
  * channel itself, and when that channel binds nothing either.
  */
 function inheritedRead(detail: Pick<DefinitionDetail, 'bindings'>, channel: string, s: SlotRequirement, channels: ReleaseChannels | undefined): string | null {

@@ -159,7 +159,7 @@ public sealed partial class RunnerPublishing
     public DbDataKit.Web.Trust.GroupConfigFile? Config { get; init; }
 
     /// <summary>
-    /// The install's channels list as it is now (<c>channels.yaml</c> of the runner's copy of its configuration folder): which channels are production for
+    /// The install's channels list as it is now (<c>lifecycles/default.yaml</c> of the runner's copy of its configuration folder): which channels are production for
     /// the trial run and the production-connection check, which production channel each other channel reads from, and the channels a group may serve.
     /// </summary>
     public Func<ReleaseChannelList> ReleaseChannels { get; init; } = () => ReleaseChannelList.Default;
