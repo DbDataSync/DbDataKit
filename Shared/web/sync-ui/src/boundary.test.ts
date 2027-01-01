@@ -28,7 +28,7 @@ export function offending(files: { file: string; text: string }[]): string[] {
     if (file === CLIENT) {
       const found = FORBIDDEN.filter((f) => f.what !== 'calls a server itself' && f.pattern.test(text)).map((f) => `${file}: ${f.what}`)
       if (/\bfetch\(|\bnew\s+WebSocket\b|\bEventSource\b|workspaceApi|deployApi/.test(text)) found.push(`${file}: calls a server other than with request`)
-      for (const route of routes(text)) if (!/^\/api\/v1\/projects\/.*\/workspaces\/.*\/sync/.test(route)) found.push(`${file}: names ${route}, not a sync route of a draft`)
+      for (const route of routes(text)) if (!/^\/api\/v1\/workspaces\/.*\/drafts\/.*\/projects\/.*\/sync/.test(route)) found.push(`${file}: names ${route}, not a sync route of a draft`)
       return found
     }
     return FORBIDDEN.filter((f) => f.pattern.test(text)).map((f) => `${file}: ${f.what}`)
@@ -50,13 +50,13 @@ describe('@dbdatakit/sync-ui', () => {
       { file: 'a.tsx', text: "import * as signalR from '@microsoft/signalr'" },
       { file: 'b.ts', text: "const url = `/api/v1/tasks/${p}/dev/load/run`" },
       { file: 'c.ts', text: 'export const ok = 1' },
-      { file: 'd.ts', text: "request<X>('/api/v1/projects/p/workspaces/w/sync/capabilities')" },
+      { file: 'd.ts', text: "request<X>('/api/v1/workspaces/p/drafts/w/projects/p/sync/capabilities')" },
     ])).toEqual(['a.tsx: imports @microsoft/signalr', 'b.ts: calls a Runner route', 'd.ts: calls a server itself'])
   })
 
   it('fails when the client names a route other than a sync route of a draft, or a Runner\'s', () => {
-    expect(offending([{ file: CLIENT, text: "request(`/api/v1/projects/${p}/workspaces/${w}/sync/script-slots`)" }])).toEqual([])
-    expect(offending([{ file: CLIENT, text: "request(`/api/v1/projects/${p}/workspaces/${w}/commit`)" }])).toEqual([`${CLIENT}: names /api/v1/projects/\${p}/workspaces/\${w}/commit, not a sync route of a draft`])
+    expect(offending([{ file: CLIENT, text: "request(`/api/v1/workspaces/${p}/drafts/${w}/projects/${p}/sync/script-slots`)" }])).toEqual([])
+    expect(offending([{ file: CLIENT, text: "request(`/api/v1/workspaces/${p}/drafts/${w}/commit`)" }])).toEqual([`${CLIENT}: names /api/v1/workspaces/\${p}/drafts/\${w}/commit, not a sync route of a draft`])
     expect(offending([{ file: CLIENT, text: "request('/api/v1/runs')" }])).toEqual([`${CLIENT}: calls a Runner route`, `${CLIENT}: names /api/v1/runs, not a sync route of a draft`])
   })
 })

@@ -139,17 +139,17 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     /// <summary>A project of <paramref name="kind"/> with a draft, built through the console's relay as the person; the draft gets the files of <paramref name="files"/> first. Returns the draft and the build.</summary>
     private async Task<(string Draft, string Build)> BuildAsync(string project, string kind, IReadOnlyDictionary<string, string>? files = null, bool succeeds = true)
     {
-        var made = await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = project, ["kind"] = kind });
+        var made = await Workspace(HttpMethod.Post, "/workspaces", new JsonObject { ["id"] = project, ["kind"] = kind });
         Assert.True(made.Status == HttpStatusCode.Created, made.Body?.ToJsonString());
-        var draft = (string)(await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
+        var draft = (string)(await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
         foreach (var (path, text) in files ?? new Dictionary<string, string>())
-            Assert.True((await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/{path}", new JsonObject { ["content"] = text })).Status is HttpStatusCode.OK or HttpStatusCode.Created);
-        var requested = await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/builds");
+            Assert.True((await Workspace(HttpMethod.Put, $"/workspaces/{project}/drafts/{draft}/files/{path}", new JsonObject { ["content"] = text })).Status is HttpStatusCode.OK or HttpStatusCode.Created);
+        var requested = await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds");
         Assert.True(requested.Status == HttpStatusCode.Accepted, requested.Body?.ToJsonString());
         var build = (string)requested.Body!["id"]!;
         for (var i = 0; i < 300; i++)
         {
-            var read = (await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/builds/{build}")).Body!;
+            var read = (await Workspace(HttpMethod.Get, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds/{build}")).Body!;
             var status = (string)read["build"]!["status"]!;
             if (status is "succeeded" or "failed")
             {
@@ -163,7 +163,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
     private Task<(HttpStatusCode Status, JsonNode? Body)> DeployAsync(string project, string draft, string build, JsonObject? extra = null, string? signedIn = null)
     {
-        var body = new JsonObject { ["workspaceServer"] = workspaceId, ["project"] = project, ["workspace"] = draft, ["build"] = build, ["target"] = runnerId };
+        var body = new JsonObject { ["workspaceServer"] = workspaceId, ["workspace"] = project, ["project"] = project, ["draft"] = draft, ["build"] = build, ["target"] = runnerId };
         foreach (var (key, value) in extra ?? []) body[key] = value?.DeepClone();
         return As(signedIn ?? session, HttpMethod.Post, "/api/deploys", body);
     }
@@ -187,15 +187,15 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Equal(personId, version.PublishedBy);
         Assert.Equal(key, version.Signer);
         var record = BuildRecord.Read(version.Build)!;
-        Assert.Equal((workspaceId, "orders", "sync", draft, build, "package", true), ((string?)record["server"], (string?)record["project"], (string?)record["kind"], (string?)record["workspace"], (string?)record["build"], (string?)record["item"], (bool)record["checks"]!["passed"]!));
-        Assert.Contains($"[workspace:{workspaceId}/orders/{draft}]", version.Note);
+        Assert.Equal((workspaceId, "orders", "sync", draft, build, "package", true), ((string?)record["server"], (string?)record["project"], (string?)record["kind"], (string?)record["draft"], (string?)record["build"], (string?)record["item"], (bool)record["checks"]!["passed"]!));
+        Assert.Contains($"[workspace:{workspaceId}/orders/orders/{draft}]", version.Note);
         Assert.Contains(runner.Publishing.Publisher.Bindings("dev", "integration", "orders"), b => b.Slot == "source" && b.BoundTo == "erp");
         // the record names the same content the runner holds: the hash of the item's list of files
-        var contents = (await Workspace(HttpMethod.Get, $"/projects/orders/workspaces/{draft}/builds/{build}/contents")).Body!;
+        var contents = (await Workspace(HttpMethod.Get, $"/workspaces/orders/drafts/{draft}/projects/orders/builds/{build}/contents")).Body!;
         Assert.Equal((string?)contents["items"]![0]!["manifest_sha256"], (string?)record["manifest_sha256"]);
 
         // the console keeps the deploy, found by the Workspace server, project, workspace and build
-        var listed = await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&project=orders&workspace={draft}&build={build}");
+        var listed = await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&workspace=orders&project=orders&draft={draft}&build={build}");
         var kept = Assert.Single(listed.Body!["deploys"]!.AsArray())!;
         Assert.Equal(("ok", runnerId, "dev", 1, "verified", "package", personId), ((string?)kept["outcome"], (string?)kept["target"], (string?)kept["channel"], (int)kept["version"]!, (string?)kept["signature"], (string?)kept["item"], (string?)kept["deployed_by"]));
         Assert.Equal(build, (string?)kept["build_record"]!["build"]);
@@ -204,7 +204,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         // the Workspace server sent nothing: it has no targets to list (the relay passes no such call) and knows nothing of the deploy
         Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Get, "/publish-targets")).Status);
-        Assert.Null((await Workspace(HttpMethod.Get, $"/projects/orders/workspaces/{draft}/builds/{build}")).Body!["publishes"]);
+        Assert.Null((await Workspace(HttpMethod.Get, $"/workspaces/orders/drafts/{draft}/projects/orders/builds/{build}")).Body!["publishes"]);
     }
 
     [Fact]
@@ -238,11 +238,11 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     private async Task<string> RebuildAsync(string project, string draft, IReadOnlyDictionary<string, string> files)
     {
         foreach (var (path, text) in files)
-            Assert.True((await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/{path}", new JsonObject { ["content"] = text })).Status is HttpStatusCode.OK or HttpStatusCode.Created);
-        var build = (string)(await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/builds")).Body!["id"]!;
+            Assert.True((await Workspace(HttpMethod.Put, $"/workspaces/{project}/drafts/{draft}/files/{path}", new JsonObject { ["content"] = text })).Status is HttpStatusCode.OK or HttpStatusCode.Created);
+        var build = (string)(await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds")).Body!["id"]!;
         for (var i = 0; i < 300; i++)
         {
-            var status = (string?)(await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/builds/{build}")).Body!["build"]!["status"];
+            var status = (string?)(await Workspace(HttpMethod.Get, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds/{build}")).Body!["build"]!["status"];
             if (status == "succeeded") return build;
             Assert.NotEqual("failed", status);
             await Task.Delay(100);
@@ -339,7 +339,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Empty(new DefinitionStore(runner.State).Versions("integration", "orders"));
 
         // a target that is not a Runner or a Gateway
-        var toWorkspace = await As(HttpMethod.Post, "/api/deploys", new JsonObject { ["workspaceServer"] = workspaceId, ["project"] = "orders", ["workspace"] = draft, ["build"] = build, ["target"] = workspaceId, ["channel"] = "dev" });
+        var toWorkspace = await As(HttpMethod.Post, "/api/deploys", new JsonObject { ["workspaceServer"] = workspaceId, ["workspace"] = "orders", ["project"] = "orders", ["draft"] = draft, ["build"] = build, ["target"] = workspaceId, ["channel"] = "dev" });
         Assert.Equal(HttpStatusCode.BadRequest, toWorkspace.Status);
         Assert.Contains("a build is deployed to a Runner or a Gateway", (string?)toWorkspace.Body!["error"]);
 
@@ -442,14 +442,14 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_draft_with_no_build_tests_its_connection_in_a_channel_that_binds_the_slot_and_a_channel_that_does_not_says_so()
     {
-        Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = "orders", ["kind"] = "sync" })).Status);
-        Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/projects/orders/workspaces", new JsonObject { ["name"] = "draft" })).Status);
+        Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/workspaces", new JsonObject { ["id"] = "orders", ["kind"] = "sync" })).Status);
+        Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/workspaces/orders/drafts", new JsonObject { ["name"] = "draft" })).Status);
         // an administrator bound the slot in dev to a connection the runner has; the runner holds no version of the package anywhere
         Directory.CreateDirectory(runner.ConnectionsDirectory);
         File.WriteAllText(Path.Combine(runner.ConnectionsDirectory, "erp.yaml"), "schema: connection/1\nname: erp\nengine: sqlserver\nconnection_string: 'Server=erp-dev;Database=erp'\nauth: { mode: integrated }\n");
         runner.Publishing.Bind("orders", "dev", new Dictionary<string, string> { ["source"] = "erp" }, null, DbDataKit.Runner.RunnerActor.Local());
         Assert.Empty(new DefinitionStore(runner.State).Versions("integration", "orders"));
-        var path = $"/api/workspace-catalog/{workspaceId}/orders/binding-test";
+        var path = $"/api/workspace-catalog/{workspaceId}/orders/orders/binding-test";
 
         var dev = await As(HttpMethod.Post, path, new JsonObject { ["runner"] = runnerId, ["channel"] = "dev", ["connection"] = "source" });
         Assert.True(dev.Status == HttpStatusCode.OK, dev.Body?.ToJsonString());
@@ -556,7 +556,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.True(staged.Status == HttpStatusCode.OK, staged.Body?.ToJsonString());
 
         // the Provisioning tab finds the version in the console's record of the draft's deploys: the package's tasks are there too
-        var listed = (await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&project=orders&workspace={draft}")).Body!["deploys"]!.AsArray();
+        var listed = (await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&workspace=orders&project=orders&draft={draft}")).Body!["deploys"]!.AsArray();
         var record = Assert.Single(listed)!;
         var deploy = (string)record["id"]!;
         Assert.Equal(["load", "preview", "provision"], record["tasks"]!.AsArray().Select(t => (string?)t).Order());
@@ -590,7 +590,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         // Run now on the Runs tab runs the version the channel serves: the build is published served, then the replication's task runs and its pass comes back
         var served = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["serve"] = true });
         Assert.True(served.Status == HttpStatusCode.OK, served.Body?.ToJsonString());
-        var newest = (string)(await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&project=orders&workspace={draft}")).Body!["deploys"]![0]!["id"]!;
+        var newest = (string)(await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&workspace=orders&project=orders&draft={draft}")).Body!["deploys"]![0]!["id"]!;
         var ran = await As(HttpMethod.Post, $"/api/deploys/{newest}/runs", new JsonObject { ["task"] = "load", ["served"] = true, ["inputs"] = new JsonObject { ["run_all"] = "true" } });
         Assert.True(ran.Status == HttpStatusCode.Accepted, ran.Body?.ToJsonString());
         Assert.Equal("served", (string?)ran.Body!["run"]!["version"]);
@@ -611,7 +611,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         // the Workspace server knows nothing of where the build went: it lists no target and runs no task (the relay passes neither call)
         Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Get, "/publish-targets")).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Post, $"/projects/orders/workspaces/{draft}/builds/{build}/run", new JsonObject { ["task"] = "provision" })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Post, $"/workspaces/orders/drafts/{draft}/projects/orders/builds/{build}/run", new JsonObject { ["task"] = "provision" })).Status);
     }
 
     [Fact]
@@ -621,7 +621,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         var (draft, build) = await BuildAsync("orders", "sync");
         var staged = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["bind"] = new JsonObject { ["source"] = "erp" } });
         Assert.True(staged.Status == HttpStatusCode.OK, staged.Body?.ToJsonString());
-        var deploy = (string)(await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&project=orders&workspace={draft}")).Body!["deploys"]![0]!["id"]!;
+        var deploy = (string)(await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&workspace=orders&project=orders&draft={draft}")).Body!["deploys"]![0]!["id"]!;
 
         var previewed = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "preview", ["answer"] = true, ["inputs"] = new JsonObject { ["replication"] = "orders", ["mapping"] = "orders" } });
         Assert.True(previewed.Status == HttpStatusCode.OK, previewed.Body?.ToJsonString());
@@ -638,7 +638,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         // kept nowhere the console keeps anything: its audit names the run only, and the deploy's record is as it was
         Assert.DoesNotContain(console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Limit: 1000)), a => (a.Entry.Detail ?? "").Contains(RowValue, StringComparison.Ordinal));
-        Assert.DoesNotContain(RowValue, (await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&project=orders&workspace={draft}")).Body!.ToJsonString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(RowValue, (await As(HttpMethod.Get, $"/api/deploys?workspace_server={workspaceId}&workspace=orders&project=orders&draft={draft}")).Body!.ToJsonString(), StringComparison.Ordinal);
     }
 
     // ---- the preflight before a version is served in production (Design: docs/publishing.md#preflight-before-activation) ----
@@ -952,7 +952,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         // the deploy asks Ada; once she said yes it is hers, and its answer carries the Runner's own answer to package publish
         var deployed = await AgentAsync(o => o.Create, new JsonObject
         {
-            ["workspace_server"] = workspaceId, ["project"] = "orders", ["workspace"] = draft, ["build"] = build, ["target"] = runnerId, ["channel"] = "dev", ["serve"] = true,
+            ["workspace_server"] = workspaceId, ["workspace"] = "orders", ["project"] = "orders", ["draft"] = draft, ["build"] = build, ["target"] = runnerId, ["channel"] = "dev", ["serve"] = true,
             ["bind"] = new JsonObject { ["source"] = "erp" },
         }, approver);
         Assert.True(deployed.Error is null, deployed.Error?.Text);
@@ -997,7 +997,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         var refused = await AgentAsync(o => o.Create, new JsonObject
         {
-            ["workspace_server"] = workspaceId, ["project"] = "broken", ["workspace"] = draft, ["build"] = failed, ["target"] = runnerId, ["channel"] = "dev",
+            ["workspace_server"] = workspaceId, ["workspace"] = "broken", ["project"] = "broken", ["draft"] = draft, ["build"] = failed, ["target"] = runnerId, ["channel"] = "dev",
         }, new YesApprover());
         var error = Assert.IsType<OperationError>(refused.Error);
         Assert.Equal(("This build is failed, so there is nothing to publish. Only a build that succeeded is published.", OperationFailures.Conflict), (error.Message, error.Reason));

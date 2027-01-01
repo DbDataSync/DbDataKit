@@ -67,7 +67,7 @@ public sealed class TraceAcrossServersTests : IAsyncLifetime
     {
         var callerTrace = ActivityTraceId.CreateRandom();
         var callerSpan = ActivitySpanId.CreateRandom();
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/relay/{storeId}/api/v1/projects?secret_query=QUERY-SENTINEL-29");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/relay/{storeId}/api/v1/workspaces?secret_query=QUERY-SENTINEL-29");
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         request.Headers.Add("traceparent", $"00-{callerTrace.ToHexString()}-{callerSpan.ToHexString()}-01");
         using var response = await http.SendAsync(request);
@@ -83,7 +83,7 @@ public sealed class TraceAcrossServersTests : IAsyncLifetime
         Assert.NotEmpty(storeSpans);
         Assert.Equal(callerSpan, consoleSpan.ParentSpanId);            // the caller's traceparent is the root
         Assert.All(storeSpans, s => Assert.Equal(consoleSpan.SpanId, s.ParentSpanId));   // the relay passed the console's span on: W3C traceparent across the relay
-        Assert.Contains(storeSpans, s => (string?)s.GetTagItem("http.route") == "/api/v1/projects");
+        Assert.Contains(storeSpans, s => (string?)s.GetTagItem("http.route") == "/api/v1/workspaces");
 
         // the scrub over every span and label of both hosts
         var everything = string.Join('\n', capture.AllAttributes());
@@ -96,14 +96,14 @@ public sealed class TraceAcrossServersTests : IAsyncLifetime
     [Fact]
     public async Task Without_a_traceparent_the_server_still_continues_the_trace_of_the_console_span()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/relay/{storeId}/api/v1/projects");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/relay/{storeId}/api/v1/workspaces");
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         using var response = await http.SendAsync(request);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         capture.Flush(console.Services);
         capture.Flush(store.Services);
 
-        var infos = Spans().Where(s => Product(s) == "dbdatakit-workspace" && (string?)s.GetTagItem("http.route") == "/api/v1/projects").ToList();
+        var infos = Spans().Where(s => Product(s) == "dbdatakit-workspace" && (string?)s.GetTagItem("http.route") == "/api/v1/workspaces").ToList();
         var relayed = infos.First(s => s.ParentSpanId != default && Spans().Any(c => c.SpanId == s.ParentSpanId && Product(c) == "dbdatakit-console"));
         var parent = Spans().Single(s => s.SpanId == relayed.ParentSpanId);
         Assert.Equal(parent.TraceId, relayed.TraceId);

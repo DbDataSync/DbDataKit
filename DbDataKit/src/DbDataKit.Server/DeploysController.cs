@@ -8,8 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace DbDataKit.Server;
 
-/// <summary>The body of <c>POST api/deploys</c>: the build (Workspace server, project, workspace, build), the target, and what the deploy of its kind takes (<see cref="DeployBuildRequest"/>); <c>previews</c> sends an app build as a preview of that instance, named <c>previewName</c> (by default <c>&lt;app&gt;-&lt;workspace&gt;</c>), in <c>channel</c> (by default <c>dev</c>).</summary>
-public sealed record DeployBody(string? WorkspaceServer, string? Project, string? Workspace, string? Build, string? Target, string? Channel = null, bool Serve = false, int? ExpectedVersion = null,
+/// <summary>The body of <c>POST api/deploys</c>: the build (Workspace server, workspace, project, draft, build), the target, and what the deploy of its kind takes (<see cref="DeployBuildRequest"/>); <c>previews</c> sends an app build as a preview of that instance, named <c>previewName</c> (by default <c>&lt;app&gt;-&lt;draft&gt;</c>), in <c>channel</c> (by default <c>dev</c>).</summary>
+public sealed record DeployBody(string? WorkspaceServer, string? Workspace, string? Project, string? Draft, string? Build, string? Target, string? Channel = null, bool Serve = false, int? ExpectedVersion = null,
     Dictionary<string, string>? Bind = null, string? DataSource = null, List<string>? Adopt = null, string? Model = null, string? Note = null, bool ConfirmPreflight = false, string? Previews = null, string? PreviewName = null,
     string? PreviewInstance = null)
 {
@@ -41,8 +41,8 @@ public sealed record DeployBindingTestBody(string? Slot, string? Role = null);
 public sealed record DeployContractBody(string? PlanRun, string? Approve, List<string>? AllowConsumer = null, string? Statements = null);
 
 /// <summary>
-/// The deploy of a build from a Workspace server to a Runner or a Gateway, by the console as the signed-in person: <c>POST api/deploys</c> deploys, <c>GET api/deploys?workspace_server=&amp;project=&amp;workspace=&amp;build=</c>
-/// lists what was deployed from a Workspace server, newest first (each parameter after the server narrows the one before), the record the Builds and Runs tabs read. The runs of a deploy to a Runner go through the console too:
+/// The deploy of a build from a Workspace server to a Runner or a Gateway, by the console as the signed-in person: <c>POST api/deploys</c> deploys, <c>GET api/deploys?workspace_server=&amp;workspace=&amp;project=&amp;draft=&amp;build=</c>
+/// lists what was deployed from a Workspace server, newest first (each parameter named after the server narrows the list), the record the Builds and Runs tabs read. The runs of a deploy to a Runner go through the console too:
 /// <c>POST api/deploys/{id}/runs</c> starts a task (with <c>answer</c>, waits for its answer), <c>GET api/deploys/{id}/runs/{run}/answer</c> takes the answer of a run started earlier, <c>GET api/deploys/{id}/runs/{run}?step=</c>
 /// reads a run and its steps, <c>GET api/deploys/{id}/runs?task=&amp;step=</c> reads the newest run of a task in the deploy's channel, <c>GET api/deploys/{id}/production-read-warning?task=&amp;served=</c> says what a run of a task
 /// would warn of when a read slot reads production's connection, <c>POST api/deploys/{id}/binding-test</c> tests a slot's login on the Runner, <c>POST api/deploys/{id}/contract</c> runs a Store model's approved contract, and
@@ -86,17 +86,18 @@ public sealed class DeploysController(DeployOperations operations, ConsoleDeploy
     [DisableRequestTimeout]
     public async Task<IActionResult> Deploy([FromBody] DeployBody body, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(body.WorkspaceServer) || string.IsNullOrWhiteSpace(body.Project) || string.IsNullOrWhiteSpace(body.Workspace) || string.IsNullOrWhiteSpace(body.Build) || string.IsNullOrWhiteSpace(body.Target))
-            return BadRequest(new { error = "Name the build (\"workspaceServer\", \"project\", \"workspace\", \"build\") and the Runner or Gateway it goes to (\"target\")." });
+        if (string.IsNullOrWhiteSpace(body.WorkspaceServer) || string.IsNullOrWhiteSpace(body.Workspace) || string.IsNullOrWhiteSpace(body.Project) || string.IsNullOrWhiteSpace(body.Draft) || string.IsNullOrWhiteSpace(body.Build)
+            || string.IsNullOrWhiteSpace(body.Target))
+            return BadRequest(new { error = "Name the build (\"workspaceServer\", \"workspace\", \"project\", \"draft\", \"build\") and the Runner or Gateway it goes to (\"target\")." });
         if (body.PreviewInstance is not null) return BadRequest(new { error = DeployBody.PreviewInstanceGone });
         if (body.Previews is not null || await deploys.TargetProductAsync(body.Target, ct) == DbDataKit.Deploy.DeployProducts.Gateway)
         {
-            var done = await deploys.DeployAsync(new DeployBuildRequest(body.WorkspaceServer, body.Project, body.Workspace, body.Build, body.Target, body.Channel, body.Serve, body.ExpectedVersion, body.Bind, body.DataSource, body.Adopt,
+            var done = await deploys.DeployAsync(new DeployBuildRequest(body.WorkspaceServer, body.Workspace, body.Project, body.Draft, body.Build, body.Target, body.Channel, body.Serve, body.ExpectedVersion, body.Bind, body.DataSource, body.Adopt,
                 body.Model, body.Note, body.ConfirmPreflight, body.Previews, body.PreviewName), Person, ct);
             return StatusCode(done.Status, done.Body);
         }
 
-        var input = OperationActions.Input(("workspace_server", body.WorkspaceServer), ("project", body.Project), ("workspace", body.Workspace), ("build", body.Build), ("target", body.Target), ("channel", body.Channel),
+        var input = OperationActions.Input(("workspace_server", body.WorkspaceServer), ("workspace", body.Workspace), ("project", body.Project), ("draft", body.Draft), ("build", body.Build), ("target", body.Target), ("channel", body.Channel),
             ("serve", body.Serve), ("expected_version", body.ExpectedVersion), ("bind", body.Bind is null ? null : JsonSerializer.SerializeToNode(body.Bind)), ("model", body.Model), ("note", body.Note),
             ("confirm_preflight", body.ConfirmPreflight));
         return await RunAsync<DeployCreated>(operations.Create, input, done =>
@@ -117,11 +118,12 @@ public sealed class DeploysController(DeployOperations operations, ConsoleDeploy
     }
 
     [HttpGet]
-    public Task<IActionResult> List([FromQuery(Name = "workspace_server")] string? workspaceServer, [FromQuery] string? project, [FromQuery] string? workspace, [FromQuery] string? build, CancellationToken ct)
+    public Task<IActionResult> List([FromQuery(Name = "workspace_server")] string? workspaceServer, [FromQuery] string? workspace, [FromQuery] string? project, [FromQuery] string? draft, [FromQuery] string? build,
+        CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(workspaceServer))
             return Task.FromResult<IActionResult>(BadRequest(new { error = "Name the Workspace server (workspace_server) whose builds' deploys to list." }));
-        return RunAsync<DeployList>(operations.List, OperationActions.Input(("workspace_server", workspaceServer), ("project", project), ("workspace", workspace), ("build", build)), list => Ok(Json(list)), ct);
+        return RunAsync<DeployList>(operations.List, OperationActions.Input(("workspace_server", workspaceServer), ("workspace", workspace), ("project", project), ("draft", draft), ("build", build)), list => Ok(Json(list)), ct);
     }
 
     [HttpPost("{id}/runs")]

@@ -36,7 +36,7 @@ function fakeConsole(workspace: string, files: Record<string, string>) {
     const full = decodeURIComponent(url.pathname)
     asked.push({ path: `${init?.method ?? 'GET'} ${full}${url.search}`, body: init?.body ? JSON.parse(String(init.body)) : null })
     if (full === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: workspace, name: 'Workspace', product: PRODUCT.workspace }])
-    const catalog = `/api/workspace-catalog/${workspace}/plant`
+    const catalog = `/api/workspace-catalog/${workspace}/plant/plant`
     const base = { package: 'plant', runner: 'r-1', runner_name: 'runners-eu' }
     if (full === `${catalog}/channels`) {
       const connection = url.searchParams.get('connection')!
@@ -57,7 +57,7 @@ function fakeConsole(workspace: string, files: Record<string, string>) {
     }
     if (full === '/api/deploys') {
       return reply({ deploys: [{
-        id: 'd-1', workspace_server: workspace, project: 'plant', workspace: 'ws-p', build: 'b1', item: 'package', kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: 'package',
+        id: 'd-1', workspace_server: workspace, workspace: 'plant', project: 'plant', draft: 'ws-p', build: 'b1', item: 'package', kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: 'package',
         name: 'plant', channel: 'dev', version: 3, mode: 'stage', signature: null, deployed_by: 'ana', deployed_at: '2026-11-24T10:00:00Z', outcome: 'ok', error: null, tasks: ['orders', 'provision', 'preflight'],
       }] })
     }
@@ -67,11 +67,11 @@ function fakeConsole(workspace: string, files: Record<string, string>) {
     }
     const path = full.replace(new RegExp(`^/relay/${workspace}`), '')
     if (path === '/api/auth/status') return reply({ authenticated: true, role: 'admin', name: 'ana' })
-    if (path === '/api/v1/projects') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', workspaces: 1 }] })
-    const m = /^\/api\/v1\/projects\/plant\/workspaces(?:\/([^/]+)(?:\/(.*))?)?$/.exec(path)
+    if (path === '/api/v1/workspaces') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', drafts: 1 }] })
+    const m = /^\/api\/v1\/workspaces\/plant\/drafts(?:\/([^/]+)(?:\/projects\/[^/]+)?(?:\/(.*))?)?$/.exec(path)
     if (!m) return reply({ error: 'no' }, 404)
     const [, id, rest] = m
-    if (!id) return reply({ workspaces: [{ id: 'ws-p', project: 'plant', name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
+    if (!id) return reply({ drafts: [{ id: 'ws-p', project: 'plant', name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
     if (rest === 'files') return reply({ files: Object.keys(files).sort().map((p) => ({ path: p, size: files[p].length })), truncated: false, max_file_bytes: 1 })
     if (rest?.startsWith('files/')) {
       const p = rest.slice('files/'.length)
@@ -118,7 +118,7 @@ describe('the Designer\'s live pieces of a replication, through the console', ()
   }
 
   it('tests the source endpoint in dev with each step of the binding test, and writes nothing', async () => {
-    await render('/plant/ws-p/designer/replications/orders')
+    await render('/plant/plant/ws-p/designer/replications/orders')
     await click('[data-testid="task-source-test-button"]')
     const panel = '[data-testid="task-source-test"]'
     expect(q(`${panel} [data-testid="wsp-channel-picker"]`)?.dataset.channel).toBe('dev')
@@ -130,7 +130,7 @@ describe('the Designer\'s live pieces of a replication, through the console', ()
   })
 
   it('offers Set up for development on the target endpoint, whose slot dev does not bind, and no test until a channel binds it', async () => {
-    await render('/plant/ws-p/designer/replications/orders')
+    await render('/plant/plant/ws-p/designer/replications/orders')
     await click('[data-testid="task-target-test-button"]')
     const panel = '[data-testid="task-target-test"]'
     expect(q(`${panel} [data-testid="wsp-setup-open"]`)?.textContent).toBe('Set up dw for development')
@@ -140,7 +140,7 @@ describe('the Designer\'s live pieces of a replication, through the console', ()
 
   it('describes a query source and writes its columns into the mapping, pairing the target\'s columns of the same name, as an unsaved edit', async () => {
     server.files['config/replications/orders/table-mappings/dbo.orders.yaml'] = QUERY_MAPPING
-    await render('/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
+    await render('/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
     expect(q('[data-testid="query-columns-card"]')?.dataset.count).toBe('0')
     await click('[data-testid="query-columns-describe-button"]')
     await click('[data-testid="query-columns-describe"] [data-testid="wsp-describe-go"]')
@@ -160,7 +160,7 @@ describe('the Designer\'s live pieces of a replication, through the console', ()
   })
 
   it('shows the newest preflight of dev on the replication\'s Provisioning sub-tab, by mapping, with the run\'s link', async () => {
-    await render('/plant/ws-p/designer/replications/orders/overview/provisioning')
+    await render('/plant/plant/ws-p/designer/replications/orders/overview/provisioning')
     const card = q('[data-testid="newest-preflight"]')!
     expect(card.dataset.channel).toBe('dev')
     expect(card.dataset.errors).toBe('1')
@@ -171,7 +171,7 @@ describe('the Designer\'s live pieces of a replication, through the console', ()
   })
 
   it('shows only the mapping\'s own part of the newest preflight on its Provisioning tab', async () => {
-    await render('/plant/ws-p/designer/replications/orders/mappings/dbo.orders/provisioning')
+    await render('/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/provisioning')
     expect(all('[data-testid="newest-preflight-part"]').map((p) => p.dataset.part)).toEqual(['orders/dbo.orders'])
     expect(q('[data-testid="newest-preflight-summary"]')?.textContent).toBe('The preflight found 1 error and 0 warnings.')
   })

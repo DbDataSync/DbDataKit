@@ -49,7 +49,7 @@ function fakeConsole(workspace: string, files: Record<string, string>, { onlyPro
     const full = decodeURIComponent(url.pathname)
     calls.push(`${init?.method ?? 'GET'} ${full}`)
     if (full === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: workspace, name: 'Workspace', product: PRODUCT.workspace }])
-    const catalog = `/api/workspace-catalog/${workspace}/plant`
+    const catalog = `/api/workspace-catalog/${workspace}/plant/plant`
     if (full === `${catalog}/channels`) {
       // a Runner whose only channel is prod has no default: the person picks prod, and the reads say it is production
       return reply({ package: 'plant', connection: url.searchParams.get('connection'), slot: url.searchParams.get('connection'), runner: 'r-1', runner_name: 'runners-eu', default: onlyProd ? null : 'dev',
@@ -70,18 +70,18 @@ function fakeConsole(workspace: string, files: Record<string, string>, { onlyPro
     }
     const path = full.replace(new RegExp(`^/relay/${workspace}`), '')
     if (path === '/api/auth/status') return reply({ authenticated: true, role: 'admin', name: 'ana' })
-    if (path === '/api/v1/projects') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', workspaces: 1 }] })
-    const m = /^\/api\/v1\/projects\/plant\/workspaces(?:\/([^/]+)(?:\/(.*))?)?$/.exec(path)
+    if (path === '/api/v1/workspaces') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', drafts: 1 }] })
+    const m = /^\/api\/v1\/workspaces\/plant\/drafts(?:\/([^/]+)(?:\/projects\/[^/]+)?(?:\/(.*))?)?$/.exec(path)
     if (!m) return reply({ error: 'no' }, 404)
     const [, id, rest] = m
-    if (!id) return reply({ workspaces: [{ id: 'ws-p', project: 'plant', name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
+    if (!id) return reply({ drafts: [{ id: 'ws-p', project: 'plant', name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
     if (rest === 'files') return reply({ files: Object.keys(files).sort().map((p) => ({ path: p, size: files[p].length })), truncated: false, max_file_bytes: 1 })
     if (rest?.startsWith('files/')) {
       const p = rest.slice('files/'.length)
       if (init?.method === 'PUT') { files[p] = (JSON.parse(String(init.body)) as { content: string }).content; writes.push(p); return reply({ path: p, created: false, size: 1 }) }
       return p in files ? reply({ path: p, content: files[p] }) : reply({ error: 'none' }, 404)
     }
-    if (rest === 'builds' && init?.method === 'POST') return reply({ id: 'b-1', workspace: 'ws-p', status: 'succeeded', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null })
+    if (rest === 'builds' && init?.method === 'POST') return reply({ id: 'b-1', draft: 'ws-p', status: 'succeeded', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null })
     if (rest === 'check') return reply({ kind: 'sync', ok: true, diagnostics: [] })
     if (rest === 'changes') return reply({ changes: [], uncommitted: false })
     if (rest === 'history') return reply({ commits: [] })
@@ -140,7 +140,7 @@ describe('the Designer\'s Refresh buttons, through the console\'s catalog read',
   }
 
   it('offers Refresh catalog on an endpoint card whose connection has no cache; accepted, the database picker is filled and the cache is an unsaved edit', async () => {
-    await render('/plant/ws-p/designer/replications/orders')
+    await render('/plant/plant/ws-p/designer/replications/orders')
     expect(q('[data-testid="task-source-refresh-catalog"]')).toBeNull()
     await choose('[data-testid="task-source-connection-select"]', 'crm')
     expect(q('[data-testid="task-source-no-cache"]')?.textContent).toContain('nothing for the connection crm')
@@ -153,12 +153,12 @@ describe('the Designer\'s Refresh buttons, through the console\'s catalog read',
     expect(unsaved()).toBe('dirty')
     expect(server.writes).toEqual([])
     // the read was the console's: nothing of it went to the Workspace server
-    expect(server.calls.filter((c) => c.includes(`/relay/${workspace}/`) && !/\/api\/(auth\/status|notifications|v1\/projects)\b/.test(c.slice(c.indexOf('/relay/') + `/relay/${workspace}`.length)))).toEqual([])
+    expect(server.calls.filter((c) => c.includes(`/relay/${workspace}/`) && !/\/api\/(auth\/status|notifications|v1\/workspaces)\b/.test(c.slice(c.indexOf('/relay/') + `/relay/${workspace}`.length)))).toEqual([])
   })
 
   it('reads a connection whose driver is Sync\'s own with the set\'s own package, and offers Build and stage where the channel holds no build', async () => {
     server.files['config/connections/lite.yaml'] = 'schema: connection/1\nname: lite\nengine: sqlite.generic\nconnection_string: Mode=ReadOnly\nauth:\n  mode: none\n'
-    await render('/plant/ws-p/designer/replications/orders')
+    await render('/plant/plant/ws-p/designer/replications/orders')
     await choose('[data-testid="task-source-connection-select"]', 'lite')
     await click('[data-testid="task-source-refresh-catalog"]')
     expect(q('[data-testid="task-source-refresh-own-package"]')?.textContent).toContain("lite is a sqlite.generic connection, whose driver is Sync's own")
@@ -168,8 +168,8 @@ describe('the Designer\'s Refresh buttons, through the console\'s catalog read',
 
     // Build and stage: the draft is built on its Workspace server, the build staged in dev through the console's deploy, and the read asked again
     await click('[data-testid="wsp-build-stage-go"]')
-    expect(server.calls).toContain(`POST /relay/${workspace}/api/v1/projects/plant/workspaces/ws-p/builds`)
-    expect(server.deploys).toEqual([{ workspaceServer: workspace, project: 'plant', workspace: 'ws-p', build: 'b-1', target: 'r-1', channel: 'dev' }])
+    expect(server.calls).toContain(`POST /relay/${workspace}/api/v1/workspaces/plant/drafts/ws-p/projects/plant/builds`)
+    expect(server.deploys).toEqual([{ workspaceServer: workspace, workspace: 'plant', project: 'plant', draft: 'ws-p', build: 'b-1', target: 'r-1', channel: 'dev' }])
     expect(server.reads).toHaveLength(2)
     expect(q('[data-testid="task-source-refresh"] [data-testid="wsp-refresh-summary"]')?.textContent).toBe('1 table added')
     await click('[data-testid="task-source-refresh"] [data-testid="wsp-refresh-accept"]')
@@ -180,7 +180,7 @@ describe('the Designer\'s Refresh buttons, through the console\'s catalog read',
     server = fakeConsole(workspace, { ...server.files }, { onlyProd: true })
     vi.stubGlobal('fetch', server.fetcher)
     server.files['config/connections/lite.yaml'] = 'schema: connection/1\nname: lite\nengine: sqlite.generic\nconnection_string: Mode=ReadOnly\nauth:\n  mode: none\n'
-    await render('/plant/ws-p/designer/replications/orders')
+    await render('/plant/plant/ws-p/designer/replications/orders')
     await choose('[data-testid="task-source-connection-select"]', 'lite')
     await click('[data-testid="task-source-refresh-catalog"]')
     await choose('[data-testid="task-source-refresh"] [data-testid="wsp-channel-channel"]', 'prod')
@@ -192,13 +192,13 @@ describe('the Designer\'s Refresh buttons, through the console\'s catalog read',
     expect(q('[data-testid="wsp-build-stage-production"]')?.textContent).toContain('This reads production: the shape of lite as the prod channel of runners-eu binds it')
 
     await click('[data-testid="wsp-build-stage-go"]')
-    expect(server.deploys).toEqual([{ workspaceServer: workspace, project: 'plant', workspace: 'ws-p', build: 'b-1', target: 'r-1', channel: 'prod' }])
+    expect(server.deploys).toEqual([{ workspaceServer: workspace, workspace: 'plant', project: 'plant', draft: 'ws-p', build: 'b-1', target: 'r-1', channel: 'prod' }])
     expect(server.reads).toHaveLength(2)
     expect(q('[data-testid="task-source-refresh"] [data-testid="wsp-refresh-summary"]')?.textContent).toBe('1 table added')
   })
 
   it('lists a table the overview\'s Refresh found once it is accepted, before anything is saved', async () => {
-    await render('/plant/ws-p/designer/replications/orders/mappings')
+    await render('/plant/plant/ws-p/designer/replications/orders/mappings')
     expect(all('[data-testid^="select-table-"]').map((e) => e.dataset.testid)).toEqual(['select-table-dbo.customers', 'select-table-dbo.orders'])
     await click('[data-testid="mappings-refresh-button"]')
     await readAndAccept('mappings-refresh', '1 table added')
@@ -209,7 +209,7 @@ describe('the Designer\'s Refresh buttons, through the console\'s catalog read',
   })
 
   it('reads one table from the cached-metadata card, shows "1 column added", and leaves the mapping as it was', async () => {
-    await render('/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
+    await render('/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
     await click('[data-testid="cached-metadata-source-refresh-button"]')
     await readAndAccept('cached-metadata-source-refresh', '1 column added')
     expect(server.reads).toEqual([{ runner: 'r-1', channel: 'dev', connection: 'erp', schema: 'dbo', table: 'orders' }])

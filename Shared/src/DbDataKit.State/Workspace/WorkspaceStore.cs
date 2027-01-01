@@ -230,5 +230,20 @@ public sealed class WorkspaceStore(StateDatabase database)
             return rows;
         });
 
+    /// <summary>The builds that are queued or running, of every project: those a server that starts again marks as failed.</summary>
+    public IReadOnlyList<WorkspaceBuildRow> BusyBuilds() =>
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var command = database.Command(Module, connection,
+                "SELECT id, project, workspace_id, status, commit_sha, requested_by, message, requested_at, started_at, finished_at FROM {table:build} WHERE status = $queued OR status = $running;");
+            command.Bind(database, "queued", WorkspaceBuildStatus.Queued).Bind(database, "running", WorkspaceBuildStatus.Running);
+            using var reader = command.ExecuteReader();
+            var rows = new List<WorkspaceBuildRow>();
+            while (reader.Read())
+                rows.Add(new WorkspaceBuildRow(reader.Uuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), Text(reader, 4), reader.GetString(5), Text(reader, 6), reader.Time(7), reader.NullableTime(8), reader.NullableTime(9)));
+            return rows;
+        });
+
     private static string? Text(DbDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 }

@@ -35,12 +35,12 @@ describe('the client of the Workspace\'s sync routes', () => {
     await syncApi.scriptSlots('plant sync', 'ws-1')
     await syncApi.capabilities('plant sync', 'ws-1', 'erp')
     await syncApi.inferredColumns('p', 'w', 'orders', 'dbo.orders', { 'catalog-cache.yaml': 'c' })
-    await syncApi.bulkCreate('p', 'w', 'orders', [{ schema: 'dbo', table: 'customers' }])
+    await syncApi.bulkCreate('sales/p', 'w', 'orders', [{ schema: 'dbo', table: 'customers' }])
     expect(calls).toEqual([
-      { url: '/api/v1/projects/plant%20sync/workspaces/ws-1/sync/script-slots', method: 'GET', body: null },
-      { url: '/api/v1/projects/plant%20sync/workspaces/ws-1/sync/capabilities', method: 'POST', body: { connection: 'erp' } },
-      { url: '/api/v1/projects/p/workspaces/w/sync/inferred-columns', method: 'POST', body: { replication: 'orders', mapping: 'dbo.orders', unsaved: { 'catalog-cache.yaml': 'c' } } },
-      { url: '/api/v1/projects/p/workspaces/w/sync/bulk-create', method: 'POST', body: { replication: 'orders', tables: [{ schema: 'dbo', table: 'customers' }] } },
+      { url: '/api/v1/workspaces/plant%20sync/drafts/ws-1/projects/plant%20sync/sync/script-slots', method: 'GET', body: null },
+      { url: '/api/v1/workspaces/plant%20sync/drafts/ws-1/projects/plant%20sync/sync/capabilities', method: 'POST', body: { connection: 'erp' } },
+      { url: '/api/v1/workspaces/p/drafts/w/projects/p/sync/inferred-columns', method: 'POST', body: { replication: 'orders', mapping: 'dbo.orders', unsaved: { 'catalog-cache.yaml': 'c' } } },
+      { url: '/api/v1/workspaces/sales/drafts/w/projects/p/sync/bulk-create', method: 'POST', body: { replication: 'orders', tables: [{ schema: 'dbo', table: 'customers' }] } },
     ])
   })
 })

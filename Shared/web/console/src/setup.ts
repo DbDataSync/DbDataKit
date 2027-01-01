@@ -68,7 +68,7 @@ export const setupApi = {
 export async function loadFacts(servers: InstanceSummary[], users: UserSummary[]): Promise<SetupFacts> {
   const workspaces = servers.filter((s) => s.reachable && s.product === PRODUCT.workspace)
   const projects = await Promise.all(workspaces.map(async (s) => {
-    try { return (await request<{ projects: unknown[] }>(`/relay/${encodeURIComponent(s.id)}/api/v1/projects`)).projects.length } catch { return null }
+    try { return (await request<{ projects: unknown[] }>(`/relay/${encodeURIComponent(s.id)}/api/v1/workspaces`)).projects.length } catch { return null }
   }))
   const answered = projects.filter((p): p is number => p !== null)
   let connections = false

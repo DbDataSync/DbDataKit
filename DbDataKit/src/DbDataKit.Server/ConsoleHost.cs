@@ -297,7 +297,7 @@ public static class ConsoleHost
         // the outbound list's changes are committed to the repository, its refusals written to the console's audit, and every server the console manages is on it
         repository = app.Services.GetRequiredService<ConsoleConfigRepository>();
         var previews = app.Services.GetRequiredService<ConsolePreviewRetirement>();
-        app.Services.GetRequiredService<ConsoleRelay>().DraftEnded = (server, project, workspace, person, ct) => previews.RetireAsync(server, project, workspace, person, ct);
+        app.Services.GetRequiredService<ConsoleRelay>().DraftEnded = (server, workspace, draft, person, ct) => previews.RetireAsync(server, workspace, draft, person, ct);
         outbound.Audit.Target = new StateOutboundAudit(app.Services.GetRequiredService<AuditLog>(), ConsoleSettings.Product);
         ConsoleOutbound.KeepManaged(outbound.Gate, app.Services.GetRequiredService<InstanceRegistry>().All());
         // an undo or a commit of outbound.yml changed by hand is used at once

@@ -32,19 +32,19 @@ public sealed class WorkspaceSeedsTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server, string project, string kind)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = project, ["kind"] = kind }.ToJsonString())).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/{project}/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = project, ["kind"] = kind }.ToJsonString())).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static async Task WriteAsync(WorkspaceHarness server, string project, string id, string path, string content)
     {
         var body = new JsonObject { ["content"] = content.ReplaceLineEndings("\n") + "\n" }.ToJsonString();
-        var written = await server.AsAda(HttpMethod.Put, $"/api/v1/projects/{project}/workspaces/{id}/files/{path}", body);
+        var written = await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/{project}/drafts/{id}/files/{path}", body);
         Assert.True(written.Response.IsSuccessStatusCode, written.Body?.ToJsonString());
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Seeds(WorkspaceHarness server, string project, string id, string json = "{}") =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/projects/{project}/workspaces/{id}/seeds", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/seeds", json);
 
     private static JsonNode Named(JsonNode body, string list, string table) => body[list]!.AsArray().Single(e => (string)e!["table"]! == table)!;
 
@@ -56,7 +56,7 @@ public sealed class WorkspaceSeedsTests
         await WriteAsync(server, "mdm", id, "models/mdm.yaml", Model);
         await WriteAsync(server, "mdm", id, "seeds/mdm/territory.yaml", "columns: [code, name]\nrows:\n  - [NA, North America]\n  - [EU, Europe]");
         await WriteAsync(server, "mdm", id, "seeds/delete-guards.yaml", "mdm.territory: {mode: ratio, maxRatio: 0.2}");
-        var before = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/mdm/workspaces/{id}/files")).Body!.ToJsonString();
+        var before = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/mdm/drafts/{id}/files")).Body!.ToJsonString();
 
         var answer = await Seeds(server, "mdm", id, """{"limit":1}""");
 
@@ -76,7 +76,7 @@ public sealed class WorkspaceSeedsTests
         Assert.Equal("[[\"EU\",\"Europe\"]]", territory["rows"]!.ToJsonString());
         Assert.Equal((true, "ratio", 0.2), ((bool)territory["guard"]!["set"]!, (string)territory["guard"]!["mode"]!, (double)territory["guard"]!["max_ratio"]!));
 
-        Assert.Equal(before, (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/mdm/workspaces/{id}/files")).Body!.ToJsonString());
+        Assert.Equal(before, (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/mdm/drafts/{id}/files")).Body!.ToJsonString());
     }
 
     [Fact]

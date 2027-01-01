@@ -6,14 +6,30 @@ export interface ProjectRemote { url: string; branch: string | null; credential:
 /** A remote as a form sends it: the login is a vault reference, or left out for a remote that needs none. */
 export interface RemoteInput { url: string; branch?: string; credential?: string }
 
-/** A project the server hosts (`GET /api/v1/projects`): its kind, how many workspaces it has now, and the git remote it follows, if any. */
-/** A project: a folder (`path`, `.` for the root) of a workspace, the git repository `workspace`, whose drafts (`workspaces`) it shares with the workspace's other projects. */
-export interface ProjectSummary { id: string; kind: string; title: string | null; workspaces: number; created: string; remote?: ProjectRemote | null; workspace?: string; path?: string }
+/**
+ * A project the server hosts (`GET /api/v1/workspaces`): a folder (`path`, `.` for the root) of a workspace, the git repository `workspace`, whose drafts (`drafts`, how many there are
+ * now) and git remote it shares with the workspace's other projects. Its name is unique in its workspace only.
+ */
+export interface ProjectSummary { id: string; kind: string; title: string | null; drafts: number; created: string; remote?: ProjectRemote | null; workspace?: string; path?: string }
+/** A workspace the server hosts, with its projects (`GET /api/v1/workspaces`). */
+export interface WorkspaceListing { id: string; projects: string[]; drafts?: number; remote?: ProjectRemote | null; file?: string | null }
 
-/** A workspace: one person's draft of a project. `mine` is whether the signed-in person owns it, and only they abandon it. */
+/**
+ * The key the screens hold a project by in memory: `<workspace>/<project>`, or the project's name alone when its workspace has the same name (a workspace of one project, made with
+ * it). Every call of {@link workspaceApi} that takes a `project` takes this key, and each call, address and deploy names the workspace and the project apart ({@link splitProjectKey}):
+ * the key is never an address or a value the server reads.
+ */
+export const projectKey = (project: { id: string; workspace?: string }) => (project.workspace && project.workspace !== project.id ? `${project.workspace}/${project.id}` : project.id)
+/** The workspace and the project a key names. */
+export const splitProjectKey = (key: string): { workspace: string; project: string } => {
+  const slash = key.indexOf('/')
+  return slash < 0 ? { workspace: key, project: key } : { workspace: key.slice(0, slash), project: key.slice(slash + 1) }
+}
+
+/** A draft: one person's branch of a workspace, shared by the workspace's projects. `mine` is whether the signed-in person owns it, and only they abandon it. */
 export interface WorkspaceSummary { id: string; name: string; owner: string; mine: boolean; branch: string; base: string; created: string }
 
-/** One thing that happened to a workspace. */
+/** One thing that happened to a draft. */
 export interface WorkspaceEvent { kind: string; actor: string; detail: string | null; at: string }
 
 /** A file of a draft (`GET .../files`): its path (`/` between the parts) and its size in bytes. */
@@ -32,7 +48,7 @@ export interface Pushed { pushed: boolean; branch: string; pull_request_url: str
 export interface Merged { merged: boolean; sha?: string | null; fast_forward?: boolean; pushed?: boolean; branch?: string; pull_request_url?: string | null }
 
 /** A build of a draft (`GET .../builds`): who asked, the commit it was made from, where it is and a sentence (why it failed, or what it made). */
-export interface BuildSummary { id: string; workspace: string; status: string; commit: string | null; requested_by: string; message: string | null; requested: string; started: string | null; finished: string | null }
+export interface BuildSummary { id: string; draft: string; status: string; commit: string | null; requested_by: string; message: string | null; requested: string; started: string | null; finished: string | null }
 /** One line the bundler said: a file and a line when it names a place (a refused import), else only the reason. */
 export interface BuildDiagnostic { file?: string | null; line?: number | null; message: string; code?: string; severity?: string }
 export interface BuildResult {
@@ -182,7 +198,11 @@ export interface SampleOptions { models?: string[]; rows?: number; seed?: number
 const enc = encodeURIComponent
 /** A file's path as it goes in an address: each part escaped, the `/` between them kept. */
 export const filePath = (path: string) => path.split('/').map(enc).join('/')
-const ws = (project: string, id: string) => `/api/v1/projects/${enc(project)}/workspaces/${enc(id)}`
+const workspacePath = (key: string) => `/api/v1/workspaces/${enc(splitProjectKey(key).workspace)}`
+/** A draft's address: what belongs to the whole workspace (files by their repository path, changes, history, commit, push, pull, merge, events). */
+const draft = (key: string, id: string) => `${workspacePath(key)}/drafts/${enc(id)}`
+/** A project of a draft: the kind's calls, builds and previews, and files by their path inside the project's folder. */
+const ws = (key: string, id: string) => `${draft(key, id)}/projects/${enc(splitProjectKey(key).project)}`
 const builds = (project: string, id: string) => `${ws(project, id)}/builds`
 const json = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
 
@@ -192,12 +212,20 @@ export const workspaceApi = {
   outbound: () => request<OutboundState>('/api/v1/outbound'),
   /** Stores the list (an administrator's); `null` removes it. */
   setOutbound: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
-  projects: () => request<{ projects: ProjectSummary[] }>('/api/v1/projects').then((r) => r.projects),
-  createProject: (id: string, title: string | null, kind?: string, template?: string, remote?: RemoteInput, workspace?: string, path?: string) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== PROJECT_KIND.app ? { kind } : {}), ...(template ? { template } : {}), ...(remote ? { remote } : {}), ...(workspace ? { workspace } : {}), ...(path ? { path } : {}) })),
-  /** Gives a project a git remote, changes it, or takes it away (null). */
-  setRemote: (project: string, remote: RemoteInput | null) => request<{ id: string; remote: ProjectRemote | null; outcome: 'pushed' | 'updated' | 'same' | null }>(`/api/v1/projects/${enc(project)}/remote`, { method: 'PUT', body: JSON.stringify({ remote }) }),
-  /** Fetches a project's remote (a fetch in the last half minute is answered from the server's memory). */
-  fetchRemote: (project: string) => request<{ id: string; remote: ProjectRemote | null }>(`/api/v1/projects/${enc(project)}/fetch`, { method: 'POST' }).then((r) => r.remote),
+  projects: () => request<{ projects: ProjectSummary[] }>('/api/v1/workspaces').then((r) => r.projects),
+  /** The workspaces hosted, each with its projects. */
+  workspaceList: () => request<{ workspaces: WorkspaceListing[] }>('/api/v1/workspaces').then((r) => r.workspaces),
+  /**
+   * Makes a project: in `workspace` (made when the server does not host it yet, at `path`), or, with no workspace, a new workspace of that name holding it at its root; with a `remote`,
+   * a workspace cloned from that git remote.
+   */
+  createProject: (id: string, title: string | null, kind?: string, template?: string, remote?: RemoteInput, workspace?: string, path?: string) =>
+    request<ProjectSummary>(workspace ? `/api/v1/workspaces/${enc(workspace)}/projects` : '/api/v1/workspaces',
+      json({ id, ...(title ? { title } : {}), ...(kind && kind !== PROJECT_KIND.app ? { kind } : {}), ...(template ? { template } : {}), ...(remote ? { remote } : {}), ...(path ? { path } : {}) })),
+  /** Gives a project's workspace a git remote, changes it, or takes it away (null). */
+  setRemote: (project: string, remote: RemoteInput | null) => request<{ id: string; remote: ProjectRemote | null; outcome: 'pushed' | 'updated' | 'same' | null }>(`${workspacePath(project)}/remote`, { method: 'PUT', body: JSON.stringify({ remote }) }),
+  /** Fetches the remote of a project's workspace (a fetch in the last half minute is answered from the server's memory). */
+  fetchRemote: (project: string) => request<{ id: string; remote: ProjectRemote | null }>(`${workspacePath(project)}/fetch`, { method: 'POST' }).then((r) => r.remote),
   projectKinds: () => request<{ kinds: ProjectKindInfo[] }>('/api/v1/project-kinds').then((r) => r.kinds),
   check: (project: string, id: string) => request<CheckResult>(`${ws(project, id)}/check`),
   runTests: (project: string, id: string) => request<TestRun>(`${ws(project, id)}/tests`, { method: 'POST' }),
@@ -250,28 +278,29 @@ export const workspaceApi = {
   /** The commits in which one file changed (newest first), and its text as one of them committed it (plan 33 SC21e). */
   fileHistory: (project: string, id: string, path: string) => request<{ path: string; commits: Commit[] }>(`${ws(project, id)}/file-history/${filePath(path)}`).then((r) => r.commits),
   fileAt: (project: string, id: string, sha: string, path: string) => request<{ path: string; sha: string; content: string }>(`${ws(project, id)}/file-at/${enc(sha)}/${filePath(path)}`).then((r) => r.content),
-  workspaces: (project: string) => request<{ workspaces: WorkspaceSummary[] }>(`/api/v1/projects/${enc(project)}/workspaces`).then((r) => r.workspaces),
-  createWorkspace: (project: string, name: string) => request<WorkspaceSummary>(`/api/v1/projects/${enc(project)}/workspaces`, json({ name })),
-  abandon: (project: string, id: string) => request<void>(`/api/v1/projects/${enc(project)}/workspaces/${enc(id)}`, { method: 'DELETE' }),
+  /** The drafts of a project's workspace. */
+  workspaces: (project: string) => request<{ drafts: WorkspaceSummary[] }>(`${workspacePath(project)}/drafts`).then((r) => r.drafts),
+  createWorkspace: (project: string, name: string) => request<WorkspaceSummary>(`${workspacePath(project)}/drafts`, json({ name })),
+  abandon: (project: string, id: string) => request<void>(draft(project, id), { method: 'DELETE' }),
   files: (project: string, id: string) => request<FileList>(`${ws(project, id)}/files`),
   readFile: (project: string, id: string, path: string) => request<{ path: string; content: string }>(`${ws(project, id)}/files/${filePath(path)}`).then((r) => r.content),
   writeFile: (project: string, id: string, path: string, content: string) => request<{ path: string; created: boolean; size: number }>(`${ws(project, id)}/files/${filePath(path)}`, { method: 'PUT', body: JSON.stringify({ content }) }),
   deleteFile: (project: string, id: string, path: string) => request<void>(`${ws(project, id)}/files/${filePath(path)}`, { method: 'DELETE' }),
   moveFile: (project: string, id: string, from: string, to: string) => request<{ from: string; to: string }>(`${ws(project, id)}/move`, json({ from, to })),
-  changes: (project: string, id: string) => request<Changes>(`${ws(project, id)}/changes`),
-  history: (project: string, id: string) => request<{ commits: Commit[] }>(`${ws(project, id)}/history`).then((r) => r.commits),
-  commit: (project: string, id: string, message: string) => request<{ committed: boolean; sha: string | null }>(`${ws(project, id)}/commit`, json({ message })),
-  push: (project: string, id: string) => request<Pushed>(`${ws(project, id)}/push`, { method: 'POST' }),
-  merge: (project: string, id: string) => request<Merged>(`${ws(project, id)}/merge`, { method: 'POST' }),
+  changes: (project: string, id: string) => request<Changes>(`${draft(project, id)}/changes`),
+  history: (project: string, id: string) => request<{ commits: Commit[] }>(`${draft(project, id)}/history`).then((r) => r.commits),
+  commit: (project: string, id: string, message: string) => request<{ committed: boolean; sha: string | null }>(`${draft(project, id)}/commit`, json({ message })),
+  push: (project: string, id: string) => request<Pushed>(`${draft(project, id)}/push`, { method: 'POST' }),
+  merge: (project: string, id: string) => request<Merged>(`${draft(project, id)}/merge`, { method: 'POST' }),
   /** Updates the draft from its project (from the remote first, for a project that follows one). */
-  pull: (project: string, id: string) => request<Pulled>(`${ws(project, id)}/pull`, { method: 'POST' }),
+  pull: (project: string, id: string) => request<Pulled>(`${draft(project, id)}/pull`, { method: 'POST' }),
   /** Puts the draft back as it was before an update that left files to resolve. */
-  abortPull: (project: string, id: string) => request<{ aborted: boolean }>(`${ws(project, id)}/pull/abort`, { method: 'POST' }),
+  abortPull: (project: string, id: string) => request<{ aborted: boolean }>(`${draft(project, id)}/pull/abort`, { method: 'POST' }),
   readiness: () => request<BuildReadiness>('/api/v1/app-build'),
   builds: (project: string, id: string) => request<{ builds: BuildSummary[] }>(builds(project, id)).then((r) => r.builds),
   build: (project: string, id: string, build: string) => request<BuildDetail>(`${builds(project, id)}/${enc(build)}`),
   requestBuild: (project: string, id: string) => request<BuildSummary>(builds(project, id), { method: 'POST' }),
   /** Where a build's preview is served from (through the relay): a page for a frame, with no network and no data. */
   previewUrl: (project: string, id: string, build: string) => apiUrl(`${builds(project, id)}/${enc(build)}/preview/`),
-  events: (project: string, id: string) => request<{ events: WorkspaceEvent[] }>(`/api/v1/projects/${enc(project)}/workspaces/${enc(id)}/events`).then((r) => r.events),
+  events: (project: string, id: string) => request<{ events: WorkspaceEvent[] }>(`${draft(project, id)}/events`).then((r) => r.events),
 }

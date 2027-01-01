@@ -89,18 +89,18 @@ public sealed class WorkspaceSyncDesignerTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server, bool cache = true)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders-set/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders-set/drafts", """{"name":"draft"}""")).Body!["id"]!;
         Assert.True((await Put(server, id, "config/replications/orders/task.yaml", Task)).Response.IsSuccessStatusCode);
         if (cache) Assert.True((await Put(server, id, "catalog-cache.yaml", Cache)).Response.IsSuccessStatusCode);
         return id;
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Put(WorkspaceHarness server, string id, string path, string text) =>
-        server.AsAda(HttpMethod.Put, $"/api/v1/projects/orders-set/workspaces/{id}/files/{path}", new JsonObject { ["content"] = text.ReplaceLineEndings("\n") }.ToJsonString());
+        server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/orders-set/drafts/{id}/files/{path}", new JsonObject { ["content"] = text.ReplaceLineEndings("\n") }.ToJsonString());
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Ask(WorkspaceHarness server, string id, string route, JsonObject body, ServerRole role = ServerRole.Author) =>
-        server.Send(role == ServerRole.Author ? "ada" : "vic", role, HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{id}/sync/{route}", body.ToJsonString());
+        server.Send(role == ServerRole.Author ? "ada" : "vic", role, HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/sync/{route}", body.ToJsonString());
 
     private static JsonObject Kind(JsonNode? list, string kind) => Assert.Single(list!.AsArray(), k => (string)k!["kind"]! == kind)!.AsObject();
 
@@ -110,7 +110,7 @@ public sealed class WorkspaceSyncDesignerTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        var answer = await server.Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/sync/script-slots");
+        var answer = await server.Send("vic", ServerRole.Viewer, HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/sync/script-slots");
         Assert.Equal(HttpStatusCode.OK, answer.Response.StatusCode);
         var slots = answer.Body!["slots"]!.AsArray();
         var column = Assert.Single(slots, s => (string)s!["slot"]! == "sqlColumnExpression")!;
@@ -264,7 +264,7 @@ public sealed class WorkspaceSyncDesignerTests
         Assert.Equal("integer", (string)body["inferred"]!["dbo.Lines"]!["columns"]![1]!["targetType"]!);
 
         // nothing was written into the draft
-        var listed = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files")).Body!["files"]!.AsArray();
+        var listed = (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files")).Body!["files"]!.AsArray();
         Assert.DoesNotContain(listed, f => ((string)f!["path"]!).Contains("dbo.Customers", StringComparison.Ordinal));
     }
 
@@ -309,7 +309,7 @@ public sealed class WorkspaceSyncDesignerTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        var answer = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{id}/sync/{route}", body);
+        var answer = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/sync/{route}", body);
         Assert.Equal(HttpStatusCode.BadRequest, answer.Response.StatusCode);
         Assert.False(string.IsNullOrEmpty((string?)answer.Body!["error"]));
     }

@@ -30,19 +30,19 @@ public sealed class WorkspaceStoreSampleTests
 
     private static async Task<string> DraftAsync(WorkspaceHarness server, string project = """{"id":"mdm","kind":"store"}""")
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", project)).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/mdm/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", project)).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/mdm/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static async Task WriteAsync(WorkspaceHarness server, string id, string path, string content)
     {
         var body = new JsonObject { ["content"] = content.ReplaceLineEndings("\n") + "\n" }.ToJsonString();
-        var written = await server.AsAda(HttpMethod.Put, $"/api/v1/projects/mdm/workspaces/{id}/files/{path}", body);
+        var written = await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/mdm/drafts/{id}/files/{path}", body);
         Assert.True(written.Response.IsSuccessStatusCode, written.Body?.ToJsonString());
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Sample(WorkspaceHarness server, string id, string json) =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/projects/mdm/workspaces/{id}/store-sample", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/mdm/drafts/{id}/projects/mdm/store-sample", json);
 
     private static JsonNode Entity(JsonNode body, string table) => body["entities"]!.AsArray().Single(e => (string)e!["table"]! == table)!;
 

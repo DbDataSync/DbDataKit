@@ -121,32 +121,32 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
     public async Task An_agent_makes_drafts_writes_commits_checks_and_builds_a_project_as_the_person_each_change_waiting_for_their_approval(string kind, string path)
     {
         var project = $"{kind}-orders";
-        await Change("project_create_on_workspace", new JsonObject { ["project"] = project, ["kind"] = kind });
-        var draft = (string)(await Change("workspace_create_on_workspace", new JsonObject { ["project"] = project, ["name"] = "agent" }))!["id"]!;
-        var at = new JsonObject { ["project"] = project, ["workspace"] = draft };
+        await Change("project_create_on_workspace", new JsonObject { ["workspace"] = project, ["project"] = project, ["kind"] = kind });
+        var draft = (string)(await Change("draft_create_on_workspace", new JsonObject { ["workspace"] = project, ["name"] = "agent" }))!["id"]!;
+        var at = new JsonObject { ["workspace"] = project, ["draft"] = draft, ["project"] = project };
 
         // the agent reads the draft's files at once, and its write waits for Ana
         Assert.NotEmpty((await Read("file_list_on_workspace", (JsonObject)at.DeepClone()))["files"]!.AsArray());
-        var before = kind == "build" ? (string)(await Read("file_read_on_workspace", new JsonObject { ["project"] = project, ["workspace"] = draft, ["path"] = path }))["content"]! : "";
-        var written = await Change("file_write_on_workspace", new JsonObject { ["project"] = project, ["workspace"] = draft, ["path"] = path, ["content"] = before + "# written by the agent\n" });
+        var before = kind == "build" ? (string)(await Read("file_read_on_workspace", new JsonObject { ["workspace"] = project, ["draft"] = draft, ["project"] = project, ["path"] = path }))["content"]! : "";
+        var written = await Change("file_write_on_workspace", new JsonObject { ["workspace"] = project, ["draft"] = draft, ["project"] = project, ["path"] = path, ["content"] = before + "# written by the agent\n" });
         Assert.Equal(path, (string)written!["path"]!);
-        Assert.True((bool)(await Change("workspace_commit_on_workspace", new JsonObject { ["project"] = project, ["workspace"] = draft, ["message"] = "The agent's change" }))!["committed"]!);
+        Assert.True((bool)(await Change("draft_commit_on_workspace", new JsonObject { ["workspace"] = project, ["draft"] = draft, ["message"] = "The agent's change" }))!["committed"]!);
 
-        var check = await Read("workspace_check_on_workspace", (JsonObject)at.DeepClone());
+        var check = await Read("draft_check_on_workspace", (JsonObject)at.DeepClone());
         Assert.True((bool)check["ok"]!, check.ToJsonString());
         var build = (string)(await Change("build_start_on_workspace", (JsonObject)at.DeepClone()))!["id"]!;
         JsonNode shown = null!;
         for (var i = 0; i < 300; i++)
         {
-            shown = await Read("build_show_on_workspace", new JsonObject { ["project"] = project, ["workspace"] = draft, ["build"] = build });
+            shown = await Read("build_show_on_workspace", new JsonObject { ["workspace"] = project, ["draft"] = draft, ["project"] = project, ["build"] = build });
             if ((string)shown["status"]! is "succeeded" or "failed") break;
             await Task.Delay(100);
         }
         Assert.True((string)shown["status"]! == "succeeded", shown.ToJsonString());
 
         // the Workspace ran each change as Ana, through her own roles there: the draft and its commit are hers
-        var drafts = await Read("workspace_list_on_workspace", new JsonObject { ["project"] = project });
-        var mine = Assert.Single(drafts["workspaces"]!.AsArray())!;
+        var drafts = await Read("draft_list_on_workspace", new JsonObject { ["workspace"] = project });
+        var mine = Assert.Single(drafts["drafts"]!.AsArray())!;
         Assert.Equal(("Ana", true), ((string)mine["owner"]!, (bool)mine["mine"]!));
         var audited = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "file.write.on.workspace")).Select(r => r.Entry).ToList();
         // the project is the call's target, and the file's path is in its details
@@ -157,15 +157,15 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
     [Fact]
     public async Task The_workspaces_record_of_an_agents_call_names_its_client_and_a_persons_own_call_names_none()
     {
-        await Change("project_create_on_workspace", new JsonObject { ["project"] = "regions", ["kind"] = "store" });
-        var draft = (string)(await Change("workspace_create_on_workspace", new JsonObject { ["project"] = "regions", ["name"] = "agent" }))!["id"]!;
-        await Change("file_write_on_workspace", new JsonObject { ["project"] = "regions", ["workspace"] = draft, ["path"] = "models/by-agent.md", ["content"] = "# the agent's\n" });
+        await Change("project_create_on_workspace", new JsonObject { ["workspace"] = "regions", ["project"] = "regions", ["kind"] = "store" });
+        var draft = (string)(await Change("draft_create_on_workspace", new JsonObject { ["workspace"] = "regions", ["name"] = "agent" }))!["id"]!;
+        await Change("file_write_on_workspace", new JsonObject { ["workspace"] = "regions", ["draft"] = draft, ["project"] = "regions", ["path"] = "models/by-agent.md", ["content"] = "# the agent's\n" });
 
         // Ana's own call of the same operation, relayed by the console with no agent behind it
         var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
         var instance = Assert.Single(console.Services.GetRequiredService<ConsoleInstances>().Registry.All());
         var (status, body) = await console.Services.GetRequiredService<ConsoleRelay>().CallOperationAsync(instance, ana.Id, ana.DisplayName, "file", "write",
-            new JsonObject { ["project"] = "regions", ["workspace"] = draft, ["path"] = "models/by-ana.md", ["content"] = "# Ana's\n" }, default);
+            new JsonObject { ["workspace"] = "regions", ["draft"] = draft, ["project"] = "regions", ["path"] = "models/by-ana.md", ["content"] = "# Ana's\n" }, default);
         Assert.True(status == 200, body?.ToJsonString());
 
         // the Workspace recorded both as Ana's; only the agent's names the client it came through
@@ -179,16 +179,16 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
     [Fact]
     public async Task A_denied_step_changes_nothing_on_the_workspace()
     {
-        await Change("project_create_on_workspace", new JsonObject { ["project"] = "territories", ["kind"] = "store" });
-        var draft = (string)(await Change("workspace_create_on_workspace", new JsonObject { ["project"] = "territories", ["name"] = "agent" }))!["id"]!;
-        var at = new JsonObject { ["project"] = "territories", ["workspace"] = draft };
+        await Change("project_create_on_workspace", new JsonObject { ["workspace"] = "territories", ["project"] = "territories", ["kind"] = "store" });
+        var draft = (string)(await Change("draft_create_on_workspace", new JsonObject { ["workspace"] = "territories", ["name"] = "agent" }))!["id"]!;
+        var at = new JsonObject { ["workspace"] = "territories", ["draft"] = draft, ["project"] = "territories" };
         var files = (await Read("file_list_on_workspace", (JsonObject)at.DeepClone()))["files"]!.ToJsonString();
 
-        Assert.Null(await Change("file_write_on_workspace", new JsonObject { ["project"] = "territories", ["workspace"] = draft, ["path"] = "models/extra.md", ["content"] = "no" }, approve: false));
-        Assert.Null(await Change("workspace_abandon_on_workspace", (JsonObject)at.DeepClone(), approve: false));
+        Assert.Null(await Change("file_write_on_workspace", new JsonObject { ["workspace"] = "territories", ["draft"] = draft, ["project"] = "territories", ["path"] = "models/extra.md", ["content"] = "no" }, approve: false));
+        Assert.Null(await Change("draft_abandon_on_workspace", new JsonObject { ["workspace"] = "territories", ["draft"] = draft }, approve: false));
 
         Assert.Equal(files, (await Read("file_list_on_workspace", (JsonObject)at.DeepClone()))["files"]!.ToJsonString());
-        Assert.Empty((await Read("workspace_changes_on_workspace", (JsonObject)at.DeepClone()))["changes"]!.AsArray());
-        Assert.Single((await Read("workspace_list_on_workspace", new JsonObject { ["project"] = "territories" }))["workspaces"]!.AsArray());
+        Assert.Empty((await Read("draft_changes_on_workspace", new JsonObject { ["workspace"] = "territories", ["draft"] = draft }))["changes"]!.AsArray());
+        Assert.Single((await Read("draft_list_on_workspace", new JsonObject { ["workspace"] = "territories" }))["drafts"]!.AsArray());
     }
 }

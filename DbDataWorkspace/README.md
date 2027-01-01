@@ -14,7 +14,7 @@ dbdatakit-workspace pair --host <console address> --token <token|-> --suite-root
 dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration|action] [--template <name>] [--workspace <name> [--path <folder>]] [--repo <server directory>]   # a project in a workspace, with a first commit
 dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration|action] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine as the workspace <id>, in place; it needs workspace.yaml
 dbdatakit-workspace project list [--repo <server directory>]
-dbdatakit-workspace workspace list [--project <id>] [--repo <server directory>]
+dbdatakit-workspace draft list [--workspace <id>] [--repo <server directory>]
 dbdatakit-workspace state init --topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml: the database the server keeps its state in, on SQL Server or PostgreSQL
 dbdatakit-workspace state show [--offline] [--engine sqlserver|postgres] [--repo <server directory>]      # the state database: engine, where each setting came from, namespaces, module versions, pending migrations; creates nothing
 dbdatakit-workspace state test [--repo <server directory>]                   # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
@@ -50,21 +50,48 @@ projects:
 - A draft is a draft of the whole workspace: one branch, `ws/<owner>-<name>`, holds a person's edits to every project of it, and one commit and
   one merge take them all. Each project of the workspace reaches the same drafts.
 - The right to read, and every role a token holds on a project, belong to the workspace: a token scoped to `sales` reads every project of the
-  workspace `sales`.
-- Checking, building, previewing and the other calls of a kind are done project by project, on the project's folder of the draft. A draft's file
-  calls read and write inside the project's folder. Its changes and history are the whole workspace's.
-- A project is served under its name, which is unique on the server. When two workspaces list the same name, neither serves it, and the list
-  of projects names both workspaces.
+  workspace `sales`. A grant names the workspace in the identity's scope kind `project`.
+- Checking, building, previewing and the other calls of a kind are done project by project, on the project's folder of the draft.
+- A project is named by its workspace and its name. The name is unique in its workspace only: the workspaces `sales` and `finance` may each
+  hold a project called `models`, and each is reached through its own workspace.
 
-Today's routes, screens and operations still name a project and its drafts (`/api/v1/projects/{p}/workspaces/{id}`): the project is the one
-the call is about, and `{id}` is a draft of that project's workspace.
+The routes follow that shape. What belongs to the whole workspace is under the draft; what a kind does is under one project of the draft:
 
-Making a project (`POST /api/v1/projects`, `project create`) puts it in a workspace:
+| Route | What it is |
+| --- | --- |
+| `GET /api/v1/workspaces` | the workspaces hosted and their projects |
+| `POST /api/v1/workspaces` | a new workspace: cloned from a git remote, or made with its first project at its root |
+| `POST /api/v1/workspaces/{workspace}/projects` | a new project in a workspace |
+| `PUT /api/v1/workspaces/{workspace}/remote`, `POST .../fetch` | the workspace's git remote |
+| `GET`, `POST /api/v1/workspaces/{workspace}/drafts` | the drafts of the workspace, and a new one |
+| `/api/v1/workspaces/{workspace}/drafts/{draft}/...` | the draft's files by their path in the repository, its changes, history, commit, push, pull, merge and events |
+| `/api/v1/workspaces/{workspace}/drafts/{draft}/projects/{project}/...` | the project's files by their path in its folder, and the kind's calls: check, tests, builds, previews, samples, the sync designer's calls |
 
-- With no `workspace`, the server makes a workspace of the project's name, with the project at its root. For example, `project create orders`
-  makes the repository `projects/orders` with the app template at its root and `workspace.yaml` listing `orders: {kind: app, path: .}`.
-- With a `workspace` the server does not host, it makes that workspace with the project in the folder `path` (the project's name by default).
-- With a `workspace` it hosts, the project's template goes into its folder, its line into `workspace.yaml`, and both are committed on the
+For example, Ada edits `apps/portal/app.yaml` of the workspace `sales` as
+`PUT /api/v1/workspaces/sales/drafts/ada-fix/projects/portal/files/app.yaml`, or as
+`PUT /api/v1/workspaces/sales/drafts/ada-fix/files/apps/portal/app.yaml`; both write the same file. She builds the portal with
+`POST /api/v1/workspaces/sales/drafts/ada-fix/projects/portal/builds` and commits both projects' edits with
+`POST /api/v1/workspaces/sales/drafts/ada-fix/commit`.
+
+The operations agents call take the same names: every input names its `workspace` first, a draft is `draft`, and a kind's operations name the
+`project`. The draft's operations are `draft list|create|abandon|changes|commit|merge|check`; `file list|read|write|delete` take an optional
+`project`, and without one a path is the file's path in the repository.
+
+A project's name is unique in its workspace only, so every address and API value names the workspace and the project apart, never as one
+key. A screen's address is `/<workspace>/<project>/<draft>/...`: Ada's draft `ada-fix` of the project `models` of the workspace `sales` opens at
+`/sales/models/ada-fix/files`, and the project `orders` of a workspace made with it at its root opens at `/orders/orders/ada-fix/files`. The
+console's calls for a project take the same parts: its deploys (`POST /api/deploys`, `deploy create`) name `workspace`, `project` and `draft`, and
+its reads and development logins for a project are under `/api/workspace-catalog/{server}/{workspace}/{project}` and
+`/api/workspace-dev-logins/{server}/{workspace}/{project}`.
+
+Making a project puts it in a workspace:
+
+- `POST /api/v1/workspaces` (and `project create` with no `--workspace`) makes a workspace of the project's name, with the project at its root.
+  For example, `project create orders` makes the repository `projects/orders` with the app template at its root and `workspace.yaml` listing
+  `orders: {kind: app, path: .}`.
+- `POST /api/v1/workspaces/{workspace}/projects` with a workspace the server does not host makes that workspace, with the project in the folder
+  `path` (the project's name by default).
+- With a workspace it hosts, the project's template goes into its folder, its line into `workspace.yaml`, and both are committed on the
   workspace's branch. For example, `project create portal --kind app --workspace sales` adds `portal/` to `sales`, beside its `models/`. A
   workspace that follows a git remote changes only by a draft merged there, so this is refused: the person adds the folder and its line in a
   draft.
@@ -76,13 +103,13 @@ keeps a checkout of the remote's branch in `projects/<id>/`, and that checkout i
 through a pull request, never inside the Workspace.
 
 - **Made from a remote.** On the Workspaces page, **New project**, then **From a git remote**: the address, the branch (the remote's default when left
-  empty) and the login. The server clones the branch into `projects/<id>/`. The same is `POST /api/v1/projects` with `"remote": {"url", "branch", "credential"}`.
-- **Given a remote.** On a project's card, **Give it a git remote** (an administrator's; `PUT /api/v1/projects/{id}/remote`). The project and the remote
+  empty) and the login. The server clones the branch into `projects/<id>/`. The same is `POST /api/v1/workspaces` with `"remote": {"url", "branch", "credential"}`.
+- **Given a remote.** On a project's card, **Give it a git remote** (an administrator's; `PUT /api/v1/workspaces/{workspace}/remote`). The project and the remote
   are brought together without losing a commit: an empty remote, or one behind the project, is pushed the project's branch; a remote ahead of the project
   moves the project forward; a remote and a project that both have commits the other lacks are refused, and nothing changes. **Stop following the remote**
   (`{"remote": null}`) leaves the project in the Workspace only, and its drafts are merged there again.
 - **The remote has moved.** The project's card fetches the remote when it opens and says when the remote has new commits; a fetch is answered from
-  memory for 30 seconds after the last one (`POST /api/v1/projects/{id}/fetch`). A fetch that fails is shown on the card with its reason. A draft's
+  memory for 30 seconds after the last one (`POST /api/v1/workspaces/{workspace}/fetch`). A fetch that fails is shown on the card with its reason. A draft's
   Changes tab says how many of the project's commits the draft does not have.
 - **Updating a draft.** **Update from the project** (the owner's, author role; `POST .../{id}/pull`) fetches the remote and merges its branch into the
   draft. A file both sides changed is left with both texts between `<<<<<<<`, `=======` and `>>>>>>>`, and the Changes tab lists it until the markers are
@@ -111,8 +138,8 @@ opens the pull request.
 
 A draft is edited in two areas, the same two for every kind of project, each with its own address and its own entries in the project's navigation:
 
-- **Files** is the stock editor every kind has: the file tree, each file as the form generated from its format's schema or as YAML in the code editor, and the draft's tabs (Changes, Check, the kind's own tabs, Builds, History). Every file of every project can always be read and changed here. Its addresses are `/:project/:draft/files/...` (a file's path after `files/`).
-- **Designer** is the kind's own designed screens: pages laid out around what the person authors rather than around files (for a sync project, each replication's page with its tabs and the table mappings with the source and target side by side). A Designer reads and writes the same files of the same draft; it adds no format of its own. Its addresses are `/:project/:draft/designer/...`, and its navigation entries are the kind's own (for a sync project, the project's replications and **New replication**).
+- **Files** is the stock editor every kind has: the file tree, each file as the form generated from its format's schema or as YAML in the code editor, and the draft's tabs (Changes, Check, the kind's own tabs, Builds, History). Every file of every project can always be read and changed here. Its addresses are `/:workspace/:project/:draft/files/...` (a file's path after `files/`).
+- **Designer** is the kind's own designed screens: pages laid out around what the person authors rather than around files (for a sync project, each replication's page with its tabs and the table mappings with the source and target side by side). A Designer reads and writes the same files of the same draft; it adds no format of its own. Its addresses are `/:workspace/:project/:draft/designer/...`, and its navigation entries are the kind's own (for a sync project, the project's replications and **New replication**).
 
 The person moves between the two by clicking: a file in the Files tree, a replication or a mapping under Designer, or a link one area gives to the other. Nothing is remembered per person and there is no switch to set: the address alone says which area and which place is open, so a reload or a shared link opens the same one. A kind without a Designer shows only Files; a draft of a kind with one opens on its Designer, always: the landing page is fixed by the kind, not a choice stored per person or per draft (a person who wants Files clicks it, or keeps a link to a `files/` address).
 
@@ -124,7 +151,7 @@ Example: in the sync project `erp-sync`, an engineer opens the draft `add-order-
 
 A kind's Designer is a web package of its own, registered with `@dbdatakit/workspace` (a component, its routes and its navigation entries), built and tested on its own; components any product uses go to `@dbdatakit/shell`. The sync Designer is `@dbdatakit/sync-ui` (`Shared/web/sync-ui`, an npm workspace like `store-ui`): the Sync server's authoring screens of a replication, restored, with everything that watched or operated a running replication left out. Why a package rather than a folder of the Workspace's: the Workspace's own package stays the frame and Files, and a later pass can put the screens that watch a replication beside the authoring ones for the console's Runner pages.
 
-The sync Designer's server calls are answered in the Workspace's own process, from Sync's libraries under `Shared/src/DbDataKit.Sync.*`, so the column picker can ask as the person types. No call opens a database, and none runs a child process. Each is a route of a sync draft, `/api/v1/projects/{project}/workspaces/{id}/sync/...`:
+The sync Designer's server calls are answered in the Workspace's own process, from Sync's libraries under `Shared/src/DbDataKit.Sync.*`, so the column picker can ask as the person types. No call opens a database, and none runs a child process. Each is a route of a sync draft, `/api/v1/workspaces/{workspace}/drafts/{draft}/projects/{project}/sync/...`:
 
 | Route | Role | What it answers |
 | --- | --- | --- |
@@ -512,7 +539,7 @@ Kept per service in the state database (`DbDataKit.State`, `WorkspaceModule`): `
 Every call needs the console's suite certificate and a token it issued; the roles are the suite's (`DbDataKit.Web`). A role a call needs in a project is a role the person
 holds on the whole server or in that project.
 
-These calls of the screens run the Workspace's operations: a project's drafts (list, make, abandon), a draft's files (list, read, write, delete), its
+These calls of the screens run the Workspace's operations: a workspace's drafts (list, make, abandon), a draft's files (list, read, write, delete), its
 commit and its check. The operation checks the role, as it does for an agent's call ([docs/agent-tools.md](../docs/agent-tools.md#who-may-run-an-operation)).
 A call without the role answers 403 with the operation's sentence, such as "'file write' needs 'author' on project 'orders', and bo holds viewer
 there. Nothing ran.", and the management audit in the state records the refusal ([docs/configuration.md](../docs/configuration.md#where-each-dbdatakit-service-keeps-its-audit)). `admin` holds every role, on these calls and on the others. A refusal the operation does not classify (a draft name that is not valid or
@@ -522,24 +549,26 @@ is taken, a file that is not text) answers 422 with its sentence, and a file ove
 | --- | --- |
 | `GET /api/v1/info` | any |
 | `GET /api/v1/project-kinds` | viewer (the kinds of project, what each publishes as and to which product; plan 33 SC20a) |
-| `GET .../{id}/check` (under `/api/v1/projects/{project}/workspaces`) | viewer (the draft checked by its kind's validators: diagnostics with file and line) |
-| `POST .../{id}/conversations/test` `{path?}`, `POST .../{id}/knowledge/preview` `{path, content?}` | viewer (an agent project's scripted conversations, and which agents a knowledge file reaches; nothing is changed) |
-| `GET /api/v1/projects` | viewer (a token scoped to some projects lists those) |
-| `POST /api/v1/projects` `{id, title?, kind?, template?, remote?}` | admin (`remote`: `{url, branch?, credential?}`, cloned through the outbound list) |
-| `PUT /api/v1/projects/{project}/remote` `{remote}` | admin (gives the project a git remote, changes it, or takes it away with `null`) |
-| `POST /api/v1/projects/{project}/fetch` | viewer (fetches the project's remote; answered from memory within 30 seconds of the last fetch) |
-| `GET\|POST /api/v1/projects/{project}/workspaces`, `DELETE .../{id}` | viewer; author to make one; the owner abandons theirs |
-| `GET .../{id}/files`, `GET .../{id}/files/{path}`, `GET .../{id}/changes`, `GET .../{id}/history`, `GET .../{id}/events` | viewer |
-| `PUT .../{id}/files/{path}` `{content}`, `DELETE .../{id}/files/{path}`, `POST .../{id}/move` `{from, to}` | author, the owner (text files of at most 1 MiB, a larger one answered 413; a path stays inside the draft and never names `.git`; saves are not history, the commit is) |
-| `POST .../{id}/recordings` `{path, content}` | author, the owner: a Runner's recording of a run added to the draft's tests; the path is under `tests/`, and the text must read as an `http-recording/1` file that holds no credential ([Recordings of a run](../docs/integrations.md#recordings-of-a-run)) |
-| `POST .../{id}/commit`, `POST .../{id}/push` | author, the owner |
-| `POST .../{id}/pull`, `POST .../{id}/pull/abort` | author, the owner (the draft updated from its project, from the remote first; undone) |
-| `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to and answers the pull request's page; never merged here) |
-| `POST .../{id}/sync-sample` `{replication, seed?, scale?, limit?}` | viewer (a sync draft's sample source tables of one replication, typed by its `catalog-cache.yaml`: each table's file, connection, mappings, row count and first `limit` rows (50; 1 to 500); `scale` 1 to 10,000 (100); nothing is written) |
-| `POST .../{id}/seeds` `{limit?}` | viewer (a build or store draft's seeds run as a deploy runs them: the tables a seed can fill, each seed's rows, at most `limit` of them (50; 1 to 500), and its delete guard; nothing is written) |
-| `GET .../{id}/builds/{build}/contents`, `GET .../{id}/builds/{build}/files/{sha256}` | viewer (what a build holds to send, its record and each file by hash: what the console reads to deploy it) |
+| `GET .../{project}/check` (under `/api/v1/workspaces/{workspace}/drafts/{draft}/projects`) | viewer (the project of the draft checked by its kind's validators: diagnostics with file and line) |
+| `POST .../{project}/conversations/test` `{path?}`, `POST .../{project}/knowledge/preview` `{path, content?}` | viewer (an agent project's scripted conversations, and which agents a knowledge file reaches; nothing is changed) |
+| `GET /api/v1/workspaces` | viewer (a token scoped to some workspaces lists those and their projects) |
+| `POST /api/v1/workspaces` `{id, title?, kind?, template?}` or `{id, remote}` | admin (a workspace with its first project at its root; `remote`: `{url, branch?, credential?}`, cloned through the outbound list) |
+| `POST /api/v1/workspaces/{workspace}/projects` `{id, title?, kind?, template?, path?}` | admin (a project in the workspace, which is made when the server does not host it) |
+| `GET /api/v1/workspaces/{workspace}/projects/{project}` | viewer (one project's record) |
+| `PUT /api/v1/workspaces/{workspace}/remote` `{remote}` | admin (gives the workspace a git remote, changes it, or takes it away with `null`) |
+| `POST /api/v1/workspaces/{workspace}/fetch` | viewer (fetches the workspace's remote; answered from memory within 30 seconds of the last fetch) |
+| `GET\|POST /api/v1/workspaces/{workspace}/drafts`, `DELETE .../{draft}` | viewer; author to make one; the owner abandons theirs |
+| `GET .../{draft}/files`, `GET .../{draft}/files/{path}`, `GET .../{draft}/changes`, `GET .../{draft}/history`, `GET .../{draft}/events` | viewer (the files also under `.../{draft}/projects/{project}/files`, by their path in the project's folder) |
+| `PUT .../files/{path}` `{content}`, `DELETE .../files/{path}`, `POST .../move` `{from, to}` | author, the owner (text files of at most 1 MiB, a larger one answered 413; a path stays inside the draft and never names `.git`; saves are not history, the commit is) |
+| `POST .../{project}/recordings` `{path, content}` | author, the owner: a Runner's recording of a run added to the draft's tests; the path is under `tests/`, and the text must read as an `http-recording/1` file that holds no credential ([Recordings of a run](../docs/integrations.md#recordings-of-a-run)) |
+| `POST .../{draft}/commit`, `POST .../{draft}/push` | author, the owner |
+| `POST .../{draft}/pull`, `POST .../{draft}/pull/abort` | author, the owner (the draft updated from its workspace's branch, from the remote first; undone) |
+| `POST .../{draft}/merge` | approver (a workspace that follows a git remote is pushed to and answers the pull request's page; never merged here) |
+| `POST .../{project}/sync-sample` `{replication, seed?, scale?, limit?}` | viewer (a sync draft's sample source tables of one replication, typed by its `catalog-cache.yaml`: each table's file, connection, mappings, row count and first `limit` rows (50; 1 to 500); `scale` 1 to 10,000 (100); nothing is written) |
+| `POST .../{project}/seeds` `{limit?}` | viewer (a build or store draft's seeds run as a deploy runs them: the tables a seed can fill, each seed's rows, at most `limit` of them (50; 1 to 500), and its delete guard; nothing is written) |
+| `GET .../{project}/builds/{build}/contents`, `GET .../{project}/builds/{build}/files/{sha256}` | viewer (what a build holds to send, its record and each file by hash: what the console reads to deploy it) |
 | `GET /api/v1/operations` | viewer (the Workspace's operations, with their roles, traits and schemas: what the console offers to agents) |
-| `POST /api/v1/operations/{noun}/{verb}` | the needs the operation lists: a role on the whole server, or in the project its `project` input names (a person's call; the console's own token is refused) |
+| `POST /api/v1/operations/{noun}/{verb}` | the needs the operation lists: a role on the whole server, or in the workspace its `workspace` input names (a person's call; the console's own token is refused) |
 | `GET /api/v1/state` and the maintenance calls | the shared state API (`DbDataKit.State.Api`) |
 
 A build of a project whose kind produces something to publish (`build`, `sync`, `store`, `integration`) is the kind's check followed by its artifact in `builds/<project>/<id>/artifact/` (`package.yaml` and `files/` for a Runner, `models/` for a Gateway); the console deploys it to a Runner or a Gateway as the person (`POST /api/deploys`). The calls that sent a build, ran its tasks, read a Gateway's catalog or kept publisher keys answer `410 Gone` with the console's call to use instead ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)).
@@ -548,15 +577,15 @@ The `integration` kind is a manifest (`package.yaml`), job classes in `src/*.csx
 
 The `sync` kind is checked and packaged in the server's own process with Sync's packaging library (`DbDataKit.Sync.Packaging`); the server does not need `dbdatasync`. The check reads every file of the draft with the readers a Runner uses, compiles and runs nothing, and reads no secret. The package holds a task per replication, the set's own manual tasks (`provision`, `preflight`, `preview`, `try-strategy`, `discover`, `describe`, `library-validate`) and the libraries the set's connections need, restored for the platform the Workspace server runs on, or for the one `runner_platform` in `server.yaml` names. It accepts the Sync runtime of the Workspace server's own release line: a Workspace server of version 2026.12.3 makes packages that need `dbdatasync-runtime` 2026.12.x, and a Runner whose channel has only `dbdatasync-runtime` 2026.11.4 refuses the version and names the runtime it needs. Install the Workspace and the Runners of an install from the same release. The Scripts tab's list and the Provisioning tab's plan are read with Sync's own code in the same process, from the draft in place. Example: Ana builds the draft `add-order-lines` of `erp-sync`, whose target is SQL Server, on a Workspace server that runs on Linux; the build's package carries Microsoft.Data.SqlClient for `linux-x64`, and a Runner on Linux runs it.
 
-The operations are the life of a project from a draft to a build: `project list|create`, `workspace list|create|abandon|changes|commit|merge|check`,
+The operations are the life of a project from a draft to a build: `project list|create`, `draft list|create|abandon|changes|commit|merge|check`,
 `file list|read|write|delete`, `recording add` and `build start|show` (`WorkspaceOperations` in `DbDataKit.Authoring.Server`). They do the same work as the routes
-above and record a draft's events the same way; each call is written to the management audit in the state as the person's (`file.write`, the project as its
+above and record a draft's events the same way; each call is written to the management audit in the state as the person's (`file.write`, the workspace as its
 target, the file's path in its details, `ok` or the refusal). The console offers them to an outside agent on its MCP endpoint as `file_write_on_workspace` and so on, and sends a call here once
 the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspaces-tools)). Example: `POST /api/v1/operations/file/write` with
-`{"project":"territories","workspace":"<draft id>","path":"models/regions.yaml","content":"..."}` writes the file as the person the token
-names, and is refused with "A workspace is its owner's." when the draft is someone else's.
+`{"workspace":"territories","draft":"<draft id>","project":"territories","path":"models/regions.yaml","content":"..."}` writes the file as the
+person the token names, and is refused with "A draft is its owner's." when the draft is someone else's.
 
-The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 71 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. A route the table leaves out is refused at the console (403) for everyone, so a screen that calls it fails; the test `WorkspaceRelayTableTests` in `DbDataKit.Server.Tests` builds a Workspace server and fails when a route it maps is neither in the table nor listed there as one the console does not relay (`/api/v1/info`, one project's record, a move of the state, and the operations, which the console runs itself for its agents). The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
+The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 79 routes, each with its role, checked at the relay against what the person holds, in the route's workspace too, and by the server again), not the whole API. A route the table leaves out is refused at the console (403) for everyone, so a screen that calls it fails; the test `WorkspaceRelayTableTests` in `DbDataKit.Server.Tests` builds a Workspace server and fails when a route it maps is neither in the table nor listed there as one the console does not relay (`/api/v1/info`, one project's record, a move of the state, and the operations, which the console runs itself for its agents). The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
 
 ## Build and test
 

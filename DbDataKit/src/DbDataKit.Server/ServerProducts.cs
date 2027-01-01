@@ -264,12 +264,12 @@ public static class ServerProducts
     public const string GroupKeySendRoute = "api/v1/group/key/send";
 
     /// <summary>
-    /// The relay's table for a Workspace server, route by route: what a screen calls, and the role the call needs. Only these pass: a call this table does not name is refused whoever signed in. <c>{p}</c> is a project, <c>{id}</c> a workspace and
-    /// <c>{b}</c> a build.
+    /// The relay's table for a Workspace server, route by route: what a screen calls, and the role the call needs. Only these pass: a call this table does not name is refused whoever signed in. <c>{w}</c> is a workspace, <c>{d}</c> a
+    /// draft of it, <c>{p}</c> a project of it and <c>{b}</c> a build.
     /// </summary>
     public static IReadOnlyList<(string Method, string Route, ServerRole Needed)> WorkspaceRoutes { get; } =
     [
-        ("GET", "api/v1/projects", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces", ServerRole.Viewer),
         ("GET", "api/v1/certificate", ServerRole.Viewer),   // UI10: days left and subject of the certificate it presents, for Monitoring
         ("GET", "api/v1/links", ServerRole.Viewer),         // the health of its links to the console, for Monitoring
         ("GET", "api/v1/failures/{id}", ServerRole.Admin),  // the detail of one of its failures by id (the exceptions, the stacks), for an administrator
@@ -281,81 +281,89 @@ public static class ServerProducts
         ("GET", "api/v1/outbound", ServerRole.Viewer),
         ("POST", "api/v1/outbound/check", ServerRole.Admin),
         ("PUT", "api/v1/outbound", ServerRole.Admin),
-        ("POST", "api/v1/projects", ServerRole.Admin),
-        ("PUT", "api/v1/projects/{p}/remote", ServerRole.Admin),   // a project's git remote: given, changed or taken away
-        ("POST", "api/v1/projects/{p}/fetch", ServerRole.Viewer),   // a fetch of a project's git remote: whether it has moved
-        ("GET", "api/v1/projects/{p}/workspaces", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces", ServerRole.Author),
-        ("DELETE", "api/v1/projects/{p}/workspaces/{id}", ServerRole.Author),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/events", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces", ServerRole.Admin),   // a workspace cloned from a git remote
+        ("POST", "api/v1/workspaces/{w}/projects", ServerRole.Admin),   // a new project, in a new workspace or a new folder of one
+        ("PUT", "api/v1/workspaces/{w}/remote", ServerRole.Admin),   // a workspace's git remote: given, changed or taken away
+        ("POST", "api/v1/workspaces/{w}/fetch", ServerRole.Viewer),   // a fetch of a workspace's git remote: whether it has moved
+        ("GET", "api/v1/workspaces/{w}/drafts", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts", ServerRole.Author),
+        ("DELETE", "api/v1/workspaces/{w}/drafts/{d}", ServerRole.Author),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/events", ServerRole.Viewer),
         // GP35a: the files of a draft, what changed in it, its history, and the git steps; the server limits a path again (inside the draft, no .git, text of at most 1 MiB)
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/files", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/files/{path}", ServerRole.Viewer),
-        ("PUT", "api/v1/projects/{p}/workspaces/{id}/files/{path}", ServerRole.Author),
-        ("DELETE", "api/v1/projects/{p}/workspaces/{id}/files/{path}", ServerRole.Author),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/move", ServerRole.Author),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/recordings", ServerRole.Author),     // a Runner's recording of a run added to the draft's tests
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/changes", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/history", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/file-history/{path}", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/file-at/{sha}/{path}", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/commit", ServerRole.Author),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/push", ServerRole.Author),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/pull", ServerRole.Author),   // a draft updated from its project, from its remote first
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/pull/abort", ServerRole.Author),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/merge", ServerRole.Approver),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/files", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/files", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/files/{path}", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/files/{path}", ServerRole.Viewer),
+        ("PUT", "api/v1/workspaces/{w}/drafts/{d}/files/{path}", ServerRole.Author),
+        ("PUT", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/files/{path}", ServerRole.Author),
+        ("DELETE", "api/v1/workspaces/{w}/drafts/{d}/files/{path}", ServerRole.Author),
+        ("DELETE", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/files/{path}", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/move", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/move", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/recordings", ServerRole.Author),     // a Runner's recording of a run added to the draft's tests
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/changes", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/history", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/file-history/{path}", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/file-history/{path}", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/file-at/{sha}/{path}", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/file-at/{sha}/{path}", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/commit", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/push", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/pull", ServerRole.Author),   // a draft updated from its project, from its remote first
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/pull/abort", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/merge", ServerRole.Approver),
         // GP35b: what a server can build with (the package store and what is missing), the builds of a draft and each one's result, the preview of a build (read only, a sandbox with no network) and its publish to a Gateway
         // plan 33 SC20a: the kinds of project (what a new project can be and where each publishes) and the check of a draft by its kind's validators
         ("GET", "api/v1/project-kinds", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/check", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix", ServerRole.Viewer),   // the support matrix for the engines of a Build draft's connections
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns", ServerRole.Viewer),   // the column types of a native model's described query, written by the person's next save
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/tests", ServerRole.Author),   // an integration draft's tests, run in the Workspace's sandbox
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/conversations/test", ServerRole.Viewer),   // an agent draft's scripted conversations, run with no model, nothing changed
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/knowledge/preview", ServerRole.Viewer),   // which agents a knowledge file of an agent draft reaches, read only
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/compile", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sample", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/store-sample", ServerRole.Viewer),   // a store draft's sample rows per entity (the Sample tab), made on a copy, read only
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync-sample", ServerRole.Viewer),   // a sync draft's sample source tables of one replication (the Sample tab), read only
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/import-preview", ServerRole.Viewer),   // plan 33 SC20k: the mapped models the catalog cache would make, on a copy
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/lineage", ServerRole.Viewer),   // plan 33 SC20h: the column lineage of a Build draft, read only
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/seeds", ServerRole.Viewer),   // a build or store draft's seeds run as a deploy would run them, read only, no target opened
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/check", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/matrix", ServerRole.Viewer),   // the support matrix for the engines of a Build draft's connections
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/model-columns", ServerRole.Viewer),   // the column types of a native model's described query, written by the person's next save
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/tests", ServerRole.Author),   // an integration draft's tests, run in the Workspace's sandbox
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/conversations/test", ServerRole.Viewer),   // an agent draft's scripted conversations, run with no model, nothing changed
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/knowledge/preview", ServerRole.Viewer),   // which agents a knowledge file of an agent draft reaches, read only
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/compile", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/lowered", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sample", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/store-sample", ServerRole.Viewer),   // a store draft's sample rows per entity (the Sample tab), made on a copy, read only
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync-sample", ServerRole.Viewer),   // a sync draft's sample source tables of one replication (the Sample tab), read only
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/import-preview", ServerRole.Viewer),   // plan 33 SC20k: the mapped models the catalog cache would make, on a copy
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/lineage", ServerRole.Viewer),   // plan 33 SC20h: the column lineage of a Build draft, read only
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/seeds", ServerRole.Viewer),   // a build or store draft's seeds run as a deploy would run them, read only, no target opened
         // a Sync draft's scripts (read), and the test of one, which the Workspace runs in its sandbox against generated input
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/scripts", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/scripts/{name}/test", ServerRole.Author),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/scripts", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/scripts/{name}/test", ServerRole.Author),
         // plan 33 SC22j: the provisioning plan of a Sync draft from its catalog cache (offline, read only)
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/provisioning-plan", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/provisioning-plan", ServerRole.Viewer),
         // the sync Designer's questions of a draft, answered by the Workspace from Sync's libraries and the draft's catalog cache: the script slots, a connection's
         // capabilities and a mapping's inferred types and key (read), and Create mappings, whose files the author keeps as unsaved edits
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/sync/script-slots", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync/capabilities", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync/inferred-columns", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync/bulk-create", ServerRole.Author),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/script-slots", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/capabilities", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/inferred-columns", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/bulk-create", ServerRole.Author),
         // a Sync draft's libraries and drivers (read; install, restore and uninstall write into the draft) and its lineage (read), with Sync's own code in the Workspace's process
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/sync/libraries", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync/libraries/install", ServerRole.Author),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync/libraries/sync", ServerRole.Author),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync/libraries/uninstall", ServerRole.Author),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/sync/drivers", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync/drivers/install", ServerRole.Author),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync/drivers/uninstall", ServerRole.Author),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync/lineage", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/libraries", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/libraries/install", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/libraries/sync", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/libraries/uninstall", ServerRole.Author),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/drivers", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/drivers/install", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/drivers/uninstall", ServerRole.Author),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/sync/lineage", ServerRole.Viewer),
         ("GET", "api/v1/app-build", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/builds", ServerRole.Author),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/builds", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/builds/{b}", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/builds/{b}/preview", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/builds/{b}/preview/{path}", ServerRole.Viewer),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/builds", ServerRole.Author),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/builds", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/builds/{b}", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/builds/{b}/preview", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/builds/{b}/preview/{path}", ServerRole.Viewer),
         // what a build holds to send and its record, and each file by hash: what the console reads to deploy a build as the person
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/builds/{b}/contents", ServerRole.Viewer),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/builds/{b}/files/{name}", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/builds/{b}/contents", ServerRole.Viewer),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/builds/{b}/files/{name}", ServerRole.Viewer),
         // the Workspace server sends no build to a Runner or a Gateway, runs no task there and reads no Gateway's catalog: the console does that itself as the person
         // (/api/deploys, /api/workspace-catalog)
     ];
 
     private static readonly IReadOnlyList<(string Method, Regex Pattern, ServerRole Needed)> WorkspaceTable =
-        [.. WorkspaceRoutes.Select(r => (r.Method, new Regex("^" + r.Route.Replace("{p}", "(?<p>[A-Za-z0-9._-]+)").Replace("{id}", "[A-Za-z0-9._-]+").Replace("{b}", "[0-9A-Fa-f-]{36}").Replace("{sha}", "[0-9A-Fa-f]{7,40}").Replace("{name}", "[A-Za-z0-9_-]+").Replace("{path}", ".+") + "/?$", RegexOptions.CultureInvariant), r.Needed))];
+        [.. WorkspaceRoutes.Select(r => (r.Method, new Regex("^" + r.Route.Replace("{w}", "(?<w>[A-Za-z0-9._-]+)").Replace("{d}", "[A-Za-z0-9._-]+").Replace("{id}", "[A-Za-z0-9._-]+").Replace("{p}", "[A-Za-z0-9._-]+").Replace("{b}", "[0-9A-Fa-f-]{36}").Replace("{sha}", "[0-9A-Fa-f]{7,40}").Replace("{name}", "[A-Za-z0-9_-]+").Replace("{path}", ".+") + "/?$", RegexOptions.CultureInvariant), r.Needed))];
 
     /// <summary>The role the relay requires of the signed-in person for a call to a server of this product, or null when the relay does not pass the call (or, for a product whose server alone decides, does not judge it).</summary>
     public static ServerRole? RoleNeeded(string? product, string method, string path)
@@ -368,27 +376,31 @@ public static class ServerProducts
     }
 
     /// <summary>
-    /// The routes of <see cref="WorkspaceRoutes"/> a Workspace server answers by running its operations: the drafts of a project, a draft's files, its commit and its check. The relay passes them
+    /// The routes of <see cref="WorkspaceRoutes"/> a Workspace server answers by running its operations: the drafts of a workspace, a draft's files, its commit, and a project's check and its kind's calls. The relay passes them
     /// on without judging the person's role, so a call without the role reaches the operation, which refuses it with the sentence an agent's call gets and records it.
     /// Design: docs/agent-tools.md#who-may-run-an-operation
     /// </summary>
     public static IReadOnlyList<(string Method, string Route)> WorkspaceOperationRoutes { get; } =
     [
-        ("GET", "api/v1/projects/{p}/workspaces"),
-        ("POST", "api/v1/projects/{p}/workspaces"),
-        ("DELETE", "api/v1/projects/{p}/workspaces/{id}"),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/files"),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/files/{path}"),
-        ("PUT", "api/v1/projects/{p}/workspaces/{id}/files/{path}"),
-        ("DELETE", "api/v1/projects/{p}/workspaces/{id}/files/{path}"),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/commit"),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/check"),
-        ("GET", "api/v1/projects/{p}/workspaces/{id}/matrix"),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/model-columns"),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/tests"),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/conversations/test"),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/knowledge/preview"),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/scripts/{name}/test"),
+        ("GET", "api/v1/workspaces/{w}/drafts"),
+        ("POST", "api/v1/workspaces/{w}/drafts"),
+        ("DELETE", "api/v1/workspaces/{w}/drafts/{d}"),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/files"),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/files"),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/files/{path}"),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/files/{path}"),
+        ("PUT", "api/v1/workspaces/{w}/drafts/{d}/files/{path}"),
+        ("PUT", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/files/{path}"),
+        ("DELETE", "api/v1/workspaces/{w}/drafts/{d}/files/{path}"),
+        ("DELETE", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/files/{path}"),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/commit"),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/check"),
+        ("GET", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/matrix"),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/model-columns"),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/tests"),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/conversations/test"),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/knowledge/preview"),
+        ("POST", "api/v1/workspaces/{w}/drafts/{d}/projects/{p}/scripts/{name}/test"),
     ];
 
     /// <summary>Whether a call to a server of this product is one the server decides through its operations (<see cref="WorkspaceOperationRoutes"/>), so the relay does not judge the person's role first.</summary>
@@ -403,13 +415,13 @@ public static class ServerProducts
         return false;
     }
 
-    /// <summary>The project a Workspace route names, for the person's roles in that project; null for a route about the server.</summary>
-    public static string? ProjectOf(string? product, string method, string path)
+    /// <summary>The workspace a Workspace route names, for the person's roles in that workspace (their grants of kind <c>project</c> named by it); null for a route about the server.</summary>
+    public static string? WorkspaceOf(string? product, string method, string path)
     {
         if (product != Workspace) return null;
         var route = path.Split('?', 2)[0];
         foreach (var (verb, pattern, _) in WorkspaceTable)
-            if (string.Equals(verb, method, StringComparison.OrdinalIgnoreCase) && pattern.Match(route) is { Success: true } m && m.Groups["p"].Success) return m.Groups["p"].Value;
+            if (string.Equals(verb, method, StringComparison.OrdinalIgnoreCase) && pattern.Match(route) is { Success: true } m && m.Groups["w"].Success) return m.Groups["w"].Value;
         return null;
     }
 
@@ -417,7 +429,7 @@ public static class ServerProducts
     public static string RefusalFor(string? product, string name) =>
         IsOdbcProxy(product) ? $"{name} is an ODBC proxy: the console relays only its status, its sources (read, change, remove, test), its audit and the detail of its failures."
         : product == Workspace
-        ? $"{name} is a Workspace server: the console relays only the calls its screens make (projects, workspaces and their files, changes, history, commit, push and merge, builds and previews). The console deploys a build, runs its tasks and reads a Gateway's catalog itself: POST /api/deploys, /api/deploys/{{id}}/..., /api/workspace-catalog/..."
+        ? $"{name} is a Workspace server: the console relays only the calls its screens make (workspaces and their projects, drafts and their files, changes, history, commit, push and merge, builds and previews). The console deploys a build, runs its tasks and reads a Gateway's catalog itself: POST /api/deploys, /api/deploys/{{id}}/..., /api/workspace-catalog/..."
         : $"{name} is a runner: the console relays only its management calls (status, instances, runs, tasks, packages and their life cycle).";
 
     /// <summary>A relayed path as it goes to the server: each part escaped, because the relay holds the decoded one and a file name may hold <c>#</c>, <c>?</c> or <c>%</c>.</summary>

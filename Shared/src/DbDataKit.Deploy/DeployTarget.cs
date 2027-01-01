@@ -59,11 +59,28 @@ public static class DeployRoutes
 }
 
 /// <summary>
-/// Where a deployed version came from, in a form the Runner's screens make a link of: the token <c>[workspace:&lt;instance&gt;/&lt;project&gt;/&lt;workspace&gt;]</c> at the end of the version's note, each part escaped as a URL path segment.
-/// The console's address of the workspace is <c>/servers/&lt;instance&gt;/&lt;project&gt;/&lt;workspace&gt;</c>; <c>Shared/web/runner/src/origin.ts</c> reads the token.
+/// The Workspace server's routes of a project, from the workspace and the project's name, each escaped as one path segment. A project's name is unique in its workspace only, so every
+/// address, API value and record names both.
+/// Design: DbDataWorkspace/README.md#workspaces-and-projects
+/// </summary>
+public static class WorkspaceProjectRoutes
+{
+    /// <summary>The Workspace server's route of one project of a draft: <c>api/v1/workspaces/{workspace}/drafts/{draft}/projects/{project}</c>.</summary>
+    public static string DraftPath(string workspace, string project, string draft) =>
+        $"api/v1/workspaces/{Uri.EscapeDataString(workspace)}/drafts/{Uri.EscapeDataString(draft)}/projects/{Uri.EscapeDataString(project)}";
+
+    /// <summary>The Workspace server's route of one project: <c>api/v1/workspaces/{workspace}/projects/{project}</c>.</summary>
+    public static string ProjectPath(string workspace, string project) =>
+        $"api/v1/workspaces/{Uri.EscapeDataString(workspace)}/projects/{Uri.EscapeDataString(project)}";
+}
+
+/// <summary>
+/// Where a deployed version came from, in a form the Runner's screens make a link of: the token <c>[workspace:&lt;instance&gt;/&lt;workspace&gt;/&lt;project&gt;/&lt;draft&gt;]</c> at the end of the version's note, each
+/// part escaped as a URL path segment. The console's address of the draft's page for the project is <c>/servers/&lt;instance&gt;/&lt;workspace&gt;/&lt;project&gt;/&lt;draft&gt;</c>;
+/// <c>Shared/web/runner/src/origin.ts</c> reads the token.
 /// </summary>
 public static class DeployOrigin
 {
-    public static string Token(string instanceId, string project, string workspace) =>
-        $"[workspace:{Uri.EscapeDataString(instanceId)}/{Uri.EscapeDataString(project)}/{Uri.EscapeDataString(workspace)}]";
+    public static string Token(string instanceId, string workspace, string project, string draft) =>
+        $"[workspace:{Uri.EscapeDataString(instanceId)}/{Uri.EscapeDataString(workspace)}/{Uri.EscapeDataString(project)}/{Uri.EscapeDataString(draft)}]";
 }

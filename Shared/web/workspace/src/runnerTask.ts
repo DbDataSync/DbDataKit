@@ -4,14 +4,14 @@
 import { channelNameProblem, DEV } from '@dbdatakit/shell'
 import type { BuildDetail, BuildSummary } from './api'
 import type { RunAnswer } from './authoringReads'
-import type { DeployAnswer, DeployBody, RunnerVersion } from './deploys'
+import { deployPlace, type DeployAnswer, type DeployBody, type RunnerVersion } from './deploys'
 import { BUILD_STATUS, buildBusy } from './model'
 
 /** The channel a task stages in when the draft was never deployed to a Runner. */
 export const DEFAULT_TASK_CHANNEL = DEV
 
 /** Where a task runs: the Workspace server (the console's id), the draft, and the Runner (the console's id) and channel it is staged in. */
-export interface RunnerTaskPlace { workspaceServer: string; project: string; workspace: string; runner: string; channel: string }
+export interface RunnerTaskPlace { workspaceServer: string; project: string; draft: string; runner: string; channel: string }
 
 /** What a task's run is doing now, for the words beside the button. */
 export type RunnerTaskPhase = 'building' | 'staging' | 'running'
@@ -60,16 +60,16 @@ export async function runTaskOnRunner<T>(calls: RunnerTaskCalls<T>, place: Runne
   if (refused) throw new Error(refused)
 
   onPhase('building')
-  let build = await calls.requestBuild(place.project, place.workspace)
+  let build = await calls.requestBuild(place.project, place.draft)
   for (let waited = 0; buildBusy(build.status); waited += POLL_MS) {
     if (waited > BUILD_LIMIT_MS) throw new Error(`Build ${build.id} has not ended after ${BUILD_LIMIT_MS / 60_000} minutes; see the Builds tab.`)
     await calls.wait(POLL_MS)
-    build = (await calls.build(place.project, place.workspace, build.id)).build
+    build = (await calls.build(place.project, place.draft, build.id)).build
   }
   if (build.status !== BUILD_STATUS.succeeded) throw new Error(`The draft did not build, so ${notRun}: ${build.message ?? build.status}`)
 
   onPhase('staging')
-  const staged = await calls.deploy({ workspaceServer: place.workspaceServer, project: place.project, workspace: place.workspace, build: build.id, target: place.runner, channel: place.channel, serve: false, note })
+  const staged = await calls.deploy({ ...deployPlace(place.workspaceServer, place.project, place.draft), build: build.id, target: place.runner, channel: place.channel, serve: false, note })
 
   onPhase('running')
   const deploy = staged.deploy.id

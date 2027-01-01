@@ -21,10 +21,10 @@ public sealed class WorkspaceBuildLibraryTests
     public async Task A_compile_with_no_SQL_library_names_the_library_and_the_script_that_fetches_it()
     {
         await using var server = await WorkspaceHarness.StartAsync(buildEngine: DispatchProxy.Create<IBuildEngine, MissingLibraryEngine>());
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/shop/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/shop/drafts", """{"name":"draft"}""")).Body!["id"]!;
 
-        var compiled = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/compile", "{}");
+        var compiled = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/shop/drafts/{id}/projects/shop/compile", "{}");
 
         Assert.Equal(HttpStatusCode.Conflict, compiled.Response.StatusCode);
         var error = (string)compiled.Body!["error"]!;

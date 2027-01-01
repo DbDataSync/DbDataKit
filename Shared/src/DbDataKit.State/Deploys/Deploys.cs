@@ -4,7 +4,7 @@ namespace DbDataKit.State;
 
 /// <summary>
 /// The <c>deploys</c> module: the record of each deploy of a build, kept by the control service that made it. One row per item of a build sent to a Runner or a Gateway (a Runner package, a Store model's package, Gateway models, an app), found
-/// by the Workspace server, project, workspace and build it came from, with the target, what the target answered (the version and channel), the build record that was signed with it, who deployed it and whether the target took it.
+/// by the Workspace server, workspace, project, draft and build it came from, with the target, what the target answered (the version and channel), the build record that was signed with it, who deployed it and whether the target took it.
 /// A refused deploy is kept too, with the target's words. Kept until an administrator removes it, like the releases.
 /// </summary>
 public static class DeploysModule
@@ -46,18 +46,25 @@ public static class DeploysModule
             );
             CREATE INDEX {index:deploy_by_build} ON {table:deploy}(workspace_server, project, workspace, build_id);
             """,
+            """
+            -- A deploy names the workspace and the draft apart: workspace holds the workspace (the git repository the project is a folder of), draft the draft the build was made from.
+            -- A row kept before held the draft in workspace and the project's name, which was then also its workspace's, in project.
+            ALTER TABLE {table:deploy} {{addcolumn}} draft {{key}} NULL;
+            UPDATE {table:deploy} SET draft = workspace, workspace = project WHERE draft IS NULL;
+            CREATE INDEX {index:deploy_by_draft} ON {table:deploy}(workspace_server, workspace, draft);
+            """,
         ]);
 }
 
 /// <summary>One deploy of one item of a build, as <see cref="DeployStore"/> keeps it (<see cref="DeploysModule"/>).</summary>
-public sealed record DeployRecord(string Id, string WorkspaceServer, string Project, string Workspace, string Build, string Item, string ProjectKind, string Target, string TargetName, string Product, string Route,
+public sealed record DeployRecord(string Id, string WorkspaceServer, string Workspace, string Project, string Draft, string Build, string Item, string ProjectKind, string Target, string TargetName, string Product, string Route,
     string? DefinitionName, string? Channel, int? Version, string? Mode, string? Signature, string? Signer, string BuildRecord, string DeployedBy, DateTimeOffset DeployedAt, string Outcome, string? Error, string? Answer);
 
 /// <summary>The deploys of an install's builds, newest first.</summary>
 public sealed class DeployStore(StateDatabase database)
 {
     private const string Module = DeploysModule.Name;
-    private const string Columns = "id, workspace_server, project, workspace, build_id, item_id, project_kind, target, target_name, product, route, definition_name, channel, deployed_version, deploy_mode, signature, signer, build_record, deployed_by, deployed_at, outcome, error, answer_text";
+    private const string Columns = "id, workspace_server, workspace, project, draft, build_id, item_id, project_kind, target, target_name, product, route, definition_name, channel, deployed_version, deploy_mode, signature, signer, build_record, deployed_by, deployed_at, outcome, error, answer_text";
 
     /// <summary>Keeps <paramref name="record"/> (its id and time as given; a new id with <see cref="NewId"/>).</summary>
     public DeployRecord Add(DeployRecord record)
@@ -65,8 +72,9 @@ public sealed class DeployStore(StateDatabase database)
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var insert = database.Command(Module, connection, $"INSERT INTO {{table:deploy}} ({Columns}) VALUES ($id, $server, $project, $workspace, $build, $item, $kind, $target, $target_name, $product, $route, $definition, $channel, $version, $mode, $signature, $signer, $record, $by, $at, $outcome, $error, $answer);");
-            insert.Bind(database, "id", record.Id).Bind(database, "server", record.WorkspaceServer).Bind(database, "project", record.Project).Bind(database, "workspace", record.Workspace).Bind(database, "build", record.Build)
+            using var insert = database.Command(Module, connection, $"INSERT INTO {{table:deploy}} ({Columns}) VALUES ($id, $server, $workspace, $project, $draft, $build, $item, $kind, $target, $target_name, $product, $route, $definition, $channel, $version, $mode, $signature, $signer, $record, $by, $at, $outcome, $error, $answer);");
+            insert.Bind(database, "id", record.Id).Bind(database, "server", record.WorkspaceServer).Bind(database, "workspace", record.Workspace).Bind(database, "project", record.Project).Bind(database, "draft", record.Draft)
+                .Bind(database, "build", record.Build)
                 .Bind(database, "item", record.Item).Bind(database, "kind", record.ProjectKind).Bind(database, "target", record.Target).Bind(database, "target_name", record.TargetName).Bind(database, "product", record.Product).Bind(database, "route", record.Route)
                 .Bind(database, "definition", record.DefinitionName, System.Data.DbType.String).Bind(database, "channel", record.Channel, System.Data.DbType.String).Bind(database, "version", record.Version is { } v ? (long?)v : null, System.Data.DbType.Int64)
                 .Bind(database, "mode", record.Mode, System.Data.DbType.String).Bind(database, "signature", record.Signature, System.Data.DbType.String).Bind(database, "signer", record.Signer, System.Data.DbType.String)
@@ -94,19 +102,21 @@ public sealed class DeployStore(StateDatabase database)
     public static string NewId() => Guid.CreateVersion7().ToString("N");
 
     /// <summary>
-    /// The deploys of the builds of a Workspace server, newest first: of one project, one workspace of it and one build when they are named (each narrows the one before), at most <paramref name="limit"/>.
+    /// The deploys of the builds of a Workspace server, newest first, at most <paramref name="limit"/>: each of <paramref name="workspace"/>, <paramref name="project"/>, <paramref name="draft"/> and
+    /// <paramref name="build"/> that is named narrows the list (a draft is the whole workspace's, so the deploys of a draft's every project are those of its workspace and draft).
     /// </summary>
-    public IReadOnlyList<DeployRecord> List(string workspaceServer, string? project = null, string? workspace = null, string? build = null, int limit = 200) =>
+    public IReadOnlyList<DeployRecord> List(string workspaceServer, string? workspace = null, string? project = null, string? draft = null, string? build = null, int limit = 200) =>
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            var where = "workspace_server = $server" + (project is null ? "" : " AND project = $project") + (project is not null && workspace is not null ? " AND workspace = $workspace" : "")
-                + (project is not null && workspace is not null && build is not null ? " AND build_id = $build" : "");
+            var where = "workspace_server = $server" + (workspace is null ? "" : " AND workspace = $workspace") + (project is null ? "" : " AND project = $project")
+                + (draft is null ? "" : " AND draft = $draft") + (build is null ? "" : " AND build_id = $build");
             using var command = database.Command(Module, connection, $"SELECT {Columns} FROM {{table:deploy}} WHERE {where} ORDER BY deployed_at DESC, id DESC;");
             command.Bind(database, "server", workspaceServer);
+            if (workspace is not null) command.Bind(database, "workspace", workspace);
             if (project is not null) command.Bind(database, "project", project);
-            if (project is not null && workspace is not null) command.Bind(database, "workspace", workspace);
-            if (project is not null && workspace is not null && build is not null) command.Bind(database, "build", build);
+            if (draft is not null) command.Bind(database, "draft", draft);
+            if (build is not null) command.Bind(database, "build", build);
             using var reader = command.ExecuteReader();
             var found = new List<DeployRecord>();
             while (reader.Read() && found.Count < limit) found.Add(Read(reader));
@@ -126,7 +136,7 @@ public sealed class DeployStore(StateDatabase database)
     private static DeployRecord Read(DbDataReader r)
     {
         string? S(int i) => r.IsDBNull(i) ? null : r.GetString(i);
-        return new DeployRecord(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetString(9), r.GetString(10),
-            S(11), S(12), r.NullableInt32(13), S(14), S(15), S(16), r.GetString(17), r.GetString(18), r.Time(19), r.GetString(20), S(21), S(22));
+        return new DeployRecord(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), S(4) ?? "", r.GetString(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetString(9), r.GetString(10), r.GetString(11),
+            S(12), S(13), r.NullableInt32(14), S(15), S(16), S(17), r.GetString(18), r.GetString(19), r.Time(20), r.GetString(21), S(22), S(23));
     }
 }

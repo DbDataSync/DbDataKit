@@ -10,12 +10,12 @@ namespace DbDataWorkspace.Tests;
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceSyncRepositoryTests
 {
-    private const string Project = "/api/v1/projects/orders-set/workspaces/";
+    private const string Project = "/api/v1/workspaces/orders-set/drafts/";
 
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders-set/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders-set/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static async Task<JsonNode> OkAsync(WorkspaceHarness server, HttpMethod method, string path, string? json = null)
@@ -32,31 +32,31 @@ public sealed class WorkspaceSyncRepositoryTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        Assert.Empty((JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/sync/libraries"))["libraries"]!);
+        Assert.Empty((JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/projects/orders-set/sync/libraries"))["libraries"]!);
 
-        var installed = await OkAsync(server, HttpMethod.Post, Project + id + "/sync/libraries/install", """{"packages":["mysql-connector"],"version":"2.4.0"}""");
+        var installed = await OkAsync(server, HttpMethod.Post, Project + id + "/projects/orders-set/sync/libraries/install", """{"packages":["mysql-connector"],"version":"2.4.0"}""");
         Assert.Equal("MySqlConnector", (string)installed["library"]!);
         Assert.Equal("MySqlConnector.MySqlConnectorFactory, MySqlConnector", (string)installed["factory_type"]!);
 
-        var libraries = (JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/sync/libraries"))["libraries"]!;
+        var libraries = (JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/projects/orders-set/sync/libraries"))["libraries"]!;
         var library = Assert.Single(libraries)!;
         Assert.Equal("MySqlConnector", (string)library["id"]!);
         Assert.True((bool)library["restored"]!);
-        Assert.Contains("#r \"nuget: MySqlConnector, 2.4.0\"", (string)(await server.AsAda(HttpMethod.Get, Project + id + "/files/libraries/MySqlConnector/library.csx")).Body!["content"]!);
+        Assert.Contains("#r \"nuget: MySqlConnector, 2.4.0\"", (string)(await server.AsAda(HttpMethod.Get, Project + id + "/projects/orders-set/files/libraries/MySqlConnector/library.csx")).Body!["content"]!);
 
         // the ready-made driver names the same library, which is reused rather than restored again
-        var driver = await OkAsync(server, HttpMethod.Post, Project + id + "/sync/drivers/install", """{"id":"orders-mysql","template":"mysql.generic","version":"2.4.0"}""");
+        var driver = await OkAsync(server, HttpMethod.Post, Project + id + "/projects/orders-set/sync/drivers/install", """{"id":"orders-mysql","template":"mysql.generic","version":"2.4.0"}""");
         Assert.Equal("drivers/orders-mysql/driver.yaml", (string)driver["file"]!);
         Assert.True((bool)driver["library_reused"]!);
-        var drivers = await OkAsync(server, HttpMethod.Get, Project + id + "/sync/drivers");
+        var drivers = await OkAsync(server, HttpMethod.Get, Project + id + "/projects/orders-set/sync/drivers");
         var listed = Assert.Single((JsonArray)drivers["drivers"]!)!;
         Assert.Equal(("orders-mysql", "descriptor", "MySqlConnector"), ((string)listed["id"]!, (string)listed["kind"]!, (string)listed["library"]!));
         Assert.Contains(((JsonArray)drivers["templates"]!), t => (string)t!["id"]! == "mysql.generic");
 
-        await OkAsync(server, HttpMethod.Post, Project + id + "/sync/drivers/uninstall", """{"id":"orders-mysql"}""");
-        Assert.Empty((JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/sync/drivers"))["drivers"]!);
-        await OkAsync(server, HttpMethod.Post, Project + id + "/sync/libraries/uninstall", """{"id":"MySqlConnector"}""");
-        Assert.Empty((JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/sync/libraries"))["libraries"]!);
+        await OkAsync(server, HttpMethod.Post, Project + id + "/projects/orders-set/sync/drivers/uninstall", """{"id":"orders-mysql"}""");
+        Assert.Empty((JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/projects/orders-set/sync/drivers"))["drivers"]!);
+        await OkAsync(server, HttpMethod.Post, Project + id + "/projects/orders-set/sync/libraries/uninstall", """{"id":"MySqlConnector"}""");
+        Assert.Empty((JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/projects/orders-set/sync/libraries"))["libraries"]!);
     }
 
     [Theory]
@@ -69,10 +69,10 @@ public sealed class WorkspaceSyncRepositoryTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        var (response, answer) = await server.AsAda(HttpMethod.Post, Project + id + path, body);
+        var (response, answer) = await server.AsAda(HttpMethod.Post, Project + id + "/projects/orders-set" + path, body);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False((bool)answer!["ok"]!);
-        Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Get, Project + id + "/files/config/replications/orders/task.yaml")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await server.AsAda(HttpMethod.Get, Project + id + "/projects/orders-set/files/config/replications/orders/task.yaml")).Response.StatusCode);
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class WorkspaceSyncRepositoryTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await server.AsAda(HttpMethod.Post, Project + id + "/sync/libraries/install", """{"packages":["mysql-connector"]}""")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await server.AsAda(HttpMethod.Post, Project + id + "/projects/orders-set/sync/libraries/install", """{"packages":["mysql-connector"]}""")).Response.StatusCode);
     }
 
     [Fact]
@@ -90,16 +90,16 @@ public sealed class WorkspaceSyncRepositoryTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
-        var graph = await OkAsync(server, HttpMethod.Post, Project + id + "/sync/lineage", """{"verb":"graph"}""");
+        var graph = await OkAsync(server, HttpMethod.Post, Project + id + "/projects/orders-set/sync/lineage", """{"verb":"graph"}""");
         var nodes = (JsonArray)graph["nodes"]!;
         Assert.NotEmpty(nodes);
         Assert.False(string.IsNullOrEmpty((string?)graph["fingerprint"]));
 
         var start = (string)nodes.First(n => (string)n!["kind"]! == "dataset")!["id"]!;
-        var impact = await OkAsync(server, HttpMethod.Post, Project + id + "/sync/lineage", new JsonObject { ["verb"] = "impact", ["node"] = start }.ToJsonString());
+        var impact = await OkAsync(server, HttpMethod.Post, Project + id + "/projects/orders-set/sync/lineage", new JsonObject { ["verb"] = "impact", ["node"] = start }.ToJsonString());
         Assert.Equal(start, (string)impact["start"]!);
 
-        var (response, unknown) = await server.AsAda(HttpMethod.Post, Project + id + "/sync/lineage", """{"verb":"provenance","node":"no-such-node"}""");
+        var (response, unknown) = await server.AsAda(HttpMethod.Post, Project + id + "/projects/orders-set/sync/lineage", """{"verb":"provenance","node":"no-such-node"}""");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.False((bool)unknown!["ok"]!);
         Assert.Contains("no node 'no-such-node'", (string)unknown["diagnostics"]![0]!["message"]!);
@@ -111,10 +111,10 @@ public sealed class WorkspaceSyncRepositoryTests
     {
         await using var server = await WorkspaceHarness.StartAsync(outbound: ["ssh://github.com"]);
         var id = await DraftAsync(server);
-        var (response, body) = await server.AsAda(HttpMethod.Post, Project + id + "/sync/libraries/install", """{"packages":["mysql-connector"],"version":"2.4.0"}""");
+        var (response, body) = await server.AsAda(HttpMethod.Post, Project + id + "/projects/orders-set/sync/libraries/install", """{"packages":["mysql-connector"],"version":"2.4.0"}""");
         Assert.False(response.IsSuccessStatusCode && (bool)body!["ok"]!, body?.ToJsonString());
         Assert.Contains(DbDataKit.Outbound.OutboundReasons.NuGetRestoreOperation, body!.ToJsonString());
-        Assert.Empty((JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/sync/libraries"))["libraries"]!);
+        Assert.Empty((JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/projects/orders-set/sync/libraries"))["libraries"]!);
         Assert.Contains(server.Audit(), e => e.Command == DbDataWorkspace.Server.WorkspaceOutbound.AuditCommand && e.Outcome == "refused: " + DbDataKit.Outbound.OutboundReasons.NuGetRestoreOperation);
     }
 }

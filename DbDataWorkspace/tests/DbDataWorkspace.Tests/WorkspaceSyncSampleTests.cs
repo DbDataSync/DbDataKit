@@ -301,8 +301,8 @@ public sealed class WorkspaceSyncSampleTests
     public async Task The_route_answers_the_sample_of_a_sync_draft_and_refuses_another_kind()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"crm","kind":"sync"}""")).Response.StatusCode);
-        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/crm/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"crm","kind":"sync"}""")).Response.StatusCode);
+        var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/crm/drafts", """{"name":"draft"}""")).Body!["id"]!;
         foreach (var (path, text) in new[]
         {
             ("config/connections/crm.yaml", "schema: connection/1\nname: crm\nengine: sqlserver\naddress:\n  host: crm.example.com\n  database: crm"),
@@ -312,21 +312,21 @@ public sealed class WorkspaceSyncSampleTests
         })
         {
             var body = new JsonObject { ["content"] = text.ReplaceLineEndings("\n") + "\n" }.ToJsonString();
-            var written = await server.AsAda(HttpMethod.Put, $"/api/v1/projects/crm/workspaces/{id}/files/{path}", body);
+            var written = await server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/crm/drafts/{id}/files/{path}", body);
             Assert.True(written.Response.IsSuccessStatusCode, written.Body?.ToJsonString());
         }
 
-        var sampled = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/crm/workspaces/{id}/sync-sample", """{"replication":"sales","seed":3,"scale":5}""");
-        var bad = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/crm/workspaces/{id}/sync-sample", """{"replication":"../x"}""");
+        var sampled = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/crm/drafts/{id}/projects/crm/sync-sample", """{"replication":"sales","seed":3,"scale":5}""");
+        var bad = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/crm/drafts/{id}/projects/crm/sync-sample", """{"replication":"../x"}""");
 
         Assert.Equal(HttpStatusCode.OK, sampled.Response.StatusCode);
         Assert.True((bool)sampled.Body!["ok"]!, sampled.Body.ToJsonString());
         Assert.Equal(5, (long)Table(sampled.Body.AsObject(), "dbo.customers")["count"]!);
         Assert.Equal(HttpStatusCode.BadRequest, bad.Response.StatusCode);
 
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"mdm","kind":"store"}""")).Response.StatusCode);
-        var store = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/mdm/workspaces", """{"name":"draft"}""")).Body!["id"]!;
-        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/mdm/workspaces/{store}/sync-sample", """{"replication":"orders"}""");
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"mdm","kind":"store"}""")).Response.StatusCode);
+        var store = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/mdm/drafts", """{"name":"draft"}""")).Body!["id"]!;
+        var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/mdm/drafts/{store}/projects/mdm/sync-sample", """{"replication":"orders"}""");
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
     }
 }
