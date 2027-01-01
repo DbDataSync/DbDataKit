@@ -145,7 +145,8 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
         JsonNode? workspaces = null;
         if (project is not null)
         {
-            var (workspace, _) = DbDataKit.Deploy.WorkspaceProjectKey.Split(project);
+            // the project's workspace, as the server's list names it; the drafts are the workspace's
+            var workspace = (projects?["projects"] as JsonArray ?? []).OfType<JsonObject>().Where(p => (string?)p["id"] == project).Select(p => (string?)p["workspace"]).FirstOrDefault() ?? project;
             var (wStatus, found) = await relay.CallAsync(server, who, HttpMethod.Get, $"/api/v1/workspaces/{Uri.EscapeDataString(workspace)}/drafts", null, cancellation);
             if (wStatus == 200) workspaces = found?["drafts"];
         }

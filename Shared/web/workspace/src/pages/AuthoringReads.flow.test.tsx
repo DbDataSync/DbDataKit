@@ -28,7 +28,7 @@ function fakeConsole() {
     if (path === `${draft}/projects/crm-to-dw/files`) return reply({ files: [{ path: 'config/connections/crm.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
     if (path === `${draft}/projects/crm-to-dw/files/catalog-cache.yaml`) return reply({ error: 'no such file' }, 404)
     if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: 'ws-1', name: 'Workspace', product: PRODUCT.workspace }])
-    const project = '/api/workspace-catalog/ws-1/crm-to-dw'
+    const project = '/api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw'
     if (path === `${project}/channels`) {
       // a Runner that holds no version of the package lists every channel it serves, with the bindings it holds for the package
       if (state.noPackage) {
@@ -44,7 +44,7 @@ function fakeConsole() {
         ...(state.bound ? {} : {}),
       })
     }
-    if (path === '/api/workspace-dev-logins/ws-1/crm-to-dw') {
+    if (path === '/api/workspace-dev-logins/ws-1/crm-to-dw/crm-to-dw') {
       // the console binds the slot in the channel: the picker, asked again, lists dev as bound
       const body = JSON.parse(String(init!.body)) as { channel: string; user?: string }
       state.bound = true
@@ -68,7 +68,7 @@ function fakeConsole() {
     if (path === `${project}/describe/run-9`) return reply(++state.describeLooks < 2 ? { ...base, state: 'running' } : { ...base, state: 'done', engine: 'sqlserver', strategy: 'SqlServerDescribeFirstResultSet', columns }, state.describeLooks < 2 ? 202 : 200)
     if (path === '/api/deploys') {
       const deploy = (id: string, channel: string) => ({
-        id, workspace_server: 'ws-1', project: 'crm-to-dw', workspace: 'ws', build: 'b1', item: 'crm-to-dw', kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: 'x',
+        id, workspace_server: 'ws-1', workspace: 'crm-to-dw', project: 'crm-to-dw', draft: 'ws', build: 'b1', item: 'crm-to-dw', kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: 'x',
         name: 'crm-to-dw', channel, version: 3, mode: 'serve', signature: null, deployed_by: 'ana', deployed_at: '2026-11-22T10:00:00Z', outcome: 'ok', error: null, tasks: ['load', 'preflight'],
       })
       return reply({ deploys: [deploy('d-prod', 'prod'), deploy('d-dev', 'dev'), deploy('d-dev-old', 'dev')] })
@@ -137,11 +137,11 @@ describe('the Designer\'s shared reads', () => {
     await click('[data-testid="wsp-setup-save"]')
 
     const sent = server.asked.filter((a) => JSON.stringify(a.body ?? '').includes(PASSWORD))
-    expect(sent.map((a) => a.path)).toEqual(['POST /api/workspace-dev-logins/ws-1/crm-to-dw'])
+    expect(sent.map((a) => a.path)).toEqual(['POST /api/workspace-dev-logins/ws-1/crm-to-dw/crm-to-dw'])
     expect(sent[0]!.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'crm', user: 'ana_dev', password: PASSWORD, draft: 'ws' })
     expect(host.innerHTML).not.toContain(PASSWORD)
     // the picker asked the Runner again once the slot was bound: dev is picked, Refresh can read, and Set up is no longer offered
-    expect(server.asked.filter((a) => a.path.startsWith('GET /api/workspace-catalog/ws-1/crm-to-dw/channels')).length).toBeGreaterThanOrEqual(2)
+    expect(server.asked.filter((a) => a.path.startsWith('GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/channels')).length).toBeGreaterThanOrEqual(2)
     expect(q('[data-testid="wsp-channel-picker"]')?.getAttribute('data-channel')).toBe('dev')
     expect((q('[data-testid="wsp-refresh-go"]') as HTMLButtonElement).disabled).toBe(false)
     expect(q('[data-testid="wsp-setup"]')).toBeNull()
@@ -158,7 +158,7 @@ describe('the Designer\'s shared reads', () => {
     await type('[data-testid="wsp-setup-password"]', PASSWORD)
     await click('[data-testid="wsp-setup-save"]')
 
-    expect(server.asked.find((a) => a.path === 'POST /api/workspace-dev-logins/ws-1/crm-to-dw')?.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'crm', password: PASSWORD, draft: 'ws' })
+    expect(server.asked.find((a) => a.path === 'POST /api/workspace-dev-logins/ws-1/crm-to-dw/crm-to-dw')?.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'crm', password: PASSWORD, draft: 'ws' })
     expect(host.innerHTML).not.toContain(PASSWORD)
     expect(q('[data-testid="wsp-channel-picker"]')?.getAttribute('data-channel')).toBe('dev')
     expect((q('[data-testid="wsp-refresh-go"]') as HTMLButtonElement).disabled).toBe(false)
@@ -175,7 +175,7 @@ describe('the Designer\'s shared reads', () => {
     expect(q('[data-testid="wsp-setup-production"]')?.textContent).toContain('This reads production: the shape of erp as the prod channel of runners-eu binds it')
     await type('[data-testid="wsp-setup-password"]', PASSWORD)
     await click('[data-testid="wsp-setup-save"]')
-    expect(server.asked.find((a) => a.path === 'POST /api/workspace-dev-logins/ws-1/crm-to-dw')?.body).toEqual({ runner: 'r-1', channel: 'prod', connection: 'erp', password: PASSWORD, draft: 'ws' })
+    expect(server.asked.find((a) => a.path === 'POST /api/workspace-dev-logins/ws-1/crm-to-dw/crm-to-dw')?.body).toEqual({ runner: 'r-1', channel: 'prod', connection: 'erp', password: PASSWORD, draft: 'ws' })
   })
 
   it('once dev binds the slot, Test shows each step of the binding test and its reason, and no row', async () => {
@@ -183,7 +183,7 @@ describe('the Designer\'s shared reads', () => {
     await mount(<CatalogPanel project="crm-to-dw" id="ws" onOpen={() => {}} kind="sync" />)
     expect(q('[data-testid="wsp-setup-open"]')).toBeNull()
     await click('[data-testid="wsp-test-go"]')
-    expect(server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/crm-to-dw/binding-test')?.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'crm', role: 'default' })
+    expect(server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/binding-test')?.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'crm', role: 'default' })
     expect(all('[data-testid="wsp-test-step"]').map((s) => `${s.dataset.step}:${s.dataset.state}`)).toEqual(['binding:passed', 'connection:passed', 'login:failed', 'connect:skipped'])
     expect(q('[data-testid="wsp-test-message"]')?.textContent).toContain('is not on this runner')
     expect(q('[data-testid="wsp-test-result"]')?.dataset.ok).toBe('false')
@@ -205,7 +205,7 @@ describe('the Designer\'s shared reads', () => {
     await click('[data-testid="wsp-describe-use"]')
     expect(used).toEqual([{ name: 'id', type: 'int', nullable: false }, { name: 'segment', type: 'nvarchar(20)', nullable: true }])
     expect(q('[data-testid="wsp-describe-used"]')).not.toBeNull()
-    expect(server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/crm-to-dw/describe')?.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'crm', sql: 'SELECT id, segment FROM dbo.accounts' })
+    expect(server.asked.find((a) => a.path === 'POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/describe')?.body).toEqual({ runner: 'r-1', channel: 'dev', connection: 'crm', sql: 'SELECT id, segment FROM dbo.accounts' })
   }, 10_000)
 
   it('the newest-check card shows the newest preflight of each channel, with its time, link and findings', async () => {

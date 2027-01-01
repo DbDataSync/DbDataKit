@@ -118,7 +118,8 @@ The picker offers first the Runner the catalog cache says the connection was las
 A Workspace screen asks the console, and the console asks the Runner or the Gateway. The Workspace server only tells the console which package the
 project becomes and whether the person may read it. It never calls the Runner or the Gateway and never sees the login.
 
-The console has these routes, each under `api/workspace-catalog/{workspace}/{project}` (`{workspace}` is the Workspace server's id in the console):
+The console has these routes, each under `api/workspace-catalog/{server}/{workspace}/{project}` (`{server}` is the Workspace server's id in the console, `{workspace}` the
+workspace and `{project}` the project's name in it):
 
 | Route | What the console does |
 | --- | --- |
@@ -752,7 +753,7 @@ The built-in package, the cache, the channel picker, **Refresh**, **Describe**, 
 | `useRunAnswer`, `RunAnswerStatus` | a manual task of the version the draft's newest deploy put on a Runner, run for the person through the console, and its answer ([above](#rows-and-trials-are-answered-never-kept)); a run longer than 10 seconds is followed by its link | the Sync Designer's **Preview rows** and **Try**, and Build's **Compare**; it also shows the run's reads-production warning |
 | `ReadsProduction`, `RunnerWarning` | the Runner's reads-production warning for a task of a deploy, asked before the run, and the warning a run carried | every screen listed in [Channel bindings](channel-bindings.md) |
 
-The newest-check card reads the console's deploys of the draft (`GET /api/deploys?workspace_server=&project=&workspace=`), takes the newest one of each
+The newest-check card reads the console's deploys of the draft (`GET /api/deploys?workspace_server=&workspace=&project=&draft=`), takes the newest one of each
 Runner and channel, and asks the console for the newest run of `preflight` there (`GET /api/deploys/{id}/runs?task=preflight&step=preflight-findings`,
 [Runs of a deployed build](publishing.md#runs-of-a-deployed-build)). The run may be of an older version than the deploy's: the preflight a deploy ran
 before activation, or a later **Re-check**. A Re-check on the Runs tab replaces the card's run.
@@ -864,7 +865,7 @@ draft, the console stages the build in `dev` of `runners-eu`, and the read runs 
 
 ##### The source settings in the offline plan
 
-The offline plan of the Provisioning tab says `not known from the cache` on the source side of a reader that needs the live server (change tracking, CDC, a logical slot, a trigger). Under the plan, **Read the settings of `<connection>`** runs `facts` in the picked channel as the signed-in person (`POST /api/workspace-catalog/<workspace>/<project>/facts`, then `GET .../facts/<run>` when it takes longer than the console waits), and the plan is made again with what it answered. A database setting that is off is `missing` (change tracking, CDC, snapshot isolation when the mapping asks for it), and a `wal_level` or an output plugin that stops a slot is `unsupported`, each with its reason. When the settings are all on, the side stays unknown: whether the table has tracking or a replica identity is not a database setting, and `preflight` reads it. Settings of another database than the mapping's source settle nothing. They are sent with each plan request and kept nowhere.
+The offline plan of the Provisioning tab says `not known from the cache` on the source side of a reader that needs the live server (change tracking, CDC, a logical slot, a trigger). Under the plan, **Read the settings of `<connection>`** runs `facts` in the picked channel as the signed-in person (`POST /api/workspace-catalog/<server>/<workspace>/<project>/facts`, then `GET .../facts/<run>` when it takes longer than the console waits), and the plan is made again with what it answered. A database setting that is off is `missing` (change tracking, CDC, snapshot isolation when the mapping asks for it), and a `wal_level` or an output plugin that stops a slot is `unsupported`, each with its reason. When the settings are all on, the side stays unknown: whether the table has tracking or a replica identity is not a database setting, and `preflight` reads it. Settings of another database than the mapping's source settle nothing. They are sent with each plan request and kept nowhere.
 
 Example: Ana plans `orders`. The source side says it is not known from the cache. She reads the settings of `source-db` in `dev`, and the plan says change tracking is off for the database `App`.
 

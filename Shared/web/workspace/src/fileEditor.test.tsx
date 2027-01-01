@@ -101,12 +101,12 @@ describe('a file moved or deleted in the Files area', () => {
   afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); vi.unstubAllGlobals() })
 
   it('leaves the tree with the new path only after Move', async () => {
-    await mount('/site/ws-a/files/views/orders.yaml')
+    await mount('/site/site/ws-a/files/views/orders.yaml')
     expect((q('[data-testid="wsp-code"]') as HTMLTextAreaElement | null)?.value).toBe('title: Orders\n')
     await click('[data-testid="wsp-move-open"]')
     await fill('[data-testid="wsp-move-target"]', 'views/customers.yaml')
     await click('[data-testid="wsp-move-go"]')
-    await vi.waitFor(() => expect(where).toBe('/site/ws-a/files/views/customers.yaml'))
+    await vi.waitFor(() => expect(where).toBe('/site/site/ws-a/files/views/customers.yaml'))
     await settle()
     expect(server.files).toEqual({ 'views/customers.yaml': 'title: Orders\n', 'notes.txt': 'n\n' })
     expect(tree()).toEqual(['notes.txt', 'views/customers.yaml'])
@@ -115,10 +115,10 @@ describe('a file moved or deleted in the Files area', () => {
   })
 
   it('leaves no trace of the file in the tree after Delete', async () => {
-    await mount('/site/ws-a/files/views/orders.yaml')
+    await mount('/site/site/ws-a/files/views/orders.yaml')
     await click('[data-testid="wsp-delete"]')
     await click('[data-testid="wsp-delete-confirm"]')
-    await vi.waitFor(() => expect(where).toBe('/site/ws-a/files'))
+    await vi.waitFor(() => expect(where).toBe('/site/site/ws-a/files'))
     await settle()
     expect(server.files).toEqual({ 'notes.txt': 'n\n' })
     expect(tree()).toEqual(['notes.txt'])
@@ -126,7 +126,7 @@ describe('a file moved or deleted in the Files area', () => {
   })
 
   it('keeps the tab picked while a Delete was still refreshing', async () => {
-    await mount('/site/ws-a/files/views/orders.yaml?tab=changes')
+    await mount('/site/site/ws-a/files/views/orders.yaml?tab=changes')
     server.hold()
     await click('[data-testid="wsp-delete"]')
     await click('[data-testid="wsp-delete-confirm"]')
@@ -135,20 +135,20 @@ describe('a file moved or deleted in the Files area', () => {
     await click('[data-testid="wsp-tab-builds"]')
     expect(query).toBe('?tab=builds')
     server.release()
-    await vi.waitFor(() => expect(where).toBe('/site/ws-a/files'))
+    await vi.waitFor(() => expect(where).toBe('/site/site/ws-a/files'))
     await settle()
     expect(query).toBe('?tab=builds')
     expect(q('[data-testid="wsp-builds"]')).not.toBeNull()
   })
 
   it('keeps the tab picked when a file is opened before the page has drawn the tab', async () => {
-    await mount('/site/ws-a/files/views/orders.yaml?tab=changes')
+    await mount('/site/site/ws-a/files/views/orders.yaml?tab=changes')
     // the Delete's end opens no file the same way: both happen before React draws the address the tab button wrote
     const builds = q('[data-testid="wsp-tab-builds"]') as HTMLElement
     const file = q('[data-testid="wsp-file"][data-path="notes.txt"]') as HTMLElement
     await act(async () => { builds.click(); file.click() })
     await settle()
-    expect(where).toBe('/site/ws-a/files/notes.txt')
+    expect(where).toBe('/site/site/ws-a/files/notes.txt')
     expect(query).toBe('?tab=builds')
   })
 })

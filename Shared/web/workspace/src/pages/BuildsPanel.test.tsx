@@ -37,7 +37,7 @@ function fakeConsole(kind: 'sync' | 'app' = 'sync') {
     const preflight = { declared: true, run: '6f1c0f1e-0000-4000-8000-000000000001', link: '/servers/r-1/runs?run=6f1c0f1e-0000-4000-8000-000000000001', state: 'finished', outcome: 'succeeded', errors: 1, warnings: 1,
       findings: [{ severity: 'warning', message: 'marts.dim_store was changed outside dbdatabuild since it was deployed.', about: 'warehouse' }, { severity: 'error', message: 'marts.dim_region is not on the connection.', about: 'warehouse' }], activation: 'refused' }
     if (url.pathname === '/api/deploys' && method === 'POST' && body.channel === 'prod' && body.serve) {
-      const record = { id: 'd-prod', workspace_server: 'ws-1', project: 'orders', workspace: 'd1', build: 'b1', item: 'package', kind: 'sync', target: 'r-1', target_name: 'jobs', product: 'runner', route: 'package',
+      const record = { id: 'd-prod', workspace_server: 'ws-1', workspace: 'orders', project: 'orders', draft: 'd1', build: 'b1', item: 'package', kind: 'sync', target: 'r-1', target_name: 'jobs', product: 'runner', route: 'package',
         name: 'orders', channel: 'prod', version: 2, mode: 'stage', signature: 'verified', deployed_by: 'ana', deployed_at: '2026-11-23T10:05:00Z', outcome: 'ok', error: null, preflight }
       deploys.unshift(record)
       return reply({ error: 'The preflight of version 2 found 1 error, so it was not activated in prod: warehouse: marts.dim_region is not on the connection. It stays staged.', steps: ['Staged orders on prod: version 2.'],
@@ -52,14 +52,14 @@ function fakeConsole(kind: 'sync' | 'app' = 'sync') {
       const name = body.previewName ?? 'orders-d1'
       const channel = body.channel ?? 'dev'
       const preview = { instance: name, previews: body.previews, address: `https://edge:8443/-/apps/${name}/`, path: `/-/apps/${name}/` }
-      const record = { id: `d${deploys.length + 1}`, workspace_server: server, project: 'orders', workspace: 'd1', build: 'b1', item: 'app', kind: 'app', target: 'g-1', target_name: 'edge', product: 'gateway', route: 'app',
+      const record = { id: `d${deploys.length + 1}`, workspace_server: server, workspace: 'orders', project: 'orders', draft: 'd1', build: 'b1', item: 'app', kind: 'app', target: 'g-1', target_name: 'edge', product: 'gateway', route: 'app',
         name: 'orders', channel, version: 1, mode: 'preview', signature: null, deployed_by: 'ana', deployed_at: '2026-11-23T10:05:00Z', outcome: 'ok', error: null, preview }
       deploys.unshift(record)
       return reply({ steps: ['Read build b1 of orders/d1 from Workspace.', `Saved the preview ${name} of ${body.previews} at ${preview.address}.`],
         deployed: { app: 'orders', channel, mode: 'preview', version: 1, instance: name, previews: body.previews, preview_address: preview.address, preview_path: preview.path, target: 'edge', gateway: 'https://edge:8443' }, deploy: record })
     }
     if (url.pathname === '/api/deploys' && method === 'POST') {
-      const record = { id: `d${deploys.length + 1}`, workspace_server: 'ws-1', project: 'orders', workspace: 'd1', build: 'b1', item: 'package', kind: 'sync', target: 'r-1', target_name: 'jobs', product: 'runner', route: 'package',
+      const record = { id: `d${deploys.length + 1}`, workspace_server: 'ws-1', workspace: 'orders', project: 'orders', draft: 'd1', build: 'b1', item: 'package', kind: 'sync', target: 'r-1', target_name: 'jobs', product: 'runner', route: 'package',
         name: 'orders', channel: body.channel, version: 1, mode: 'stage', signature: 'verified', deployed_by: 'ana', deployed_at: '2026-11-23T10:05:00Z', outcome: 'ok', error: null }
       deploys.unshift(record)
       return reply({ steps: ['Read build b1 of orders/d1 from Workspace.'], deployed: { package: 'orders', channel: body.channel, mode: 'stage', version: 1, changed: true, target: 'jobs', runner: 'https://jobs:8495', signature: 'verified' }, deploy: record })
@@ -129,7 +129,7 @@ describe('publishing a build from the Builds tab', () => {
     await click('[data-testid="wsp-publish"]')
 
     const posted = console_.calls.filter((c) => c.method === 'POST')
-    expect(posted).toEqual([{ method: 'POST', path: '/api/deploys', body: { workspaceServer: 'ws-1', project: 'orders', workspace: 'd1', build: 'b1', target: 'r-1', channel: 'dev', bind: { 'source-db': 'erp' } } }])
+    expect(posted).toEqual([{ method: 'POST', path: '/api/deploys', body: { workspaceServer: 'ws-1', workspace: 'orders', project: 'orders', draft: 'd1', build: 'b1', target: 'r-1', channel: 'dev', bind: { 'source-db': 'erp' } } }])
     expect(console_.calls.filter((c) => /\/builds\/[^/]+\/(publish|preview-data)$/.test(c.path) || c.path.includes('publish-targets'))).toEqual([])
     // the install's channels list is the console's too: the preview form asks it which channels are production
     expect(console_.calls.every((c) => c.path.startsWith('/api/') ? ['/api/instances', '/api/deploys', '/api/channels'].some((p) => c.path.startsWith(p)) : c.path.startsWith('/relay/ws-1/'))).toBe(true)
@@ -141,7 +141,7 @@ describe('publishing a build from the Builds tab', () => {
     expect(record?.dataset.outcome).toBe('ok')
     expect(record?.textContent).toContain('ana to jobs')
     expect(record?.textContent).toContain('Staged orders on dev of jobs as version 1.')
-    expect(console_.calls.some((c) => c.method === 'GET' && c.path === '/api/deploys?workspace_server=ws-1&project=orders&workspace=d1&build=b1')).toBe(true)
+    expect(console_.calls.some((c) => c.method === 'GET' && c.path === '/api/deploys?workspace_server=ws-1&workspace=orders&project=orders&draft=d1&build=b1')).toBe(true)
     // the draft's other reads of its deploys are asked again too: what the replication's rail says a Runner has is the version just staged
     expect(q('[data-testid="runner-version"]')?.dataset.version).toBe('1')
   })
@@ -187,9 +187,9 @@ describe('publishing a build from the Builds tab', () => {
     await click('[data-testid="wsp-preview-data"]')
     const posted = console_.calls.filter((c) => c.method === 'POST')
     expect(posted.map((c) => [c.path, c.body])).toEqual([
-      ['/api/deploys', { workspaceServer: 'ws-2', project: 'orders', workspace: 'd1', build: 'b1', target: 'g-1', previews: 'ghost' }],
-      ['/api/deploys', { workspaceServer: 'ws-2', project: 'orders', workspace: 'd1', build: 'b1', target: 'g-1', previews: 'acme' }],
-      ['/api/deploys', { workspaceServer: 'ws-2', project: 'orders', workspace: 'd1', build: 'b1', target: 'g-1', previews: 'acme', previewName: 'orders-fix', channel: 'test' }],
+      ['/api/deploys', { workspaceServer: 'ws-2', workspace: 'orders', project: 'orders', draft: 'd1', build: 'b1', target: 'g-1', previews: 'ghost' }],
+      ['/api/deploys', { workspaceServer: 'ws-2', workspace: 'orders', project: 'orders', draft: 'd1', build: 'b1', target: 'g-1', previews: 'acme' }],
+      ['/api/deploys', { workspaceServer: 'ws-2', workspace: 'orders', project: 'orders', draft: 'd1', build: 'b1', target: 'g-1', previews: 'acme', previewName: 'orders-fix', channel: 'test' }],
     ])
     expect(console_.calls.filter((c) => /\/builds\/[^/]+\/(publish|preview-data)$/.test(c.path) || c.path.includes('publish-targets'))).toEqual([])
     const done = q('[data-testid="wsp-preview-data-done"]')

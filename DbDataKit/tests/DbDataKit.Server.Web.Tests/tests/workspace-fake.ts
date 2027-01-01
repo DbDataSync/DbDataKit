@@ -314,17 +314,18 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     const request = route.request()
     const url = new URL(request.url())
     if (request.method() === 'GET') {
-      const narrow = ['workspace_server', 'project', 'workspace', 'build'] as const
+      const narrow = ['workspace_server', 'workspace', 'project', 'draft', 'build'] as const
       return json(route, { deploys: deploys.filter((d) => narrow.every((k) => !url.searchParams.get(k) || d[k] === url.searchParams.get(k))) })
     }
     const sent = JSON.parse(request.postData() ?? '{}') as Record<string, unknown>
-    const project = projects.find((p) => p.id === sent.project)
-    if (!project) return json(route, { error: `There is no project '${String(sent.project)}'.`, steps: [] }, 404)
+    // each project here is the one project of the workspace of its name
+    const project = projects.find((p) => p.id === sent.project && p.id === sent.workspace)
+    if (!project) return json(route, { error: `There is no project '${String(sent.project)}' in the workspace '${String(sent.workspace)}'.`, steps: [] }, 404)
     published.push({ project: project.id, body: sent })
     const target = String(sent.target)
     const gateway = target === GATEWAY
     const record = (outcome: string, answer: Record<string, unknown> | null, error: string | null) => {
-      const kept: Record<string, unknown> = { id: `deploy-${counter}`, workspace_server: sent.workspaceServer, project: project.id, workspace: sent.workspace, build: sent.build, item: gateway ? 'model' : 'package', kind: project.kind,
+      const kept: Record<string, unknown> = { id: `deploy-${counter}`, workspace_server: sent.workspaceServer, workspace: project.id, project: project.id, draft: sent.draft, build: sent.build, item: gateway ? 'model' : 'package', kind: project.kind,
         target, target_name: target, product: gateway ? 'gateway' : 'runner', route: gateway ? 'model' : 'package', name: project.id, channel: gateway ? null : sent.channel ?? null,
         model: sent.model ?? null, version: answer ? 1 : null, mode: gateway || !answer ? null : sent.serve ? 'serve' : 'stage', signature: answer ? 'verified' : null, deployed_by: 'tester', deployed_at: stamp(), outcome, error,
         tasks: answer && !gateway ? (answer.tasks as string[] | undefined) ?? [] : [], preflight: answer?.preflight ?? null }
@@ -332,7 +333,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       deploys.unshift(kept)
       return kept
     }
-    const steps = [`Read build ${String(sent.build)} of ${project.id}/${String(sent.workspace)} from Workspace server.`, 'Read the files of the build and checked each against its SHA-256.']
+    const steps = [`Read build ${String(sent.build)} of ${project.id}/${project.id} in the draft ${String(sent.draft)} from Workspace server.`, 'Read the files of the build and checked each against its SHA-256.']
     if (project.kind === 'store' && fake.adoptRefusal && !(Array.isArray(sent.adopt) && sent.adopt.includes(fake.adoptRefusal))) {
       const error = `The Gateway refused the model ${project.id} on the data source '${fake.adoptRefusal}' (400): it was made by hand. Publish again with "adopt".`
       return json(route, { error, steps, adopt: { data_source: fake.adoptRefusal, made_by: 'hand' }, deploy: record('refused', null, error) }, 409)
@@ -370,7 +371,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
 
   // what a run recorded: a Store model's deploy reports on the draft the deploy was built from (its seeds counted against an empty channel), any other task as `stepsOf` says
   const runSteps = (deploy: Record<string, unknown>, task: string, inputs: Record<string, string>, step: string | null, dryRun = false) => {
-    const w = workspaces.find((x) => x.id === deploy.workspace)
+    const w = workspaces.find((x) => x.id === deploy.draft)
     if (step === 'deploy-report' && task === 'deploy' && w) return storeDeploySteps(w.files, String(deploy.model ?? ''), inputs, dryRun)
     return stepsOf(task, inputs, step, String(deploy.kind), dryRun)
   }
@@ -446,7 +447,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     const body = request.postData() ?? ''
     const parts = tail.split('/')
     if (tail === 'project-kinds') return json(route, { kinds: KINDS })
-    // each project is a workspace of its own, of the same name, with the project at its root: a screen names it by its name alone (`projectKey`)
+    // each project is a workspace of its own, of the same name, with the project at its root: a screen's address is `/<name>/<name>/<draft>`
     const summary = (p: Project) => ({ ...p, drafts: workspaces.filter((w) => w.project === p.id).length, workspace: p.id, path: '.' })
     if (tail === 'workspaces' && method === 'GET') {
       return json(route, { projects: projects.map(summary), workspaces: projects.map((p) => ({ id: p.id, title: p.title, projects: [p.id], drafts: summary(p).drafts, remote: null, problem: null })) })

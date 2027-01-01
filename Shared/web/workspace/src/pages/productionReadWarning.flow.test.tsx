@@ -21,7 +21,7 @@ const after = (task: string) => `after ${task}`
 
 /** One deploy of the draft to a Runner, as the console lists it. */
 const deployed = (id: string, name: string, tasks: string[], route = 'x') => ({
-  id, workspace_server: 'ws-1', project: 'p', workspace: 'd', build: 'b1', item: name, kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route,
+  id, workspace_server: 'ws-1', workspace: 'p', project: 'p', draft: 'd', build: 'b1', item: name, kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route,
   name, channel: 'test', version: 3, mode: 'serve', tasks, outcome: 'ok',
 })
 

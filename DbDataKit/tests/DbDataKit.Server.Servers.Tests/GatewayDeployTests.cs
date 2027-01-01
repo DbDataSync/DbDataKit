@@ -190,7 +190,7 @@ public sealed class GatewayDeployTests : IAsyncLifetime
 
     private Task<(HttpStatusCode Status, JsonNode? Body)> DeployAsync(string project, string draft, string build, JsonObject? extra = null)
     {
-        var body = new JsonObject { ["workspaceServer"] = workspaceId, ["project"] = project, ["workspace"] = draft, ["build"] = build, ["target"] = gatewayId };
+        var body = new JsonObject { ["workspaceServer"] = workspaceId, ["workspace"] = project, ["project"] = project, ["draft"] = draft, ["build"] = build, ["target"] = gatewayId };
         foreach (var (key, value) in extra ?? []) body[key] = value?.DeepClone();
         return AsPerson(HttpMethod.Post, "/api/deploys", body);
     }

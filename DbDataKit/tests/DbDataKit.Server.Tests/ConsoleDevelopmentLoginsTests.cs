@@ -158,7 +158,7 @@ public sealed class ConsoleDevelopmentLoginsTests : IAsyncLifetime
 
     private async Task<(HttpStatusCode Status, JsonObject Body)> SetUpAsync(string session, string project, object body)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/workspace-dev-logins/{WorkspaceId}/{project}") { Content = JsonContent(body) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/workspace-dev-logins/{WorkspaceId}/{project}/{project}") { Content = JsonContent(body) };
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         using var response = await http.SendAsync(request);
         return (response.StatusCode, JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject());

@@ -3,7 +3,7 @@
 // These calls go to the host whatever the module's API base (`apiUrl` keeps `/api/deploys` and `/api/instances` on the host).
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, PRODUCT, request, useModule } from '@dbdatakit/shell'
-import type { BindingTestAnswer, ProjectKindInfo, PublishOptions, PublishedAnswer, StagedRun, StagedRunStarted } from './api'
+import { splitProjectKey, type BindingTestAnswer, type ProjectKindInfo, type PublishOptions, type PublishedAnswer, type StagedRun, type StagedRunStarted } from './api'
 import type { DeployPreflight } from './pages/PreflightCard'
 
 /** A server of the console as `GET /api/instances` lists it (only what the publish panel needs). */
@@ -12,11 +12,17 @@ export interface ConsoleServer { id: string; name: string; product: string | nul
 /** A Runner or a Gateway the console manages, as the publish panel offers it: `accepts` is whether the project's kind goes to its product. */
 export interface DeployTarget { id: string; name: string; product: 'runner' | 'gateway'; reachable: boolean; accepts: boolean }
 
+/** A draft of a project on a Workspace server, as the console's deploys name it: the server (its id in the console), the workspace, the project in it and the draft. */
+export interface DeployPlace { workspaceServer: string; workspace: string; project: string; draft: string }
+
+/** The place of a draft of the project the screens hold by its key (`projectKey`), with the workspace and the project apart. */
+export const deployPlace = (workspaceServer: string, project: string, draft: string): DeployPlace => ({ workspaceServer, ...splitProjectKey(project), draft })
+
 /** What `POST /api/deploys` takes: the build, the target (the console's id or name of the server) and what the deploy of the kind takes. */
-export interface DeployBody {
-  workspaceServer: string; project: string; workspace: string; build: string; target: string
+export interface DeployBody extends DeployPlace {
+  build: string; target: string
   channel?: string; serve?: boolean; expectedVersion?: number; bind?: Record<string, string>; dataSource?: string; adopt?: string[]; model?: string; note?: string
-  /** An app build sent as a preview of this instance of the Gateway, in place of a version in production: published to `channel` (the console's default is dev) and run by the preview instance `previewName` (by default `<app>-<workspace>`). */
+  /** An app build sent as a preview of this instance of the Gateway, in place of a version in production: published to `channel` (the console's default is dev) and run by the preview instance `previewName` (by default `<app>-<draft>`). */
   previews?: string; previewName?: string
 }
 
@@ -34,7 +40,7 @@ export interface DeployPreview {
 
 /** One deploy the console keeps (`GET /api/deploys`): what was sent where, by whom, and what the target answered; a refused deploy has its `error`. */
 export interface DeployRecord {
-  id: string; workspace_server: string; project: string; workspace: string; build: string; item: string; kind: string
+  id: string; workspace_server: string; workspace: string; project: string; draft: string; build: string; item: string; kind: string
   target: string; target_name: string; product: string; route: string; name: string | null; channel: string | null; version: number | null; mode: string | null
   signature: string | null; deployed_by: string; deployed_at: string; outcome: string; error: string | null
   /** The tasks the Runner said the package has (none for what is not a Runner package). */
@@ -73,16 +79,17 @@ export interface DeployAnswer { steps: string[]; deployed: PublishedAnswer & { p
 /** What `POST /api/deploys/{id}/activate` answered: what became of the activation, in words, the version active now and the preflight it was checked against. */
 export interface ActivateAnswer { activation: string; message: string; active: number | null; preflight: DeployPreflight; deploy: DeployRecord }
 
-/** Which deploys to list: the Workspace server's, narrowed by project, workspace and build. */
-export interface DeployQuery { workspaceServer: string; project?: string; workspace?: string; build?: string }
+/** Which deploys to list: the Workspace server's, narrowed by workspace, project, draft and build. */
+export interface DeployQuery { workspaceServer: string; workspace?: string; project?: string; draft?: string; build?: string }
 
 export const deployApi = {
   servers: () => request<ConsoleServer[]>('/api/instances'),
   deploy: (body: DeployBody) => request<DeployAnswer>('/api/deploys', { method: 'POST', body: JSON.stringify(body) }),
   deploys: (query: DeployQuery) => {
     const params = new URLSearchParams({ workspace_server: query.workspaceServer })
-    if (query.project) params.set('project', query.project)
     if (query.workspace) params.set('workspace', query.workspace)
+    if (query.project) params.set('project', query.project)
+    if (query.draft) params.set('draft', query.draft)
     if (query.build) params.set('build', query.build)
     return request<{ deploys: DeployRecord[] }>(`/api/deploys?${params}`).then((r) => r.deploys)
   },
@@ -135,7 +142,7 @@ export function useDeployOn(project: string, id: string, runner: string, channel
   const server = useHostedServer()
   return useQuery({
     queryKey: ['console', 'deploys', server, project, id, 'deploy-on', runner, channel, pkg],
-    queryFn: async () => runnerVersionOf((await deployApi.deploys({ workspaceServer: server!, project, workspace: id })).filter((d) => d.target === runner && d.channel === channel), pkg ?? undefined),
+    queryFn: async () => runnerVersionOf((await deployApi.deploys(deployPlace(server!, project, id))).filter((d) => d.target === runner && d.channel === channel), pkg ?? undefined),
     enabled: server !== null && runner !== '' && channel !== '',
   })
 }
@@ -151,7 +158,7 @@ export function useRunnerVersion(project: string, id: string, pkg?: string, rout
   const server = useHostedServer()
   return useQuery({
     queryKey: ['console', 'deploys', server, project, id, 'runner-version', pkg ?? null, route ?? null],
-    queryFn: async () => runnerVersionOf(await deployApi.deploys({ workspaceServer: server!, project, workspace: id }), pkg, route),
+    queryFn: async () => runnerVersionOf(await deployApi.deploys(deployPlace(server!, project, id)), pkg, route),
     enabled: server !== null,
   })
 }
@@ -176,7 +183,7 @@ export function deployTargets(servers: readonly ConsoleServer[], kind: ProjectKi
 }
 
 /** The body of a deploy from what the publish form gathered: the build's place, the target and the form's options in the console's names. */
-export function deployBody(build: { workspaceServer: string; project: string; workspace: string; build: string }, target: string, note: string, options: PublishOptions): DeployBody {
+export function deployBody(build: DeployPlace & { build: string }, target: string, note: string, options: PublishOptions): DeployBody {
   const body: DeployBody = { ...build, target }
   if (note) body.note = note
   if (options.channel) body.channel = options.channel

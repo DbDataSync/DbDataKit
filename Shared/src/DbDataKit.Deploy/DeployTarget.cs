@@ -59,53 +59,28 @@ public static class DeployRoutes
 }
 
 /// <summary>
-/// How the console names a project of a Workspace server in one word: its workspace and its name, <c>sales/models</c>, since a project's name is unique in its workspace only. A key without a
-/// <c>/</c> names the project of that name in the workspace of the same name (a workspace made with its first project at its root). The Workspace server's routes take the two parts
-/// (<see cref="DraftPath"/>).
+/// The Workspace server's routes of a project, from the workspace and the project's name, each escaped as one path segment. A project's name is unique in its workspace only, so every
+/// address, API value and record names both.
 /// Design: DbDataWorkspace/README.md#workspaces-and-projects
 /// </summary>
-public static class WorkspaceProjectKey
+public static class WorkspaceProjectRoutes
 {
-    public static string Of(string workspace, string project) => $"{workspace}/{project}";
+    /// <summary>The Workspace server's route of one project of a draft: <c>api/v1/workspaces/{workspace}/drafts/{draft}/projects/{project}</c>.</summary>
+    public static string DraftPath(string workspace, string project, string draft) =>
+        $"api/v1/workspaces/{Uri.EscapeDataString(workspace)}/drafts/{Uri.EscapeDataString(draft)}/projects/{Uri.EscapeDataString(project)}";
 
-    /// <summary>
-    /// The workspace and the project a key names. A key that came in as one segment of a console route keeps its <c>/</c> escaped (<c>sales%2Fmodels</c>: routing does not decode it), so
-    /// an escaped slash separates the parts too.
-    /// </summary>
-    public static (string Workspace, string Project) Split(string key)
-    {
-        key = key.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
-        return key.IndexOf('/') is var at and >= 0 ? (key[..at], key[(at + 1)..]) : (key, key);
-    }
-
-    /// <summary>The Workspace server's route of one project of a draft, each part escaped: <c>api/v1/workspaces/{w}/drafts/{d}/projects/{p}</c>.</summary>
-    public static string DraftPath(string key, string draft)
-    {
-        var (workspace, project) = Split(key);
-        return $"api/v1/workspaces/{Uri.EscapeDataString(workspace)}/drafts/{Uri.EscapeDataString(draft)}/projects/{Uri.EscapeDataString(project)}";
-    }
-
-    /// <summary>The Workspace server's route of one project: <c>api/v1/workspaces/{w}/projects/{p}</c>.</summary>
-    public static string ProjectPath(string key)
-    {
-        var (workspace, project) = Split(key);
-        return $"api/v1/workspaces/{Uri.EscapeDataString(workspace)}/projects/{Uri.EscapeDataString(project)}";
-    }
+    /// <summary>The Workspace server's route of one project: <c>api/v1/workspaces/{workspace}/projects/{project}</c>.</summary>
+    public static string ProjectPath(string workspace, string project) =>
+        $"api/v1/workspaces/{Uri.EscapeDataString(workspace)}/projects/{Uri.EscapeDataString(project)}";
 }
 
 /// <summary>
 /// Where a deployed version came from, in a form the Runner's screens make a link of: the token <c>[workspace:&lt;instance&gt;/&lt;workspace&gt;/&lt;project&gt;/&lt;draft&gt;]</c> at the end of the version's note, each
-/// part escaped as a URL path segment. The console's address of the draft's page for the project is <c>/servers/&lt;instance&gt;/&lt;key&gt;/&lt;draft&gt;</c>, the key escaped as one segment;
+/// part escaped as a URL path segment. The console's address of the draft's page for the project is <c>/servers/&lt;instance&gt;/&lt;workspace&gt;/&lt;project&gt;/&lt;draft&gt;</c>;
 /// <c>Shared/web/runner/src/origin.ts</c> reads the token.
 /// </summary>
 public static class DeployOrigin
 {
-    /// <param name="instanceId">The Workspace server.</param>
-    /// <param name="project">The project's key (<see cref="WorkspaceProjectKey"/>).</param>
-    /// <param name="draft">The draft the build was made from.</param>
-    public static string Token(string instanceId, string project, string draft)
-    {
-        var (workspace, name) = WorkspaceProjectKey.Split(project);
-        return $"[workspace:{Uri.EscapeDataString(instanceId)}/{Uri.EscapeDataString(workspace)}/{Uri.EscapeDataString(name)}/{Uri.EscapeDataString(draft)}]";
-    }
+    public static string Token(string instanceId, string workspace, string project, string draft) =>
+        $"[workspace:{Uri.EscapeDataString(instanceId)}/{Uri.EscapeDataString(workspace)}/{Uri.EscapeDataString(project)}/{Uri.EscapeDataString(draft)}]";
 }

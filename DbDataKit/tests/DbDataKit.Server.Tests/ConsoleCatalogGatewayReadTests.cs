@@ -106,7 +106,7 @@ public sealed class ConsoleCatalogGatewayReadTests : IAsyncLifetime
         return (response.StatusCode, text.Length > 0 && JsonNode.Parse(text) is JsonObject o ? o : []);
     }
 
-    private string Route => $"/api/workspace-catalog/{workspaceId}/{Project}/gateway-read";
+    private string Route => $"/api/workspace-catalog/{workspaceId}/{Project}/{Project}/gateway-read";
 
     [Fact]
     public async Task A_refresh_from_a_gateway_reads_the_data_source_as_the_person_through_the_console_while_the_workspace_server_can_reach_no_gateway()
@@ -157,7 +157,7 @@ public sealed class ConsoleCatalogGatewayReadTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, notGateway);
         Assert.Contains("is not a Gateway", (string)said["error"]!);
 
-        var (unknown, none) = await As(HttpMethod.Post, $"/api/workspace-catalog/{workspaceId}/unknown/gateway-read", new { gateway = GatewayId, connection = "dw" });
+        var (unknown, none) = await As(HttpMethod.Post, $"/api/workspace-catalog/{workspaceId}/unknown/unknown/gateway-read", new { gateway = GatewayId, connection = "dw" });
         Assert.Equal(HttpStatusCode.NotFound, unknown);
         Assert.Contains("no project 'unknown'", (string)none["error"]!);
         Assert.Empty(asked);

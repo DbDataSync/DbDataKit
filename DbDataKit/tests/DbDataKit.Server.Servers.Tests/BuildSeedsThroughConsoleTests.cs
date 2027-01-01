@@ -175,7 +175,7 @@ public sealed class BuildSeedsThroughConsoleTests
             // the console deploys the build, and with it the operations package
             var deployed = await Call(HttpMethod.Post, "/api/deploys", new JsonObject
             {
-                ["workspaceServer"] = workspaceId, ["project"] = Project, ["workspace"] = draft, ["build"] = build, ["target"] = runnerId, ["channel"] = Channel, ["serve"] = true,
+                ["workspaceServer"] = workspaceId, ["workspace"] = Project, ["project"] = Project, ["draft"] = draft, ["build"] = build, ["target"] = runnerId, ["channel"] = Channel, ["serve"] = true,
                 ["bind"] = new JsonObject { [engine] = "wh" },
             });
             Assert.True(deployed.Status == HttpStatusCode.OK, $"{deployed.Status} {deployed.Body}\n{process.Output}");

@@ -417,7 +417,9 @@ A build of a Workspace project goes to a Runner through the console, and its run
 These calls are operations of the console. The Builds, Runs, Deploy and Provisioning tabs of a Workspace project call them as the signed-in person,
 and an agent calls the same tools through `/mcp`. Each tool needs only `viewer` on the console. The console asks the Workspace server whether you may
 read the project the build comes from, and the Runner, or for `deploy_handover` the Gateway, decides what you may do there: publish a version, run a task, test a login or activate a
-version. A refusal of either is the tool's error, in that server's words.
+version. A refusal of either is the tool's error, in that server's words. A build is named by its Workspace server (`workspace_server`), its
+`workspace`, its `project` (the project's name in the workspace), the `draft` it was made in and its `build`; `deploy_list` takes the same names
+to narrow its list, and each deploy it lists names them too.
 
 | Tool | What it does |
 | --- | --- |
@@ -568,7 +570,8 @@ with the name the console lists the Workspace under.
 | `build_start_on_workspace` | starts a build of a draft: the kind's check, then what the project publishes | author in the project |
 | `build_show_on_workspace` | shows a build's status and, once it ended, its findings | viewer in the project |
 
-Every tool that acts in a project takes the project's id as `project`, and a draft's id as `workspace`. A draft is its owner's: a write, a
+Every tool that acts in a draft takes the workspace as `workspace`, the draft's id as `draft`, and a project's name in the workspace as
+`project`. A draft is its owner's: a write, a
 commit or an abandon of someone else's draft is refused with "A workspace is its owner's." A change waits in your inbox like any other agent's
 change, and the Workspace runs it as you once you approve it. The Workspace records each change it runs in its management audit as yours, with the agent's MCP client in the entry's details.
 

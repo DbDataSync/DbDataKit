@@ -929,7 +929,7 @@ Shared/src/DbDataKit.Authoring.Server/WorkspaceAppSettings.cs: 3
 Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: 5
 Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs: 7
 Shared/src/DbDataKit.Authoring.Server/WorkspacePreview.cs: 3
-Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 5
+Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 4
 Shared/src/DbDataKit.Authoring/DbDataKit.Authoring.csproj: 1
 Shared/src/DbDataKit.Authoring/ProjectKinds.cs: 6
 Shared/src/DbDataKit.Authoring/README.md: 3
@@ -1456,7 +1456,6 @@ Shared/src/DbDataKit.State/Quality/QualityModule.cs: 9
 Shared/src/DbDataKit.State/Quality/QualityStore.cs: 7
 Shared/src/DbDataKit.State/README.md: 1
 Shared/src/DbDataKit.State/Releases/Releases.cs: 4
-Shared/src/DbDataKit.State/Runner/ConnectionCopies.cs: 1
 Shared/src/DbDataKit.State/Runner/RoutingCheck.cs: 4
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs: 14
 Shared/src/DbDataKit.State/Runner/RunnerStores.cs: 2
@@ -2169,8 +2168,6 @@ Shared/web/runner/src/api.ts: 7
 Shared/web/runner/src/bindings.ts: 2
 Shared/web/runner/src/index.ts: 1
 Shared/web/runner/src/model.ts: 1
-Shared/web/runner/src/origin.test.ts: 2
-Shared/web/runner/src/origin.ts: 2
 Shared/web/runner/src/pages/BindingsCard.test.tsx: 2
 Shared/web/runner/src/pages/BindingsCard.tsx: 3
 Shared/web/runner/src/pages/CheckpointsCard.tsx: 1
@@ -2415,7 +2412,7 @@ docs/serving-layer.md: 45
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 130
-docs/ui-editors.md: 265
+docs/ui-editors.md: 260
 docs/views-testing.md: 11
 docs/views.md: 71
 duckdb.pin: 1

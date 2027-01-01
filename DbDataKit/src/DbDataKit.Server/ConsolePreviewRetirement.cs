@@ -23,14 +23,13 @@ public sealed class ConsolePreviewRetirement(ConsoleDeploys deploys, ConsoleInst
 
     /// <summary>
     /// Retires the previews of the draft <paramref name="draft"/> of the workspace <paramref name="workspace"/> on <paramref name="workspaceServer"/>, as <paramref name="person"/>: those of every
-    /// project of the workspace, since a draft is the whole workspace's. A deploy names its project by its key (<see cref="WorkspaceProjectKey"/>).
+    /// project of the workspace, since a draft is the whole workspace's.
     /// </summary>
     public async Task<IReadOnlyList<PreviewRetired>> RetireAsync(RegisteredInstance workspaceServer, string workspace, string draft, RelayPerson person, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(workspaceServer);
         ArgumentNullException.ThrowIfNull(person);
-        var previews = deploys.Store.List(workspaceServer.InstanceId, null, draft)
-            .Where(d => WorkspaceProjectKey.Split(d.Project).Workspace == workspace)
+        var previews = deploys.Store.List(workspaceServer.InstanceId, workspace, draft: draft)
             .Where(d => d.Outcome == AuditEvent.Ok && d.Mode == "preview")
             .Select(d => (Record: d, Answer: Parse(d.Answer)))
             .Where(p => (string?)p.Answer?["instance"] is { Length: > 0 } && p.Answer!["retired"] is null)

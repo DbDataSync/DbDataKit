@@ -76,7 +76,7 @@ describe('a file of a kind added by the recipe', () => {
   afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); vi.unstubAllGlobals() })
 
   it('opens as the form of the schema the server gives for it', async () => {
-    await mount('/opening/ws-a/files/checklist.yaml')
+    await mount('/opening/opening/ws-a/files/checklist.yaml')
     await vi.waitFor(() => expect(q('[data-testid="wsp-structured"]')).not.toBeNull())
     expect(q('[data-testid="wsp-structured"]')!.dataset.kindPath).toBe('checklist.yaml')
     expect(q('[data-testid="wsp-structured-summary"]')!.textContent).toBe('A Checklist checklist')
@@ -84,7 +84,7 @@ describe('a file of a kind added by the recipe', () => {
   })
 
   it('opens a file the kind has no form for as text', async () => {
-    await mount('/opening/ws-a/files/notes.yaml')
+    await mount('/opening/opening/ws-a/files/notes.yaml')
     await vi.waitFor(() => expect((q('[data-testid="wsp-code"]') as HTMLTextAreaElement | null)?.value).toBe('free: text\n'))
     expect(q('[data-testid="wsp-structured"]')).toBeNull()
   })

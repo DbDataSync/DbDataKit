@@ -85,9 +85,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     /// it holds a version of the package (<c>GET /api/v1/metadata/channels?package=</c>, asked as the person): a channel with no version reads any slot it binds, so a draft is read there once Set up for development bound the slot.
     /// <c>default</c> is the first channel that is not production and binds the slot, or null. A Runner that does not answer that call (an older one) lists the channels that hold a version of the package (<see cref="PublishedChannelsAsync"/>).
     /// </summary>
-    public async Task<CatalogReadAnswer> ChannelsAsync(string workspace, string project, string? runner, string? connection, CancellationToken ct)
+    public async Task<CatalogReadAnswer> ChannelsAsync(string server, string workspace, string project, string? runner, string? connection, CancellationToken ct)
     {
-        var (package, refused) = await PackageAsync(workspace, project, ct);
+        var (package, refused) = await PackageAsync(server, workspace, project, ct);
         if (refused is not null) return refused;
         if (SlotProblem(connection) is { } bad) return CatalogReadAnswer.Error(400, bad);
         var (target, problem) = await RunnerAsync(runner, ct);
@@ -141,9 +141,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     }
 
     /// <summary>Starts the read and waits for it up to <see cref="Wait"/>: the finished read (200), the run still going (202), or the run's failure (422).</summary>
-    public async Task<CatalogReadAnswer> StartAsync(string workspace, string project, CatalogReadBody body, string person, CancellationToken ct)
+    public async Task<CatalogReadAnswer> StartAsync(string server, string workspace, string project, CatalogReadBody body, string person, CancellationToken ct)
     {
-        var (package, refused) = await PackageAsync(workspace, project, ct);
+        var (package, refused) = await PackageAsync(server, workspace, project, ct);
         if (refused is not null) return refused;
         if (SlotProblem(body.Connection) is { } bad) return CatalogReadAnswer.Error(400, bad);
         if (!PackageManifestValidator.NameRule.IsMatch(body.Channel ?? "")) return CatalogReadAnswer.Error(400, "Name the channel to read from: `channel` (lower-case letters, digits, - and _).");
@@ -230,9 +230,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     /// Starts the Runner's built-in task <c>describe</c> for the query, as the signed-in person, and waits for it up to <see cref="Wait"/>: the query's columns (200), the run still going (202), or the run's failure (422), such as a query
     /// that writes, which the read-only policy refuses before the connection opens. The query is described, never run: no row comes back.
     /// </summary>
-    public async Task<CatalogReadAnswer> StartDescribeAsync(string workspace, string project, DescribeBody body, string person, CancellationToken ct)
+    public async Task<CatalogReadAnswer> StartDescribeAsync(string server, string workspace, string project, DescribeBody body, string person, CancellationToken ct)
     {
-        var (package, refused) = await PackageAsync(workspace, project, ct);
+        var (package, refused) = await PackageAsync(server, workspace, project, ct);
         if (refused is not null) return refused;
         if (SlotProblem(body.Connection) is { } bad) return CatalogReadAnswer.Error(400, bad.Replace("to read", "the query reads", StringComparison.Ordinal));
         if (!PackageManifestValidator.NameRule.IsMatch(body.Channel ?? "")) return CatalogReadAnswer.Error(400, "Name the channel to describe the query in: `channel` (lower-case letters, digits, - and _).");
@@ -249,9 +249,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     }
 
     /// <summary>The description the screen follows after the console stopped waiting: as <see cref="StartDescribeAsync"/> answers, for the run <paramref name="run"/>. The person must still have access to the project.</summary>
-    public async Task<CatalogReadAnswer> FollowDescribeAsync(string workspace, string project, string? runner, string? channel, string? connection, string run, CancellationToken ct, string? readerName = null)
+    public async Task<CatalogReadAnswer> FollowDescribeAsync(string server, string workspace, string project, string? runner, string? channel, string? connection, string run, CancellationToken ct, string? readerName = null)
     {
-        var (package, refused) = await PackageAsync(workspace, project, ct);
+        var (package, refused) = await PackageAsync(server, workspace, project, ct);
         if (refused is not null) return refused;
         var (reader, badReader) = Reader(readerName);
         if (badReader is not null) return CatalogReadAnswer.Error(400, badReader);
@@ -267,9 +267,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     /// The server's version and the database settings checks name (the built-in task <c>facts</c>), read for the person as a shape is: the finished answer (200), the run still going (202), or its failure (422).
     /// Only the built-in package has the task, so a connection it cannot open has no such read.
     /// </summary>
-    public async Task<CatalogReadAnswer> StartFactsAsync(string workspace, string project, FactsBody body, string person, CancellationToken ct)
+    public async Task<CatalogReadAnswer> StartFactsAsync(string server, string workspace, string project, FactsBody body, string person, CancellationToken ct)
     {
-        var (package, refused) = await PackageAsync(workspace, project, ct);
+        var (package, refused) = await PackageAsync(server, workspace, project, ct);
         if (refused is not null) return refused;
         if (SlotProblem(body.Connection) is { } bad) return CatalogReadAnswer.Error(400, bad);
         if (!PackageManifestValidator.NameRule.IsMatch(body.Channel ?? "")) return CatalogReadAnswer.Error(400, "Name the channel to read from: `channel` (lower-case letters, digits, - and _).");
@@ -282,9 +282,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     }
 
     /// <summary>The settings read the screen follows after the console stopped waiting: as <see cref="StartFactsAsync"/> answers, for the run <paramref name="run"/>.</summary>
-    public async Task<CatalogReadAnswer> FollowFactsAsync(string workspace, string project, string? runner, string? channel, string? connection, string run, CancellationToken ct)
+    public async Task<CatalogReadAnswer> FollowFactsAsync(string server, string workspace, string project, string? runner, string? channel, string? connection, string run, CancellationToken ct)
     {
-        var (_, refused) = await PackageAsync(workspace, project, ct);
+        var (_, refused) = await PackageAsync(server, workspace, project, ct);
         if (refused is not null) return refused;
         if (SlotProblem(connection) is { } bad) return CatalogReadAnswer.Error(400, bad);
         if (!PackageManifestValidator.NameRule.IsMatch(channel ?? "")) return CatalogReadAnswer.Error(400, "Name the channel the settings were read in: `channel`.");
@@ -317,9 +317,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     }
 
     /// <summary>The read the screen follows after the console stopped waiting: as <see cref="StartAsync"/> answers, for the run <paramref name="run"/>. The person must still have access to the project.</summary>
-    public async Task<CatalogReadAnswer> FollowAsync(string workspace, string project, string? runner, string? channel, string? connection, string run, CancellationToken ct, string? readerName = null)
+    public async Task<CatalogReadAnswer> FollowAsync(string server, string workspace, string project, string? runner, string? channel, string? connection, string run, CancellationToken ct, string? readerName = null)
     {
-        var (package, refused) = await PackageAsync(workspace, project, ct);
+        var (package, refused) = await PackageAsync(server, workspace, project, ct);
         if (refused is not null) return refused;
         var (reader, badReader) = Reader(readerName);
         if (badReader is not null) return CatalogReadAnswer.Error(400, badReader);
@@ -427,9 +427,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     /// refusal carries <c>adopt</c> (the data source and who made it) for the screen to ask. The answer is a file of <c>catalog-cache/2</c> holding that one connection, recorded as read from the Gateway and checked by the cache's strict
     /// reader; the screen compares it with the cache it holds, as it does a Runner's read. An app is refused: it has no connections.
     /// </summary>
-    public async Task<CatalogReadAnswer> GatewayAsync(string workspace, string project, GatewayReadBody body, RelayPerson person, CancellationToken ct)
+    public async Task<CatalogReadAnswer> GatewayAsync(string server, string workspace, string project, GatewayReadBody body, RelayPerson person, CancellationToken ct)
     {
-        var (found, refused) = await ProjectAsync(workspace, project, ct);
+        var (found, refused) = await ProjectAsync(server, workspace, project, ct);
         if (refused is not null) return refused;
         if ((string?)found!["kind"] == ProjectKindNames.App) return CatalogReadAnswer.Error(409, $"The project '{project}' is an app, which has no connections, so it has no catalog to read.");
         if (SlotProblem(body.Connection) is { } bad) return CatalogReadAnswer.Error(400, bad);
@@ -467,9 +467,9 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     }
 
     /// <summary>The project's package on a Runner (<see cref="ProjectAsync"/>); a project whose kind makes none is refused, since its connections are not read on a Runner.</summary>
-    internal async Task<(string? Package, CatalogReadAnswer? Error)> PackageAsync(string workspace, string project, CancellationToken ct)
+    internal async Task<(string? Package, CatalogReadAnswer? Error)> PackageAsync(string server, string workspace, string project, CancellationToken ct)
     {
-        var (found, refused) = await ProjectAsync(workspace, project, ct);
+        var (found, refused) = await ProjectAsync(server, workspace, project, ct);
         if (refused is not null) return (null, refused);
         if ((string?)found!["package"] is not { Length: > 0 } package)
             return (null, CatalogReadAnswer.Error(409, $"The project '{project}' is a {(string?)found["kind"] ?? "kind of"} project, which makes no package of tasks on a Runner, so its connections are not read there."));
@@ -477,12 +477,12 @@ public sealed class ConsoleCatalogRead(ConsoleInstances instances, ConsoleRelay 
     }
 
     /// <summary>The project as the Workspace server describes it (its kind, and the package it becomes on a Runner), asked as the signed-in person, which also says whether they may read the project; a refusal is the Workspace server's own words.</summary>
-    private async Task<(JsonObject? Project, CatalogReadAnswer? Error)> ProjectAsync(string workspace, string project, CancellationToken ct)
+    private async Task<(JsonObject? Project, CatalogReadAnswer? Error)> ProjectAsync(string serverName, string workspace, string project, CancellationToken ct)
     {
-        if (instances.Registry.Find(workspace) is not { } server) return (null, CatalogReadAnswer.Error(404, $"No server '{workspace}' is registered."));
+        if (instances.Registry.Find(serverName) is not { } server) return (null, CatalogReadAnswer.Error(404, $"No server '{serverName}' is registered."));
         if (await relay.ProductOfAsync(server, ct) != ServerProducts.Workspace) return (null, CatalogReadAnswer.Error(409, $"'{server.Name}' is not a Workspace server."));
-        var (status, body) = await relay.CallAsync(server, HttpMethod.Get, "/" + DbDataKit.Deploy.WorkspaceProjectKey.ProjectPath(project), null, ct);
-        if (status == 404) return (null, CatalogReadAnswer.Error(404, $"{server.Name} has no project '{project}'."));
+        var (status, body) = await relay.CallAsync(server, HttpMethod.Get, "/" + DbDataKit.Deploy.WorkspaceProjectRoutes.ProjectPath(workspace, project), null, ct);
+        if (status == 404) return (null, CatalogReadAnswer.Error(404, $"{server.Name} has no project '{project}' in the workspace '{workspace}'."));
         if (status != 200 || body is not JsonObject found) return (null, Passed(status, body, $"{server.Name} did not say whether you may read the project '{project}'."));
         return (found, null);
     }

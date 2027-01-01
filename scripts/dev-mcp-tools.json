@@ -3536,21 +3536,29 @@
               "type": "string",
               "description": "The Workspace server the builds were made on: its id or name."
             },
-            "project": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "Only the deploys of builds of this project."
-            },
             "workspace": {
               "type": [
                 "string",
                 "null"
               ],
               "default": null,
-              "description": "Only the deploys of builds of this workspace (draft) of the project."
+              "description": "Only the deploys of builds of projects of this workspace."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the deploys of builds of this project (of the workspace)."
+            },
+            "draft": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the deploys of builds made in this draft of the workspace."
             },
             "build": {
               "type": [
@@ -3558,7 +3566,7 @@
                 "null"
               ],
               "default": null,
-              "description": "Only the deploys of this build of the workspace."
+              "description": "Only the deploys of this build."
             }
           },
           "required": [
@@ -3586,10 +3594,13 @@
                   "workspace_server": {
                     "type": "string"
                   },
+                  "workspace": {
+                    "type": "string"
+                  },
                   "project": {
                     "type": "string"
                   },
-                  "workspace": {
+                  "draft": {
                     "type": "string"
                   },
                   "build": {
@@ -3959,8 +3970,9 @@
                   "tasks",
                   "id",
                   "workspace_server",
-                  "project",
                   "workspace",
+                  "project",
+                  "draft",
                   "build",
                   "item",
                   "kind",
@@ -4011,13 +4023,17 @@
               "type": "string",
               "description": "The Workspace server the build was made on: its id or name."
             },
-            "project": {
-              "type": "string",
-              "description": "The build's project."
-            },
             "workspace": {
               "type": "string",
-              "description": "The build's workspace (draft) of the project."
+              "description": "The workspace of the build's project."
+            },
+            "project": {
+              "type": "string",
+              "description": "The build's project, by its name in the workspace."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft the build was made in."
             },
             "build": {
               "type": "string",
@@ -4083,8 +4099,9 @@
           },
           "required": [
             "workspace_server",
-            "project",
             "workspace",
+            "project",
+            "draft",
             "build",
             "target"
           ],
@@ -4337,10 +4354,13 @@
                         "workspace_server": {
                           "type": "string"
                         },
+                        "workspace": {
+                          "type": "string"
+                        },
                         "project": {
                           "type": "string"
                         },
-                        "workspace": {
+                        "draft": {
                           "type": "string"
                         },
                         "build": {
@@ -4687,8 +4707,9 @@
                         "tasks",
                         "id",
                         "workspace_server",
-                        "project",
                         "workspace",
+                        "project",
+                        "draft",
                         "build",
                         "item",
                         "kind",
@@ -4746,10 +4767,13 @@
                 "workspace_server": {
                   "type": "string"
                 },
+                "workspace": {
+                  "type": "string"
+                },
                 "project": {
                   "type": "string"
                 },
-                "workspace": {
+                "draft": {
                   "type": "string"
                 },
                 "build": {
@@ -4832,8 +4856,9 @@
                 "tasks",
                 "id",
                 "workspace_server",
-                "project",
                 "workspace",
+                "project",
+                "draft",
                 "build",
                 "item",
                 "kind",
@@ -5241,10 +5266,13 @@
                 "workspace_server": {
                   "type": "string"
                 },
+                "workspace": {
+                  "type": "string"
+                },
                 "project": {
                   "type": "string"
                 },
-                "workspace": {
+                "draft": {
                   "type": "string"
                 },
                 "build": {
@@ -5591,8 +5619,9 @@
                 "tasks",
                 "id",
                 "workspace_server",
-                "project",
                 "workspace",
+                "project",
+                "draft",
                 "build",
                 "item",
                 "kind",
@@ -5955,10 +5984,13 @@
                 "workspace_server": {
                   "type": "string"
                 },
+                "workspace": {
+                  "type": "string"
+                },
                 "project": {
                   "type": "string"
                 },
-                "workspace": {
+                "draft": {
                   "type": "string"
                 },
                 "build": {
@@ -6328,8 +6360,9 @@
                 "tasks",
                 "id",
                 "workspace_server",
-                "project",
                 "workspace",
+                "project",
+                "draft",
                 "build",
                 "item",
                 "kind",

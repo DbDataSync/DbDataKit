@@ -246,7 +246,7 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
         // staged, not served, in dev; dw is bound to the runner's connection of that name
         var staged = await ConsoleCall(HttpMethod.Post, "/api/deploys", new JsonObject
         {
-            ["workspaceServer"] = workspaceId, ["project"] = project, ["workspace"] = draft, ["build"] = build, ["target"] = runnerId, ["channel"] = Channel, ["serve"] = false,
+            ["workspaceServer"] = workspaceId, ["workspace"] = project, ["project"] = project, ["draft"] = draft, ["build"] = build, ["target"] = runnerId, ["channel"] = Channel, ["serve"] = false,
             ["bind"] = new JsonObject { ["dw"] = "dw" }, ["note"] = $"Validation of the library {Library} on dw",
         });
         Assert.True(staged.Status == HttpStatusCode.OK, $"{staged.Status} {staged.Body}");

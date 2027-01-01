@@ -28,7 +28,7 @@ function fakeConsole(channel = 'dev') {
     if (path === '/relay/ws-1/api/v1/workspaces/plant/drafts/ws/projects/plant/files') return reply({ files: [], truncated: false, max_file_bytes: 1 })
     if (path === '/api/deploys') {
       return reply({ deploys: [{
-        id: 'd-1', workspace_server: 'ws-1', project: 'plant', workspace: 'ws', build: 'b1', item: 'plant', kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: 'x',
+        id: 'd-1', workspace_server: 'ws-1', workspace: 'plant', project: 'plant', draft: 'ws', build: 'b1', item: 'plant', kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: 'x',
         name: 'plant', channel, version: 4, mode: 'serve', signature: null, deployed_by: 'ana', deployed_at: '2026-11-24T10:00:00Z', outcome: 'ok', error: null, tasks: ['orders', 'preview', 'try-strategy'],
       }] })
     }

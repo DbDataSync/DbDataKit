@@ -128,7 +128,7 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
 
         var staged = await h.ConsoleCall(HttpMethod.Post, "/api/deploys", new JsonObject
         {
-            ["workspaceServer"] = workspaceId, ["project"] = project, ["workspace"] = draft, ["build"] = build, ["target"] = h.RunnerId, ["channel"] = SyncOnRunner.Channel, ["serve"] = false,
+            ["workspaceServer"] = workspaceId, ["workspace"] = project, ["project"] = project, ["draft"] = draft, ["build"] = build, ["target"] = h.RunnerId, ["channel"] = SyncOnRunner.Channel, ["serve"] = false,
             ["bind"] = new JsonObject { ["src"] = "src", ["tgt"] = "tgt" },
         });
         Assert.True(staged.Status == HttpStatusCode.OK, $"{staged.Status} {staged.Body}");

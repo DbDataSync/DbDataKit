@@ -15,8 +15,9 @@ export interface ProjectSummary { id: string; kind: string; title: string | null
 export interface WorkspaceListing { id: string; projects: string[]; drafts?: number; remote?: ProjectRemote | null; file?: string | null }
 
 /**
- * The key a screen names a project by: `<workspace>/<project>`, or the project's name alone when its workspace has the same name (a workspace of one project, made with it).
- * Every call of {@link workspaceApi} that takes a `project` takes this key.
+ * The key the screens hold a project by in memory: `<workspace>/<project>`, or the project's name alone when its workspace has the same name (a workspace of one project, made with
+ * it). Every call of {@link workspaceApi} that takes a `project` takes this key, and each call, address and deploy names the workspace and the project apart ({@link splitProjectKey}):
+ * the key is never an address or a value the server reads.
  */
 export const projectKey = (project: { id: string; workspace?: string }) => (project.workspace && project.workspace !== project.id ? `${project.workspace}/${project.id}` : project.id)
 /** The workspace and the project a key names. */

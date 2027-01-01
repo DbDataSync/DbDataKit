@@ -130,7 +130,7 @@ async function render(at: string) {
 }
 
 const yamlOf = (text: string | undefined) => parseYaml(text ?? '').value as Record<string, any>
-const ORDERS = '/plant/ws-p/designer/replications/orders'
+const ORDERS = '/plant/plant/ws-p/designer/replications/orders'
 const SCRIPT = 'name: trim-names\nkind: rowTransform\nlanguage: CSharp\n'
 
 describe('the rest of a replication\'s page', () => {

@@ -77,9 +77,12 @@ The operations agents call take the same names: every input names its `workspace
 `project`. The draft's operations are `draft list|create|abandon|changes|commit|merge|check`; `file list|read|write|delete` take an optional
 `project`, and without one a path is the file's path in the repository.
 
-The Workspace's screens name a project by one key: `<workspace>/<project>`, or the project's name alone when its workspace has the same name
-(a workspace made with its first project at its root). The key is one segment of a screen's address, escaped: `/sales%2Fmodels/ada-fix/files`.
-The console's deploy calls carry the same key in their `project` field, with the draft in `workspace`.
+A project's name is unique in its workspace only, so every address and API value names the workspace and the project apart, never as one
+key. A screen's address is `/<workspace>/<project>/<draft>/...`: Ada's draft `ada-fix` of the project `models` of the workspace `sales` opens at
+`/sales/models/ada-fix/files`, and the project `orders` of a workspace made with it at its root opens at `/orders/orders/ada-fix/files`. The
+console's calls for a project take the same parts: its deploys (`POST /api/deploys`, `deploy create`) name `workspace`, `project` and `draft`, and
+its reads and development logins for a project are under `/api/workspace-catalog/{server}/{workspace}/{project}` and
+`/api/workspace-dev-logins/{server}/{workspace}/{project}`.
 
 Making a project puts it in a workspace:
 
@@ -135,8 +138,8 @@ opens the pull request.
 
 A draft is edited in two areas, the same two for every kind of project, each with its own address and its own entries in the project's navigation:
 
-- **Files** is the stock editor every kind has: the file tree, each file as the form generated from its format's schema or as YAML in the code editor, and the draft's tabs (Changes, Check, the kind's own tabs, Builds, History). Every file of every project can always be read and changed here. Its addresses are `/:project/:draft/files/...` (a file's path after `files/`).
-- **Designer** is the kind's own designed screens: pages laid out around what the person authors rather than around files (for a sync project, each replication's page with its tabs and the table mappings with the source and target side by side). A Designer reads and writes the same files of the same draft; it adds no format of its own. Its addresses are `/:project/:draft/designer/...`, and its navigation entries are the kind's own (for a sync project, the project's replications and **New replication**).
+- **Files** is the stock editor every kind has: the file tree, each file as the form generated from its format's schema or as YAML in the code editor, and the draft's tabs (Changes, Check, the kind's own tabs, Builds, History). Every file of every project can always be read and changed here. Its addresses are `/:workspace/:project/:draft/files/...` (a file's path after `files/`).
+- **Designer** is the kind's own designed screens: pages laid out around what the person authors rather than around files (for a sync project, each replication's page with its tabs and the table mappings with the source and target side by side). A Designer reads and writes the same files of the same draft; it adds no format of its own. Its addresses are `/:workspace/:project/:draft/designer/...`, and its navigation entries are the kind's own (for a sync project, the project's replications and **New replication**).
 
 The person moves between the two by clicking: a file in the Files tree, a replication or a mapping under Designer, or a link one area gives to the other. Nothing is remembered per person and there is no switch to set: the address alone says which area and which place is open, so a reload or a shared link opens the same one. A kind without a Designer shows only Files; a draft of a kind with one opens on its Designer, always: the landing page is fixed by the kind, not a choice stored per person or per draft (a person who wants Files clicks it, or keeps a link to a `files/` address).
 

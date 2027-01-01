@@ -146,7 +146,7 @@ public sealed class SyncDeployPreflightTests : IAsyncLifetime
 
         JsonObject Deploy(string b) => new()
         {
-            ["workspaceServer"] = workspaceId, ["project"] = project, ["workspace"] = draft, ["build"] = b, ["target"] = h.RunnerId, ["channel"] = "prod", ["serve"] = true,
+            ["workspaceServer"] = workspaceId, ["workspace"] = project, ["project"] = project, ["draft"] = draft, ["build"] = b, ["target"] = h.RunnerId, ["channel"] = "prod", ["serve"] = true,
             ["bind"] = new JsonObject { ["src"] = "src", ["dw"] = "dw", ["tgt"] = "tgt" },
         };
 

@@ -49,7 +49,7 @@ describe('the words of a test and a description', () => {
 
 describe('the newest check per channel', () => {
   const record = (id: string, target: string, channel: string, over: Partial<DeployRecord> = {}): DeployRecord => ({
-    id, workspace_server: 'ws-1', project: 'crm-to-dw', workspace: 'ws', build: 'b', item: 'crm-to-dw', kind: 'sync', target, target_name: target === 'r-1' ? 'runners-eu' : 'runners-us',
+    id, workspace_server: 'ws-1', workspace: 'crm-to-dw', project: 'crm-to-dw', draft: 'ws', build: 'b', item: 'crm-to-dw', kind: 'sync', target, target_name: target === 'r-1' ? 'runners-eu' : 'runners-us',
     product: 'runner', route: 'x', name: 'crm-to-dw', channel, version: 2, mode: 'serve', signature: null, deployed_by: 'ana', deployed_at: '2026-11-22T10:00:00Z', outcome: 'ok', error: null, tasks: ['preflight'], ...over,
   })
   it('takes the newest deploy of each Runner and channel, and leaves out refused deploys and Gateways', () => {
@@ -83,13 +83,13 @@ describe('the console routes', () => {
     await catalogReadApi.follow('ws-1', 'crm-to-dw', 'run-3', { runner: 'r-1', channel: 'dev', connection: 'crm', reader: 'package' })
     await catalogReadApi.follow('ws-1', 'crm-to-dw', 'run-4', { runner: 'r-1', channel: 'dev', connection: 'crm', reader: 'builtin' })
     expect(asked).toEqual([
-      'POST /api/workspace-catalog/ws-1/crm-to-dw/binding-test {"runner":"r-1","channel":"dev","connection":"crm"}',
-      'POST /api/workspace-catalog/ws-1/crm-to-dw/describe {"runner":"r-1","channel":"dev","connection":"crm","sql":"SELECT 1 AS one"}',
-      'GET /api/workspace-catalog/ws-1/crm-to-dw/describe/run-1?runner=r-1&channel=dev&connection=crm',
+      'POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/binding-test {"runner":"r-1","channel":"dev","connection":"crm"}',
+      'POST /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/describe {"runner":"r-1","channel":"dev","connection":"crm","sql":"SELECT 1 AS one"}',
+      'GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/describe/run-1?runner=r-1&channel=dev&connection=crm',
       'GET /api/deploys/d-1/runs?task=preflight&step=preflight-findings',
-      'GET /api/workspace-catalog/ws-1/crm-to-dw/describe/run-2?runner=r-1&channel=dev&connection=crm&reader=package',
-      'GET /api/workspace-catalog/ws-1/crm-to-dw/read/run-3?runner=r-1&channel=dev&connection=crm&reader=package',
-      'GET /api/workspace-catalog/ws-1/crm-to-dw/read/run-4?runner=r-1&channel=dev&connection=crm',
+      'GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/describe/run-2?runner=r-1&channel=dev&connection=crm&reader=package',
+      'GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read/run-3?runner=r-1&channel=dev&connection=crm&reader=package',
+      'GET /api/workspace-catalog/ws-1/crm-to-dw/crm-to-dw/read/run-4?runner=r-1&channel=dev&connection=crm',
     ])
   })
 })
@@ -144,7 +144,7 @@ describe('a read by the project\'s own package that needs a build', () => {
     await buildAndStage({ workspaceServer: 'ws-1', project: 'crm-to-dw', draft: 'ana-crm', runner: 'r-1', channel: 'dev' }, (l) => steps.push(l), calls, async () => {})
     expect(asked).toEqual([
       'build crm-to-dw/ana-crm', 'look b-7', 'look b-7',
-      'deploy {"workspaceServer":"ws-1","project":"crm-to-dw","workspace":"ana-crm","build":"b-7","target":"r-1","channel":"dev"}',
+      'deploy {"workspaceServer":"ws-1","workspace":"crm-to-dw","project":"crm-to-dw","draft":"ana-crm","build":"b-7","target":"r-1","channel":"dev"}',
     ])
     expect(steps).toEqual(['Building the draft...', 'Built as b-7. Staging it in dev...'])
 

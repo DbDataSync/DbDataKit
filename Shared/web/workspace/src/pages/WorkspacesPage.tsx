@@ -5,6 +5,7 @@ import { projectKey, workspaceApi, type ProjectSummary, type RemoteInput, type W
 import { PROJECT_KIND } from '../projectKinds'
 import { abandonState, createState, describeEvent, publishesTo, remoteLine, remoteProblem, templatesOf, templateToSend } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
+import { draftPath } from '../designers'
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '')
 
@@ -38,7 +39,7 @@ function WorkspaceRow({ project, workspace, canWrite }: { project: string; works
       <td>{when(workspace.created)}</td>
       <td>
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Link to={`/${encodeURIComponent(project)}/${encodeURIComponent(workspace.id)}`} className="btn btn-primary" data-testid={`ws-open-${workspace.id}`}>Open</Link>
+          <Link to={draftPath(project, workspace.id)} className="btn btn-primary" data-testid={`ws-open-${workspace.id}`}>Open</Link>
           <button type="button" className="btn" data-testid={`ws-history-toggle-${workspace.id}`} onClick={() => setShowHistory((v) => !v)}>{showHistory ? 'Hide history' : 'History'}</button>
           {!asking && <button type="button" className="btn" disabled={!can.enabled} title={can.why ?? undefined} data-testid={`ws-abandon-${workspace.id}`} onClick={() => setAsking(true)}>Abandon</button>}
           {asking && (

@@ -112,8 +112,8 @@ describe('the sync Designer in the Workspace frame', () => {
   afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); vi.unstubAllGlobals() })
 
   it('opens a sync draft on its first replication\'s Overview, with the endpoints and the schedule from the files and the databases from the catalog cache', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p')
-    expect(where).toBe('/plant/ws-p/designer/replications/orders')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p')
+    expect(where).toBe('/plant/plant/ws-p/designer/replications/orders')
     expect(q('[data-testid="sd-replication"]')?.dataset.name).toBe('orders')
     expect((q('[data-testid="task-source-connection-select"]') as HTMLSelectElement).value).toBe('erp')
     expect((q('[data-testid="task-source-database-select"]') as HTMLSelectElement).value).toBe('sales')
@@ -124,7 +124,7 @@ describe('the sync Designer in the Workspace frame', () => {
   })
 
   it('turns Enabled off as an unsaved edit of task.yaml that keeps the rest of the file, and Save settings writes it', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders')
     await click('[data-testid="enabled-toggle"]')
     expect(q('[data-testid="wsp-unsaved"]')?.dataset.count).toBe('1')
     expect(q('[data-testid="sd-task-dirty"]')).not.toBeNull()
@@ -138,7 +138,7 @@ describe('the sync Designer in the Workspace frame', () => {
   })
 
   it('makes two mappings from the ticked tables of the source, as unsaved files with their cached columns', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings')
     expect(all('[data-testid^="select-table-"]').map((e) => e.dataset.testid)).toEqual(['select-table-dbo.customers', 'select-table-dbo.orders'])
     expect(q('[data-testid="table-mapping-count-dbo.orders"]')?.textContent).toBe('1')
     await click('[data-testid="select-table-dbo.customers"]')
@@ -156,7 +156,7 @@ describe('the sync Designer in the Workspace frame', () => {
   it('counts the table to create on the Provisioning tab of a mapping Create mappings made, before it is saved and after, staying on the mapping', async () => {
     server = fakeServer({ ...DRAFT }, { planOthers: true, slowList: true })
     vi.stubGlobal('fetch', server.fetcher)
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings')
     await click('[data-testid="select-table-dbo.customers"]')
     await click('[data-testid="create-mappings-button"]')
     await click('[data-testid="mapping-item-dbo.customers"]')
@@ -181,7 +181,7 @@ describe('the sync Designer in the Workspace frame', () => {
     await click('[data-testid="save-mapping-button"]')
     expect(server.writes).toEqual(['config/replications/orders/table-mappings/dbo.customers.yaml'])
     expect(q('[data-testid="mapping-dirty"]')).toBeNull()
-    expect(where).toBe('/plant/ws-p/designer/replications/orders/mappings/dbo.customers/segmenting')
+    expect(where).toBe('/plant/plant/ws-p/designer/replications/orders/mappings/dbo.customers/segmenting')
     await planSettles()
     expect(q('[data-testid="mapping-tab-provisioning-badge"]')?.textContent).toBe('1')
     expect(server.plans.at(-1)?.unsaved).toBeUndefined()
@@ -190,7 +190,7 @@ describe('the sync Designer in the Workspace frame', () => {
   it('plans a mapping with its unsaved edits: Create target table if missing turned on and not saved, the plan and the count show the statement', async () => {
     server = fakeServer({ ...DRAFT }, { planOthers: true })
     vi.stubGlobal('fetch', server.fetcher)
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings')
     await click('[data-testid="select-table-dbo.customers"]')
     await click('[data-testid="create-mappings-button"]')
     await click('[data-testid="mapping-item-dbo.customers"]')
@@ -208,7 +208,7 @@ describe('the sync Designer in the Workspace frame', () => {
   })
 
   it('overrides the target side of a mapping Create mappings made, leaving its source as it was', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings')
     await click('[data-testid="select-table-dbo.customers"]')
     await click('[data-testid="create-mappings-button"]')
     await click('[data-testid="mapping-item-dbo.customers"]')
@@ -222,7 +222,7 @@ describe('the sync Designer in the Workspace frame', () => {
   })
 
   it('edits a mapping\'s columns with Auto-map by name and the key ticks, as unsaved edits Save mapping writes', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
     expect(q('[data-testid="mapping-editor"]')?.dataset.name).toBe('dbo.orders')
     expect(all('[data-testid="column-mapping-row"]').map((r) => r.dataset.target)).toEqual(['id'])
     await click('[data-testid="auto-map-button"]')
@@ -237,18 +237,18 @@ describe('the sync Designer in the Workspace frame', () => {
   })
 
   it('shows each target type nobody set as the type the Workspace infers, and writes none', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
     expect(q('[data-testid="column-mapping-type-0-text"]')?.textContent).toBe('integer')
     expect(server.files['config/replications/orders/table-mappings/dbo.orders.yaml']).not.toContain('targetType')
   })
 
   it('draws every tab of a mapping at its own address, the Provisioning tab with the count of its plan\'s statements', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
     expect(all('[data-testid="mapping-subtabs"] a').map((a) => a.textContent)).toEqual(['Notes', 'Column Mapping', 'Custom Transforms', 'Bulk Load', 'Provisioning1', 'Pipeline', 'Diagnostics', 'Verify'])
     expect(q('[data-testid="mapping-tab-provisioning-badge"]')?.textContent).toBe('1')
     for (const tab of ['notes', 'transforms', 'segmenting', 'provisioning', 'pipeline', 'diagnostics', 'verify']) {
       await click(`[data-testid="mapping-tab-${tab}"]`)
-      expect(where).toBe(`/plant/ws-p/designer/replications/orders/mappings/dbo.orders/${tab}`)
+      expect(where).toBe(`/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/${tab}`)
       expect(q(`[data-testid="mapping-panel-${tab}"]`)).not.toBeNull()
     }
     await click('[data-testid="mapping-tab-provisioning"]')
@@ -257,7 +257,7 @@ describe('the sync Designer in the Workspace frame', () => {
   })
 
   it('writes Diagnostics, a verification check and a default segmenting into the mapping, as edits Save mapping writes', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings/dbo.orders/diagnostics')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/diagnostics')
     await click('[data-testid="trace-timing-toggle"]')
     await click('[data-testid="mapping-tab-verify"]')
     await click('[data-testid="add-check-button"]')
@@ -283,7 +283,7 @@ describe('the sync Designer in the Workspace frame', () => {
   })
 
   it('makes the source a query with Custom query, not a table, dropping its table, and back to a table drops the query', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
     expect(q('[data-testid="source-filter-applied-pill"]')).toBeNull()
     await click('[data-testid="source-query-source-toggle"]')
     expect(q('[data-testid="source-table-select"]')).toBeNull()
@@ -298,24 +298,24 @@ describe('the sync Designer in the Workspace frame', () => {
 
   it('opens a filtered mapping with its filter shown', async () => {
     server.files['config/replications/orders/table-mappings/dbo.orders.yaml'] = server.files['config/replications/orders/table-mappings/dbo.orders.yaml'].replace('  table: orders\ntargets:', '  table: orders\n  filter: total > 0\ntargets:')
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
     expect(q('[data-testid="source-filter-applied-pill"]')?.textContent).toBe('FILTERS APPLIED')
   })
 
   it('links each mapping of the replication\'s plan to that mapping\'s Provisioning tab', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/overview/provisioning')
-    expect(q('[data-testid="provisioning-mapping-link-dbo.orders"]')?.getAttribute('href')).toBe('/plant/ws-p/designer/replications/orders/mappings/dbo.orders/provisioning')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/overview/provisioning')
+    expect(q('[data-testid="provisioning-mapping-link-dbo.orders"]')?.getAttribute('href')).toBe('/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/provisioning')
   })
 
   it('shows a mapping of a newer format as a line that opens it in Files', async () => {
     server.files['config/replications/orders/table-mappings/dbo.orders.yaml'] = 'schemaVersion: 9\nname: dbo.orders\n'
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders')
     expect(q('[data-testid="sd-problem"]')?.dataset.path).toBe('config/replications/orders/table-mappings/dbo.orders.yaml')
     expect(q('[data-testid="sd-problem"]')?.textContent).toContain('is in format 9, which is newer than the Designer reads (1)')
   })
 
   it('deletes a replication only after asking twice', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders')
     await click('[data-testid="delete-replication-button"]')
     expect(q('[data-testid="delete-replication-ask"]')?.dataset.step).toBe('1')
     await click('[data-testid="delete-replication-confirm"]')
@@ -326,7 +326,7 @@ describe('the sync Designer in the Workspace frame', () => {
   })
 
   it('makes a new replication from the navigation\'s dialog and opens its Overview', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders')
     await click('[data-testid="sd-new-replication"]')
     const input = q('[data-testid="replication-name-input"]') as HTMLInputElement
     await act(async () => {
@@ -334,21 +334,21 @@ describe('the sync Designer in the Workspace frame', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await click('[data-testid="create-replication-button"]')
-    expect(where).toBe('/plant/ws-p/designer/replications/nightly')
+    expect(where).toBe('/plant/plant/ws-p/designer/replications/nightly')
     expect(q('[data-testid="sd-replication"]')?.dataset.name).toBe('nightly')
     expect(q('[data-testid="enabled-toggle"]')?.getAttribute('aria-pressed')).toBe('false')
     expect(q('[data-testid="wsp-file"][data-path="config/replications/nightly/task.yaml"]')?.dataset.dirty).toBe('true')
   })
 
   it('opens the Builds tab of the same draft from Build and publish… in the rail, keeping an unsaved edit and saying a build leaves it out', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders')
     expect(q('[data-testid="sd-rail"] [data-testid="sd-build-and-publish"]')?.textContent).toBe('Build and publish…')
     expect(q('[data-testid="sd-publish-unsaved"]')).toBeNull()
     await click('[data-testid="enabled-toggle"]')
     expect(q('[data-testid="sd-publish-unsaved"]')?.dataset.count).toBe('1')
     expect(q('[data-testid="sd-publish-unsaved"]')?.textContent).toBe('One edit of this draft is not saved, so a build leaves it out. Save first to build it.')
     await click('[data-testid="sd-build-and-publish"]')
-    expect(where).toBe('/plant/ws-p/files')
+    expect(where).toBe('/plant/plant/ws-p/files')
     expect(query).toBe('?tab=builds')
     expect(q('[data-testid="wsp-builds"]')).not.toBeNull()
     expect(q('[data-testid="wsp-unsaved"]')?.dataset.count).toBe('1')
@@ -361,7 +361,7 @@ describe('the sync Designer in the Workspace frame', () => {
   })
 
   it('asks the Workspace only, for its files, what is inferred and the plan: no Runner, Gateway or run route is called', async () => {
-    await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
     const asked = server.calls.filter((c) => !/^(GET|PUT|DELETE) \/api\/(auth\/status|notifications|channels|v1\/workspaces)\b/.test(c))
     expect([...new Set(asked)].sort()).toEqual(['POST /api/v1/workspaces/plant/drafts/ws-p/projects/plant/provisioning-plan', 'POST /api/v1/workspaces/plant/drafts/ws-p/projects/plant/sync/inferred-columns'])
   })

@@ -424,7 +424,7 @@ function DraftChrome({ project, id, editable, canWrite, openTab }: { project: st
   )
 }
 
-/** Where an address after `/:project/:draft/` is: the area, the file open in Files, the place in the Designer. */
+/** Where an address after `/:workspace/:project/:draft/` is: the area, the file open in Files, the place in the Designer. */
 export function placeOf(splat: string): { area: 'files' | 'designer' | null; file: string | null; rest: string } {
   if (splat === 'designer' || splat.startsWith('designer/')) return { area: 'designer', file: null, rest: splat.slice('designer/'.length) }
   if (splat === 'files' || splat.startsWith('files/')) return { area: 'files', file: splat.slice('files/'.length) || null, rest: '' }
@@ -432,12 +432,14 @@ export function placeOf(splat: string): { area: 'files' | 'designer' | null; fil
 }
 
 /**
- * One draft of a project, in its two areas (`DbDataWorkspace/README.md`, "A project's two areas"): Files at `/:project/:draft/files/<path>` and,
- * for a kind that registers one, the Designer at `/:project/:draft/designer/...`. The address alone says which is open; a draft of a kind with a
+ * One draft of a project, in its two areas (`DbDataWorkspace/README.md`, "A project's two areas"): Files at `/:workspace/:project/:draft/files/<path>` and,
+ * for a kind that registers one, the Designer at `/:workspace/:project/:draft/designer/...`. The address alone says which is open; a draft of a kind with a
  * Designer lands on it, any other on Files. The frame holds the draft's unsaved edits, so both areas see the same ones, and the chrome above both.
  */
 export function WorkspacePage() {
-  const { project = '', id = '', '*': splat = '' } = useParams()
+  const { workspace = '', project: name = '', id = '', '*': splat = '' } = useParams()
+  // the key the calls and queries hold the project by; the address names the workspace and the project apart
+  const project = projectKey({ id: name, workspace })
   const navigate = useNavigate()
   const client = useQueryClient()
   const canWrite = useIsAdmin()
@@ -454,7 +456,7 @@ export function WorkspacePage() {
     onSuccess: async () => { await client.invalidateQueries({ queryKey: ['workspace'] }); navigate('/') },
   })
   const editable = mine?.mine ?? false
-  const crumbs = [{ label: 'Workspaces', to: '/' }, { label: project, mono: true }, { label: mine?.name ?? id, mono: true, heading: true }]
+  const crumbs = [{ label: 'Workspaces', to: '/' }, { label: workspace, mono: true }, { label: name, mono: true }, { label: mine?.name ?? id, mono: true, heading: true }]
   const { area, file: selected, rest } = placeOf(splat)
   const tab = tabOf(search.get('tab'))
   // where the page is now, read when a file or a tab is opened, not when the call that opens it was made: a Delete or a Move ends after its

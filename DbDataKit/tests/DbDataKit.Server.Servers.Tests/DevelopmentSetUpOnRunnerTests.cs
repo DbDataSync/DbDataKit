@@ -99,7 +99,7 @@ public sealed class DevelopmentSetUpOnRunnerTests
             var (saved, savedBody) = await As(HttpMethod.Put, $"/relay/{workspaceId}/api/v1/workspaces/{Package}/drafts/{draft}/files/config/connections/crm.yaml", new { content = file });
             Assert.True(saved is HttpStatusCode.OK or HttpStatusCode.Created, $"{saved} {savedBody}");
 
-            var (status, answer) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });
+            var (status, answer) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });
             Assert.True(status == HttpStatusCode.OK, $"{status} {answer}\n{runnerProcess.Output}");
             Assert.True((bool?)answer["bound"], answer.ToJsonString());
             Assert.DoesNotContain(Password, answer.ToJsonString());
@@ -120,7 +120,7 @@ public sealed class DevelopmentSetUpOnRunnerTests
             Assert.Equal(Password, await Programs.RunnerSecretAsync(runnerDirectory, passwordName));
 
             // the same set-up again changes nothing and still binds
-            var (again, againBody) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });
+            var (again, againBody) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });
             Assert.True(again == HttpStatusCode.OK && (bool?)againBody["bound"] == true, $"{again} {againBody}");
             Assert.Equal(answer["version"]!.GetValue<string>(), againBody["version"]!.GetValue<string>());
 

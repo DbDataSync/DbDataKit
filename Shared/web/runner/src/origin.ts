@@ -19,9 +19,6 @@ export function workspaceOriginOf(note: string | null | undefined): WorkspaceOri
 /** The note without the token, for reading. */
 export const noteText = (note: string | null | undefined): string => (note ?? '').replace(Token, '').trim()
 
-/** The key the Workspace's screens name the project by: `<workspace>/<project>`, or the name alone when the workspace has the same name. */
-export const originProjectKey = (o: WorkspaceOrigin): string => (o.workspace === o.project ? o.project : `${o.workspace}/${o.project}`)
-
-/** The console's address of the draft's Runs tab. */
+/** The console's address of the draft's Runs tab, for the project: `/servers/<instance>/<workspace>/<project>/<draft>?tab=runs`. */
 export const workspaceRunsLink = (o: WorkspaceOrigin): string =>
-  `/servers/${encodeURIComponent(o.instance)}/${encodeURIComponent(originProjectKey(o))}/${encodeURIComponent(o.draft)}?tab=runs`
+  `/servers/${encodeURIComponent(o.instance)}/${encodeURIComponent(o.workspace)}/${encodeURIComponent(o.project)}/${encodeURIComponent(o.draft)}?tab=runs`

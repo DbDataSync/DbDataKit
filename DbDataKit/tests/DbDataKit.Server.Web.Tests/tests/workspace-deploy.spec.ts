@@ -39,7 +39,7 @@ test('a Sync build is staged on a Runner\'s dev channel with its slot bound, thr
   const build = (await built.getAttribute('data-build'))!
 
   // the build's publish panel by its address, as the Designer's link opens it
-  await page.goto(`/servers/${SERVER}/orders/${draft}/files?tab=builds&build=${build}`)
+  await page.goto(`/servers/${SERVER}/orders/orders/${draft}/files?tab=builds&build=${build}`)
   const done = page.locator(`[data-testid="wsp-build-detail"][data-build="${build}"]`)
   await expect(done).toHaveAttribute('data-status', 'succeeded')
 
@@ -67,7 +67,7 @@ test('a Sync build is staged on a Runner\'s dev channel with its slot bound, thr
   await expect(record).toContainText(`Staged orders on dev of ${RUNNER} as version 1.`)
 
   // what the console was asked, and that nothing was sent to the Workspace server's own publish
-  expect(fake.published.at(-1)).toEqual({ project: 'orders', body: { workspaceServer: SERVER, project: 'orders', workspace: draft, build, target: RUNNER, channel: 'dev', bind: { 'source-db': 'erp' } } })
+  expect(fake.published.at(-1)).toEqual({ project: 'orders', body: { workspaceServer: SERVER, workspace: 'orders', project: 'orders', draft, build, target: RUNNER, channel: 'dev', bind: { 'source-db': 'erp' } } })
   expect(fake.workspacePublishes).toEqual([])
   expect(sentToWorkspace).toEqual([])
 

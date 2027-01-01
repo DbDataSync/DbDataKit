@@ -3,7 +3,7 @@ import { Link as ConsoleLink } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ErrorBanner, parseYaml, PRODUCTION, SUCCEEDED } from '@dbdatakit/shell'
 import { workspaceApi, type BuildSummary, type StagedRun, type StagedRunStarted } from '../api'
-import { deployApi, deployBody, deployTargets, useDeployOn, useHostedServer } from '../deploys'
+import { deployApi, deployBody, deployPlace, deployTargets, useDeployOn, useHostedServer } from '../deploys'
 import { BUILD_STATUS, buildBusy } from '../model'
 import { followStagedRun } from './SyncProvisioningPanel'
 import { ReadsProduction, RunnerWarning } from './ProductionReadWarning'
@@ -226,7 +226,7 @@ export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { pr
     const requested = await workspaceApi.requestBuild(project, id)
     const built = await followBuild(async () => (await workspaceApi.build(project, id, requested.id)).build)
     if (built.status !== BUILD_STATUS.succeeded) throw new Error(`The build ${built.status === BUILD_STATUS.failed ? 'failed' : 'did not end'}${built.message ? `: ${built.message}` : ''}. See the Builds tab.`)
-    const deployed = await deployApi.deploy(deployBody({ workspaceServer: server, project, workspace: id, build: built.id }, runner, '', { channel: channel.trim(), model, bind: { storage: storage.trim() } }))
+    const deployed = await deployApi.deploy(deployBody({ ...deployPlace(server, project, id), build: built.id }, runner, '', { channel: channel.trim(), model, bind: { storage: storage.trim() } }))
     setStagedDeploy(deployed.deploy.id)
     return deployed.deploy.id
   }

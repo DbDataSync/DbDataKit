@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, ErrorBanner, useModule, useReleaseChannels } from '@dbdatakit/shell'
 import { projectKey, workspaceApi, type BuildDetail, type BuildSummary, type PublishOptions } from '../api'
-import { deployApi, deployBody, deployLine, deployTargets, hostedServer, type ActivateAnswer, type DeployAnswer } from '../deploys'
+import { deployApi, deployBody, deployLine, deployPlace, deployTargets, hostedServer, type ActivateAnswer, type DeployAnswer } from '../deploys'
 import { adoptionRequest, BUILD_STATUS, buildBusy, buildButton, buildWord, diagnosticLine, makeLabel, notIsolated, publishedLine } from '../model'
 import { PreflightCard, type DeployPreflight } from './PreflightCard'
 import { PreviewDataForm, type PreviewRequest } from './PreviewDataForm'
@@ -72,9 +72,9 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
   const kinds = useQuery({ queryKey: ['workspace', 'kinds'], queryFn: workspaceApi.projectKinds, staleTime: 60_000 })
   const deployTo = deployTargets(servers.data ?? [], kinds.data?.find((k) => k.name === kind))
   const deploysKey = ['console', 'deploys', server, project, id, buildId]
-  const deploys = useQuery({ queryKey: deploysKey, queryFn: () => deployApi.deploys({ workspaceServer: server!, project, workspace: id, build: buildId }), enabled: server !== null })
+  const deploys = useQuery({ queryKey: deploysKey, queryFn: () => deployApi.deploys({ ...deployPlace(server!, project, id), build: buildId }), enabled: server !== null })
   const publish = useMutation<DeployAnswer, Error, { target: string; note: string; options: PublishOptions }>({
-    mutationFn: (p) => deployApi.deploy(deployBody({ workspaceServer: server!, project, workspace: id, build: buildId }, p.target, p.note, p.options)),
+    mutationFn: (p) => deployApi.deploy(deployBody({ ...deployPlace(server!, project, id), build: buildId }, p.target, p.note, p.options)),
     // every read of this draft's deploys is asked again, not only this build's: the replication pages say which version a Runner has from them
     onSettled: () => client.invalidateQueries({ queryKey: ['console', 'deploys', server, project, id] }),
   })
@@ -88,7 +88,7 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
   // a preview with data is a deploy too: the console publishes the app build to a channel other than production as the person, saves the preview instance that runs it, and keeps it in its record
   const releaseChannels = useReleaseChannels()
   const previewData = useMutation<DeployAnswer, Error, PreviewRequest>({
-    mutationFn: (p) => deployApi.deploy({ workspaceServer: server!, project, workspace: id, build: buildId, target: p.target, previews: p.previews,
+    mutationFn: (p) => deployApi.deploy({ ...deployPlace(server!, project, id), build: buildId, target: p.target, previews: p.previews,
       ...(p.name ? { previewName: p.name } : {}), ...(p.channel ? { channel: p.channel } : {}) }),
     onSettled: () => client.invalidateQueries({ queryKey: ['console', 'deploys', server, project, id] }),
   })
