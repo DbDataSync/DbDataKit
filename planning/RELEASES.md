@@ -32,7 +32,7 @@ Each of these features has one design and one code path, in place of the several
 | **Cut** (a release) | Fix a release's content and give it its version. A version never changes after it is cut |
 | **Bundle** | The stored copy of a cut release, with its built files |
 | **Deployment** | A release with every choice made (channel, service groups, connections), under a name such as `sales-eu` |
-| **Revision** | One numbered state of a deployment. Upgrading it, changing a connection and rolling back each make a revision |
+| **Revision** | One numbered state of a deployment. Upgrading it, choosing another connection for a slot and rolling back each make a revision. An edit to a named connection does not make a revision (requirement D14) |
 | **Switch** | The moment a service group stops using a deployment's old revision and starts using the new one |
 | **Model instance** | One named set of an entity model's data, such as the rows or tables of `eu` |
 | **App instance** | One published copy of an app, with its own address and settings |
@@ -97,8 +97,8 @@ Each requirement is **agreed** by the owner, **proposed** in discussion and not 
 
 | # | Status | Requirement |
 | --- | --- | --- |
-| G1 | agreed | A set of definitions and the bindings of their connection slots is deployed as one unit. A binding never takes effect for a version of a definition of any kind it was not deployed with. |
-| G2 | agreed | Connections that change in one deployment never run as a mix: no run or request uses some old connections and some new ones. |
+| G1 | agreed | A set of definitions and the bindings of their connection slots is deployed as one unit. A binding, the named connection that fills a slot, never takes effect for a version of a definition of any kind it was not deployed with. An edit to a named connection itself does not change a binding (requirement D14). |
+| G2 | agreed | When a deployment's new revision fills its slots with other connections, the old and new choices never run as a mix: no run or request uses the old connection for some slots and the new connection for others. How an edit to a named connection avoids a mix is open ([Other open questions](#other-open-questions)). |
 | G3 | agreed | One release can be deployed several times on the same service groups, each deployment on its own release version. |
 | G4 | agreed | A release can depend on another release's Build models, entity models and tables. A change that would break the dependent one is a finding the approver sees, naming what breaks; it goes ahead only when confirmed, and the confirmation is recorded (decision 3). |
 | G5 | agreed | One design and one code path for each feature: one way to copy data between databases, one way to declare dependencies, one meaning of "release" and of "deploy". |
@@ -142,8 +142,10 @@ How one change to the `sales` solution goes from an author to production:
 - **A test deployment never writes production's data** unless a person fills a connection or a model instance with production's and confirms the warning
   (agreed). This reverses today's rule for Store data ([What exists today](#what-exists-today)).
 - **Reading production from a test deployment.** Today a channel that binds no connection for a read slot uses the connection its production channel
-  binds. With several production deployments, "production's connection" is no longer one thing: a test deployment names the production deployment it
-  reads from, or fills every connection itself (added).
+  binds. With several production deployments, "production's connection" is no longer one thing. A test deployment fills every connection slot
+  itself, and reads a production deployment's data through that deployment's services, such as an entity model's web service calls or the Gateway's
+  Flight SQL (requirement P8). A slim deployment reads it through an owned link
+  ([Slim dev and test environments](#slim-dev-and-test-environments-a-later-design)).
 
 #### The lifecycle definition
 
@@ -181,9 +183,10 @@ A channel answers three questions, each with one property, so that a new rule is
 
 - `kind` replaces `production: true`. Screens and rules ask the kind, never the channel's name. The example channels of `docs/publishing.md`,
   such as `live-eu` and `test-us`, name a region, which requirement C4 rules out, so they change.
-- `may_read` replaces `reads_from`. It only allows: the deployment still names the deployment or connection it reads. Today's `reads_from` also
-  supplies the connection when a channel binds none, which a deployment, with every choice made, does not need.
-- `may_read`, and a test deployment that names the deployment it reads, revise the approved `reads_from` rule (`docs/publishing.md`, "The channels
+- `may_read` replaces `reads_from`. It only allows a read: a deployment reads another deployment's data through that deployment's services
+  (requirement P8), and fills each of its own connection slots itself. Today's `reads_from` also supplies the connection when a channel binds none,
+  which a deployment, with every choice made, does not need.
+- `may_read`, and a test deployment that fills every connection slot itself, revise the approved `reads_from` rule (`docs/publishing.md`, "The channels
   list"): each test channel names one production channel, and a read slot the channel leaves unbound falls back to that channel's binding with the
   read login only. The revision removes that fallback: `DefinitionPublisher.ResolveSlots`, `RunnerSlotResolver`'s fallback,
   `TaskStart.ReadLoginOnlySlots`, and the text that describes it in `docs/publishing.md` and `docs/channel-bindings.md` ("A read slot reads
@@ -203,9 +206,9 @@ What each kind does, taken from the rules that ask about production today (`docs
 | A version runs its preflight and, where the Runner group requires one, a trial run before it serves | no | no | yes |
 | The console holds a version staged here until someone serves it | no | no | yes |
 | App previews may run here | yes | yes | no |
-| An app instance may have its own host name | no | no | yes |
+| An app instance may have its own host name | yes, with a warning the approver confirms | yes, with a warning the approver confirms | yes |
 | A task an app starts runs here, whatever the app instance's channel | no | no | yes |
-| Using a production connection needs a confirmation (the Runner command line refuses the confirmation in a production channel) | yes | yes | not applicable |
+| Naming a production connection for a slot that sends or writes warns in the approval view, and the confirmation is stored with the revision (decision 4) | yes | yes | not applicable |
 | Recording a run warns, and a catalog read warns and is the default | no | no | yes |
 | The development-login, binding-test and deploy-run answers carry the flag `production` | no | no | yes |
 
@@ -308,7 +311,7 @@ includes:
 | C5 | agreed | Each deployment is its own namespace in a service group: `sales-eu` and `sales-us` can each have an entity model called `ledger`. The definitions of every kind inside a release are not renamed. |
 | C6 | agreed | A deployment holds one copy of each definition of any kind. Several sets of data come from entity model instances, or from a list of source databases in one Sync replication (requirement B7). |
 | C7 | added | A deployment name is unique in the install. A deployment's channel does not change; moving a release from `test` to `prod` is done by a second deployment. |
-| C8 | added | A deployment has numbered revisions. Upgrading to a new release, changing a connection and rolling back each make a new revision; rolling back copies an earlier one. |
+| C8 | added | A deployment has numbered revisions. Upgrading to a new release, choosing another connection for a slot and rolling back each make a new revision; rolling back copies an earlier one. An edit to a named connection does not make a revision (requirement D14). |
 
 Today a Gateway group can run several named instances of one app in one channel, such as `billing-eu` and `billing-us` in `prod`
 (`docs/apps.md`, "Addresses"). Under requirement C6 they become two deployments. Whether a replication or an integration task may have several copies
@@ -369,7 +372,7 @@ A release can use a release from another workspace. No published web address is 
 | F3 | agreed | A section of a release introduces names; the section of the same name in a deployment refers to them. A repeated key is an error. A reference says what kind of thing it points at, by its key (`connection:`) or as `kind:name` and `kind:name@version`. |
 | F4 | proposed | The values of `kind:` are: for a project, a project kind (requirement W1); for a need, an offer or a graph node, `build-model`, `sync-mapping`, `entity-model`, `semantic-model`, `integration-task` or `app`; for a definition a deployment holds, also `agent` and `action` (decision 7); for a service group, `gateway` or `runner`; for a parameter, `connection` or `table`. |
 | F5 | agreed | Each new file format is listed in `docs/formats.json`, and each has a screen that edits it or a written reason for having none (both are existing repository rules). |
-| F6 | agreed | A deployment is kept in the console's configuration repository and edited on a console screen. |
+| F6 | agreed | A deployment is kept in the console's configuration repository and edited on a console screen. The repository holds only approved deployments, one file per deployment, and each approved revision is a commit. Drafts and the progress of a switch are console state. Each service group reports the revision it runs, and the console shows where a group differs from what was approved. A service group takes only a revision whose approval signed it (requirement N4), so a deployment file changed in the repository without an approval is shown as a difference and does not take effect (decision 5). |
 | F7 | added | A plain list of names is allowed where an entry has no properties, such as a release's `includes`. A Build model file that refers to a replication mapping keeps the Build model file format. Each new format in the table below starts at version 1 and may change in place until the owner marks it stable. |
 | F8 | agreed | The new workspace file takes the schema name `workspace/1`. The Workspace server's own settings file (`workspace.yaml` in its configuration folder, `workspace-settings` in `docs/formats.json`), which is `schema: workspace/N` today, moves to a new schema name in phase 1. |
 
@@ -408,7 +411,7 @@ The sections of each file (added, from the examples):
 | --- | --- | --- |
 | D1 | agreed | A person approves a deployment revision before it takes effect. |
 | D2 | agreed | A deployment keeps a copy of everything it sent, including each database connection's settings. Passwords and other secret values stay in the vault and are not copied. |
-| D3 | agreed | A run of a task, or a request to a server, takes all its connections from one deployment revision, chosen when it starts. |
+| D3 | agreed | A run of a task, or a request to a server, takes the connection named for every slot from one deployment revision, chosen when it starts. |
 | D4 | agreed | Every service group of a deployment ends on the same revision. If one group cannot switch, the groups already switched go back to the old revision. |
 | D5 | agreed, not a hard requirement | A change across several service groups goes in steps: every group prepares the new revision while the old one keeps serving; new runs are held; all groups switch; held runs start. The groups switch moments apart, not at one instant. |
 | D6 | agreed | A database table change made while preparing is not undone if the switch fails or is rolled back. Such changes therefore only add (a new column, a new table) until the switch; removing the old column or table is a step taken afterwards. |
@@ -425,6 +428,8 @@ The sections of each file (added, from the examples):
 | D17 | added | Until there is a permission design, approving a deployment needs the administrator role on every service group it names. |
 | D18 | added | The console records each step of a switch, and resumes it after a restart. A service group that has prepared keeps holding new runs until the console tells it to switch or give up, or an administrator tells that group to give up. The hold never expires by itself into a mix of old and new. |
 | D19 | added | For a switch, a continuous replication stops at the end of a batch of rows. A run that does not finish within a time limit cancels the switch. Writes to shared entity models are held until every service group has switched. |
+| D20 | agreed | A connection is production's while an active deployment in a channel of kind `production` uses it. When a deployment that is not production names such a connection for a slot that sends or writes, the approval view warns and names the production deployments that use it, such as "also used by `sales-eu` (production)". The approver confirms, and the confirmation is stored with the revision. The warning looks at which connection a slot names; it does not look at the connection's own settings ([Other open questions](#other-open-questions)). A revision takes effect only through approval (D1), and a service group takes only a revision whose approval signed it (N4), so a deployment file changed in the repository without an approval is shown as a difference and does not take effect. Today's run-time backstops (the Runner refusing a run, the console refusing a message) and the confirmations kept on each server are not carried into deployments. `may_read` only narrows what a screen offers without a warning, and never refuses (decision 4). |
+| D21 | agreed | A deployment's approval includes the changes to the signed trust policy that the deployment needs, such as a service group allowed to read a connection's secret. The approval view lists them, and approving signs them in the same step, with the fresh passkey sign-in and, for a change that widens access, the second administrator's approval that the signer will ask for (`docs/suite-trust.md`, "Planned changes"). The approver needs the right to sign the policy (decision 8). |
 
 Also agreed: one deployment's groups may be in different zones. Because passwords stay in the vault (requirement D2), a password
 can change without a deployment. Approving a release, if that is ever added, would only say that its contents are fit to ship; the approval that
@@ -443,7 +448,7 @@ deployments.
 | P5 | agreed | A dependent deployment writes to a shared entity model through that model's web service calls, so the owner's validation rules and history apply. Enabling writes when filling the need is what approves the access; who may do that belongs to the permission design. |
 | P6 | proposed | Lineage (which columns are built from which) is followed from one deployment into another. Checks that needed tables and columns still exist also run on a schedule, because someone can change a table directly in the database. |
 | P7 | added | Retiring an owning deployment, or removing an offered shared model, while another deployment needs it is a finding that names the dependent deployments; the approver confirms, and the confirmation is recorded (decision 3). |
-| P8 | agreed | **No copied connections.** A deployment never holds a connection to another deployment's data. It reads or writes that data through a service: an entity model's web service calls, the Gateway's Flight SQL or a semantic model, and a join across sources is a semantic model's. Where a dependent deployment shares a database with the owning one (as slim dev and test deployments do), moving the owner's tables is a change that includes every dependent deployment ([decision 2](#decide-before-any-phase)). |
+| P8 | agreed | **No copied connections.** A deployment never holds a connection to another deployment's data. It reads or writes that data through a service: an entity model's web service calls, the Gateway's Flight SQL or a semantic model, and a join across sources is a semantic model's. A slim deployment that reads another deployment's table does so through an owned link ([Slim dev and test environments](#slim-dev-and-test-environments-a-later-design); [decision 2](#decide-before-any-phase)). |
 | P9 | agreed | An administrator may confirm a change although it breaks a dependency, such as a rollback during an incident. The affected deployments are listed and the confirmation is recorded. A rollback drops no database column (requirement D6): a column the earlier release does not fill stays in its table and receives no new values. |
 | P10 | open | What happens to such a column in a database view, a semantic model, or a table that Build recreates from scratch on each run. |
 | P11 | agreed | When a deployment revision points a replication at a different source or target server, the replication stops and asks, for each mapping: **continue** from the recorded position (the new server holds the same data and history), or **reload** the table. |
@@ -631,9 +636,9 @@ does not start a phase.
 | 3 | Dependencies: one way to declare what a definition reads, needs and offers; column-level compatibility checks; lineage across projects of every kind and referenced workspaces | a change that removes a column another project (of any kind) reads is a warning naming the project that reads it, and goes ahead only when confirmed; no second dependency mechanism is left for what this one covers |
 | 4 | Sync and Build | a Build project's run runs a scheduled replication mapping in order, and no Build copy step remains |
 | 5 | Releases | a release is cut, and shows its contents, suggested version and changes |
-| 6 | Deployments: each is its own namespace for every kind of definition, apps, agents and actions included; approval; the kept copy. A release has no needs yet, and each deployment has its own database. Today's Releases screen is removed. | one release runs as two deployments on one service group, on different versions |
-| 7 | Switching several service groups together | a connection change across a Gateway group and a Runner group takes effect as one, and completes after a console restart |
-| 8 | Dependencies between deployments (filling needs, checking against what runs, dependents following the owner), logical and physical names, model instances | an upgrade that removes a column another deployment reads warns, naming that deployment, and goes ahead only when confirmed; two deployments share one database |
+| 6 | Deployments: each is its own namespace for every kind of definition, apps, agents and actions included; approval, with the trust policy changes a deployment needs (requirement D21); the kept copy. A release has no needs yet, and each deployment has its own database. Today's Releases screen is removed. | one release runs as two deployments on one service group, on different versions |
+| 7 | Switching several service groups together | a revision that fills a slot with another connection, across a Gateway group and a Runner group, takes effect as one, and completes after a console restart |
+| 8 | Dependencies between deployments (filling needs, checking against what runs, compatibility checks against dependents), logical and physical names, model instances | an upgrade that removes a column another deployment reads warns, naming that deployment, and goes ahead only when confirmed; two deployments share one database |
 | 9 | Apps in portals across deployments | two team deployments serve the same app into one portal |
 | 10 | One status view of the dependency graph | one view shows all four kinds of node with status and freshness |
 
@@ -645,6 +650,10 @@ does not start a phase.
 - Phase 6 replaces the `bindings.yaml` files with deployments. That changes three passages of files only the owner changes, so each needs the
   owner's approval: `docs/architecture.md`, "One source of configuration" and the planned "One connection system" ("the connection and login the
   channel binding gives"), and `CLAUDE.md`, "Follow the planned architecture" ("a Runner's channel binding").
+- Phase 6 keeps a deployment's drafts and the progress of a switch as console state (requirement F6). That differs from the sentence of
+  `docs/architecture.md`, "One source of configuration", "Every setting a person chooses is authored, versioned and backed up in the console's
+  configuration repository": a draft is not yet a chosen setting, and the approved deployment is in the repository. The sentence changes with the
+  owner's approval when phase 6 lands.
 
 ## Existing work
 
@@ -702,7 +711,7 @@ This triage came from each subject's task rows and open designs, some read in fu
 
 | Subject | What to allow for |
 | --- | --- |
-| `TRUST`, `OPENBAO` | the signed policy says which group may read which secret (`read_secrets`). A deployment that gives a Runner group a connection with a new vault path (requirements D14, D15) needs a policy change, and the new calls (the console fetching a bundle, prepare, switch and give up) need rules in the policy |
+| `TRUST`, `OPENBAO` | the signed policy says which group may read which secret (`read_secrets`). A deployment that gives a service group a connection whose secret it cannot yet read (requirement D15) needs a policy change, which its approval signs (decision 8, requirement D21), and the new calls (the console fetching a bundle, prepare, switch and give up) need rules in the policy |
 | `ALERTING` | alert rules are filed by channel, and deployments need alerts of their own: a switch that is stuck, a hold, a group on the wrong revision |
 | `IDENTITY` | roles that name app instances (requirement A4), and the open design "Where user-defined roles and action principals live" |
 
@@ -731,7 +740,7 @@ comment cleanup of Build and Sync code is wasted where phase 4 rewrites that cod
 
 ## What the design meets in the suite
 
-From searches of the docs, the planning subjects and the code. Nothing was run, so the collisions and faults below are read from the code. These
+From searches of the docs, the planning subjects and the code. Nothing was run, so the collisions below are read from the code. These
 were not searched: Build's renderer and hook paths, most screens, report catalogs, the delivery of subscriptions, and the internals of the combine
 engine.
 
@@ -801,7 +810,7 @@ engine.
 
 ### Decide before any phase
 
-These questions decide the shape of the design, so they are answered before any phase starts. Each suggestion comes from the design review and is not agreed. Decision 1 is answered, and its text says which part the owner
+These questions decide the shape of the design, so they are answered before any phase starts. The owner answered all eight; each says what was
 agreed.
 
 1. **How unreleased work runs once deployments hold the bindings.** Answered by the owner: option A, the draft path is a development deployment.
@@ -820,15 +829,14 @@ agreed.
    the new database or a connection file that would override the console's (D13). This covers G4, P3, P7, the `requires` conditions, D10, I3,
    writing production's data, and the rules of the kind table that can work outside production, such as an app instance's own host name. Who may
    confirm is left to the permission design.
-4. **What makes a connection production's.** Answered: a connection is production's while an active deployment in a `production` channel uses
-   it. When a deployment that is not production names such a connection for a slot that sends or writes, the approval view warns and names the
-   production deployments that use it, such as "also used by `sales-eu` (production)". The approver confirms, and the confirmation is stored with
-   the revision. Every revision takes effect only through approval (D1), so a deployment file edited by hand or by a commit is checked there too:
-   today's run-time backstops (the Runner refusing a run, the console refusing a message) and the confirmations kept on each server are not carried
-   into deployments. `may_read` only narrows what a screen offers without a warning, and never refuses.
-5. **What the deployment file in the configuration repository is.** Answered: the repository holds only approved deployments, one file per
-   deployment, and each approved revision is a commit. Drafts and the progress of a switch are console state. Each service group reports the
-   revision it runs, and the console shows where a group differs from what was approved.
+4. **What makes a connection production's.** Answered, in requirement D20: a connection is production's while an active deployment in a channel
+   of kind `production` uses it. Naming one for a slot that sends or writes warns in the approval view, and the approver's confirmation is stored
+   with the revision. A deployment file changed without an approval does not take effect.
+5. **What the deployment file in the configuration repository is.** Answered, in requirement F6: the repository holds only approved deployments,
+   one file per deployment, and each approved revision is a commit. Drafts and the progress of a switch are console state. Keeping drafts as console
+   state differs from `docs/architecture.md`'s "Every setting a person chooses is authored, versioned and backed up in the console's configuration
+   repository": a draft is not yet a chosen setting, and the approved deployment is in the repository. That sentence changes with the owner's
+   approval when phase 6 lands ([Phases](#phases)).
 6. **Whether the release or the deployment names the lifecycle.** Answered: the deployment names it (requirement L4). One app used by several
    business units can follow different lifecycles, because their regulations and controls differ. A `requires` condition names a channel of its own
    lifecycle: `{kind: run, channel: test}` in the lifecycle `default` is met by a deployment in `default`'s `test`, never by one in another
@@ -836,15 +844,19 @@ agreed.
 7. **Whether agents and actions deploy through deployments from phase 6.** Answered: they join deployments in phase 6, like every other kind,
    and their kinds are in F4. An agent's AI model and its evaluation minimum become choices and checks of the deployment, and today's separate deploy
    paths for agents and actions go.
-8. **Whether a deployment's approval includes the trust policy change it needs.** Answered: it does. The approval view lists the changes to the
-   signed trust policy that the deployment needs, such as a service group allowed to read a connection's secret, and approving signs them in the
-   same step, with the fresh sign-in the signer asks for. The approver needs the right to sign the policy.
+8. **Whether a deployment's approval includes the trust policy change it needs.** Answered, in requirement D21: it does. Approving signs the
+   policy changes in the same step, and the approver needs the right to sign the policy.
 
 ### Other open questions
 
 Requirements D12, A4, A5, N5 and P10, and:
 
-- **Which of the channel rules set elsewhere today move into the lifecycle:** channels a service group serves, the trial run requirement, agent evaluation minimums.
+- **Which of the channel rules set elsewhere today move into the lifecycle:** channels a service group serves and the trial run requirement. An
+  agent's evaluation minimum is checked in the deployment (decision 7); whether the minimum is set in the lifecycle's `requires` or in the
+  deployment is open.
+- **An edit to a named connection** (requirement D14), such as a new server address or login, does not make a revision. How the edit reaches every
+  service group that uses the connection without a mix of old and new settings within one run, and whether such an edit is approved, is open. The
+  production warning of decision 4 (requirement D20) looks at which connection a slot names; it does not look at the connection's settings.
 - **Permissions**, as a design of its own.
 - **Features that refer to a definition of any kind by name**, which now needs a deployment: report subscriptions, knowledge items about a subject, roles, and
   the console's Deployments screen (the lineage view of what is deployed).
@@ -921,11 +933,11 @@ Fit with the rest of the suite:
 
 Gaps:
 - Failure and going back: what removes the columns and tables a failed revision added; rows written under the new revision before going back; going
-  back on an owner whose dependents followed it; going back after an approved reload (S2).
+  back after an approved reload (S2).
 - Health: a node's report (O3) has the shape of the shared run model `DbDataKit.Monitoring` (last run and its outcome, lag, the expected interval and
   the health rules over them), and the two could be one model. The revision each group runs, stuck switches and holds are needed by phases 6 and 7,
   not phase 10.
-- Permissions: phase 6 already decides who approves, who overrides, W2's right to read and P5's enabling of writes. The stopgap for each is written
+- Permissions: phase 6 already decides who approves, who confirms, W2's right to read and P5's enabling of writes. The stopgap for each is written
   in one place.
 - Records: "recorded" appears in several requirements with no single record. Whether the deployment's revisions replace today's three records of
   what went where (deploys, releases and each server's events) is open.
@@ -944,8 +956,7 @@ Phasing:
   copy and the end of `bindings.yaml`; then apps.
 - Between phases 6 and 7, G2 and D4 do not hold across groups. Either a phase 6 deployment names one group of each kind, or the mix is accepted for
   that time.
-- Work with no phase: the draft path (decision 1), retiring (D11), schedules (D16), scheduled checks (P6), the permission design, B4, B7 and the
-  trust policy changes.
+- Work with no phase: the draft path (decision 1), retiring (D11), schedules (D16), scheduled checks (P6), the permission design, B4 and B7.
 - "Rewrite before the phases start" lists subjects for late phases, such as `MASTERDATA-4` and `SEEDS`. Holding them with a pointer to this subject,
   and rewriting each when its phase is written, would leave for now only what would be built soon in a direction this design reverses:
   `CONNECTIONS.md`, "Direction", `PUBLISHING-2`, `-3` and `-7`, and the planned text of `docs/architecture.md`.
