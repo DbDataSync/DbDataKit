@@ -9,7 +9,9 @@
 # the start script and the saved packages: scripts/apt-install.sh installs from .apt-archives/samba-ad when they were saved there (CI's
 # .github/actions/apt-cache fills it from the stage apt-archives; testenv/samba-ad/fill-on-host.sh fills it from a host's own apt), from the package
 # mirror with retries otherwise (docs/ci-lessons.md, "Package mirror outages").
-ARG BASE=ubuntu:24.04
+# DOCKER_HUB: where Docker Hub images are pulled from (testenv/docker-compose.yml)
+ARG DOCKER_HUB=mirror.gcr.io
+ARG BASE=${DOCKER_HUB}/library/ubuntu:24.04
 ARG APT_PACKAGES="samba samba-ad-dc samba-ad-provision samba-dsdb-modules samba-vfs-modules winbind krb5-user ldb-tools smbclient"
 
 # The saved packages, as files: `docker build -f testenv/samba-ad/Dockerfile --target apt-archives --output type=local,dest=.apt-archives/samba-ad .`
