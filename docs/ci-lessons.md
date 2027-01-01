@@ -1769,6 +1769,10 @@ the step for `Shared/tests` (xunit v3) with `--hangdump --hangdump-timeout 5m --
 dumps, with the name of the test that was running (`Sequence_*.xml` of the VSTest step, `*_hang.log` of the other). Read a dump with `dotnet-dump analyze <file> -c "dumpasync --coalesce" -c exit`, which
 shows the chain of awaits that never ended. To reproduce a hang that needs load, run the test executable in several loops at once under a `timeout`.
 
+A test package added to `Shared/tests/Directory.Build.props` needs a `PackageReference Remove` in every project under `Shared/tests` that is not a test
+project (the ones that remove `xunit.v3`). Without it the package makes `dotnet test --solution` take the project for a test app, and the job fails
+with `Unable to proceed with project '...'. Ensure you have a runnable project type.`
+
 A write on an HTTP/2 stream (a gRPC request stream) can wait for good when the other side has answered without reading it, and ending the call does
 not always stop it: wait for such a write only with a limit (`PreparedHandle` in `DbDataKit.Connections.FlightSql`).
 
