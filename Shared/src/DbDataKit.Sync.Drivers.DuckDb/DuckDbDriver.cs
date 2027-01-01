@@ -64,8 +64,20 @@ public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
     /// credential a connection may carry for SqlAuth is silently irrelevant rather than quietly
     /// spliced in somewhere it would not be honoured.
     /// </summary>
+    /// <summary>
+    /// The connection the shared generic provider makes over DuckDB.NET's factory, from <see cref="BuildConnectionString"/> as the connection's whole string: a DuckDB file has no host, login or TLS,
+    /// and its settings (<c>access_mode</c>, <c>threads</c>) are keys of that string. The factory is reached through the compile-only reference, so the library loads from where
+    /// <c>DbDataKit.Sync.Libraries.DuckDbEngine</c> installed it.
+    /// </summary>
     public DbConnection CreateConnection(ConnectionConfig connection, string? credential) =>
-        new DuckDBConnection(BuildConnectionString(connection)).WithCommandTimeout(connection);
+        Provider.Create(new DbDataKit.Connections.ConnectionContext
+        {
+            Definition = new DbDataKit.Connections.ConnectionDefinition { Name = connection.Name, Engine = EngineNames.DuckDb, ConnectionString = BuildConnectionString(connection) },
+        }).WithCommandTimeout(connection);
+
+    private static readonly DbDataKit.Connections.GenericAdoProvider Provider = new(
+        DbDataKit.Dialect.EngineId.DuckDb, DuckDBClientFactory.Instance,
+        new DbDataKit.Connections.GenericAdoComposer(DbDataKit.Dialect.EngineId.DuckDb, new DbDataKit.Connections.GenericComposerOptions { Keys = new DbDataKit.Connections.GenericKeys { ConnectTimeout = null } }));
 
     /// <summary>
     /// <c>DuckDBConnection</c> takes ADO.NET connection-string syntax and rejects a bare path — plain

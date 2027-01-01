@@ -79,10 +79,9 @@ public sealed class ConfigRepositoryTests : IDisposable
             Sources = [new SourceTableSpec { Schema = "dbo", Table = "Lines" }],
             Targets = [new TableSpec { Database = "App", Schema = "dbo", Table = "Lines" }, new TableSpec { Database = "Archive", Schema = "dbo", Table = "Lines" }],
         }, Author);
-        var bound = new Dictionary<string, ChannelBoundConnection>
-        {
-            ["orders-db"] = new("sql-test", 14330, "App_test", null, AuthMode.SqlAuth, "svc_test"),
-        };
+        var test = _repository.LoadConnection("orders-db").ForRole(CredentialRole.Read);
+        (test.Host, test.Port, test.Database, test.UserId, test.CredentialSecretRef) = ("sql-test", 14330, "App_test", "svc_test", SecretRefs.ForConnection("orders-db"));
+        var bound = new Dictionary<string, ConnectionConfig> { ["orders-db"] = test };
 
         var view = ConfigRepository.ReadOnly(_configRoot, _secrets, bound);
 
@@ -100,8 +99,10 @@ public sealed class ConfigRepositoryTests : IDisposable
         Assert.Equal(["App_test", "Archive"], mapping.Targets.Select(t => t.Database));
         Assert.Null(mapping.Sources[0].Database);
 
-        // the files are as they were
+        // the files are as they were, and the view hands out copies
         Assert.Equal("sql01", _repository.LoadConnection("orders-db").Host);
+        view.LoadConnection("orders-db").Host = "changed";
+        Assert.Equal("sql-test", view.LoadConnection("orders-db").Host);
         Assert.Equal("App", _repository.LoadTableMapping("orders", "lines").Targets[0].Database);
     }
 

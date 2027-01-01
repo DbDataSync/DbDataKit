@@ -256,7 +256,7 @@ Shared/src/DbDataKit.Build.Core/IntervalParts.cs: 2
 Shared/src/DbDataKit.Build.Define/DefinitionFile.cs: 1
 Shared/src/DbDataKit.Build.Execution/AuditLogLoads.cs: 1
 Shared/src/DbDataKit.Build.Execution/BuildTrackingCopier.cs: 2
-Shared/src/DbDataKit.Build.Execution/FlightSqlLogin.cs: 2
+Shared/src/DbDataKit.Build.Execution/FlightSqlLogin.cs: 1
 Shared/src/DbDataKit.Build.Execution/FlightSqlRowSource.cs: 5
 Shared/src/DbDataKit.Build.Execution/Logins.cs: 3
 Shared/src/DbDataKit.Build.Execution/OdbcCatalogClient.cs: 7

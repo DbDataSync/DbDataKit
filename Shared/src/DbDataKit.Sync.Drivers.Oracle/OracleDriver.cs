@@ -71,13 +71,14 @@ public sealed class OracleDriver : IDriver, IConnectionTester, IDialectProvider,
     /// </summary>
     public DbConnection CreateConnection(ConnectionConfig connection, string? credential)
     {
-        string connectionString = SharedConnection.Compose(connection, credential, Composition);
-        return new OracleConnection(connectionString).WithCommandTimeout(connection);
+        // The shared provider composes the string and makes the connection: the operator's own string is still the base and the credential goes on
+        // top, escaped by the builder; the command timeout is stamped on the connection for every command raised through CreateTimedCommand().
+        return SharedConnection.Create(connection, credential, Composition);
     }
 
     private static readonly SharedConnectionOptions Composition = new()
     {
-        Composer = new OracleComposer(),
+        Provider = new OracleProvider(),
         ConnectTimeoutKeys = ["Connection Timeout", "Connect Timeout"],
         // Oracle's builder has no TLS keys (TLS is the data source's scheme), so Sync's own two spellings, the ones SQL Server uses, are read here.
         TlsKeys = ["Encrypt", "TrustServerCertificate"],

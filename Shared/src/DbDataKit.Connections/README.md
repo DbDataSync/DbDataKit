@@ -12,6 +12,19 @@ Registry, composers, login resolution, parameter adapter and pool for Plan 06.
 - `ParameterStyleAdapter`: `@name`, `:name` or `$n` to `?` with the Plan 05 lexer (markers in strings, comments and quoted identifiers are left alone), returns the binding order; `PositionalCommand.Bind` adds one parameter per marker.
 - `ConnectionPool` / `ConnectionLease`: global and per-user concurrency caps, acquire timeout (`PoolAcquireTimeoutException`), default command timeout, reuse of opened connections with idle reaping, metrics. It sits on top of the provider's own pool. `ConcurrencyGate` is the limit part on its own (global and per-user caps, acquire timeout, tickets): the pool uses it, and a consumer can use it when what needs limiting is not a pooled `DbConnection` (Gateway: a streaming result). Extracted for Gateway.
 
+## Who makes connections with it
+
+Build and Sync make every database connection with these providers: Sync's built-in drivers through `SharedConnection.Create` (the composer's
+string, the command timeout stamped on the connection), Build's logins through `IDbProvider.Create` over a whole-string login, and both
+products' Arrow Flight SQL connections with `FlightSqlProvider.Create` from settings. `scripts/check_shared_connections.py` fails on a Build or Sync
+source file that makes a connection with a client library of its own (`new SqlConnection(...)`, a factory's `CreateConnection()`). An in-memory
+DuckDB (`DataSource=:memory:`), which code computes with and which reaches no database, passes, and so do the two files the check lists with
+their reason: a driver a project installs, whose own ADO.NET provider makes its connection, and the JDBC bridge's factory, which is such a provider.
+
+A connection the Runner opens for a task, such as a source behind the ODBC proxy, reaches code written against `DbConnection` as
+`DatabaseApiDbConnection` (`DbDataKit.Connections.Api.Database`): an ADO.NET connection with no transactions over the database connection API, whose commands
+take their parameters by name (`@name`) and whose reader hands out the rows of the result's record batches one at a time.
+
 ## Decisions
 
 - SqlServer and Postgres composers live in their engine packages (they need the client builders); the ODBC and generic ones are here because they need no client library.

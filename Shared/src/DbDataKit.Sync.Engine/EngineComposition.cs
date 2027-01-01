@@ -73,5 +73,6 @@ internal static class EngineComposition
         // same call.
         foreach (var flightSqlDriver in ArrowFlightSqlDriver.CreateAll())
             driverRegistry.RegisterWithScripting(flightSqlDriver, scriptHost);
+        driverRegistry.RegisterWithScripting(new OdbcProxyDriver(), scriptHost);
     }
 }

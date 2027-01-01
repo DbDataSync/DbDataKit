@@ -56,6 +56,6 @@ connections:                     # one proxy is several connections, each with t
   legacy:     { engine: readonly odbc ansi }
 
 # each connection has its own login; the proxy picks the system behind it from a header
-#   DBDATAKIT_BUILD_ERP_READ    = grpc+tls://proxy.example.com:7821;token_env=PROXY_TOKEN;header.x-datasource=erp
-#   DBDATAKIT_BUILD_SALES_READ  = grpc+tls://proxy.example.com:7821;token_env=PROXY_TOKEN;header.x-datasource=sales
+#   DBDATAKIT_BUILD_ERP_READ    = grpc+tls://proxy.example.com:7821;token=...;header.x-datasource=erp
+#   DBDATAKIT_BUILD_SALES_READ  = grpc+tls://proxy.example.com:7821;token=...;header.x-datasource=sales
 ```

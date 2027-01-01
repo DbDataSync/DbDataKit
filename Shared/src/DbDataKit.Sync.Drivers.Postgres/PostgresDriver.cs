@@ -89,18 +89,14 @@ public sealed class PostgresDriver : IDriver, IConnectionTester, IDialectProvide
 
     public DbConnection CreateConnection(ConnectionConfig connection, string? credential)
     {
-        // The shared composer builds the string (plan 13, A08): the operator's own string is still the base and the credential goes on
-        // top, escaped by the builder. SSL Mode is VerifyFull unless the operator's string or `properties` name another mode.
-        string connectionString = SharedConnection.Compose(connection, credential, Composition);
-
-        // Stamped here, at the one moment the config and the connection are in the same hand. Every
-        // command raised through CreateTimedCommand() reads it back off the connection.
-        return new NpgsqlConnection(connectionString).WithCommandTimeout(connection);
+        // The shared provider composes the string and makes the connection: the operator's own string is still the base and the credential goes on
+        // top, escaped by the builder; the command timeout is stamped on the connection for every command raised through CreateTimedCommand().
+        return SharedConnection.Create(connection, credential, Composition);
     }
 
     private static readonly SharedConnectionOptions Composition = new()
     {
-        Composer = new PostgresComposer(),
+        Provider = new PostgresProvider(),
         DefaultDatabase = PostgresDefaults.Database,
         // Npgsql spells the connect timeout `Timeout`, and means the same thing SqlClient's ConnectTimeout does.
         ConnectTimeoutKeys = ["Timeout"],

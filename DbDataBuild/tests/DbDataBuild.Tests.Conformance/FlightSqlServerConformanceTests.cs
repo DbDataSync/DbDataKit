@@ -130,31 +130,14 @@ public class FlightSqlServerConformanceTests
         Ok(run.Cli("connection", "deploy", "--apply-plan", FlightRun.PlanOf(run, plan.Out)), "apply with the token");
         Assert.Equal(4, (await FlightRun.ComparableAsync(to, "dst.items")).Count);
 
-        // the token in the environment, and fetched by a command when the tool connects
-        const string variable = "DDB_TEST_FLIGHT_TOKEN";
-        Environment.SetEnvironmentVariable(variable, origin.Bearer);
-        try
+        // a login that reads its token from the environment or a program is refused, naming the option, before anything is started or read
+        foreach (var option in new[] { "token_env=DDB_TEST_FLIGHT_TOKEN", "token_command={printf %s x}" })
         {
-            run.OriginLogin = $"grpc://127.0.0.1:{origin.Login.Port};token_env={variable}";
-            Ok(run.Cli("connection", "inspect", "proxy"), "inspect with token_env");
-            if (!OperatingSystem.IsWindows())
-            {
-                run.OriginLogin = $"grpc://127.0.0.1:{origin.Login.Port};token_command={{printf %s {origin.Bearer}}}";
-                var viaCommand = run.Cli("connection", "inspect", "proxy");
-                Ok(viaCommand, "inspect with token_command");
-                Assert.DoesNotContain(origin.Bearer, viaCommand.Out + viaCommand.Err);
-                run.OriginLogin = $"grpc://127.0.0.1:{origin.Login.Port};token_command={{false}}";
-                var failing = run.Cli("connection", "inspect", "proxy");
-                Assert.NotEqual(0, failing.Exit);
-                Assert.Contains("token_command", failing.Out);
-                Assert.Contains("exited with code", failing.Out);
-            }
+            run.OriginLogin = $"grpc://127.0.0.1:{origin.Login.Port};{option}";
+            var gone = run.Cli("connection", "inspect", "proxy");
+            Assert.NotEqual(0, gone.Exit);
+            Assert.Contains($"'{option[..option.IndexOf('=')]}'", gone.Out);
         }
-        finally { Environment.SetEnvironmentVariable(variable, null); }
-        run.OriginLogin = $"grpc://127.0.0.1:{origin.Login.Port};token_env={variable}";
-        var unset = run.Cli("connection", "inspect", "proxy");
-        Assert.NotEqual(0, unset.Exit);
-        Assert.Contains("token_env", unset.Out);
 
         // a token the server did not issue
         run.OriginLogin = $"grpc://127.0.0.1:{origin.Login.Port};token=not-a-token-the-server-issued";
