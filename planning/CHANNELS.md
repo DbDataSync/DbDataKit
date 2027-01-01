@@ -2,9 +2,10 @@
 
 ## Goal
 
-A test channel is usable end to end: Build writes into a test target created by a Runner task and bound to the test channel's write slot by the console, a Sync trial run copies a
-limited number of rows into an overridden target, both as Runner tasks started from the Workspace; a preview is removed when its branch is merged or
-abandoned. How channels work is `docs/publishing.md` and `docs/channel-bindings.md`.
+A test channel is usable end to end: a Sync trial run copies a limited number of rows into an overridden target, as a Runner task started from the
+Workspace, and a preview is removed when its branch is merged or abandoned. Build's test target, and how a test refresh reads the models it does not
+build, moved to [RELEASES, "Slim dev and test environments"](RELEASES.md#slim-dev-and-test-environments-a-later-design). How channels work is
+`docs/publishing.md` and `docs/channel-bindings.md`.
 
 ## What exists today
 

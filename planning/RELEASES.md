@@ -129,7 +129,7 @@ How one change to the `sales` solution goes from an author to production:
 
 | Step | What happens | Channel | Status |
 | --- | --- | --- | --- |
-| 1. Edit | A person changes projects on a draft branch. They build, check, preview an app and try a replication with a row limit. No release or deployment is involved. | a channel that is not production, normally `dev` | editing, building and checking are built; a preview and a **Try** currently need a console deploy of the draft's build, and doing them with no deployment is the design; a Build project's test target is not built |
+| 1. Edit | A person changes projects on a draft branch. They build, check, preview an app and try a replication with a row limit. No release is cut. The preview and the **Try** belong to a development deployment that follows a branch head of the workspace, and take their connections from it ([decision 1](#decide-before-any-phase)). | a channel that is not production, normally `dev` | editing, building and checking are built; a preview and a **Try** currently need a console deploy of the draft's build; the development deployment is agreed (decision 1); a Build project's test target is not built |
 | 2. Merge | The draft branch is merged. Previews of it are removed. | none | built |
 | 3. Cut | `sales 2.4.0` is cut. A release has no channel: the same version goes to every stage. | none | agreed |
 | 4. Test | The deployment `sales-test` is upgraded to 2.4.0, approved and switched. Its preflight runs, and people test it against its own data. | `test` | agreed |
@@ -475,11 +475,11 @@ writes through the web service calls with a name of its own.
 | --- | --- | --- |
 | A1 | agreed | A deployment creates the app instances of the apps in its release, and gives their titles and settings. An app instance changes only when its deployment gets a new revision. |
 | A2 | agreed | An app instance's default address is the path `/-/apps/<deployment>/<app>/` on the Gateway. A subdomain or domain reaches it only where an administrator sets one up. This replaces today's `/-/apps/<instance>/`. It changes `docs/architecture.md` ("an app instance is at `/-/apps/<instance>/`", under "Planned architecture changes") and the rule that an instance's name is its own, chosen by the person who makes it (`docs/apps.md`, "Addresses"); both changes need the owner's approval when the phase that builds A2 lands. |
-| A3 | agreed | App previews (short-lived copies for trying unmerged changes) stay outside deployments. Approving the exact code of an app that needs that approval is part of approving the deployment. |
+| A3 | agreed | An app preview (a short-lived copy for trying unmerged changes) and a draft's runs belong to a development deployment that follows a branch head, and take their connections from it ([decision 1](#decide-before-any-phase)). This reverses the earlier rule of this row that previews stay outside deployments. Approving the exact code of an app that needs that approval is part of approving the deployment. |
 | A4 | open | How an app's roles follow the new per-deployment names, and which deployment a task started by an app runs in. |
 | A6 | added | An administrator binds host names, such as `tasks.example.com` to the app `tasks` of the deployment `team-a`; a release cannot claim one. The person who approves a deployment with a trusted app needs the right to trust it. |
 | A7 | proposed | A suite of apps is one release that holds several apps and a portal or a navigation set, so no other layer of app authoring is needed. |
-| A5 | open | How the path `/-/apps/<deployment>/<app>/` sits beside a portal's mount paths, such as `/-/apps/hub/reports/` for the instance mounted at `reports` in the portal `hub`: `/-/apps/sales-eu/billing/` could be the app `billing` of the deployment `sales-eu` or the mount path `billing` of a portal `sales-eu`. Previews, which stay outside deployments (requirement A3), are at `/-/apps/<instance>/` today: a preview named `team-a` serves every path under `/-/apps/team-a/`, which includes the address of the app `tasks` of a deployment `team-a`. |
+| A5 | open | How the path `/-/apps/<deployment>/<app>/` sits beside a portal's mount paths, such as `/-/apps/hub/reports/` for the instance mounted at `reports` in the portal `hub`: `/-/apps/sales-eu/billing/` could be the app `billing` of the deployment `sales-eu` or the mount path `billing` of a portal `sales-eu`. Today a preview is at `/-/apps/<instance>/`: a preview named `team-a` serves every path under `/-/apps/team-a/`, which includes the address of the app `tasks` of a deployment `team-a`. A preview now belongs to a development deployment (requirement A3), and whether its address becomes that deployment's `/-/apps/<deployment>/<app>/` is part of this point. |
 
 ### Build and Sync
 
@@ -506,7 +506,8 @@ Going back to an earlier revision restores the old expression and does not recal
 What Sync has today of what requirement B4 asks: a Build step cannot run one mapping inside its order (the Runner can only start a whole task after
 another ends); many sources into one table is Build's `slice`, and Sync's file format allows several sources, which is not confirmed to run; one
 source into several target databases is not confirmed; skipping or filling a source that does not match is Build's `on_mismatch`; reading DuckDB
-files, ODBC and Arrow Flight is done by Build's copies, and Sync's readers for them are not checked.
+files, ODBC and Arrow Flight is done by Build's copies, and Sync's readers for them are not checked. Until a Build project's run can run one
+mapping, a Runner trigger can run a whole Sync task before the build starts.
 
 ### One dependency graph
 
@@ -527,33 +528,55 @@ of CHANNELS, "How a test refresh reads the models it does not build, and where B
 A slim dev or test deployment builds only the tables that changed, and reads the unchanged ones from the `prod` deployment. It is for testing a
 change to a warehouse end to end with what uses it (a semantic model, an entity model, an app) without rebuilding the warehouse. For a new model
 `fact_returns` in `dw`, the test refresh builds `fact_returns` and its dependents into the test deployment's tables and reads the unchanged
-`dim_customer` and `dim_date` from `dw`, as dbt's `--defer` does. A sample build is an option of each run, for fast iteration.
+`dim_customer` and `dim_date` from `dw`, as dbt's `--defer` does. A sample build is an option of each run, for fast iteration. This is the original
+intent of plan 21, "Channels, previews and sandboxed writes", decision 2 (2026-10-27).
 
 | What | Status |
 | --- | --- |
 | It starts with limits, loosened later: on PostgreSQL both deployments use one database, and on SQL Server one server, because a query cannot otherwise join their tables. | agreed |
-| On SQL Server, a view in the test database in place of a three-part name (`dw_test.sales.customers` as a view over `dw.sales.customers`) lets a test refresh read production's unchanged models where they are. | agreed |
-| Copying production's tables into the test deployment's database is allowed, but never automatic and not always in full: a person chooses which tables are copied and how much, such as with a filter or a sample. | agreed |
-| Fully virtual environments, such as SQLMesh's views over tables named by a hash of their definition, are not used. A DBA must be able to tell from a table's name which environments it serves. This holds for the physical names of requirement N1 too: they are readable and name the deployment. | agreed; its application to N1 is added |
-| How PostgreSQL reads production: `postgres_fdw` with Kerberos delegation, so that no password is stored in the database; schemas beside production's; or copies. Who makes the views, and how a test refresh knows which tables are views and which are copies. | open |
-| A slim deployment reads models of its own release from production, so it is not a need: a need is something the release does not contain. It needs a word of its own, so that "need" is not stretched to cover it. | added |
+| On SQL Server, a view in the test database in place of a three-part name (`dw_test.sales.customers` as a view over `dw.sales.customers`) lets a test refresh read production's unchanged models where they are. | agreed (owner, 2026-12-28) |
+| Copying production's tables into the test deployment's database is allowed, but never automatic and not always in full: a person chooses which tables are copied and how much, such as with a filter or a sample. | agreed (owner, 2026-12-28) |
+| Fully virtual environments, such as SQLMesh's views over tables named by a hash of their definition, are not used. A DBA must be able to tell from a table's name which environments it serves. This holds for the physical names of requirement N1 too: they are readable and name the deployment. | agreed (plan 21, decision 2); its application to N1 is added |
+| How PostgreSQL reads production. While both deployments use one database (the first row), only schemas beside production's fit at first. `postgres_fdw` with Kerberos delegation, so that no password is stored in the database, and copies into another database are for when that limit is loosened. Also open: who makes the views, and how a test refresh knows which tables are views and which are copies. | open (owner, 2026-12-28) |
+| A slim deployment reads models of its own release from production, so it is not a need: a need is something the release does not contain. It needs a word of its own, so that "need" is not stretched to cover it. The working notes called it "a need filled by another deployment"; this row revises that. | added |
 | The table a slim deployment builds in place of production's is a lineage node of its own, marked with its deployment. CHANNELS-4 marks it with the channel. | added |
 
 Under every option, Build's conformance suite on SQL Server and PostgreSQL shows that a test refresh leaves production's tables unchanged.
 
-**Why it is hard today.** A Build refresh runs each query on one connection, and Build never joins across two. On SQL Server a query can read another
-database on the same server by a three-part name, which Build does not write today. On PostgreSQL a query cannot read another database without an
-extension (`postgres_fdw` or `dblink`). Every slot a Build package declares is a write slot, so a test channel binds each one itself and none
-inherits production's binding: binding `warehouse` in `test` to a database `dw_test` moves the reads there too. Making `dw_test` needs a server-level
-right (`CREATE ANY DATABASE` on SQL Server, `CREATEDB` on PostgreSQL) that the write login lacks. A Runner task can make it with a slot of its own bound
-to a login that has the right, on `master` or `postgres`, and the person approves its exact statements; or an administrator makes it by hand. On
-PostgreSQL `CREATE DATABASE` cannot run inside a transaction.
+**The partly virtualized direction.** The owner asked to consider DuckDB queries over the tables. Data virtualization could remove the limits of
+the first row later. Semantic queries already combine results from several sources in DuckDB by fetching rows. No planning task for virtualized SQL
+over tables was found, and Build's DuckDB sandbox currently refuses `ATTACH` ([Written rules this design reverses](#written-rules-this-design-reverses)).
 
-**How the target became a separate database.** The first design of test targets put a test refresh's tables in a schema beside production's
-(`<schema>_<channel>`), a separate file on DuckDB, and a schema made by hand on Oracle. A later review of CHANNELS made the target a Runner task whose
-statements a person approves, and gave the test channel's write slot a connection of its own. Because a Build connection points at a database and
-the models name their own schemas (`sales.customers`), that second connection keeps writes out of production only when it points at another
-database. Nobody chose a database over schemas; the PostgreSQL problem comes from that step.
+Terms used below: a *mapped model* is a table Build reads and does not build; a *native model* is written in the engine's own SQL, which Build
+runs as written; Build *lowers* every other model, turning it into the engine's SQL; Build's *tracking tables* record what each refresh built.
+
+**Why it is hard today.** A Build refresh writes and reads through one connection: the slot `warehouse`, with its read and write logins
+(`DBDATAKIT_BUILD_WAREHOUSE_READ` and `_WRITE`, each a whole connection string the Runner resolves from the binding). Build never joins across two
+connections. On SQL Server a query can read another database on the same server by a three-part name, which Build does not write today. On
+PostgreSQL a query cannot read another database without an extension (`postgres_fdw` or `dblink`). Every slot a Build package declares is a write
+slot (`Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublish.cs:146`; a slot that says no `access` is a write slot), so a test channel binds
+each one itself and none inherits production's binding: binding `warehouse` in `test` to a database `dw_test` moves the reads there too.
+
+**The starting points CHANNELS took.** The owner folded the former task on Build's channel targets into CHANNELS' open design on 2026-12-28:
+
+- A Runner task makes the target `dw_test`. It declares `ddl`, and starts only after one approval of its exact statements on `task run`
+  (`docs/publishing.md`, "Runs of a deployed build").
+- The console puts a copy of the target's connection on the Runner, its login a `vault:` reference (`RunnerChannelConnections.PutCopyAsync`), and
+  binds the write slot in `test` to it (`BindAsync`). No login value is sent: `SendLoginAsync` is not used.
+- A test-channel version then runs with that binding, and builds only the changed models and their dependents.
+
+**Making `dw_test`.** `CREATE DATABASE` needs a server-level right (`CREATE ANY DATABASE` on SQL Server, `CREATEDB` on PostgreSQL) that the write
+login lacks. The task connects before `dw_test` exists, so it cannot open the slot `warehouse` that `test` binds to `dw_test`. It declares a slot of
+its own, `warehouse_server`, which `test` binds to a connection on the same server (database `master` on SQL Server, `postgres` on PostgreSQL) whose
+login is `vault:warehouse-server-admin`, an account with that right. On PostgreSQL `CREATE DATABASE` cannot run inside a transaction, so the task
+runs it alone. When a later statement fails, the database is left, and the task's next run finds it there. An administrator who would rather not
+give a Runner that login makes `dw_test` by hand, and the task then makes only its schemas, with the write login.
+
+**How the target became a separate database.** The first design of test targets, in plan 21, put a test refresh's tables in a schema beside
+production's (`<schema>_<channel>`), a separate file on DuckDB, and a schema made by hand on Oracle. The CHANNELS review of 2026-12-26 made the
+target a Runner task whose statements a person approves, and gave the test channel's write slot a connection of its own. Because a Build connection
+points at a database and the models name their own schemas (`sales.customers`), that second connection keeps writes out of production only when it
+points at another database. Nobody chose a database over schemas; the PostgreSQL problem comes from that step.
 
 **The options, as CHANNELS left them.** The scenario: Ana changes the model `orders` of the project `shop`, whose target is the connection
 `warehouse` (database `dw`). `orders` reads the unchanged model `customers` and the mapped model `products`; `order_totals` reads `orders`.
@@ -562,8 +585,8 @@ database. Nobody chose a database over schemas; the PostgreSQL problem comes fro
 | --- | --- | --- | --- | --- |
 | 1. Copy in: a second database; the unchanged and mapped models are copied in from production through a read slot | production, with the read login | `dw_test` | yes | each refresh copies the unchanged tables in full |
 | 2. Schemas on PostgreSQL, a second database read by three-part names on SQL Server | production in place | schemas in `dw`, or `dw_test` | no | two behaviours to keep correct; option 5's costs on PostgreSQL |
-| 3. Build every model into a second database | production's sources in full | `dw_test` | yes | as long as production's refresh |
-| 4. `postgres_fdw` | production through the extension | `dw_test` | no | a password kept in the database, outside the vault, against the rules for secrets and connections |
+| 3. Build every model into a second database | production's sources in full | `dw_test` | yes | as long as production's refresh; a mapped model such as `products` is not in `dw_test`, so it still needs a copy step as in option 1, or production's table rebuilt in `dw_test` by hand |
+| 4. `postgres_fdw` | production through the extension | `dw_test` | no | a password kept in the database, outside the vault, and reads outside the shared connection code: against the rules for secrets and connections, so it needs an architecture decision first, and an administrator of each database sets it up |
 | 5. Schemas beside production's on both engines (`sales__test` beside `sales`), each reference renamed per deployment | production in place | schemas in `dw` | yes | see below |
 | 6. A Sync replication keeps the unchanged tables current in a second database | `dw_test` | `dw_test` | yes | a second project; copying only changed rows needs change tracking on `dw` |
 | 7. An administrator restores a copy of production as `dw_test`, outside the suite | `dw_test` | `dw_test` | yes | as old as its last restore; holds all of production's data |
@@ -572,7 +595,8 @@ Option 1 is new work in Build: a second slot for production's target, declared `
 production with the read login and warns; a copy step the refresh generates for each unchanged model and each mapped model a changed model reads,
 with that read slot as its origin; and the task that makes `dw_test`. The read slot and the copy step open their connections through the Runner's
 call `ResolveConnection`, which a task on hosted connections cannot call, so this step moves with Build's runs at the SANDBOX step for hosted
-connections. For the login to stay out of `dw`, `dw_test` needs an account of its own with no rights in `dw`.
+connections. For the login to stay out of `dw`, `dw_test` needs an account of its own (a new `vault:` reference) with no rights in `dw`; with
+production's account, only the SQL Build writes keeps it out.
 
 Option 6 needs the replication's tables listed by hand, or generated from the Build project's unchanged and mapped models, which is new work. Copying
 only changed rows needs change tracking on `dw`'s tables, turned on by its administrator (on PostgreSQL, `wal_level = logical`, which needs a restart),
@@ -637,6 +661,7 @@ This triage came from each subject's task rows and open designs, some read in fu
 | `LINEAGE-1`, `MASTERDATA-3`, `RUNNER-8` | they extend lineage, which the dependency system defines | 3 |
 | `CONNECTIONS.md`, "Direction" | it has a channel fill a connection slot ("a connection is set ... after it is deployed"), where in this design a deployment does, and it now disagrees with this subject; Build and Sync also move to the shared connection code earlier | 4, 6 |
 | `CHANNELS-4` (held on this subject) | its approach is replaced by [Slim dev and test environments](#slim-dev-and-test-environments-a-later-design), which also carries forward CHANNELS' open design "How a test refresh reads the models it does not build" | later |
+| `docs/publishing.md`, "How channels are used", the item "Build's test target is made on purpose, never automatically" | it gives a Runner task that makes `dw_test`, and a binding of the test channel's write slot, as the direction, which [Slim dev and test environments](#slim-dev-and-test-environments-a-later-design) replaces | later |
 | CHANNELS' open design "A stable id for each channel", and the **Settings, Channels** page's list of what is left under a channel off the list | they re-key the same records as requirement L3, and are designed with it | 1 |
 | CHANNELS' open design "The tabs that run a deployed build, when a draft goes to several channels" | the Runs, Provisioning and Deploy tabs act on the newest deploy of a draft, which becomes a deployment | 6 |
 | `MASTERDATA-4` (model instances) | model instances are defined again | 8 |
@@ -710,13 +735,17 @@ comment cleanup of Build and Sync code is wasted where phase 4 rewrites that cod
 
 ## What the design meets in the suite
 
-From searches of the docs, the planning subjects and the code. Nothing was run, so the collisions and faults below are read from the code.
+From searches of the docs, the planning subjects and the code. Nothing was run, so the collisions and faults below are read from the code. These
+were not searched: Build's renderer and hook paths, most screens, report catalogs, the delivery of subscriptions, and the internals of the combine
+engine.
 
 ### Written rules this design reverses
 
 | Rule | Where | Reversed by |
 | --- | --- | --- |
-| No automatic change categorization, and no virtual environments | `DbDataBuild/DESIGN.md`, principle 9 and "Non-goals" | R4 (the suggested version); slim environments |
+| No automatic change categorization | `DbDataBuild/DESIGN.md`, principle 9 and "Non-goals" | R4 (the suggested version) |
+| No virtual environments | `DbDataBuild/DESIGN.md`, principle 9 and "Non-goals" | in part, by slim environments, which read production's unchanged tables where they are; fully virtual environments stay out ([Slim dev and test environments](#slim-dev-and-test-environments-a-later-design)) |
+| The SQL that runs is exactly the committed text | `DbDataBuild/DESIGN.md:547`, "Parameters and placeholders" | N1 (physical names filled in for each deployment) |
 | Schema and object names are not parameters; rendered SQL uses each model's declared names | `DbDataBuild/DESIGN.md`, "Object names are fixed" | N1, N3 |
 | No cross-project meshes | `DbDataBuild/DESIGN.md`, "Non-goals" | needs and offers (P1) |
 | Build never joins across two connections, and the DuckDB sandbox refuses `ATTACH` | `DbDataBuild/DESIGN.md`, copies; `DbDataKit.Connections.DuckDb` | slim environments, later |
@@ -780,39 +809,32 @@ Each needs a test to confirm it, like the two faults under [Phases](#phases).
 - The operation that describes a runtime package says `depends_on` is `name@range` (`RunnerOperations`), while activation accepts only
   `kind:name@number`.
 - `docs/publishing.md` says a promotion needs a dependency "at a compatible version", while the code needs the exact one.
+- `docs/publishing.md` appears out of date on bindings and on what a version's key holds (at lines 13 and 531 when this was read).
 - A console release sends no mode, so a Runner package is staged with no hold and activates itself (`ConsoleReleases`, `StagingFollower`), which is
   why it skips the preflight. Moving a channel's leftover item into production does run the preflight.
 - Besides apps, a Store or Build deploy to a Gateway that names `test` also goes to production, and actions are staged there.
-
-### Choices found in merged work, waiting for the owner
-
-These belong to other subjects. They are kept here until each is a proposed decision in its subject.
-
-- `IDENTITY`: a Gateway reads vault connections only from files written by hand in its own `vaults/` folder, so the Entra secret cannot be set up
-  from screens alone. The options: the console sends vault connections to Gateways, as it does to Runners (recommended), or the file stays and is
-  documented.
-- `IDENTITY`: the console's `identity.home` setting is in `settings.yaml`, outside the console's configuration repository. The options: keep it as a
-  value of each console, or move it into the repository (recommended).
-- `ACTIONS`: an action draft's package lock is never written into the draft, so each build pins what the feed serves. The options: the Workspace
-  writes the lock into the draft, as it does for Sync (recommended), or the pins stay in the version only.
 
 ## Open questions
 
 ### Decide before any phase
 
 These questions decide the shape of the design, so they are answered before any phase starts. The two faults under [Phases](#phases) do not wait
-for them. Each suggestion comes from the design review and is not agreed.
+for them. Each suggestion comes from the design review and is not agreed. Decision 1 is answered, and its text says which part the owner
+agreed.
 
-1. **How unreleased work runs once deployments hold the bindings.** Agreed: the draft path is a deployment too. A deployment in a `development`
-   channel may name a branch head in place of a cut version, with no approval and no switch. Draft runs, a **Try** and previews take their
-   connections and model instances from it; a preview is the app of such a deployment, and "tried here when no channel is named" becomes the
-   workspace's default development deployment. A connection that writes production's data still warns and needs a confirmation.
+1. **How unreleased work runs once deployments hold the bindings.** Answered by the owner: option A, the draft path is a development deployment.
+   Agreed, in the words of that option: "It names no release version, only the workspace's branch head. It has no approval and no switch, and
+   fills connections like any other deployment. Drafts and previews take their connections from it. There's one mechanism for connections, and a
+   connection that writes to production still warns and needs confirmation." This reverses requirement A3's earlier rule that previews stay
+   outside deployments.
+   Suggested, not agreed: drafts and previews also take their model instances from it, a preview is the app of such a deployment, and "tried
+   here when no channel is named" becomes the workspace's default development deployment.
 2. **The unit of one approval and one switch when a change spans deployments.** Requirement P8 no longer makes dependents follow the owner through
    copied connections. Three cases still change several deployments at once: moving an owner's tables when dependents share its database, a change
    to a connection that many deployments use (it takes effect in each only when it gets a new revision), and one app release into fifty team
    deployments (fifty upgrades). Suggestion: name a larger unit, a change of one or more deployment revisions with one approval view and one switch;
    say who approves a change that spans deployments of different owners, and that going back from a change reverts all its revisions.
-3. **Refuse or warn.** Requirements G4, P3, P7 and P8, the `requires` conditions and the kind table's rule on host names refuse, with an
+3. **Refuse or warn.** Requirements G4, P3 and P7, the `requires` conditions and the kind table's rule on host names refuse, with an
    administrator's override; D10, I3 and writing production's data warn and record the confirmation. `docs/architecture.md`, "Risky actions",
    refuses only what access does not allow or what cannot work. Suggestion: one rule for all of them. A failed check is a finding the approver sees,
    naming what breaks and for whom; the approver confirms, and the confirmation is recorded with the affected deployments. Refuse only what cannot

@@ -25,6 +25,20 @@ than the caller, wait for the security model.
 | ACTIONS-3 | Elevated actions: an action principal per channel, grants to it approved by two people, run grants to people, audit and limits | ACTIONS-2 | L | a person with run but no data grant changes a row only through the action; the audit names the action, its version, the principal and the person |
 | ACTIONS-4 | The action editor's run with a sample input, the console's approvals and grants of actions, and a `deploy approve` operation, which this task adds | ACTIONS-3 | M | Playwright: run an action with a sample; approve an exact version with a new `deploy approve` operation (`DbDataKit.Operations`); grant run to a group |
 
+## Proposed decisions
+
+### ACTIONS-P2: The Workspace writes an action's package lock into the draft (awaiting the owner)
+
+Ana writes the action `approve-order`, whose C# body names `#r "nuget: Humanizer, 2.14.1"`. Her draft has no `approve-order.lock`. Each build
+downloads the package and records its hashes in the published version (`Shared/src/DbDataKit.Actions/README.md`, "A code action"), and nothing
+writes the lock into the draft. When the feed serves other bytes for that version later, the next build of the same commit pins them, and the
+administrator's approval covers whatever that build downloaded. A Sync draft is different: installing a library on the Libraries tab writes
+`library.lock` into the draft at once (`DbDataWorkspace/README.md`).
+
+- Option A (recommended): the Workspace writes `approve-order.lock` into the draft the first time it resolves the packages, as it does for a Sync
+  library. The commit then fixes the bytes, and a later build refuses different bytes, naming the file.
+- Option B: the pins stay in the published version only. Each build pins what the feed serves at that time, and the approval covers those bytes.
+
 ## Open designs
 
 ### Actions and elevated actions
