@@ -15,6 +15,28 @@ public static class KeyRelationships
     private static readonly Regex Alias = new(@"^\s+AS\s+(?:""((?:[^""]|"""")+)""|([A-Za-z_]\w*))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex Call = new(@"(?<![\w.])([A-Za-z_]\w*)\s*\(", RegexOptions.CultureInvariant);
 
+    /// <summary>
+    /// The relationships of a project's queries that name columns the project declares, which is what lineage and the semantic layer read. The output column is one the calling model declares (a name given inside a
+    /// subquery or a `WITH` is not) and the owner declares a column named like the key, the one the relationship points at. A call that meets neither is left out: a gap, not a guess. Column names are the declared ones.
+    /// </summary>
+    public static IReadOnlyList<KeyRelationship> Of(ProjectValidationResult project, ProjectConfig config, string root)
+    {
+        var models = project.BuiltModels.ToDictionary(m => m.Definition.Name, StringComparer.OrdinalIgnoreCase);
+        var owners = project.BuiltModels.Select(m => m.Definition).Where(m => m.Keys.Count > 0).ToList();
+        if (owners.Count == 0) return [];
+        var queries = new List<(ModelDefinition Model, string Sql)>();
+        foreach (var model in project.BuiltModels)
+        {
+            try { queries.Add((model.Definition, model.ReadQuery(root, config))); }
+            // recovery: a model with no readable query states no relationship; the project's own checks say why it has none
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { }
+        }
+        string? Declared(string model, string column) => models[model].Definition.Columns.FirstOrDefault(c => string.Equals(c.Name, column, StringComparison.OrdinalIgnoreCase))?.Name;
+        return Infer(queries, owners)
+            .Select(r => Declared(r.Model, r.Column) is { } column && Declared(r.Owner, r.Key) is { } key ? r with { Column = column, Key = key } : null)
+            .OfType<KeyRelationship>().Distinct().ToList();
+    }
+
     public static IReadOnlyList<KeyRelationship> Infer(IEnumerable<(ModelDefinition Model, string Sql)> queries, IEnumerable<ModelDefinition> owners)
     {
         var ownerOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

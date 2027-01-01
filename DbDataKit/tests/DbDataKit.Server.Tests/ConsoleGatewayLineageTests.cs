@@ -18,9 +18,9 @@ public sealed class ConsoleGatewayLineageTests : IAsyncLifetime
     private const string Crm = "sqlserver://sql01/crm.dbo.orders";
     private const string Warehouse = "postgres://pg01/dwh.public.orders";
     private const string Model = "postgres://pg01/dwh.marts.fct_orders";
-    private const string Served = "suite://gateway-1/semantic-model/sales";
-    private const string Measure = "suite://gateway-1/semantic/sales/orders.revenue";
-    private const string Source = "suite://gateway-1/data-source/dwh";
+    private const string Served = "dbdatakit://gateway-1/semantic-model/sales";
+    private const string Measure = "dbdatakit://gateway-1/semantic/sales/orders.revenue";
+    private const string Source = "dbdatakit://gateway-1/data-source/dwh";
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-gwlineage-" + Guid.NewGuid().ToString("N")[..8]);
     private WebApplication app = null!;

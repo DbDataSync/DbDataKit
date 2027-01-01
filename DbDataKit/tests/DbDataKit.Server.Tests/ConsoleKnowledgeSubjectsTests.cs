@@ -47,10 +47,10 @@ public sealed class ConsoleKnowledgeSubjectsTests : IAsyncLifetime
     private ConsoleKnowledge Knowledge => app.Services.GetRequiredService<ConsoleKnowledge>();
 
     private static LineageNode Member(string catalog, string member, string kind) =>
-        new($"suite://b1/semantic/{catalog}/{member}", NodeKind.SemanticMember, $"{catalog}: {member}", false, new Dictionary<string, string> { ["catalog"] = catalog, ["member"] = member, ["member_kind"] = kind });
+        new($"dbdatakit://b1/semantic/{catalog}/{member}", NodeKind.SemanticMember, $"{catalog}: {member}", false, new Dictionary<string, string> { ["catalog"] = catalog, ["member"] = member, ["member_kind"] = kind });
 
     private static LineageNode Package(string kind, string name) =>
-        new($"suite://r1/package/{kind}/{name}", NodeKind.Deployment, name, false, new Dictionary<string, string> { [DeploymentProperties.Type] = DeploymentTypes.Package, [DeploymentProperties.Kind] = kind, [DeploymentProperties.Name] = name });
+        new($"dbdatakit://r1/package/{kind}/{name}", NodeKind.Deployment, name, false, new Dictionary<string, string> { [DeploymentProperties.Type] = DeploymentTypes.Package, [DeploymentProperties.Kind] = kind, [DeploymentProperties.Name] = name });
 
     private static LineageGraph Graph(params LineageNode[] nodes) => new(nodes, []);
 

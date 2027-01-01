@@ -52,6 +52,8 @@ export interface LineageLink {
   kind: string
   detail?: string
   folded: number
+  /** How many of them are key edges. */
+  keys: number
 }
 
 export interface LineageProjection {

@@ -33,12 +33,19 @@ public interface IPhysicalLayer
     /// <summary>The table of a model on a source, or null when the model is not on that source.</summary>
     PhysicalTable? Table(string model, string source);
 
-    /// <summary>The joins the host's models declare themselves (a foreign key of a model, plan 19 J29), by model. The semantic file reads them as relationships where both models are used and it says nothing of its own about that pair.</summary>
+    /// <summary>The joins the host's models declare themselves (a foreign key of a model, plan 19 J29, or a call of a surrogate key), by model. The semantic file reads them as relationships where both models are used and it says nothing of its own about that pair.</summary>
     IReadOnlyList<DeclaredRelationship> DeclaredRelationships => [];
 }
 
 /// <summary>A join a model declares: the foreign key's name (the relationship's), the two models and the columns of each, and where it is written (the model's file and line).</summary>
-public sealed record DeclaredRelationship(string Name, string FromModel, string ToModel, IReadOnlyList<string> FromColumns, IReadOnlyList<string> ToColumns, string File, int Line);
+public sealed record DeclaredRelationship(string Name, string FromModel, string ToModel, IReadOnlyList<string> FromColumns, IReadOnlyList<string> ToColumns, string File, int Line)
+{
+    /// <summary>The surrogate key a model's query calls to state this join; null for a foreign key.</summary>
+    public string? Key { get; init; }
+
+    /// <summary>What states the join, as a message names it.</summary>
+    public string Origin => Key is null ? $"the foreign key `{Name}` of `{FromModel}`" : $"the call of the key `{Key}` in `{FromModel}`";
+}
 
 /// <summary>A use of a model in a semantic file: where a binding, a measure or a relationship names it. <see cref="Source"/> is null for a relationship, which holds on every source.</summary>
 public sealed record ModelUse(string Model, string? Source, string Path, int Line, int Column);
@@ -55,8 +62,11 @@ public sealed record MemberBinding(string Member, string Kind, string Source, st
 /// <summary>A relationship of the generated physical layer: an authored relationship on one source, between the generated tables of its two models.</summary>
 public sealed record GeneratedRelationship(string Name, string FromModel, string ToModel, string Source, IReadOnlyList<string> FromColumns, IReadOnlyList<string> ToColumns, string? Role, int AuthoredIndex)
 {
-    /// <summary>The model file and line of the foreign key a relationship was derived from (<see cref="AuthoredIndex"/> is then -1); null for one the semantic file wrote.</summary>
+    /// <summary>The model file and line of what a relationship was derived from, a foreign key or a key call (<see cref="AuthoredIndex"/> is then -1); null for one the semantic file wrote.</summary>
     public (string File, int Line)? DeclaredAt { get; init; }
+
+    /// <summary>The surrogate key whose call the relationship was derived from; null otherwise.</summary>
+    public string? Key { get; init; }
 }
 
 /// <summary>A semantic model compiled against a physical layer: the validated catalog and the physical layer that was generated for it.</summary>
@@ -424,7 +434,7 @@ public sealed class AuthoredCatalog
             var d = group.Single();
             if (authoredNames.ContainsKey(d.Name))
             {
-                problems.Add(new AuthoredProblem("relationship_name_taken", d.File, d.Line, 1, $"the foreign key `{d.Name}` of `{d.FromModel}` would be the relationship `{d.Name}`, a name `{File}` already uses for another join: rename one of them."));
+                problems.Add(new AuthoredProblem("relationship_name_taken", d.File, d.Line, 1, $"{d.Origin} would be the relationship `{d.Name}`, a name `{File}` already uses for another join: rename one of them."));
                 continue;
             }
             foreach (var source in kinds.Keys.Order(StringComparer.Ordinal))
@@ -439,7 +449,7 @@ public sealed class AuthoredCatalog
                     ["to_columns"] = new JsonArray(d.ToColumns.Select(c => (JsonNode)JsonValue.Create(c)!).ToArray()),
                 };
                 relationshipJson.Add(generated);
-                relationships.Add(new GeneratedRelationship(generated["name"]!.GetValue<string>(), d.FromModel, d.ToModel, source, d.FromColumns, d.ToColumns, null, -1) { DeclaredAt = (d.File, d.Line) });
+                relationships.Add(new GeneratedRelationship(generated["name"]!.GetValue<string>(), d.FromModel, d.ToModel, source, d.FromColumns, d.ToColumns, null, -1) { DeclaredAt = (d.File, d.Line), Key = d.Key });
             }
         }
         json["relationships"] = relationshipJson;
@@ -508,7 +518,7 @@ public sealed class AuthoredCatalog
         var path = error.Path;
         // $.relationships[i] of the generated list is the authored one it came from
         if (System.Text.RegularExpressions.Regex.Match(path, @"^\$\.relationships\[(\d+)\]") is { Success: true } derived && int.Parse(derived.Groups[1].Value) < relationships.Count && relationships[int.Parse(derived.Groups[1].Value)].DeclaredAt is { } at)
-            return new AuthoredProblem(error.Code, at.File, at.Line, 1, $"the foreign key `{relationships[int.Parse(derived.Groups[1].Value)].Name.Split('@')[0]}`, read as a relationship: {error.Message}", error.Suggestions);
+            return new AuthoredProblem(error.Code, at.File, at.Line, 1, $"{(relationships[int.Parse(derived.Groups[1].Value)] is { Key: { } key } call ? $"the call of the key `{key}` in `{call.FromModel}`" : $"the foreign key `{relationships[int.Parse(derived.Groups[1].Value)].Name.Split('@')[0]}`")}, read as a relationship: {error.Message}", error.Suggestions);
         if (System.Text.RegularExpressions.Regex.Match(path, @"^\$\.relationships\[(\d+)\]") is { Success: true } m && int.Parse(m.Groups[1].Value) < relationships.Count)
             path = $"$.relationships[{relationships[int.Parse(m.Groups[1].Value)].AuthoredIndex}]" + path[m.Length..];
         else if (path.StartsWith("$.tables", StringComparison.Ordinal)) path = "$";

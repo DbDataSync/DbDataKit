@@ -8,21 +8,21 @@ public class ContractGuardTests
     private const string Qty = Table + "#qty";
 
     private static LineageNode Consumer(string name, string kind, string? channel = null) =>
-        new($"suite://g/{kind}/{name}/{channel}", NodeKind.Consumer, name, false, channel is null ? new Dictionary<string, string> { ["consumer"] = kind } : new Dictionary<string, string> { ["consumer"] = kind, [ContractGuard.ChannelProperty] = channel });
+        new($"dbdatakit://g/{kind}/{name}/{channel}", NodeKind.Consumer, name, false, channel is null ? new Dictionary<string, string> { ["consumer"] = kind } : new Dictionary<string, string> { ["consumer"] = kind, [ContractGuard.ChannelProperty] = channel });
 
     private static LineageGraph Graph(out LineageNode dashboardProd, out LineageNode dashboardTest, out LineageNode report)
     {
         dashboardProd = Consumer("sales", "dashboard");
         dashboardTest = Consumer("sales", "dashboard", "test");
         report = Consumer("table-only", "report");
-        var member = new LineageNode("suite://g/semantic_member/sales: revenue", NodeKind.SemanticMember, "sales: revenue");
-        LineageNode[] nodes = [new(Table, NodeKind.Dataset, "sales.orders"), new(Price, NodeKind.Column, "price"), new(Qty, NodeKind.Column, "qty"), member, new("suite://g/serving/sales", NodeKind.Serving, "sales"), dashboardProd, dashboardTest, report];
+        var member = new LineageNode("dbdatakit://g/semantic_member/sales: revenue", NodeKind.SemanticMember, "sales: revenue");
+        LineageNode[] nodes = [new(Table, NodeKind.Dataset, "sales.orders"), new(Price, NodeKind.Column, "price"), new(Qty, NodeKind.Column, "qty"), member, new("dbdatakit://g/serving/sales", NodeKind.Serving, "sales"), dashboardProd, dashboardTest, report];
         LineageEdge[] edges =
         [
             new(Price, member.Id, EdgeKind.Binds, Granularity.Column, Confidence.Derived),
-            new(member.Id, "suite://g/serving/sales", EdgeKind.Serves, Granularity.Column, Confidence.Derived),
-            new("suite://g/serving/sales", dashboardProd.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared),
-            new("suite://g/serving/sales", dashboardTest.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared),
+            new(member.Id, "dbdatakit://g/serving/sales", EdgeKind.Serves, Granularity.Column, Confidence.Derived),
+            new("dbdatakit://g/serving/sales", dashboardProd.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared),
+            new("dbdatakit://g/serving/sales", dashboardTest.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared),
             new(Table, report.Id, EdgeKind.Reads, Granularity.Table, Confidence.Declared),
         ];
         return new LineageGraph(nodes, edges);
@@ -56,7 +56,7 @@ public class ContractGuardTests
     {
         var graph = Graph(out var prod, out var test, out var report);
         // the republished graph: the member no longer binds the price, and the dashboards and the report no longer read the table
-        var republished = new LineageGraph(graph.Nodes.Where(n => n.Id != "suite://g/semantic_member/sales: revenue"), graph.Edges.Where(e => e.To != prod.Id && e.To != test.Id && e.To != report.Id && e.To != "suite://g/semantic_member/sales: revenue" && e.From != "suite://g/semantic_member/sales: revenue"));
+        var republished = new LineageGraph(graph.Nodes.Where(n => n.Id != "dbdatakit://g/semantic_member/sales: revenue"), graph.Edges.Where(e => e.To != prod.Id && e.To != test.Id && e.To != report.Id && e.To != "dbdatakit://g/semantic_member/sales: revenue" && e.From != "dbdatakit://g/semantic_member/sales: revenue"));
         Assert.Empty(ContractGuard.Consumers(republished, [Price], Table));
     }
 

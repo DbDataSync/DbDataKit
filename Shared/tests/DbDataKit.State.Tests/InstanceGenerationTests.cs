@@ -74,7 +74,7 @@ public sealed class InstanceGenerationTests : IDisposable
     {
         var location = _engines.Create(engine);
         // the module as the release before this one made it (three migrations, the guard's N-1 allows the fourth beside it) and as the one two releases back made it (two migrations)
-        StateModule Cut(int migrations, int compatible) => new("runner", StateScopeKind.Group, RunnerModule.Module.Migrations.Take(migrations).ToList(), compatibleWithPrevious: compatible, retention: RunnerModule.Module.Retention);
+        StateModule Cut(int migrations, int compatible) => new("runner", StateScopeKind.Group, RunnerModule.Module.Migrations.Take(migrations).ToList(), compatibleWithPrevious: compatible, retention: RunnerModule.Module.Retention.Take(1).ToList());   // the rule on the instances: the later tables are not in these migrations
         var old = location.Open([Cut(2, 1)], StateScope.Standalone, time: _clock);
         using (var connection = old.OpenConnection())
         {

@@ -46,7 +46,7 @@ Every column has one of a few logical types written as tokens in the templates (
 | Times | UTC, columns named `*_at` |
 | Documents | JSON by the token; small ones inline, anything large is a payload |
 | Concurrency | a `row_version` integer on tables several instances update |
-| Retention | one shared `RetentionJob`, rules declared by each module (`RetentionRule`): 30 days by default for history (runs, logs, notifications, settled dead letters, expired idempotency keys, orphaned payloads), in days and fractions (`0.25` is six hours), per module and per table; the audit has none until set; tables of current state (identity, definitions, a checkpoint's current value) have no age limit, their rows go when what they describe goes |
+| Retention | one shared `RetentionJob`, rules declared by each module (`RetentionRule`): 30 days by default for history (runs, logs, notifications, settled dead letters, expired idempotency keys, orphaned payloads), in days and fractions (`0.25` is six hours), per module and per table; the audit has none until set; tables of current state (identity, definitions, a checkpoint's current value) have no age limit, their rows go when what they describe goes. A table that describes another's rows can age with it (`RetentionRule.AgesWith`: the runner's `task_lineage` takes the age set for `runs.run`) |
 
 ## Payloads: large values
 

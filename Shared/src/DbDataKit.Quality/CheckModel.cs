@@ -30,11 +30,11 @@ public static class CheckNames
     }
 }
 
-/// <summary>Whether a check is about a dataset or about an entity of a master data model, from the identity it names (lineage identities of entities are <c>suite://&lt;instance&gt;/entity/&lt;name&gt;</c>).</summary>
+/// <summary>Whether a check is about a dataset or about an entity of a master data model, from the identity it names (lineage identities of entities are <c>dbdatakit://&lt;deployment&gt;/entity/&lt;name&gt;</c>).</summary>
 public enum CheckTargetKind { Dataset, Entity }
 
 /// <summary>
-/// What a check is about: a dataset or an entity, and the columns of it (none for a whole-dataset check). <see cref="Dataset"/> is a lineage identity (plan 23a D3: <c>LineageIdentity.Dataset(...).ToString()</c>, <c>LineageIdentity.SuiteObject(instance, "entity", name)</c>), so a result,
+/// What a check is about: a dataset or an entity, and the columns of it (none for a whole-dataset check). <see cref="Dataset"/> is a lineage identity (plan 23a D3: <c>LineageIdentity.Dataset(...).ToString()</c>, <c>LineageIdentity.SuiteObject(deployment, "entity", name)</c>), so a result,
 /// a lineage node and a block line up; inside a definition that cannot know its server's id (a model file, a catalog) it is the dataset's own name there (an entity, a table), which the host turns into the identity.
 /// </summary>
 public sealed record CheckAttachment(string Dataset, IReadOnlyList<string> Columns)
@@ -42,7 +42,7 @@ public sealed record CheckAttachment(string Dataset, IReadOnlyList<string> Colum
     /// <summary>True when <see cref="Dataset"/> is a lineage identity (<c>scheme://...</c>) and not a name local to the definition.</summary>
     public bool IsIdentity => Dataset.Contains("://", StringComparison.Ordinal);
 
-    public CheckTargetKind TargetKind => Dataset.Contains("/entity/", StringComparison.Ordinal) && Dataset.StartsWith("suite://", StringComparison.Ordinal) ? CheckTargetKind.Entity : CheckTargetKind.Dataset;
+    public CheckTargetKind TargetKind => Dataset.Contains("/entity/", StringComparison.Ordinal) && Dataset.StartsWith(DbDataKit.Dialect.LineageSchemes.Suite, StringComparison.Ordinal) ? CheckTargetKind.Entity : CheckTargetKind.Dataset;
 
     /// <summary>The one column of a column check, null for none or for several.</summary>
     public string? Column => Columns.Count == 1 ? Columns[0] : null;

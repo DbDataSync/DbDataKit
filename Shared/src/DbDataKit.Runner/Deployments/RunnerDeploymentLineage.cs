@@ -142,16 +142,16 @@ public static class RunnerDeploymentLineage
         }
 
         var problems = new List<string>();
-        var taskLineage = new TaskLineageStore(state).Read();
+        var taskLineage = Current(new TaskLineageStore(state).Read(), problems);
         var graph = OutsideSystems(new LineageGraph(nodes.Values, edges), taskLineage, group, kind, packages, problems);
-        graph = PackageDesigns(graph, state, publisher, kind, packages, connectionOf, problems);
+        graph = PackageDesigns(graph, state, publisher, group, kind, packages, connectionOf, problems);
         return (graph, problems, DesignRuns(graph, state, taskLineage, packages));
     }
 
     /// <summary>
     /// Lays beside <paramref name="graph"/> the design lineage each package's active versions carry (<see cref="PackageLineage"/>): one graph per channel that serves a version with the file, its slots named by what that channel binds them to.
     /// </summary>
-    private static LineageGraph PackageDesigns(LineageGraph graph, StateDatabase state, DefinitionPublisher publisher, string kind, IEnumerable<string> packages, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
+    private static LineageGraph PackageDesigns(LineageGraph graph, StateDatabase state, DefinitionPublisher publisher, string group, string kind, IEnumerable<string> packages, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
     {
         var payloads = new PayloadStore(state);
         foreach (var name in packages.Order(StringComparer.Ordinal))
@@ -167,7 +167,7 @@ public static class RunnerDeploymentLineage
                     var bound = publisher.Bindings(head.Channel, kind, name).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
                     var slotProblems = new List<string>();
                     var design = PackageLineage.Resolve(PackageLineage.Read(text, $"{PackageLineage.Path} of {where}"),
-                        slot => connectionOf is not null && bound.TryGetValue(slot, out var connection) ? Find(connectionOf, connection) : null, slotProblems);
+                        slot => connectionOf is not null && bound.TryGetValue(slot, out var connection) ? Find(connectionOf, connection) : null, slotProblems, LineageIdentity.ImplicitDeployment(group, head.Channel));
                     graph = LineageGraph.Merge([graph, design]);
                     problems.AddRange(slotProblems.Select(p => $"{where}: {p}"));
                 }
@@ -203,6 +203,21 @@ public static class RunnerDeploymentLineage
         return PackageLineage.Runs(graph, written);
     }
 
+    /// <summary>
+    /// The kept task lineage without the records that name an id of the retired scheme <c>suite://</c>: each is refused, named in <paramref name="problems"/> by its package, channel, task and direction, and laid nowhere.
+    /// </summary>
+    public static IReadOnlyList<TaskLineageRow> Current(IReadOnlyList<TaskLineageRow> rows, List<string> problems)
+    {
+        var kept = new List<TaskLineageRow>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (DbDataKit.Dialect.LineageSchemes.IsRetired(row.Name))
+                problems.Add(DbDataKit.Dialect.LineageSchemes.RetiredRefusal($"The task lineage record of task '{row.Package}/{row.Task}' on channel '{row.Channel}' ({row.Direction})", row.Name) + " It is left out.");
+            else kept.Add(row);
+        }
+        return kept;
+    }
+
     /// <summary>The prefix of a lineage line that names an outside system: <c>external://&lt;kind&gt;/&lt;name&gt;</c> (<see cref="LineageIdentity.ExternalSystem"/>).</summary>
     public const string ExternalPrefix = "external://";
 
@@ -230,8 +245,8 @@ public static class RunnerDeploymentLineage
             var label = $"{task.Key.Package}/{task.Key.Task}";
             try
             {
-                var systems = ExternalSystemLineage.Design(group, label, reads, writes);
-                var jobId = LineageIdentity.SuiteObject(group, "task", label);
+                var systems = ExternalSystemLineage.Design(group, task.Key.Package, task.Key.Task, reads, writes);
+                var jobId = ExternalSystemLineage.TaskId(group, task.Key.Package, task.Key.Task);
                 var packageId = DeploymentIds.Package(group, kind, task.Key.Package);
                 var attach = new LineageGraph([deployment.Node(packageId)!, systems.Node(jobId)!], [new LineageEdge(packageId, jobId, EdgeKind.Deploys, Granularity.Table, Confidence.Declared, "task")]);
                 graph = LineageGraph.Merge([graph, systems, attach]);

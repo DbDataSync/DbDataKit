@@ -14,10 +14,10 @@ public sealed class LineageSubjectTests
     }
 
     private static LineageNode Member(string catalog, string member, string kind) =>
-        new($"suite://b1/semantic/{catalog}/{member}", NodeKind.SemanticMember, $"{catalog}: {member}", false, new Dictionary<string, string> { ["catalog"] = catalog, ["member"] = member, ["member_kind"] = kind });
+        new($"dbdatakit://b1/semantic/{catalog}/{member}", NodeKind.SemanticMember, $"{catalog}: {member}", false, new Dictionary<string, string> { ["catalog"] = catalog, ["member"] = member, ["member_kind"] = kind });
 
     private static LineageNode Package(string kind, string name) =>
-        new($"suite://r1/package/{kind}/{name}", NodeKind.Deployment, name, false, new Dictionary<string, string> { [DeploymentProperties.Type] = DeploymentTypes.Package, [DeploymentProperties.Kind] = kind, [DeploymentProperties.Name] = name });
+        new($"dbdatakit://r1/package/{kind}/{name}", NodeKind.Deployment, name, false, new Dictionary<string, string> { [DeploymentProperties.Type] = DeploymentTypes.Package, [DeploymentProperties.Kind] = kind, [DeploymentProperties.Name] = name });
 
     private static LineageNode Table(string name, string connection) =>
         new($"postgres://h/{name}", NodeKind.Dataset, name, false, new Dictionary<string, string> { ["model_kind"] = "table", ["connection"] = connection });
@@ -26,7 +26,7 @@ public sealed class LineageSubjectTests
     [
         Member("Sales", "revenue", "measure"), Member("Sales", "region.name", "attribute"), Member("Sales", "region.code", "attribute"),
         Package("integration", "nightly-load"), Package("app", "sales-app"), Package("entity-model", "Payroll"), Package("semantic-model", "Finance"), Package("report", "weekly"),
-        Table("marts.orders", "warehouse"), new LineageNode("suite://r1/run/1", NodeKind.Job, "a run"),
+        Table("marts.orders", "warehouse"), new LineageNode("dbdatakit://r1/run/1", NodeKind.Job, "a run"),
     ], []);
 
     private static KnowledgeSubject S(string type, string name, string kind = "", string narrowing = "") => new(type, [name], kind, narrowing);
@@ -101,5 +101,15 @@ public sealed class LineageSubjectTests
         Assert.True(SubjectResolver.IsOrphaned(onlyRevenue, dropped));          // its one subject is gone: it reaches nobody and is listed
         Assert.False(SubjectResolver.IsOrphaned(item, dropped));                // the project is still there
         Assert.Equal(["r.md"], SubjectResolver.Orphans([item, onlyRevenue], dropped).Select(i => i.Id));
+    }
+
+    [Fact]
+    public void A_subject_that_names_an_id_of_the_retired_suite_scheme_is_refused_naming_the_file()
+    {
+        var result = KnowledgeItemLoader.Load("---\nknowledge: 1\ntitle: T\nowner: data\nabout:\n  - semantic-model: suite://b1/semantic-model/Sales\n---\ntext", "k.md", "knowledge/k.md");
+
+        Assert.False(result.Ok);
+        var refused = Assert.Single(result.Diagnostics, d => d.Message.Contains("`suite://b1/semantic-model/Sales`, of the retired scheme", StringComparison.Ordinal));
+        Assert.Equal("knowledge/k.md", refused.Path);
     }
 }

@@ -90,6 +90,8 @@ internal static class RunnerProject
         string Relative(string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
         var plans = new List<PublishedPlan>();
+        var reports = new Dictionary<string, DbDataKit.Lineage.NodeReports>(StringComparer.OrdinalIgnoreCase);
+        DbDataKit.Lineage.NodeReports reportsOf(string model) => reports.GetValueOrDefault(model) ?? DbDataKit.Lineage.NodeReports.None;
         var tasks = new List<PackageTask>();
         var named = new Dictionary<string, string>(StringComparer.Ordinal);
         var extra = new SortedSet<string>(StringComparer.Ordinal);       // files the loads name outside rendered/ (hook scripts)
@@ -152,6 +154,8 @@ internal static class RunnerProject
                     [new TaskInput("connection", ProgressType.Text, Default: connection), new TaskInput("plan", ProgressType.Text, Default: plan)],
                     slots, ProgressDeclaration.Empty, limits, [], []));
                 plans.Add(new PublishedPlan(connection, plan, task, relative, file.Settings.Schedule, file.Settings.Schedule is null ? null : file.Settings.TimeZone ?? "UTC", [.. slots.Select(s => s.Name)], timeout));
+                // a model's runs are recorded under the first plan that loads it, in the order connections and plans are published
+                foreach (var member in file.Members) reports.TryAdd(member.Model, new DbDataKit.Lineage.NodeReports(task, file.Settings.ExpectedEvery));
             }
         }
 
@@ -195,7 +199,7 @@ internal static class RunnerProject
             return null;
         }
 
-        var (lineage, lineageProblem) = DesignLineage(root, package, config);
+        var (lineage, lineageProblem) = DesignLineage(root, package, config, reportsOf);
         return new BuiltPackage(package, manifest, text, PackageSources.Files(root, extra), plans, lineage, lineageProblem);
     }
 
@@ -223,13 +227,13 @@ internal static class RunnerProject
     /// The design lineage of the project as the package carries it (plan 18 G18): <see cref="BuildLineage.Design"/>, offline, with each connection named by its slot (the connection's name; the Runner names its tables again by the connection the
     /// channel binds), so the Runner's lineage has the models, their column edges and the semantic members. A project whose graph cannot be made is published without it, and the reason is returned.
     /// </summary>
-    internal static (string? Text, string? Problem) DesignLineage(string root, string package, ProjectConfig config)
+    internal static (string? Text, string? Problem) DesignLineage(string root, string package, ProjectConfig config, Func<string, DbDataKit.Lineage.NodeReports>? reportsOf = null)
     {
         try
         {
             var ctx = ProjectContext.Load(root);
-            var graph = BuildLineage.Design(ctx, name => DbDataKit.Lineage.PackageLineage.SlotConnection(name, config.EngineOf(name) ?? name), "runner-package-" + package);
-            return (DbDataKit.Lineage.PackageLineage.Write(graph), null);
+            var (graph, nodes) = BuildLineage.Describe(ctx, name => DbDataKit.Lineage.PackageLineage.SlotConnection(name, config.EngineOf(name) ?? name), package, reportsOf ?? (_ => DbDataKit.Lineage.NodeReports.None));
+            return (DbDataKit.Lineage.PackageLineage.Write(graph, nodes), null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

@@ -13,7 +13,8 @@ namespace DbDataKit.State;
 /// <item><c>task_lineage</c>: what a task reported it read and wrote (plan 27a IX12), one row per task, direction and name, for the runner's lineage route.</item>
 /// </list>
 /// Documents a task or a trigger carries (schedule, triggers, limits) are kept as the text they were written as (<c>{{text}}</c>, not <c>{{json}}</c>): PostgreSQL's jsonb would reformat them.
-/// History: an instance that has not heartbeat for the retention age is removed with its labels and capabilities; the rest is current state.
+/// History: an instance that has not heartbeat for the retention age is removed with its labels and capabilities, and a <c>task_lineage</c> row no run has reported again for the age the run history is kept
+/// (<c>runs.run</c>) is removed too; the rest is current state.
 /// </summary>
 public static class RunnerModule
 {
@@ -174,5 +175,7 @@ public static class RunnerModule
         [
             // an instance that went quiet is history; its labels and capabilities go with it
             new RetentionRule("instance", "heartbeat_at", Children: [new RetentionChild("instance_label", "instance_id"), new RetentionChild("capability", "instance_id")]),
+            // what a task said it touched lasts as long as the run that last said it: same age, measured from when it was last reported
+            new RetentionRule("task_lineage", "last_seen_at", AgesWith: $"{RunsModule.Name}.run"),
         ]);
 }

@@ -46,7 +46,7 @@ public sealed class LineageGraph
     public string Fingerprint()
     {
         var text = string.Join("\n", Nodes.OrderBy(n => n.Id, StringComparer.Ordinal).Select(n => $"n|{n.Id}|{n.Kind}|{n.Name}|{n.UnknownUpstream}|{string.Join(",", n.PropertyMap.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value))}")
-            .Concat(Edges.Select(e => $"e|{e.Key.Replace('\n', '|')}|{e.Granularity}|{e.Confidence}|{e.Detail}")));
+            .Concat(Edges.Select(e => $"e|{e.Key.Replace('\n', '|')}|{e.Granularity}|{e.Confidence}|{e.Detail}" + (e.Node is null ? "" : $"|{e.Node}"))));
         return LineageEdge.Hash(text);
     }
 

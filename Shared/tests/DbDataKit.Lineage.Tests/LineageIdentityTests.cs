@@ -73,7 +73,14 @@ public class LineageIdentityTests
         Assert.Equal("postgres://db/app.public.orders#amount", LineageIdentity.Column(connection, dataset, "Amount"));
         Assert.Equal("duckdb:///C:/data/shop.duckdb.main.orders", Id(Sql(EngineNames.DuckDb, null, null, "C:\\data\\shop.duckdb"), "main", "orders"));
         Assert.Equal("postgres://db/orders", Id(Sql(EngineNames.Postgres, "db"), null, "orders"));
-        Assert.Equal("suite://build-1a2b/model/marts.orders", LineageIdentity.SuiteObject("build-1a2b", "model", "marts.orders"));
+        Assert.Equal("dbdatakit://build-1a2b/model/marts.orders", LineageIdentity.SuiteObject("build-1a2b", "model", "marts.orders"));
+        Assert.Equal("dbdatakit://sales-eu/build-model/sales-dw/fct_orders", LineageIdentity.SuiteObject("sales-eu", "build-model", "sales-dw", "fct_orders"));
+        Assert.Equal("gateway-1", LineageIdentity.ImplicitDeployment("gateway-1"));
+        Assert.Equal("gateway-1~test", LineageIdentity.ImplicitDeployment("gateway-1", "test"));
+        Assert.True(LineageIdentity.TryPackageReference("masters/entity-model:customers", out var project, out var kind, out var name));
+        Assert.Equal(("masters", "entity-model", "customers"), (project, kind, name));
+        Assert.False(LineageIdentity.TryPackageReference("dbdatakit://g/entity-model/customers", out _, out _, out _));
+        Assert.False(LineageIdentity.TryPackageReference("postgres://db/orders", out _, out _, out _));
         Assert.Throws<ArgumentException>(() => LineageIdentity.Dataset(connection, "s", " "));
     }
 

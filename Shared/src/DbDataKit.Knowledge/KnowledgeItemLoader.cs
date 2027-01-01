@@ -490,6 +490,7 @@ public static class KnowledgeItemLoader
             }
             if (value is not YamlScalar { Value.Length: > 0 } scalar || scalar.Value.Any(char.IsControl) || scalar.Value.Length > 200)
             { Bad(value, $"`{type}` names one thing, on one line."); return null; }
+            if (DbDataKit.Dialect.LineageSchemes.IsRetired(scalar.Value)) { Bad(scalar, DbDataKit.Dialect.LineageSchemes.RetiredRefusal($"`{type}`", scalar.Value), "A subject names its thing by name, for example `semantic-model: Sales`."); return null; }
             if (type == "property" && !Property.IsMatch(scalar.Value)) { Bad(scalar, "`property` is `name=value`, as Build's selector writes it.", "Example: `property: tier=1`."); return null; }
             return [scalar.Value];
         }

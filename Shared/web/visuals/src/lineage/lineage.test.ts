@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { layoutLineage } from './layout'
-import { kindLabel, projectLineage } from './project'
+import { kindLabel, linkWords, projectLineage } from './project'
 import { reach } from './reach'
 import type { LineageGraphDoc } from './types'
 
 const crm = 'sqlserver://sql01/crm.dbo.customers'
 const warehouse = 'postgres://pg01/dwh.public.customers'
 const model = 'postgres://pg01/dwh.marts.dim_customer'
-const measure = 'suite://build-1/semantic/retail_sales/customers.region'
+const measure = 'dbdatakit://build-1/semantic/retail_sales/customers.region'
 
 /** Sync writes the warehouse table from the CRM, Build derives a mart from it, a semantic attribute is bound from a column of the mart. */
 const graph: LineageGraphDoc = {
@@ -121,7 +121,7 @@ describe('reach', () => {
 
 describe('an outside system a task touched (plan 27a IX12)', () => {
   const api = 'external://http-api/crm'
-  const task = 'suite://main/task/orders/pull'
+  const task = 'dbdatakit://main/task/orders/pull'
   const outside: LineageGraphDoc = {
     nodes: [
       { id: api, kind: 'externalsystem', name: 'crm', unknown_upstream: true, properties: { system: 'http-api' } },
@@ -142,5 +142,28 @@ describe('an outside system a task touched (plan 27a IX12)', () => {
     expect(kindLabel('dataset')).toBe('dataset')
     expect(card.unknownUpstream).toBe(true)
     expect(reach(projection, api).downstream.has(warehouse)).toBe(true)
+  })
+})
+
+describe('key edges', () => {
+  const dim = 'sqlserver://@sqlserver/marts.dim_date'
+  const fact = 'sqlserver://@sqlserver/marts.fct_sales'
+  const node = (id: string, kind: string, name: string) => ({ id, kind, name, unknown_upstream: false })
+  const edge = (from: string, to: string, detail: string) => ({ from: `${dim}#${from}`, to: `${fact}#${to}`, kind: 'derives', granularity: 'column' as const, confidence: 'derived', detail })
+  const graph = (...edges: ReturnType<typeof edge>[]): LineageGraphDoc => ({
+    nodes: [node(dim, 'dataset', 'marts.dim_date'), node(fact, 'dataset', 'marts.fct_sales'),
+      ...edges.flatMap((e) => [node(e.from, 'column', e.from.split('#')[1]), node(e.to, 'column', e.to.split('#')[1])])],
+    edges,
+  })
+  const words = (g: LineageGraphDoc) => projectLineage(g).links.map(linkWords)
+
+  it('names a line between two models as a key line, with its role', () => {
+    expect(words(graph(edge('date_key', 'date_key', 'key')))).toEqual(['key'])
+    expect(words(graph(edge('date_key', 'order_date_key', 'key as order_date_key')))).toEqual(['key as order_date_key'])
+    expect(words(graph(edge('date_key', 'order_date_key', 'key as order_date_key'), edge('date_key', 'return_date_key', 'key as return_date_key')))).toEqual(['key (2)'])
+  })
+
+  it('says a folded line holds a key beside its other edges', () => {
+    expect(words(graph(edge('date_key', 'date_key', 'key'), edge('d', 'day', 'direct'), edge('d', 'month', 'expression')))).toEqual(['derives (2), key'])
   })
 })
