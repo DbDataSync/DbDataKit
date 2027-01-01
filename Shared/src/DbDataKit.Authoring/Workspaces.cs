@@ -4,9 +4,9 @@ using DbDataKit.Config.Git;
 
 namespace DbDataKit.Authoring;
 
-/// <summary>One person's draft of a project: a git worktree on a branch of its own, in a folder the server owns.</summary>
+/// <summary>One person's draft of a workspace, every project of it: a git worktree on a branch of its own, in a folder the server owns.</summary>
 /// <param name="Id">What the API calls it: the owner and the name, <c>ada-new-orders</c>.</param>
-/// <param name="Project">The project it is a draft of (the id the server serves it under).</param>
+/// <param name="Project">The workspace it is a draft of (the git repository the server hosts under that id); each of the workspace's projects reaches it.</param>
 /// <param name="Owner">The owner's id as the token carries it; only they run commands in it.</param>
 /// <param name="Branch">The branch the draft is committed on, <c>ws/&lt;id&gt;</c>.</param>
 /// <param name="OwnerName">The owner as people read them.</param>

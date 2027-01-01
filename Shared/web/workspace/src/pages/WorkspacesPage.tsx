@@ -124,7 +124,8 @@ function ProjectCard({ project, canWrite }: { project: ProjectSummary; canWrite:
   return (
     <div className="card" data-testid="ws-project" data-project={project.id}>
       <div className="card-body">
-        <div className="card-title mono" data-testid="ws-project-title">{project.title ?? project.id} <span className="muted">({project.kind})</span></div>
+        <div className="card-title mono" data-testid="ws-project-title">{project.title ?? project.id} <span className="muted">({project.kind})</span>
+          {project.workspace && project.workspace !== project.id && <span className="muted" data-testid={`ws-project-place-${project.id}`}> in {project.workspace}/{project.path}</span>}</div>
         <ProjectRemoteSection project={project} canWrite={canWrite} />
         <ErrorBanner error={workspaces.error} />
         {workspaces.data?.length === 0 && <div className="empty" data-testid={`ws-empty-${project.id}`}>No one has a workspace in this project yet.</div>}
@@ -154,6 +155,8 @@ function NewProject({ canWrite }: { canWrite: boolean }) {
   const [kind, setKind] = useState<string>(PROJECT_KIND.app)
   const [template, setTemplate] = useState('')
   const [fromRemote, setFromRemote] = useState(false)
+  const [workspace, setWorkspace] = useState('')
+  const [folder, setFolder] = useState('')
   const [remote, setRemote] = useState({ url: '', branch: '', credential: '' })
   const projects = useQuery({ queryKey: ['workspace', 'projects'], queryFn: workspaceApi.projects })
   const kinds = useQuery({ queryKey: ['workspace', 'kinds'], queryFn: workspaceApi.projectKinds, staleTime: 60_000 })
@@ -161,8 +164,8 @@ function NewProject({ canWrite }: { canWrite: boolean }) {
   const create = useMutation({
     mutationFn: () => fromRemote
       ? workspaceApi.createProject(id, title.trim() || null, kind, undefined, remoteToSend(remote))
-      : workspaceApi.createProject(id, title.trim() || null, kind, templateToSend(kinds.data, kind, template)),
-    onSuccess: async () => { setId(''); setTitle(''); setRemote({ url: '', branch: '', credential: '' }); setFromRemote(false); setOpen(false); await client.invalidateQueries({ queryKey: ['workspace'] }) },
+      : workspaceApi.createProject(id, title.trim() || null, kind, templateToSend(kinds.data, kind, template), undefined, workspace.trim() || undefined, (workspace.trim() && folder.trim()) || undefined),
+    onSuccess: async () => { setId(''); setTitle(''); setWorkspace(''); setFolder(''); setRemote({ url: '', branch: '', credential: '' }); setFromRemote(false); setOpen(false); await client.invalidateQueries({ queryKey: ['workspace'] }) },
   })
   const named = createState({ name: id, canWrite, busy: create.isPending, what: 'project', taken: (projects.data ?? []).map((p) => p.id) })
   const problem = fromRemote ? remoteProblem(remote) ?? (remote.url.trim() === '' ? 'Give the address of the git remote to clone.' : null) : null
@@ -186,6 +189,8 @@ function NewProject({ canWrite }: { canWrite: boolean }) {
         </select>
       )}
       <input className="input" aria-label="Project title" placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} data-testid="ws-new-project-title" />
+      {!fromRemote && <input className="input mono" aria-label="Workspace" title="The workspace (git repository) to put the project in: one that exists gets it as a new folder. Left empty: a workspace of the project's name." placeholder="workspace (optional)" value={workspace} onChange={(e) => setWorkspace(e.target.value)} data-testid="ws-new-project-workspace" />}
+      {!fromRemote && workspace.trim() !== '' && <input className="input mono" aria-label="Folder in the workspace" placeholder={`folder (${id.trim() || 'the project id'})`} value={folder} onChange={(e) => setFolder(e.target.value)} data-testid="ws-new-project-path" />}
       <button type="submit" className="btn btn-primary" disabled={!state.enabled} data-testid="ws-new-project-create">Make project</button>
       <button type="button" className="btn" data-testid="ws-new-project-cancel" onClick={() => setOpen(false)}>Cancel</button>
       {chosen && <span className="hint" data-testid="ws-new-project-kind-help">{chosen.description} Published to {publishesTo(chosen.publishes)}.</span>}

@@ -50,6 +50,9 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     {
         store.AddProject(id, "app", null, folder, "ada");
         if (remote is not null) remotes[id] = remote;
+        // the workspace file the server reads its projects from, kept out of git here so the project's history is the test's own
+        File.WriteAllText(Path.Combine(folder, WorkspaceLayout.FileName), $"schema: {WorkspaceLayout.Format}\nprojects:\n  {id}: {{kind: app, path: .}}\n");
+        if (Directory.Exists(Path.Combine(folder, ".git"))) { Directory.CreateDirectory(Path.Combine(folder, ".git", "info")); File.AppendAllText(Path.Combine(folder, ".git", "info", "exclude"), $"\n/{WorkspaceLayout.FileName}\n"); }
     }
 
     private sealed class RecordingAudit : IOutboundAudit

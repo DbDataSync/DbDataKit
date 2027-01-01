@@ -13,7 +13,7 @@ The Workspace server (`dbdatakit-workspace`). It is a server of the suite's shap
 | `WorkspaceSyncSamples.cs` | a sync draft's sample source tables of one replication: the tables and types `DbDataKit.Authoring.Server`'s `SyncSampleSources` reads from the catalog cache, filled by `ModelSamples` in DuckDB in this process and handed to the management API's `sync-sample` route |
 | `WorkspaceSeeds.cs` | a build or store draft's seeds run as a deploy runs them (`DbDataKit.SampleData`'s `Seeds` and `SeedLoad`, a store model's own seeds by `ModelSeedSet`), in DuckDB in this process, handed to the management API's `seeds` route for the Seeds tab; nothing is written and no target is opened |
 | `WorkspacePreview.cs` | the read-only preview of a build: `GET` only, one document with its script and style inlined, a policy that leaves it no network, a sandbox |
-| `WorkspaceProjects.cs` | the projects (kept in the module), made or added, served to the authoring calls (`IAuthoringProjects`) |
+| `WorkspaceProjects.cs` | the workspaces (kept in the module), made or added, and the projects each one's `workspace.yaml` lists (`WorkspaceLayout`), served to the authoring calls (`IAuthoringProjects`) |
 | `WorkspaceState.cs`, `WorkspaceSettings.cs`, `WorkspaceSecrets.cs` | the modules the state is built from and how it is opened; the directory and the listen address; the server's own secret store (the state connection's login), and the deletion of the publisher keys an earlier version kept there |
 | `WorkspaceOutbound.cs` | the outbound list (`outbound:` in `server.yaml`, `DbDataKit.Outbound`): the server's one `OutboundGate`, and the refusals it writes to the management audit in the state |
 
