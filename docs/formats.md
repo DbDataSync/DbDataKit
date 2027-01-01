@@ -37,3 +37,51 @@ Each kind of file has a current version and a previous version, listed in `docs/
 
 Example: Sync's `task.yaml` is at version 2, which adds the optional `checks:` section. A replication whose files say `schemaVersion: 1` loads
 unchanged. The first save in the Workspace writes `schemaVersion: 2`. A publish to a Runner sends version 2, whether or not the file was saved.
+
+## Rules for a new file format
+
+These rules hold for every new file format. A format keeps them in all its later versions, so a reader can tell which format and version a file
+is before reading the rest.
+
+- **The first key is `schema: name/N`.** `name` is the format's name in lower-case letters, digits and hyphens, and `N` its version.
+- **`kind:` says what something is.** `type:` is used only for data types.
+- **Keys are written in `snake_case`.** A key that is a name the author chose, such as a channel's or a connection's, is written as the name is.
+- **Entries that need unique names:**
+  - Their order does not matter: the names are the keys of the section. Every key directly under the section is then a name, and every key
+    inside an entry is a fixed property. `default` and `"*"` are allowed as ordinary entries.
+  - Their order matters: the section is a list, and each entry has `name:`.
+- **A key is written once** in a mapping. A file with a repeated key is an error.
+- **A reference says what kind of thing it points at**, by its key (`connection: warehouse`) or in its value as `kind:name` or
+  `kind:name@version`. Where one file introduces names in a section and another file refers to them, both call the section by the same name.
+
+```yaml
+schema: lifecycle/1
+channels:              # the names are the keys
+  dev:
+    kind: development  # what the channel is
+    may_read: [test]
+  prod:
+    kind: production
+```
+
+### Adding a format
+
+Add the format's entry to `docs/formats.json` with an example file of it, and list the sections whose keys are names:
+
+```json
+{ "id": "lifecycle", "current": 1, "previous": 1, "status": "open",
+  "example": "Shared/tests/Lifecycle.Tests/example.yaml", "name_keys": ["channels"],
+  "version_source": { "file": "...", "pattern": "..." }, "files": [{ "path": "...", "sha256": null }] }
+```
+
+- `example` is a YAML or JSON file of the current version. Use every section of the format in it, because `scripts/check_formats.py` checks only
+  what the example holds. The YAML example writes anchors and aliases out.
+- `name_keys` holds dotted paths. `*` stands for any one name: `parts.*.connections` is the `connections` section of every entry of `parts`. A list
+  adds nothing to a path.
+- A format that is no document, such as a wire protocol, has `"no_example": "why"` instead of `example`.
+
+`scripts/check_formats.py` fails, naming the file and the rule, when the example does not start with `schema: name/N` of the current version, has a
+key that is not `snake_case`, or writes a key twice. The other rules are checked in review.
+
+`scripts/format_rules_baseline.txt` lists the formats that were there before these rules and how each differs from them. The check does not fail on
+them. A format that is changed to keep the rules gets an `example` and loses its line.

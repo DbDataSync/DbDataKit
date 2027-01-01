@@ -30,9 +30,12 @@ def entry(**changes):
     return e
 
 
-def tree(entries, loader=LOADER_TEXT, schema=SCHEMA_TEXT):
+def tree(entries, loader=LOADER_TEXT, schema=SCHEMA_TEXT, baseline=None, extra=()):
+    if baseline is None:
+        baseline = "".join(f"{e['id']}\n" for e in entries if isinstance(e, dict) and isinstance(e.get("id"), str))
     root = tempfile.mkdtemp()
-    files = {LOADER: loader, SCHEMA: schema, "docs/formats.json": json.dumps({"formats": entries})}
+    files = {LOADER: loader, SCHEMA: schema, "docs/formats.json": json.dumps({"formats": entries}),
+             "scripts/format_rules_baseline.txt": baseline, **dict(extra)}
     for rel, text in files.items():
         path = os.path.join(root, *rel.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -95,6 +98,88 @@ class CheckFormats(unittest.TestCase):
     def test_the_repository_agrees_with_its_registry(self):
         root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         self.assertEqual([], check.check(root))
+
+
+GOOD_YAML = """\
+# A release.
+schema: thing/2
+kind: app          # what it is
+channels:
+  "*": {may_read: [dev]}
+  my-prod:
+    kind: production
+    text: |
+      notSnake: this is text
+    steps:
+    - name: one
+      depends_on: [a, b]
+    - {name: two, connection: x}
+"""
+
+
+class NewFormatRules(unittest.TestCase):
+    """A format that is not in the baseline keeps the rules for a new file format."""
+
+    def problems(self, example, name="src/ex.yaml", baseline="", **changes):
+        e = entry(**{"example": name, "name_keys": ["channels"], **changes})
+        return check.check(tree([e], baseline=baseline, extra=[(name, example)]))
+
+    def refused(self, example, text, **kw):
+        found = self.problems(example, **kw)
+        self.assertEqual(1, len(found), found)
+        self.assertIn(text, found[0])
+        self.assertIn("src/ex", found[0])
+
+    def test_an_example_that_keeps_the_rules_passes(self):
+        self.assertEqual([], self.problems(GOOD_YAML))
+
+    def test_the_first_key_is_the_schema_line(self):
+        self.refused("kind: app\nschema: thing/2\n", "starts with `schema: name/N`")
+        self.refused("thing: 2\n", "starts with `schema: name/N`")
+
+    def test_the_schema_line_says_the_current_version(self):
+        self.refused("schema: thing/1\n", "current version is 2")
+
+    def test_a_key_that_is_not_snake_case_is_refused_wherever_it_is_written(self):
+        for example in ("schema: thing/2\nmayRead: x\n",
+                        "schema: thing/2\nchannels:\n  dev:\n    may-read: []\n",
+                        "schema: thing/2\nchannels:\n  dev: {mayRead: []}\n",
+                        "schema: thing/2\nsteps:\n- name: a\n  dependsOn: []\n",
+                        "schema: thing/2\nsteps:\n  - {name: a}\n  - name: b\n    dependsOn: []\n"):
+            with self.subTest(example):
+                self.refused(example, "is not snake_case")
+
+    def test_a_key_is_a_name_only_in_a_listed_section(self):
+        self.assertEqual([], self.problems("schema: thing/2\nchannels:\n  My-Prod: {kind: test}\n"))
+        self.refused("schema: thing/2\nparts:\n  My-Part: {kind: test}\n", "`My-Part` under `parts`")
+        self.assertEqual([], self.problems("schema: thing/2\nparts:\n  a:\n    connections:\n      My-Db: x\n",
+                                           name_keys=["parts", "parts.*.connections"]))
+
+    def test_a_repeated_key_is_refused(self):
+        self.refused("schema: thing/2\nchannels:\n  dev: 1\n  dev: 2\n", "written twice")
+        self.refused("schema: thing/2\nname: a\nname: b\n", "written twice")
+
+    def test_a_json_example_keeps_the_same_rules(self):
+        self.assertEqual([], self.problems('{"schema": "thing/2", "items": [{"a_b": 1}]}', name="src/ex.json"))
+        self.refused('{"name": "x", "schema": "thing/2"}', "starts with `schema: name/N`", name="src/ex.json")
+        self.refused('{"schema": "thing/2", "items": [{"aB": 1}]}', "is not snake_case", name="src/ex.json")
+
+    def test_a_new_format_names_an_example_or_says_why_it_has_none(self):
+        found = check.check(tree([entry()], baseline=""))
+        self.assertIn("names an `example`", found[0])
+        self.assertEqual([], check.check(tree([entry(no_example="a wire protocol")], baseline="")))
+        self.assertIn("does not exist", check.check(tree([entry(example="src/none.yaml")], baseline=""))[0])
+
+    def test_a_format_of_the_baseline_does_not_fail_and_is_listed(self):
+        root = tree([entry()], baseline="# today's\nthing: no `schema:` line\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, check.main(["check_formats.py", root], {}))
+        self.assertIn("predates the rules for a new format: thing: no `schema:` line", out.getvalue())
+
+    def test_a_line_of_the_baseline_that_no_longer_applies_fails(self):
+        self.assertIn("is not a format", check.check(tree([entry()], baseline="thing\ngone\n"))[0])
+        self.assertIn("remove its line", check.check(tree([entry(example="src/ex.yaml")], baseline="thing\n"))[0])
 
 
 class ReleaseCheck(unittest.TestCase):
