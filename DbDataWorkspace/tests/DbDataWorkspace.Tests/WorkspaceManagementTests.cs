@@ -29,11 +29,11 @@ public sealed class WorkspaceManagementTests
         Assert.Equal("ada-new-orders", (string)workspace.Body!["id"]!);
         Assert.True(File.Exists(Path.Combine(server.Directory, "workspaces", "orders", "ada-new-orders", "app.yaml")));
 
-        var listed = (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/drafts")).Body!["workspaces"]!.AsArray();
+        var listed = (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/drafts")).Body!["drafts"]!.AsArray();
         Assert.Equal(["ada-new-orders"], listed.Select(w => (string)w!["id"]!));
         Assert.True((bool)listed[0]!["mine"]!);
         var projects = (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces")).Body!["projects"]!.AsArray();
-        Assert.Equal(1, (int)projects.Single()!["workspaces"]!);
+        Assert.Equal(1, (int)projects.Single()!["drafts"]!);
 
         // the state module has the draft and its creation
         var store = server.Store();
@@ -45,7 +45,7 @@ public sealed class WorkspaceManagementTests
         Assert.Equal(HttpStatusCode.NoContent, (await server.AsAda(HttpMethod.Delete, "/api/v1/workspaces/orders/drafts/ada-new-orders")).Response.StatusCode);
         Assert.Empty(store.Workspaces("orders"));
         Assert.Equal(["abandoned", "created"], store.Events("orders", "ada-new-orders").Select(e => e.Kind));
-        Assert.Equal(0, (int)(await server.AsAda(HttpMethod.Get, "/api/v1/workspaces")).Body!["projects"]![0]!["workspaces"]!);
+        Assert.Equal(0, (int)(await server.AsAda(HttpMethod.Get, "/api/v1/workspaces")).Body!["projects"]![0]!["drafts"]!);
     }
 
     [Fact]

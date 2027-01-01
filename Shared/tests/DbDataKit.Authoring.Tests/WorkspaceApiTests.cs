@@ -151,14 +151,14 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         Assert.True(File.Exists(Path.Combine(FolderOf(id), "app.yaml")));
         Assert.Equal("ws/ada-new-orders", (string)(await Json(made))["branch"]!);
 
-        var listed = (await Json(await AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/drafts")))["workspaces"]!.AsArray();
+        var listed = (await Json(await AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/drafts")))["drafts"]!.AsArray();
         Assert.Equal([id], listed.Select(w => (string)w!["id"]!));
         Assert.True((bool)listed[0]!["mine"]!);
 
         Assert.Equal(HttpStatusCode.NoContent, (await AsAda(HttpMethod.Delete, $"/api/v1/workspaces/orders/drafts/{id}")).StatusCode);
         Assert.False(Directory.Exists(FolderOf(id)));
         Assert.Equal([FolderOf(id)], ending);           // the host was told before the folder went
-        Assert.Empty((await Json(await AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/drafts")))["workspaces"]!.AsArray());
+        Assert.Empty((await Json(await AsAda(HttpMethod.Get, "/api/v1/workspaces/orders/drafts")))["drafts"]!.AsArray());
         using var repo = new Repository(app1);
         Assert.Null(repo.Branches["ws/ada-new-orders"]);
     }

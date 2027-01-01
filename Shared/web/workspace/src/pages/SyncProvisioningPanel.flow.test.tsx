@@ -21,10 +21,10 @@ function fakeWorkspace() {
     const url = new URL(String(input), 'http://localhost')
     const path = decodeURIComponent(url.pathname)
     asked.push({ path: `${init?.method ?? 'GET'} ${path}`, body: init?.body ? JSON.parse(String(init.body)) : null })
-    const draft = '/relay/ws-1/api/v1/projects/plant/workspaces/ws'
-    if (path === `${draft}/files`) return reply({ files: [{ path: TASK, size: 1 }, { path: MAPPING, size: 1 }, { path: 'README.md', size: 1 }], truncated: false, max_file_bytes: 1 })
-    if (path === `${draft}/files/${MAPPING}`) return reply({ path: MAPPING, content: 'name: orders\n' })
-    if (path === `${draft}/provisioning-plan`) {
+    const draft = '/relay/ws-1/api/v1/workspaces/plant/drafts/ws'
+    if (path === `${draft}/projects/plant/files`) return reply({ files: [{ path: TASK, size: 1 }, { path: MAPPING, size: 1 }, { path: 'README.md', size: 1 }], truncated: false, max_file_bytes: 1 })
+    if (path === `${draft}/projects/plant/files/${MAPPING}`) return reply({ path: MAPPING, content: 'name: orders\n' })
+    if (path === `${draft}/projects/plant/provisioning-plan`) {
       const read = asked.at(-1)?.body && (asked.at(-1)!.body as { facts?: unknown }).facts
       const side = { action: 'enable-source-change-capture', state: read ? 'missing' : 'unknown', steps: [], warnings: [] }
       return reply({ ok: true, diagnostics: [], data: { replication: 'orders', cache_generated_at: '2026-11-12T10:00:00Z', cache_server: 'runners-eu', mappings: unknownSource.value ? [{ mapping: 'orders', source: { connection: 'source-db', table: 'dbo.Orders' }, target: { connection: 'target-db', table: 'public.orders' }, source_plan: side, target_plan: null, excluded: null }] : [] } })

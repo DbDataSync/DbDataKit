@@ -50,7 +50,7 @@ describe('the console\'s deploy, as the Workspace\'s screens ask for it', () => 
       expect(apiUrl('/api/deploys?workspace_server=ws-1')).toBe('/api/deploys?workspace_server=ws-1')
       expect(apiUrl('/api/instances')).toBe('/api/instances')
       expect(apiUrl('/api/deploys/d1/runs/r1?step=pass-record')).toBe('/api/deploys/d1/runs/r1?step=pass-record')
-      expect(apiUrl('/api/v1/projects')).toBe('/relay/ws-1/api/v1/projects')
+      expect(apiUrl('/api/v1/workspaces')).toBe('/relay/ws-1/api/v1/workspaces')
     } finally { setApiBase('') }
   })
 })

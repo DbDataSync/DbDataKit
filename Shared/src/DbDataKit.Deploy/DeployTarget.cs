@@ -68,8 +68,15 @@ public static class WorkspaceProjectKey
 {
     public static string Of(string workspace, string project) => $"{workspace}/{project}";
 
-    public static (string Workspace, string Project) Split(string key) =>
-        key.IndexOf('/') is var at and >= 0 ? (key[..at], key[(at + 1)..]) : (key, key);
+    /// <summary>
+    /// The workspace and the project a key names. A key that came in as one segment of a console route keeps its <c>/</c> escaped (<c>sales%2Fmodels</c>: routing does not decode it), so
+    /// an escaped slash separates the parts too.
+    /// </summary>
+    public static (string Workspace, string Project) Split(string key)
+    {
+        key = key.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
+        return key.IndexOf('/') is var at and >= 0 ? (key[..at], key[(at + 1)..]) : (key, key);
+    }
 
     /// <summary>The Workspace server's route of one project of a draft, each part escaped: <c>api/v1/workspaces/{w}/drafts/{d}/projects/{p}</c>.</summary>
     public static string DraftPath(string key, string draft)
@@ -88,7 +95,7 @@ public static class WorkspaceProjectKey
 
 /// <summary>
 /// Where a deployed version came from, in a form the Runner's screens make a link of: the token <c>[workspace:&lt;instance&gt;/&lt;workspace&gt;/&lt;project&gt;/&lt;draft&gt;]</c> at the end of the version's note, each
-/// part escaped as a URL path segment. The console's address of the draft's page for the project is <c>/servers/&lt;instance&gt;/&lt;workspace&gt;/&lt;project&gt;/&lt;draft&gt;</c>;
+/// part escaped as a URL path segment. The console's address of the draft's page for the project is <c>/servers/&lt;instance&gt;/&lt;key&gt;/&lt;draft&gt;</c>, the key escaped as one segment;
 /// <c>Shared/web/runner/src/origin.ts</c> reads the token.
 /// </summary>
 public static class DeployOrigin

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, ErrorBanner, useModule, useReleaseChannels } from '@dbdatakit/shell'
-import { workspaceApi, type BuildDetail, type BuildSummary, type PublishOptions } from '../api'
+import { projectKey, workspaceApi, type BuildDetail, type BuildSummary, type PublishOptions } from '../api'
 import { deployApi, deployBody, deployLine, deployTargets, hostedServer, type ActivateAnswer, type DeployAnswer } from '../deploys'
 import { adoptionRequest, BUILD_STATUS, buildBusy, buildButton, buildWord, diagnosticLine, makeLabel, notIsolated, publishedLine } from '../model'
 import { PreflightCard, type DeployPreflight } from './PreflightCard'
@@ -221,7 +221,7 @@ export function BuildsPanel({ project, id, canWrite, closed = false }: { project
   const selected = search.get('build')
   const setSelected = (build: string) => setSearch((now) => { const next = new URLSearchParams(now); next.set('build', build); return next }, { replace: true })
   const projects = useQuery({ queryKey: ['workspace', 'projects'], queryFn: workspaceApi.projects, staleTime: 30_000 })
-  const kind = projects.data?.find((p) => p.id === project)?.kind ?? PROJECT_KIND.app
+  const kind = projects.data?.find((p) => projectKey(p) === project)?.kind ?? PROJECT_KIND.app
   const app = kind === PROJECT_KIND.app
   const readiness = useQuery({ queryKey: ['workspace', 'readiness'], queryFn: workspaceApi.readiness, staleTime: 10_000, enabled: app })
   const builds = useQuery<BuildSummary[]>({

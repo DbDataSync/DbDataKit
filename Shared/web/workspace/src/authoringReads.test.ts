@@ -136,8 +136,8 @@ describe('a read by the project\'s own package that needs a build', () => {
     const asked: string[] = []
     let looks = 0
     const calls: StageCalls = {
-      requestBuild: async (project, id) => { asked.push(`build ${project}/${id}`); return { id: 'b-7', workspace: id, status: 'queued', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null } },
-      build: async (_p, _i, build) => { looks++; asked.push(`look ${build}`); return { build: { id: build, workspace: 'ws', status: looks < 2 ? 'running' : 'succeeded', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null }, result: null } },
+      requestBuild: async (project, id) => { asked.push(`build ${project}/${id}`); return { id: 'b-7', draft: id, status: 'queued', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null } },
+      build: async (_p, _i, build) => { looks++; asked.push(`look ${build}`); return { build: { id: build, draft: 'ws', status: looks < 2 ? 'running' : 'succeeded', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null }, result: null } },
       deploy: async (body) => { asked.push(`deploy ${JSON.stringify(body)}`); return { steps: ['Staged.'], deployed: {} as never, deploy: {} as never } },
     }
     const steps: string[] = []
@@ -149,7 +149,7 @@ describe('a read by the project\'s own package that needs a build', () => {
     expect(steps).toEqual(['Building the draft...', 'Built as b-7. Staging it in dev...'])
 
     // a build that fails stops it before anything is deployed
-    const failing: StageCalls = { ...calls, requestBuild: async () => ({ id: 'b-8', workspace: 'ana-crm', status: 'failed', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null }) }
+    const failing: StageCalls = { ...calls, requestBuild: async () => ({ id: 'b-8', draft: 'ana-crm', status: 'failed', commit: null, requested_by: 'ana', message: null, requested: '', started: null, finished: null }) }
     asked.length = 0
     await expect(buildAndStage({ workspaceServer: 'ws-1', project: 'crm-to-dw', draft: 'ana-crm', runner: 'r-1', channel: 'dev' }, undefined, failing, async () => {})).rejects.toThrow('The build b-8 of the draft failed')
     expect(asked).toEqual([])

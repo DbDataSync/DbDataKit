@@ -62,11 +62,11 @@ function fakeServer(files: Record<string, string>) {
     const path = decodeURIComponent(url.pathname)
     calls.push(`${init?.method ?? 'GET'} ${path}`)
     if (path === '/api/auth/status') return reply({ authenticated: true, role: 'admin', name: 'ana' })
-    if (path === '/api/v1/projects') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', workspaces: 1 }] })
-    const m = /^\/api\/v1\/projects\/([^/]+)\/workspaces(?:\/([^/]+)(?:\/(.*))?)?$/.exec(path)
+    if (path === '/api/v1/workspaces') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', drafts: 1 }] })
+    const m = /^\/api\/v1\/workspaces\/([^/]+)\/drafts(?:\/([^/]+)(?:\/projects\/[^/]+)?(?:\/(.*))?)?$/.exec(path)
     if (!m) return reply({ error: 'no' }, 404)
     const [, project, id, rest] = m
-    if (!id) return reply({ workspaces: [{ id: 'ws-p', project, name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
+    if (!id) return reply({ drafts: [{ id: 'ws-p', project, name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
     if (rest === 'files') return reply({ files: Object.keys(files).sort().map((p) => ({ path: p, size: files[p].length })), truncated: false, max_file_bytes: 1 })
     if (rest?.startsWith('files/')) {
       const p = rest.slice('files/'.length)
@@ -197,7 +197,7 @@ describe('the rest of a replication\'s page', () => {
 
   it('shows the replication\'s plan grouped by connection and side, and no Apply while no build of the draft is staged on a Runner', async () => {
     await render(`${ORDERS}/overview/provisioning`)
-    expect(server.calls).toContain('POST /api/v1/projects/plant/workspaces/ws-p/provisioning-plan')
+    expect(server.calls).toContain('POST /api/v1/workspaces/plant/drafts/ws-p/projects/plant/provisioning-plan')
     const group = q('[data-testid="provisioning-group"]')
     expect(group?.dataset.connection).toBe('dw')
     expect(group?.dataset.side).toBe('target')

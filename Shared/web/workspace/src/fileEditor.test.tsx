@@ -38,11 +38,11 @@ function fakeServer() {
     const url = new URL(String(input), 'http://localhost')
     const path = decodeURIComponent(url.pathname)
     if (path === '/api/auth/status') return reply({ authenticated: true, role: 'admin', name: 'ana' })
-    if (path === '/api/v1/projects') return reply({ projects: [{ id: 'site', kind: 'app', title: null, created: '', workspaces: 1 }] })
-    const m = /^\/api\/v1\/projects\/([^/]+)\/workspaces(?:\/([^/]+)(?:\/(.*))?)?$/.exec(path)
+    if (path === '/api/v1/workspaces') return reply({ projects: [{ id: 'site', kind: 'app', title: null, created: '', drafts: 1 }] })
+    const m = /^\/api\/v1\/workspaces\/([^/]+)\/drafts(?:\/([^/]+)(?:\/projects\/[^/]+)?(?:\/(.*))?)?$/.exec(path)
     if (!m) return reply({ error: 'no' }, 404)
     const [, project, id, rest] = m
-    if (!id) return reply({ workspaces: [{ id: 'ws-a', project, name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
+    if (!id) return reply({ drafts: [{ id: 'ws-a', project, name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
     if (rest === 'files') return reply({ files: Object.keys(files).sort().map((p) => ({ path: p, size: files[p].length })), truncated: false, max_file_bytes: 1 })
     if (rest === 'move') {
       const { from, to } = JSON.parse(String(init?.body)) as { from: string; to: string }

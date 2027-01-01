@@ -99,7 +99,7 @@ public sealed class WorkspaceProjectsTests
         Assert.True(HttpStatusCode.OK == merged.Response.StatusCode, merged.Body?.ToJsonString());
         Assert.Equal("# Sales models\n", File.ReadAllText(Path.Combine(checkout, "models", "README.md")));
         Assert.EndsWith("# edited\n", File.ReadAllText(Path.Combine(checkout, "apps", "portal", "app.yaml")));
-        Assert.Empty((await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/models/drafts")).Body!["workspaces"]!.AsArray());
+        Assert.Empty((await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/models/drafts")).Body!["drafts"]!.AsArray());
     }
 
     [Fact]

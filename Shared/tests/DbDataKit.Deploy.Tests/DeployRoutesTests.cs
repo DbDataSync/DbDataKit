@@ -39,8 +39,19 @@ public sealed class DeployRoutesTests
     }
 
     [Fact]
-    public void The_origin_token_names_the_instance_project_and_workspace_each_escaped()
+    public void The_origin_token_names_the_instance_workspace_project_and_draft_each_escaped()
     {
-        Assert.Equal("[workspace:ws%201/sales%2Fnorth/main]", DeployOrigin.Token("ws 1", "sales/north", "main"));
+        Assert.Equal("[workspace:ws%201/sales/north%20side/main]", DeployOrigin.Token("ws 1", "sales/north side", "main"));
+        Assert.Equal("[workspace:ws-1/orders/orders/ada-fix]", DeployOrigin.Token("ws-1", "orders", "ada-fix"));
+    }
+
+    [Fact]
+    public void A_project_key_names_its_workspace_and_project_and_a_key_of_one_name_is_both()
+    {
+        Assert.Equal(("sales", "models"), WorkspaceProjectKey.Split("sales/models"));
+        Assert.Equal(("sales", "models"), WorkspaceProjectKey.Split("sales%2Fmodels"));
+        Assert.Equal(("orders", "orders"), WorkspaceProjectKey.Split("orders"));
+        Assert.Equal("api/v1/workspaces/sales/drafts/ada-fix/projects/models", WorkspaceProjectKey.DraftPath("sales/models", "ada-fix"));
+        Assert.Equal("api/v1/workspaces/orders/projects/orders", WorkspaceProjectKey.ProjectPath("orders"));
     }
 }

@@ -27,8 +27,8 @@ function fakeConsole() {
     const path = decodeURIComponent(url.pathname)
     const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null
     asked.push({ path: `${init?.method ?? 'GET'} ${path}`, body })
-    const draft = '/relay/ws-1/api/v1/projects/dw-build/workspaces/ws'
-    if (path === `${draft}/files`) return reply({ files: [{ path: 'connections/warehouse.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
+    const draft = '/relay/ws-1/api/v1/workspaces/dw-build/drafts/ws'
+    if (path === `${draft}/projects/dw-build/files`) return reply({ files: [{ path: 'connections/warehouse.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
     if (path === '/api/instances') return reply([{ id: 'gw-1', name: 'edge', product: PRODUCT.gateway }, { id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: 'ws-1', name: 'Workspace', product: PRODUCT.workspace }])
     if (path === '/api/workspace-catalog/ws-1/dw-build/channels') return reply({ package: 'dw-build', connection: 'warehouse', slot: 'warehouse', runner: 'r-1', runner_name: 'runners-eu', default: null, channels: [] })
     if (path === '/api/workspace-catalog/ws-1/dw-build/gateway-read') {

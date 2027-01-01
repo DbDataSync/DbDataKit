@@ -4,7 +4,7 @@ import { DraftProvider, findingsKey, filesKey, useDraft, useDraftFile } from '..
 import { designerOf, designerPath, filesPath } from '../designers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, CodeEditor, DiffViewer, ErrorBanner, Link, Navigate, useIsAdmin, useNavigate } from '@dbdatakit/shell'
-import { workspaceApi, type Change } from '../api'
+import { projectKey, workspaceApi, type Change } from '../api'
 import { commitState, conflictsOf, describeEvent, fileTree, languageOf, mergeState, pathProblem, pulledLine, saveState, statusWord, type TreeNode } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
 import { BuildsPanel } from './BuildsPanel'
@@ -447,7 +447,7 @@ export function WorkspacePage() {
   const workspaces = useQuery({ queryKey: ['workspace', 'list', project], queryFn: () => workspaceApi.workspaces(project) })
   const mine = workspaces.data?.find((w) => w.id === id)
   const projects = useQuery({ queryKey: ['workspace', 'projects'], queryFn: () => workspaceApi.projects() })
-  const kind = projects.data?.find((p) => p.id === project)?.kind
+  const kind = projects.data?.find((p) => projectKey(p) === project)?.kind
   const designer = designerOf(kind)
   const abandon = useMutation({
     mutationFn: () => workspaceApi.abandon(project, id),

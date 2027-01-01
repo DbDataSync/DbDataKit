@@ -80,7 +80,7 @@ export function TaskOrigin({ task }: { task: TaskStatus }) {
   if (!origin) return null
   return (
     <div className="hint" style={{ gridColumn: '1 / -1', marginTop: 6 }} data-testid="runner-task-origin">
-      Authored in the Workspace: project <span className="mono">{origin.project}</span>, workspace <span className="mono">{origin.workspace}</span> (<ConsoleLink to={workspaceRunsLink(origin)} data-testid="runner-task-origin-link">open its Runs</ConsoleLink>).
+      Authored in the Workspace: project <span className="mono">{origin.project}</span> of workspace <span className="mono">{origin.workspace}</span>, draft <span className="mono">{origin.draft}</span> (<ConsoleLink to={workspaceRunsLink(origin)} data-testid="runner-task-origin-link">open its Runs</ConsoleLink>).
     </div>
   )
 }

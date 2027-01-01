@@ -20,13 +20,13 @@ function fakeConsole(kind: 'sync' | 'app' = 'sync') {
   const calls: Call[] = []
   const deploys: Record<string, unknown>[] = []
   const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
-  const build = { id: 'b1', workspace: 'd1', status: 'succeeded', commit: null, requested_by: 'ana', message: null, requested: '2026-11-23T10:00:00Z', started: null, finished: null }
+  const build = { id: 'b1', draft: 'd1', status: 'succeeded', commit: null, requested_by: 'ana', message: null, requested: '2026-11-23T10:00:00Z', started: null, finished: null }
   const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost')
     const method = init?.method ?? 'GET'
     const body = init?.body ? JSON.parse(String(init.body)) : null
     calls.push({ method, path: url.pathname + url.search, body })
-    const ws = `/relay/${server}/api/v1/projects/orders/workspaces/d1/builds`
+    const ws = `/relay/${server}/api/v1/workspaces/orders/drafts/d1/projects/orders/builds`
     if (url.pathname === '/api/instances') return reply([
       { id: server, name: 'Workspace', product: PRODUCT.workspace, reachable: true },
       { id: 'r-1', name: 'jobs', product: PRODUCT.runner, reachable: true },
@@ -64,7 +64,7 @@ function fakeConsole(kind: 'sync' | 'app' = 'sync') {
       deploys.unshift(record)
       return reply({ steps: ['Read build b1 of orders/d1 from Workspace.'], deployed: { package: 'orders', channel: body.channel, mode: 'stage', version: 1, changed: true, target: 'jobs', runner: 'https://jobs:8495', signature: 'verified' }, deploy: record })
     }
-    if (url.pathname === `/relay/${server}/api/v1/projects`) return reply({ projects: [{ id: 'orders', kind, title: null, created: '', workspaces: 1 }] })
+    if (url.pathname === `/relay/${server}/api/v1/workspaces`) return reply({ projects: [{ id: 'orders', kind, title: null, created: '', drafts: 1 }] })
     if (url.pathname === `/relay/${server}/api/v1/project-kinds`) return reply({ kinds: [
       { name: 'sync', title: 'Sync', description: '', buildable: false, produces: true, publishes: [{ product: 'runner', what: 'package', description: '' }] },
       { name: 'app', title: 'App', description: '', buildable: true, produces: false, publishes: [{ product: 'gateway', what: 'app', description: '' }] },

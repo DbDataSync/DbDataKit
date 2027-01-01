@@ -24,9 +24,9 @@ function fakeConsole() {
     const url = new URL(String(input), 'http://localhost')
     const path = decodeURIComponent(url.pathname)
     asked.push({ path: `${init?.method ?? 'GET'} ${path}${url.search}`, body: init?.body ? JSON.parse(String(init.body)) : null })
-    const draft = '/relay/ws-1/api/v1/projects/crm-to-dw/workspaces/ws'
-    if (path === `${draft}/files`) return reply({ files: [{ path: 'config/connections/crm.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
-    if (path === `${draft}/files/catalog-cache.yaml`) return reply({ error: 'no such file' }, 404)
+    const draft = '/relay/ws-1/api/v1/workspaces/crm-to-dw/drafts/ws'
+    if (path === `${draft}/projects/crm-to-dw/files`) return reply({ files: [{ path: 'config/connections/crm.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
+    if (path === `${draft}/projects/crm-to-dw/files/catalog-cache.yaml`) return reply({ error: 'no such file' }, 404)
     if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: 'ws-1', name: 'Workspace', product: PRODUCT.workspace }])
     const project = '/api/workspace-catalog/ws-1/crm-to-dw'
     if (path === `${project}/channels`) {

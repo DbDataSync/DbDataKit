@@ -32,7 +32,7 @@ export const recordingTooLarge = (r: RunRecording, maxBytes: number | null): str
   maxBytes !== null && r.size > maxBytes ? `Over the ${formatBytes(maxBytes)} a file of a draft may be: download it and keep a smaller part.` : null
 
 const draftPath = (origin: WorkspaceOrigin) =>
-  `/relay/${encodeURIComponent(origin.instance)}/api/v1/projects/${encodeURIComponent(origin.project)}/workspaces/${encodeURIComponent(origin.workspace)}`
+  `/relay/${encodeURIComponent(origin.instance)}/api/v1/workspaces/${encodeURIComponent(origin.workspace)}/drafts/${encodeURIComponent(origin.draft)}`
 
 /** The size a file of the draft may be, as the Workspace answers it with the draft's file list (`max_file_bytes`), read through the console's relay. */
 export const draftFileLimit = async (origin: WorkspaceOrigin): Promise<number> =>

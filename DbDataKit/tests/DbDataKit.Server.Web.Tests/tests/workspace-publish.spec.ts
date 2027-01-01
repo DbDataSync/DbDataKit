@@ -220,7 +220,7 @@ test('an app is made from the template, a spec edited, built, previewed, committ
   await expect(frame.locator('nav.va-menu a').first()).toHaveText(title, { timeout: 30_000 })
   await expect(page.getByTestId('wsp-preview-frame')).toHaveAttribute('sandbox', 'allow-scripts')
   const buildId = (await built.getAttribute('data-build'))!
-  const previewPath = `/relay/${await instanceIdOf(page)}/api/v1/projects/${project}/workspaces/${id}/builds/${buildId}/preview/`
+  const previewPath = `/relay/${await instanceIdOf(page)}/api/v1/workspaces/${project}/drafts/${id}/projects/${project}/builds/${buildId}/preview/`
   const served = await page.evaluate(async (p) => {
     const get = await fetch(p, { credentials: 'same-origin' })
     const put = await fetch(p + 'main.js', { method: 'PUT', credentials: 'same-origin', body: 'x' })

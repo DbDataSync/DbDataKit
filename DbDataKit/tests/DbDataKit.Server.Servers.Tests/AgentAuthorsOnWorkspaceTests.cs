@@ -146,7 +146,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
 
         // the Workspace ran each change as Ana, through her own roles there: the draft and its commit are hers
         var drafts = await Read("draft_list_on_workspace", new JsonObject { ["workspace"] = project });
-        var mine = Assert.Single(drafts["workspaces"]!.AsArray())!;
+        var mine = Assert.Single(drafts["drafts"]!.AsArray())!;
         Assert.Equal(("Ana", true), ((string)mine["owner"]!, (bool)mine["mine"]!));
         var audited = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "file.write.on.workspace")).Select(r => r.Entry).ToList();
         // the project is the call's target, and the file's path is in its details

@@ -188,7 +188,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Equal(key, version.Signer);
         var record = BuildRecord.Read(version.Build)!;
         Assert.Equal((workspaceId, "orders", "sync", draft, build, "package", true), ((string?)record["server"], (string?)record["project"], (string?)record["kind"], (string?)record["workspace"], (string?)record["build"], (string?)record["item"], (bool)record["checks"]!["passed"]!));
-        Assert.Contains($"[workspace:{workspaceId}/orders/{draft}]", version.Note);
+        Assert.Contains($"[workspace:{workspaceId}/orders/orders/{draft}]", version.Note);
         Assert.Contains(runner.Publishing.Publisher.Bindings("dev", "integration", "orders"), b => b.Slot == "source" && b.BoundTo == "erp");
         // the record names the same content the runner holds: the hash of the item's list of files
         var contents = (await Workspace(HttpMethod.Get, $"/projects/orders/workspaces/{draft}/builds/{build}/contents")).Body!;

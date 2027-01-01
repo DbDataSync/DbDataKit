@@ -27,11 +27,11 @@ function fakeServer(files: Record<string, string>, options: { planOthers?: boole
     const path = decodeURIComponent(url.pathname)
     calls.push(`${init?.method ?? 'GET'} ${path}`)
     if (path === '/api/auth/status') return reply({ authenticated: true, role: 'admin', name: 'ana' })
-    if (path === '/api/v1/projects') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', workspaces: 1 }] })
-    const m = /^\/api\/v1\/projects\/([^/]+)\/workspaces(?:\/([^/]+)(?:\/(.*))?)?$/.exec(path)
+    if (path === '/api/v1/workspaces') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', drafts: 1 }] })
+    const m = /^\/api\/v1\/workspaces\/([^/]+)\/drafts(?:\/([^/]+)(?:\/projects\/[^/]+)?(?:\/(.*))?)?$/.exec(path)
     if (!m) return reply({ error: 'no' }, 404)
     const [, project, id, rest] = m
-    if (!id) return reply({ workspaces: [{ id: 'ws-p', project, name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
+    if (!id) return reply({ drafts: [{ id: 'ws-p', project, name: 'edit', branch: 'workspace/edit', base: 'abc', created: '', owner: 'ana', mine: true }] })
     // slowList: the list of files answers a moment later, as a server over a network does, so a save's own answer comes first
     if (rest === 'files' && options.slowList) return new Promise<Response>((done) => setTimeout(() => done(new Response(JSON.stringify({ files: Object.keys(files).sort().map((p) => ({ path: p, size: files[p].length })), truncated: false, max_file_bytes: 1 }), { headers: { 'Content-Type': 'application/json' } })), 25))
     if (rest === 'files') return reply({ files: Object.keys(files).sort().map((p) => ({ path: p, size: files[p].length })), truncated: false, max_file_bytes: 1 })
@@ -362,8 +362,8 @@ describe('the sync Designer in the Workspace frame', () => {
 
   it('asks the Workspace only, for its files, what is inferred and the plan: no Runner, Gateway or run route is called', async () => {
     await render(<WorkspaceModule />, '/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
-    const asked = server.calls.filter((c) => !/^(GET|PUT|DELETE) \/api\/(auth\/status|notifications|channels|v1\/projects)\b/.test(c))
-    expect([...new Set(asked)].sort()).toEqual(['POST /api/v1/projects/plant/workspaces/ws-p/provisioning-plan', 'POST /api/v1/projects/plant/workspaces/ws-p/sync/inferred-columns'])
+    const asked = server.calls.filter((c) => !/^(GET|PUT|DELETE) \/api\/(auth\/status|notifications|channels|v1\/workspaces)\b/.test(c))
+    expect([...new Set(asked)].sort()).toEqual(['POST /api/v1/workspaces/plant/drafts/ws-p/projects/plant/provisioning-plan', 'POST /api/v1/workspaces/plant/drafts/ws-p/projects/plant/sync/inferred-columns'])
   })
 })
 

@@ -392,7 +392,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             return Task.FromResult(new DraftAbandoned(hosted.Workspace, workspace.Id));
         })
     {
-        Needs = [Need.On("project", (WorkspaceInput i) => i.Workspace, role: OperationRoles.Author)],
+        Needs = [Need.On("project", (DraftInput i) => i.Workspace, role: OperationRoles.Author)],
         Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes,
         TargetInput = ["draft"],
     };
@@ -410,7 +410,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (GitOperationException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
         })
     {
-        Needs = [Need.On("project", (WorkspaceInput i) => i.Workspace, role: OperationRoles.Viewer)],
+        Needs = [Need.On("project", (DraftInput i) => i.Workspace, role: OperationRoles.Viewer)],
         TargetInput = ["draft"],
     };
 
@@ -470,7 +470,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         })
     {
         // merging changes what the scheduler and the deploys read, so it is an approver's, as on the screens
-        Needs = [Need.On("project", (WorkspaceInput i) => i.Workspace, role: OperationRoles.Approver)],
+        Needs = [Need.On("project", (DraftInput i) => i.Workspace, role: OperationRoles.Approver)],
         TargetInput = ["draft"],
         Text = done => done.Pushed
             ? $"Pushed {done.Branch} to the workspace's remote: open the pull request {(done.PullRequestUrl is { } link ? "at " + link : "where the remote lives")}."
@@ -488,7 +488,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             return new WorkspaceCheck(kind.Name, !found.Any(d => d.IsError), [.. found.Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line))]);
         })
     {
-        Needs = [Need.On("project", (WorkspaceInput i) => i.Workspace, role: OperationRoles.Viewer)],
+        Needs = [Need.On("project", (ProjectDraftInput i) => i.Workspace, role: OperationRoles.Viewer)],
         TargetInput = ["draft"],
         Text = check => check.Ok ? $"The {check.Kind} draft checks with {check.Diagnostics.Count} finding(s), none an error." : string.Join('\n', check.Diagnostics.Select(d => $"{d.File}:{d.Line}: {d.Severity} {d.Code} {d.Message}")),
     };
@@ -515,7 +515,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
                 [.. report.Diagnostics.Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line))]);
         })
     {
-        Needs = [Need.On("project", (WorkspaceInput i) => i.Workspace, role: OperationRoles.Author)],
+        Needs = [Need.On("project", (ProjectDraftInput i) => i.Workspace, role: OperationRoles.Author)],
         TargetInput = ["draft"],
         Text = run => run.Message + string.Concat(run.Tests.Select(t => $"\n{(t.Status == "warn" ? "warned" : t.Passed ? "passed" : "FAILED")} {t.Name ?? t.File}{(t.Message is null ? "" : ": " + t.Message)}")) + $"\n({run.Isolation})",
     };
@@ -592,7 +592,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
         })
     {
-        Needs = [Need.On("project", (WorkspaceInput i) => i.Workspace, role: OperationRoles.Viewer)],
+        Needs = [Need.On("project", (ProjectDraftInput i) => i.Workspace, role: OperationRoles.Viewer)],
         TargetInput = ["draft"],
         Text = matrix => matrix.Targets.Count == 0
             ? "The project has no connection of an engine Build builds on."
@@ -645,7 +645,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             return Task.FromResult(new WorkspaceFileList([.. files.Select(f => new WorkspaceFileLine(f.Path, f.Size))], files.Count >= WorkspaceFiles.MaxFiles));
         })
     {
-        Needs = [Need.On("project", (WorkspaceInput i) => i.Workspace, role: OperationRoles.Viewer)],
+        Needs = [Need.On("project", (FileListInput i) => i.Workspace, role: OperationRoles.Viewer)],
         TargetInput = ["draft"],
     };
 
@@ -744,7 +744,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (WorkspaceBuildException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
-        Needs = [Need.On("project", (WorkspaceInput i) => i.Workspace, role: OperationRoles.Author)],
+        Needs = [Need.On("project", (ProjectDraftInput i) => i.Workspace, role: OperationRoles.Author)],
         TargetInput = ["draft"],
         Text = build => $"Build {build.Id} of {build.Workspace}/{build.Project} in the draft {build.Draft} is {build.Status}.",
     };

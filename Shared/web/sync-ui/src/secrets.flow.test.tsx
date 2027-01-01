@@ -26,7 +26,7 @@ function fakeConsole() {
     const url = new URL(String(input), 'http://localhost')
     const path = decodeURIComponent(url.pathname)
     asked.push(path)
-    const draft = '/relay/ws-1/api/v1/projects/plant/workspaces/ws/files'
+    const draft = '/relay/ws-1/api/v1/workspaces/plant/drafts/ws/projects/plant/files'
     if (path === draft) return reply({ files: Object.entries(FILES).map(([p, t]) => ({ path: p, size: t.length })), truncated: false, max_file_bytes: 1048576 })
     if (path.startsWith(draft + '/')) {
       const file = path.slice(draft.length + 1)

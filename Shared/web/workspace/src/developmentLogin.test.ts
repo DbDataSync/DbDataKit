@@ -11,7 +11,7 @@ describe('a development login, as a Workspace screen sends it', () => {
   it('goes to the console\'s own route even when the screens talk to a Workspace server through the relay', () => {
     setApiBase('/relay/ws-1')
     expect(apiUrl('/api/workspace-dev-logins/ws-1/crm-to-dw')).toBe('/api/workspace-dev-logins/ws-1/crm-to-dw')
-    expect(apiUrl('/api/v1/projects/crm-to-dw')).toBe('/relay/ws-1/api/v1/projects/crm-to-dw')
+    expect(apiUrl('/api/v1/workspaces/crm-to-dw/projects/crm-to-dw')).toBe('/relay/ws-1/api/v1/workspaces/crm-to-dw/projects/crm-to-dw')
   })
 
   it('sends the login once, to the console, and never to a Workspace server\'s relay', async () => {
