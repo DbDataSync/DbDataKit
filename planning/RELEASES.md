@@ -216,7 +216,7 @@ What each kind does, taken from the rules that ask about production today (`docs
 | L1 | agreed | An install starts with one lifecycle, named `default`. |
 | L2 | agreed | Everything stored allows for several lifecycles from the start: every file, definition, table, database join and unique key that would otherwise need more detail or restructuring later. |
 | L3 | added | A channel is identified by its lifecycle and its name, so two lifecycles may each have a `prod` with its own rules. Each lifecycle is a file of its own, `lifecycles/<name>.yaml`. |
-| L4 | added | A deployment names its lifecycle and channel. `may_read` and `requires` refer to channels of the same lifecycle. A Runner group or Gateway group lists the lifecycle and channel pairs it serves. |
+| L4 | agreed | A deployment names its lifecycle and channel. `may_read` and `requires` refer to channels of the same lifecycle, so a condition on `test` is met only in that lifecycle's `test`. A Runner group or Gateway group lists the lifecycle and channel pairs it serves. |
 | L5 | added | While there is one lifecycle, screens and commands do not ask for it. |
 
 L3 is designed together with CHANNELS' open design "A stable id for each channel", which keys the same tables and files by an id, with the name as
@@ -829,9 +829,10 @@ agreed.
 5. **What the deployment file in the configuration repository is.** Answered: the repository holds only approved deployments, one file per
    deployment, and each approved revision is a commit. Drafts and the progress of a switch are console state. Each service group reports the
    revision it runs, and the console shows where a group differs from what was approved.
-6. **Whether the release or the deployment names the lifecycle.** Under requirement L4 each deployment names its lifecycle, so nothing ties
-   `sales-test` and `sales-eu` to one lifecycle, and `requires: run in test` is met by a test deployment of the version anywhere. Suggestion: the
-   release, or its workspace, names the lifecycle, and a deployment names only its channel.
+6. **Whether the release or the deployment names the lifecycle.** Answered: the deployment names it (requirement L4). One app used by several
+   business units can follow different lifecycles, because their regulations and controls differ. A `requires` condition names a channel of its own
+   lifecycle: `{kind: run, channel: test}` in the lifecycle `default` is met by a deployment in `default`'s `test`, never by one in another
+   lifecycle's `test`.
 7. **Whether agents and actions deploy through deployments from phase 6.** Requirement W1 has the project kinds `agent` and `action`, but F4's kinds
    and the phases leave them out, and two deploy paths would remain. Suggestion: decide it before phase 6 is written, and add their kinds to F4 if
    they join.
