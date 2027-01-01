@@ -443,7 +443,7 @@ deployments.
 | P5 | agreed | A dependent deployment writes to a shared entity model through that model's web service calls, so the owner's validation rules and history apply. Enabling writes when filling the need is what approves the access; who may do that belongs to the permission design. |
 | P6 | proposed | Lineage (which columns are built from which) is followed from one deployment into another. Checks that needed tables and columns still exist also run on a schedule, because someone can change a table directly in the database. |
 | P7 | added | An owning deployment cannot be retired, or remove an offered shared model, while another deployment needs it. |
-| P8 | agreed | **Dependents follow the owner.** When an owning deployment moves a shared model's tables (another connection, database, database schema or entity model instance), every dependent deployment's connections change in the same switch. If one cannot reach the new place, the change is refused. |
+| P8 | agreed | **No copied connections.** A deployment never holds a connection to another deployment's data. It reads or writes that data through a service: an entity model's web service calls, the Gateway's Flight SQL or a semantic model, and a join across sources is a semantic model's. Where a dependent deployment shares a database with the owning one (as slim dev and test deployments do), moving the owner's tables is a change that includes every dependent deployment ([decision 2](#decide-before-any-phase)). |
 | P9 | agreed | An administrator may confirm a change although it breaks a dependency, such as a rollback during an incident. The affected deployments are listed and the confirmation is recorded. A rollback drops no database column (requirement D6): a column the earlier release does not fill stays in its table and receives no new values. |
 | P10 | open | What happens to such a column in a database view, a semantic model, or a table that Build recreates from scratch on each run. |
 | P11 | agreed | When a deployment revision points a replication at a different source or target server, the replication stops and asks, for each mapping: **continue** from the recorded position (the new server holds the same data and history), or **reload** the table. |
@@ -807,11 +807,11 @@ for them. Each suggestion comes from the design review and is not agreed.
    channel may name a branch head in place of a cut version, with no approval and no switch. Draft runs, a **Try** and previews take their
    connections and model instances from it; a preview is the app of such a deployment, and "tried here when no channel is named" becomes the
    workspace's default development deployment. A connection that writes production's data still warns and needs a confirmation.
-2. **The unit of one approval and one switch when a change spans deployments.** Requirement P8 changes dependent deployments in the owner's switch,
-   which their own approvers did not approve. A change to a connection that many deployments use takes effect in each only when it gets a new
-   revision, and fifty team deployments of one app are fifty upgrades. Suggestion: name a larger unit, a change of one or more deployment revisions
-   with one approval view and one switch; say who approves a change that spans deployments of different owners, and that going back from a change
-   reverts all its revisions. Or remove the need for P8: offer a shared model at a place that does not move (the views or synonyms of requirement N2).
+2. **The unit of one approval and one switch when a change spans deployments.** Requirement P8 no longer makes dependents follow the owner through
+   copied connections. Three cases still change several deployments at once: moving an owner's tables when dependents share its database, a change
+   to a connection that many deployments use (it takes effect in each only when it gets a new revision), and one app release into fifty team
+   deployments (fifty upgrades). Suggestion: name a larger unit, a change of one or more deployment revisions with one approval view and one switch;
+   say who approves a change that spans deployments of different owners, and that going back from a change reverts all its revisions.
 3. **Refuse or warn.** Requirements G4, P3, P7 and P8, the `requires` conditions and the kind table's rule on host names refuse, with an
    administrator's override; D10, I3 and writing production's data warn and record the confirmation. `docs/architecture.md`, "Risky actions",
    refuses only what access does not allow or what cannot work. Suggestion: one rule for all of them. A failed check is a finding the approver sees,
