@@ -14,7 +14,7 @@ The package knows nothing of a server. It takes columns and rows as props and ha
   range to the host.
 - `EditGrid`: rows edited cell by cell. Every cell is text, and an empty cell is NULL (it shows `null` in grey). A cell whose text does not fit its
   column is marked and listed under the grid, such as "Row 2, Joined on: A date as YYYY-MM-DD." A key repeated in a later row is marked too. Enter
-  and the arrow keys move between rows; Enter on the last row adds one.
+  and the arrow keys move between rows; Enter on the last row adds one. A host marks cells for reasons of its own with `problems` (by `cellId`).
 - `parseCell(column, text)`: what a cell's text means for a column of its kind (a whole number, a number, a date, a time, a date and time, true or
   false, a GUID, JSON), or a sentence saying what it should be. `checkCell` adds NULL where the column takes none and a value outside the column's
   list. `kindOfType` gives the kind from a type as written: `BIGINT`, `DECIMAL(14, 2)`, `TIMESTAMP`, or the table file's names `string`, `integer`,
