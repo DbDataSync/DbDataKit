@@ -18,7 +18,14 @@ public sealed class DuckDbDialect : SqlDialect
 {
     public static DuckDbDialect Instance { get; } = new();
 
+    private readonly string _ordinalSequence = StagingOrdinalSequence;
+
     private DuckDbDialect() { }
+
+    private DuckDbDialect(string ordinalSequence) => _ordinalSequence = ordinalSequence;
+
+    /// <summary>This dialect with a staging table's ordinal numbered by <paramref name="sequence"/> (a name this code made, never a caller's).</summary>
+    public static DuckDbDialect NumberingFrom(string sequence) => new(sequence);
 
     private static readonly ISqlDialect Shared = DialectCatalog.Builtin.Get(EngineNames.DuckDb);
 
@@ -51,13 +58,14 @@ public sealed class DuckDbDialect : SqlDialect
     public override Task UseDatabaseAsync(
         DbConnection connection, string database, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>The sequence a staging table's ordinal takes its numbers from: DuckDB has no identity columns. The staging provider of the
-    /// DuckDB driver creates it in the file's <c>main</c> schema before it makes a staging table.</summary>
+    /// <summary>The start of the name of the sequence a staging table's ordinal takes its numbers from: DuckDB has no identity columns. The
+    /// staging provider of the DuckDB driver makes one sequence in the file's <c>main</c> schema for each staging table, so that a table's
+    /// ordinals start at 1 (a writer's chunks range over 1 to the staged row count).</summary>
     public const string StagingOrdinalSequence = "main.dbdatakit_staging_ordinal";
 
-    /// <summary>The ordinal of a staged row, numbered by <see cref="StagingOrdinalSequence"/>.</summary>
+    /// <summary>The ordinal of a staged row, numbered by the dialect's sequence.</summary>
     public override string RenderStagingOrdinalColumn(string column) =>
-        $"{QuoteIdentifier(column)} BIGINT DEFAULT nextval('{StagingOrdinalSequence}') PRIMARY KEY";
+        $"{QuoteIdentifier(column)} BIGINT DEFAULT nextval('{_ordinalSequence}') PRIMARY KEY";
 
     /// <summary>DuckDB's timestamp without a time zone; <c>DATETIME2</c> is SQL Server's.</summary>
     public override string ChangedAtColumnType => "TIMESTAMP";

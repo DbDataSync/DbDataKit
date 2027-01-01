@@ -81,6 +81,29 @@ public sealed class DuckDbTargetTests : IDisposable
         Assert.Empty(await StagingTablesAsync(TargetFile));
     }
 
+    [Theory]
+    [InlineData(GenericDriverKinds.ChangeApply)]
+    [InlineData(GenericDriverKinds.DeleteInsert)]
+    public async Task ALaterPass_IntoTheSameFile_WritesEveryRowToo(string writer)
+    {
+        await ExecuteAsync(SourceFile,
+            "CREATE TABLE orders (id INTEGER PRIMARY KEY, customer VARCHAR, amount DECIMAL(10,2));",
+            "INSERT INTO orders VALUES (1, 'Alice', 10.50), (2, 'Bob', 20.00);");
+        await ExecuteAsync(TargetFile, "CREATE TABLE orders (id INTEGER PRIMARY KEY, customer VARCHAR, amount DECIMAL(10,2));");
+        await SaveReplicationAsync(writer);
+        _queue.Enqueue("copy", RunKind.Primary, "main");
+        await _executor.ExecuteWorkerAsync("copy", WorkerLanes.Uniform(1), CancellationToken.None);
+        await ExecuteAsync(SourceFile, "UPDATE orders SET customer = 'Bea' WHERE id = 2;", "INSERT INTO orders VALUES (3, 'Cy', 1.00);");
+
+        var runId = _queue.Enqueue("copy", RunKind.Primary, "main");
+        await _executor.ExecuteWorkerAsync("copy", WorkerLanes.Uniform(1), CancellationToken.None);
+
+        var run = _runs.GetRun(runId)!;
+        Assert.True(run.Status == RunStatus.Succeeded, $"the pass ended {run.Status}: {run.ErrorDetail}");
+        Assert.Equal(["1|Alice|10.50", "2|Bea|20.00", "3|Cy|1.00"], await RowsAsync(TargetFile));
+        Assert.Empty(await StagingTablesAsync(TargetFile));
+    }
+
     private async Task SaveReplicationAsync(string writer)
     {
         foreach (var (name, file) in new[] { ("src", SourceFile), ("tgt", TargetFile) })
