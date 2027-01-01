@@ -195,7 +195,7 @@ public sealed class RunnerGroupConfigTests
         finally { Directory.Delete(volume, recursive: true); }
     }
 
-    private const string LiveChannels = "schema: channels/1\nchannels:\n  live-eu: { production: true }\n  live-us: { production: true }\n  test-us: { reads_from: live-us }\n";
+    private const string LiveChannels = "schema: lifecycle/1\nname: default\nchannels:\n  live-eu: {kind: production}\n  live-us: {kind: production}\n  test-us: {kind: test, may_read: [live-us]}\n";
 
     [Fact]
     public void In_an_install_whose_production_channels_are_live_eu_and_live_us_the_group_serves_them_and_a_channel_off_the_list_is_refused_when_sent_and_named_when_found()
@@ -203,12 +203,13 @@ public sealed class RunnerGroupConfigTests
         var volume = Directory.CreateTempSubdirectory("dbdr-channels").FullName;
         try
         {
-            File.WriteAllText(Path.Combine(volume, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName), LiveChannels);
+            Directory.CreateDirectory(Path.Combine(volume, DbDataKit.Connections.Bindings.LifecycleFile.Folder));
+            File.WriteAllText(DbDataKit.Connections.Bindings.LifecycleFile.PathIn(volume), LiveChannels);
             Assert.Equal(["live-eu", "live-us", "test-us"], RunnerSettings.ChannelsOf(volume));
             // a runner.yaml the console sends that serves a channel off the list is refused when the folder arrives, naming the channel
             var problem = RunnerConfigCopyApi.Check(new Dictionary<string, string>
             {
-                [DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName] = LiveChannels,
+                [DbDataKit.Connections.Bindings.LifecycleFile.FileName] = LiveChannels,
                 [RunnerGroupConfig.FileName] = "schema: runner/2\nchannels: [live-us, prod]\n",
             });
             Assert.NotNull(problem);
@@ -247,7 +248,8 @@ public sealed class RunnerGroupConfigTests
     {
         await using var h = new RunnerHarness();
         Directory.CreateDirectory(h.Settings.Volume);
-        File.WriteAllText(Path.Combine(h.Settings.Volume, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName), LiveChannels);
+        Directory.CreateDirectory(Path.Combine(h.Settings.Volume, DbDataKit.Connections.Bindings.LifecycleFile.Folder));
+        File.WriteAllText(DbDataKit.Connections.Bindings.LifecycleFile.PathIn(h.Settings.Volume), LiveChannels);
         await h.StartAsync();
         Assert.True(h.Settings.ReleaseChannelsNow().IsProduction("live-us"));
         Assert.False(h.Settings.ReleaseChannelsNow().IsProduction(ReleaseChannelNames.Production));

@@ -6,7 +6,7 @@ namespace DbDataKit.Dialect.Abstractions.Tests;
 public class ReleaseChannelNamesTests
 {
     // an install whose production channels are live-eu and live-us, with no channel named prod
-    private static readonly ReleaseChannelList Live = ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("test-eu", false, "live-eu"), ("test-us", false, "live-us")]);
+    private static readonly ReleaseChannelList Live = ReleaseChannelList.Create([("live-eu", ChannelKinds.Production, null), ("live-us", ChannelKinds.Production, null), ("test-eu", ChannelKinds.Test, ["live-eu"]), ("test-us", ChannelKinds.Test, ["live-us"])]);
 
     [Fact]
     public void A_new_installs_list_has_prod_as_its_one_production_channel()
@@ -44,28 +44,42 @@ public class ReleaseChannelNamesTests
     }
 
     [Fact]
-    public void Reads_from_defaults_to_the_only_production_channel_and_must_be_named_among_several()
+    public void A_read_slot_falls_back_to_the_first_production_channel_may_read_names_and_to_none_without_one()
     {
-        Assert.Equal("main", ReleaseChannelList.Create([("main", true, null), ("try", false, null)]).ReadsFrom("try"));
-        var ex = Assert.Throws<ReleaseChannelListException>(() => ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("try", false, null)]));
-        Assert.Contains("'try'", ex.Message, StringComparison.Ordinal);
+        var list = ReleaseChannelList.Create([("main", ChannelKinds.Production, null), ("qa", ChannelKinds.Test, ["try", "main"]), ("try", ChannelKinds.Development, null)]);
+        Assert.Equal("main", list.ReadsFrom("qa"));
+        Assert.Null(list.ReadsFrom("try"));      // may_read names no production channel: no fallback
+        Assert.Null(list.ReadsFrom("main"));
+        Assert.Equal(ChannelKinds.Development, list.KindOf("try"));
+        Assert.Equal(["try", "main"], list.Find("qa")!.MayRead);
+    }
+
+    [Fact]
+    public void Production_follows_the_kind_whatever_the_channels_name()
+    {
+        var list = ReleaseChannelList.Create([("main", ChannelKinds.Production, null), ("prod", ChannelKinds.Test, ["main"])]);
+        Assert.True(list.IsProduction("main"));
+        Assert.False(list.IsProduction(ReleaseChannelNames.Production));
+        Assert.Equal(ReleaseChannelNames.Production, list.ChannelWhenNoneNamed());
     }
 
     [Theory]
     [InlineData("no production channel")]
     [InlineData("a bad name")]
     [InlineData("twice")]
-    [InlineData("reads from a channel that is not production")]
-    [InlineData("production that reads from another")]
+    [InlineData("an unknown kind")]
+    [InlineData("may read a channel not on the list")]
+    [InlineData("may read itself")]
     public void A_list_that_breaks_a_rule_fails(string what)
     {
-        (string, bool, string?)[] channels = what switch
+        (string, string, IReadOnlyList<string>?)[] channels = what switch
         {
-            "no production channel" => [("dev", false, null)],
-            "a bad name" => [("Live", true, null)],
-            "twice" => [("prod", true, null), ("prod", false, null)],
-            "reads from a channel that is not production" => [("prod", true, null), ("dev", false, null), ("test", false, "dev")],
-            _ => [("prod", true, null), ("live", true, "prod")],
+            "no production channel" => [("dev", ChannelKinds.Development, null)],
+            "a bad name" => [("Live", ChannelKinds.Production, null)],
+            "twice" => [("prod", ChannelKinds.Production, null), ("prod", ChannelKinds.Test, null)],
+            "an unknown kind" => [("prod", ChannelKinds.Production, null), ("qa", "staging", null)],
+            "may read a channel not on the list" => [("prod", ChannelKinds.Production, null), ("dev", ChannelKinds.Development, ["nowhere"])],
+            _ => [("prod", ChannelKinds.Production, ["prod"])],
         };
         Assert.Throws<ReleaseChannelListException>(() => ReleaseChannelList.Create(channels));
     }

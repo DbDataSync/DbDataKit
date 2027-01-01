@@ -597,7 +597,7 @@ public static class RunnerCli
         }
 
         var (package, slot, channel) = (parsed.Words[0], parsed.Words[1], parsed.Words[2]);
-        var channels = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Read(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment));
+        var channels = DbDataKit.Connections.Bindings.LifecycleFile.Read(RunnerSettings.VolumeOf(DirectoryOf(parsed, environment), environment));
         if (DbDataKit.Dialect.ReleaseChannelNames.IsProduction(channels, channel))
         {
             await context.Error.WriteLineAsync($"{channel} is a production channel, which uses production's connection by being production; the choice is for a channel that is not production.");

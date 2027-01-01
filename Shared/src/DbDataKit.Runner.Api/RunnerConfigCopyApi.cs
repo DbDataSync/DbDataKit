@@ -23,11 +23,14 @@ namespace DbDataKit.Runner.Api;
 /// </summary>
 public static class RunnerConfigCopyApi
 {
-    /// <summary>The paths of the runner's folder the copy owns.</summary>
-    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName, DefinitionBindingsFile.DefaultFileName, ReleaseChannelsFile.FileName, ServerAlertFolder.Folder];
+    /// <summary>
+    /// The paths of the runner's folder the copy owns. The retired channels list (<see cref="LifecycleFile.RetiredFileName"/>) stays one of them so that a
+    /// folder the console sends without it takes an earlier copy of it away.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Roots = ["connections/", RunnerGroupConfig.FileName, DefinitionBindingsFile.DefaultFileName, LifecycleFile.FileName, LifecycleFile.RetiredFileName, ServerAlertFolder.Folder];
 
-    /// <summary>The install's channels list in the runner's copy under <paramref name="directory"/>, read again when the console sends a new one.</summary>
-    public static ReleaseChannelsSource ChannelsOf(string directory) => new(directory);
+    /// <summary>The install's lifecycle in the runner's copy under <paramref name="directory"/>, read again when the console sends a new one.</summary>
+    public static LifecycleSource ChannelsOf(string directory) => new(directory);
 
     /// <summary>The runner's copy in its volume <paramref name="directory"/>, the folder that holds <c>connections/</c>, <c>runner.yaml</c> and <c>bindings.yaml</c>.</summary>
     public static LocalConfigCopy Open(string directory) => new(directory, Roots);
@@ -44,7 +47,8 @@ public static class RunnerConfigCopyApi
     }
 
     /// <summary>
-    /// Why the runner cannot run from these files, or null: <c>channels.yaml</c> must read as <c>channels/1</c>, <c>runner.yaml</c> as <c>runner/2</c> with
+    /// Why the runner cannot run from these files, or null: <c>lifecycles/default.yaml</c> must read as <c>lifecycle/1</c> (the retired <c>channels.yaml</c>
+    /// is refused, naming it), <c>runner.yaml</c> as <c>runner/2</c> with
     /// every channel it serves on that list, <c>bindings.yaml</c> as <c>definition-bindings/1</c>, and each other file must load as a connection
     /// (<c>connection/N</c>), as a run reads it.
     /// </summary>
@@ -52,18 +56,19 @@ public static class RunnerConfigCopyApi
     {
         var problems = new List<string>();
         var list = DbDataKit.Dialect.ReleaseChannelList.Default;
-        if (files.TryGetValue(ReleaseChannelsFile.FileName, out var channelsText))
+        if (files.TryGetValue(LifecycleFile.FileName, out var channelsText))
         {
-            try { list = ReleaseChannelsFile.Parse(channelsText, ReleaseChannelsFile.FileName); }
+            try { list = LifecycleFile.Parse(channelsText, LifecycleFile.FileName); }
             catch (DbDataKit.Dialect.ReleaseChannelListException ex)
             {
                 // recovery: the refusal names the file and the line, and the folder is not taken
                 problems.Add(ex.Message);
             }
         }
+        if (files.ContainsKey(LifecycleFile.RetiredFileName)) problems.Add(LifecycleFile.RetiredFileProblem(LifecycleFile.RetiredFileName));
         foreach (var (path, text) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
-            if (path == ReleaseChannelsFile.FileName) continue;
+            if (path is LifecycleFile.FileName or LifecycleFile.RetiredFileName) continue;
             if (path.StartsWith(ServerAlertFolder.Folder, StringComparison.Ordinal))
             {
                 if (ServerAlertFolder.Check(path, text, list) is { } problem) problems.Add(problem);

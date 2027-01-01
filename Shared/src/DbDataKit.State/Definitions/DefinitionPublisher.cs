@@ -98,7 +98,7 @@ public sealed partial class DefinitionPublisher
 
     /// <summary>
     /// The install's channels list, which says which channels are production and which production channel each other channel's read slots fall back to
-    /// (<see cref="ResolveSlots(string, string, string, string)"/>); the server sets it from its <c>channels.yaml</c>, and a publisher given none uses <see cref="ReleaseChannelList.Default"/>.
+    /// (<see cref="ResolveSlots(string, string, string, string)"/>); the server sets it from its <c>lifecycles/default.yaml</c>, and a publisher given none uses <see cref="ReleaseChannelList.Default"/>.
     /// </summary>
     public Func<ReleaseChannelList> ReleaseChannels { get; init; } = () => ReleaseChannelList.Default;
 
@@ -681,7 +681,7 @@ public sealed partial class DefinitionPublisher
 
     /// <summary>
     /// How each slot of a version resolves in a channel: its own binding when it has one; when the slot is a <see cref="SlotAccess.Read"/> slot and the channel is
-    /// not production, the binding of the production channel it reads from (its <c>reads_from</c> on the channels list; reads are inherited, writes never);
+    /// not production, the binding of the production channel it reads from (the first production channel its <c>may_read</c> names in the lifecycle; reads are inherited, writes never);
     /// otherwise missing. The console's table of connections by channel marks each cell by <see cref="ResolvedSlot.Source"/>.
     /// </summary>
     public IReadOnlyList<ResolvedSlot> ResolveSlots(string kind, string name, string channel, string manifest)

@@ -56,7 +56,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
         return value.RevealString();
     }
 
-    /// <summary>The install's channels list, which says which channels are production; the host sets it from its <c>channels.yaml</c>.</summary>
+    /// <summary>The install's channels list, which says which channels are production; the host sets it from its <c>lifecycles/default.yaml</c>.</summary>
     public Func<DbDataKit.Dialect.ReleaseChannelList> ReleaseChannels { get; init; } = () => DbDataKit.Dialect.ReleaseChannelList.Default;
 
     public IReadOnlyDictionary<string, string> Handles(TaskRef task, IReadOnlyList<ConnectionSlot> slots)

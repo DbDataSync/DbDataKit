@@ -4,15 +4,15 @@ namespace DbDataKit.Dialect;
 
 /// <summary>
 /// The names of the release channels a new install starts with, and the rule every channel's name follows. Which channels an install has, and which of
-/// them are production, is its channels list (<see cref="ReleaseChannelList"/>), never a name: every rule that treats production differently asks
-/// <see cref="IsProduction(ReleaseChannelList, string?)"/>. The names live in this library, which has no dependencies, beside <see cref="EngineNames"/>,
+/// them are production, is its lifecycle (<see cref="ReleaseChannelList"/>), never a name: every rule that treats production differently asks
+/// <see cref="IsProduction(ReleaseChannelList, string?)"/>, which is the channel's kind. The names live in this library, which has no dependencies, beside <see cref="EngineNames"/>,
 /// so that the state library, the connections library, the serving contract and the Runner can all reach them without one of them bringing in another.
-/// Design: docs/publishing.md#the-channels-list
+/// Design: docs/publishing.md#the-lifecycle
 /// </summary>
 public static partial class ReleaseChannelNames
 {
     /// <summary>
-    /// The channel a new install marks as production (<see cref="ReleaseChannelList.Default"/>), and the channel a publish or a read that names no
+    /// The channel of kind production in a new install (<see cref="ReleaseChannelList.Default"/>), and the channel a publish or a read that names no
     /// channel goes to. An install whose list has no channel of this name refuses such a call, naming its channels
     /// (<see cref="ReleaseChannelList.ChannelWhenNoneNamed"/>).
     /// </summary>
@@ -24,7 +24,7 @@ public static partial class ReleaseChannelNames
     /// </summary>
     public const string Dev = "dev";
 
-    /// <summary>The channel for testing a version against production's data in a new install; it reads from <see cref="Production"/>.</summary>
+    /// <summary>The channel of kind test in a new install; it may read <see cref="Production"/>.</summary>
     public const string Test = "test";
 
     /// <summary>The words a refusal of a channel name gives for what a channel name is.</summary>
@@ -36,7 +36,7 @@ public static partial class ReleaseChannelNames
     /// <summary>The refusal of <paramref name="channel"/> as a channel's name, with the rule; null when it is one.</summary>
     public static string? ChannelNameProblem(string? channel) => IsChannelName(channel) ? null : $"'{channel}' is not a channel name: use {ChannelNameRuleText}.";
 
-    /// <summary>Whether <paramref name="channel"/> is a production channel of the install whose list is <paramref name="channels"/>; null is not.</summary>
+    /// <summary>Whether <paramref name="channel"/> is a channel of kind production in the install whose lifecycle is <paramref name="channels"/>; null is not.</summary>
     public static bool IsProduction(ReleaseChannelList channels, string? channel)
     {
         ArgumentNullException.ThrowIfNull(channels);

@@ -8,15 +8,15 @@ using Microsoft.AspNetCore.Mvc;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// The install's channels list for the screens: <c>GET /api/channels</c> answers every screen that treats production differently (the console's, and the
+/// The install's lifecycle for the screens: <c>GET /api/channels</c> answers every screen that treats production differently (the console's, and the
 /// Workspace's, Runner's and Gateway's screens it hosts), and <c>PUT /api/channels</c> is the Channels card of the console's settings. Each route runs one of
 /// <see cref="ConsoleChannelOperations"/> as the signed-in person, which decides who may and records the call.
 /// <code>
 /// GET /api/channels
-/// {"channels": [{"name": "live-eu", "production": true, "reads_from": null}, {"name": "test-eu", "production": false, "reads_from": "live-eu"}],
-///  "channel_when_none_named": null, "is_default": false, "problem": null}
+/// {"channels": [{"name": "live-eu", "kind": "production", "may_read": []}, {"name": "test-eu", "kind": "test", "may_read": ["live-eu"]}],
+///  "channel_when_none_named": null, "problem": null}
 /// </code>
-/// Design: docs/publishing.md#the-channels-list
+/// Design: docs/publishing.md#the-lifecycle
 /// </summary>
 [ApiController]
 [Route("api/channels")]
@@ -48,7 +48,7 @@ public sealed class ChannelsController(ConsoleChannelOperations operations, Oper
     [Authorize(Policies.Admin)]
     public Task<IActionResult> Remove([FromBody] JsonObject body, CancellationToken ct) => RunAsync(operations.OrphanRemove, body, ct);
 
-    /// <summary>Saves the list and commits <c>channels.yaml</c> and its copies in the signed-in person's name.</summary>
+    /// <summary>Saves the list and commits <c>lifecycles/default.yaml</c> and its copies in the signed-in person's name.</summary>
     [HttpPut]
     [Authorize(Policies.Admin)]
     public Task<IActionResult> Set([FromBody] JsonObject body, CancellationToken ct) =>
