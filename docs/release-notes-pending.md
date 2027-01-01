@@ -2636,3 +2636,18 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A key call is a relationship
 
 - **New: a surrogate key call is read as a relationship.** When a model's query calls another model's key (`date_key(s.sold_on) AS date_key`), the lineage of the project has a key edge from the owner's key column to that column, so a Build package published again shows it on the console's Lineage page. A semantic file that uses both models joins them on it without a `relationships:` entry, when the owner's `grain` is the key's column; `project show semantic` marks it `key call` (`origin: key`), and `connection check` tests it for orphan keys and a repeated key. A fact that now reaches one model by two paths is refused as `ambiguous_relationship`. What to do: publish Build projects again for the key edges; give the relationships an `x_role` in the semantic file where the compile says a join is ambiguous.
+
+## Build and Sync open their connections with the shared connection code
+
+- **Changed: a Sync connection bound by a Runner's channel takes the bound connection's TLS, timeouts and properties.** A replication set's task
+  reads the bound connection's definition as the Runner keeps it: its `tls` section, when it writes one, decides encryption and certificate checks
+  (a connection in Sync's own form still says them in its properties), its `timeouts` replace the file's, and its `properties` go over the file's.
+  What to do: a bound connection whose server has a certificate the Runner does not trust needs `tls: { verify: false }` or its `ca_file` in the
+  console's connection, not in the Sync project's file.
+- **New: a Sync replication set reads a source through the ODBC proxy.** A connection file `engine: odbc`, `access: readonly` with an
+  `odbc_proxy` section (no address or login) loads as a source; in a Runner task the Runner opens it and the set reads it a whole table at a time
+  (`BatchReload`). Outside a Runner task it cannot be opened. Before, Sync refused such a file. What to do: nothing.
+- **Changed: Build opens a DuckDB or ODBC origin with the shared providers.** An ODBC origin's string gets the connection file's TLS settings over
+  it, as a SQL Server or PostgreSQL login does (a SQL Server or PostgreSQL ODBC driver's `Encrypt`, `TrustServerCertificate` or `sslmode` in the
+  login no longer decide by themselves), and the driver's read-only attribute is asked for on a read login. What to do: an ODBC origin whose server
+  has a certificate that is not trusted needs `tls: { verify: false }` in its connection file.

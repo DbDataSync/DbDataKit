@@ -7,7 +7,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />   <!-- the login variable name every product shares, and the failure classifier -->
-    <ProjectReference Include="..\DbDataKit.Connections.Odbc\DbDataKit.Connections.Odbc.csproj" />   <!-- the ODBC failure mapper and the missing-prerequisite sentence -->
+    <ProjectReference Include="..\DbDataKit.Connections.Odbc\DbDataKit.Connections.Odbc.csproj" />   <!-- the ODBC provider, its failure mapper and the missing-prerequisite sentence -->
+    <ProjectReference Include="..\DbDataKit.Connections.DuckDb\DbDataKit.Connections.DuckDb.csproj" />   <!-- the DuckDB provider: a file opened read-only -->
     <ProjectReference Include="..\DbDataKit.Connections.SqlServer\DbDataKit.Connections.SqlServer.csproj" />   <!-- the SQL Server failure mapper -->
     <ProjectReference Include="..\DbDataKit.Metadata\DbDataKit.Metadata.csproj" />   <!-- the catalog readers of SQL Server and PostgreSQL, run through the read session -->
     <ProjectReference Include="..\DbDataKit.Connections.Postgres\DbDataKit.Connections.Postgres.csproj" />   <!-- the PostgreSQL failure mapper -->

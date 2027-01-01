@@ -47,7 +47,7 @@ public sealed class SyncConnectionExtension
 /// <item><c>address</c> is host, port and database; <c>connection_string</c> is the engine-native address (then the database is <c>extensions.sync.database</c>).</item>
 /// <item><c>auth</c> is <c>sql</c> (a user and <c>password_secret: secret:dbdatakit:sync:connection:&lt;name&gt;</c>), <c>integrated</c> or <c>none</c>.</item>
 /// <item><c>timeouts</c> are the connect and command seconds when they are between 1 and 86400; an unset timeout is the default of Sync (30 and 1800 seconds), not that of the shared type.</item>
-/// <item>What Sync does not use is refused by key, never ignored: <c>tls</c>, <c>read_login</c>, <c>write_login</c>, <c>connection_string_secret</c>, <c>access</c>, <c>managed_by</c>.</item>
+/// <item>What Sync does not use is refused by key, never ignored: <c>tls</c>, <c>read_login</c>, <c>write_login</c>, <c>connection_string_secret</c>, <c>access</c> (except on a connection read through the ODBC proxy, which is <c>readonly</c>), <c>managed_by</c>.</item>
 /// </list>
 /// A file in the form of earlier releases (no <c>schema</c>, <c>driverType</c>, <c>schemaVersion</c>) is refused with a message naming it and the new form; nothing is converted.
 /// </summary>

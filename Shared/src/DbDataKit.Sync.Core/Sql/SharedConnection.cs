@@ -92,8 +92,8 @@ public static class SharedConnection
             },
         };
 
-        // TLS: the bound connection's section; else what the operator wrote, in the string or in properties (properties win, as they always did).
-        if (bound is not null)
+        // TLS: the bound connection's section when it writes one; else what the operator wrote, in the string or in properties (properties win, as they always did).
+        if (bound is not null && connection.BoundTls)
             definition.Tls = new TlsSpec { Encrypt = bound.Tls.Encrypt, Verify = bound.Tls.Verify, CaFile = bound.Tls.CaFile, TrustServerCertificate = bound.Tls.TrustServerCertificate };
         else
         {

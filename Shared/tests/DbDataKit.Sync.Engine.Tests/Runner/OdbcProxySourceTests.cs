@@ -113,6 +113,7 @@ public sealed class OdbcProxySourceTests : IAsyncLifetime
         var bound = ChannelConnections.Bound("dw", "conn_dw", defined, grant);
 
         Assert.NotNull(bound.Bound);
+        Assert.True(bound.BoundTls);
         Assert.Equal((true, false), (bound.Bound!.Tls.Encrypt, bound.Bound.Tls.Verify));
         Assert.Equal(((int?)null, (int?)900), (bound.ConnectTimeoutSeconds, bound.CommandTimeoutSeconds));
         Assert.Equal(("8192", "sync"), (bound.Properties["Packet Size"], bound.Properties["applicationName"]));

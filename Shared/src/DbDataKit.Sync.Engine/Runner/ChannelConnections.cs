@@ -153,8 +153,11 @@ internal static class ChannelConnections
 
         var bound = defined.ForRole(CredentialRole.Read);
         bound.Bound = shared;
+        bound.Properties = new Dictionary<string, string>(bound.Properties);   // a copy: the definition's connection keeps its own
         foreach (var (key, value) in shared.Properties) bound.Properties[key] = value;   // the bound connection's own properties, over the file's
-        (bound.ConnectTimeoutSeconds, bound.CommandTimeoutSeconds) = TimeoutsOf(grant.Definition, shared);
+        var written = Sections(grant.Definition);
+        bound.BoundTls = written.Contains("tls");
+        (bound.ConnectTimeoutSeconds, bound.CommandTimeoutSeconds) = TimeoutsOf(written, shared);
         if (shared.OdbcProxy is not null)
         {
             // the proxy holds the source's address and login, and the Runner reads it with its own certificate: the task gets the open connection, never an address or a login
@@ -214,15 +217,26 @@ internal static class ChannelConnections
     /// The connect and command seconds the bound connection's <c>timeouts</c> section writes; null for each it leaves out, which is Sync's own default (<see cref="ConnectionTimeouts"/>), not the shared
     /// type's: a replication's reads and writes run longer than a query.
     /// </summary>
-    private static (int? Connect, int? Command) TimeoutsOf(string? text, Connections.ConnectionDefinition shared)
+    private static (int? Connect, int? Command) TimeoutsOf(IReadOnlySet<string> written, Connections.ConnectionDefinition shared) =>
+        (written.Contains("timeouts.connect_s") ? shared.Timeouts.ConnectS : null, written.Contains("timeouts.command_s") ? shared.Timeouts.CommandS : null);
+
+    /// <summary>The sections and the keys of <c>timeouts</c> the bound connection's text writes (<c>tls</c>, <c>timeouts.command_s</c>): what it says itself, as against the shared type's defaults.</summary>
+    private static HashSet<string> Sections(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return (null, null);
+        var written = new HashSet<string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(text)) return written;
         var yaml = new YamlStream();
         using (var reader = new StringReader(text)) yaml.Load(reader);
-        if (yaml.Documents.Count == 0 || yaml.Documents[0].RootNode is not YamlMappingNode root) return (null, null);
-        if (!root.Children.TryGetValue(new YamlScalarNode("timeouts"), out var node) || node is not YamlMappingNode timeouts) return (null, null);
-        return (timeouts.Children.ContainsKey(new YamlScalarNode("connect_s")) ? shared.Timeouts.ConnectS : null,
-            timeouts.Children.ContainsKey(new YamlScalarNode("command_s")) ? shared.Timeouts.CommandS : null);
+        if (yaml.Documents.Count == 0 || yaml.Documents[0].RootNode is not YamlMappingNode root) return written;
+        foreach (var (key, value) in root.Children)
+        {
+            if (key is not YamlScalarNode { Value: { } name }) continue;
+            written.Add(name);
+            if (name == "timeouts" && value is YamlMappingNode timeouts)
+                foreach (var inner in timeouts.Children.Keys.OfType<YamlScalarNode>()) written.Add("timeouts." + inner.Value);
+        }
+
+        return written;
     }
 
     private static TaskFailureException Refused(string name, string slot, ConnectionGrant grant, string why) =>
