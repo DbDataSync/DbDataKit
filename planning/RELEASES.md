@@ -803,11 +803,10 @@ These belong to other subjects. They are kept here until each is a proposed deci
 These questions decide the shape of the design, so they are answered before any phase starts. The two faults under [Phases](#phases) do not wait
 for them. Each suggestion comes from the design review and is not agreed.
 
-1. **How unreleased work runs once deployments hold the bindings.** Step 1 of the lifecycle and requirement A3 keep drafts, trial runs and previews
-   outside deployments, and phase 6 removes the `bindings.yaml` files. Nothing then says which connection a draft's run, a **Try** or a preview
-   uses, which model instance a preview writes, or what key its progress records carry. Suggestion: make the draft path a deployment too. A
-   deployment in a `development` channel may name a branch head in place of a cut version, with no approval and no switch; a preview is the app of
-   such a deployment, and "tried here when no channel is named" becomes the workspace's default development deployment.
+1. **How unreleased work runs once deployments hold the bindings.** Agreed: the draft path is a deployment too. A deployment in a `development`
+   channel may name a branch head in place of a cut version, with no approval and no switch. Draft runs, a **Try** and previews take their
+   connections and model instances from it; a preview is the app of such a deployment, and "tried here when no channel is named" becomes the
+   workspace's default development deployment. A connection that writes production's data still warns and needs a confirmation.
 2. **The unit of one approval and one switch when a change spans deployments.** Requirement P8 changes dependent deployments in the owner's switch,
    which their own approvers did not approve. A change to a connection that many deployments use takes effect in each only when it gets a new
    revision, and fifty team deployments of one app are fifty upgrades. Suggestion: name a larger unit, a change of one or more deployment revisions
