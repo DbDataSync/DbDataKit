@@ -279,13 +279,16 @@ public sealed class ModelWriterTests
     [Theory, MemberData(nameof(Engines.Both), MemberType = typeof(Engines))]
     public async Task A_reference_to_another_model_is_checked_on_write_through_the_hosts_lookup_and_refused_when_nothing_can_read_that_model(string engine)
     {
+        // each model on a database of its own, as two models of a Gateway are: the lookup reads on its own connection while the write's transaction is open
         var engines = await Engines.OpenAsync(engine);
         await using var _ = engines;
+        var elsewhere = await Engines.OpenAsync(engine);
+        await using var __ = elsewhere;
         var regions = Model(Regions);
         var accounts = Model(Accounts);
-        await ModelStorage.CreateAsync(engines.Connection, ModelStorage.Plan(regions, engine));
+        await ModelStorage.CreateAsync(elsewhere.Connection, ModelStorage.Plan(regions, engine));
         await ModelStorage.CreateAsync(engines.Connection, ModelStorage.Plan(accounts, engine));
-        var regionWriter = new ModelWriter(regions, engines.Connection, engine);
+        var regionWriter = new ModelWriter(regions, elsewhere.Connection, engine);
         await regionWriter.InsertAsync("region", Row(("code", "EMEA")), Ada);
 
         // the host reads the other model: a row that is there passes, one that is not is refused with the rule's name
