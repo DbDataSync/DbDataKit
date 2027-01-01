@@ -2662,3 +2662,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A Sync package's lineage names tables by slot
 
 - **Changed: a Sync package's `lineage/design.json` names each table by the slot its connection becomes, and describes each mapping as a node of the dependency graph.** The Runner names the tables with the connection the channel binds to the slot, so the Lineage page shows the databases a channel really uses and a run joins its table whatever the channel binds. The file gains `project` and `nodes`: for each mapping, the tables it reads with their columns and the table it writes with its columns, types and key. A read slot a channel leaves unbound takes its production channel's binding in the Lineage page, as a run does. A relationship's joined table is now an edge into the target, and its columns no longer show as columns of the source table. What to do: build and publish a sync project again.
+
+## Lineage shows a served entity model once
+
+- **Changed: a Gateway's lineage names a served entity model `dbdatakit://<group>~prod/entity-model/model-<name>/<name>` (it was `dbdatakit://<group>/entity-model/<name>`), and the console shows one node where a Runner runs the model's package and a Gateway serves the model.** What to do: a script or saved link that names the old id in `lineage impact`, `lineage provenance` or `?node=` takes the new one.
+- **Changed: a Runner's lineage ids start with the group's instance id (`dbdatakit://runner-<guid>/...`, `runner-<guid>~<channel>`), not the group's name (`main`).** Two Runner groups with no `group:` line no longer get the same ids. What to do: a script or saved link that names a Runner's node id takes the new one.

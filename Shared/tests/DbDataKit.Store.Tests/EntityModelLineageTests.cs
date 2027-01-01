@@ -47,7 +47,7 @@ public sealed class EntityModelLineageTests
         Assert.Equal((NodeKind.Dataset, true, "sales_territories.territory", "sales_territories"), (node.Kind, node.UnknownUpstream, node.Name, node.PropertyMap["entity_model"]));
         Assert.Equal(["name", "parent_code", "territory_code"], graph.Nodes.Where(n => n.Kind == NodeKind.Column && n.Id.StartsWith(territory + "#", StringComparison.Ordinal)).Select(n => n.Name).Order());
         Assert.All(graph.Nodes.Where(n => n.Kind == NodeKind.Column), n => Assert.True(n.UnknownUpstream));
-        var served = graph.Node("dbdatakit://store-1/entity-model/sales_territories")!;
+        var served = graph.Node("dbdatakit://store-1/entity-model/model-sales_territories/sales_territories")!;
         Assert.Equal((NodeKind.Serving, "Sales territories"), (served.Kind, served.Name));
         Assert.Equal(2, graph.Upstream(served.Id).Count(e => e is { Kind: EdgeKind.Serves, Confidence: Confidence.Declared }));
     }
