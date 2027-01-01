@@ -187,6 +187,23 @@ public sealed class ConnectionConfig
     public Dictionary<string, List<HookConfig>?> Hooks { get; set; } = new();
 
     /// <summary>
+    /// The connection a Runner's channel binds this one's slot to, as the shared connection code keeps it (its <c>connection/2</c> definition, secret references only). Null for a connection
+    /// read from Sync's own file. When it is set, this connection's address, timeouts and properties are the bound connection's, and its TLS section, access and dialect are read from here
+    /// (<see cref="Sql.SharedConnection"/>); the file adds only Sync's own settings (scripts, hooks, segment order, test query). Never written to a file.
+    /// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore, YamlDotNet.Serialization.YamlIgnore]
+    public DbDataKit.Connections.ConnectionDefinition? Bound { get; set; }
+
+    /// <summary>
+    /// Opens the connection the Runner opened for the task in its place, as the database connection API: a bound connection the Runner routes itself, such as an <c>odbc</c> connection with an
+    /// <c>odbc_proxy</c> section, which the Runner reads through the ODBC proxy with its own suite certificate. Null for every other connection. Never written to a file.
+    /// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore, YamlDotNet.Serialization.YamlIgnore]
+    public Func<CancellationToken, Task<DbDataKit.Connections.Api.Database.IDatabaseConnection>>? Hosted { get; set; }
+
+    /// <summary>
     /// The query a "Test Connection" run executes to show a small sample of live data, capped at 5
     /// columns and 20 rows for display. Null falls back to the driver's own default test query — an
     /// operator sets this only to override that default for this one connection (a real table to

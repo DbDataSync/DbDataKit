@@ -17,7 +17,8 @@
     <ProjectReference Include="..\DbDataKit.Config.Git\DbDataKit.Config.Git.csproj" />   <!-- the configuration repository's history (brings LibGit2Sharp) -->
     <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />   <!-- the connection definition and the policy composers apply -->
     <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />   <!-- the suite's lineage graph -->
-    <ProjectReference Include="..\DbDataKit.Connections\DbDataKit.Connections.csproj" />   <!-- the composer pipeline (credentials last, round-trip proof) -->
+    <ProjectReference Include="..\DbDataKit.Connections\DbDataKit.Connections.csproj" />   <!-- the providers and the composer pipeline (credentials last, round-trip proof) -->
+    <ProjectReference Include="..\DbDataKit.Connections.Api.Database\DbDataKit.Connections.Api.Database.csproj" />   <!-- the database connection API a connection the Runner opens for a task arrives as -->
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>

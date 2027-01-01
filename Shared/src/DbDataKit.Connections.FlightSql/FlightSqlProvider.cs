@@ -89,6 +89,18 @@ public sealed class FlightSqlProvider : DbProviderBase
         return catalog.Get(EngineId.Ansi);
     }
 
+    /// <summary>
+    /// A connection from settings a product read out of its own connection form (Sync's host, port and <c>properties</c> keys, <see cref="FlightSqlSettings"/>), unopened; <paramref name="renderLiteral"/>
+    /// writes a value into the text when the settings choose <see cref="FlightSqlParameterMode.Inline"/>. This is the one place besides <see cref="DbProviderBase.Create"/> that makes a
+    /// Flight SQL connection.
+    /// </summary>
+    public static DbConnection Create(FlightSqlSettings settings, Func<object?, string> renderLiteral)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(renderLiteral);
+        return new FlightSqlConnection(settings, renderLiteral);
+    }
+
     protected override DbConnection NewConnection(string connectionString, ConnectionContext context)
     {
         var login = FlightSqlComposer.Check(connectionString);
