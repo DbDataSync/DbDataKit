@@ -9,6 +9,19 @@ export function kindLabel(kind: string): string {
   return kind === 'externalsystem' ? 'outside system' : kind
 }
 
+/** A key edge: a column holds the surrogate key of another table's column (`derives` with the detail `key` or `key as <column>`, as the server writes it). */
+export function isKeyEdge(edge: LineageEdgeDoc): boolean {
+  return edge.kind === 'derives' && (edge.detail === 'key' || edge.detail?.startsWith('key as ') === true)
+}
+
+/** The words on a line before its run: its kind and how many edges it folds; a line that holds key edges says so (`key`, `key as order_date_key`, `key (2)`, `derives (3), key`). */
+export function linkWords(link: LineageLink): string {
+  const count = (word: string, n: number) => (n > 1 ? `${word} (${n})` : word)
+  if (link.keys === 0) return count(link.kind, link.folded)
+  if (link.keys === link.folded) return link.folded === 1 ? link.detail! : count('key', link.keys)
+  return `${count(link.kind, link.folded - link.keys)}, ${count('key', link.keys)}`
+}
+
 /** The dataset a column node belongs to, from its id (`<dataset>#<column>`); null for a node that is not a column. */
 function datasetOf(node: LineageNodeDoc): string | null {
   if (node.kind !== 'column') return null
@@ -58,8 +71,12 @@ export function projectLineage(graph: LineageGraphDoc, expanded: ReadonlySet<str
     if (!from || !to || from.card === to.card) continue
     const key = [from.card, from.column ?? '', to.card, to.column ?? '', edge.kind].join('|')
     const known = links.get(key)
-    if (known) known.folded += 1
-    else links.set(key, { id: key, from: from.card, to: to.card, fromColumn: from.column, toColumn: to.column, kind: edge.kind, detail: edge.detail, folded: 1 })
+    const keys = isKeyEdge(edge) ? 1 : 0
+    if (known) {
+      known.folded += 1
+      known.keys += keys
+    }
+    else links.set(key, { id: key, from: from.card, to: to.card, fromColumn: from.column, toColumn: to.column, kind: edge.kind, detail: edge.detail, folded: 1, keys })
   }
   return { cards, links: [...links.values()].sort((a, b) => a.id.localeCompare(b.id)) }
 }

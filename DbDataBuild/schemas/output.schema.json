@@ -6070,14 +6070,15 @@
                       "type": "string"
                     },
                     "origin": {
-                      "description": "Where the relationship comes from: `file` (the semantic file wrote it) or `foreign_key` (a model's `foreign_keys:`, J29).",
+                      "description": "Where the relationship comes from: `file` (the semantic file wrote it) `foreign_key` (a model's `foreign_keys:`, J29) or `key` (a model's query calls a surrogate key).",
                       "enum": [
                         "file",
-                        "foreign_key"
+                        "foreign_key",
+                        "key"
                       ]
                     },
                     "declared_at": {
-                      "description": "The model file and line of the foreign key a relationship came from; absent for one the semantic file wrote.",
+                      "description": "The model file and line of the foreign key a relationship came from, or the query file that calls the key (line 0); absent for one the semantic file wrote.",
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {

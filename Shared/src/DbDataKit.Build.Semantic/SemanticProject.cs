@@ -39,9 +39,9 @@ public sealed class SemanticProject
     }
 
     /// <summary>Reads and compiles every semantic file; what is wrong goes to <paramref name="diagnostics"/>, never an exception.</summary>
-    public static SemanticProject Load(string root, IReadOnlyList<ProjectModel> models, ProjectConfig config, List<Diagnostic> diagnostics)
+    public static SemanticProject Load(string root, IReadOnlyList<ProjectModel> models, IReadOnlyList<KeyRelationship> keys, ProjectConfig config, List<Diagnostic> diagnostics)
     {
-        var layer = new ProjectPhysicalLayer(models, config);
+        var layer = new ProjectPhysicalLayer(models, keys, config);
         ModelForeignKeys.Validate(models, diagnostics);       // the models' own foreign keys, whether or not a semantic file reads them
         var loaded = new List<SemanticModelFile>();
         foreach (var file in Discover(root))

@@ -14,6 +14,7 @@ namespace DbDataKit.Build.Commands;
 /// unknown when it declares no `reads:`.</item>
 /// <item>Table level: a `derives` edge from each table a model reads to the model (derived from the query), from each `reads:` of a native model (declared), and a `copies` edge from a copy's origin to the copy (declared). These are the load edges runs attach to.</item>
 /// <item>Column level, for built models other than copies: a `derives` edge from each upstream column to the output column, with the transform as its detail. A column of a native model, a copy or a table of the engine has no column lineage and says so (unknown upstream).</item>
+/// <item>A key edge: a `derives` column edge from a surrogate key's column in its owner to each column that holds the key because the query calls it (<see cref="LineageEdge.KeyDetail"/>). It belongs to no node's reads.</item>
 /// </list>
 /// A connection's identity needs its server and database, which a project does not hold (logins come from the environment): <c>connectionOf</c> supplies it (see <see cref="IdentityOf"/>). Without an address a connection is named by itself, so two of a project's
 /// connections never become one node, and nothing joins with another product's node until the address is known.
@@ -231,6 +232,33 @@ internal static class BuildLineage
 
         static string TableOf(string id) => id.IndexOf('#') is var hash and >= 0 ? id[..hash] : id;
         var named = edges.Select(e => owners.TryGetValue(TableOf(e.To), out var owner) && e.Kind != EdgeKind.Binds ? e with { Node = owner.Reference } : e).ToList();
+        // key edges (a column that holds another model's key), after the nodes' edges are named: calling a key is no read of its owner's table, so no node counts one
+        var downstream = named.GroupBy(e => e.From, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(e => e.To).ToList(), StringComparer.Ordinal);
+        var flows = named.Where(e => e.Kind == EdgeKind.Derives).Select(e => (e.From, e.To)).ToHashSet();
+        bool Reaches(string start, string goal)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var queue = new Queue<string>([start]);
+            while (queue.TryDequeue(out var at))
+            {
+                if (at == goal) return true;
+                if (seen.Add(at) && downstream.TryGetValue(at, out var next)) foreach (var n in next) queue.Enqueue(n);
+            }
+            return false;
+        }
+        foreach (var r in ctx.KeyRelationships)
+        {
+            foreach (var connection in ctx.TargetsOf(built[r.Model].Definition).Intersect(ctx.TargetsOf(built[r.Owner].Definition), StringComparer.Ordinal))
+            {
+                var from = ColumnId(connection, r.Owner, r.Key);
+                var to = ColumnId(connection, r.Model, r.Column);
+                // an edge the query analysis already gave stands; one that would close a circle (an owner that takes the column back from this model) is left out
+                if (!nodes.ContainsKey(from) || !nodes.ContainsKey(to) || flows.Contains((from, to)) || Reaches(to, from)) continue;
+                flows.Add((from, to));
+                (downstream.TryGetValue(from, out var list) ? list : downstream[from] = []).Add(to);
+                named.Add(new LineageEdge(from, to, EdgeKind.Derives, Granularity.Column, Confidence.Derived, LineageEdge.KeyDetail(r.Role)));
+            }
+        }
         var packageNodes = new List<PackageNode>();
         foreach (var (key, declaredColumns, tableKey, tables, reports) in described)
         {

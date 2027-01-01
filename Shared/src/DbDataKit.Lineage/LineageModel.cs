@@ -36,6 +36,12 @@ public sealed record LineageNode(string Id, NodeKind Kind, string Name, bool Unk
 /// </summary>
 public sealed record LineageEdge(string From, string To, EdgeKind Kind, Granularity Granularity, Confidence Confidence, string? Detail = null, string? Node = null)
 {
+    /// <summary>
+    /// The <see cref="Detail"/> of a key edge: a <c>derives</c> from the column of a surrogate key in the model that owns it to a column that holds that key, because the model's query calls the key.
+    /// <paramref name="role"/> is the column's name when it is not the key's own (<c>key as order_date_key</c>).
+    /// </summary>
+    public static string KeyDetail(string? role) => role is null ? "key" : $"key as {role}";
+
     /// <summary>What names the edge: its ends and kind. Two edges with one key are one edge.</summary>
     public string Key => $"{From}\n{To}\n{Kind}";
 
