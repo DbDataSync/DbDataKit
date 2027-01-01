@@ -296,15 +296,22 @@ there: wslc on a domain member, Windows sign-in from a second machine, a restart
 in CI, against the Samba AD domain above. No CI runner can run the lab, because the hosted runners do not offer nested virtualization. Its README
 has the steps, from a bare Ubuntu machine to the spike's `results.zip`, what to send back when a step fails, and how to reset and remove the lab.
 
-## Building without JDBC (`SkipJdbc`)
+## Building with JDBC (`SkipJdbc`)
 
-`DBDATAKIT_TEST_SKIP_JDBC=true` (or `-p:SkipJdbc=true`) leaves JDBC and IKVM out of the Sync build: `DbDataKit.Sync.Engine` does not reference
-`DbDataKit.Sync.Drivers.Jdbc` (the define `SKIP_JDBC` guards the rest), and `DbDataKit.Sync.Drivers.Jdbc` and `.Jdbc.Tests` build nothing (a message says so). No IKVM
-package is restored. Off by default; the shared libraries' CI jobs turn it on, and Sync's jobs, which run the JDBC tests, leave it off. Build the Sync projects one by one with it (not a solution that needs the Jdbc projects to produce
-output): `dotnet build Shared/tests/DbDataKit.Sync.Engine.Tests`.
+JDBC and IKVM are left out of every build, on a developer's machine, in CI, in the images and in a release: the IKVM packages are about 4 GB.
+`DbDataKit.Sync.Engine` then does not reference `DbDataKit.Sync.Drivers.Jdbc`, that project and `.Jdbc.Tests` build nothing (a message says so),
+the descriptor tests leave out the one that restores the IKVM runtime, and no IKVM package is restored. A `driver.yaml` that names the JDBC driver
+does not load, and a run that asks for it says that the JDBC driver is not in this build.
+
+To turn JDBC on, give `-p:SkipJdbc=false` or set `DBDATAKIT_TEST_SKIP_JDBC=false`. CI does not turn it on, so a change to the JDBC driver or to
+something it builds against is checked only by a build and a test run with it on:
+
+```
+DBDATAKIT_TEST_SKIP_JDBC=false dotnet test --project Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests
+```
 
 With JDBC on, the JDBC test project (`DbDataKit.Sync.Drivers.Jdbc.Tests`) downloads its two jars from Maven Central into `obj/jdbc-jars/`.
-`DBDATAKIT_TEST_JDBC_JARS=<folder>` makes it read them from that folder, and download only a jar the folder lacks, into it. CI sets it through
+`DBDATAKIT_TEST_JDBC_JARS=<folder>` makes it read them from that folder, and download only a jar the folder lacks, into it. A CI job that turns JDBC on sets it through
 `.github/actions/jdbc-cache` (`docs/ci-lessons.md`, "Maven Central answers 429").
 
 ## Fast verifier runs
@@ -313,13 +320,13 @@ A change is checked by the suites it can affect, not by all of them. What exists
 
 - **Leave out the engines and the shell-outs by category.** VSTest projects (Sync, Build unit): `dotnet test --filter "Category!=Integration"`; add `&Category!=Slow` to leave out the tests tagged `[Trait("Category","Slow")]` (a test that waits for a timeout or shells out; CI still runs them, it does not pass this filter). Microsoft.Testing.Platform projects (Shared, Gateway, the control service, Runner, Store, Workspace; xunit v3) take trait filters on the built executable: `--filter-not-trait "Category=Integration"`, `--filter-not-trait "Category=Slow"` (xunit v3 option names; run the executable with `--help` to confirm for the installed version).
 - **One class or one method.** MTP: `--filter-class "*Name"`, `--filter-method "*Name*"`; the xunit v3 in-process runner: `-class` and `-method`; VSTest: `--filter FullyQualifiedName~Name`. After a build, run the executable (`tests/<Name>/bin/Debug/net10.0/<Name>`) so no second build and no test-host handshake is needed.
-- **No JDBC and no IKVM** (about 4 GB of packages): `DBDATAKIT_TEST_SKIP_JDBC=true`, see above. `scripts/tests/test_skip_jdbc.py` checks that the projects named there keep their conditions.
+- **No JDBC and no IKVM** (about 4 GB of packages) is the default, see "Building with JDBC". `scripts/tests/test_skip_jdbc.py` checks that it stays so and that the projects named there keep their conditions.
 - **One build at a time, no compile server left behind.** When several agents share a machine and a lock around `dotnet`, add `-p:UseSharedCompilation=false` and keep `MSBUILDDISABLENODEREUSE=1`: the Roslyn server (`VBCSCompiler`) a build starts inherits the lock's file descriptor and holds `flock` for about 10 minutes after the build ended, which starves every waiter (observed: a queue of 12 commands blocked 40 minutes behind an idle compile server).
 - Delete `bin/` and `obj/` (and `node_modules/`) of a project after its run when disk is tight; `dotnet clean` leaves most of it.
 
 ### The slowest groups
 
-Measured on all the `DbDataSync` .NET suites under `SkipJdbc` (VSTest `--logger trx`; the run time is what the runner reports, the wall time is longer by the restore and the build):
+Measured on all the `DbDataSync` .NET suites without JDBC (VSTest `--logger trx`; the run time is what the runner reports, the wall time is longer by the restore and the build):
 
 | Group | Run time | How to skip it |
 | --- | --- | --- |
@@ -331,7 +338,7 @@ Measured on all the `DbDataSync` .NET suites under `SkipJdbc` (VSTest `--logger 
 | `TaskRunner.Tests` `DrainLoopTests` | 7 s | `-class` |
 | `Libraries.Tests` `LibraryCompatibilityTests` | 5.5 s | `-class` |
 
-Whole projects under `SkipJdbc` with `Category!=Integration` (run time): `TaskRunner.Tests` 150 s (125 tests), `Cli.Tests` 103 s (347), `State.Tests` 55 s (227), everything else under 6 s. The two Jdbc projects and `Loader.Tests` have no test outside `Category=Integration` and run nothing.
+Whole projects without JDBC with `Category!=Integration` (run time): `TaskRunner.Tests` 150 s (125 tests), `Cli.Tests` 103 s (347), `State.Tests` 55 s (227), everything else under 6 s. The two Jdbc projects and `Loader.Tests` have no test outside `Category=Integration` and run nothing.
 
 Every other class of the projects above is under 5 s. Tests that shell out (cost is the child process, usually `dotnet publish` of a fixture project, a Bun bundle or a spawned host): `Shared/tests/DbDataKit.Sync.Libraries.Tests/FixturePublisher.cs` and `Shared/tests/DbDataKit.Runner.Execution.Tests/PackageFixture.cs` (`dotnet publish`; run once per class fixture), `DbDataSync.Cli.Tests` (`LauncherTests`, `PackagePublishOnRealRunnerTests`: spawn the CLI and a runner), `DbDataKit.Sync.Engine.Tests` (`RunnerWithoutItsOwnerTests`, `SyncRuntimePackageTests`: spawn the TaskRunner), `Shared/tests/DbDataKit.Apps.Bundling.Tests` (Bun), `Shared/tests/DbDataKit.Scripting.Tests/CsxCompilerTests.cs`, `DbDataBuild.Tests.Conformance` (engines) and `DbDataRunner.Tests/SamplePackage.cs`. The ones that need an engine or the network already carry `Category=Integration`.
 

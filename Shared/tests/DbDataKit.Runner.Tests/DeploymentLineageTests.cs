@@ -228,7 +228,7 @@ public sealed class DeploymentLineageTests
         rig.Publisher.Publish(new PublishRequest(Kind, Name, Manifest, "ada", "test", PublishMode.Serve, Artifacts: [artifact]));
         rig.Publisher.Bind("prod", Kind, Name, "erp", "warehouse", "ada");
 
-        var (graph, problems, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, name => name == "warehouse" ? warehouse : null);
+        var (graph, problems, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, name => name == "warehouse" ? warehouse : null);
 
         Assert.Empty(problems);
         Assert.NotNull(graph.Node(LineageIdentity.Dataset(warehouse, "dbo", "orders").ToString()));
@@ -252,7 +252,7 @@ public sealed class DeploymentLineageTests
         rig.Publisher.Publish(new PublishRequest(Kind, Name, "manifest", "ada", "prod", PublishMode.Serve, Artifacts: [artifact]));
 
         // not bound yet: the tables keep the slot's name, and that is said
-        var (unbound, said, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, _ => warehouse);
+        var (unbound, said, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, _ => warehouse);
         Assert.NotNull(unbound.Node(orders.ToString()));
         Assert.Contains(said, p => p.Contains("`wh`", StringComparison.Ordinal) && p.Contains($"{Name} v1 on prod", StringComparison.Ordinal));
 
@@ -264,7 +264,7 @@ public sealed class DeploymentLineageTests
         var real = LineageIdentity.Dataset(warehouse, "dbo", "orders");
         new TaskLineageStore(rig.Database).Record(Name, "prod", "refresh", run, [], [real.ToString()]);
 
-        var (graph, problems, laid) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, name => name == "warehouse" ? warehouse : null);
+        var (graph, problems, laid, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, name => name == "warehouse" ? warehouse : null);
         Assert.Empty(problems);
         Assert.NotNull(graph.Node(real.ToString()));
         Assert.Contains(graph.Edges, e => e.To == LineageIdentity.Column(warehouse, real, "id") && e.Granularity == Granularity.Column);
@@ -277,8 +277,74 @@ public sealed class DeploymentLineageTests
         // a file the runner cannot read is said, and the rest of the graph stands
         var broken = files.Add(DbDataKit.Lineage.PackageLineage.Path, "{\"schema\":\"package-lineage/9\"}"u8);
         rig.Publisher.Publish(new PublishRequest(Kind, Name, "manifest 2", "ada", "prod", PublishMode.Serve, Artifacts: [broken]));
-        var (_, after, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, _ => warehouse);
+        var (_, after, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, _ => warehouse);
         Assert.Contains(after, p => p.Contains("package-lineage/9", StringComparison.Ordinal) && p.Contains($"{Name} v2 on prod", StringComparison.Ordinal));
+    }
+
+    // the packages of the node description's example: the Sync package erp-copy fills staging.orders, the Build package sales-dw reads it
+    private static (LineageGraph Graph, PackageNode Node) Definition(string project, string kind, string name, (string Slot, string Engine, string Schema, string Table) from, (string Slot, string Engine, string Schema, string Table) to)
+    {
+        var source = DbDataKit.Lineage.PackageLineage.SlotConnection(from.Slot, from.Engine);
+        var target = DbDataKit.Lineage.PackageLineage.SlotConnection(to.Slot, to.Engine);
+        var (read, written) = (LineageIdentity.Dataset(source, from.Schema, from.Table).ToString(), LineageIdentity.Dataset(target, to.Schema, to.Table).ToString());
+        var key = new PackageNodeKey(project, kind, name);
+        var graph = new LineageGraph([new LineageNode(read, NodeKind.Dataset, $"{from.Schema}.{from.Table}"), new LineageNode(written, NodeKind.Dataset, $"{to.Schema}.{to.Table}")],
+            [new LineageEdge(read, written, EdgeKind.Derives, Granularity.Table, Confidence.Derived, Node: key.Reference)]);
+        return (graph, new PackageNode(key, [new TableRead(read, ["order_id", "amount"])],
+            [new TableWrite(written, [new WrittenColumn("order_id", "bigint"), new WrittenColumn("amount", "numeric(18,2)")], ["order_id"])], new NodeReports("daily", "1d")));
+    }
+
+    private static void PublishDefinition(Rig rig, string package, (LineageGraph Graph, PackageNode Node) definition)
+    {
+        var files = new PublishArtifacts(new PayloadStore(rig.Database), rig.Publisher, "ada");
+        var artifact = files.Add(DbDataKit.Lineage.PackageLineage.Path, DbDataKit.Lineage.PackageLineage.Bytes(DbDataKit.Lineage.PackageLineage.Write(definition.Graph, [definition.Node])));
+        rig.Publisher.Publish(new PublishRequest(Kind, package, $"manifest of {package}", "ada", "prod", PublishMode.Serve, Artifacts: [artifact]));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public void The_nodes_of_two_packages_meet_at_a_table_when_the_channel_binds_their_slot_to_one_connection_and_not_when_it_binds_two(string engine)
+    {
+        using var rig = new Rig(engine);
+        PublishDefinition(rig, "erp-copy", Definition("erp-copy", "sync-mapping", "erp/orders", ("erp", EngineNames.SqlServer, "dbo", "orders"), ("warehouse", EngineNames.Postgres, "staging", "orders")));
+        PublishDefinition(rig, "sales-dw", Definition("sales-dw", "build-model", "fct_orders", ("warehouse", EngineNames.Postgres, "staging", "orders"), ("warehouse", EngineNames.Postgres, "mart", "fct_orders")));
+        var connections = new Dictionary<string, DbDataKit.Connections.ConnectionDefinition>
+        {
+            ["erp"] = new() { Name = "erp", Engine = EngineNames.SqlServer, Address = new DbDataKit.Connections.AddressSpec { Host = "erp.example", Database = "ERP" } },
+            ["dw"] = new() { Name = "dw", Engine = EngineNames.Postgres, Address = new DbDataKit.Connections.AddressSpec { Host = "dw.example", Database = "dw" } },
+            ["other"] = new() { Name = "other", Engine = EngineNames.Postgres, Address = new DbDataKit.Connections.AddressSpec { Host = "other.example", Database = "dw" } },
+        };
+        rig.Publisher.Bind("prod", Kind, "erp-copy", "erp", "erp", "ada");
+        rig.Publisher.Bind("prod", Kind, "erp-copy", "warehouse", "dw", "ada");
+        rig.Publisher.Bind("prod", Kind, "sales-dw", "warehouse", "dw", "ada");
+
+        var (graph, problems, _, nodes) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, connections.GetValueOrDefault);
+
+        Assert.Empty(problems);
+        Assert.Equal([$"dbdatakit://{Id}~prod/build-model/sales-dw/fct_orders", $"dbdatakit://{Id}~prod/sync-mapping/erp-copy/erp/orders"], nodes.Select(n => n.Id).Order());
+        var copy = nodes.Single(n => n.Node.Key.Kind == "sync-mapping");
+        var model = nodes.Single(n => n.Node.Key.Kind == "build-model");
+        var staging = LineageIdentity.Dataset(connections["dw"], "staging", "orders").ToString();
+        Assert.Equal(staging, Assert.Single(copy.Node.Writes).Table);
+        Assert.Equal(staging, Assert.Single(model.Node.Reads).Table);
+        Assert.Equal(["order_id", "amount"], model.Node.Reads[0].Columns);
+        // one table in the graph, with an edge of each node
+        Assert.Equal(copy.Id, Assert.Single(graph.Upstream(staging), e => e.Kind == EdgeKind.Derives).Node);
+        Assert.Equal(model.Id, Assert.Single(graph.Downstream(staging), e => e.Kind == EdgeKind.Derives).Node);
+        // the wire form carries the nodes as they are
+        var document = LineageJson.Write(graph);
+        document["definitions"] = LineageJson.WriteDefinitions(nodes);
+        var read = LineageJson.ReadDefinitions(System.Text.Json.Nodes.JsonNode.Parse(document.ToJsonString()));
+        Assert.Equal(nodes.Select(n => n.Id).Order(), read.Select(n => n.Id));
+        Assert.Equal(staging, Assert.Single(read.Single(n => n.Id == copy.Id).Node.Writes).Table);
+
+        // the same two packages with their slot bound to two connections are not joined
+        rig.Publisher.Bind("prod", Kind, "sales-dw", "warehouse", "other", "ada");
+        var (apart, _, _, parted) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, connections.GetValueOrDefault);
+        var elsewhere = LineageIdentity.Dataset(connections["other"], "staging", "orders").ToString();
+        Assert.Equal(elsewhere, Assert.Single(parted.Single(n => n.Node.Key.Kind == "build-model").Node.Reads).Table);
+        Assert.Equal(staging, Assert.Single(parted.Single(n => n.Node.Key.Kind == "sync-mapping").Node.Writes).Table);
+        Assert.DoesNotContain(apart.Downstream(staging), e => e.Kind == EdgeKind.Derives);
+        Assert.DoesNotContain(LineageIdentity.Dataset(connections["other"], "mart", "fct_orders").ToString(), apart.Impact(LineageIdentity.Dataset(connections["erp"], "dbo", "orders").ToString()).Reached.Select(r => r.Node.Id));
     }
 
     [Fact]

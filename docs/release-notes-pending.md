@@ -3,6 +3,10 @@
 Each entry says what to do about it. Add to it in the pull request that makes the change, one entry per change, without rewriting other entries; a
 release moves the entries into its notes and empties this file.
 
+## JDBC sources are off by default
+
+- **Changed: a build of Sync leaves out the JDBC driver and its IKVM runtime.** A `driver.yaml` based on `JdbcGenericDriver` does not load, and a run on a connection that uses it fails with "the JDBC driver is not in this build". This holds for local builds, the images and the release. What to do: if you use a JDBC source, build with `-p:SkipJdbc=false` or `DBDATAKIT_TEST_SKIP_JDBC=false`.
+
 ## Servers join the console by a command it prints
 
 - **Changed: the console's `settings.yaml` lists the servers it joins at its start under `setup.servers`; `setup.members` is refused.** Each entry keeps its keys (`server`, `folder`, `group`). A console whose settings still say `setup.members` does not start: the message names the file, the line and `'members' is not a setup setting`. What to do: rename `members:` to `servers:` under `setup:` in the console's `settings.yaml`.
@@ -2667,3 +2671,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **Changed: a Gateway's lineage names a served entity model `dbdatakit://<group>~prod/entity-model/model-<name>/<name>` (it was `dbdatakit://<group>/entity-model/<name>`), and the console shows one node where a Runner runs the model's package and a Gateway serves the model.** What to do: a script or saved link that names the old id in `lineage impact`, `lineage provenance` or `?node=` takes the new one.
 - **Changed: a Runner's lineage ids start with the group's instance id (`dbdatakit://runner-<guid>/...`, `runner-<guid>~<channel>`), not the group's name (`main`).** Two Runner groups with no `group:` line no longer get the same ids. What to do: a script or saved link that names a Runner's node id takes the new one.
+
+## The Lineage page lists what each definition reads and writes
+
+- **New: a Runner's lineage has a `definitions` list.** For each version a channel serves, it holds every definition of the package (a Build model, a replication mapping, an entity model) with the tables it reads and writes, named as in the graph. `GET /api/v1/lineage` on a Runner, `GET /api/lineage` on the console and the operation `lineage show` send it, and the console's Lineage page lists it under the graph. What to do: nothing; a package published before without a `nodes` section in `lineage/design.json` adds no entry until it is built and published again.

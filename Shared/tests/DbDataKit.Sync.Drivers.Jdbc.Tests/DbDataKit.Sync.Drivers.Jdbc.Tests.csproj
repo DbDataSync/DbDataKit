@@ -17,7 +17,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <Target Name="SkipJdbcNotice" BeforeTargets="CoreCompile" Condition="'$(SkipJdbc)' == 'true'">
-    <Message Importance="high" Text="$(MSBuildProjectName): SkipJdbc is set, nothing was built (unset DBDATAKIT_TEST_SKIP_JDBC for the JDBC projects)." />
+    <Message Importance="high" Text="$(MSBuildProjectName): JDBC is off, nothing was built (build with -p:SkipJdbc=false or DBDATAKIT_TEST_SKIP_JDBC=false)." />
   </Target>
 
   <ItemGroup>

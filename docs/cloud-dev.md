@@ -50,9 +50,9 @@ session:
   The IKVM packages were removed from the NuGet cache (3.9 GB freed): no build in a session needs them; DBDATAKIT_KEEP_IKVM=true keeps them.
   ```
 
-  They are the runtime of the JDBC test projects, about 4 GB on a small disk. Builds in a session leave the JDBC projects out
-  (`scripts/build-slot.sh` sets `DBDATAKIT_TEST_SKIP_JDBC=true`), and a JDBC build downloads the packages again. Set `DBDATAKIT_KEEP_IKVM=true` in a
-  session that builds the JDBC projects on purpose.
+  They are the runtime of the JDBC driver, about 4 GB on a small disk. A build leaves JDBC out unless it is turned on
+  (`DBDATAKIT_TEST_SKIP_JDBC=false`), and one that has it on downloads the packages again. Set `DBDATAKIT_KEEP_IKVM=true` in a session that builds
+  the JDBC projects on purpose.
 
 What the variables change:
 
