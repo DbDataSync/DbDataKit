@@ -36,7 +36,7 @@ public sealed class WorkspaceRecipeKindTests
         Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = Project, ["kind"] = ChecklistKind.KindName }.ToJsonString())).Response.StatusCode);
         Assert.Equal(ChecklistKind.KindName, server.Store().FindProject(Project)!.Kind);
         var draft = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
-        var root = $"/api/v1/workspaces/{Project}/drafts/{draft}";
+        var root = $"/api/v1/workspaces/{Project}/drafts/{draft}/projects/{Project}";
         Assert.Equal($"name: {Project}\nitems:\n  - unlock the doors\n", (string?)(await server.AsAda(HttpMethod.Get, root + "/files/checklist.yaml")).Body!["content"]);
         Assert.True((bool)(await server.AsAda(HttpMethod.Get, root + "/check")).Body!["ok"]!);
 

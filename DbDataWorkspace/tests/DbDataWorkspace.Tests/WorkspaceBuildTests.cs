@@ -148,7 +148,7 @@ public sealed class WorkspaceBuildTests
         var settings = Real(NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable);
         await using var server = await WorkspaceHarness.StartAsync(apps: settings);
         var (_, workspace) = await DraftAsync(server);
-        var root = $"/api/v1/workspaces/orders/drafts/{workspace}";
+        var root = $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders";
 
         Assert.True((bool)(await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!["ready"]!);
         var asked = await server.AsAda(HttpMethod.Post, root + "/builds");
@@ -225,7 +225,7 @@ public sealed class WorkspaceBuildTests
     {
         await using var server = await WorkspaceHarness.StartAsync(apps: Real(NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable));
         var (_, workspace) = await DraftAsync(server);
-        var root = $"/api/v1/workspaces/orders/drafts/{workspace}";
+        var root = $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders";
         var main = (string)(await server.AsAda(HttpMethod.Get, root + "/files/src/main.tsx")).Body!["content"]!;
         await server.AsAda(HttpMethod.Put, root + "/files/src/main.tsx", new JsonObject { ["content"] = "import leftPad from 'left-pad'\n" + main }.ToJsonString());
 
@@ -263,7 +263,7 @@ public sealed class WorkspaceBuildTests
         var (fake, sha) = Script(folder, $"touch '{mark}'\nexit 1\n");
         await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 60, fake) { Pin = PinOf(sha) });
         var (_, workspace) = await DraftAsync(server);
-        var root = $"/api/v1/workspaces/orders/drafts/{workspace}";
+        var root = $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders";
         await server.AsAda(HttpMethod.Put, root + "/files/src/stamp.ts", new JsonObject { ["content"] = "export const stamp = () => Date.now();\n" }.ToJsonString());
         var main = (string)(await server.AsAda(HttpMethod.Get, root + "/files/src/main.tsx")).Body!["content"]!;
         await server.AsAda(HttpMethod.Put, root + "/files/src/main.tsx", new JsonObject { ["content"] = "import { stamp } from './stamp.ts' with { type: 'macro' };\n" + main }.ToJsonString());

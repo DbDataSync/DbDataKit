@@ -16,7 +16,7 @@ public sealed class WorkspaceAgentKindTests
     {
         Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"helper","kind":"agent"}""")).Response.StatusCode);
         var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
-        return $"/api/v1/workspaces/{Project}/drafts/{id}";
+        return $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}";
     }
 
     [Fact]

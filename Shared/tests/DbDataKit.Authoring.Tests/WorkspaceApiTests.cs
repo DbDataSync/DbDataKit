@@ -174,7 +174,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, (await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).StatusCode);
         var taken = await AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""");
         Assert.Equal(HttpStatusCode.UnprocessableEntity, taken.StatusCode);
-        Assert.Contains("already have a workspace called 'draft'", (string)(await Json(taken))["error"]!);
+        Assert.Contains("already have a draft called 'draft'", (string)(await Json(taken))["error"]!);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send("vic", ServerRole.Viewer, HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"mine"}""")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send("vic", ServerRole.Viewer, HttpMethod.Get, "/api/v1/workspaces/orders/drafts")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Get, "/api/v1/workspaces/nope/drafts")).StatusCode);

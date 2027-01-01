@@ -32,7 +32,7 @@ public sealed class WorkspaceBuildCompileTests
         server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/shop/drafts/{id}/files/{path}", new JsonObject { ["content"] = text }.ToJsonString());
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Post(WorkspaceHarness server, string id, string route, string json = "{}") =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/shop/drafts/{id}/{route}", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/shop/drafts/{id}/projects/shop/{route}", json);
 
     [Fact]
     public async Task A_compile_shows_what_it_would_add_change_and_remove_against_the_committed_plan_and_writes_nothing_in_the_draft()

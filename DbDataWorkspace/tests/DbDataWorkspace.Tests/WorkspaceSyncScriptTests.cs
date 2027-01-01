@@ -20,7 +20,7 @@ public sealed class WorkspaceSyncScriptTests
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Post(WorkspaceHarness server, string id, string route, string json) =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{id}/{route}", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/{route}", json);
 
     [Fact]
     public async Task A_new_sync_project_has_a_scripts_folder_with_a_manifest_and_its_code()

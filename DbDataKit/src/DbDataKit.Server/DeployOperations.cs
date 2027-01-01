@@ -100,7 +100,7 @@ public sealed record DeployBuildFinding(string Severity, string? Code, string Me
 public sealed record DeployBuildChecks(bool Passed, IReadOnlyList<DeployBuildFinding> Findings);
 
 /// <summary>The record of the build a deployed version comes from (<c>build-record/1</c>), as it was signed with the version.</summary>
-public sealed record DeployBuildRecord(string Schema, string Server, string Project, string Kind, string Workspace, string Build, string? Commit, bool UncommittedChanges, string Item, string? ManifestSha256, DeployBuildChecks Checks);
+public sealed record DeployBuildRecord(string Schema, string Server, string Workspace, string Draft, string Project, string Kind, string Build, string? Commit, bool UncommittedChanges, string Item, string? ManifestSha256, DeployBuildChecks Checks);
 
 /// <summary>A finding of a preflight: error or warning, its words and what it is about.</summary>
 public sealed record DeployPreflightFinding(string Severity, string Message, string? About);
@@ -438,7 +438,7 @@ public sealed class DeployOperations(ConsoleDeploys deploys, ConsoleDeployRuns r
     private static DeployBuildRecord RecordOf(JsonObject r)
     {
         var checks = r["checks"] as JsonObject ?? [];
-        return new DeployBuildRecord(Str(r, "schema") ?? BuildRecord.Schema, Str(r, "server") ?? "", Str(r, "project") ?? "", Str(r, "kind") ?? "", Str(r, "workspace") ?? "", Str(r, "build") ?? "", Str(r, "commit"),
+        return new DeployBuildRecord(Str(r, "schema") ?? BuildRecord.Schema, Str(r, "server") ?? "", Str(r, "workspace") ?? "", Str(r, "draft") ?? "", Str(r, "project") ?? "", Str(r, "kind") ?? "", Str(r, "build") ?? "", Str(r, "commit"),
             Bool(r, "uncommitted_changes"), Str(r, "item") ?? "", Str(r, "manifest_sha256"),
             new DeployBuildChecks(Bool(checks, "passed"), [.. Objects(checks["findings"]).Select(f => new DeployBuildFinding(Str(f, "severity") ?? "error", Str(f, "code"), Str(f, "message") ?? "", Str(f, "file"), Int(f, "line")))]));
     }

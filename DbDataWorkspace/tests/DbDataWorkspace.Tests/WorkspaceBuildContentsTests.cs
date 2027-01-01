@@ -29,7 +29,7 @@ public sealed class WorkspaceBuildContentsTests
 
         Assert.Equal(HttpStatusCode.OK, contents.Response.StatusCode);
         var record = contents.Body!["record"]!;
-        Assert.Equal(("store", Project, workspace, build, "succeeded", true), ((string?)record["kind"], (string?)record["project"], (string?)record["workspace"], (string?)record["build"], (string?)record["status"], (bool)record["checks"]!["passed"]!));
+        Assert.Equal(("store", Project, workspace, build, "succeeded", true), ((string?)record["kind"], (string?)record["project"], (string?)record["draft"], (string?)record["build"], (string?)record["status"], (bool)record["checks"]!["passed"]!));
         Assert.False(string.IsNullOrEmpty((string?)record["server"]));
         var items = contents.Body["items"]!.AsArray().Select(i => BuildItem.FromJson(i!.AsObject())).ToList();
         Assert.Equal(["model", "model-package/" + Project], items.Select(i => i.Id));

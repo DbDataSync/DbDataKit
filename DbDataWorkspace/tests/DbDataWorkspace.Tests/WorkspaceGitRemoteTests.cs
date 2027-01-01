@@ -148,7 +148,7 @@ public sealed class WorkspaceGitRemoteTests
         Assert.Equal(HttpStatusCode.OK, given.Response.StatusCode);
         Assert.Equal("pushed", (string)given.Body!["outcome"]!);
         using (var bare = new Repository(remote.PathOf("orders"))) Assert.NotNull(bare.Branches["main"]);
-        Assert.Contains(server.Audit(), e => e.Command == "project.remote" && e.Outcome == "ok");
+        Assert.Contains(server.Audit(), e => e.Command == "workspace.remote" && e.Outcome == "ok");
 
         // taken away: the project lives only in the server again, and its drafts are merged there
         var taken = await server.AsAdmin(HttpMethod.Put, "/api/v1/workspaces/orders/remote", """{"remote":null}""");

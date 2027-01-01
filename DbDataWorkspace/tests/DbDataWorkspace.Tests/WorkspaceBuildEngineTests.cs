@@ -20,7 +20,7 @@ public sealed class WorkspaceBuildEngineTests
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Post(WorkspaceHarness server, string id, string route, string json = "{}") =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts/{id}/{route}", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}/{route}", json);
 
     private static async Task<List<string>> FilesAsync(WorkspaceHarness server, string id) =>
         (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/{Project}/drafts/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();

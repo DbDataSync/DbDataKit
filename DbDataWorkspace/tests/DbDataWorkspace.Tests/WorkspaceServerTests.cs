@@ -150,7 +150,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         Assert.Contains("orders", listed);
         Assert.Contains("billing", listed);
 
-        Assert.Contains("There is no workspace", Run("draft", "list"));
+        Assert.Contains("There is no draft", Run("draft", "list"));
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     {
         var bo = new Dictionary<string, ServerRole> { ["sales"] = ServerRole.Author };
         foreach (var project in new[] { "sales", "orders" })
-            Assert.Equal(HttpStatusCode.OK, (await server.AsAdmin(HttpMethod.Post, ServerOperations.RouteOf("project", "create"), $$"""{"project":"{{project}}","kind":"store"}""")).Response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await server.AsAdmin(HttpMethod.Post, ServerOperations.RouteOf("project", "create"), $$"""{"workspace":"{{project}}","project":"{{project}}","kind":"store"}""")).Response.StatusCode);
         var (made, sales) = await server.Send("bo", ServerRole.Viewer, HttpMethod.Post, "/api/v1/workspaces/sales/drafts", """{"name":"bo-draft"}""", bo);
         Assert.True(made.StatusCode == HttpStatusCode.Created, sales?.ToJsonString());
         var (_, orders) = await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"ada-draft"}""");

@@ -121,7 +121,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
     public async Task An_agent_makes_drafts_writes_commits_checks_and_builds_a_project_as_the_person_each_change_waiting_for_their_approval(string kind, string path)
     {
         var project = $"{kind}-orders";
-        await Change("project_create_on_workspace", new JsonObject { ["project"] = project, ["kind"] = kind });
+        await Change("project_create_on_workspace", new JsonObject { ["workspace"] = project, ["project"] = project, ["kind"] = kind });
         var draft = (string)(await Change("draft_create_on_workspace", new JsonObject { ["workspace"] = project, ["name"] = "agent" }))!["id"]!;
         var at = new JsonObject { ["workspace"] = project, ["draft"] = draft, ["project"] = project };
 
@@ -130,7 +130,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         var before = kind == "build" ? (string)(await Read("file_read_on_workspace", new JsonObject { ["workspace"] = project, ["draft"] = draft, ["project"] = project, ["path"] = path }))["content"]! : "";
         var written = await Change("file_write_on_workspace", new JsonObject { ["workspace"] = project, ["draft"] = draft, ["project"] = project, ["path"] = path, ["content"] = before + "# written by the agent\n" });
         Assert.Equal(path, (string)written!["path"]!);
-        Assert.True((bool)(await Change("draft_commit_on_workspace", new JsonObject { ["workspace"] = project, ["draft"] = draft, ["project"] = project, ["message"] = "The agent's change" }))!["committed"]!);
+        Assert.True((bool)(await Change("draft_commit_on_workspace", new JsonObject { ["workspace"] = project, ["draft"] = draft, ["message"] = "The agent's change" }))!["committed"]!);
 
         var check = await Read("draft_check_on_workspace", (JsonObject)at.DeepClone());
         Assert.True((bool)check["ok"]!, check.ToJsonString());
@@ -157,7 +157,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
     [Fact]
     public async Task The_workspaces_record_of_an_agents_call_names_its_client_and_a_persons_own_call_names_none()
     {
-        await Change("project_create_on_workspace", new JsonObject { ["project"] = "regions", ["kind"] = "store" });
+        await Change("project_create_on_workspace", new JsonObject { ["workspace"] = "regions", ["project"] = "regions", ["kind"] = "store" });
         var draft = (string)(await Change("draft_create_on_workspace", new JsonObject { ["workspace"] = "regions", ["name"] = "agent" }))!["id"]!;
         await Change("file_write_on_workspace", new JsonObject { ["workspace"] = "regions", ["draft"] = draft, ["project"] = "regions", ["path"] = "models/by-agent.md", ["content"] = "# the agent's\n" });
 
@@ -179,7 +179,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
     [Fact]
     public async Task A_denied_step_changes_nothing_on_the_workspace()
     {
-        await Change("project_create_on_workspace", new JsonObject { ["project"] = "territories", ["kind"] = "store" });
+        await Change("project_create_on_workspace", new JsonObject { ["workspace"] = "territories", ["project"] = "territories", ["kind"] = "store" });
         var draft = (string)(await Change("draft_create_on_workspace", new JsonObject { ["workspace"] = "territories", ["name"] = "agent" }))!["id"]!;
         var at = new JsonObject { ["workspace"] = "territories", ["draft"] = draft, ["project"] = "territories" };
         var files = (await Read("file_list_on_workspace", (JsonObject)at.DeepClone()))["files"]!.ToJsonString();

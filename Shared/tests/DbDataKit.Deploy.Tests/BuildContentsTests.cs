@@ -118,13 +118,13 @@ public sealed class BuildContentsTests : IDisposable
             ["status"] = "succeeded", ["commit"] = "abc123", ["uncommitted_changes"] = true,
             ["diagnostics"] = new JsonArray(new JsonObject { ["severity"] = "warning", ["code"] = "W1", ["message"] = "a slot is unused", ["file"] = "config/task.yaml", ["line"] = 4, ["extra"] = "dropped" }),
         };
-        var described = BuildRecord.Describe("ws-1", "orders", "sync", "main", Guid.Parse("11111111-2222-3333-4444-555555555555"), "succeeded", null, result);
+        var described = BuildRecord.Describe("ws-1", "orders", "main", "orders", "sync", Guid.Parse("11111111-2222-3333-4444-555555555555"), "succeeded", null, result);
         described["injected"] = "not signed";
         var item = new BuildItem("package", "runner", "package", null, "artifact", [], "f00d");
 
         var text = BuildRecord.Text(described, item);
 
-        Assert.Equal("""{"schema":"build-record/1","server":"ws-1","project":"orders","kind":"sync","workspace":"main","build":"11111111-2222-3333-4444-555555555555","commit":"abc123","uncommitted_changes":true,"item":"package","manifest_sha256":"f00d","checks":{"passed":true,"findings":[{"severity":"warning","code":"W1","message":"a slot is unused","file":"config/task.yaml","line":4}]}}""", text);
+        Assert.Equal("""{"schema":"build-record/1","server":"ws-1","workspace":"orders","draft":"main","project":"orders","kind":"sync","build":"11111111-2222-3333-4444-555555555555","commit":"abc123","uncommitted_changes":true,"item":"package","manifest_sha256":"f00d","checks":{"passed":true,"findings":[{"severity":"warning","code":"W1","message":"a slot is unused","file":"config/task.yaml","line":4}]}}""", text);
         Assert.Equal("ws-1", (string?)BuildRecord.Read(text)!["server"]);
         Assert.Null(BuildRecord.Read("{\"schema\":\"build-record/9\"}"));
         described.Remove("project");

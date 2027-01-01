@@ -435,7 +435,7 @@ public sealed class WorkspaceSyncOfflineCheckTests
         var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", new JsonObject { ["id"] = "orders-set", ["kind"] = "sync", ["title"] = "Orders set" }.ToJsonString());
         Assert.Equal(HttpStatusCode.Created, made.Response.StatusCode);
         var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders-set/drafts", """{"name":"draft"}""")).Body!["id"]!;
-        var url = $"/api/v1/workspaces/orders-set/drafts/{id}";
+        var url = $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set";
 
         var before = (await server.AsAda(HttpMethod.Get, url + "/check")).Body!;
         Assert.True((bool)before["ok"]!, before.ToJsonString());

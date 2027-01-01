@@ -149,7 +149,7 @@ public sealed class CatalogCacheTests
         await using var server = await WorkspaceHarness.StartAsync();
         Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders"}""")).Response.StatusCode);
         var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders/drafts", """{"name":"draft"}""")).Body!["id"]!;
-        var url = $"/api/v1/workspaces/orders/drafts/{id}";
+        var url = $"/api/v1/workspaces/orders/drafts/{id}/projects/orders";
         Assert.True((bool)(await server.AsAda(HttpMethod.Get, url + "/check")).Body!["ok"]!);
 
         var write = await server.AsAda(HttpMethod.Put, url + "/files/catalog-cache.yaml", new JsonObject { ["content"] = File.ReadAllText(Path.Combine(Fixtures, "secrets.yaml")) }.ToJsonString());

@@ -180,7 +180,7 @@ public static class WorkspaceManagement
                 var made = remote is not null
                     ? projects.CreateFromRemote(id, kind, title, remote, token.SubjectId)
                     : projects.Create(id, kind, title, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdatakit-workspace.local"), token.SubjectId, template, workspace, path);
-                Audit(token, "project.create", $"{target}/{id}", "ok");
+                Audit(token, "project.create", workspace is null ? id : $"{target}/{id}", "ok");
                 var hosted = projects.FindHosted(made.Id, id);
                 return Results.Json(new
                 {
@@ -190,7 +190,7 @@ public static class WorkspaceManagement
             }
             catch (WorkspaceProjectException ex)
             {
-                Audit(token, "project.create", $"{target}/{id}", "refused: " + ex.Message);
+                Audit(token, "project.create", workspace is null ? id : $"{target}/{id}", "refused: " + ex.Message);
                 return Results.Json(new { error = ex.Message }, statusCode: ex.Status);
             }
         }

@@ -16,7 +16,7 @@ public sealed class WorkspaceOperationsTests
         server.Send(user, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input.ToJsonString());
 
     [Fact]
-    public async Task The_operations_are_listed_with_their_needs_and_a_project_input_first()
+    public async Task The_operations_are_listed_with_their_needs_and_a_workspace_input_first()
     {
         await using var server = await WorkspaceHarness.StartAsync();
 
@@ -26,7 +26,7 @@ public sealed class WorkspaceOperationsTests
         var listed = body!["operations"]!.AsArray().Select(o => $"{o!["noun"]} {o["verb"]}").ToList();
         Assert.Equal([.. new WorkspaceOperations(null!, null!, null!, null!).All.Select(o => o.Name), .. new DbDataKit.Web.FailureOperations(null!).All.Select(o => o.Name)], listed);
         var write = body["operations"]!.AsArray().Single(o => (string)o!["noun"]! == "file" && (string)o["verb"]! == "write")!;
-        Assert.Equal("""[{"role":"author","kind":"project","input":"project"}]""", write["needs"]!.ToJsonString());
+        Assert.Equal("""[{"role":"author","kind":"project","input":"workspace"}]""", write["needs"]!.ToJsonString());
         Assert.Equal(WorkspaceOperations.WorkspaceInputName, write["input_schema"]!["properties"]!.AsObject().First().Key);
     }
 
@@ -63,7 +63,7 @@ public sealed class WorkspaceOperationsTests
     public async Task An_author_makes_a_draft_writes_a_file_commits_and_checks_it_and_the_draft_is_recorded()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        var (made, madeBody) = await Call(server, "root", ServerRole.Admin, "project", "create", new JsonObject { ["project"] = "territories", ["kind"] = "store" });
+        var (made, madeBody) = await Call(server, "root", ServerRole.Admin, "project", "create", new JsonObject { ["workspace"] = "territories", ["project"] = "territories", ["kind"] = "store" });
         Assert.True(made.StatusCode == HttpStatusCode.OK, madeBody?.ToJsonString());
 
         var (_, draft) = await Call(server, "ada", ServerRole.Author, "draft", "create", new JsonObject { ["workspace"] = "territories", ["name"] = "regions" });
@@ -72,7 +72,7 @@ public sealed class WorkspaceOperationsTests
         var (written, file) = await Call(server, "ada", ServerRole.Author, "file", "write", new JsonObject { ["workspace"] = "territories", ["draft"] = workspace, ["project"] = "territories", ["path"] = "notes/readme.md", ["content"] = "regions\n" });
         Assert.True(written.StatusCode == HttpStatusCode.OK, file?.ToJsonString());
         Assert.True((bool)file!["created"]!);
-        var (_, committed) = await Call(server, "ada", ServerRole.Author, "draft", "commit", new JsonObject { ["workspace"] = "territories", ["draft"] = workspace, ["project"] = "territories", ["message"] = "Add a note" });
+        var (_, committed) = await Call(server, "ada", ServerRole.Author, "draft", "commit", new JsonObject { ["workspace"] = "territories", ["draft"] = workspace, ["message"] = "Add a note" });
         Assert.True((bool)committed!["committed"]!);
         var (_, check) = await Call(server, "ada", ServerRole.Author, "draft", "check", new JsonObject { ["workspace"] = "territories", ["draft"] = workspace, ["project"] = "territories" });
         Assert.Equal(("store", true), ((string)check!["kind"]!, (bool)check["ok"]!));
@@ -86,9 +86,9 @@ public sealed class WorkspaceOperationsTests
         Assert.Equal("ada", (string)history!["commits"]![0]!["author"]!);
 
         // the management audit has each change as the person's, with its project as the target and the file in the details; a person's read of definitions is not recorded
-        var audited = server.Audit().Where(a => a.Command.StartsWith("workspace.", StringComparison.Ordinal) || a.Command.StartsWith("file.", StringComparison.Ordinal)).ToList();
+        var audited = server.Audit().Where(a => a.Command.StartsWith("draft.", StringComparison.Ordinal) || a.Command.StartsWith("file.", StringComparison.Ordinal)).ToList();
         Assert.Contains(audited, a => (a.Command, a.UserId, a.Target, a.Detail, a.Outcome) == ("file.write", "ada", "territories", "path 'notes/readme.md'", "ok"));
-        Assert.Contains(audited, a => (a.Command, a.UserId, a.Outcome) == ("workspace.commit", "ada", "ok"));
+        Assert.Contains(audited, a => (a.Command, a.UserId, a.Outcome) == ("draft.commit", "ada", "ok"));
         Assert.DoesNotContain(audited, a => a.Command == "file.read");
     }
 
@@ -96,7 +96,7 @@ public sealed class WorkspaceOperationsTests
     public async Task A_viewer_and_someone_elses_call_change_nothing()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        await Call(server, "root", ServerRole.Admin, "project", "create", new JsonObject { ["project"] = "territories", ["kind"] = "store" });
+        await Call(server, "root", ServerRole.Admin, "project", "create", new JsonObject { ["workspace"] = "territories", ["project"] = "territories", ["kind"] = "store" });
         var (_, draft) = await Call(server, "ada", ServerRole.Author, "draft", "create", new JsonObject { ["workspace"] = "territories", ["name"] = "regions" });
         var workspace = (string)draft!["id"]!;
         var input = new JsonObject { ["workspace"] = "territories", ["draft"] = workspace, ["project"] = "territories", ["path"] = "notes/readme.md", ["content"] = "x" };
@@ -108,8 +108,8 @@ public sealed class WorkspaceOperationsTests
         // a draft is its owner's: another author's call is refused by the operation, and the project's administrator cannot make one
         var (other, otherBody) = await Call(server, "bo", ServerRole.Author, "file", "write", (JsonObject)input.DeepClone());
         Assert.Equal(HttpStatusCode.Forbidden, other.StatusCode);
-        Assert.Equal("A workspace is its owner's.", (string)otherBody!["error"]!);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call(server, "ada", ServerRole.Author, "project", "create", new JsonObject { ["project"] = "other" })).Response.StatusCode);
+        Assert.Equal("A draft is its owner's.", (string)otherBody!["error"]!);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(server, "ada", ServerRole.Author, "project", "create", new JsonObject { ["workspace"] = "other", ["project"] = "other" })).Response.StatusCode);
 
         var (_, files) = await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/territories/drafts/{workspace}/files");
         Assert.DoesNotContain(files!["files"]!.AsArray(), f => (string)f!["path"]! == "notes/readme.md");
@@ -120,7 +120,7 @@ public sealed class WorkspaceOperationsTests
     public async Task A_build_of_a_store_draft_starts_and_its_findings_are_shown()
     {
         await using var server = await WorkspaceHarness.StartAsync();
-        await Call(server, "root", ServerRole.Admin, "project", "create", new JsonObject { ["project"] = "territories", ["kind"] = "store" });
+        await Call(server, "root", ServerRole.Admin, "project", "create", new JsonObject { ["workspace"] = "territories", ["project"] = "territories", ["kind"] = "store" });
         var (_, draft) = await Call(server, "ada", ServerRole.Author, "draft", "create", new JsonObject { ["workspace"] = "territories", ["name"] = "regions" });
         var workspace = (string)draft!["id"]!;
 

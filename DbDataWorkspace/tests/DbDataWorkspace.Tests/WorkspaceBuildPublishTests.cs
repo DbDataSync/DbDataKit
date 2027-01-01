@@ -19,7 +19,7 @@ public sealed class WorkspaceBuildPublishTests
         await using var server = await WorkspaceHarness.StartAsync();
         Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", $$"""{"id":"{{Project}}","kind":"build"}""")).Response.StatusCode);
         var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/{Project}/drafts", """{"name":"draft"}""")).Body!["id"]!;
-        var draft = $"/api/v1/workspaces/{Project}/drafts/{id}";
+        var draft = $"/api/v1/workspaces/{Project}/drafts/{id}/projects/{Project}";
 
         // the starter's plans are compiled and saved into the draft, as the Builds tab asks
         var compiled = (await server.AsAda(HttpMethod.Post, $"{draft}/compile", "{}")).Body!;
