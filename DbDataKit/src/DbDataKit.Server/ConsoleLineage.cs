@@ -4,11 +4,12 @@ using DbDataKit.Lineage;
 namespace DbDataKit.Server;
 
 /// <summary>What one server said about its lineage when it was asked: its graph, what it left out, or why it gave none.</summary>
-public sealed record ServerLineageAnswer(string Server, string InstanceId, string? Product, LineageGraph? Graph, IReadOnlyList<string> Problems, string? Error, DateTimeOffset At, IReadOnlyList<EdgeRun>? Runs = null);
+public sealed record ServerLineageAnswer(string Server, string InstanceId, string? Product, LineageGraph? Graph, IReadOnlyList<string> Problems, string? Error, DateTimeOffset At, IReadOnlyList<EdgeRun>? Runs = null, IReadOnlyList<DependencyNode>? Definitions = null);
 
 /// <summary>The graphs of every server, joined (plan 18, G09).</summary>
+/// <param name="Definitions">The nodes of the dependency graph the servers sent, ordered by id.</param>
 /// <param name="Runs">The newest run of each edge of the joined graph (plan 18, G10b): of the runs the servers sent, the latest per edge, only for an edge the graph has.</param>
-public sealed record JoinedLineage(LineageGraph Graph, IReadOnlyList<ServerLineageAnswer> Servers, string? JoinError, IReadOnlyList<EdgeRun>? Runs = null);
+public sealed record JoinedLineage(LineageGraph Graph, IReadOnlyList<ServerLineageAnswer> Servers, string? JoinError, IReadOnlyList<EdgeRun>? Runs = null, IReadOnlyList<DependencyNode>? Definitions = null);
 
 /// <summary>
 /// The suite's lineage as the console sees it: each server that keeps one (a runner, a Gateway) is asked for its design graph through the relay, as the signed-in person, and the graphs are joined by identity, so a
@@ -36,7 +37,8 @@ public sealed class ConsoleLineage(ConsoleInstances instances, ConsoleRelay rela
             var edges = graph.Edges.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
             // two servers can know one edge (a table both read); the newer run is what happened last
             var runs = kept.SelectMany(a => a.Runs ?? []).Where(r => edges.Contains(r.EdgeKey)).GroupBy(r => r.EdgeKey, StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.At).First()).ToList();
-            return new JoinedLineage(graph, kept, null, runs);
+            var definitions = kept.SelectMany(a => a.Definitions ?? []).DistinctBy(d => d.Id).OrderBy(d => d.Id, StringComparer.Ordinal).ToList();
+            return new JoinedLineage(graph, kept, null, runs, definitions);
         }
         catch (LineageGraphException ex) { return new JoinedLineage(LineageGraph.Empty, kept, $"The servers' graphs cannot be joined: {ex.Message}"); }
     }
@@ -56,7 +58,7 @@ public sealed class ConsoleLineage(ConsoleInstances instances, ConsoleRelay rela
             try
             {
                 var problems = body?["problems"] is System.Text.Json.Nodes.JsonArray list ? list.Select(p => p?.GetValue<string>() ?? "").ToList() : [];
-                answer = new(instance.Name, instance.InstanceId, status.Product, LineageJson.Read(body), problems, null, _clock.GetUtcNow(), LineageJson.ReadRuns(body));
+                answer = new(instance.Name, instance.InstanceId, status.Product, LineageJson.Read(body), problems, null, _clock.GetUtcNow(), LineageJson.ReadRuns(body), LineageJson.ReadDefinitions(body));
             }
             catch (Exception ex) when (ex is LineageGraphException or InvalidOperationException or FormatException)
             {

@@ -17,6 +17,9 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
     private const string Warehouse = "postgres://pg01/dwh.public.customers";
     private const string Model = "postgres://pg01/dwh.marts.dim_customer";
 
+    private static readonly DependencyNode Copy = new("dbdatakit://main~prod/sync-mapping/erp-copy/crm-to-dwh/customers", new PackageNode(new PackageNodeKey("erp-copy", "sync-mapping", "crm-to-dwh/customers"),
+        [new TableRead(Crm, ["id"])], [new TableWrite(Warehouse, [new WrittenColumn("id", "bigint")], ["id"])], new NodeReports("crm-to-dwh")));
+
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-lineage-" + Guid.NewGuid().ToString("N")[..8]);
     private int syncCalls;
     private bool syncFails;
@@ -50,6 +53,7 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
                     new EdgeRun(Crm, Warehouse, EdgeKind.Replicates, new DateTimeOffset(2026, 11, 10, 8, 0, 0, TimeSpan.Zero), RunOutcome.Failed, 12),
                     new EdgeRun(Crm, Model, EdgeKind.Replicates, new DateTimeOffset(2026, 11, 10, 8, 0, 0, TimeSpan.Zero), RunOutcome.Succeeded),
                 ]);
+                document["definitions"] = LineageJson.WriteDefinitions([Copy]);
                 return Results.Json(document);
             });
         });
@@ -97,6 +101,16 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
         var servers = body["servers"]!.AsArray();
         Assert.Equal(["Gateway one", "Runner build", "Runner sync"], servers.Select(s => (string)s!["server"]!));   // the Gateway has none to add here, and is asked
         Assert.Contains(servers[2]!["problems"]!.AsArray(), p => ((string)p!).Contains("Replication 'old' is left out"));
+    }
+
+    [Fact]
+    public async Task The_nodes_a_server_sends_come_with_the_graph_with_what_each_reads_and_writes()
+    {
+        var (_, body) = await Get("/api/lineage");
+
+        var node = Assert.Single(LineageJson.ReadDefinitions(body));
+        Assert.Equal((Copy.Id, Crm, Warehouse), (node.Id, Assert.Single(node.Node.Reads).Table, Assert.Single(node.Node.Writes).Table));
+        Assert.Equal("bigint", Assert.Single(node.Node.Writes[0].Columns).Type);
     }
 
     [Fact]

@@ -2652,3 +2652,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A Sync package's lineage names tables by slot
 
 - **Changed: a Sync package's `lineage/design.json` names each table by the slot its connection becomes, and describes each mapping as a node of the dependency graph.** The Runner names the tables with the connection the channel binds to the slot, so the Lineage page shows the databases a channel really uses and a run joins its table whatever the channel binds. The file gains `project` and `nodes`: for each mapping, the tables it reads with their columns and the table it writes with its columns, types and key. A read slot a channel leaves unbound takes its production channel's binding in the Lineage page, as a run does. A relationship's joined table is now an edge into the target, and its columns no longer show as columns of the source table. What to do: build and publish a sync project again.
+
+## The Lineage page lists what each definition reads and writes
+
+- **New: a Runner's lineage has a `definitions` list.** For each version a channel serves, it holds every definition of the package (a Build model, a replication mapping, an entity model) with the tables it reads and writes, named as in the graph. `GET /api/v1/lineage` on a Runner, `GET /api/lineage` on the console and the operation `lineage show` send it, and the console's Lineage page lists it under the graph. What to do: nothing; a package published before without a `nodes` section in `lineage/design.json` adds no entry until it is built and published again.

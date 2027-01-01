@@ -32,16 +32,17 @@ public static class RunnerDeploymentLineage
     /// </summary>
     public static (LineageGraph Graph, List<string> Problems) BuildWithProblems(StateDatabase state, string group, TimeSpan lease, int runsPerPackage = RunsPerPackage)
     {
-        var (graph, problems, _) = BuildWithDesign(state, group, lease, null, runsPerPackage);
+        var (graph, problems, _, _) = BuildWithDesign(state, group, lease, null, runsPerPackage);
         return (graph, problems);
     }
 
     /// <summary>
     /// <see cref="BuildWithProblems"/> and the design lineage of the packages (plan 18 G18): for each channel's active version of a package that carries <see cref="PackageLineage.Path"/> (Build's models and column edges, Sync's
     /// replications), its graph, with a table named by its slot named by the connection the channel binds (<paramref name="connectionOf"/> finds the runner's connection by name; null names them by the slot), joined with the deployment;
+    /// the nodes of the dependency graph the file describes, each in the channel's implicit deployment and naming its tables as the graph does, so two definitions meet where their resolved table ids are the same and nowhere else;
     /// and the runs along it: the newest run of a task that reported writing a table, laid on the edges into the table and its columns. A package whose graph does not read, or would close a circle, is left out and named in the problems.
     /// </summary>
-    public static (LineageGraph Graph, List<string> Problems, IReadOnlyList<EdgeRun> Runs) BuildWithDesign(StateDatabase state, string group, TimeSpan lease, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, int runsPerPackage = RunsPerPackage,
+    public static (LineageGraph Graph, List<string> Problems, IReadOnlyList<EdgeRun> Runs, IReadOnlyList<DependencyNode> Nodes) BuildWithDesign(StateDatabase state, string group, TimeSpan lease, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, int runsPerPackage = RunsPerPackage,
         Func<DbDataKit.Dialect.ReleaseChannelList>? channels = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(group);
@@ -145,16 +146,17 @@ public static class RunnerDeploymentLineage
         var problems = new List<string>();
         var taskLineage = Current(new TaskLineageStore(state).Read(), problems);
         var graph = OutsideSystems(new LineageGraph(nodes.Values, edges), taskLineage, group, kind, packages, problems);
-        graph = PackageDesigns(graph, state, publisher, group, kind, packages, connectionOf, problems);
-        return (graph, problems, DesignRuns(graph, state, taskLineage, packages));
+        var (designed, definitions) = PackageDesigns(graph, state, publisher, group, kind, packages, connectionOf, problems);
+        return (designed, problems, DesignRuns(designed, state, taskLineage, packages), definitions);
     }
 
     /// <summary>
     /// Lays beside <paramref name="graph"/> the design lineage each package's active versions carry (<see cref="PackageLineage"/>): one graph per channel that serves a version with the file, its slots named by what that channel binds them to.
     /// </summary>
-    private static LineageGraph PackageDesigns(LineageGraph graph, StateDatabase state, DefinitionPublisher publisher, string group, string kind, IEnumerable<string> packages, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
+    private static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) PackageDesigns(LineageGraph graph, StateDatabase state, DefinitionPublisher publisher, string group, string kind, IEnumerable<string> packages, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
     {
         var payloads = new PayloadStore(state);
+        var definitions = new List<DependencyNode>();
         foreach (var name in packages.Order(StringComparer.Ordinal))
             foreach (var head in publisher.HeadsOf(kind, name).OrderBy(h => h.Channel, StringComparer.Ordinal))
             {
@@ -171,9 +173,11 @@ public static class RunnerDeploymentLineage
                         foreach (var slot in publisher.ResolveSlots(kind, name, head.Channel, stored.Content).Where(r => r.Source == SlotSource.Inherited))
                             bound[slot.Slot] = slot.BoundTo!;
                     var slotProblems = new List<string>();
-                    var design = PackageLineage.Resolve(PackageLineage.Read(text, $"{PackageLineage.Path} of {where}"),
+                    var (read, descriptions) = PackageLineage.ReadDocument(text, $"{PackageLineage.Path} of {where}");
+                    var (design, nodes) = PackageLineage.ResolveNodes(read, descriptions,
                         slot => connectionOf is not null && bound.TryGetValue(slot, out var connection) ? Find(connectionOf, connection) : null, slotProblems, LineageIdentity.ImplicitDeployment(group, head.Channel));
                     graph = LineageGraph.Merge([graph, design]);
+                    definitions.AddRange(nodes);
                     problems.AddRange(slotProblems.Select(p => $"{where}: {p}"));
                 }
                 catch (Exception ex) when (ex is LineageGraphException or IOException or InvalidOperationException)
@@ -181,7 +185,7 @@ public static class RunnerDeploymentLineage
                     problems.Add($"The design lineage of {where} is left out: {ex.Message}");
                 }
             }
-        return graph;
+        return (graph, definitions);
 
         static DbDataKit.Connections.ConnectionDefinition? Find(Func<string, DbDataKit.Connections.ConnectionDefinition?> connectionOf, string connection)
         {

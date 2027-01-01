@@ -89,6 +89,19 @@ export interface LineageBlock {
   stops: { id: string; name: string; kind: string; depth: number }[]
 }
 
+/** A node of the dependency graph (`LineageJson.WriteDefinitions`): a definition that runs, with the tables it reads and writes named as the graph names them, and what its runs are recorded under. */
+export interface LineageDefinition {
+  id: string
+  project: string
+  kind: string
+  name: string
+  /** A table's `columns`, or an entity model's `attributes`, by id. */
+  reads: Record<string, { columns?: string[]; attributes?: string[] }>
+  /** A table's columns with their types and its key, by id; an entity model has neither. */
+  writes: Record<string, { columns?: Record<string, string>; key?: string[] }>
+  reports: { job?: string; expected_every?: string; max_runtime?: string; max_lag?: string; freshness?: string }
+}
+
 /** The joined graph of the servers and what each said. `error` is set when their graphs cannot be joined. Nodes whose datasets have checks carry `properties.check_status` (`blocked`, `fail`, `error` or `pass`), and `blocks` lists what each block stops. */
 export interface LineageAnswer extends LineageGraphDoc {
   fingerprint: string
@@ -96,6 +109,8 @@ export interface LineageAnswer extends LineageGraphDoc {
   blocks?: LineageBlock[]
   /** The newest run of each edge the servers know (plan 18 G10b): a failed one is marked on its line. */
   runs?: LineageRunDoc[]
+  /** The definitions that run on the servers; two meet where they name one table. */
+  definitions?: LineageDefinition[]
   error?: string
 }
 
