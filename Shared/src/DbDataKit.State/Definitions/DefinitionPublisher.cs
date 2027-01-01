@@ -515,6 +515,19 @@ public sealed partial class DefinitionPublisher
             transaction.Commit();
         });
 
+    /// <summary>
+    /// Holds the version <paramref name="version"/> staged in the channel from activating by itself, with <paramref name="reason"/> as what it waits for, and logs the hold. False, changing nothing, when the channel no longer has
+    /// that version staged (another caller activated or replaced it).
+    /// </summary>
+    public bool HoldStaged(string kind, string name, string channel, int version, string reason, string by) =>
+        Run(kind, name, channel, scope =>
+        {
+            if (ReadHead(scope.Connection, scope.Transaction, kind, name, channel)?.Staged != version) return false;
+            PutHold(scope.Connection, scope.Transaction, kind, name, channel, version, reason, by, scope.Now);
+            Log(scope.Connection, scope.Transaction, "hold", kind, name, channel, version, by, scope.Now, "hold: " + reason);
+            return true;
+        });
+
     // ---- reading
 
     /// <summary>The wait a publisher asked of the version staged in the channel, or null when the staged version activates by itself (or nothing is held).</summary>

@@ -1115,14 +1115,4 @@ started these foundational tasks of phases 1 and 2, and phase 3's tasks (the key
 
 ## Proposed decisions
 
-### RELEASES-P1: A staged version that breaks a reader waits for an administrator (awaiting the owner)
-
-Ada publishes `erp-copy` version 2, which stops copying `amount`, to `prod` in the integration kind's default mode, `stage`. `sales-dw`'s model
-`fct_orders` reads `amount`. A staged version normally activates by itself once every Runner has prepared it. The compatibility check holds a move
-to serve until someone confirms it, and a staged version that activates by itself has nobody to confirm.
-
-- Option A (built, recommended): the publish is stored with a hold that names `fct_orders` and `amount`, so version 2 waits on the Packages screen.
-  An administrator's activation is checked again; it answers the warning and goes ahead with `confirm_compatibility: true`. A version staged with
-  no finding is not checked again when it activates by itself, even if a reader was published while it was being prepared.
-- Option B: the publish to stage is refused like a publish to serve until confirmed, and a confirmed version then activates by itself.
-- Option C: option A, and the Runner's automatic activation runs the check again, holding a version whose readers changed while it was prepared.
+None.

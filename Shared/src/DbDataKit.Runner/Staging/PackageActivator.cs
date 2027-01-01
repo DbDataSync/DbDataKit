@@ -22,6 +22,13 @@ public sealed class ActivationOptions
     public string Service { get; init; } = "runner";
 
     public ILogger? Logger { get; init; }
+
+    /// <summary>
+    /// The compatibility check of an automatic activation: for the package, the channel and the staged version, the warning naming the readers it breaks, or null when it breaks none. A warning holds the version behind it
+    /// for a person's confirmation in place of activating it. Null: an automatic activation is not checked.
+    /// Design: docs/publishing.md#a-move-that-breaks-a-reader
+    /// </summary>
+    public Func<string, string, int, string?>? CompatibilityWarning { get; init; }
 }
 
 /// <summary>Who asks for an activation and on what terms.</summary>
@@ -143,6 +150,14 @@ public sealed class PackageActivator
                     return new ActivationOutcome(ActivationState.AlreadyDone, now.Active, losses, [], $"Another runner activated '{name}' first.", progress);
                 return new ActivationOutcome(ActivationState.NotReady, null, losses, [], $"Version {staged} of '{name}' is not ready everywhere: {progress.Describe()}.", progress);
             }
+        }
+
+        // the readers are checked again once a version would serve by itself: one published while the version was staged holds it for a person's confirmation
+        if (request.Mode == ActivationMode.Automatic && _options.CompatibilityWarning?.Invoke(name, channel, staged) is { } warning)
+        {
+            var reason = warning + " An administrator's activation with confirm_compatibility: true serves it";
+            _publisher.HoldStaged(Kind, name, channel, staged, reason, request.Actor);
+            return new ActivationOutcome(ActivationState.Held, null, losses, [], $"Version {staged} of '{name}' waits for an administrator to activate it: {reason}.");
         }
 
         var busy = await WaitForRunsAsync(name, channel, request.Actor, ct).ConfigureAwait(false);

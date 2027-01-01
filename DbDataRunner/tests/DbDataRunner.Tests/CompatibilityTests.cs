@@ -131,4 +131,44 @@ public sealed class CompatibilityTests
         var back = Assert.Single(CompatibilityJson.Read(check["findings"]));
         Assert.Equal(("customer_id", ColumnChanges.Retyped, "text", "bigint"), (back.Column, back.Change, back.TypeBefore, back.TypeAfter));
     }
+    [Fact]
+    public async Task A_staged_version_whose_reader_was_published_while_it_was_staged_does_not_activate_by_itself_and_waits_behind_a_hold_naming_the_reader()
+    {
+        await using var h = new RunnerHarness(staging: true);
+        WriteConnection(h, "erp", EngineNames.SqlServer);
+        WriteConnection(h, "dw", EngineNames.Postgres);
+        var service = new RunnerPublishing(h.State);
+        async Task<PublishOutcome> Put(FakePackage package, PublishMode mode)
+        {
+            foreach (var bytes in package.Files.Values) await service.StoreArtifactAsync(FakePackage.Sha(bytes), new MemoryStream(bytes), null, RunnerActor.Local());
+            return service.Publish(new PublishInput(package.Name, package.Manifest(), [.. package.Files.Select(f => new PublishFile(f.Key, FakePackage.Sha(f.Value), f.Value.Length, null))], Channel, mode), RunnerActor.Local());
+        }
+        service.Bind("erp-copy", Channel, new Dictionary<string, string> { ["erp"] = "erp", ["warehouse"] = "dw" }, null, RunnerActor.Local());
+        service.Bind("sales-dw", Channel, new Dictionary<string, string> { ["warehouse"] = "dw" }, null, RunnerActor.Local());
+
+        // version 1 serves; version 2, which stops copying amount, is staged while nothing reads amount, so it is staged with no hold
+        await Put(Package("erp-copy", "1", Copy(Orders), "erp", "warehouse"), PublishMode.Serve);
+        var staged = await Put(Package("erp-copy", "2", Copy([.. Orders.Where(c => c.Item1 != "amount")]), "erp", "warehouse"), PublishMode.Stage);
+        Assert.Null(service.Publisher.HoldOf(RunnerPublishing.Kind, "erp-copy", Channel));
+
+        // then sales-dw, whose fct_orders reads amount, is served before the runners have prepared version 2
+        await Put(Package("sales-dw", "1", Lineage("sales-dw", "build-model", "fct_orders", ("warehouse", EngineNames.Postgres, "staging.orders"), ["order_id", "amount"],
+            ("warehouse", EngineNames.Postgres, "mart.fct_orders"), [("order_id", "bigint"), ("amount", "numeric(18,2)")]), "warehouse"), PublishMode.Serve);
+
+        // once every runner is ready, the activation checks the readers again and holds the version for a person
+        await h.StartAsync();
+        var hold = await h.WaitAsync(() => Task.FromResult(service.Publisher.HoldOf(RunnerPublishing.Kind, "erp-copy", Channel)), "the staged version to be held by the compatibility check", 90);
+        Assert.Equal(staged.Version, hold.Version);
+        Assert.Contains("'fct_orders' of 'sales-dw'", hold.Reason);
+        Assert.Contains("confirm_compatibility", hold.Reason);
+        await h.TicksAsync(2);
+        Assert.Equal(1, service.Publisher.Head(RunnerPublishing.Kind, "erp-copy", Channel)!.Active);
+        var (_, described) = await h.GetAsync("/api/v1/definitions/integration/erp-copy");
+        Assert.Contains("fct_orders", (string)described!["staging"]![0]!["hold"]!);
+
+        // an administrator who read the warning activates it
+        var (activated, moved) = await h.CallAsync(HttpMethod.Post, "/api/v1/definitions/integration/erp-copy/activate", ServerRole.Admin, new { channel = Channel, confirm_compatibility = true });
+        Assert.True(activated == HttpStatusCode.OK, moved?.ToJsonString());
+        Assert.Equal(staged.Version, service.Publisher.Head(RunnerPublishing.Kind, "erp-copy", Channel)!.Active);
+    }
 }
