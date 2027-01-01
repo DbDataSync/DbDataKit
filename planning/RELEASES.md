@@ -419,7 +419,7 @@ The sections of each file (added, from the examples):
 | D11 | added | Retiring a deployment stops its serving and its scheduled runs. Its data is never deleted. Objects it made in a source database, such as replication slots, triggers and change tables, are listed, with the SQL to remove them offered for approval. |
 | D12 | open | Which of today's separate approvals a deployment's approval replaces: console releases, trusted code, app files, a Build plan, a Store contract change (removing or retyping columns), action grants. Some of these show SQL that depends on the live database, so they cannot all be approved when a release is cut. |
 | D13 | agreed | A connection file on a Runner's own disk with the same name as a connection the deployment sends does not override it: the deployment is refused and says why. The console's configuration decides. |
-| D14 | added | A Runner keeps a copy of each connection for each deployment and revision. Changing a connection's login uses a new vault path, so an earlier revision keeps its old login. |
+| D14 | agreed | A deployment refers to a named connection; it does not hold a connection of its own. Changing a named connection, such as its login, changes it for every deployment that uses it. The copy of requirement D2 is a record of what was sent. There is no copy of a connection per deployment or revision. |
 | D15 | added | A connection parameter may have a different value for each service group, because each zone has its own vault, and reading and writing use different logins. |
 | D16 | added | A deployment may set each task's schedule and inputs, so that two deployments of one release need not run at the same time. |
 | D17 | added | Until there is a permission design, approving a deployment needs the administrator role on every service group it names. |
@@ -521,6 +521,10 @@ mapping, a Runner trigger can run a whole Sync task before the build starts.
 Whether integration tasks and entity models run in the same engine as the other kinds, for lineage and shared features, is open.
 
 ### Slim dev and test environments (a later design)
+
+A slim deployment that reads a table of another deployment needs a link between them: a database view, an external table, or a shared link
+definition. The link is owned, and rebuilt when either side changes. Its design is part of this section, because slim deployments are a special
+case that exists to copy less data (decision 2, agreed).
 
 This design covers, and is meant to make possible, dev and test deployments that are slim or partly virtualized. It carries forward the open design
 of CHANNELS, "How a test refresh reads the models it does not build, and where Build's test target is", and replaces it and CHANNELS-4's approach.
@@ -807,11 +811,10 @@ agreed.
    outside deployments.
    Suggested, not agreed: drafts and previews also take their model instances from it, a preview is the app of such a deployment, and "tried
    here when no channel is named" becomes the workspace's default development deployment.
-2. **The unit of one approval and one switch when a change spans deployments.** Requirement P8 no longer makes dependents follow the owner through
-   copied connections. Three cases still change several deployments at once: moving an owner's tables when dependents share its database, a change
-   to a connection that many deployments use (it takes effect in each only when it gets a new revision), and one app release into fifty team
-   deployments (fifty upgrades). Suggestion: name a larger unit, a change of one or more deployment revisions with one approval view and one switch;
-   say who approves a change that spans deployments of different owners, and that going back from a change reverts all its revisions.
+2. **Changes that span deployments.** Answered: no new unit. One app release deployed several times is upgraded by a new revision of each
+   deployment. A named connection is changed once, for every deployment that uses it (requirement D14). The one case left, a slim deployment that
+   reads a table of another deployment, needs a link between them, such as a view, an external table or a shared link definition, owned and
+   rebuilt when either side changes; it is designed with [slim dev and test environments](#slim-dev-and-test-environments-a-later-design).
 3. **Refuse or warn.** Requirements G4, P3 and P7, the `requires` conditions and the kind table's rule on host names refuse, with an
    administrator's override; D10, I3 and writing production's data warn and record the confirmation. `docs/architecture.md`, "Risky actions",
    refuses only what access does not allow or what cannot work. Suggestion: one rule for all of them. A failed check is a finding the approver sees,
