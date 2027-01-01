@@ -488,6 +488,18 @@ database. Nobody chose a database over schemas; the PostgreSQL problem comes fro
 | 6. A Sync replication keeps the unchanged tables current in a second database | `dw_test` | `dw_test` | yes | a second project; copying only changed rows needs change tracking on `dw` |
 | 7. An administrator restores a copy of production as `dw_test`, outside the suite | `dw_test` | `dw_test` | yes | as old as its last restore; holds all of production's data |
 
+Option 1 is new work in Build: a second slot for production's target, declared `access: read`, which `test` leaves unbound so that it reads
+production with the read login and warns; a copy step the refresh generates for each unchanged model and each mapped model a changed model reads,
+with that read slot as its origin; and the task that makes `dw_test`. The read slot and the copy step open their connections through the Runner's
+call `ResolveConnection`, which a task on hosted connections cannot call, so this step moves with Build's runs at the SANDBOX step for hosted
+connections. For the login to stay out of `dw`, `dw_test` needs an account of its own with no rights in `dw`.
+
+Option 6 needs the replication's tables listed by hand, or generated from the Build project's unchanged and mapped models, which is new work. Copying
+only changed rows needs change tracking on `dw`'s tables, turned on by its administrator (on PostgreSQL, `wal_level = logical`, which needs a restart),
+or a column that only grows; a model that Build rebuilds in full on every refresh is copied whole each time. It suits large tables once change
+tracking is on. A team that restores copies (option 7) can still point a test deployment at a restored `dw_test`, and copies then bring its unchanged
+tables up to date.
+
 Option 5's costs: a native model is never lowered, so the rename cannot reach it and it writes where its SQL says; Build's tracking tables are
 shared with production unless they are renamed too; the write login needs the right to create schemas; on PostgreSQL a name is at most 63
 characters, so a suffix can make a name too long; the tables take production's backups and space.
