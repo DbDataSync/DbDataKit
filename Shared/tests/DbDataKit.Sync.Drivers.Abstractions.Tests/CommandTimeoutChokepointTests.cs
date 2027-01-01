@@ -33,7 +33,7 @@ public sealed class CommandTimeoutChokepointTests
         "Shared/src/DbDataKit.Sync.Drivers.MsSql",
         "Shared/src/DbDataKit.Sync.Drivers.Postgres",
         "Shared/src/DbDataKit.Sync.Scripting",
-        "DbDataSync/src/DbDataKit.Sync.Engine",
+        "Shared/src/DbDataKit.Sync.Engine",
         "Shared/src/DbDataKit.Sync.Verification",
     ];
 
@@ -71,7 +71,7 @@ public sealed class CommandTimeoutChokepointTests
     }
 
     /// <summary>Walks up from the test binary to the root of the repository (the folder holding <c>DbDataKit.slnx</c>): the scanned folders are
-    /// the shared Sync libraries under <c>Shared/src</c> and Sync's own drivers and engine under <c>DbDataSync/src</c>.</summary>
+    /// the Sync libraries, drivers and engine under <c>Shared/src</c>.</summary>
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

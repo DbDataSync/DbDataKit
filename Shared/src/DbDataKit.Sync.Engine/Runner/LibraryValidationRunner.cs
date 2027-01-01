@@ -287,6 +287,7 @@ public static class LibraryValidationRunner
     private static string DefaultSchema(string driverType) => driverType switch
     {
         DriverIds.MsSql => "dbo",
+        DriverIds.DuckDb => "main",
         _ => "public",
     };
 

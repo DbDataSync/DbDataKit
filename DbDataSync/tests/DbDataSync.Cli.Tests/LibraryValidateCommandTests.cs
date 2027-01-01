@@ -83,7 +83,7 @@ public sealed class LibraryValidateCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task Validate_ForADuckDbConnection_FailsCleanlyNamingThatThereIsNothingToStageOrWrite()
+    public async Task Validate_ForADuckDbConnection_WithoutTheEngineInstalled_FailsCleanly()
     {
         SaveConnection(new ConnectionInput
         {
@@ -96,10 +96,9 @@ public sealed class LibraryValidateCommandTests : IDisposable
         var exitCode = await LibraryCommand.RunAsync(
             ["validate", EngineNames.DuckDb, "--connection", "duckdb-conn", "--repo", _root]);
 
-        // DuckDbDriver.StagingProviders/.Writers are both empty — the phase's own explicit "not built"
-        // boundary (only a static IL-surface check applies to DuckDb, not the deep, connection-scoped
-        // one) — this must be a clean, specific failure, not a crash or an IndexOutOfRangeException from
-        // `driver.StagingProviders[0]`.
+        // the DuckDB engine is a library this repository has not installed, so the check stops at building
+        // the connection with a message naming it, not a crash (a replication into a DuckDB file, with the
+        // engine present, is DuckDbTargetTests in DbDataKit.Sync.Engine.Tests)
         Assert.Equal(1, exitCode);
     }
 
