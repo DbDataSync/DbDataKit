@@ -271,6 +271,8 @@ public sealed partial class WorkspaceBuilds : IDisposable
                 Finish(row, folder, started, dirty, current, null, stopping.IsCancellationRequested ? WorkspaceBuildStatus.Canceled : WorkspaceBuildStatus.Failed, why, bun);
                 return;
             }
+            // the app's node of the dependency graph, a file of its package (docs/lineage.md, "Nodes of what a Gateway serves")
+            if (outcome.Succeeded) DbDataKit.Deploy.GatewayBuildNodes.WriteApp(Path.Combine(folder, "app"), PackageArtifacts.NameOf(NameOf(row.Project)), outcome.Manifest!);
             var summary = outcome.Succeeded
                 ? $"Built {outcome.Manifest!.Name} {outcome.Manifest.Version}: {outcome.Files} files."
                 : outcome.Errors.FirstOrDefault(e => !e.StartsWith("The build failed", StringComparison.Ordinal))?.Trim() ?? "The build failed.";

@@ -293,8 +293,6 @@ public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerabl
     /// </summary>
     public IReadOnlyList<DependencyNode> Definitions(List<string> notes)
     {
-        if (nodeFiles is null) return [];
-        var sources = options().DataSources;
-        return GatewayDefinitionNodes.Resolve(group, nodeFiles(), slot => ServingSlots.DataSourceOf(slot, sources.Keys) is { } source ? GatewayLineageGraph.ConnectionOf(sources, resolve, source) : null, notes);
+        return nodeFiles is null ? [] : GatewayDefinitionNodes.Served(group, nodeFiles(), options().DataSources, resolve, notes);
     }
 }

@@ -1,3 +1,4 @@
+using DbDataKit.Dialect;
 using System.Text.Json.Nodes;
 
 namespace DbDataKit.Lineage;
@@ -130,7 +131,7 @@ public static class PackageNodeJson
         foreach (var (id, read) in Section(node, "reads", where))
         {
             if (read is not JsonObject r) throw new LineageGraphException($"{where}.reads.{id} is not an object.");
-            if (!IsTable(id) && !IsReference(id)) throw new LineageGraphException($"{where}.reads has `{id}`, which is neither a table (`engine://...`), a node of a project (`<project>/<kind>:<name>`) nor a definition (`<kind>:<name>`).");
+            if (!IsTable(id) && !IsReference(id)) throw new LineageGraphException($"{where}.reads has `{id}`, which is neither a table (`engine://...`), a node (`<project>/<kind>:<name>` or `dbdatakit://...`) nor a definition (`<kind>:<name>`).");
             if (IsTable(id)) reads.Add(new TableRead(id, List(r, "columns", $"{where}.reads.{id}")));
             else entityReads.Add(new EntityModelRead(id, List(r, "attributes", $"{where}.reads.{id}")));
         }
@@ -139,7 +140,7 @@ public static class PackageNodeJson
         foreach (var (id, write) in Section(node, "writes", where))
         {
             if (write is not JsonObject w) throw new LineageGraphException($"{where}.writes.{id} is not an object.");
-            if (!IsTable(id) && !IsReference(id)) throw new LineageGraphException($"{where}.writes has `{id}`, which is neither a table (`engine://...`), a node of a project (`<project>/<kind>:<name>`) nor a definition (`<kind>:<name>`).");
+            if (!IsTable(id) && !IsReference(id)) throw new LineageGraphException($"{where}.writes has `{id}`, which is neither a table (`engine://...`), a node (`<project>/<kind>:<name>` or `dbdatakit://...`) nor a definition (`<kind>:<name>`).");
             if (!IsTable(id)) { entityWrites.Add(new EntityModelWrite(id)); continue; }
             if (w["columns"] is not JsonObject columns) throw new LineageGraphException($"{where}.writes.{id} has no `columns` object.");
             var written = new List<WrittenColumn>();
@@ -155,10 +156,11 @@ public static class PackageNodeJson
             new NodeReports(Report("job"), Report("expected_every"), Report("max_runtime"), Report("max_lag"), Report("freshness")), entityReads, entityWrites);
     }
 
-    // a table is named by its package-lineage id, which has a scheme; an entity model by its package reference, which has none
-    private static bool IsTable(string id) => id.Contains("://", StringComparison.Ordinal);
+    // a table is named by its package-lineage id, which has a scheme; another node by its package reference or its definition name, which have none, or, once a server has named it in its deployment, by its suite id (dbdatakit://)
+    private static bool IsTable(string id) => id.Contains("://", StringComparison.Ordinal) && !id.StartsWith(LineageSchemes.Suite, StringComparison.Ordinal);
 
-    private static bool IsReference(string id) => LineageIdentity.TryPackageReference(id, out _, out _, out _) || GatewayNodes.TryDefinitionReference(id, out _, out _);
+    private static bool IsReference(string id) =>
+        LineageIdentity.TryPackageReference(id, out _, out _, out _) || GatewayNodes.TryDefinitionReference(id, out _, out _) || LineageIdentity.TrySuiteObject(id, out _, out _, out _);
 
     private static JsonArray Texts(IEnumerable<string> values) => new([.. values.Select(v => (JsonNode?)JsonValue.Create(v))]);
 

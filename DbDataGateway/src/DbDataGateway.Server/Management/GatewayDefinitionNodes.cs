@@ -51,6 +51,13 @@ public static class GatewayDefinitionNodes
     }
 
     /// <summary>
+    /// The nodes <paramref name="files"/> describe as the Gateway group serves them: each slot is the data source of the same name (<see cref="ServingSlots.DataSourceOf"/>), named as the graph names that data source's tables
+    /// (<see cref="GatewayLineageGraph.ConnectionOf"/>, with <paramref name="resolve"/> reading its connection string).
+    /// </summary>
+    public static IReadOnlyList<DependencyNode> Served(string group, IEnumerable<GatewayNodeFile> files, IReadOnlyDictionary<string, Configuration.DataSourceOptions> dataSources, Func<string, string, string> resolve, List<string> problems) =>
+        Resolve(group, files, slot => ServingSlots.DataSourceOf(slot, dataSources.Keys) is { } source ? GatewayLineageGraph.ConnectionOf(dataSources, resolve, source) : null, problems);
+
+    /// <summary>
     /// The nodes the files describe, named in <paramref name="group"/>'s implicit deployment of each file's channel. A table of a slot is named by the data source <paramref name="dataSourceOfSlot"/> gives for it (the one of the slot's
     /// name, <see cref="ServingSlots.DataSourceOf"/>). What a node reads of the Gateway by definition name (<see cref="GatewayNodes.DefinitionReference"/>) is named by the node it is: a semantic model by the node of that name in the same
     /// channel, or by the graph's serving node of the model when no version there carries one; an entity model by the node of its model package in production, where the Gateway serves entity models. A file that cannot be read is left out and said
