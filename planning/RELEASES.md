@@ -217,7 +217,7 @@ What each kind does, taken from the rules that ask about production today (`docs
 | # | Status | Requirement |
 | --- | --- | --- |
 | L1 | agreed | An install starts with one lifecycle, named `default`. |
-| L2 | agreed | Everything stored allows for several lifecycles from the start: every file, definition, table, database join and unique key that would otherwise need more detail or restructuring later. |
+| L2 | agreed | Everything stored allows for several lifecycles: every file, definition, table, database join and unique key that would otherwise need more detail or restructuring later. Files allow for them from phase 1; stored records are re-keyed in phase 6, where a record carries its deployment and so its lifecycle, together with CHANNELS' stable channel id (owner: the deferral is fine). Until then an install has one lifecycle. |
 | L3 | added | A channel is identified by its lifecycle and its name, so two lifecycles may each have a `prod` with its own rules. Each lifecycle is a file of its own, `lifecycles/<name>.yaml`. |
 | L4 | agreed | A deployment names its lifecycle and channel. `may_read` and `requires` refer to channels of the same lifecycle, so a condition on `test` is met only in that lifecycle's `test`. A Runner group or Gateway group lists the lifecycle and channel pairs it serves. |
 | L5 | added | While there is one lifecycle, screens and commands do not ask for it. |
@@ -629,12 +629,12 @@ does not start a phase.
 
 | # | Phase | Done when |
 | --- | --- | --- |
-| 1 | Words, file format rules, the identifying keys and the description of a graph node (requirement O2); the lifecycle in every stored record that names a channel (requirements L1 to L5); `release/1` renamed and the Workspace server's settings file moved off `workspace/N` (requirements R10 and F8, built) | `docs/formats.md` states requirements F1 to F3; the keys and the node description are written down |
+| 1 | Words, file format rules, the identifying keys and the description of a graph node (requirement O2); the lifecycle file (requirements L1, L3 to L5); `release/1` renamed and the Workspace server's settings file moved off `workspace/N` (requirements R10 and F8, built) | `docs/formats.md` states requirements F1 to F3; the keys and the node description are written down |
 | 2 | Workspaces and projects | one repository holds two projects of different kinds, each edited, checked and built |
 | 3 | Dependencies: one way to declare what a definition reads, needs and offers; column-level compatibility checks; lineage across projects of every kind and referenced workspaces | a change that removes a column another project (of any kind) reads is a warning naming the project that reads it, and goes ahead only when confirmed; no second dependency mechanism is left for what this one covers |
 | 4 | Sync and Build | a Build project's run runs a scheduled replication mapping in order, and no Build copy step remains |
 | 5 | Releases | a release is cut, and shows its contents, suggested version and changes |
-| 6 | Deployments: each is its own namespace for every kind of definition, apps, agents and actions included; approval, with the trust policy changes a deployment needs (requirement D21); the kept copy. A release has no needs yet, and each deployment has its own database. Today's Releases screen is removed. | one release runs as two deployments on one service group, on different versions |
+| 6 | Deployments: each is its own namespace for every kind of definition, and every stored record that names a channel is re-keyed by deployment, which names its lifecycle (requirement L2), apps, agents and actions included; approval, with the trust policy changes a deployment needs (requirement D21); the kept copy. A release has no needs yet, and each deployment has its own database. Today's Releases screen is removed. | one release runs as two deployments on one service group, on different versions |
 | 7 | Switching several service groups together | a revision that fills a slot with another connection, across a Gateway group and a Runner group, takes effect as one, and completes after a console restart |
 | 8 | Dependencies between deployments (filling needs, checking against what runs, compatibility checks against dependents), logical and physical names, model instances | an upgrade that removes a column another deployment reads warns, naming that deployment, and goes ahead only when confirmed; two deployments share one database |
 | 9 | Apps in portals across deployments | two team deployments serve the same app into one portal |
