@@ -134,7 +134,7 @@ public sealed class MixedVersionGroupTests : IDisposable
     private static StateModule RunnerV1(int compatible) => new("runner", StateScopeKind.Group, [RunnerModule.Module.Migrations[0]], compatibleWithPrevious: compatible);
 
     /// <summary>The runner module as the release that added the version columns made it (its first two migrations); later migrations have their own tests (definition formats: <see cref="DefinitionFormatTests"/>).</summary>
-    private static StateModule RunnerCurrent(int compatible) => new("runner", StateScopeKind.Group, RunnerModule.Module.Migrations.Take(2).ToList(), compatibleWithPrevious: compatible, retention: RunnerModule.Module.Retention);
+    private static StateModule RunnerCurrent(int compatible) => new("runner", StateScopeKind.Group, RunnerModule.Module.Migrations.Take(2).ToList(), compatibleWithPrevious: compatible, retention: RunnerModule.Module.Retention.Take(1).ToList());   // the rule on the instances: the later tables are not in these migrations
 
     private void InsertOldRunner(StateDatabase old)
     {
