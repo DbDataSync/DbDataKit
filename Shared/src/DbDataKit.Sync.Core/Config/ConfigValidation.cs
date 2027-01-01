@@ -412,6 +412,47 @@ public static class ConfigValidation
                 "that are not in its column mappings. Map them, or take them out of the primary key.");
     }
 
+    /// <summary>
+    /// A mapping of several sources keeps their rows apart by a source column: it declares one, lists its columns (the source column is added to them), and neither maps a
+    /// column onto the source column nor divides its reload into segments, because a pass of one source replaces exactly the rows carrying that source's name. Each source has
+    /// a name of its own (<see cref="MappingSources.NameOf"/>).
+    /// Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
+    /// </summary>
+    public static void ValidateSourceColumn(ReplicationTaskConfig task, TableMappingConfig mapping)
+    {
+        var column = mapping.SourceColumn;
+        if (column is null)
+        {
+            if (mapping.Sources.Count > 1)
+                throw new ConfigValidationException(
+                    $"Table mapping '{mapping.Name}' reads {mapping.Sources.Count} sources into one table and declares no sourceColumn. " +
+                    "Declare one, such as sourceColumn: {name: source_id, type: varchar(32)}: each row carries its source's name there, and it keeps each source's rows apart.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(column.Name))
+            throw new ConfigValidationException($"Table mapping '{mapping.Name}' declares a sourceColumn with no name.");
+        if (mapping.ColumnMappings.Count == 0)
+            throw new ConfigValidationException(
+                $"Table mapping '{mapping.Name}' declares the source column '{column.Name}' and lists no columns. List the columns it copies; the source column is added to them.");
+        if (mapping.ColumnMappings.Any(m => string.Equals(m.TargetColumn, column.Name, StringComparison.OrdinalIgnoreCase)
+                                            || (m.Relationship is null && string.Equals(m.SourceColumn, column.Name, StringComparison.OrdinalIgnoreCase))))
+            throw new ConfigValidationException(
+                $"Table mapping '{mapping.Name}' maps a column named '{column.Name}', which is its source column. The source column holds each row's source name; rename one of them.");
+        if (mapping.DefaultSegmenting.Count > 0)
+            throw new ConfigValidationException(
+                $"Table mapping '{mapping.Name}' declares the source column '{column.Name}' and divides its reload into segments. A pass of one source replaces that source's rows, " +
+                "which a segment cannot narrow; remove the default segmenting.");
+
+        var names = mapping.Sources.Select(s => MappingSources.NameOf(task, s)).ToList();
+        if (names.FirstOrDefault(n => n.Length == 0) is not null)
+            throw new ConfigValidationException($"Table mapping '{mapping.Name}' has a source with an empty name.");
+        var repeated = names.GroupBy(n => n, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
+        if (repeated is not null)
+            throw new ConfigValidationException(
+                $"Table mapping '{mapping.Name}' has two sources named '{repeated.Key}'. Give each source its own name; a source with none is named after its connection.");
+    }
+
     public static void ValidateSources(TableMappingConfig mapping)
     {
         for (var i = 0; i < mapping.Sources.Count; i++)

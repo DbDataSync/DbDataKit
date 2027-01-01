@@ -718,7 +718,7 @@ public class MappingProvisioner(
         // Scd2 needs the version columns in this plan, and the run that creates the table unattended
         // resolves the same way (see RunExecutor.EnsureTargetTableProvisionedAsync).
         var writerKind = PipelineResolution.Writer(task, mapping).Kind;
-        var provisioned = HistorizedProvisioning.Extend(columns, writerKind);
+        var provisioned = HistorizedProvisioning.Extend(ProvisioningColumnBuilder.WithSourceColumn(columns, mapping.SourceColumn), writerKind);
 
         ProvisioningRequest Request(string action) => new(
             action, target, ReaderKind: null, ReaderOptions: new Dictionary<string, string>(), provisioned,

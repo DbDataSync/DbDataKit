@@ -130,7 +130,7 @@ public static class CachedProvisioningPlan
         if (sourceColumns.Count == 0)
             return Unknown(ProvisioningActions.CreateTargetTable, "The mapping has no cache of its source columns (sourceColumns), so the columns to create are not known: refresh the mapping's columns first.");
         var (columns, warnings) = ProvisioningColumnBuilder.Build(sourceDialect, sourceColumns.WithKey(mapping.PrimaryKey), mapping.ColumnMappings);
-        var provisioned = HistorizedProvisioning.Extend(columns, PipelineResolution.Writer(task, mapping).Kind);
+        var provisioned = HistorizedProvisioning.Extend(ProvisioningColumnBuilder.WithSourceColumn(columns, mapping.SourceColumn), PipelineResolution.Writer(task, mapping).Kind);
 
         var table = cached.Tables.FirstOrDefault(t => string.Equals(t.Schema, target.Schema, StringComparison.OrdinalIgnoreCase) && string.Equals(t.Name, target.Table, StringComparison.OrdinalIgnoreCase));
         ProvisioningPlan plan;

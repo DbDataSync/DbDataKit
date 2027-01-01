@@ -47,4 +47,22 @@ public static class ProvisioningColumnBuilder
 
         return (columns, warnings);
     }
+
+    /// <summary>
+    /// The columns with the mapping's source column first, when it declares one: not null, of its stated type (a text column of <see cref="SourceColumnConfig.DefaultLength"/>
+    /// characters when none is stated), and the first column of the key when the table has one, so two sources' rows with the same key are two rows.
+    /// Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
+    /// </summary>
+    public static IReadOnlyList<ProvisioningColumn> WithSourceColumn(IReadOnlyList<ProvisioningColumn> columns, SourceColumnConfig? sourceColumn)
+    {
+        if (sourceColumn is null)
+            return columns;
+        var keyed = columns.Any(c => c.IsPrimaryKey);
+        var ordered = keyed && columns.Where(c => c.IsPrimaryKey).All(c => c.KeyOrdinal > 0);
+        return
+        [
+            new ProvisioningColumn(sourceColumn.Name, CanonicalType.String(SourceColumnConfig.DefaultLength), IsNullable: false, IsPrimaryKey: keyed, sourceColumn.Type, KeyOrdinal: ordered ? 1 : 0),
+            .. columns.Select(c => ordered && c.IsPrimaryKey ? c with { KeyOrdinal = c.KeyOrdinal + 1 } : c),
+        ];
+    }
 }

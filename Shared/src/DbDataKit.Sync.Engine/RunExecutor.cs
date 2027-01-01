@@ -390,11 +390,10 @@ public sealed class RunExecutor(
         {
             var task = configRepository.LoadReplicationTask(item.TaskName);
             var mapping = configRepository.LoadTableMapping(item.TaskName, item.MappingName);
-            if (mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
+            if (mapping.Sources.Count == 0 || mapping.Targets.Count != 1)
                 throw new ConfigValidationException(
                     $"Table mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and " +
-                    $"{mapping.Targets.Count} target(s) — DbDataKit.Sync.Engine only executes 1:1 " +
-                    "mappings in v1 (the config schema allows more for future fan-in/fan-out).");
+                    $"{mapping.Targets.Count} target(s); a mapping is run with one or more sources and one target.");
 
             long rowsRead;
             long rowsWritten;
@@ -629,6 +628,11 @@ public sealed class RunExecutor(
             return (0, 0);
         }
 
+        // a check compares one source's rows with the whole target, which holds every source's rows
+        if (mapping.Sources.Count != 1 || mapping.SourceColumn is not null)
+            throw new ConfigValidationException(
+                $"Table mapping '{mapping.Name}' reads {mapping.Sources.Count} source(s) into one table; a verification check compares a mapping of one source with its target.");
+
         var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
         var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
 
@@ -711,8 +715,56 @@ public sealed class RunExecutor(
         }
     }
 
+    /// <summary>
+    /// A pass of the mapping. A mapping of one source with no source column is one pass of that source. A mapping with a source column runs a pass of each source in turn, each
+    /// from its own position (the position is kept per source table), each writing only the rows that carry its name; a source that fails does not stop the others, and the run
+    /// fails afterwards naming each source that failed.
+    /// Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
+    /// </summary>
     private async Task<(long RowsRead, long RowsWritten, RunTiming? Timing, WatermarkChange? Watermark)> RunMappingAsync(
         ReplicationTaskConfig task, TableMappingConfig mapping, WorkItem item, CancellationToken cancellationToken)
+    {
+        if (mapping.SourceColumn is null && mapping.Sources.Count == 1)
+            return await RunSourceAsync(task, mapping, null, item, cancellationToken);
+
+        long read = 0, written = 0;
+        var failed = new List<(string Source, Exception Error)>();
+        foreach (var source in MappingSources.Of(task, mapping))
+        {
+            var single = mapping.WithOnlySource(source.Spec);
+            try
+            {
+                var (sourceRead, sourceWritten, _, _) = await RunSourceAsync(task, single, source.Name, item, cancellationToken);
+                read += sourceRead;
+                written += sourceWritten;
+            }
+            catch (Exception ex) when (ex is not (StateOwnerUnavailableException or OperationCanceledException or ConfigValidationException))
+            {
+                // recovery: one source's failure is its own; the others' passes go on, and the run fails afterwards with every failure as an inner exception
+                Log(item.RunId, LogSeverity.Error, $"'{mapping.Name}': the source '{source.Name}' failed: {DriverFailures.Describe(ex)} The mapping's other sources go on.");
+                failed.Add((source.Name, ex));
+            }
+            finally
+            {
+                // what a pass learnt of the target (its column cache, once provisioning looked) is the whole mapping's
+                mapping.TargetColumns = single.TargetColumns;
+            }
+        }
+
+        if (failed.Count > 0)
+            throw new AggregateException(
+                $"Table mapping '{mapping.Name}': {failed.Count} of {mapping.Sources.Count} sources failed ({string.Join("; ", failed.Select(f => $"'{f.Source}': {DriverFailures.Describe(f.Error)}"))}); " +
+                $"the other sources wrote {written} row(s).",
+                failed.Select(f => f.Error));
+        return (read, written, null, null);
+    }
+
+    /// <summary>
+    /// A pass of the one source of <paramref name="mapping"/>. <paramref name="sourceName"/> is the source's name when the mapping declares a source column: every row read gets it in
+    /// that column, and a writer that replaces a scope replaces only the rows with that name.
+    /// </summary>
+    private async Task<(long RowsRead, long RowsWritten, RunTiming? Timing, WatermarkChange? Watermark)> RunSourceAsync(
+        ReplicationTaskConfig task, TableMappingConfig mapping, string? sourceName, WorkItem item, CancellationToken cancellationToken)
     {
         var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
         var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
@@ -763,6 +815,12 @@ public sealed class RunExecutor(
         // watermark, InitialLoad) — the one case these readers no longer have anywhere to go with — so
         // without this check the failure would be whatever ReadChangesAsync's own internals do with a
         // null they were never written to expect, unrelated to what actually went wrong.
+        // Such a reader's first pass becomes a bulk load of the whole mapping, which waits on one position; a mapping of several sources keeps one position per source.
+        if (sourceName is not null && reader is IPositionCapturing)
+            throw new ConfigValidationException(
+                $"Table mapping '{mapping.Name}' reads its sources with '{reader.Kind}', whose first pass becomes a bulk load that waits on one position. " +
+                "A mapping with a source column reads each source with a reader that keeps its position as it reads, such as Watermark, or reloads it, such as BatchReload.");
+
         if (item.RunKind == RunKind.BulkLoad && reader is IPositionCapturing)
             throw new InvalidOperationException(
                 $"Table mapping '{mapping.Name}' has its Bulk Load reader set to '{reader.Kind}', which " +
@@ -919,10 +977,14 @@ public sealed class RunExecutor(
             // filters on its behalf rather than teaching it to. The writer still gets the mapping's
             // full columns unfiltered (its own call, below): a reload's segment can scope on any
             // column, not only a key one, so SegmentScope.Build there still needs the whole mapping.
-            var stagingColumnMappings = readerKind == GenericDriverKinds.KeyReconcile
+            IReadOnlyList<ColumnMapping> stagingColumnMappings = readerKind == GenericDriverKinds.KeyReconcile
                 ? KeyReconcileReader.KeyColumnMappings(
                     mapping.ColumnMappings, mapping.SourceColumns.WithKey(mapping.PrimaryKey).RequireAll(mapping.Name, "source"), mapping.Name)
                 : mapping.ColumnMappings;
+            // the source column is staged and written with the mapped ones; the reader never reads it, the pass adds it to each row
+            var writtenColumnMappings = MappingSources.Written(mapping);
+            if (sourceName is not null && mapping.SourceColumn is { } sourceColumn)
+                stagingColumnMappings = [.. stagingColumnMappings, writtenColumnMappings[^1]];
 
             // The hierarchy's "connection" level is always the target's — see HookResolution's doc.
             var targetConnectionConfig = configRepository.LoadConnection(target.ConnectionName);
@@ -1049,7 +1111,7 @@ public sealed class RunExecutor(
                 var segment = segments[segmentIndex];
                 var readerOptions = WithSegment(effectiveReader.Options, segment);
                 var cacheOptions = WithSegment(effectiveCache.Options, segment);
-                var writerOptions = WithSegment(passWriterOptions, segment);
+                var writerOptions = WithSegment(passWriterOptions, SourceScope(mapping, sourceName, segment));
                 var isLastSegment = segmentIndex == segments.Count - 1;
 
                 HookRenderContext Context(string? stagingQualified, long? rowsStaged, long? rowsWritten) => new(
@@ -1121,7 +1183,10 @@ public sealed class RunExecutor(
                             $"'{mapping.Name}': {dropped} row(s) dropped by a transform script."),
                         cancellationToken);
                 // the limit counts the rows that reach the stage, after the transforms dropped theirs: those are the rows the writer can write
-                var rows = rowLimit is { } cap ? transformed.AtMost(cap - totalRead, cancellationToken) : transformed;
+                var named = sourceName is not null && mapping.SourceColumn is { } column
+                    ? SourceNameRows.With(transformed, column.Name, sourceName, cancellationToken)
+                    : transformed;
+                var rows = rowLimit is { } cap ? named.AtMost(cap - totalRead, cancellationToken) : named;
 
                 await RunHooksAsync(
                     HookPoints.BeforeStage, hooksByPoint[HookPoints.BeforeStage], Context(null, null, null),
@@ -1173,7 +1238,7 @@ public sealed class RunExecutor(
                     try
                     {
                         written = await writer.ApplyAsync(
-                            targetConnection, target, staged, mapping.ColumnMappings, mapping.Name, mapping.TargetColumns,
+                            targetConnection, target, staged, writtenColumnMappings, mapping.Name, mapping.TargetColumns,
                             writerOptions, cancellationToken);
                         if (positionLogScope is not null)
                             await positionLogTracking!.FinishAsync(targetConnection, positionLogScope, positionLogDraft!, writerKind, cancellationToken);
@@ -1365,7 +1430,7 @@ public sealed class RunExecutor(
             var (columns, _) = ProvisioningColumnBuilder.Build(ResolveDialect(sourceDriver), sourceColumns.WithKey(mapping.PrimaryKey), mapping.ColumnMappings);
             var writerKind = PipelineResolution.Writer(task, mapping).Kind;
             var plan = await provisioner.PlanAsync(targetConnection, new ProvisioningRequest(
-                ProvisioningActions.CreateTargetTable, target, ReaderKind: null, ReaderOptions: new Dictionary<string, string>(), HistorizedProvisioning.Extend(columns, writerKind), writerKind), cancellationToken);
+                ProvisioningActions.CreateTargetTable, target, ReaderKind: null, ReaderOptions: new Dictionary<string, string>(), HistorizedProvisioning.Extend(ProvisioningColumnBuilder.WithSourceColumn(columns, mapping.SourceColumn), writerKind), writerKind), cancellationToken);
             if (plan.State == ProvisioningState.Missing)
                 throw new TargetTableMissingException(mapping.Name, $"{target.Database}.{target.Schema}.{target.Table}");
         }
@@ -1416,7 +1481,7 @@ public sealed class RunExecutor(
         // mapping that overrides its way onto Scd2 needs the version columns provisioned, and one that
         // overrides its way off them must not get them.
         var writerKind = PipelineResolution.Writer(task, mapping).Kind;
-        var provisioned = HistorizedProvisioning.Extend(columns, writerKind);
+        var provisioned = HistorizedProvisioning.Extend(ProvisioningColumnBuilder.WithSourceColumn(columns, mapping.SourceColumn), writerKind);
 
         ProvisioningRequest Request(string action) => new(
             action, target, ReaderKind: null, ReaderOptions: new Dictionary<string, string>(), provisioned,
@@ -1910,6 +1975,20 @@ public sealed class RunExecutor(
         {
             [Scd2Writer.NaturalKeyOption] = NaturalKeyDerivation.Format(derived),
         };
+    }
+
+    /// <summary>
+    /// The scope a source's pass writes in: the rows that carry the source's name, so a writer that replaces its scope replaces that source's rows and leaves the other sources'.
+    /// A pass with no source name keeps its own segment. A source's pass is never divided further: the mapping's validation refuses segmenting with a source column.
+    /// </summary>
+    private static BatchReloadSegment? SourceScope(TableMappingConfig mapping, string? sourceName, BatchReloadSegment? segment)
+    {
+        if (sourceName is null || mapping.SourceColumn is not { } column)
+            return segment;
+        if (segment is not (null or FullSegment))
+            throw new ConfigValidationException(
+                $"Table mapping '{mapping.Name}' declares the source column '{column.Name}', and this pass asks for the segment '{segment.Describe()}'; a pass of one source reads and replaces that whole source.");
+        return new ListSegment(column.Name, [sourceName]);
     }
 
     private static IReadOnlyDictionary<string, string> WithSegment(
