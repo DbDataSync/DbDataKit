@@ -960,9 +960,14 @@ Phasing:
 
 ## Tasks
 
-Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered.
+Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered. The owner has
+started these foundational tasks of phases 1 and 2.
 
-None now.
+| Task | What | Depends on | Size | Done when |
+| --- | --- | --- | --- | --- |
+| RELEASES-2 | `docs/formats.md` states requirements F1 to F3 as the rules for every new file format: `schema: name/N` first; `kind:` says what something is and `type:` is only for data types; keys in `snake_case`; names as keys where order does not matter, otherwise a list of entries with `name:`; a reference says what it points at. `scripts/check_formats.py` checks what it can of them for a format added from now on (at least the `schema:` line and `snake_case` keys), and lists today's formats that differ without failing on them. | none | S | the check's script tests show a new format that breaks a rule refused, naming the file and the rule, and today's formats pass |
+| RELEASES-3 | The lifecycle file (requirements L1, L3 to L5, and "The lifecycle definition"): `lifecycles/default.yaml` (`lifecycle/1`) in the console's configuration repository replaces `channels.yaml`. Each channel has `kind` (`development`, `test` or `production`, replacing `production: true`) and `may_read` (replacing `reads_from`, allowing only: a read goes through the production deployment's services, requirement P8). Every rule that asks whether a channel is production asks its kind. The console's Channels screen, the `channels show` and `channels set` operations and MCP tools, and the orphans view follow; while there is one lifecycle nothing asks for it. No migration: a `channels.yaml` is refused naming the file and the new one. `requires` and the re-keying of stored records by lifecycle wait, the first for the open question of which rules move into it, the second for phase 6 and CHANNELS' stable channel id. | none | M | console tests and Playwright: a new install has `lifecycles/default.yaml` with `dev`, `test` and `prod`; the screen edits a channel's kind and `may_read`; an old `channels.yaml` is refused naming the file; the production rules follow `kind`, shown by a channel of kind `production` not named `prod` |
+| RELEASES-4 | Workspaces with several projects (requirements C1, W1, W2 and F8): a `workspace/1` file at the root of a git repository lists its projects by name, kind and folder. The Workspace server's meanings change: a workspace is the git repository, a project is a folder in it with a kind, and a person's unmerged edits are a draft branch of the whole workspace; reading rights belong to the workspace, and building is done project by project. Routes, screens, operations, MCP tools and docs follow, with no migration: a repository without the file is refused naming the file to add. | none | L | Workspace tests and Playwright: one repository holds a build project and an app project, each edited on one draft branch, checked and built, and the draft merged |
 
 ## Proposed decisions
 
