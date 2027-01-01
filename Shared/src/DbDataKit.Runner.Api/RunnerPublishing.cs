@@ -44,8 +44,11 @@ public sealed record PublishInput(string Name, string Manifest, IReadOnlyList<Pu
 /// <summary>What a publish did. <see cref="Signature"/> is what the signature check found (<c>unsigned</c> until the verifier of plan 30 section 6.2 exists).</summary>
 public sealed record PublishOutcome(string Package, string Channel, int Version, bool Changed, PublishMode Mode, string Signature, IReadOnlyList<string> Tasks);
 
-/// <summary>What an administrator says to an activation: the losses confirmed (with the list echoed), or the choice to activate although instances failed.</summary>
-public sealed record ActivateOptions(bool ConfirmLosses = false, IReadOnlyList<string>? Losses = null, bool Anyway = false, string? Reason = null);
+/// <summary>
+/// What an administrator says to an activation, a switch or a rollback: the losses confirmed (with the list echoed), the choice to activate although instances failed, and that the move goes ahead although it removes or retypes a column
+/// another definition reads (<see cref="ConfirmCompatibility"/>, kept in the move's note and the audit).
+/// </summary>
+public sealed record ActivateOptions(bool ConfirmLosses = false, IReadOnlyList<string>? Losses = null, bool Anyway = false, string? Reason = null, bool ConfirmCompatibility = false);
 
 /// <summary>What an upload did: the file's hash and size, and whether the runner had it already (nothing was read then).</summary>
 public sealed record ArtifactStored(string Sha256, long Size, bool Already);
@@ -420,7 +423,8 @@ public sealed partial class RunnerPublishing
             }
 
             RequireTrialRunFor(name, channel, preview.Version);
-            var outcome = await Activator.ActivateAsync(name, channel, new ActivationRequest(options.Anyway ? ActivationMode.Anyway : ActivationMode.Administrator, actor.Id, LiveInstanceIds(), confirmed, options.Reason, expectedVersion), ct).ConfigureAwait(false);
+            var compatible = Compatible(name, channel, $"Activating version {preview.Version} of '{name}' in '{channel}'", CompatibilityOf(name, channel, preview.Version), options.ConfirmCompatibility, actor);
+            var outcome = await Activator.ActivateAsync(name, channel, new ActivationRequest(options.Anyway ? ActivationMode.Anyway : ActivationMode.Administrator, actor.Id, LiveInstanceIds(), confirmed, Words(options.Reason, compatible), expectedVersion), ct).ConfigureAwait(false);
             return Settled(name, outcome, anywayHint: !options.Anyway);
         }, o => new { version = o.Version, state = o.State.ToString(), anyway = options?.Anyway ?? false, confirmed_losses = o.Losses.ToArray(), busy_tasks = o.BusyTasks.ToArray() }, rebuild: false);
 
@@ -430,7 +434,9 @@ public sealed partial class RunnerPublishing
         {
             options ??= new ActivateOptions();
             RequireTrialRunFor(name, channel, version);
-            var outcome = await Activator.SwitchAsync(name, channel, version, new ActivationRequest(ActivationMode.Administrator, actor.Id, LiveInstanceIds(), options.ConfirmLosses, null, expectedVersion), ct).ConfigureAwait(false);
+            var compatible = Publisher.Head(Kind, name, channel)?.Active == version ? null
+                : Compatible(name, channel, $"Switching '{name}' in '{channel}' to version {version}", CompatibilityOf(name, channel, version), options.ConfirmCompatibility, actor);
+            var outcome = await Activator.SwitchAsync(name, channel, version, new ActivationRequest(ActivationMode.Administrator, actor.Id, LiveInstanceIds(), options.ConfirmLosses, Words(options.Reason, compatible), expectedVersion), ct).ConfigureAwait(false);
             return Settled(name, outcome, anywayHint: false);
         }, o => new { version = o.Version, state = o.State.ToString(), confirmed_losses = o.Losses.ToArray(), busy_tasks = o.BusyTasks.ToArray() }, rebuild: false);
 
@@ -439,9 +445,16 @@ public sealed partial class RunnerPublishing
         ActAsync(RollbackVerb, name, channel, actor, async () =>
         {
             options ??= new ActivateOptions();
-            var outcome = await Activator.RollbackAsync(name, channel, new ActivationRequest(ActivationMode.Administrator, actor.Id, LiveInstanceIds(), options.ConfirmLosses, null, expectedVersion), ct).ConfigureAwait(false);
+            var compatible = Publisher.Head(Kind, name, channel)?.Previous is { } back
+                ? Compatible(name, channel, $"Rolling '{name}' in '{channel}' back to version {back}", CompatibilityOf(name, channel, back), options.ConfirmCompatibility, actor)
+                : null;
+            var outcome = await Activator.RollbackAsync(name, channel, new ActivationRequest(ActivationMode.Administrator, actor.Id, LiveInstanceIds(), options.ConfirmLosses, Words(options.Reason, compatible), expectedVersion), ct).ConfigureAwait(false);
             return Settled(name, outcome, anywayHint: false);
         }, o => new { version = o.Version, state = o.State.ToString(), confirmed_losses = o.Losses.ToArray(), busy_tasks = o.BusyTasks.ToArray() }, rebuild: false);
+
+    // the words a move keeps in its note: the administrator's reason, then the compatibility warning they confirmed
+    private static string? Words(string? reason, string? compatible) =>
+        string.Join("; ", new[] { string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), compatible }.Where(w => w is not null)) is { Length: > 0 } words ? words : null;
 
     /// <summary>What an activation that did not happen means to the caller: a refusal with its status, or (still waiting for runs) an outcome to show.</summary>
     private static ActivationOutcome Settled(string name, ActivationOutcome outcome, bool anywayHint) => outcome.State switch
