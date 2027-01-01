@@ -65,6 +65,14 @@ Each of these features has one design and one code path, in place of the several
   saving the instance warns where a production instance uses the same data. A task that an app instance or its preview starts runs in a production
   channel whatever the instance's channel. The sentence "a test deployment never writes production's data" under
   [Channels and the lifecycle](#channels-and-the-lifecycle), and requirement A4, reverse or depend on this.
+- A connection copy on a Runner is kept by name. Replacing it changes every slot bound to that name, in every channel, at once. Going back to an
+  earlier version of a definition does not bring back its earlier bindings or copies.
+- An app instance follows its channel unless it is pinned: publishing or promoting an app version moves every unpinned instance of that channel at
+  once. A trusted app also needs an approval of its exact files on each Gateway group, which a console release does not carry. Host names are a
+  file of the Gateway's configuration folder (`gateway/host-bindings.yaml`) that names instances.
+- A Gateway currently serves only the `default` copy of an entity model and refuses an app bound to another copy, and a model with instances cannot
+  be published to a group (`docs/apps.md`).
+- A Build project's refresh package and its operations package are two deploys; when the second is refused, the first stays.
 - A preview of an app and a **Try** of a replication each currently need a console deploy of the draft's build (`ConsoleDeploys`). The console's
   deploy records are a third record of what went where, beside the console's releases and each server's own definition events.
 - Requirements C1 and W1 reverse today's meanings of two words. Today a **project** is a git repository of one kind, and a **workspace** is one
@@ -77,6 +85,9 @@ Each of these features has one design and one code path, in place of the several
   - **Deployment:** the console's Deployments screen and `/api/lineage/deployments`, and the lineage node type `deployment` (`DeploymentLineage`).
   - **Deploy:** the console's deploy records and the operations `deploy list`, `create`, `handover`, `binding-test`, `activate` and `contract`;
     Build's deploy plan; a Store model's deploy task.
+  - **Contract:** the expand-then-contract rule of shared structures, and the versions of the job API. **Shared:** saved views and queries.
+    **Compatibility:** suite generations, format versions and state migrations. **Instance:** an app instance, a model instance, and an instance of a
+    service group.
 
 ## Design
 
@@ -168,7 +179,8 @@ A channel answers three questions, each with one property, so that a new rule is
 | What must be true before a deployment here takes a release version? | `requires` | a list of conditions of fixed kinds; today one kind, `run`: this release version has run |
 | Which other channels' data may a deployment here read? | `may_read` | channel names of the same lifecycle, whose data a deployment here reads without a warning. Writing another channel's data is the person's choice: the console warns, the person confirms, and the confirmation is recorded |
 
-- `kind` replaces `production: true`. Screens and rules ask the kind, never the channel's name.
+- `kind` replaces `production: true`. Screens and rules ask the kind, never the channel's name. The example channels of `docs/publishing.md`,
+  such as `live-eu` and `test-us`, name a region, which requirement C4 rules out, so they change.
 - `may_read` replaces `reads_from`. It only allows: the deployment still names the deployment or connection it reads. Today's `reads_from` also
   supplies the connection when a channel binds none, which a deployment, with every choice made, does not need.
 - `may_read`, and a test deployment that names the deployment it reads, revise the approved `reads_from` rule (`docs/publishing.md`, "The channels
@@ -338,7 +350,7 @@ workspace's name to be unique in the install. Both are added.
 
 #### References to another workspace (all proposed)
 
-A release can use a release from another workspace. No published web address is needed.
+A release can use a release from another workspace. No published web address is needed. A reference names a released version, never a git branch.
 
 - The workspace file's `references:` lists each other workspace: by its name when it is on the same Workspace server (the person needs the right to
   read it), or by its git address and a `vault:` secret reference for the login when it is hosted elsewhere. A workspace on a different Workspace
@@ -360,6 +372,8 @@ A release can use a release from another workspace. No published web address is 
 | F6 | agreed | A deployment is kept in the console's configuration repository and edited on a console screen. |
 | F7 | added | A plain list of names is allowed where an entry has no properties, such as a release's `includes`. A Build model file that refers to a replication mapping keeps the Build model file format. Each new format in the table below starts at version 1 and may change in place until the owner marks it stable. |
 | F8 | agreed | The new workspace file takes the schema name `workspace/1`. The Workspace server's own settings file (`workspace.yaml` in its configuration folder, `workspace-settings` in `docs/formats.json`), which is `schema: workspace/N` today, moves to a new schema name in phase 1. |
+
+An existing format changes to these rules when a phase changes it for another reason (proposed).
 
 Every format this design adds or renames, with its version rule and its editor (added). Requirement F5 applies to each: an entry in
 `docs/formats.json` and a row in `docs/ui-editors.md` when it is built.
@@ -412,12 +426,18 @@ The sections of each file (added, from the examples):
 | D18 | added | The console records each step of a switch, and resumes it after a restart. A service group that has prepared keeps holding new runs until the console tells it to switch or give up, or an administrator tells that group to give up. The hold never expires by itself into a mix of old and new. |
 | D19 | added | For a switch, a continuous replication stops at the end of a batch of rows. A run that does not finish within a time limit cancels the switch. Writes to shared entity models are held until every service group has switched. |
 
+Also agreed: one deployment's groups may be in different zones. Because passwords stay in the vault (requirement D2), a password
+can change without a deployment. Approving a release, if that is ever added, would only say that its contents are fit to ship; the approval that
+makes something run is the deployment's. The connections the console sends for alert rules keep being sent as they are today, outside
+deployments.
+
 ### Dependencies
 
 | # | Status | Requirement |
 | --- | --- | --- |
 | P1 | agreed | A release lists what it offers and what it needs. A deployment fills each need with another deployment that owns the shared model (shared), or with a model or table of its own (owned). |
 | P2 | agreed | A change is compatible when every table column, or other member, that the dependent deployment reads is still there with a type that still works. Version numbers do not decide. |
+| P12 | added | A column that keeps its name and type and changes its meaning is not detected. When two dependent deployments need shapes that cannot both be kept, the owning release runs as two deployments. A need lists its columns the way a Build mapped model declares them today. |
 | P3 | agreed | Compatibility is checked when a dependent deployment is deployed, and when an owning deployment is upgraded, against every deployment that depends on it. |
 | P4 | agreed | Where an integration needs a database table with a certain structure, the release declares that structure as a parameter. The deployment fills it with a connection and a table name, and the table is checked against the structure. |
 | P5 | agreed | A dependent deployment writes to a shared entity model through that model's web service calls, so the owner's validation rules and history apply. Enabling writes when filling the need is what approves the access; who may do that belongs to the permission design. |
@@ -437,10 +457,17 @@ The sections of each file (added, from the examples):
 | N3 | proposed | Semantic models name the Build model rather than the table. Build puts the physical name in when it plans. SQL written for one database engine marks the place for the name. |
 | N4 | added | The approver sees the SQL with the physical names filled in. The signature on the deployed definitions of every kind covers the deployment, the revision and the declared dependencies. |
 | N5 | open | Which service fills the physical names in and signs the result. |
+| N6 | added | PostgreSQL has views and no synonyms. Flight SQL, and a PostgreSQL endpoint if one is built, need a stated rule for the schema names a tool sees. |
 | I1 | agreed | A deployment names every instance of each entity model it contains, for its channel. The instance's data is separate from other channels' data unless a binding deliberately points them at the same data. |
 | I2 | agreed | An entity model can keep several instances' rows in the same tables, told apart by an instance column (the model's `column` storage). Those tables belong to one owning deployment. A dependent deployment chooses the instance name it reads and writes, which gives it no ownership of those rows. |
 | I3 | agreed | The console warns, and records the approver's confirmation, when a chosen instance name is already used by another deployment, or has rows and no deployment using it. |
 | I4 | proposed | On a new revision: a new instance gets its tables; an existing one has its tables changed; an instance left out stops being served and keeps its data; pointing an instance at another connection moves no data. |
+| I5 | proposed | Before approval, the console checks whether another deployment already uses the same database and schema for an entity model, since two deployments of one model would otherwise make the same table names. |
+
+The `column` storage has costs of its own: one table change reaches every instance, a failed change affects all of them, and its tables have no
+foreign keys. A later version may let a shared entity model restrict the instance names a dependent deployment may choose (a pattern, a fixed list,
+or one deployment for each name). The console warns and does not refuse a shared name, because sharing can be intended; it cannot see a caller that
+writes through the web service calls with a name of its own.
 
 ### Apps
 
@@ -450,6 +477,7 @@ The sections of each file (added, from the examples):
 | A2 | agreed | An app instance's default address is the path `/-/apps/<deployment>/<app>/` on the Gateway. A subdomain or domain reaches it only where an administrator sets one up. This replaces today's `/-/apps/<instance>/`. It changes `docs/architecture.md` ("an app instance is at `/-/apps/<instance>/`", under "Planned architecture changes") and the rule that an instance's name is its own, chosen by the person who makes it (`docs/apps.md`, "Addresses"); both changes need the owner's approval when the phase that builds A2 lands. |
 | A3 | agreed | App previews (short-lived copies for trying unmerged changes) stay outside deployments. Approving the exact code of an app that needs that approval is part of approving the deployment. |
 | A4 | open | How an app's roles follow the new per-deployment names, and which deployment a task started by an app runs in. |
+| A6 | added | An administrator binds host names, such as `tasks.example.com` to the app `tasks` of the deployment `team-a`; a release cannot claim one. The person who approves a deployment with a trusted app needs the right to trust it. A suite of apps is one release that holds several apps and a portal or a navigation set, so no other layer of app authoring is needed (proposed). |
 | A5 | open | How the path `/-/apps/<deployment>/<app>/` sits beside a portal's mount paths, such as `/-/apps/hub/reports/` for the instance mounted at `reports` in the portal `hub`: `/-/apps/sales-eu/billing/` could be the app `billing` of the deployment `sales-eu` or the mount path `billing` of a portal `sales-eu`. Previews, which stay outside deployments (requirement A3), are at `/-/apps/<instance>/` today: a preview named `team-a` serves every path under `/-/apps/team-a/`, which includes the address of the app `tasks` of a deployment `team-a`. |
 
 ### Build and Sync
@@ -466,6 +494,19 @@ The sections of each file (added, from the examples):
 | S1 | agreed | A deployment works out which table structure changes are needed. Recalculating or reloading existing rows is only recommended. Changing how a column is calculated never recalculates the table's existing rows by itself. |
 | S2 | proposed | A person chooses and approves any recalculation or reload, with its range of rows. When one is skipped, the deployment records that older rows were calculated the old way. |
 
+| Change | Table structure | Existing rows |
+| --- | --- | --- |
+| A column is added | changed | recalculating them is recommended |
+| A column's type changes | changed | a reload is recommended where the type cannot be converted in place |
+| A column's expression changes | unchanged | recalculating them is recommended; nothing runs by itself |
+
+Going back to an earlier revision restores the old expression and does not recalculate rows written since.
+
+What Sync has today of what requirement B4 asks: a Build step cannot run one mapping inside its order (the Runner can only start a whole task after
+another ends); many sources into one table is Build's `slice`, and Sync's file format allows several sources, which is not confirmed to run; one
+source into several target databases is not confirmed; skipping or filling a source that does not match is Build's `on_mismatch`; reading DuckDB
+files, ODBC and Arrow Flight is done by Build's copies, and Sync's readers for them are not checked.
+
 ### One dependency graph
 
 | # | Status | Requirement |
@@ -474,6 +515,8 @@ The sections of each file (added, from the examples):
 | O2 | agreed | Each node states which database tables or entity models it reads and writes, which table structure changes it needs, and its current status. This description is designed for all four kinds before any of them is moved onto it. |
 | O3 | agreed | Every node reports when it last ran and how that ended. A continuous replication also reports that its process is alive and how far behind the source it is. A node may report the highest value of a date or time column of its data, as how fresh the data is. |
 | O4 | proposed | A Build model reports the freshness of the data it was calculated from. |
+
+Whether integration tasks and entity models run in the same engine as the other kinds, for lineage and shared features, is open.
 
 ### Slim dev and test environments (a later design)
 
@@ -657,11 +700,100 @@ comment cleanup of Build and Sync code is wasted where phase 4 rewrites that cod
   (`ReleaseOperations`) and their agent tools, `dbdatakit-console release list|show`, `ReleasesController` and the state module `releases`
   (`ReleaseStore`), `POST /api/promotions` (`PromotionsController`, `ConsolePromotions`), the Releases screen (`ReleasesPage.tsx`) with its story
   `releases.spec.ts`, the Release rows of `docs/ui-editors.md`, and the release operations in `AGENTTOOLS`. Console releases also promote action
-  versions and approve them.
+  versions and approve them: a release cannot take an action through two groups at once, because the approval needs the version on its source, and
+  it activates an action under the approver's name, not the starter's.
 - **The channels list** (requirement L1 onward): the operations `channels show` and `channels set` and `channel-orphan list`, `move` and `remove`
   (`ConsoleChannels`), `GET /api/channels`, the console's copy of `channels.yaml` into `servers/<instance id>/` of every Gateway and Runner,
   `ReleaseChannelList` and `ReleaseChannelNames`, and `scripts/check_production_channel.py`. Each moves to the lifecycle: the operations and the copy
   carry `lifecycles/<name>.yaml`, the orphans list names a lifecycle and channel, and the check asks for the kind `production` (added).
+
+## What the design meets in the suite
+
+From searches of the docs, the planning subjects and the code. Nothing was run, so the collisions and faults below are read from the code.
+
+### Written rules this design reverses
+
+| Rule | Where | Reversed by |
+| --- | --- | --- |
+| No automatic change categorization, and no virtual environments | `DbDataBuild/DESIGN.md`, principle 9 and "Non-goals" | R4 (the suggested version); slim environments |
+| Schema and object names are not parameters; rendered SQL uses each model's declared names | `DbDataBuild/DESIGN.md`, "Object names are fixed" | N1, N3 |
+| No cross-project meshes | `DbDataBuild/DESIGN.md`, "Non-goals" | needs and offers (P1) |
+| Build never joins across two connections, and the DuckDB sandbox refuses `ATTACH` | `DbDataBuild/DESIGN.md`, copies; `DbDataKit.Connections.DuckDb` | slim environments, later |
+| The physical column name is the same on every connection | `planning/SEMANTICS.md`, an open design | N1 |
+| The Gateway serves each entity model from production only, so a test app writes production's data | `docs/publishing.md`, "How channels are used" | I1 and the rule on writing production's data |
+| A release is a sequence, not a transaction | `docs/publishing.md`, "How channels are used" | G1, D4 |
+| A data source's `grants` and row and column rules travel in the definition | `docs/serving-layer.md` | the permission design |
+| Reference data is the same in every channel and owns its table | `planning/SEEDS.md` | reference data as a choice of a deployment (open) |
+
+### Safety points
+
+- A view or a synonym over a table with access rules gets past the Gateway's check of pass-through SQL, which looks for the table's name
+  (`docs/serving-layer.md`), and a second model over such a table gets only a warning. Logical names by views (requirement N2) add more of these.
+- Writing an entity model needs the server role `author`, which is not per model (`GroupStoreApi`). Requirement P5's enabling of writes per need is
+  not yet enforced anywhere.
+- A read by Build, Sync or a Runner task of another deployment's tables is controlled only by the database login.
+- `ContractGuard` names only consumers and semantic model members, so another deployment's Build model or replication would not be reported. Sync
+  renames and retypes columns without asking it.
+
+### What collides when two deployments share a database
+
+- Sync's position log (`TargetPositionLog`) and trigger shadow tables, Build's tracking tables, staging tables and apply lock, and Runner checkpoints
+  (kept by package, channel and task) are keyed so that two deployments on one database would share them. The keys of
+  [How things are identified](#how-things-are-identified) add the deployment.
+- Sync's position key is the project's connection name, database and table (`WatermarkKey`). Binding the slot to another server keeps the key, so
+  the old server's position is applied to the new one; requirement P11 makes the replication stop and ask.
+- A PostgreSQL replication slot is one per source table by default (`PgLogicalSlotStatement.DefaultSlotName`). With `advanceSlot` on, one reader
+  discards changes another has not read.
+- Nothing drops a replication slot that is no longer read, and it fills the source's disk (`PostgresProvisioner`); triggers and shadow tables also
+  stay. Requirement D11 lists them for removal.
+- Build's apply lock is per tracking schema (`ApplyEngine`). Adding the deployment to the lock's key removes its protection where two deployments
+  change the same table.
+- An activation waits 10 minutes by default for runs in flight and then gives up (`PackageActivator`), and a busy continuous replication stops only
+  when paused or idle. Requirement D19's time limit and drain build on this.
+
+### Existing code to reuse, extend or differ from
+
+| This design's idea | What exists | Reuse, extend or differ, and why |
+| --- | --- | --- |
+| A release | the console's releases (`ReleaseStore`, `ConsoleReleases`) | differ and replace (R9): they are a sequence of promotions that carries no bindings and cannot go back |
+| Moving several definitions as one | `PromoteWithDependencies` and `RollbackWithDependencies` (`DefinitionPublisher`) | extend: they are atomic within one service group and one channel; a switch spans groups |
+| A definition's content hash | `definition_version.hash` and the content store (`HEAD` and `PUT artifacts/{sha}`) | reuse, and extend the hash to cover `depends_on` (R3) |
+| A release's version | `ReleaseVersion` (semantic versions) and `VersionRange`, which runtime packages already use | reuse |
+| Needs | `depends_on` (an exact version, in one group and channel), the read and write access of definition and connection slots, Build's mapped models (`MappedModelImport`), app manifests, integration package slots | extend the mapped model's column list as the way a need is written (P12); whether `depends_on` is reshaped or replaced is open |
+| The list of changes, and compatibility | `MappedModelImport`'s changes, Build's `ColumnDiff` and plan, the Store's expand and contract, a data source's `DefinitionChanges`, `ContractGuard` and the expand-then-contract rule of `docs/publishing.md` | extend into one check over the dependency graph (P2, P3, D6), so that each kind does not keep its own |
+| Logical names | the semantic catalog (`source`, `expression`), the Store's `schema` input, Sync's channel binding that rewrites the database, `bindings.yaml` | extend the semantic catalog (N2, N3); the bindings are replaced |
+| Parameters | Build's `${connection.x}` scopes, task inputs, agent model slots, the `embeddings` slot, a seed's `seed` and `scale` | reuse: a release's parameters name these |
+| Approval | console releases, trusted code versions, an app's files and outbound hosts, a Build plan's digest, a Store contract plan's hash, elevated action grants, agent approvals | open (D12) |
+| What went where | the console's deploy records (`ConsoleDeploys`, `build-record/1`) and the lineage node type `deployment` (`DeploymentLineage`) | differ: a deploy records one build sent to one target; a deployment revision records the whole set |
+| The kept copy of a connection | `ConnectionCopyVersion` (a hash of the definition's text) | reuse for D2 and D14 |
+| Signing | the signer signs one definition's message (`DefinitionSigning.Message`) | extend: a signed bundle, or a signature that names the deployment and revision, is a new message type (N4, N5); renaming definitions would break today's signatures |
+| A node's status | the shared run model `DbDataKit.Monitoring` | reuse for O3 |
+| Slim environments | CHANNELS' options, now under [Slim dev and test environments](#slim-dev-and-test-environments-a-later-design), and `reads_from` | carried forward; `reads_from` is replaced by `may_read` |
+| Many sources into one table | Build's `slice` and `on_mismatch` | move into Sync (B4, B7), since Build's copy steps go (B1) |
+
+### Faults noticed, not yet confirmed
+
+Each needs a test to confirm it, like the two faults under [Phases](#phases).
+
+- A Store reference to another model appears not to be checked on write (`ModelWriter`).
+- The operation that describes a runtime package says `depends_on` is `name@range` (`RunnerOperations`), while activation accepts only
+  `kind:name@number`.
+- `docs/publishing.md` says a promotion needs a dependency "at a compatible version", while the code needs the exact one.
+- A console release sends no mode, so a Runner package is staged with no hold and activates itself (`ConsoleReleases`, `StagingFollower`), which is
+  why it skips the preflight. Moving a channel's leftover item into production does run the preflight.
+- Besides apps, a Store or Build deploy to a Gateway that names `test` also goes to production, and actions are staged there.
+
+### Choices found in merged work, waiting for the owner
+
+These belong to other subjects. They are kept here until each is a proposed decision in its subject.
+
+- `IDENTITY`: a Gateway reads vault connections only from files written by hand in its own `vaults/` folder, so the Entra secret cannot be set up
+  from screens alone. The options: the console sends vault connections to Gateways, as it does to Runners (recommended), or the file stays and is
+  documented.
+- `IDENTITY`: the console's `identity.home` setting is in `settings.yaml`, outside the console's configuration repository. The options: keep it as a
+  value of each console, or move it into the repository (recommended).
+- `ACTIONS`: an action draft's package lock is never written into the draft, so each build pins what the feed serves. The options: the Workspace
+  writes the lock into the draft, as it does for Sync (recommended), or the pins stay in the version only.
 
 ## Open questions
 
@@ -720,7 +852,15 @@ Requirements D12, A4, A5, N5 and P10, and:
 - **Stored records filed by channel or package** that the new keys move: knowledge items and their search index, agent conversations and
   evaluations, alert channels, paused tasks, triggers that start a task after another, and requests to run a task.
 - **Service groups that are not linked**, as when a deployment's Gateway group and Runner group are in different zones.
-- **Renaming `release-images`** when an installed host service accepts only the current name.
+- **Renaming `release-images`** when an installed host service accepts only `release-images/3` exactly (`HostInstall`): an installed suite then
+  needs one upgrade by hand, or the next release publishes both files. `dbdatakit-release` stays a format apart from `downloaded-dependencies/1` (what
+  we publish, against what a package build fetches); they share words, such as `platform` against `rid`, and the code that downloads, checks and
+  unpacks.
+- **Format rules against the examples.** `includes` is a list in a release and a mapping in a deployment, and `settings: {theme: blue}` has free
+  keys, which requirement F2 does not cover.
+- **A release's parameters** have no outbound hosts yet.
+- **A dependent deployment that writes to a shared entity model on another Gateway group** (requirement P5) needs a call between Gateway groups that
+  the suite does not have.
 - **Keeping and backing up** release bundles and deployments. Bundles are content kept by the console, so they are in the backup set before phase 5
   ships; which store keeps them is open.
 - **Terms.** Cut, switch, need, offer and bundle are general words given a special meaning. Phase 1 chooses names that carry their meaning alone.
