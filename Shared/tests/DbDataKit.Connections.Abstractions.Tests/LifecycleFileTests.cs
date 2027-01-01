@@ -88,4 +88,16 @@ public class LifecycleFileTests
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
+
+    [Fact]
+    public void The_example_of_the_format_reads()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "docs", "formats.json"))) folder = folder.Parent;
+        Assert.NotNull(folder);
+        var example = Path.Combine(folder!.FullName, "Shared", "tests", "DbDataKit.Connections.Abstractions.Tests", "lifecycle-example.yaml");
+        var list = LifecycleFile.Parse(File.ReadAllText(example), example);
+        Assert.Equal(["live-eu", "live-us"], list.ProductionChannels);
+        Assert.Equal("live-us", list.ReadsFrom("test-us"));
+    }
 }
