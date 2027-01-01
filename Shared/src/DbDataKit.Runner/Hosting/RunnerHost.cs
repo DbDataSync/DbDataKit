@@ -205,7 +205,12 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         _beat = Task.Run(() => HeartbeatAsync(instances, _stopping.Token), CancellationToken.None);
 
         // staging (plan 28a R17): every staged version of a package is prepared here and reported; whichever instance sees every live one ready activates it (R18: after the runs in flight, with the progress migration)
-        var activator = new PackageActivator(state, publisher, new ActivationOptions { MaxWait = settings.ActivationMaxWait, Service = RunnerNames.EngineService, Logger = _log });
+        var activator = new PackageActivator(state, publisher, new ActivationOptions
+        {
+            MaxWait = settings.ActivationMaxWait, Service = RunnerNames.EngineService, Logger = _log,
+            CompatibilityWarning = settings.GroupInstance is not { } group ? null : (name, channel, version) => DbDataKit.Lineage.CompatibilityCheck.Warning($"Serving version {version} of '{name}' in '{channel}'",
+                Deployments.RunnerCompatibility.CheckVersion(state, publisher, group(), name, channel, version, catalog.Find).Findings),
+        });
         var follower = new StagingFollower(state, publisher, cache, activator, new StagingOptions { Instance = () => _instance, Lease = settings.InstanceLease, Poll = settings.Tick, Contracts = settings.StagingContracts ?? RunnerContracts.Check, Gate = settings.VersionGate, Platform = settings.Platform, Logger = _log, Shares = authorCode?.Launcher, AuditService = settings.ServiceId });
         _follower = follower;
         if (settings.Staging) _staging = Task.Run(() => follower.RunAsync(_stopping.Token), CancellationToken.None);

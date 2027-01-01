@@ -35,6 +35,7 @@ internal sealed class IntegrationKindHook(RunnerPublishing publishing) : IDefini
                 },
             };
         }
+        catch (RunnerCompatibilityException ex) { throw new DefinitionsRefusalException(ex.Status, ex.Message, ex) { Body = Error(ex.Message, ex.Code, ex.Findings) }; }
         catch (RunnerPublishException ex) { throw new DefinitionsRefusalException(ex.Status, ex.Message, ex); }
     }
 
@@ -42,13 +43,48 @@ internal sealed class IntegrationKindHook(RunnerPublishing publishing) : IDefini
 
     public void CheckChannel(string channel) => Translate(() => publishing.RequireChannelServed(channel));
 
-    public void BeforePublish(PublishHookContext context) => Translate(() => publishing.CheckPublish(context.Name, context.Channel, context.Manifest));
+    // the findings of a staged version that waits for an administrator because of them, which the answer of its publish names
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<PublishHookContext, CompatibilityHold> _held = [];
+
+    private sealed record CompatibilityHold(string Warning, IReadOnlyList<DbDataKit.Lineage.CompatibilityFinding> Findings);
+
+    /// <summary>
+    /// The checks before a version is stored, and the compatibility check of the version against the nodes of every channel the group serves. A version published to serve that removes or retypes a column another node reads is held
+    /// (409, code <c>compatibility</c>) until the body says <c>confirm_compatibility</c>; a staged one is stored with a hold naming what it breaks, so it waits for an administrator's activation, which checks again. A confirmation goes
+    /// into the version's note and the audit.
+    /// </summary>
+    public void BeforePublish(PublishHookContext context) => Translate(() =>
+    {
+        publishing.CheckPublish(context.Name, context.Channel, context.Manifest);
+        var answer = publishing.CompatibilityOf(context.Name, context.Channel, context.Manifest, context.Files);
+        if (answer.Findings.Count == 0) return;
+        var serves = context.Body["mode"] is JsonValue m && m.TryGetValue<string>(out var mode) && mode == "serve";
+        var move = $"{(serves ? "Serving" : "Staging")} this version of '{context.Name}' in '{context.Channel}'";
+        var confirmed = Flag(context.Body, "confirm_compatibility");
+        if (!serves && !confirmed)
+        {
+            var warning = DbDataKit.Lineage.CompatibilityCheck.Warning(move, answer.Findings)!;
+            context.Body["hold"] = Join(Text(context.Body, "hold"), warning + " An administrator's activation with confirm_compatibility: true serves it");
+            _held.AddOrUpdate(context, new CompatibilityHold(warning, answer.Findings));
+            return;
+        }
+        if (publishing.Compatible(context.Name, context.Channel, move, answer, confirmed, ActorOf(context.Caller)) is { } note)
+            context.Body["note"] = Join(Text(context.Body, "note"), note);
+    });
 
     public void AfterPublish(PublishHookContext context, PublishResult result, JsonObject response)
     {
         if (result.Mode == PublishMode.Serve) publishing.RebuildProjection(context.Name, context.Channel);
         response["tasks"] = new JsonArray([.. RunnerPublishing.TasksOf(context.Manifest).Select(t => (JsonNode)JsonValue.Create(t)!)]);
+        if (_held.TryGetValue(context, out var held))
+            response["compatibility"] = new JsonObject { ["warning"] = held.Warning, ["findings"] = DbDataKit.Lineage.CompatibilityJson.Write(held.Findings), ["held"] = true };
     }
+
+    private static bool Flag(JsonObject body, string key) => body[key] is JsonValue v && v.TryGetValue<bool>(out var yes) && yes;
+
+    private static string? Text(JsonObject body, string key) => body[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+
+    private static string Join(string? first, string second) => first is null ? second : $"{first}; {second}";
 
     public async Task<DefinitionsResult?> ActAsync(LifecycleHookContext context, CancellationToken ct)
     {
@@ -73,15 +109,16 @@ internal sealed class IntegrationKindHook(RunnerPublishing publishing) : IDefini
                     return new DefinitionsResult(200, new JsonObject { ["kind"] = Kind, ["name"] = name, ["channel"] = channel, ["retired"] = retired });
             }
         }
-        catch (RunnerPublishException ex) { return new DefinitionsResult(ex.Status, Error(ex.Message, ex.Code)); }
+        catch (RunnerPublishException ex) { return new DefinitionsResult(ex.Status, Error(ex.Message, ex.Code, (ex as RunnerCompatibilityException)?.Findings)); }
     }
 
     private static DefinitionsResult Bad(string message) => new(400, Error(message));
 
-    private static JsonObject Error(string message, string? code = null)
+    private static JsonObject Error(string message, string? code = null, IReadOnlyList<DbDataKit.Lineage.CompatibilityFinding>? findings = null)
     {
         var body = new JsonObject { ["error"] = message, ["message"] = message };
         if (code is not null) body["code"] = code;
+        if (findings is not null) body["findings"] = DbDataKit.Lineage.CompatibilityJson.Write(findings);
         return body;
     }
 
@@ -116,15 +153,17 @@ internal sealed class IntegrationKindHook(RunnerPublishing publishing) : IDefini
 
     public JsonObject? Describe(string name) => publishing.Describe(name);
 
-    /// <summary>The administrator's words of an activation: <c>confirm_losses</c> with the list echoed in <c>losses</c>, <c>anyway</c> and its <c>reason</c>.</summary>
+    /// <summary>The administrator's words of an activation: <c>confirm_losses</c> with the list echoed in <c>losses</c>, <c>anyway</c> and its <c>reason</c>, and <c>confirm_compatibility</c>.</summary>
     private static bool Options(JsonObject json, out ActivateOptions options, out string? problem)
     {
         options = new ActivateOptions();
         problem = null;
         var confirm = false;
         var anyway = false;
+        var compatible = false;
         if (json["confirm_losses"] is { } c && !(c is JsonValue cv && cv.TryGetValue(out confirm))) { problem = "confirm_losses is true or false."; return false; }
         if (json["anyway"] is { } a && !(a is JsonValue av && av.TryGetValue(out anyway))) { problem = "anyway is true or false."; return false; }
+        if (json["confirm_compatibility"] is { } cc && !(cc is JsonValue ccv && ccv.TryGetValue(out compatible))) { problem = "confirm_compatibility is true or false."; return false; }
         List<string>? losses = null;
         if (json["losses"] is { } l)
         {
@@ -132,7 +171,7 @@ internal sealed class IntegrationKindHook(RunnerPublishing publishing) : IDefini
             losses = [.. list.Select(x => (string)x!)];
         }
 
-        options = new ActivateOptions(confirm, losses, anyway, json["reason"] is JsonValue r && r.TryGetValue<string>(out var reason) && !string.IsNullOrWhiteSpace(reason) ? reason : null);
+        options = new ActivateOptions(confirm, losses, anyway, json["reason"] is JsonValue r && r.TryGetValue<string>(out var reason) && !string.IsNullOrWhiteSpace(reason) ? reason : null, compatible);
         return true;
     }
 

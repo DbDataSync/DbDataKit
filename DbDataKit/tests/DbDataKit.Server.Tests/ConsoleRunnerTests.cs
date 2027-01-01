@@ -201,6 +201,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("GET", "api/v1/tasks/{name}/{name}/{name}/schedule", ServerRole.Viewer, ServerRole.None),
         ("HEAD", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.Publisher),
         ("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
+        ("POST", "api/v1/definitions/integration/{name}/compatibility", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/trust/integration", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/definitions/agent", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/agent/{name}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/agent/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/definitions/skill", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/skill/{name}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/skill/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
@@ -522,6 +523,8 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapDelete("/api/v1/kerberos/accounts/{name}", (HttpContext c, string name) => Needs(c, ServerRole.Admin, () => Results.Json(new { name, removed = true })));
         server.MapPost("/api/v1/kerberos/accounts/{name}/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { ok = true })));
         foreach (var kind in kinds) server.MapGet($"/api/v1/definitions/{kind}/{{name}}/versions/{{n}}", (HttpContext c, string name, string n) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name, version = n })));
+        // the compatibility check of a move, asked by the console before it relays a move to a Runner linked with Gateway groups
+        server.MapPost("/api/v1/definitions/integration/{name}/compatibility", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { described = false, findings = Array.Empty<object>() })));
         server.MapPut("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { added = Array.Empty<string>() })));
         server.MapPut("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         foreach (var kind in kinds) server.MapPut($"/api/v1/definitions/{kind}/{{name}}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));

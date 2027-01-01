@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link as ConsoleLink, useParams } from 'react-router-dom'
-import { ErrorBanner, KerberosAccounts, Link, OutboundList, useIsAdmin, useModule } from '@dbdatakit/shell'
+import { CompatibilityWarning, compatibilityHold, ErrorBanner, KerberosAccounts, Link, OutboundList, useIsAdmin, useModule } from '@dbdatakit/shell'
 import { runnerApi, type ActivationAnswer, type ChannelHead, type DefinitionDetail, type StagingInfo } from '../api'
 import { activationBody, headText, needsAnyway, stagingRows } from '../model'
 import { RunnerShell } from '../RunnerShell'
@@ -25,11 +25,13 @@ function ActivateDialog({ name, staging, active, onDone, onCancel }: { name: str
   const [anyway, setAnyway] = useState(false)
   const [reason, setReason] = useState('')
   const body = activationBody(staging, active, { confirmed, anyway, reason })
-  const activate = useMutation({ mutationFn: () => runnerApi.activate(name, body!), onSuccess: onDone })
+  const activate = useMutation({ mutationFn: (confirmCompatibility: boolean) => runnerApi.activate(name, confirmCompatibility ? { ...body!, confirm_compatibility: true } : body!), onSuccess: onDone })
+  const held = compatibilityHold(activate.error)
 
   return (
     <Modal label={`Activate version ${staging.version} on ${staging.channel}`} testId="runner-activate-dialog" onCancel={onCancel}>
       <span className="hint" data-testid="runner-activate-summary">{staging.summary}</span>
+      {staging.hold && <p data-testid="runner-activate-hold">Held: {staging.hold}</p>}
       {staging.needs_confirmation && (
         <div data-testid="runner-activate-losses">
           <p>This version loses progress that the tasks have made. Activating it discards:</p>
@@ -50,10 +52,10 @@ function ActivateDialog({ name, staging, active, onDone, onCancel }: { name: str
           {anyway && <input className="input" placeholder="Why" value={reason} onChange={(e) => setReason(e.target.value)} data-testid="runner-activate-reason" />}
         </div>
       )}
-      <ErrorBanner error={activate.error} />
+      {held ? <CompatibilityWarning held={held} busy={activate.isPending} onConfirm={() => activate.mutate(true)} /> : <ErrorBanner error={activate.error} />}
       <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
         <button type="button" className="btn" onClick={onCancel} data-testid="runner-activate-cancel">Cancel</button>
-        <button type="button" className="btn btn-primary" disabled={body === null || activate.isPending} onClick={() => activate.mutate()} data-testid="runner-activate-go">{activate.isPending ? 'Activating...' : 'Activate'}</button>
+        <button type="button" className="btn btn-primary" disabled={body === null || activate.isPending} onClick={() => activate.mutate(false)} data-testid="runner-activate-go">{activate.isPending ? 'Activating...' : 'Activate'}</button>
       </div>
     </Modal>
   )
@@ -122,6 +124,7 @@ function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin:
                       <ul>{staging.losses.map((l) => <li key={l} className="mono">{l}</li>)}</ul>
                     </div>
                   )}
+                  {staging.hold && <p data-testid="runner-staging-hold">Waits for an administrator: {staging.hold}</p>}
                   {isAdmin && <button type="button" className="btn btn-primary" onClick={() => setPending({ kind: 'activate', staging, active: head.active })} data-testid="runner-activate">Activate version {staging.version}</button>}
                 </div>
               )}
@@ -163,7 +166,7 @@ function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin:
       </div>
 
       {pending?.kind === 'activate' && <ActivateDialog name={detail.name} staging={pending.staging} active={pending.active} onDone={done} onCancel={() => setPending(null)} />}
-      {pending?.kind === 'rollback' && <ConfirmDialog label="Roll back" text={`Serve version ${pending.head.previous} again on ${pending.head.channel}; the progress is put back as it was.`} go={() => runnerApi.rollback(detail.name, expected(pending.head))} onCancel={() => setPending(null)} onDone={done} />}
+      {pending?.kind === 'rollback' && <ConfirmDialog label="Roll back" text={`Serve version ${pending.head.previous} again on ${pending.head.channel}; the progress is put back as it was.`} go={(confirm) => runnerApi.rollback(detail.name, { ...expected(pending.head), ...(confirm ? { confirm_compatibility: true } : {}) })} onCancel={() => setPending(null)} onDone={done} />}
       {pending?.kind === 'retire' && <ConfirmDialog label="Retire" text={`Stop serving ${detail.name} on ${pending.head.channel}: its tasks leave the schedule.`} go={() => runnerApi.retire(detail.name, expected(pending.head))} onCancel={() => setPending(null)} onDone={done} />}
       {pending?.kind === 'promote' && here !== null && <PromoteDialog here={here} name={detail.name} channels={detail.channels.map((c) => c.channel)} versions={detail.versions.map((v) => v.version)} from={pending.channel} version={pending.version} onCancel={() => setPending(null)} onDone={() => void refresh()} />}
       {pending?.kind === 'prune' && <PruneDialog name={detail.name} versions={detail.versions.map((v) => v.version)} heads={detail.channels} onCancel={() => setPending(null)} onDone={done} />}
@@ -173,7 +176,7 @@ function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin:
       {pending?.kind === 'take-back' && <ConfirmDialog label="Take back"
         text={`Version ${pending.version} of ${detail.name} no longer runs outside the sandbox in ${pending.channel}: its next run there waits until an administrator allows it again.`}
         go={() => runnerApi.allowUnsandboxed(takeBackBody(detail.name, pending.channel, pending.version))} onCancel={() => setPending(null)} onDone={done} />}
-      {pending?.kind === 'switch' && <ConfirmDialog label="Serve" text={`Serve version ${pending.version} on ${pending.head.channel}.`} go={() => runnerApi.switchTo(detail.name, { ...expected(pending.head), version: pending.version })} onCancel={() => setPending(null)} onDone={done} />}
+      {pending?.kind === 'switch' && <ConfirmDialog label="Serve" text={`Serve version ${pending.version} on ${pending.head.channel}.`} go={(confirm) => runnerApi.switchTo(detail.name, { ...expected(pending.head), version: pending.version, ...(confirm ? { confirm_compatibility: true } : {}) })} onCancel={() => setPending(null)} onDone={done} />}
     </div>
   )
 }
