@@ -10,7 +10,7 @@ ALLOWED with why; a new one is added there with its reason.
 
 A definition that belongs to no channel is kept under a storage key (`DefinitionStore.StorageKeyPrefix` and a name), which no channel name can be. Each
 storage key is listed below in STORAGE with what it keeps; the check fails on one made anywhere else.
-Design: docs/publishing.md#the-channels-list
+Design: docs/publishing.md#the-lifecycle
 
 Run from anywhere: python3 scripts/check_production_channel.py [root]
 """
