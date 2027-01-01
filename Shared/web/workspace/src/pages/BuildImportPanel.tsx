@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
-import { workspaceApi, type CheckDiagnostic } from '../api'
+import { changesKey, workspaceApi, type CheckDiagnostic } from '../api'
 import { allTablesOf, leftOut, patternProblem, patternsOf, readImport, statusWord, writableFiles, type ImportRead } from '../buildImport'
 import type { CacheConnection } from '../catalogCache'
 import { findingsKey } from './SyncSetPanel'
@@ -70,7 +70,7 @@ export function BuildImportPanel({ project, id, connections, canWrite }: { proje
     onSuccess: async (paths) => {
       setWritten(paths)
       await client.invalidateQueries({ queryKey: ['workspace', 'files', project, id] })
-      await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] })
+      await client.invalidateQueries({ queryKey: changesKey(project, id) })
       await client.invalidateQueries({ queryKey: ['workspace', 'file', project, id] })
       await client.invalidateQueries({ queryKey: findingsKey(project, id) })
       preview.mutate()

@@ -34,7 +34,7 @@ public delegate JsonObject SeedPreviewRunner(string root, string kind, int limit
 /// <item><c>GET /api/v1/info</c>: who the server is (any role).</item>
 /// <item><c>GET /api/v1/workspaces</c> (viewer): the workspaces hosted and their projects. <c>POST /api/v1/workspaces</c> (admin, <c>{"id", "remote"}</c> or <c>{"id", "kind"?, "title"?, "template"?}</c>):
 /// a workspace cloned from a git remote, or made with its first project of that name at its root; <c>POST /api/v1/workspaces/{workspace}/projects</c> (admin, <c>{"id", "title"?, "kind"?,
-/// "template"?, "path"?}</c>): a new project, in a new workspace or a new folder of one. <c>PUT .../{workspace}/remote</c>
+/// "template"?, "path"?}</c>): a new project, in a new workspace or a new folder of one; <c>DELETE .../{workspace}/projects/{project}</c> (admin): the project's line and folder taken out. <c>PUT .../{workspace}/remote</c>
 /// (admin) and <c>POST .../{workspace}/fetch</c> (viewer): its remote. <c>GET /api/v1/workspaces/{workspace}/projects/{project}</c> (viewer of the workspace): one project and the package it
 /// becomes on a Runner (<c>package</c>, null for a kind that makes none).</item>
 /// <item>the calls of a draft, the same as every kind of project has: those the Workspace's operations cover run them (<see cref="WorkspaceScreenRoutes"/>: list, create, abandon, the files of a draft:
@@ -197,6 +197,25 @@ public static class WorkspaceManagement
 
         app.MapPost("/api/v1/workspaces", (Func<HttpContext, Task<IResult>>)(context => CreateAsync(context, null)));
         app.MapPost("/api/v1/workspaces/{workspace}/projects", (string workspace, HttpContext context) => CreateAsync(context, workspace));
+
+        // a project taken out of a workspace (an administrator's): its line in the workspace file and its folder, in one commit on the workspace's branch
+        app.MapDelete("/api/v1/workspaces/{workspace}/projects/{project}", (string workspace, string project, HttpContext context) =>
+        {
+            var token = context.ManagementToken();
+            if (ManagementAuthorization.Authorize(token, ServerRole.Admin) is { Allowed: false } refused) return Refused(refused);
+            try
+            {
+                projects.Remove(workspace, project, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdatakit-workspace.local"));
+                Audit(token, "project.remove", $"{workspace}/{project}", "ok");
+                return Results.NoContent();
+            }
+            // recovery: the administrator is answered with why the project was not removed, and the workspace is as it was
+            catch (WorkspaceProjectException ex)
+            {
+                Audit(token, "project.remove", $"{workspace}/{project}", "refused: " + ex.Message);
+                return Results.Json(new { error = ex.Message }, statusCode: ex.Status);
+            }
+        });
 
         // ---- workspaces: the shared calls, and the history this server keeps ----
 

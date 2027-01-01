@@ -883,7 +883,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new with RELEASES-4: projects, each name to {kind, path}: the project's kind (a kind the server knows) and its folder in the repository ('.' for the root, then the only project). Read by WorkspaceLayout (DbDataKit.Authoring), strict: an unknown key, a name or folder that is not valid, a folder inside another project's, and another schema number fail naming the file and the line; a repository without the file is refused naming it. Written by the server when it makes a workspace or adds a project to one. Design: DbDataWorkspace/README.md#workspaces-and-projects",
+      "note": "projects, each name to {kind, path}: the project's kind (a kind the server knows) and its folder in the repository ('.' for the root, then the only project). Read by WorkspaceLayout (DbDataKit.Authoring), strict: an unknown key, a name or folder that is not valid, a folder inside another project's, and another schema number fail naming the file and the line; a repository without the file is refused naming it. Written by the server when it makes a workspace, adds a project to one or removes one from it. Design: DbDataWorkspace/README.md#workspaces-and-projects",
       "example": "Shared/tests/DbDataKit.Authoring.Tests/examples/workspace.yaml",
       "name_keys": ["projects"],
       "version_source": { "file": "Shared/src/DbDataKit.Authoring/WorkspaceLayout.cs", "pattern": "public const string Format = \"workspace/(\\d+)\";" },
