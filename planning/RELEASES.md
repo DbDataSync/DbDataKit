@@ -836,9 +836,9 @@ agreed.
 7. **Whether agents and actions deploy through deployments from phase 6.** Answered: they join deployments in phase 6, like every other kind,
    and their kinds are in F4. An agent's AI model and its evaluation minimum become choices and checks of the deployment, and today's separate deploy
    paths for agents and actions go.
-8. **Whether a deployment's approval includes the trust policy change it needs.** A connection with a new vault path needs a change of the signed
-   policy, with a fresh sign-in, and the new calls need rules in it. Suggestion: answer it with requirement D12, and list the policy change among
-   what the approver sees.
+8. **Whether a deployment's approval includes the trust policy change it needs.** Answered: it does. The approval view lists the changes to the
+   signed trust policy that the deployment needs, such as a service group allowed to read a connection's secret, and approving signs them in the
+   same step, with the fresh sign-in the signer asks for. The approver needs the right to sign the policy.
 
 ### Other open questions
 
