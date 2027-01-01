@@ -157,7 +157,7 @@ public sealed class GatewayTaskActionsTests : IDisposable
     {
         var state = GatewayState.Open(directory, databases.Add(engine, engine).ResolvedSettings);
         using var outbox = new RunRequestOutbox(state, GatewayState.ServiceId, () => "edge", () => null, (_, _) => throw new InvalidOperationException("no Runner group is linked"));
-        var list = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", true, null), ("live-us", true, null), ("test-us", false, "live-us")]);
+        var list = DbDataKit.Dialect.ReleaseChannelList.Create([("live-eu", DbDataKit.Dialect.ChannelKinds.Production, null), ("live-us", DbDataKit.Dialect.ChannelKinds.Production, null), ("test-us", DbDataKit.Dialect.ChannelKinds.Test, ["live-us"])]);
         var channelOf = new Dictionary<string, string> { ["portal"] = "test-us", ["portal-eu"] = "live-eu" };
         var tasks = new GatewayTaskActions(outbox, TimeSpan.FromMilliseconds(300), () => list, name => channelOf.GetValueOrDefault(name));
 

@@ -129,7 +129,7 @@ public sealed class ChannelOrphansOnServersTests : IAsyncLifetime
         // the test package is not written for the sandbox: version 1 promoted into prod becomes the package's version 3 there, and may run outside the sandbox in prod, where the preflight runs
         Ok(await OnServer("Plant", HttpMethod.Put, "api/v1/run-without-sandbox", new JsonObject { ["package"] = "sample", ["channel"] = "prod", ["version"] = 3, ["confirm"] = true }), "allow version 3 outside the sandbox in prod");
 
-        var renamed = new { channels = new object[] { new { name = "prod", production = true }, new { name = "qa", reads_from = "prod" }, new { name = "dev", reads_from = "prod" } }, confirm_leaving = true };
+        var renamed = new { channels = new object[] { new { name = "prod", kind = "production" }, new { name = "qa", kind = "test", may_read = new[] { "prod" } }, new { name = "dev", kind = "development", may_read = new[] { "prod" } } }, confirm_leaving = true };
         var (saved, savedBody) = await Send(HttpMethod.Put, "/api/channels", renamed);
         Assert.True(saved == HttpStatusCode.OK, savedBody?.ToJsonString());
         var version = await WaitAsync(async () =>
@@ -203,7 +203,7 @@ public sealed class ChannelOrphansOnServersTests : IAsyncLifetime
         Assert.Empty(before["not_read"]!.AsArray());
 
         // the rename: test leaves the list, qa joins it; the save waits for the confirmation, and then everything stays under test
-        var renamed = new { channels = new object[] { new { name = "prod", production = true }, new { name = "qa", reads_from = "prod" }, new { name = "dev", reads_from = "prod" } }, confirm_leaving = true };
+        var renamed = new { channels = new object[] { new { name = "prod", kind = "production" }, new { name = "qa", kind = "test", may_read = new[] { "prod" } }, new { name = "dev", kind = "development", may_read = new[] { "prod" } } }, confirm_leaving = true };
         var (saved, savedBody) = await Send(HttpMethod.Put, "/api/channels", renamed);
         Assert.True(saved == HttpStatusCode.OK, savedBody?.ToJsonString());
 

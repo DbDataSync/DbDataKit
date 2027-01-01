@@ -1,19 +1,31 @@
-import { ApiError, channelNameProblem, request, type ReleaseChannel, type ReleaseChannels } from '@dbdatakit/shell'
+import { ApiError, CHANNEL_KINDS, channelNameProblem, request, type ChannelKind, type ReleaseChannel, type ReleaseChannels } from '@dbdatakit/shell'
 import { DEFINITION_KIND } from '@dbdatakit/shell'
 
-/** One row of the Channels form, as typed. */
-export interface ChannelRow { name: string; production: boolean; readsFrom: string }
+/** One row of the Channels form, as typed: the channel's name, its kind and the channels whose data it may read. */
+export interface ChannelRow { name: string; kind: ChannelKind; mayRead: string[] }
 
-/** The form's rows for the list the console holds. */
+/** The form's rows for the lifecycle the console holds. */
 export const channelRows = (list: ReleaseChannels | undefined): ChannelRow[] =>
-  (list?.channels ?? []).map((c) => ({ name: c.name, production: c.production, readsFrom: c.production ? '' : (c.reads_from ?? '') }))
+  (list?.channels ?? []).map((c) => ({ name: c.name, kind: c.kind, mayRead: [...c.may_read] }))
 
-/** The production channels the rows name, in their order: what a channel that is not production may read from. */
-export const productionNames = (rows: ChannelRow[]): string[] => rows.filter((r) => r.production && r.name.trim() !== '').map((r) => r.name.trim())
+/** The channels of kind production the rows name, in their order. */
+export const productionNames = (rows: ChannelRow[]): string[] => rows.filter((r) => r.kind === 'production' && r.name.trim() !== '').map((r) => r.name.trim())
+
+/** The rows with row `i` renamed to `name`, and every other row's `may_read` following the new name. */
+export function renameChannel(rows: ChannelRow[], i: number, name: string): ChannelRow[] {
+  const old = rows[i]?.name
+  return rows.map((r, j) => (j === i ? { ...r, name } : { ...r, mayRead: r.mayRead.map((m) => (m === old && old !== '' ? name : m)) }))
+}
+
+/** The rows without row `i`, and no other row's `may_read` naming it. */
+export function removeChannel(rows: ChannelRow[], i: number): ChannelRow[] {
+  const gone = rows[i]?.name
+  return rows.filter((_, j) => j !== i).map((r) => ({ ...r, mayRead: r.mayRead.filter((m) => m !== gone) }))
+}
 
 /**
  * Why the rows cannot be saved, in the console's words, or null when they may be sent; the console checks every rule again (and that no Runner group serves a channel the
- * list leaves out). Design: docs/publishing.md#the-channels-list
+ * list leaves out). Design: docs/publishing.md#the-lifecycle
  */
 export function channelsProblem(rows: ChannelRow[]): string | null {
   if (rows.length === 0) return 'The list names at least one channel.'
@@ -24,20 +36,19 @@ export function channelsProblem(rows: ChannelRow[]): string | null {
     if (bad) return bad
     if (seen.has(name)) return `The channel '${name}' is listed twice.`
     seen.add(name)
+    if (!CHANNEL_KINDS.includes(row.kind)) return `Choose the kind of '${name}': ${CHANNEL_KINDS.join(', ')}.`
   }
-  const production = productionNames(rows)
-  if (production.length === 0) return 'Mark at least one channel as production: every rule that keeps work away from production reads the mark.'
-  for (const row of rows.filter((r) => !r.production)) {
-    const from = row.readsFrom.trim()
-    if (from === '' && production.length > 1) return `Choose the production channel '${row.name.trim()}' reads from: the list has several (${production.join(', ')}).`
-    if (from !== '' && !production.includes(from)) return `'${row.name.trim()}' reads from '${from}', which is not a production channel of the list.`
+  if (productionNames(rows).length === 0) return 'Give at least one channel the kind production: every rule that keeps work away from production reads the kind.'
+  for (const row of rows) {
+    const bad = row.mayRead.find((m) => !seen.has(m) || m === row.name.trim())
+    if (bad !== undefined) return `'${row.name.trim()}' may read '${bad}', which is not another channel of the list.`
   }
   return null
 }
 
-/** The body of the save: each channel, a non-production one with the production channel it reads from (left out when the list has one production channel). */
+/** The body of the save: each channel with its kind and the channels it may read. */
 export const channelsBody = (rows: ChannelRow[]): ReleaseChannel[] =>
-  rows.map((r) => ({ name: r.name.trim(), production: r.production, reads_from: r.production || r.readsFrom.trim() === '' ? null : r.readsFrom.trim() }))
+  rows.map((r) => ({ name: r.name.trim(), kind: r.kind, may_read: [...r.mayRead] }))
 
 /** The code of the console's refusal of a save that leaves out a channel: its message says what stays stored under the name, and the save goes on once the person confirms. */
 export const CONFIRM_LEAVING = 'confirm'

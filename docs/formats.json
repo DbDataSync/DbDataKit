@@ -272,14 +272,16 @@
       "files": [ { "path": "Shared/src/DbDataKit.Delivery/Alerts/AlertRules.cs", "sha256": null } ]
     },
     {
-      "id": "channels",
-      "title": "The install's channels list (channels.yaml, schema: channels/N)",
+      "id": "lifecycle",
+      "title": "The install's lifecycle (lifecycles/default.yaml, schema: lifecycle/N)",
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new: every release channel of the install under `channels:`, each `{ production: true }` or `{ reads_from: <a production channel> }` (reads_from may be left out when the list has one production channel); at least one channel is production and more than one may be. The console keeps it at the root of its configuration repository and copies it into `servers/<instance id>/channels.yaml` of every Gateway and Runner; a server with no file uses a new install's list (prod production, test and dev reading from it). A file that does not read, an unknown key, a bad name, no production channel or a missing reads_from among several production channels fail naming the file, the line and the channel",
-      "version_source": { "file": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/ReleaseChannelsFile.cs", "pattern": "public const string Format = \"channels/(\\d+)\";" },
-      "files": [ { "path": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/ReleaseChannelsFile.cs", "sha256": null } ]
+      "note": "new, replacing the channels list channels/1 (channels.yaml), which is refused naming the file and lifecycles/default.yaml and is not converted: `name` (the lifecycle's name; an install has one, `default`) and `channels`, each channel's name as a key with `kind` (development, test or production; every rule that treats production differently asks it) and `may_read` (channel names of the same lifecycle whose data it may read; it only allows; until deployments fill every slot, a read slot a non-production channel leaves unbound uses the binding of the first production channel named there). At least one channel is of kind production. The console writes a new install's lifecycle (prod, test and dev) into its configuration repository and copies it into servers/<instance id>/lifecycles/default.yaml of every Gateway and Runner; a server with no copy uses a new install's lifecycle. A file that does not read, an unknown key or kind, a bad name, no production channel, a may_read naming a channel not on the list, or another file under lifecycles/ fail naming the file, the line and the channel",
+      "example": "Shared/tests/DbDataKit.Connections.Abstractions.Tests/lifecycle-example.yaml",
+      "name_keys": ["channels"],
+      "version_source": { "file": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/LifecycleFile.cs", "pattern": "public const string Format = \"lifecycle/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/LifecycleFile.cs", "sha256": null } ]
     },
     {
       "id": "bindings",

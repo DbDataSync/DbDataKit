@@ -1,0 +1,14 @@
+schema: lifecycle/1
+name: default
+channels:
+  live-eu:
+    kind: production
+  live-us:
+    kind: production
+    may_read: [live-eu]
+  test-us:
+    kind: test
+    may_read: [live-us]
+  dev:
+    kind: development
+    may_read: [test-us, live-eu]

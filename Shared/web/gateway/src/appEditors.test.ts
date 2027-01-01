@@ -66,7 +66,7 @@ describe('the instance form', () => {
     expect(instanceFormProblem(preview, true, ['acme'])).toBeNull()
     expect(instanceFormProblem({ ...preview, channel: 'prod' }, true, ['acme'])).toBe('A preview runs in a channel that is not production; prod is a production channel.')
     // an install whose production channels are live-eu and live-us: the list decides, not the name
-    const live = { channels: [{ name: 'live-eu', production: true, reads_from: null }, { name: 'live-us', production: true, reads_from: null }, { name: 'prod', production: false, reads_from: 'live-eu' }], channel_when_none_named: 'prod', is_default: false, problem: null }
+    const live = { channels: [{ name: 'live-eu', kind: 'production', may_read: [] }, { name: 'live-us', kind: 'production', may_read: [] }, { name: 'prod', kind: 'test', may_read: ['live-eu'] }], channel_when_none_named: 'prod', problem: null }
     expect(instanceFormProblem({ ...preview, channel: 'live-us' }, true, ['acme'], live)).toContain('live-us is a production channel')
     expect(instanceFormProblem({ ...preview, channel: 'prod' }, true, ['acme'], live)).toBeNull()
     expect(emptyInstanceForm('notes', { ...live, channel_when_none_named: null }).channel).toBe('live-eu')

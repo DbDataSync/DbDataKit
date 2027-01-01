@@ -5,25 +5,27 @@ import { ChannelsView, OrphansView, type ChannelsViewProps } from './ChannelsPag
 
 const props = (over: Partial<ChannelsViewProps> = {}): ChannelsViewProps => ({
   list: undefined,
-  rows: [{ name: 'live-eu', production: true, readsFrom: '' }, { name: 'live-us', production: true, readsFrom: '' }, { name: 'test-us', production: false, readsFrom: 'live-us' }],
+  rows: [{ name: 'live-eu', kind: 'production', mayRead: [] }, { name: 'live-us', kind: 'production', mayRead: [] }, { name: 'test-us', kind: 'test', mayRead: ['live-us'] }],
   canEdit: true, busy: false, dirty: true, saved: false, failure: null,
   onChange: () => {}, onSave: () => {}, onConfirm: () => {}, onReset: () => {},
   ...over,
 })
 
 describe('the Channels page', () => {
-  it('lists each channel with its production mark and what it reads from', () => {
+  it('lists each channel with its kind and the channels it may read', () => {
     const html = renderToStaticMarkup(<ChannelsView {...props()} />)
-    expect(html).toContain('data-channel="live-us" data-production="true"')
-    expect(html).toContain('data-channel="test-us" data-production="false"')
+    expect(html).toContain('data-channel="live-us" data-kind="production"')
+    expect(html).toContain('data-channel="test-us" data-kind="test"')
+    expect(html).toContain('data-testid="channels-kind"')
+    expect(html).toContain('data-testid="channels-may-read-channel" data-other="live-us" checked=""')
     expect(html).not.toContain('channels-why')
   })
   it('says why the list cannot be saved yet, naming the channel', () => {
-    const html = renderToStaticMarkup(<ChannelsView {...props({ rows: [...props().rows, { name: 'test-eu', production: false, readsFrom: '' }] })} />)
-    expect(html).toContain("Choose the production channel &#x27;test-eu&#x27; reads from")
+    const html = renderToStaticMarkup(<ChannelsView {...props({ rows: [{ name: 'dev', kind: 'development', mayRead: [] }] })} />)
+    expect(html).toContain('Give at least one channel the kind production')
   })
   it('shows the list read only to a person who is not an administrator, and the problem of a file that does not read', () => {
-    const html = renderToStaticMarkup(<ChannelsView {...props({ canEdit: false, list: { channels: [], channel_when_none_named: 'prod', is_default: false, problem: 'channels.yaml line 3: no production channel.' } })} />)
+    const html = renderToStaticMarkup(<ChannelsView {...props({ canEdit: false, list: { channels: [], channel_when_none_named: 'prod', problem: 'lifecycles/default.yaml line 3: no channel of kind production.' } })} />)
     expect(html).toContain('channels-read-only')
     expect(html).not.toContain('channels-save')
     expect(html).toContain('channels-file-problem')

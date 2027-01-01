@@ -1,6 +1,6 @@
 # RELEASES: releases, deployments and one dependency system
 
-**Open design. No tasks, and nothing here is ready to build.** A requirement marked **added** has not been shown to the owner; treat it, like
+**Open design. The owner has started the foundational tasks of phases 1 and 2 and phase 3's tasks ([Tasks](#tasks)); the rest is not ready to build.** A requirement marked **added** has not been shown to the owner; treat it, like
 **proposed**, as unsettled. **Open** has no answer.
 
 ## Goal
@@ -121,8 +121,8 @@ names say where it runs, and its model instances say whose data it holds.
 
 | What a channel is today, and stays | Status |
 | --- | --- |
-| The install lists its channels on the console's **Settings, Channels** page (`channels.yaml`). A new install has `dev`, `test` and `prod`. | built |
-| Each channel is either **production** or names the production channel it **reads from**. More than one channel may be production. Rules about production ask this list, never the channel's name. | built |
+| The install lists its channels on the console's **Settings, Channels** page (the lifecycle `lifecycles/default.yaml`). A new install has `dev`, `test` and `prod`. | built |
+| Each channel has a **kind** (`development`, `test` or `production`) and names the channels it **may read**. More than one channel may be production. Rules about production ask the kind, never the channel's name. | built |
 | Two defaults still go by name: a publish, a read or a delivery message without a channel goes to `prod`, and a preview, a draft's run or a Runner command-line install without one goes to `dev`. | built; the lifecycle has to define the default channel instead |
 
 How one change to the `sales` solution goes from an author to production:
@@ -149,11 +149,11 @@ How one change to the `sales` solution goes from an author to production:
 
 #### The lifecycle definition
 
-One definition, the **lifecycle**, names the channels and says how a release version may move between them. It replaces the channels list
-(agreed in direction; the file below is proposed).
+One definition, the **lifecycle**, names the channels and says how a release version may move between them. It replaces the channels list.
+Built: `lifecycles/default.yaml` (`lifecycle/1`) with each channel's `kind` and `may_read`, the Channels page, the `channels show` and `channels set`
+operations and the orphans view (`docs/publishing.md`, "The lifecycle"); an old `channels.yaml` is refused naming the file. Not built: `requires`.
 
-Today the channels list, `channels.yaml` (`channels/1`) at the root of the console's configuration repository, gives each channel a name and either
-`production: true` or `reads_from`. It says nothing about how versions move. Its order matters in one place: a task an app starts for an app
+The lifecycle says nothing yet about how versions move. Its order matters in one place: a task an app starts for an app
 instance the Gateway does not know runs in `prod` when `prod` is production, and otherwise in the list's first production channel. Other rules that
 depend on the channel are set elsewhere: which channels a Runner group serves (`runner.yaml`), the requirement of a trial run before production (the
 Runner group setting `require_trial_run` in `runner.yaml`), and the minimum evaluation score of an agent per channel (`evaluation.minimums` in the
@@ -173,7 +173,7 @@ channels:
       - {kind: run, mode: trial}       # and had a row-limited trial run
 ```
 
-A channel answers three questions, each with one property, so that a new rule is a new value of one of them (proposed):
+A channel answers three questions, each with one property, so that a new rule is a new value of one of them (`kind` and `may_read` built, `requires` proposed):
 
 | Question | Property | Values |
 | --- | --- | --- |
@@ -181,14 +181,14 @@ A channel answers three questions, each with one property, so that a new rule is
 | What must be true before a deployment here takes a release version? | `requires` | a list of conditions of fixed kinds; today one kind, `run`: this release version has run |
 | Which other channels' data may a deployment here read? | `may_read` | channel names of the same lifecycle, whose data a deployment here reads without a warning. Writing another channel's data is the person's choice: the console warns, the person confirms, and the confirmation is recorded |
 
-- `kind` replaces `production: true`. Screens and rules ask the kind, never the channel's name. The example channels of `docs/publishing.md`,
+- `kind` replaces `production: true` (built). Screens and rules ask the kind, never the channel's name. The example channels of `docs/publishing.md`,
   such as `live-eu` and `test-us`, name a region, which requirement C4 rules out, so they change.
-- `may_read` replaces `reads_from`. It only allows a read: a deployment reads another deployment's data through that deployment's services
+- `may_read` replaces `reads_from` (built). It only allows a read: a deployment reads another deployment's data through that deployment's services
   (requirement P8), and fills each of its own connection slots itself. Today's `reads_from` also supplies the connection when a channel binds none,
   which a deployment, with every choice made, does not need.
-- `may_read`, and a test deployment that fills every connection slot itself, revise the approved `reads_from` rule (`docs/publishing.md`, "The channels
-  list"): each test channel names one production channel, and a read slot the channel leaves unbound falls back to that channel's binding with the
-  read login only. The revision removes that fallback: `DefinitionPublisher.ResolveSlots`, `RunnerSlotResolver`'s fallback,
+- `may_read`, and a test deployment that fills every connection slot itself, revise the approved `reads_from` rule (`docs/publishing.md`, "The
+  lifecycle"): a read slot a non-production channel leaves unbound falls back to the binding of the first production channel its `may_read` names,
+  with the read login only (built as a bridge, so today's behaviour stays). Phase 6 removes that fallback: `DefinitionPublisher.ResolveSlots`, `RunnerSlotResolver`'s fallback,
   `TaskStart.ReadLoginOnlySlots`, and the text that describes it in `docs/publishing.md` and `docs/channel-bindings.md` ("A read slot reads
   production when its channel leaves it unbound").
 - A `run` condition can be narrowed by two optional properties. `channel`: the run was in that channel, where an active deployment of the version
@@ -216,11 +216,11 @@ What each kind does, taken from the rules that ask about production today (`docs
 
 | # | Status | Requirement |
 | --- | --- | --- |
-| L1 | agreed | An install starts with one lifecycle, named `default`. |
+| L1 | built | An install starts with one lifecycle, named `default`. |
 | L2 | agreed | Everything stored allows for several lifecycles: every file, definition, table, database join and unique key that would otherwise need more detail or restructuring later. Files allow for them from phase 1; stored records are re-keyed in phase 6, where a record carries its deployment and so its lifecycle, together with CHANNELS' stable channel id (owner: the deferral is fine). Until then an install has one lifecycle. |
 | L3 | added | A channel is identified by its lifecycle and its name, so two lifecycles may each have a `prod` with its own rules. Each lifecycle is a file of its own, `lifecycles/<name>.yaml`. |
 | L4 | agreed | A deployment names its lifecycle and channel. `may_read` and `requires` refer to channels of the same lifecycle, so a condition on `test` is met only in that lifecycle's `test`. A Runner group or Gateway group lists the lifecycle and channel pairs it serves. |
-| L5 | added | While there is one lifecycle, screens and commands do not ask for it. |
+| L5 | built | While there is one lifecycle, screens and commands do not ask for it. |
 
 L3 is designed together with CHANNELS' open design "A stable id for each channel", which keys the same tables and files by an id, with the name as
 its label. Designed apart, they would re-key the same records twice. The **Settings, Channels** page's list of what is left under a channel that is
@@ -493,7 +493,7 @@ writes through the web service calls with a name of its own.
 | B3 | agreed | Build models are calculated in runs; there is no continuous calculation. |
 | B4 | agreed | Sync gains what Build's copy does and Sync may lack: many source databases into one table (with a column saying which source each row came from), one source into several target databases, skipping or filling in a source whose tables do not match, and reading from Arrow Flight and from Windows-only ODBC drivers through the ODBC proxy (RELEASES-5). Reading DuckDB files in a production replication and a general ODBC source on Linux are not needed: Sync reads and writes DuckDB files for sample runs (SAMPLEDATA-4, SAMPLEDATA-13). Removing Build's copy before Sync has all of these is acceptable for a short time. |
 | B5 | agreed | Build and Sync open database connections through the suite's shared connection code. |
-| B6 | proposed | A replication keeps its progress separately for each pair of source and target database, so that one failing pair does not stop the others. |
+| B6 | agreed | A replication keeps its progress separately for each pair of source and target database, so that one failing pair does not stop the others. |
 | B7 | agreed, a later phase | One connection parameter of a replication can take a list of source databases, such as one per physical site. Each has a name, stored in a column that is part of the table's key. How each source's columns are filled is decided and stored at deployment, so the running replication does not keep re-reading the source's structure. A column can declare a default for sources that lack it. |
 | S1 | agreed | A deployment works out which table structure changes are needed. Recalculating or reloading existing rows is only recommended. Changing how a column is calculated never recalculates the table's existing rows by itself. |
 | S2 | proposed | A person chooses and approves any recalculation or reload, with its range of rows. When one is skipped, the deployment records that older rows were calculated the old way. |
@@ -511,6 +511,21 @@ another ends); many sources into one table is Build's `slice`, and Sync's file f
 source into several target databases is not confirmed; skipping or filling a source that does not match is Build's `on_mismatch`; Sync reads Arrow Flight
 through the shared client, tested only against a fake server, and reaches ODBC only for SQL Server, with no route through the proxy. Until a Build project's run can run one
 mapping, a Runner trigger can run a whole Sync task before the build starts.
+
+How Sync does what B4 asks (answered by the owner):
+
+- **Many sources into one table.** A mapping's source slot is mapped to a list parameter of the release (B7). The deployment names each source
+  connection, such as `store_017`, and fills in the physical table name for each one separately, since each source database may name its table
+  differently (N1). The mapping declares a source column, such as `source_column: {name: store_id, type: varchar(10)}`; each row gets its source's
+  name there, and the column joins the table's key. Each pass replaces only that source's rows, with `DbDataKit.Transfer`'s replace by scope. This
+  takes the place of Build's `slice`.
+- **One source into several targets.** Each pair of source and target runs as its own unit with its own progress (B6), so a failing target does
+  not stop the others. A change reader that other readers can read after it, such as SQL Server change tracking or CDC, feeds any number of targets.
+  A reader that consumes the changes as it reads them, such as a PostgreSQL logical slot that advances, would lose changes for the other targets,
+  and a mapping that uses one with several targets is refused, naming the mapping.
+- **A source that does not match.** `on_mismatch: fail` (the default) or `skip` on the mapping. Each source is checked at preflight and when a
+  run starts, not on every pass: `fail` stops at that source and names it, `skip` leaves it out with a warning and the others go on. A mapped
+  column may declare a default, which fills it for a source that lacks the column (B7).
 
 ### One dependency graph
 
@@ -874,9 +889,9 @@ comment cleanup of Build and Sync code is wasted where phase 4 rewrites that cod
   versions and approve them: a release cannot take an action through two groups at once, because the approval needs the version on its source, and
   it activates an action under the approver's name, even when someone else starts the release.
 - **The channels list** (requirement L1 onward): the operations `channels show` and `channels set` and `channel-orphan list`, `move` and `remove`
-  (`ConsoleChannels`), `GET /api/channels`, the console's copy of `channels.yaml` into `servers/<instance id>/` of every Gateway and Runner,
-  `ReleaseChannelList` and `ReleaseChannelNames`, and `scripts/check_production_channel.py`. Each moves to the lifecycle: the operations and the copy
-  carry `lifecycles/<name>.yaml`, the orphans list names a lifecycle and channel, and the check asks for the kind `production` (added).
+  (`ConsoleChannels`), `GET /api/channels`, `ReleaseChannelList` and `ReleaseChannelNames`, and `scripts/check_production_channel.py`. Built: the
+  operations and the console's copy into `servers/<instance id>/` carry `lifecycles/default.yaml`, and rules ask the kind `production`. Left for
+  phase 6: the orphans list naming a lifecycle and channel (added).
 
 ## What the design meets in the suite
 
@@ -1106,13 +1121,20 @@ Phasing:
 ## Tasks
 
 Tasks are written one phase at a time, and only when the owner says that phase starts, even once every open decision is answered. The owner has
-started these foundational tasks of phases 1 and 2.
+started these foundational tasks of phases 1 and 2, and phase 3's tasks (RELEASES-9 to RELEASES-12). The parts of phase 3 that wait on open points
+(integration tasks, the compatibility check and the removal of `ContractGuard`) have no rows yet.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| RELEASES-3 | The lifecycle file (requirements L1, L3 to L5, and "The lifecycle definition"): `lifecycles/default.yaml` (`lifecycle/1`) in the console's configuration repository replaces `channels.yaml`. Each channel has `kind` (`development`, `test` or `production`, replacing `production: true`) and `may_read` (replacing `reads_from`, allowing only: a read goes through the production deployment's services, requirement P8). Every rule that asks whether a channel is production asks its kind. The console's Channels screen, the `channels show` and `channels set` operations and MCP tools, and the orphans view follow; while there is one lifecycle nothing asks for it. No migration: a `channels.yaml` is refused naming the file and the new one. `requires` and the re-keying of stored records by lifecycle wait, the first for the open question of which rules move into it, the second for phase 6 and CHANNELS' stable channel id. | none | M | console tests and Playwright: a new install has `lifecycles/default.yaml` with `dev`, `test` and `prod`; the screen edits a channel's kind and `may_read`; an old `channels.yaml` is refused naming the file; the production rules follow `kind`, shown by a channel of kind `production` not named `prod` |
 | RELEASES-4 | The Workspace's screens for a workspace of several projects. The routes, operations, MCP tools, relay table and web calls already name workspaces, drafts and projects, and a project's name is unique in its workspace only (`DbDataWorkspace/README.md`, "Workspaces and projects"); the screens name a project by the key `<workspace>/<project>` and still list projects one card each. Left: a Workspace screen lists, adds and removes a workspace's projects (the editor of `workspace/1`, which today is edited as text only when its one project is at the root), the Workspaces page groups projects and drafts by workspace, and a draft's page spans its projects, with one commit and merge for all of them. Why not now: the rename already changes about 800 route uses across the server, the console, the web packages and their tests in one pull request; the new screens are a change to what people see and are reviewed on their own. | none | M | vitest and Playwright: on the Workspaces page a person adds a project to the workspace `sales` and removes it, the draft `ada-fix` of `sales` opens on one page listing `models` and `portal`, and one commit takes both projects' edits |
 | RELEASES-5 | Build and Sync open database connections through the suite's shared connection code (requirement B5; `CONNECTIONS.md`, "Direction"), in the Workspace and in Runner tasks. Sync's `ChannelBoundConnection` (`DbDataKit.Sync.Core`), which lays the bound address and login over Sync's own connection model, goes: the driver, timeouts and properties come from the shared connection, opened by the shared providers (`DbDataKit.Connections.*`). Build's own openers go the same way, including its Flight SQL login's `token_command` and `token_env`, which the shared provider refuses. The old tests pass unchanged on the shared code before the old openers are deleted, in this task. With this, an `odbc` connection with an `odbc_proxy` section is no longer refused by Build or Sync (`ODBCPROXY.md`, open designs). | SAMPLEDATA-13 | L | Build's and Sync's suites pass on the shared providers, their integration runs included; a repository check fails on a Build or Sync source file that opens a database connection other than through the shared code; a test opens a Sync source through an `odbc` connection with an `odbc_proxy` section |
+| RELEASES-6 | Sync runs many sources into one table, as "How Sync does what B4 asks" says: named sources from a list parameter, a physical table name per source connection, the source column in the key, replace by scope per source, progress per source (B6); the engine's one-source-one-target refusals go from the planner, positions, preflight, trial, preview and lineage; the Designer edits several sources; `sync-mapping-config` gains the keys in place (open format). Build's fan-in conformance scenario is ported as Sync's test | RELEASES-5 | L | a test replicates one table from two source databases, each with its own physical table name, into one target; each source's rows carry its name, and a pass of one source leaves the other's rows untouched; whichever of RELEASES-6 and RELEASES-11 lands second adds a test that a mapping with two sources has a node that reads from each source |
+| RELEASES-7 | Sync's `on_mismatch` (`fail`, `skip`) and a mapped column's default for a source that lacks it, checked per source at preflight and when a run starts | RELEASES-6 | M | a test: a source missing a column stops the run naming it with `fail`, is left out with a warning with `skip`, and is loaded with the default when one is declared |
+| RELEASES-8 | Sync runs one source into several targets, each pair with its own progress (B6); a reader that consumes changes as it reads (a PostgreSQL logical slot that advances) is refused with several targets, naming the mapping | RELEASES-6 | M | a test replicates one source into two targets, a failing target does not stop the other, SQL Server change tracking feeds both, and a mapping with an advancing logical slot and two targets is refused naming it |
+| RELEASES-9 | The key scheme. `LineageIdentity.SuiteObject` takes a deployment in place of the server instance id, and its scheme `suite://` becomes `dbdatakit://`. A node with a project gets `dbdatakit://<deployment>/<kind>/<project>/<name>`. A node with no project, such as the nodes of `DeploymentIds` (`DeploymentLineage.cs`) and the Gateway's data sources, gets `dbdatakit://<deployment>/<kind>/<name>`. A package holds no deployment, so the semantic members that Build's design lineage writes into `lineage/design.json` (`BuildLineage.cs`, today `suite://runner-package-<package>/semantic/...`) use the package reference form `<project>/<kind>:<name>`. Until phase 6, each caller passes the implicit deployment that "The key, from today's identities" gives it: a node of one channel passes its channel and its service group (`GatewayLineage`'s dashboards and reports); a node of no channel passes its service group alone (`GatewayLineage`'s data sources, semantic models, semantic members and app instances, `DeploymentIds`, `ExternalSystemLineage`, `RunnerDeploymentLineage`'s task nodes, `EntityModelLineage`'s serving node). How a channel and a service group are written as one deployment name is documented in `docs/lineage.md`. The readers of `suite://` ids follow: `CheckModel`'s entity targets, `GatewayCacheManagement`, and the tests that build `suite://` ids. A `suite://` id is a clean break: a `package-lineage/1` file, a `check/1` file, stored run lineage, a stored quality result or a knowledge subject that holds one is refused, naming the file or the record. Replaces the `suite://` scheme. | none | M | Lineage, Gateway, Build, Runner, Quality and Knowledge tests: every node these callers make starts with `dbdatakit://` and names its implicit deployment, Build's semantic members use the package reference form, and a `package-lineage/1` file, stored run lineage, a stored quality result and a knowledge subject with a `suite://` id are each refused naming the file or the record |
+| RELEASES-10 | The node in the code, and Build's describer. `DbDataKit.Lineage` gains the node types (`key`, `reads`, `writes`, `reports`, as the node description's table has them), and `PackageLineage` writes and reads the `nodes` section of `package-lineage/1` (open format, changed in place). Each table edge names the node it belongs to. Build's publish (`ProjectPublish`) writes a node for each model. Its reads and writes come from `BuildLineage.Design` and the model's metadata (`build-model/2`). A read lists the columns that the query analysis's column edges give; where the analysis gives none for a mapped model, it lists the mapped model's declared columns. Its `reports` name the refresh plan's job, its `expected_every` when the plan declares one (as `RefreshViews` reads it; left out otherwise), and the id of a `freshness` check (`check/1`) on its table when it has one. The node description moves from `planning/RELEASES.md` into `docs/lineage.md`; the `package-lineage` entry of `docs/formats.json` and its row in `docs/ui-editors.md` change with it. | RELEASES-9 | L | a test publishes a Build project and finds every table edge of its `lineage/design.json` inside one node's reads and writes; a model's reads list the columns of the query analysis's column edges, and a model that reads a mapped model with no column edges lists the mapped model's declared columns |
+| RELEASES-11 | Sync's describer. Sync's design lineage moves from the repository's connection identity to `@<slot>` ids (`engine://@<slot>/schema.table`), so the Runner resolves its tables with the channel's bindings (`PackageLineage.Resolve`), as it resolves Build's. The Workspace's build of a Sync project (`ReplicationSetPackage`) writes a node `sync-mapping:<replication>/<mapping>` for each mapping. Its reads are each source table with the columns the mapping copies: the mapping's column list, or its cached `sourceColumns` when it lists none. Its writes are the target table with its columns, key and types as the target engine names them, worked out offline as `CachedProvisioningPlan` does: `ProvisioningColumnBuilder` over the cached source columns, rendered by the target engine's dialect (`WriteColumnType`, used by `CreateTargetTablePlanner`). | RELEASES-10 | M | a test builds a Sync project with two mappings and finds every table edge of its `lineage/design.json` inside one node, every table id is `@<slot>`, and a PostgreSQL target's columns carry PostgreSQL's type names; whichever of RELEASES-6 and RELEASES-11 lands second adds a test that a mapping with two sources has a node that reads from each source |
+| RELEASES-12 | The Store's describer. `ModelDeployPackage` writes `lineage/design.json` for the first time: a node `entity-model:<name>` whose writes are the entity tables of `EntityModelLineage.Design` on the slot `storage`, with columns, types and key, and whose reads are the other entity models the model names. A published Store model's package then shows its entities in the console's graph through the Runner's lineage route. This is the Store's design lineage that `RUNNER-8` held. | RELEASES-10 | M | a test publishes a Store model to a Runner and the console's graph shows its entity tables and their columns, resolved through the channel's binding of `storage` |
 
 ## Proposed decisions
 

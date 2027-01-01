@@ -212,14 +212,14 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
         // the group's settings files, which the configuration's own load does not read
         if (files.TryGetValue(Tls.HostNames.FileName, out var hostNames) && Tls.HostNames.ParseFile(hostNames, Tls.HostNames.FileName).Problem is { } names) errors.Add(names);
         if (files.TryGetValue(DbDataKit.Apps.HostBindings.FileName, out var hostBindingsFile) && GatewayHostBindingsManagement.CheckFile(hostBindingsFile, files.GetValueOrDefault(Tls.HostNames.FileName)) is { } hostBound) errors.Add(hostBound);
-        if (files.TryGetValue(DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName, out var channelsList)
-            && DbDataKit.Connections.Bindings.ReleaseChannelsFile.Check(channelsList, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName) is { } notChannels) errors.Add(notChannels);
+        if (files.ContainsKey(DbDataKit.Connections.Bindings.LifecycleFile.RetiredFileName))
+            errors.Add(DbDataKit.Connections.Bindings.LifecycleFile.RetiredFileProblem(DbDataKit.Connections.Bindings.LifecycleFile.RetiredFileName));
         if (files.TryGetValue(GatewayOutbound.FileName, out var outboundList) && GatewayOutbound.Check(outboundList, GatewayOutbound.FileName) is { } listed) errors.Add(listed);
         if (files.TryGetValue(GatewaySignatures.FileName, out var signatures) && GatewaySignatures.Check(signatures, GatewaySignatures.FileName) is { } policy) errors.Add(policy);
         if (files.TryGetValue(DbDataKit.Web.Trust.GatewayLinkConfig.FileName, out var link) && DbDataKit.Web.Trust.GatewayLinkConfig.Check(link, DbDataKit.Web.Trust.GatewayLinkConfig.FileName) is { } linked) errors.Add(linked);
         if (files.TryGetValue(GatewayDefinitionsManagement.BindingsFile, out var bindings) && DbDataKit.Web.Trust.DefinitionBindingsFile.Check(bindings, GatewayDefinitionsManagement.BindingsFile) is { } bound) errors.Add(bound);
         DbDataKit.Dialect.ReleaseChannelList? channels = null;
-        try { if (files.TryGetValue(DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName, out var channelsText)) channels = DbDataKit.Connections.Bindings.ReleaseChannelsFile.Parse(channelsText, DbDataKit.Connections.Bindings.ReleaseChannelsFile.FileName); }
+        try { if (files.TryGetValue(DbDataKit.Connections.Bindings.LifecycleFile.FileName, out var channelsText)) channels = DbDataKit.Connections.Bindings.LifecycleFile.Parse(channelsText, DbDataKit.Connections.Bindings.LifecycleFile.FileName); }
         catch (DbDataKit.Dialect.ReleaseChannelListException ex)
         {
             // recovery: the refusal names the file and the line, and the folder is not taken

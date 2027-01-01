@@ -215,7 +215,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new ConsoleVaultAuditOperations(sp.GetRequiredService<ConsoleVaultAudit>(), ConsoleVaultAuditOperations.AskFromEnvironment(),
             () => [.. (sp.GetRequiredService<ZoneOperations>().VaultNodes())]));
         builder.Services.AddSingleton<ConsoleServerAlerts>();   // what each Runner and Gateway sends its own alerts with, copied into its configuration folder
-        builder.Services.AddSingleton<ConsoleChannels>();   // the install's channels list, channels.yaml of the configuration repository, copied into every Gateway's and Runner's folder
+        builder.Services.AddSingleton<ConsoleChannels>();   // the install's channels, lifecycles/default.yaml of the configuration repository, copied into every Gateway's and Runner's folder
         builder.Services.AddSingleton<ConsoleChannelOrphans>();
         builder.Services.AddSingleton(sp => new ConsoleChannelOperations(sp.GetRequiredService<ConsoleChannels>(), sp.GetRequiredService<ConsoleChannelOrphans>()));
         builder.Services.AddSingleton<ConsoleGroupLinks>();
@@ -321,6 +321,13 @@ public static class ConsoleHost
         var startLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server");
         if (!app.Services.GetRequiredService<ConsoleConfigRepository>().Available)
             startLog.LogWarning("The console's directory could not be kept as a git repository; changes to its configuration files are saved but not committed. The log says why.");
+        // a new install's lifecycle is written at the start, so the repository holds lifecycles/default.yaml before anyone opens the Channels page
+        try { app.Services.GetRequiredService<ConsoleChannels>().KeepCopies(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // recovery: the next pass of the configuration's distribution tries again
+            startLog.LogWarning(ex, "The install's lifecycle could not be written into the configuration repository at the start; the next pass of the configuration's distribution tries again.");
+        }
         if (settings.Development)
         {
             DevelopmentAdministrator.Ensure(app.Services.GetRequiredService<IUserAccounts>());

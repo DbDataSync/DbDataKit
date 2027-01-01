@@ -18,7 +18,7 @@ What each **slot** a definition declares (a connection, a secret, a data source)
 
 - **Publish** (`DefinitionPublisher`) validates with the kind's validator, stores the next version and points the channel at it (`serve`) or stores it as the channel's staged version (`stage`), in one transaction. The same content again changes nothing, so a retry is safe. `expected_version` is the optimistic check.
 - **Activate** makes the staged version active; `ActivateIfAllReady` does it when every live instance reports `ready`. A version staged with a `hold` (the publish body's text, which says what it waits for) is never activated by `ActivateIfAllReady`; an administrator's activation ends the hold, and the next stage in the channel replaces it. A failed preparation never activates silently; an administrator may activate anyway as a recorded choice. **Switch** points a channel at any stored version (promotion), **rollback** returns to the previous one, **retire** stops serving and keeps the versions.
-- **Checks on every move:** declared slots must be bound in the channel (a missing binding refuses the move and names the slot; a slot declared `access: read` passes with the binding of the production channel it reads from when the channel has none, a write slot never does (the integration kind declares it per connection of a task in `package.yaml`, `access: read|write`, `ConnectionSlot.Access`; the agent kinds' model slots are all write): `DefinitionPublisher.ResolveSlots` says for each slot whether its binding is the channel's own or inherited); `depends_on` must be active in the target channel; a kind that is trusted code needs an approved version (`RequiresApproval`); a format that a live instance of the group cannot read is refused naming the instance (`DefinitionFormats`, `DefinitionFormat.Refusal`). `PromoteWithDependencies` moves a version with the dependencies it pins, in one transaction, and the matching rollback restores them (plan 32 DBR10).
+- **Checks on every move:** declared slots must be bound in the channel (a missing binding refuses the move and names the slot; a slot declared `access: read` passes with the binding of the first production channel its channel's `may_read` names when the channel has none ([The lifecycle](#the-lifecycle)), a write slot never does (the integration kind declares it per connection of a task in `package.yaml`, `access: read|write`, `ConnectionSlot.Access`; the agent kinds' model slots are all write): `DefinitionPublisher.ResolveSlots` says for each slot whether its binding is the channel's own or inherited); `depends_on` must be active in the target channel; a kind that is trusted code needs an approved version (`RequiresApproval`); a format that a live instance of the group cannot read is refused naming the instance (`DefinitionFormats`, `DefinitionFormat.Refusal`). `PromoteWithDependencies` moves a version with the dependencies it pins, in one transaction, and the matching rollback restores them (plan 32 DBR10).
 - **Artifacts** are content-addressed payloads (`PublishArtifacts`, over `PayloadStore`): a file whose hash is stored is not written again. The runner side has the HTTP form: `HEAD` and `PUT /api/v1/artifacts/{sha256}` (refused when the hash differs), `PUT /api/v1/definitions/integration/{name}` with the manifest, the file list, `depends_on`, channel, `serve` or `stage` and `expected_version`, and `POST .../activate|switch|rollback|retire|prune`. Those routes (`DbDataKit.Runner.Api/RunnerPublishApi.cs`) hand every call to the shared library `DefinitionsApi` (`RunnerPublishing.Api`), and what is the runner's own sits in the hook of its kind (below); the runner keeps its own audit verbs (`runner.package.*`) and answer shapes (`already_stored`, `tasks`, `unbound`, a `202` while an activation waits for runs; client `DbDataKit.Runner.Client/RunnerPublishClient.cs`, which also promotes a version from one channel to the next).
 - **Followers.** `DefinitionFollower` hands each subscriber (`IDefinitionSubscriber`) what its kind serves and then polls the events; a subscriber builds the new version before replacing the old one, and if it cannot, the old one keeps serving and the failure is reported. The runner's `StagingFollower` prepares a staged version (materialises files into the disk cache by hash, checks hashes) and reports to the instance status.
 - **Activation and running work** (`ActivationHolds`): a run in flight finishes on the version it started with; activation of a runner kind holds the definition until its runs in flight end, then migrates the task's progress (plan 29 section 4.3).
@@ -223,7 +223,7 @@ What each kind's preflight reads:
 | A Store model's package | The `deploy` task's dry run, then the `contract` task's plan | The deploy needs a change it does not make (a column removed or retyped). What the contract would drop is information, and a blocked contract a warning, because the contract is approved on its own. |
 | A Sync set | Each mapping of each enabled replication, read with the run login of its slots: the source and target tables and columns, the filter (a read that returns no row), the logins' privileges, the change capture the reader needs, types, keys and the state table on the target ([A sync project](authoring-metadata.md#a-sync-project)) | A table or column the mapping names is missing, the filter does not compile, a login may not read the source or make a change on the target that the mapping's writers make, the reader's change capture is off, or a reader or writer is not one the driver has. A type that may not fit and a key that does not agree are warnings. |
 
-When the control service deploys a Runner package to a production channel ([the channels list](#the-channels-list)) with `serve`, and the package declares `preflight`:
+When the control service deploys a Runner package to a production channel ([the lifecycle](#the-lifecycle)) with `serve`, and the package declares `preflight`:
 
 1. The console stages the version with a hold. The Runner prepares it as any staged version, and does not activate it by itself.
 2. The console runs `preflight` on the staged version as the person, and waits for it (two minutes at most).
@@ -586,48 +586,60 @@ The parts above are built; these rules also bind what is still open ([planning/P
 
 ## Channels
 
-### The channels list
+### The lifecycle
 
-The install's channels are listed in `channels.yaml` (format `channels/1`) at the root of the console's configuration repository. Each channel is either
-production or names the production channel it reads from:
+The install's channels are listed in its lifecycle, `lifecycles/default.yaml` (format `lifecycle/1`) in the console's configuration repository. Each
+channel has a kind and may name the channels whose data it may read:
 
 ```yaml
-schema: channels/1
+schema: lifecycle/1
+name: default
 channels:
-  live-eu: { production: true }
-  live-us: { production: true }
-  test-eu: { reads_from: live-eu }
-  test-us: { reads_from: live-us }
+  live-eu: {kind: production}
+  live-us: {kind: production}
+  test-eu: {kind: test, may_read: [live-eu]}
+  test-us: {kind: test, may_read: [live-us]}
+  dev: {kind: development, may_read: [live-eu]}
 ```
 
-- **Production is a setting, not a name.** Every rule that treats production differently asks the list: the preflight and trial run before a version is
-  served, the confirmation before another channel uses a production connection (on a Runner, in the console's bindings and its delivery channels), the
-  console's hold of a version staged without serving it, the warning on a recording, the warning and default of the catalog read, the `production` flag of
-  the development-login, binding-test and deploy-run answers, the Gateway's app rules (a preview never runs in a production channel; only an instance in a
-  production channel may hold a host name) and the Runner command line's refusal. More than one channel may be production; a connection counts as
-  production's when any production channel uses it.
-- **`reads_from`.** A channel that is not production names the production channel it reads from. With one production channel it may be left out and
-  means that one; with several, leaving it out fails naming the channel. It must name a production channel of the list. It is read when a version is
-  published or moved into the channel, and again when a run starts there: a read slot the channel leaves unbound uses the binding of the production
-  channel it reads from, so a version that publishes in the channel also runs there, with that slot's read login only. Example: `prod` binds the read
-  slot `source` of `crm-sync` to `erp`, and `test` binds nothing; the version publishes to `test`, its run in `test` reads `erp` with `erp`'s read login,
-  and the task's panel and the Workspace's screens warn before a run that it reads production, and the answer of `task run` carries the same warning
-  ([docs/channel-bindings.md](channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound)). A write slot unbound in the channel
-  refuses the publish, and the run, naming the slot.
-- **What stays tied to `prod` and `dev`.** A new install's list is `prod` (production), `test` and `dev` (both reading from `prod`); a server with no
-  `channels.yaml` uses that list. A publish, a read or a delivery message that names no channel goes to `prod`. A preview that names no channel runs in
-  `dev`, and so do a package the Runner command line installs or binds without `--channel` and a task the Workspace runs on a draft not yet deployed. In an
-  install whose list has no `prod`, a call that names no channel fails naming the channels of the list; in one with no `dev`, a preview that names no
+- **One lifecycle, named `default`.** An install has one lifecycle today, and no screen or command asks for it. The file keeps its name so that a
+  later release can add more lifecycles, each a file `lifecycles/<name>.yaml`; until then another file under `lifecycles/` is refused, naming it.
+- **`kind` says what sort of stage a channel is:** `development`, `test` or `production`. Every rule that treats production differently asks whether
+  the channel's kind is `production`, never its name: the preflight and trial run before a version is served, the confirmation before another channel
+  uses a production connection (on a Runner, in the console's bindings and its delivery channels), the console's hold of a version staged without
+  serving it, the warning on a recording, the warning and default of the catalog read, the `production` flag of the development-login, binding-test
+  and deploy-run answers, the Gateway's app rules (a preview never runs in a production channel; only an instance in a production channel may hold a
+  host name) and the Runner command line's refusal. `development` and `test` behave alike today. More than one channel may be of kind production; a
+  connection counts as production's when any production channel uses it. At least one channel is.
+- **`may_read`** names channels of the same lifecycle whose data a deployment in this channel may read. It only allows a read: it never refuses one.
+  Left out, it is empty. Until deployments arrive, it also decides one fallback: a read slot a channel that is not production leaves unbound uses the
+  binding of the first production channel its `may_read` names, with that slot's read login only, when a version is published or moved into the
+  channel and again when a run starts there. So a version that publishes in the channel also runs there. Example: `prod` binds the read slot
+  `source` of `crm-sync` to `erp`, `test` binds nothing and may read `prod`; the version publishes to `test`, its run in `test` reads `erp` with
+  `erp`'s read login, and the task's panel and the Workspace's screens warn before a run that it reads production, and the answer of `task run`
+  carries the same warning ([docs/channel-bindings.md](channel-bindings.md#a-read-slot-reads-production-when-its-channel-leaves-it-unbound)). A
+  channel whose `may_read` names no production channel has no fallback. A write slot unbound in the channel refuses the publish, and the run, naming
+  the slot. The fallback goes when deployments fill every connection slot themselves.
+- **What stays tied to `prod` and `dev`.** A new install's lifecycle is `prod` (kind production), `test` (kind test) and `dev` (kind development),
+  both of which may read `prod`. The console writes it into its configuration repository when it starts and finds no lifecycle, and a server with no
+  copy uses it. A publish, a read or a delivery message that names no channel goes to `prod`. A preview that names no channel runs in `dev`, and so
+  do a package the Runner command line installs or binds without `--channel` and a task the Workspace runs on a draft not yet deployed. In an install
+  whose lifecycle has no `prod`, a call that names no channel fails naming the channels of the list; in one with no `dev`, a preview that names no
   channel fails the same way. Either way the person names the channel.
-- **Where it is read.** The console copies the file into `servers/<instance id>/channels.yaml` of every Gateway and Runner, so each server receives it with
-  the rest of its configuration folder and decides the same way; a server that joined later gets its copy at the next pass of the distribution. The
-  console's own rules read the repository's file. The screens of the console, the Workspace, the Runner and the Gateway read it from the console
-  (`GET /api/channels`); until it arrives a screen answers as a new install's list, and the servers check every rule again.
-- **While `channels.yaml` does not read.** The console refuses each action that needs the list, naming the file and the line, and sends no copy. Each
-  Gateway and Runner keeps the copy it last received. Only the Channels page shows a new install's list, under the problem, so an administrator can save a
-  list that reads.
+- **Where it is read.** The console copies the file into `servers/<instance id>/lifecycles/default.yaml` of every Gateway and Runner, so each server
+  receives it with the rest of its configuration folder and decides the same way; a server that joined later gets its copy at the next pass of the
+  distribution. The console's own rules read the repository's file. The screens of the console, the Workspace, the Runner and the Gateway read it from
+  the console (`GET /api/channels`); until it arrives a screen answers as a new install's lifecycle, and the servers check every rule again.
+- **While the lifecycle does not read.** The console refuses each action that needs the channels, naming the file and the line, and sends no copy.
+  Each Gateway and Runner keeps the copy it last received. Only the Channels page shows a new install's channels, under the problem, so an
+  administrator can save channels that read.
+- **The channels list of an earlier release.** A `channels.yaml` (format `channels/1`, with `production: true` and `reads_from`) is not read and
+  not converted. While the console's repository holds one, the console refuses each action that needs the channels, naming `channels.yaml` and
+  `lifecycles/default.yaml`, and the Channels page shows the same problem. Saving the channels on that page writes `lifecycles/default.yaml`, deletes
+  `channels.yaml`, and takes the copies of it out of the servers' folders. A Gateway or Runner that finds `channels.yaml` in its own folder refuses it
+  the same way until the console sends its folder again.
 - **Instance definitions.** A Gateway keeps its app instances apart from the channels, under a storage key that no channel name can be; each instance names
-  the channel it runs as a field. Reordering, renaming or unmarking a production channel does not move them.
+  the channel it runs as a field. Reordering, renaming or changing the kind of a production channel does not move them.
 - **Leaving a channel out.** Nothing stored under a channel's name is renamed or moved when the channel leaves the list, and a rename is a removal and an
   addition. On a Runner, the package versions published to it and their connection bindings stay under the old name, and their tasks no longer run. On a
   Gateway, the versions published to it stay; an app instance that runs it keeps serving the version it serves, and the task actions of its views are
@@ -645,11 +657,12 @@ channels:
   stays up and accepts the corrected copy; the channels it serves, and the problem in its status, change at its next start. A group with no `channels` serves every channel of the list,
   whatever the list holds. Saving a list that leaves out a channel a group's `runner.yaml` names is refused, naming the group, so no group stops at its
   next copy.
-- **The editor.** An administrator edits the list on the console's **Settings, Channels** page, or with the operations `channels show` and
-  `channels set`; a save is committed to the configuration repository in the person's name.
+- **The editor.** An administrator edits the channels on the console's **Settings, Channels** page (each channel's name, kind and `may_read`), or
+  with the operations `channels show` and `channels set`; a save is committed to the configuration repository in the person's name. Renaming a
+  channel on the page renames it in every other channel's `may_read`, and removing one takes it out of them.
 
-Example: an install serves Europe and the United States from separate databases. The administrator lists `live-eu` and `live-us` as production and
-`test-us` reading from `live-us`. A package with the read slot `erp` may be staged in `test-us` before `test-us` binds `erp`, because `live-us` binds it;
+Example: an install serves Europe and the United States from separate databases. The administrator gives `live-eu` and `live-us` the kind
+production, and `test-us` the kind test with `may_read: [live-us]`. A package with the read slot `erp` may be staged in `test-us` before `test-us` binds `erp`, because `live-us` binds it;
 it runs there on the connection `live-us` binds until `test-us` binds `erp` itself; binding `erp` in
 `test-us` to the connection `live-eu` uses is refused until an administrator confirms it; a version served in `live-eu` runs its preflight first.
 
@@ -711,7 +724,7 @@ then empty.
 - **Promotion is per product, with dependency checks and releases.** A promotion is refused when something it depends on is not active in the target
   channel at the exact version it names (`kind:name@3`); a dependency that names no version (`kind:name`) needs only some version active there. A release is a named, ordered list of promotions: it runs in order, stops at the first failure, says where and can be resumed; it is
   a sequence, not a transaction. One approval covers a release, by an approver who may approve every item in it.
-- **Reads are inherited; writes are not, except a Store model's data.** A channel uses the binding of a read slot in the production channel it reads from
+- **Reads are inherited; writes are not, except a Store model's data.** A channel uses the binding of a read slot in the first production channel its `may_read` names
   unless it overrides it; a write slot of a Runner package in a non-production channel is an explicit override that points elsewhere, and without one the
   channel cannot write to that connection. The Gateway serves each entity model from production only, so an app instance in any channel reads and writes
   its data; the save warns where a production instance uses the same copy, and a preview binding keeps the writes in the instance's own draft
