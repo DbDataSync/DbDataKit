@@ -820,10 +820,12 @@ agreed.
    the new database or a connection file that would override the console's (D13). This covers G4, P3, P7, the `requires` conditions, D10, I3,
    writing production's data, and the rules of the kind table that can work outside production, such as an app instance's own host name. Who may
    confirm is left to the permission design.
-4. **What makes a connection production's**, now that a connection belongs to no channel. Today a connection is production's when a production channel
-   binds it, and the kind table and the rule on writing production's data still depend on that. Suggestion: define it once, either derived (an active
-   deployment in a `production` channel writes through it) or written in the connection file. Keep `may_read` only if it changes what a screen offers
-   without a warning, and say that it never refuses.
+4. **What makes a connection production's.** Answered: a connection is production's while an active deployment in a `production` channel uses
+   it. When a deployment that is not production names such a connection for a slot that sends or writes, the approval view warns and names the
+   production deployments that use it, such as "also used by `sales-eu` (production)". The approver confirms, and the confirmation is stored with
+   the revision. Every revision takes effect only through approval (D1), so a deployment file edited by hand or by a commit is checked there too:
+   today's run-time backstops (the Runner refusing a run, the console refusing a message) and the confirmations kept on each server are not carried
+   into deployments. `may_read` only narrows what a screen offers without a warning, and never refuses.
 5. **What the deployment file in the configuration repository is.** The repository is copied whole to each server, which applies it on arrival,
    while a revision has nine states, an approval and a coordinated switch. Suggestion: the repository holds the approved desired state, one file per
    deployment and each approved revision a commit; revision states and switch progress are console state; each service group reports the revision it
@@ -849,8 +851,7 @@ Requirements D12, A4, A5, N5 and P10, and:
 - **Agents:** whether the AI model an agent uses, and the evaluation score the agent must reach, are choices and checks of a deployment.
 - **Reference data and sample data** (the Store's and Build's seeds): whether a deployment chooses them.
 - **Whether entity models keep the `column` storage** (several instances in shared tables).
-- **Settings that are kept with a channel's binding today** and need a new place: the confirmation to use a production connection in another
-  channel (`production_confirmed`) and `run_without_sandbox`. Settings keyed by channel elsewhere need one too: the `channels` of a Runner group and
+- **Settings that are kept with a channel's binding today** and need a new place: `production_confirmed` (replaced by the confirmation stored with a revision, decision 4) and `run_without_sandbox`. Settings keyed by channel elsewhere need one too: the `channels` of a Runner group and
   `require_trial_run` in `runner.yaml`, and `evaluation.minimums` in the console's `agent-policy.yml`.
 - **Stored records filed by channel or package** that the new keys move: knowledge items and their search index, agent conversations and
   evaluations, alert channels, paused tasks, triggers that start a task after another, and requests to run a task.
