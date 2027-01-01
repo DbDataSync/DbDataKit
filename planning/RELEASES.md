@@ -762,7 +762,7 @@ does not start a phase.
 | 9 | Apps in portals across deployments | two team deployments serve the same app into one portal |
 | 10 | One status view of the dependency graph | one view shows all six kinds of node with status and freshness |
 
-- Before deployments exist, phase 3 checks compatibility against the definitions of any kind that a channel is serving, as `depends_on` does today. Phase 8 moves
+- Before deployments exist, phase 3 checks compatibility against the definitions of any kind that a channel is serving, as `depends_on` does today. It is the only compatibility check in phase 3: no static check runs in the Workspace over a workspace's projects before publish. Phase 8 moves
   that check to deployments and removes `depends_on`: inside a release, definitions ship together as one set, so they need no version pins between
   them, and a need from another deployment is a `needs` entry (a logical table with its columns, P12).
 - A permission design is needed before phase 8.
