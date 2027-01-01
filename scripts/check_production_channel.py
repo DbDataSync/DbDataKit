@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """No code decides that a channel is production by its name.
 
-Whether a channel is production is a setting of the install's channels list (`channels.yaml`, `ReleaseChannelList`), asked through
+Whether a channel is production is its kind in the install's lifecycle (`lifecycles/default.yaml`, `ReleaseChannelList`), asked through
 `ReleaseChannelNames.IsProduction(channels, name)` in .NET and `isProduction(channels, name)` of `@dbdatakit/shell` in the screens. The name `prod` is only
 the channel a call that names none goes to and the production channel of a new install. This check fails on a comparison of a channel with `prod` or with a
 constant that holds it (`ReleaseChannelNames.Production`, `DefinitionStore.Production`, the shell's `PRODUCTION`) in the

@@ -121,8 +121,8 @@ names say where it runs, and its model instances say whose data it holds.
 
 | What a channel is today, and stays | Status |
 | --- | --- |
-| The install lists its channels on the console's **Settings, Channels** page (`channels.yaml`). A new install has `dev`, `test` and `prod`. | built |
-| Each channel is either **production** or names the production channel it **reads from**. More than one channel may be production. Rules about production ask this list, never the channel's name. | built |
+| The install lists its channels on the console's **Settings, Channels** page (the lifecycle `lifecycles/default.yaml`). A new install has `dev`, `test` and `prod`. | built |
+| Each channel has a **kind** (`development`, `test` or `production`) and names the channels it **may read**. More than one channel may be production. Rules about production ask the kind, never the channel's name. | built |
 | Two defaults still go by name: a publish, a read or a delivery message without a channel goes to `prod`, and a preview, a draft's run or a Runner command-line install without one goes to `dev`. | built; the lifecycle has to define the default channel instead |
 
 How one change to the `sales` solution goes from an author to production:
@@ -149,11 +149,11 @@ How one change to the `sales` solution goes from an author to production:
 
 #### The lifecycle definition
 
-One definition, the **lifecycle**, names the channels and says how a release version may move between them. It replaces the channels list
-(agreed in direction; the file below is proposed).
+One definition, the **lifecycle**, names the channels and says how a release version may move between them. It replaces the channels list.
+Built: `lifecycles/default.yaml` (`lifecycle/1`) with each channel's `kind` and `may_read`, the Channels page, the `channels show` and `channels set`
+operations and the orphans view (`docs/publishing.md`, "The lifecycle"); an old `channels.yaml` is refused naming the file. Not built: `requires`.
 
-Today the channels list, `channels.yaml` (`channels/1`) at the root of the console's configuration repository, gives each channel a name and either
-`production: true` or `reads_from`. It says nothing about how versions move. Its order matters in one place: a task an app starts for an app
+The lifecycle says nothing yet about how versions move. Its order matters in one place: a task an app starts for an app
 instance the Gateway does not know runs in `prod` when `prod` is production, and otherwise in the list's first production channel. Other rules that
 depend on the channel are set elsewhere: which channels a Runner group serves (`runner.yaml`), the requirement of a trial run before production (the
 Runner group setting `require_trial_run` in `runner.yaml`), and the minimum evaluation score of an agent per channel (`evaluation.minimums` in the
@@ -173,7 +173,7 @@ channels:
       - {kind: run, mode: trial}       # and had a row-limited trial run
 ```
 
-A channel answers three questions, each with one property, so that a new rule is a new value of one of them (proposed):
+A channel answers three questions, each with one property, so that a new rule is a new value of one of them (`kind` and `may_read` built, `requires` proposed):
 
 | Question | Property | Values |
 | --- | --- | --- |
@@ -181,14 +181,14 @@ A channel answers three questions, each with one property, so that a new rule is
 | What must be true before a deployment here takes a release version? | `requires` | a list of conditions of fixed kinds; today one kind, `run`: this release version has run |
 | Which other channels' data may a deployment here read? | `may_read` | channel names of the same lifecycle, whose data a deployment here reads without a warning. Writing another channel's data is the person's choice: the console warns, the person confirms, and the confirmation is recorded |
 
-- `kind` replaces `production: true`. Screens and rules ask the kind, never the channel's name. The example channels of `docs/publishing.md`,
+- `kind` replaces `production: true` (built). Screens and rules ask the kind, never the channel's name. The example channels of `docs/publishing.md`,
   such as `live-eu` and `test-us`, name a region, which requirement C4 rules out, so they change.
-- `may_read` replaces `reads_from`. It only allows a read: a deployment reads another deployment's data through that deployment's services
+- `may_read` replaces `reads_from` (built). It only allows a read: a deployment reads another deployment's data through that deployment's services
   (requirement P8), and fills each of its own connection slots itself. Today's `reads_from` also supplies the connection when a channel binds none,
   which a deployment, with every choice made, does not need.
-- `may_read`, and a test deployment that fills every connection slot itself, revise the approved `reads_from` rule (`docs/publishing.md`, "The channels
-  list"): each test channel names one production channel, and a read slot the channel leaves unbound falls back to that channel's binding with the
-  read login only. The revision removes that fallback: `DefinitionPublisher.ResolveSlots`, `RunnerSlotResolver`'s fallback,
+- `may_read`, and a test deployment that fills every connection slot itself, revise the approved `reads_from` rule (`docs/publishing.md`, "The
+  lifecycle"): a read slot a non-production channel leaves unbound falls back to the binding of the first production channel its `may_read` names,
+  with the read login only (built as a bridge, so today's behaviour stays). Phase 6 removes that fallback: `DefinitionPublisher.ResolveSlots`, `RunnerSlotResolver`'s fallback,
   `TaskStart.ReadLoginOnlySlots`, and the text that describes it in `docs/publishing.md` and `docs/channel-bindings.md` ("A read slot reads
   production when its channel leaves it unbound").
 - A `run` condition can be narrowed by two optional properties. `channel`: the run was in that channel, where an active deployment of the version
@@ -216,11 +216,11 @@ What each kind does, taken from the rules that ask about production today (`docs
 
 | # | Status | Requirement |
 | --- | --- | --- |
-| L1 | agreed | An install starts with one lifecycle, named `default`. |
+| L1 | built | An install starts with one lifecycle, named `default`. |
 | L2 | agreed | Everything stored allows for several lifecycles: every file, definition, table, database join and unique key that would otherwise need more detail or restructuring later. Files allow for them from phase 1; stored records are re-keyed in phase 6, where a record carries its deployment and so its lifecycle, together with CHANNELS' stable channel id (owner: the deferral is fine). Until then an install has one lifecycle. |
 | L3 | added | A channel is identified by its lifecycle and its name, so two lifecycles may each have a `prod` with its own rules. Each lifecycle is a file of its own, `lifecycles/<name>.yaml`. |
 | L4 | agreed | A deployment names its lifecycle and channel. `may_read` and `requires` refer to channels of the same lifecycle, so a condition on `test` is met only in that lifecycle's `test`. A Runner group or Gateway group lists the lifecycle and channel pairs it serves. |
-| L5 | added | While there is one lifecycle, screens and commands do not ask for it. |
+| L5 | built | While there is one lifecycle, screens and commands do not ask for it. |
 
 L3 is designed together with CHANNELS' open design "A stable id for each channel", which keys the same tables and files by an id, with the name as
 its label. Designed apart, they would re-key the same records twice. The **Settings, Channels** page's list of what is left under a channel that is
@@ -732,9 +732,9 @@ comment cleanup of Build and Sync code is wasted where phase 4 rewrites that cod
   versions and approve them: a release cannot take an action through two groups at once, because the approval needs the version on its source, and
   it activates an action under the approver's name, even when someone else starts the release.
 - **The channels list** (requirement L1 onward): the operations `channels show` and `channels set` and `channel-orphan list`, `move` and `remove`
-  (`ConsoleChannels`), `GET /api/channels`, the console's copy of `channels.yaml` into `servers/<instance id>/` of every Gateway and Runner,
-  `ReleaseChannelList` and `ReleaseChannelNames`, and `scripts/check_production_channel.py`. Each moves to the lifecycle: the operations and the copy
-  carry `lifecycles/<name>.yaml`, the orphans list names a lifecycle and channel, and the check asks for the kind `production` (added).
+  (`ConsoleChannels`), `GET /api/channels`, `ReleaseChannelList` and `ReleaseChannelNames`, and `scripts/check_production_channel.py`. Built: the
+  operations and the console's copy into `servers/<instance id>/` carry `lifecycles/default.yaml`, and rules ask the kind `production`. Left for
+  phase 6: the orphans list naming a lifecycle and channel (added).
 
 ## What the design meets in the suite
 
@@ -965,7 +965,6 @@ started these foundational tasks of phases 1 and 2.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| RELEASES-3 | The lifecycle file (requirements L1, L3 to L5, and "The lifecycle definition"): `lifecycles/default.yaml` (`lifecycle/1`) in the console's configuration repository replaces `channels.yaml`. Each channel has `kind` (`development`, `test` or `production`, replacing `production: true`) and `may_read` (replacing `reads_from`, allowing only: a read goes through the production deployment's services, requirement P8). Every rule that asks whether a channel is production asks its kind. The console's Channels screen, the `channels show` and `channels set` operations and MCP tools, and the orphans view follow; while there is one lifecycle nothing asks for it. No migration: a `channels.yaml` is refused naming the file and the new one. `requires` and the re-keying of stored records by lifecycle wait, the first for the open question of which rules move into it, the second for phase 6 and CHANNELS' stable channel id. | none | M | console tests and Playwright: a new install has `lifecycles/default.yaml` with `dev`, `test` and `prod`; the screen edits a channel's kind and `may_read`; an old `channels.yaml` is refused naming the file; the production rules follow `kind`, shown by a channel of kind `production` not named `prod` |
 | RELEASES-4 | Workspaces with several projects (requirements C1, W1, W2 and F8): a `workspace/1` file at the root of a git repository lists its projects by name, kind and folder. The Workspace server's meanings change: a workspace is the git repository, a project is a folder in it with a kind, and a person's unmerged edits are a draft branch of the whole workspace; reading rights belong to the workspace, and building is done project by project. Routes, screens, operations, MCP tools and docs follow, with no migration: a repository without the file is refused naming the file to add. | none | L | Workspace tests and Playwright: one repository holds a build project and an app project, each edited on one draft branch, checked and built, and the draft merged |
 
 ## Proposed decisions

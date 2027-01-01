@@ -92,10 +92,12 @@ public class LifecycleFileTests
     [Fact]
     public void The_example_of_the_format_reads()
     {
+        // the example the formats list names, beside this file in the repository
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "docs", "formats.json"))) folder = folder.Parent;
+        string Example(DirectoryInfo at) => Path.Combine(at.FullName, "Shared", "tests", "DbDataKit.Connections.Abstractions.Tests", "lifecycle-example.yaml");
+        while (folder is not null && !File.Exists(Example(folder))) folder = folder.Parent;
         Assert.NotNull(folder);
-        var example = Path.Combine(folder!.FullName, "Shared", "tests", "DbDataKit.Connections.Abstractions.Tests", "lifecycle-example.yaml");
+        var example = Example(folder!);
         var list = LifecycleFile.Parse(File.ReadAllText(example), example);
         Assert.Equal(["live-eu", "live-us"], list.ProductionChannels);
         Assert.Equal("live-us", list.ReadsFrom("test-us"));
