@@ -401,8 +401,8 @@ The sections of each file (added, from the examples):
 | File | Sections |
 | --- | --- |
 | `workspace/1` | `projects` (name: kind, path), `releases` (file paths), `references` (name: workspace, or git address and credential) |
-| `release/1` | `name`, `version`, `includes` (project names), `targets` (name: kind `gateway` or `runner`), `parameters` (name: kind `connection` or `table`), `needs` (name: kind, from, offer, columns read), `offers` (name: kind, project, model, columns) |
-| `deployment/1` | `name`, `release`, `lifecycle`, `channel`, `targets` (service group), `parameters` (connection; connection and table; list of source connections), `needs` (owning deployment), `includes` (per project: model instances; app title and settings) |
+| `release/1` | `name`, `version`, `includes` (project names), `targets` (name: kind `gateway` or `runner`), `parameters` (name: kind `connection`), `needs` (name: kind, from, offer, columns read), `offers` (name: kind, project, model, columns) |
+| `deployment/1` | `name`, `release`, `lifecycle`, `channel`, `targets` (service group), `parameters` (a connection for each; a list of source connections where requirement B7 allows one), `tables` (the physical name of each table the release's definitions name by logical name, requirement N1), `needs` (owning deployment), `includes` (per project: model instances; app title and settings) |
 
 ### Deployments
 
@@ -518,7 +518,7 @@ mapping, a Runner trigger can run a whole Sync task before the build starts.
 | # | Status | Requirement |
 | --- | --- | --- |
 | O1 | agreed | Build models, replication mappings, integration tasks and entity models are nodes of one dependency graph. Each kind keeps its own way of running: SQL, Sync's copying, the author's code, and the Gateway's web service calls. Semantic models and apps are nodes too: semantic models only read; apps read, and write entity models through their web service calls. |
-| O2 | agreed | Each node states which database tables or entity models it reads and writes, which table structure changes it needs, and its current status. This description is designed for all six kinds before any of them is moved onto it. |
+| O2 | agreed | Each node states which database tables or entity models it reads and writes, the shape of each table it writes, and its current status; its structure changes are worked out from that shape at preflight. This description is designed for all six kinds before any of them is moved onto it. |
 | O3 | agreed | Every node reports when it last ran and how that ended. A continuous replication also reports that its process is alive and how far behind the source it is. A node may report the highest value of a date or time column of its data, as how fresh the data is. |
 | O4 | proposed | A Build model reports the freshness of the data it was calculated from. |
 
@@ -527,8 +527,9 @@ Whether integration tasks and entity models run in the same engine as the other 
 #### The node description
 
 A node is one definition: a Build model, a replication mapping, an integration task, an entity model, a semantic model or an app. Each kind's
-build computes the node's description and writes it into the Runner package, in a `nodes` section of `package-lineage/1`, in the design lineage
-file `lineage/design.json` that it writes today. The author never types it. An integration task declares its tables by logical name and
+build computes the node's description. Build, Sync, the Store and integrations write it into their Runner package, in a `nodes` section of
+`package-lineage/1`, in the design lineage file `lineage/design.json` that Build and Sync write today. Semantic models and apps are served by the
+Gateway and have no Runner package; where their descriptions are written is open ([Open points from the reviews](#open-points-from-the-reviews)). The author never types it. An integration task declares its tables by logical name and
 structure, owned or external, like every other kind (requirement P4), and its build writes them into its node. This description moves into
 `docs/lineage.md` when its code lands in phase 3.
 
@@ -563,10 +564,17 @@ when no column is named. The age of served data that DATAQUALITY-4 reports is th
 - In a package, a node refers to another as `<project>/<kind>:<name>`, such as `sales-dw/build-model:fct_orders` or `masters/entity-model:customers`.
 - In the traced graph, a node's id is `dbdatakit://<deployment>/<kind>/<project>/<name>`, such as
   `dbdatakit://sales-eu/build-model/sales-dw/fct_orders`. `LineageIdentity.SuiteObject` takes the deployment in place of the server instance id,
-  and its scheme `suite://` becomes `dbdatakit://`. Both are a clean break (requirement G6): lineage written with the old ids is not read.
+  and its scheme `suite://` becomes `dbdatakit://`. Both are a clean break (requirement G6): a `package-lineage/1` file or stored run lineage with a `suite://` id is refused, naming the file; a
+  test says so.
 - The server instance id and the Runner group leave the key. Where a node runs is a fact of its deployment, as "How things are identified" says.
 - Until phase 6 there are no deployments; each pair of channel and service group is an implicit deployment, as the point on splitting phase 6 under
   [Open points from the reviews](#open-points-from-the-reviews) describes.
+- Until phase 6, the callers of `LineageIdentity.SuiteObject` that have no deployment pass that implicit deployment in its place:
+  - A node that belongs to one channel, such as a dashboard or report in `GatewayLineage`'s consumers, passes its channel and its service group.
+  - A node that belongs to no channel passes its service group alone. These are `GatewayLineage`'s data sources and app instances, and the
+    package, version, group, instance, runtime and run nodes of `DeploymentIds` (`Shared/src/DbDataKit.Lineage/DeploymentLineage.cs`), whose
+    `group` is the Runner group.
+  - Phase 6 replaces the deployment nodes of `DeploymentIds` and gives every caller its deployment.
 
 ##### Two halves: the logical node and the physical graph
 
@@ -592,18 +600,19 @@ from the edges.
 | Build model | `BuildLineage.Design`: `derives` edges from each table a query reads, a native model's `reads:`, a copy's origin; column edges from the query analysis; the model's table and its columns (`build-model/2`) | `StructurePlanner`, through `Build.Planning/Planner.cs`; a mapped model's changes are `MappedModelImport.Compare` | Build's tracking tables (`LoadStatus`); the Runner records one run per refresh plan task | a node per model; a `RunRecord` per model |
 | Replication mapping | `SyncLineage.Design` over the mapping file (`sync-mapping-config/1`); column edges only where the mapping lists columns; tables by their own identity, because Sync's repository holds the addresses | `ProvisioningStep` (`Sync.Drivers.Abstractions`: title, command text, rationale, scope), from `MappingProvisioner` and `Create`/`AlterTargetTablePlanner`; includes source-side steps, such as turning on change tracking | the Runner's run of the Sync task; `SyncRunHistory` exists, but nothing builds it since the Sync server was removed | a node per mapping; `@<slot>` ids; a risk on each step; a lag reading (the type exists and nothing produces it) |
 | Entity model | `EntityModelLineage.Design`: a table per entity, a column per attribute, a serving node; the reads of another model happen only while a row is written (`ModelWriter.OtherModels`) | `ModelStorage.PlanExpand` (`StorageStatement`) and `PlanContract` (`ContractStep`): object, description and text, with no risk | nothing per model: writes are requests, not runs | the description in the package (`ModelDeployPackage` writes no lineage); declared reads of other models |
-| Integration task | per task, connection slots with `access: read` or `write` (`ConnectionSlot`, `package/1`); after a run, the tables it reported (`run.Lineage`, kept in `task_lineage`) | none: requirement P4 checks a table against a declared structure and changes nothing | the Runner's run of the task | declared tables (requirement P4; INTEGRATIONS has no design for them) |
+| Integration task | per task, connection slots with `access: read` or `write` (`ConnectionSlot`, `package/1`); after a run, the tables it reported (`run.Lineage`, kept in `task_lineage`) | none today; under requirement P4 the planner creates and changes an owned table, and only checks an external one | the Runner's run of the task | declared tables (requirement P4; INTEGRATIONS has no design for them) |
 | Semantic model | the catalog's `source`; Build's semantic members (`binds` edges) | none | none: it is served, not run | a node of its own in the package |
 | App | the app manifest's entity models, semantic models and tasks, with `read`, `write`, `change request` | none | none | tables it reads through the Gateway |
 
 Build and Sync describe theirs in `lineage/design.json`; the Store only on the Gateway (`GatewayLineage`); an integration only after a run. So
 the description extends `package-lineage/1` and adds no second graph. The definition formats (`build-model/2`, `sync-mapping-config/1`, `model/2`,
-`package/1`) do not carry it. `ContractGuard` (replaced in phase 3) and the deployment nodes of `DeploymentLineage` and `RunnerDeploymentLineage`
+`package/1`) do not carry it. `ContractGuard` (replaced in phase 3) and the deployment nodes of `DeploymentIds` (`DeploymentLineage.cs`) and `RunnerDeploymentLineage`
 (replaced in phase 6) keep working until then.
 
 ##### Example
 
-Two packages, shown as YAML (the file is JSON, like `package-lineage/1`). The Build model refers to the mapping, as requirement B1 allows.
+Two packages, shown as YAML (the file is JSON, like `package-lineage/1`). The Build model file also refers to the mapping (requirement B1), so the
+Build project's run runs the mapping before the model (B2). That link stays in the model file and is not part of the node.
 
 ```yaml
 # illustration: the package of the Sync project erp-copy
@@ -623,7 +632,6 @@ nodes:
     reads:
       "postgres://@warehouse/staging.orders":
         columns: [order_id, customer_id, amount]
-        from: erp-copy/sync-mapping:erp/orders      # the model file's reference (B1)
     writes:
       "postgres://@warehouse/mart.fct_orders":
         columns: { order_id: bigint, customer_id: bigint, amount: "numeric(18,2)" }
@@ -637,6 +645,9 @@ and `fct_orders` reads `staging.orders` through the same connection. The same co
 replication and a Build model, and the graph joins the two nodes at that table's id; no separate check links them. If the two projects used
 different connections, there would be no link. If a later mapping stops copying `amount`, the phase 3 check finds `amount` in `fct_orders`' reads
 and names `sales-dw`.
+
+The mapping's `freshness` check is an illustration. Today only built Build models carry `check/1` checks (`DbDataBuild/DESIGN.md`, QF9), so a check
+on a replication mapping needs DATAQUALITY's design.
 
 ### Slim dev and test environments (a later design)
 
@@ -753,7 +764,7 @@ does not start a phase.
 | 7 | Switching several service groups together | a revision that fills a slot with another connection, across a Gateway group and a Runner group, takes effect as one, and completes after a console restart |
 | 8 | Dependencies between deployments (filling needs, checking against what runs, compatibility checks against dependents), logical and physical names, model instances | an upgrade that removes a column another deployment reads warns, naming that deployment, and goes ahead only when confirmed; two deployments share one database |
 | 9 | Apps in portals across deployments | two team deployments serve the same app into one portal |
-| 10 | One status view of the dependency graph | one view shows all four kinds of node with status and freshness |
+| 10 | One status view of the dependency graph | one view shows all six kinds of node with status and freshness |
 
 - Before deployments exist, phase 3 checks compatibility against the definitions of any kind that a channel is serving, as `depends_on` does today. Phase 8 moves
   that check to deployments.
@@ -797,7 +808,7 @@ This triage came from each subject's task rows and open designs, some read in fu
 | `CONNECTIONS.md`, "Direction" | it has a channel fill a connection slot ("a connection is set ... after it is deployed"), where in this design a deployment does, and it now disagrees with this subject; Build and Sync also move to the shared connection code earlier | 4, 6 |
 | `CHANNELS-4` (held on this subject) | its approach is replaced by [Slim dev and test environments](#slim-dev-and-test-environments-a-later-design), which also carries forward CHANNELS' open design "How a test refresh reads the models it does not build" | later |
 | `docs/publishing.md`, "How channels are used", the item "Build's test target is made on purpose, never automatically" | it gives a Runner task that makes `dw_test`, and a binding of the test channel's write slot, as the direction, which [Slim dev and test environments](#slim-dev-and-test-environments-a-later-design) replaces | later |
-| CHANNELS' open design "A stable id for each channel", and the **Settings, Channels** page's list of what is left under a channel off the list | they re-key the same records as requirement L3, and are designed with it | 1 |
+| CHANNELS' open design "A stable id for each channel", and the **Settings, Channels** page's list of what is left under a channel off the list | they re-key the same records as requirement L3, and are designed with it; stored records are re-keyed in phase 6 (requirement L2) | 6 |
 | CHANNELS' open design "The tabs that run a deployed build, when a draft goes to several channels" | the Runs, Provisioning and Deploy tabs act on the newest deploy of a draft, which becomes a deployment | 6 |
 | `MASTERDATA-4` (model instances) | model instances are defined again | 8 |
 | `AGENTS-6` (queued, not started) | it adds an agent model binding and a promotion rule that deployments replace | 6 |
@@ -835,7 +846,7 @@ This triage came from each subject's task rows and open designs, some read in fu
 | `REPORTCATALOGS-2`, `-3` | `REPORTCATALOGS-2` binds its slots in `bindings.yaml`, keeps snapshots per channel, and is built in the same pull request as `TRUSTZONES-9` |
 | `INTEGRATIONS` (open designs) | the project kind `integration` and the node kind `integration-task`; an integration declares its tables by logical name, owned or external (requirement P4) |
 | `AUTHORING`, `SYNCAUTHORING`, `WORKSPACEISOLATION` | phase 2 changes what a workspace and a project are, and the console fetches release bundles from the Workspace (requirement R7). A reference to a workspace hosted elsewhere carries a `vault:` login, while the Workspace service handles no secret |
-| `BUILD` (beyond `BUILD-1`) | phase 4 removes Build's copy steps, and requirement N1 reverses Build's rule that names are not parameters |
+| `BUILD` (beyond `BUILD-1`) | phase 4 removes Build's copy steps, and requirement N1 lets a deployment fill in the physical name of a table Build declares by logical name |
 
 ### Can continue, and must allow for this design
 
@@ -1052,10 +1063,12 @@ One mechanism each (requirement G5):
   `PUBLISHING-5`. Each could be either a `requires` condition or part of the preflight.
 
 Fit with the rest of the suite:
+- Where the node descriptions of semantic models and apps are written (their Gateway packages or the app's build), and in which phase. Phase 3
+  gives describers only to Build, Sync and the Store.
 - A reference to a workspace hosted elsewhere carries a `vault:` login, and the Workspace service handles no secret. Which service reads it and
   fetches the tag is open.
-- Phase 1 adds the lifecycle to every record keyed by channel, and phase 6 re-keys most of them by deployment. A table of each stored record, keyed
-  by channel today and by what afterwards, comes first, and the lifecycle is added only where the channel stays the key.
+- Stored records are re-keyed in phase 6, by deployment and so by lifecycle, together with CHANNELS' stable channel id (requirement L2, answered by
+  the owner). A table of each stored record, keyed by channel today and by what afterwards, comes first.
 - Two Runner targets in one release need each project or task assigned to one of them; the example's `targets` does not assign them. A Gateway
   group has one linked Runner group, which limits the pairs a deployment may name.
 - A release includes every project its projects refer to in the workspace, such as the Sync project a Build model refers to (B1), or its cut fails.
@@ -1065,7 +1078,6 @@ Fit with the rest of the suite:
 Gaps:
 - Failure and going back: what removes the columns and tables a failed revision added; rows written under the new revision before going back; going
   back after an approved reload (S2).
-- The status of a deployment: the revision each group runs, stuck switches and holds are needed by phases 6 and 7, not phase 10.
 - Permissions: phase 6 already decides who approves, who confirms, W2's right to read and P5's enabling of writes. The stopgap for each is written
   in one place.
 - Records: "recorded" appears in several requirements with no single record. Whether the deployment's revisions replace today's three records of
@@ -1075,8 +1087,9 @@ Gaps:
 - A title change of an app is a revision with an approval (A1). Requirement A4 is answered before phase 6, which includes apps.
 
 Phasing:
-- Phase 1 holds a document and the widest change, the lifecycle in every stored record, while its "Done when" covers only the document and no
-  phase says where `requires` and `may_read` are enforced. Splitting it: the words, format rules and keys; then the lifecycle with its enforcement.
+- Phase 1 holds a document and the lifecycle file; stored records are re-keyed in phase 6 (requirement L2, answered by the owner). Its "Done when"
+  covers only the document, and no phase says where `requires` and `may_read` are enforced. Splitting it: the words, format rules and keys; then
+  the lifecycle file with its enforcement.
 - Phase 3 checks against what a channel serves, which phase 6 replaces. A static check in the Workspace, on merged source across one workspace's
   projects, meets its "Done when" and lasts.
 - Phase 6 re-keys every record, adds the deployment file, approval, the kept copy and apps, and removes `bindings.yaml` and the Releases screen.
@@ -1085,6 +1098,7 @@ Phasing:
   copy and the end of `bindings.yaml`; then apps.
 - Between phases 6 and 7, G2 and D4 do not hold across groups. Either a phase 6 deployment names one group of each kind, or the mix is accepted for
   that time.
+- The status of a deployment: the revision each group runs, stuck switches and holds are needed by phases 6 and 7, not phase 10.
 - Work with no phase: the draft path (decision 1), retiring (D11), schedules (D16), scheduled checks (P6), the permission design, B4 and B7.
 - "Rewrite before the phases start" lists subjects for late phases, such as `MASTERDATA-4` and `SEEDS`. Holding them with a pointer to this subject,
   and rewriting each when its phase is written, would leave for now only what would be built soon in a direction this design reverses:
