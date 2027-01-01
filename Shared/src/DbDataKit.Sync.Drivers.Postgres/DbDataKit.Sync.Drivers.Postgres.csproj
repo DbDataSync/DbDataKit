@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587</NoWarn>   <!-- doc comments on positional record parameters, and param tags of only some parameters -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Generic\DbDataKit.Sync.Drivers.Generic.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Transfer.Postgres\DbDataKit.Transfer.Postgres.csproj" />   <!-- binary COPY staging; plan 13, A15 -->
+    <ProjectReference Include="..\DbDataKit.Connections.Postgres\DbDataKit.Connections.Postgres.csproj" />   <!-- the Npgsql composer; plan 13, A08 -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ExcludeAssets="runtime" — see DbDataKit.Sync.Drivers.MsSql.csproj's identical comment
+         for why: compiles unchanged, ships nothing, resolved at first touch through LibraryRegistry's
+         AssemblyLoadContext.Resolving handler from <repo>/libraries/npgsql/lib/. -->
+    <PackageReference Include="Npgsql" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataKit.Sync.Drivers.Postgres.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,88 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- The "known-good" side of every parity test in this project — see the identical
+         un-excluded reference in DbDataKit.Sync.Drivers.Postgres.Tests.csproj. -->
+    <PackageReference Include="Npgsql" />
+    <!-- DbDataKit.Sync.Drivers.Jdbc now excludes IKVM's runtime/build/native assets (resolved instead from
+         libraries/ikvm/lib/ via LibraryRegistry in a real deployment — see that project's own csproj
+         comment) — the same reason DbDataKit.Sync.Drivers.Postgres.Tests keeps its own un-excluded Npgsql
+         reference. A standalone `dotnet test` here needs the real IKVM assets locally too, with nothing
+         installed under libraries/. -->
+    <PackageReference Condition="'$(SkipJdbc)' != 'true'" Include="IKVM" />
+  </ItemGroup>
+
+  <!-- SkipJdbc (root Directory.Build.props; docs/testing-environment.md): this project builds nothing, so no IKVM, JRE image or jar is restored or downloaded. -->
+  <PropertyGroup Condition="'$(SkipJdbc)' == 'true'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <Target Name="SkipJdbcNotice" BeforeTargets="CoreCompile" Condition="'$(SkipJdbc)' == 'true'">
+    <Message Importance="high" Text="$(MSBuildProjectName): SkipJdbc is set, nothing was built (unset DBDATAKIT_TEST_SKIP_JDBC for the JDBC projects)." />
+  </Target>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Condition="'$(SkipJdbc)' != 'true'" Include="..\..\src\DbDataKit.Sync.Drivers.Jdbc\DbDataKit.Sync.Drivers.Jdbc.csproj" />
+    <!-- The "known-good" side of every parity test: PostgresDriver's own published readers, not a
+         hand-wired PostgresCatalog/PostgresValueBinding pair (both internal to that project). -->
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Drivers.Postgres\DbDataKit.Sync.Drivers.Postgres.csproj" />
+  </ItemGroup>
+
+  <!-- Every other engine's client library in this repo comes
+       through NuGet (ExcludeAssets="runtime") or LibraryRegistry, never a committed binary — a .jar is
+       neither. Downloaded here at build time (Maven Central, confirmed reachable) into an ignored obj/
+       path, rather than committed, per that same convention. -->
+  <!-- The folder the jars are kept in: DBDATAKIT_TEST_JDBC_JARS when it is set (CI's .github/actions/jdbc-cache restores the jars there from the
+       Actions cache, so a build with the cache filled makes no request to Maven Central), else an ignored obj/ folder. A jar already in the folder
+       is not downloaded again. -->
+  <PropertyGroup>
+    <JdbcTestJarVersion>42.7.13</JdbcTestJarVersion>
+    <JdbcJarFolder Condition="'$(JdbcJarFolder)' == '' and '$(DBDATAKIT_TEST_JDBC_JARS)' != ''">$([MSBuild]::EnsureTrailingSlash('$(DBDATAKIT_TEST_JDBC_JARS)'))</JdbcJarFolder>
+    <JdbcJarFolder Condition="'$(JdbcJarFolder)' == ''">$(BaseIntermediateOutputPath)jdbc-jars\</JdbcJarFolder>
+    <JdbcTestJarPath>$(JdbcJarFolder)postgresql-$(JdbcTestJarVersion).jar</JdbcTestJarPath>
+    <!-- A second, genuinely distinct jar with nothing pgJDBC
+         needs, proving JdbcProviderFactory.FromJarPaths' combined classpath actually spans more than one
+         file — not just tolerates a one-element list. A true two-interdependent-classes fixture would need javac/jar at build time, so
+         this decoy jar stands in for it. -->
+    <JdbcDecoyJarPath>$(JdbcJarFolder)commons-logging-1.2.jar</JdbcDecoyJarPath>
+  </PropertyGroup>
+
+  <!-- Each jar is tried at Maven Central, then at Google's mirror of it, each with retries: Maven Central has answered 404 for a jar that exists and
+       429 when a runner downloads too often. `dotnet msbuild <this project> -t:DownloadJdbcJars -p:JdbcJarFolder=<folder>` fills a folder without
+       building, which is how the CI cache fills itself. -->
+  <Target Name="DownloadJdbcJars" BeforeTargets="BeforeBuild" Condition="'$(SkipJdbc)' != 'true'" DependsOnTargets="DownloadJdbcTestJar;DownloadJdbcDecoyJar" />
+
+  <Target Name="DownloadJdbcTestJar" Condition="'$(SkipJdbc)' != 'true' and !Exists('$(JdbcTestJarPath)')">
+    <MakeDir Directories="$(JdbcJarFolder)" />
+    <DownloadFile
+      SourceUrl="https://repo1.maven.org/maven2/org/postgresql/postgresql/$(JdbcTestJarVersion)/postgresql-$(JdbcTestJarVersion).jar"
+      DestinationFolder="$(JdbcJarFolder)" Retries="5" RetryDelayMilliseconds="5000" ContinueOnError="true" />
+    <DownloadFile Condition="!Exists('$(JdbcTestJarPath)')"
+      SourceUrl="https://maven-central.storage-download.googleapis.com/maven2/org/postgresql/postgresql/$(JdbcTestJarVersion)/postgresql-$(JdbcTestJarVersion).jar"
+      DestinationFolder="$(JdbcJarFolder)" Retries="5" RetryDelayMilliseconds="5000" />
+  </Target>
+
+  <Target Name="DownloadJdbcDecoyJar" Condition="'$(SkipJdbc)' != 'true' and !Exists('$(JdbcDecoyJarPath)')">
+    <MakeDir Directories="$(JdbcJarFolder)" />
+    <DownloadFile
+      SourceUrl="https://repo1.maven.org/maven2/commons-logging/commons-logging/1.2/commons-logging-1.2.jar"
+      DestinationFolder="$(JdbcJarFolder)" Retries="5" RetryDelayMilliseconds="5000" ContinueOnError="true" />
+    <DownloadFile Condition="!Exists('$(JdbcDecoyJarPath)')"
+      SourceUrl="https://maven-central.storage-download.googleapis.com/maven2/commons-logging/commons-logging/1.2/commons-logging-1.2.jar"
+      DestinationFolder="$(JdbcJarFolder)" Retries="5" RetryDelayMilliseconds="5000" />
+  </Target>
+
+  <ItemGroup>
+    <None Condition="'$(SkipJdbc)' != 'true'" Include="$(JdbcTestJarPath)" CopyToOutputDirectory="PreserveNewest" Link="postgresql.jar" Visible="false" />
+    <None Condition="'$(SkipJdbc)' != 'true'" Include="$(JdbcDecoyJarPath)" CopyToOutputDirectory="PreserveNewest" Link="decoy.jar" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Where the test engines are (DBDATAKIT_TEST_* variables); see its doc comment. -->
+    <Compile Include="..\DbDataKit.Sync.TestSupport\TestEngines.cs" Link="Shared\TestEngines.cs" />
+  </ItemGroup>
+
+</Project>

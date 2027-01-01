@@ -1,0 +1,55 @@
+using DbDataKit.Sync.Core.Config;
+using DbDataKit.Sync.Core.Sql;
+using DbDataKit.Sync.Drivers.Generic;
+
+namespace DbDataKit.Sync.Drivers.Jdbc.Tests;
+
+/// <summary>
+/// A driver class resolved from a classpath spanning more than one real jar, not just a one-element
+/// list wearing a plural name. A fixture of two small jars with a real class-to-class dependency
+/// between them would need <c>javac</c>/<c>jar</c> at build time, so a stand-in is used instead: a second,
+/// genuinely distinct real jar (<c>commons-logging</c>, contributing nothing pgJDBC needs) listed
+/// alongside pgJDBC's own jar, proving <see cref="Ado.JdbcProviderFactory.FromJarPaths"/>'s combined
+/// classpath actually spans multiple files rather than merely tolerating a list of one repeated entry.
+/// </summary>
+[Trait("Category", "Integration")]
+public sealed class JdbcMultipleJarsTests(JdbcTestDatabase db) : IClassFixture<JdbcTestDatabase>, IAsyncLifetime
+{
+    private JdbcGenericDriver _driver = null!;
+    private System.Data.Common.DbConnection _connection = null!;
+
+    public ValueTask InitializeAsync()
+    {
+        var postgresqlJar = Path.Combine(AppContext.BaseDirectory, "postgresql.jar");
+        var decoyJar = Path.Combine(AppContext.BaseDirectory, "decoy.jar");
+
+        // Decoy listed first — if FromJarPaths silently only used the first URL (the bug this test would
+        // catch), the driver class would fail to resolve at all rather than resolve from the wrong jar.
+        _driver = new JdbcGenericDriver(new JdbcDriverSpec(
+            "jdbc-multi-jar-test", JdbcDialect.Instance, JdbcCatalog.Instance, "org.postgresql.Driver",
+            [decoyJar, postgresqlJar], Readers: [], Staging: [], Writers: []));
+
+        var config = new ConnectionConfig
+        {
+            Name = "jdbc-multi-jar-test",
+            DriverType = "Jdbc",
+            ConnectionString = $"{JdbcTestDatabase.JdbcUrl}{db.DatabaseName}",
+            AuthMode = AuthMode.SqlAuth,
+            UserId = "dbdatasync",
+        };
+        _connection = _driver.CreateConnection(config, TestSupport.TestEngines.Postgres.Password);
+        return Task.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync() => await _connection.DisposeAsync();
+
+    [Fact]
+    public void TheDriverClass_ResolvesFromACombinedClasspathSpanningTwoRealJars()
+    {
+        // Open() is exactly where Class.forName(driverClass, true, classLoader) runs (via
+        // JdbcProviderFactory.FromClassLoader) — reaching a live, working connection is the proof the
+        // combined classpath (not just the first URL in the array) was actually searched.
+        _connection.Open();
+        Assert.Equal(System.Data.ConnectionState.Open, _connection.State);
+    }
+}

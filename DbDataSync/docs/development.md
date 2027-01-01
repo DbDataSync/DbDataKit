@@ -71,16 +71,16 @@ dotnet test --filter "Category=Integration"    # needs the engines from step 1 a
   `Drivers.Descriptor`, `Scripting.Abstractions`, `Scripting` (the script compiler and host, the script test, schema browsing and the opener of a configured connection) and `Provisioning`. Each library's namespace is its assembly's name (`DbDataKit.Sync.Core.Config`,
   `DbDataKit.Sync.Scripting.Abstractions`), and Sync's projects reference them with `<DbDataKitReference Include="Sync.Core" />`. Their tests are in
   `../Shared/tests/DbDataKit.Sync.*.Tests`.
-- `src/DbDataSync.Drivers.Descriptor` — what loads a driver: the library behind a `driver.yaml` (`DriverDescriptorReader.BuildDriver`,
+- `src/DbDataKit.Sync.Drivers.Descriptor` — what loads a driver: the library behind a `driver.yaml` (`DriverDescriptorReader.BuildDriver`,
   `DriverLoader`) and the compiler of a `driver.csx` (`DriverScriptHost`). Reading a `driver.yaml` is the shared `DbDataKit.Sync.Drivers.Descriptor`.
-- `src/DbDataSync.State` — the engine's records (drain requests, batches, positions) kept in a Runner's state.
+- `src/DbDataKit.Sync.State` — the engine's records (drain requests, batches, positions) kept in a Runner's state.
 - `../Shared/src/DbDataKit.Sync.Drivers.Abstractions` — the driver interfaces and capability discovery.
 - `../Shared/src/DbDataKit.Sync.Drivers.Generic` — the engine-neutral implementations every driver gets for free: a
   SQL dialect, a watermark reader, a batch-reload reader, a batched-insert staging provider and a
   delete/insert writer. A new engine's driver is a dialect, a connection factory and a catalog.
-- `src/DbDataSync.Drivers.MsSql` — SQL Server, with its own faster implementations (Change Tracking
+- `src/DbDataKit.Sync.Drivers.MsSql` — SQL Server, with its own faster implementations (Change Tracking
   reader, `SqlBulkCopy` staging, MERGE writers) alongside the generic ones.
-- `src/DbDataSync.Drivers.Postgres` — PostgreSQL, on Npgsql. Registers only the generic pipeline;
+- `src/DbDataKit.Sync.Drivers.Postgres` — PostgreSQL, on Npgsql. Registers only the generic pipeline;
   batch and watermark mode, no CDC.
 - `src/DbDataSync.TaskRunner` — the engine, the program `dbdatasync-runtime` a Runner starts for the replications' tasks.
 - `tools/DbDataSync.Benchmarks` — `tools/benchmarks`, which measures how much the in-memory shape of a

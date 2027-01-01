@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587</NoWarn>   <!-- doc comments on positional record parameters, and param tags of only some parameters -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The shared SqlClient, Npgsql, MySqlConnector and ODP.NET composers (plan 13, A08, A09) bring their packages with runtime assets. A direct reference that
+         excludes them wins over the transitive one, so the drivers still come from <repo>/libraries/ at first touch, as the driver
+         projects' own comments describe. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" ExcludeAssets="runtime" />
+    <PackageReference Include="Npgsql" ExcludeAssets="runtime" />
+    <PackageReference Include="MySqlConnector" ExcludeAssets="runtime" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />   <!-- DbDataKit.Jobs, the library a drain is written against, and the protocol client it speaks; plan 28c, E03 -->
+    <ProjectReference Include="..\DbDataKit.Runner.EngineHost\DbDataKit.Runner.EngineHost.csproj" />   <!-- the run loop of a runtime package's program: the task named in the environment, its job class, the exit code -->
+    <ProjectReference Include="..\DbDataKit.Catalog.Cache\DbDataKit.Catalog.Cache.csproj" />   <!-- the answer of the set's `discover`: one connection of catalog-cache/2 -->
+    <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Scripting\DbDataKit.Sync.Scripting.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.MsSql\DbDataKit.Sync.Drivers.MsSql.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.ArrowFlightSql\DbDataKit.Sync.Drivers.ArrowFlightSql.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.DuckDb\DbDataKit.Sync.Drivers.DuckDb.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Descriptor\DbDataKit.Sync.Drivers.Descriptor.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Postgres\DbDataKit.Sync.Drivers.Postgres.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.MySql\DbDataKit.Sync.Drivers.MySql.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Oracle\DbDataKit.Sync.Drivers.Oracle.csproj" />
+    <!-- Not used directly here — needed so a driver.yaml naming JdbcGenericDriver as its
+         base can be resolved via Type.GetType (DriverDescriptorReader.BuildDriver, in
+         DbDataKit.Sync.Drivers.Descriptor). JdbcGenericDriver is still not in BuiltInDrivers/registered by
+         default; this only makes it reachable if named. -->
+    <ProjectReference Condition="'$(SkipJdbc)' != 'true'" Include="..\DbDataKit.Sync.Drivers.Jdbc\DbDataKit.Sync.Drivers.Jdbc.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Libraries\DbDataKit.Sync.Libraries.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.State\DbDataKit.Sync.State.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Tracking\DbDataKit.Sync.Tracking.csproj" />   <!-- the follower of a runner-owned replication's units; plan 28c, E17 -->
+    <ProjectReference Include="..\DbDataKit.Sync.Planning\DbDataKit.Sync.Planning.csproj" />   <!-- the planner a drain runs at the start of each cycle; plan 28c, E11 -->
+    <ProjectReference Include="..\DbDataKit.Sync.Provisioning\DbDataKit.Sync.Provisioning.csproj" />   <!-- a replication's database setup as a manual task; plan 28c, E21 -->
+    <ProjectReference Include="..\DbDataKit.Sync.Packaging\DbDataKit.Sync.Packaging.csproj" />   <!-- the package of a replication set; this engine generates the task declarations it embeds -->
+    <!-- the shared state types come with the project reference; StateDatabase is Sync's own (plan 13, U04) -->
+    <Using Include="DbDataKit.State" />
+    <Using Include="DbDataKit.Monitoring" />
+    <Using Include="DbDataKit.Sync.State.StateDatabase" Alias="StateDatabase" />
+    <ProjectReference Include="..\DbDataKit.Sync.Verification\DbDataKit.Sync.Verification.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataKit.Sync.Engine.Tests" />
+  </ItemGroup>
+
+</Project>

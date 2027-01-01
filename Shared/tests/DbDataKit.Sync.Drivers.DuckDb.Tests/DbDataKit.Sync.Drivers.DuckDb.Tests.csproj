@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- This project's own tests (DuckDbDriverTests.cs) `new DuckDBConnection(...)`
+         directly, previously supplied transitively through DbDataKit.Sync.Drivers.DuckDb's own
+         PackageReference, which now excludes runtime assets. The MsSql and Postgres driver test
+         projects carry the same direct reference for the same reason. -->
+    <PackageReference Include="DuckDB.NET.Data" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Drivers.DuckDb\DbDataKit.Sync.Drivers.DuckDb.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
+    <!-- the version duckdb.pin names, which ExtensionTests asserts -->
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Libraries\DbDataKit.Sync.Libraries.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\DbDataKit.Sync.TestSupport\StagingMatrix.cs" Link="Shared\StagingMatrix.cs" />
+    <Compile Include="..\DbDataKit.Sync.TestSupport\ReaderTypeProbe.cs" Link="Shared\ReaderTypeProbe.cs" />
+  </ItemGroup>
+
+  <Import Project="$(DbDataKitRoot)build/DuckDb.Native.targets" />
+</Project>

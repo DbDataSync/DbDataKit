@@ -5,17 +5,17 @@ namespace DbDataSync.Drivers.Generic.Tests;
 
 /// <summary>
 /// Creates a uniquely-named database on the same PostgreSQL container
-/// <c>DbDataSync.Drivers.Postgres.Tests.PostgresTestDatabase</c> uses, and drops it afterwards. Kept
+/// <c>DbDataKit.Sync.Drivers.Postgres.Tests.PostgresTestDatabase</c> uses, and drops it afterwards. Kept
 /// separate rather than shared: this project has no reference to
-/// <c>DbDataSync.Drivers.Postgres</c> — the whole point of <see cref="GenericDriver"/> is standing up
+/// <c>DbDataKit.Sync.Drivers.Postgres</c> — the whole point of <see cref="GenericDriver"/> is standing up
 /// against an engine through nothing but its ADO.NET provider and a <c>DbDataKit.Sync.Core.Sql</c> dialect.
 /// </summary>
 public sealed class GenericDriverTestDatabase : IAsyncLifetime
 {
     public static string Host { get; } = "localhost";
-    public static int Port { get; } = TestSupport.TestEngines.Postgres.Port;
+    public static int Port { get; } = DbDataKit.Sync.TestSupport.TestEngines.Postgres.Port;
     public static string User { get; } = "dbdatasync";
-    public static string Password { get; } = TestSupport.TestEngines.Postgres.Password;
+    public static string Password { get; } = DbDataKit.Sync.TestSupport.TestEngines.Postgres.Password;
 
     private static string ServerConnectionString =>
         Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES_LOGICAL")

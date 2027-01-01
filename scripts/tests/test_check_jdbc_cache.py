@@ -15,7 +15,7 @@ runs:
   steps:
     - uses: actions/cache/restore@v4
       with:
-        key: jdbc-${{ hashFiles('DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj') }}
+        key: jdbc-${{ hashFiles('Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj') }}
     - run: dotnet msbuild x.csproj -t:DownloadJdbcJars -p:JdbcJarFolder=.jdbc-jars/
     - uses: actions/cache/save@v4
     - run: echo "DBDATAKIT_TEST_JDBC_JARS=/x" >> "$GITHUB_ENV"
@@ -59,7 +59,7 @@ class CheckJdbcCache(unittest.TestCase):
         self.assertEqual(1, len(self.problems(CHECKOUT + BUILD + CACHE)))
 
     def test_every_solution_that_holds_the_project_counts_and_others_do_not(self):
-        for command in ("dotnet build DbDataKit.slnx -c Release", "dotnet test DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests"):
+        for command in ("dotnet build DbDataKit.slnx -c Release", "dotnet test Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests"):
             with self.subTest(command):
                 self.assertEqual(1, len(self.problems(CHECKOUT + f"      - run: {command}\n")))
         self.assertEqual([], self.problems(CHECKOUT + "      - run: dotnet build DbDataKit.Shared.slnx -c Release\n"))
@@ -78,7 +78,7 @@ class CheckJdbcCache(unittest.TestCase):
         self.assertEqual([], self.problems(CHECKOUT + step))
 
     def test_the_action_must_keep_the_project_hash_in_the_key(self):
-        problems = check.check(tree({".github/actions/jdbc-cache/action.yml": CACHE_ACTION.replace("hashFiles('DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj')", "'x'")}))
+        problems = check.check(tree({".github/actions/jdbc-cache/action.yml": CACHE_ACTION.replace("hashFiles('Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj')", "'x'")}))
         self.assertEqual(1, len(problems))
         self.assertIn("hash of the project file", problems[0])
 

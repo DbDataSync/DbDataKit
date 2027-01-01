@@ -218,6 +218,18 @@
     <Project Path="Shared/src/DbDataKit.Sync.Drivers.Descriptor/DbDataKit.Sync.Drivers.Descriptor.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Libraries/DbDataKit.Sync.Libraries.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Packaging/DbDataKit.Sync.Packaging.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Engine/DbDataKit.Sync.Engine.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.State/DbDataKit.Sync.State.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Tracking/DbDataKit.Sync.Tracking.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Planning/DbDataKit.Sync.Planning.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Verification/DbDataKit.Sync.Verification.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Drivers.MsSql/DbDataKit.Sync.Drivers.MsSql.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Drivers.Postgres/DbDataKit.Sync.Drivers.Postgres.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Drivers.MySql/DbDataKit.Sync.Drivers.MySql.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Drivers.Oracle/DbDataKit.Sync.Drivers.Oracle.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Drivers.DuckDb/DbDataKit.Sync.Drivers.DuckDb.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Drivers.ArrowFlightSql/DbDataKit.Sync.Drivers.ArrowFlightSql.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Drivers.Jdbc/DbDataKit.Sync.Drivers.Jdbc.csproj" />
     <Project Path="Shared/src/DbDataKit.Kerberos/DbDataKit.Kerberos.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.Kerberos/DbDataKit.Testing.Kerberos.csproj" />
   </Folder>
@@ -382,6 +394,16 @@
     <Project Path="Shared/tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureOne/DbDataKit.Sync.Libraries.FactoryFixtureOne.csproj" />
     <Project Path="Shared/tests/DbDataKit.Sync.Scripting.Abstractions.Tests/DbDataKit.Sync.Scripting.Abstractions.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Sync.Scripting.Tests/DbDataKit.Sync.Scripting.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Engine.Tests/DbDataKit.Sync.Engine.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.State.Tests/DbDataKit.Sync.State.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Verification.Tests/DbDataKit.Sync.Verification.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Drivers.MsSql.Tests/DbDataKit.Sync.Drivers.MsSql.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Drivers.Postgres.Tests/DbDataKit.Sync.Drivers.Postgres.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Drivers.MySql.Tests/DbDataKit.Sync.Drivers.MySql.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Drivers.Oracle.Tests/DbDataKit.Sync.Drivers.Oracle.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Drivers.DuckDb.Tests/DbDataKit.Sync.Drivers.DuckDb.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Drivers.ArrowFlightSql.Tests/DbDataKit.Sync.Drivers.ArrowFlightSql.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Authoring.Server.Tests/DbDataKit.Authoring.Server.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Kerberos.Tests/DbDataKit.Kerberos.Tests.csproj" />
   </Folder>
@@ -434,35 +456,11 @@
   </Folder>
   <Folder Name="/DbDataSync/src/">
     <Project Path="DbDataSync/src/DbDataSync.Cli/DbDataSync.Cli.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Drivers.ArrowFlightSql/DbDataSync.Drivers.ArrowFlightSql.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Drivers.Descriptor/DbDataSync.Drivers.Descriptor.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Drivers.DuckDb/DbDataSync.Drivers.DuckDb.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Drivers.Jdbc/DbDataSync.Drivers.Jdbc.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Drivers.MsSql/DbDataSync.Drivers.MsSql.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Drivers.MySql/DbDataSync.Drivers.MySql.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Drivers.Oracle/DbDataSync.Drivers.Oracle.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Drivers.Postgres/DbDataSync.Drivers.Postgres.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Planning/DbDataSync.Planning.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.State/DbDataSync.State.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Tracking/DbDataSync.Tracking.csproj" />
     <Project Path="DbDataSync/src/DbDataSync.TaskRunner/DbDataSync.TaskRunner.csproj" />
-    <Project Path="DbDataSync/src/DbDataSync.Verification/DbDataSync.Verification.csproj" />
   </Folder>
   <Folder Name="/DbDataSync/tests/">
     <Project Path="DbDataSync/tests/DbDataSync.Cli.Tests/DbDataSync.Cli.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Drivers.ArrowFlightSql.Tests/DbDataSync.Drivers.ArrowFlightSql.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Drivers.Descriptor.Tests/DbDataSync.Drivers.Descriptor.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Drivers.DuckDb.Tests/DbDataSync.Drivers.DuckDb.Tests.csproj" />
     <Project Path="DbDataSync/tests/DbDataSync.Drivers.Generic.Tests/DbDataSync.Drivers.Generic.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Drivers.Loader.Tests/DbDataSync.Drivers.Loader.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Drivers.MsSql.Tests/DbDataSync.Drivers.MsSql.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Drivers.MySql.Tests/DbDataSync.Drivers.MySql.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Drivers.Oracle.Tests/DbDataSync.Drivers.Oracle.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/DbDataSync.Drivers.Postgres.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.State.Tests/DbDataSync.State.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.TaskRunner.Tests/DbDataSync.TaskRunner.Tests.csproj" />
-    <Project Path="DbDataSync/tests/DbDataSync.Verification.Tests/DbDataSync.Verification.Tests.csproj" />
   </Folder>
   <Folder Name="/DbDataSync/tools/">
     <Project Path="DbDataSync/tools/DbDataSync.Benchmarks/DbDataSync.Benchmarks.csproj" />

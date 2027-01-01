@@ -13,7 +13,7 @@ public sealed class DriverDescriptorYaml
     /// <summary>The id of the <c>&lt;repo&gt;/libraries/&lt;id&gt;/library.json</c> this descriptor
     /// resolves its <see cref="System.Data.Common.DbProviderFactory"/> through — the library carries
     /// its own <c>factoryType</c> and package list, so the descriptor names it rather than repeating
-    /// them. Ignored by a JDBC-backed <see cref="Base"/> (<c>DbDataSync.Drivers.Jdbc.JdbcGenericDriver</c>
+    /// them. Ignored by a JDBC-backed <see cref="Base"/> (<c>DbDataKit.Sync.Drivers.Jdbc.JdbcGenericDriver</c>
     /// resolves its own <c>ikvm</c> requirement independently of this field) — still worth setting to
     /// <c>ikvm</c> there for a human reading the file, even though nothing reads it.</summary>
     public required string Library { get; set; }
@@ -38,7 +38,7 @@ public sealed class DriverDescriptorYaml
     /// <c>DbDataKit.Sync.Drivers.Generic.GenericDriver</c>, built the existing way (through
     /// <see cref="Library"/> and a <see cref="System.Data.Common.DbProviderFactory"/>) — the way every
     /// <c>driver.yaml</c> without a <c>base</c> builds. The other kind is
-    /// <c>DbDataSync.Drivers.Jdbc.JdbcGenericDriver, DbDataSync.Drivers.Jdbc</c>, which reads
+    /// <c>DbDataKit.Sync.Drivers.Jdbc.JdbcGenericDriver, DbDataKit.Sync.Drivers.Jdbc</c>, which reads
     /// <see cref="Jdbc"/> instead of <see cref="Library"/>.
     /// </summary>
     public string? Base { get; set; }
@@ -62,7 +62,7 @@ public sealed class DriverDescriptorYaml
 /// <param name="DriverJarPaths">One or more **names inside <c>&lt;repo&gt;/files/</c>**, not
 /// filesystem paths. More than one jar
 /// is a real, not exotic, shape — Oracle's wallet support ships across four jars, Db2 ships a separate
-/// license jar. <c>DbDataSync.Drivers.Jdbc.JdbcGenericDriver.FromDescriptor</c> resolves each name against
+/// license jar. <c>DbDataKit.Sync.Drivers.Jdbc.JdbcGenericDriver.FromDescriptor</c> resolves each name against
 /// the store before building a <c>JdbcDriverSpec</c>.</param>
 public sealed class JdbcDescriptorYaml
 {

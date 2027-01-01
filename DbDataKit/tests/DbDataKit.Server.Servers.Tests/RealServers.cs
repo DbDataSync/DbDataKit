@@ -325,8 +325,8 @@ internal static class Programs
     {
         get
         {
-            Built("DbDataSync/src/DbDataSync.TaskRunner", "dbdatasync-runtime.dll");
-            return Path.Combine(RepositoryRoot, "DbDataSync/src/DbDataSync.TaskRunner", "bin", Configuration, "net10.0");
+            Built("DbDataSync/src/DbDataKit.Sync.Engine", "dbdatasync-runtime.dll");
+            return Path.Combine(RepositoryRoot, "DbDataSync/src/DbDataKit.Sync.Engine", "bin", Configuration, "net10.0");
         }
     }
 

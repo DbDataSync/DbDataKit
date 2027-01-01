@@ -121,7 +121,7 @@ The state engine of the Runner is 'sqlite' (named by /srv/runner/server.yaml), a
 
 SQLite is the engine of state that one program keeps for itself on one machine:
 
-- `dbdatasync` keeps its run state in a SQLite file unless its settings name SQL Server or PostgreSQL (`DbDataSync.State`).
+- `dbdatasync` keeps its run state in a SQLite file unless its settings name SQL Server or PostgreSQL (`DbDataKit.Sync.State`).
 - `RunSimulator` (`DbDataKit.Jobs.Testing`) keeps the state of an author's job tests in a SQLite file, so the tests run with no server.
 - `dbdatabuild connection refresh --check-results <directory>` records the results of a model's checks in a SQLite state database in that directory (`DbDataBuild/docs/models.md`).
 
