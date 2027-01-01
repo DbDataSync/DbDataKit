@@ -1760,6 +1760,17 @@ install and no restart. When the check fails, the job uploads `vm-hyperv-diagnos
 | `console / images` and `console / vm-inputs` fail in the image build's `build-programs.sh --part programs` with `CSC : error CS1566: Error reading resource 'wsl.json' -- Could not find file '/src/dist/wsl.json'` | a project embeds a file from outside its folder (`Shared/src/DbDataKit.Sandbox` embeds `dist/wsl.json`), and the base image's build context drops `dist/` (`Dockerfile.base.dockerignore`) and its `build` stage copies only named folders | a file a library embeds from outside `Shared`, a product's folder or the pins at the root is let through in `Dockerfile.base.dockerignore` (`!dist/wsl.json`) and copied in the `build` stage; build the image (or run `build-programs.sh --part programs` in a tree with only those files) when a project gets a new `EmbeddedResource` with a `..\..\` path |
 | a check script of the host waits for `dbdatakit status \| grep -q ...` to match and never sees it, although the status printed after the timeout shows the line (`check-state-reset.sh`: `the Runner did not answer its health check after the reset`, with `runner running, healthy` below it) | the machine's `dbdatakit` runs the command in the host's container (`docker exec`) and streams its output; `grep -q` exits at its match and closes the pipe, the command is ended by SIGPIPE, and `set -o pipefail` makes the whole test false | read the output whole first: `grep -q ... <<< "$(dbdatakit status)"`, never `dbdatakit ... \| grep -q` in a script under `pipefail` |
 
+## A test host that hangs
+
+A test that waits without a limit leaves its assembly with no `Passed!` line until the job reaches its time limit, and the log names no test. The job
+`sync / dotnet` runs `dotnet test` with `--blame-hang-timeout 5m --blame-hang-dump-type mini`: after 5 minutes in which no test ends, the test host is
+stopped, the log names the test that was running, and the dump and the test sequence are kept in the artifact `hang-sync-dotnet-<attempt>`. Read the
+dump with `dotnet-dump analyze <file> -c "dumpasync --coalesce" -c exit`, which shows the chain of awaits that never ended. To reproduce a hang that
+needs load, run the assembly in several loops at once with `dotnet vstest <dll> --Blame:"CollectHangDump;TestTimeout=60000;DumpType=mini"`.
+
+A write on an HTTP/2 stream (a gRPC request stream) can wait for good when the other side has answered without reading it, and ending the call does
+not always stop it: wait for such a write only with a limit (`PreparedHandle` in `DbDataKit.Connections.FlightSql`).
+
 ## Keeping the pins current
 
 The workflow **Pin updates** (`.github/workflows/pin-updates.yml`, which runs `scripts/update_pins.py`) looks for a newer release of each pinned
