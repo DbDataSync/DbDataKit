@@ -113,6 +113,15 @@ public static class ConsoleDeployPreflight
         var reason = errors > 0
             ? $"{who} confirmed the activation through the console although preflight run {report["run"]} found {errors} error{(errors == 1 ? "" : "s")}: {ErrorsInWords(report)}"
             : $"preflight run {report["run"]} found no error ({report["warnings"]} warning(s)); activated through the console for {who}";
+        return await ActivateHeldAsync(calls, package, channel, version, reason, ct, readyWait);
+    }
+
+    /// <summary>
+    /// Activates the version staged held in <paramref name="channel"/> through the Runner's administrator call, which makes the Runner's own checks of an activation (the trial run a group requires before production, the progress a
+    /// version loses); <paramref name="reason"/> is kept in the Runner's record of the activation. A Runner that is not ready everywhere yet is asked again until it is or <paramref name="readyWait"/> runs out.
+    /// </summary>
+    public static async Task<PreflightActivation> ActivateHeldAsync(RunnerCalls calls, string package, string channel, int version, string reason, CancellationToken ct, TimeSpan? readyWait = null)
+    {
         // the Runner's instances prepare a staged version on their own pass; an activation asked before they are ready is asked again until they are, or the wait runs out
         var until = DateTimeOffset.UtcNow + (readyWait ?? TimeSpan.FromSeconds(30));
         while (true)

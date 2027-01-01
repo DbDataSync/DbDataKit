@@ -1,5 +1,5 @@
 // The Promote action of the Packages screen (plan 30 PB06), hosted by the console only: a version of a package goes from this runner's group to another one, as the signed-in person.
-import { PRODUCT, request } from '@dbdatakit/shell'
+import { ApiError, PRODUCT, request } from '@dbdatakit/shell'
 
 /** What the console's `POST /api/promotions` takes. The target channel's own bindings are slot to the name of what it is bound to there, never a value. */
 export interface PromoteBody {
@@ -12,6 +12,8 @@ export interface PromoteBody {
   mode?: 'serve' | 'stage'
   bindings?: Record<string, string>
   note?: string
+  /** Activate a package served in a production channel although its preflight found errors, after the person read them. */
+  confirmPreflight?: boolean
 }
 
 /** What a promotion answered: the version it read here, the version the target holds now (each group numbers its own), whether the target changed, and how many files were sent and how many it already had. */
@@ -28,6 +30,10 @@ export interface PromoteAnswer {
   sent: number
   skipped: number
   bound: string[]
+  /** For a package: what became of the version in the target channel (`activated`, `already-served`, `waiting`, `held`, `staged`). */
+  activation?: string
+  /** What the checks before production did, in words (the preflight's findings, the activation). */
+  message?: string | null
 }
 
 /** A server of the console as `GET /api/instances` lists it (only what the action needs). */
@@ -36,6 +42,14 @@ export interface ConsoleServer { id: string; name: string; product: string | nul
 export const promoteApi = {
   servers: () => request<ConsoleServer[]>('/api/instances'),
   promote: (body: PromoteBody) => request<PromoteAnswer>('/api/promotions', { method: 'POST', body: JSON.stringify(body) }),
+}
+
+/** The code of a promotion refused because the package's preflight found errors; the promotion again with `confirmPreflight` activates the version. */
+export const PREFLIGHT_CODE = 'preflight'
+
+/** Whether a failed promotion is one the person may confirm: the preflight of a package served in production found errors. */
+export function preflightRefused(failure: unknown): boolean {
+  return failure instanceof ApiError && typeof failure.body === 'object' && failure.body !== null && (failure.body as { code?: unknown }).code === PREFLIGHT_CODE
 }
 
 /** The id of the server the console relays to, from the module's API base (`/relay/<id>`); null when the screens are not hosted by a console (a runner's own app has no promotions). */
@@ -104,5 +118,5 @@ export function promoteBody(here: string, name: string, form: PromoteForm): Prom
 export function promotionText(a: PromoteAnswer, target: string): string {
   const files = a.sent === 0 ? 'No file was sent (the target had them all)' : `${a.sent} file${a.sent === 1 ? '' : 's'} sent, ${a.skipped} already there`
   const result = a.changed ? `${target} now holds version ${a.targetVersion} in ${a.toChannel} (${a.mode})` : `${target} already held this content: version ${a.targetVersion} in ${a.toChannel}, nothing changed`
-  return `Version ${a.sourceVersion} of ${a.name}: ${result}. ${files}.`
+  return `Version ${a.sourceVersion} of ${a.name}: ${result}. ${files}.${a.message ? ` ${a.message}` : ''}`
 }

@@ -237,6 +237,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleBindingCompare>();   // plan 27a IX25: compare, adopt and publish of bindings and connections against a Runner or a Gateway, and the combined posture list
         builder.Services.AddSingleton<ConsolePromotions>();   // plan 30 PB06: a package promoted from one runner group to another as the signed-in person
         builder.Services.AddSingleton<ConsoleDeploys>();
+        builder.Services.AddSingleton<ConsoleServedPromotions>();   // a promotion that puts a Runner package in service as a deploy does: the preflight and the Runner's activation checks before production
         builder.Services.AddSingleton<ConsolePreviewRetirement>();   // a draft's previews retired when its merge or abandon is relayed, as the person   // the deploy of a build from a Workspace server to a Runner or a Gateway, as the person, signed with the console's publisher key
         builder.Services.AddSingleton<ConsoleDeployRuns>();   // the runs, run results, binding tests and contract of what a deploy put on a Runner, as the person
         builder.Services.AddSingleton<DeployOperations>();   // the deploys and their runs as operations, which the Builds, Runs and Deploy tabs and an agent call as the person

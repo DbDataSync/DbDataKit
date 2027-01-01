@@ -183,4 +183,44 @@ public sealed class ConsolePromotionTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, promoted.Status);
         Assert.Null(promoted.Body!["evaluationWarning"]);
     }
+
+    [Fact]
+    public async Task A_package_served_in_production_is_staged_held_and_activated_through_the_runners_own_checks_and_a_refused_activation_leaves_it_staged()
+    {
+        // the runner refuses the activation as it refuses a version with no trial run it requires before production: the promotion reports it in its words, and prod serves nothing new
+        prod.RefuseActivation = "Version 1 of 'orders' has had no trial run, and this runner requires one before a version reaches production.";
+        var refused = await Promote(admin, Body());
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.Contains("has had no trial run", (string)refused.Body!["error"]!);
+        Assert.Contains("Version 1 stays staged in prod.", (string)refused.Body["error"]!);
+        Assert.Equal(1, prod.Staged["prod"]);
+        Assert.False(prod.Active.ContainsKey("prod"));
+        Assert.StartsWith("its preflight, then activation through the console for Admin person", prod.Holds["prod"]);
+
+        // the runner lets it through: the version is active in prod and the answer says no preflight ran, as the package declares none
+        prod.RefuseActivation = null;
+        var served = await Promote(admin, Body());
+        Assert.True(served.Status == HttpStatusCode.OK, served.Body?.ToJsonString());
+        Assert.Equal("activated", (string)served.Body!["activation"]!);
+        Assert.Equal("serve", (string)served.Body["mode"]!);
+        Assert.Contains("no preflight ran", (string)served.Body["message"]!);
+        Assert.Equal(1, prod.Active["prod"]);
+        Assert.Contains(prod.Activations, reason => reason is not null && reason.Contains("declares no preflight task", StringComparison.Ordinal));
+        Assert.Contains(prod.Calls, c => c.StartsWith("POST definitions/integration/orders/activate ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_package_staged_in_production_without_serving_is_held_and_one_promoted_to_a_channel_that_is_not_production_is_not_checked()
+    {
+        var staged = await Promote(admin, new { from = "runner-test", to = "runner-prod", name = "orders", fromChannel = "test", toChannel = "prod", mode = "stage" });
+        Assert.Equal(HttpStatusCode.OK, staged.Status);
+        Assert.Equal("held", (string)staged.Body!["activation"]!);
+        Assert.Contains("staged it in prod through the console without serving it", prod.Holds["prod"]);
+        Assert.DoesNotContain(prod.Calls, c => c.Contains("/activate ", StringComparison.Ordinal));
+
+        var test2 = await Promote(admin, new { from = "runner-test", to = "runner-prod", name = "orders", fromChannel = "test", toChannel = "test" });
+        Assert.Equal(HttpStatusCode.OK, test2.Status);
+        Assert.Null(prod.Holds["test"]);
+        Assert.DoesNotContain(prod.Calls, c => c.Contains("/activate ", StringComparison.Ordinal));
+    }
 }

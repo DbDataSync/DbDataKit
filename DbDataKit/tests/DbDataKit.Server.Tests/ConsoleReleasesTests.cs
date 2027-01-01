@@ -116,6 +116,31 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_runner_item_into_production_is_done_only_once_the_runner_activated_it_through_its_own_checks_and_one_elsewhere_is_served()
+    {
+        var id = await Draft(Item("orders", 4, toChannel: "test"), Item("orders", 5));
+        Assert.Equal("approved", (string)(await Call(HttpMethod.Post, $"/api/releases/{id}/approve", admin)).Body!["state"]!);
+
+        // the runner refuses to activate the version in prod (no trial run): the item fails in its words, and prod serves nothing
+        prod.RefuseActivation = "Version 2 of 'orders' has had no trial run, and this runner requires one before a version reaches production.";
+        var stopped = await Call(HttpMethod.Post, $"/api/releases/{id}/start", admin);
+        Assert.Equal("stopped", (string)stopped.Body!["state"]!);
+        Assert.Equal("done", (string)stopped.Body["items"]![0]!["state"]!);
+        Assert.Equal("failed", (string)stopped.Body["items"]![1]!["state"]!);
+        Assert.Contains("has had no trial run", (string)stopped.Body["stoppedReason"]!);
+        Assert.False(prod.Active.ContainsKey("prod"));
+        Assert.True(prod.Staged.ContainsKey("prod"));
+        // the item into a channel that is not production was sent served, so it serves when the item is done
+        Assert.Equal("serve", prod.Modes["test"]);
+        Assert.Null(prod.Holds["test"]);
+
+        prod.RefuseActivation = null;
+        var done = await Call(HttpMethod.Post, $"/api/releases/{id}/resume", admin);
+        Assert.Equal("succeeded", (string)done.Body!["state"]!);
+        Assert.Equal(prod.Published["prod"].Version, prod.Active["prod"]);
+    }
+
+    [Fact]
     public async Task An_approver_who_lacks_the_administrator_role_on_a_target_is_refused_naming_the_item_and_a_release_is_abandoned_only_before_it_ends()
     {
         var id = await Draft(Item("orders", 4));

@@ -42,6 +42,18 @@ internal sealed class FakeRunnerGroup
     /// <summary>When set, a publish is refused with this words and status 409 (an unbound slot, a dependency that is not active).</summary>
     public string? Refuse { get; set; }
 
+    /// <summary>When set, an activation is refused with these words and status 409, as a runner refuses a version that has had no trial run it requires before production.</summary>
+    public string? RefuseActivation { get; set; }
+
+    /// <summary>The reason each activation was asked with, in order.</summary>
+    public ConcurrentQueue<string?> Activations { get; } = new();
+
+    /// <summary>The mode each publish asked for, by channel (null when it left it to the group).</summary>
+    public ConcurrentDictionary<string, string?> Modes { get; } = new();
+
+    /// <summary>The hold each staged publish asked for, by channel (null when none).</summary>
+    public ConcurrentDictionary<string, string?> Holds { get; } = new();
+
     /// <summary>The kinds it was asked for (a Gateway's group serves many; a runner's one), in the order of the calls.</summary>
     public ConcurrentQueue<string> Kinds { get; } = new();
 
@@ -113,7 +125,10 @@ internal sealed class FakeRunnerGroup
             {
                 var channel = (string)body["channel"]!;
                 if (!Staged.Remove(channel, out var staged)) return Results.Json(new { error = "Nothing is staged." }, statusCode: 404);
-                if (!Approved.ContainsKey(staged)) return Results.Json(new { error = $"Version {staged} has not been approved." }, statusCode: 409);
+                // a runner's package needs no approval; a kind of trusted code does
+                if (kind != "integration" && !Approved.ContainsKey(staged)) { Staged[channel] = staged; return Results.Json(new { error = $"Version {staged} has not been approved." }, statusCode: 409); }
+                if (RefuseActivation is { } refusal) { Staged[channel] = staged; return Results.Json(new { error = refusal, code = "refused" }, statusCode: 409); }
+                Activations.Enqueue((string?)body["reason"]);
                 Active[channel] = staged;
                 return Results.Json(new { kind, name, channel, active = staged });
             });
@@ -130,6 +145,8 @@ internal sealed class FakeRunnerGroup
                 var version = same ? before.Version : Published.Count + 1;
                 Published[channel] = (version, manifest, (string?)body["signature"], [.. body["artifacts"]!.AsArray().Select(a => (string)a!["path"]!)]);
                 Notes[channel] = (string?)body["note"];
+                Holds[channel] = (string?)body["hold"];
+                Modes[channel] = (string?)body["mode"];
                 if ((string?)body["mode"] == "stage" && !same) Staged[channel] = version;
                 return Results.Json(new { kind, name, channel, version, changed = !same, mode = (string?)body["mode"] ?? "stage", signature = (string?)body["signature"] ?? "none", tasks = Array.Empty<string>() });
             });

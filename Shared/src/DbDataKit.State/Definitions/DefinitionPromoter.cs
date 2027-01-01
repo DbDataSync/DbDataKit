@@ -17,7 +17,7 @@ public interface IDefinitionsLink
 }
 
 /// <summary>A promotion that the source or the target group refused or could not carry out; the message is in the group's words and names the group.</summary>
-public sealed class DefinitionPromotionException(string message, int status = 0, string? code = null) : InvalidOperationException(message)
+public sealed class DefinitionPromotionException(string message, int status = 0, string? code = null, Exception? inner = null) : InvalidOperationException(message, inner)
 {
     /// <summary>The HTTP status of the refusal (0 when the call did not get an answer).</summary>
     public int Status { get; } = status;

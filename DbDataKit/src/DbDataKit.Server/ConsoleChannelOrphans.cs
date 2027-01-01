@@ -88,7 +88,7 @@ public sealed record ChannelOrphanDone([property: Description("What was done, in
 /// is saved with the new channel. A move into a production channel warns, and a Runner package goes there as a deploy into production goes: staged held, its preflight run, then activated.
 /// Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
 /// </summary>
-public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, ConsoleBindings bindings, IUserAccounts users, ConsoleDeploys deploys)
+public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInstances instances, ConsoleRelay relay, ConsolePromotions promotions, ConsoleBindings bindings, IUserAccounts users, ConsoleServedPromotions served)
 {
     /// <summary>The name the list gives the console's own <c>bindings.yml</c> as a server.</summary>
     public const string Console = "console";
@@ -312,8 +312,8 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
     // the active version is published to the new channel by the promotion the console already runs, within the same server, and a staged one follows it, staged. The promotion carries
     // the version's signature and build record as a release does, so an app or any signed definition arrives as it was published and the server checks it again; a version the
     // server refuses (an unsigned one where the kind requires signatures, a slot the new channel does not bind) is reported with the server's words. A Runner package moved into a
-    // production channel goes as a deploy into production goes: when it declares the preflight it is staged held, the preflight runs on it and it is activated only when the
-    // preflight finds no error or the person confirms; a staged version is staged held. An activation that does not happen leaves the old channel as it was.
+    // production channel goes as a deploy into production goes (ConsoleServedPromotions): it is staged held, its preflight runs on it when it declares one, and it is activated through
+    // the Runner's own checks only when the preflight finds no error or the person confirms; a staged version is staged held. An activation that does not happen leaves the old channel as it was.
     // Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
     private async Task<string?> PromoteAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, string to, CancellationToken ct)
     {
@@ -328,26 +328,11 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
         {
             if ((int?)head["active"] is { } active and > 0)
             {
-                if (intoProduction && await DeclaresPreflightAsync(server, person, item, active, ct))
-                {
-                    var (staged, _) = await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "stage", Note: note, Hold: ConsoleDeployPreflight.HoldReason(person)), person, ct, item.ConfirmEvaluation);
-                    var link = promotions.LinkFor(server.InstanceId, person) ?? throw new OperationFailedException($"There is no Gateway or Runner '{server.Name}'.") { Reason = OperationFailures.NotFound };
-                    var calls = new RunnerCalls(link, new DeployTarget(server.Name, server.Url.ToString().TrimEnd('/'), server.InstanceId, DeployProducts.Runner));
-                    var steps = new List<string>();
-                    var (_, activation) = await ConsoleDeployPreflight.RunThenActivateAsync(calls, server.InstanceId, item.Name, to, staged.TargetVersion, item.ConfirmPreflight, person, deploys.PreflightWait, steps.Add, ct);
-                    if (activation.State is not ("activated" or "already-served"))
-                        throw new OperationFailedException($"{string.Join(" ", steps)} {activation.Message} Nothing was taken out of '{item.Channel}'.")
-                        {
-                            Reason = OperationFailures.Conflict,
-                            Code = activation.State == "refused" ? PreflightCode : null,
-                        };
-                    said = $"{string.Join(" ", steps)} {activation.Message}";
-                }
-                else
-                {
-                    await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "serve", Note: note), person, ct, item.ConfirmEvaluation);
-                    if (intoProduction) said = $"The package declares no {DbDataKit.Runner.Preflight.TaskName} task, so nothing was checked before it was served in '{to}'.";
-                }
+                // into production the version goes through the checks of a deploy: its preflight, then the Runner's checks of an activation
+                var moved = await served.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, active, "serve", Note: note), person, ct, item.ConfirmEvaluation, item.ConfirmPreflight);
+                if (moved.Activation == "waiting")
+                    throw new OperationFailedException($"{moved.Message} Nothing was taken out of '{item.Channel}'.") { Reason = OperationFailures.Conflict };
+                if (intoProduction) said = moved.Message;
             }
             if ((int?)head["staged"] is { } stagedVersion)
                 await promotions.PromoteAsync(server.InstanceId, server.InstanceId, new PromoteRequest(item.Kind!, item.Name, item.Channel, to, stagedVersion, "stage", Note: note, Hold: intoProduction ? ConsoleDeployPreflight.StagedHoldReason(person, to) : null), person, ct, item.ConfirmEvaluation);
@@ -356,32 +341,20 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
         {
             // an app deployed through the Gateway's app call carries no signature, and a Gateway that requires signed apps refuses it here: the person deploys it again instead
             var instead = ex.Status == 403 && item.Kind == DbDataKit.Apps.AppInstanceStore.AppKind
-                ? $" Nothing was taken out of '{item.Channel}'. Deploy the app to '{to}' from its Workspace project, then remove this item." : "";
+                ? $" Nothing was taken out of '{item.Channel}'. Deploy the app to '{to}' from its Workspace project, then remove this item."
+                : intoProduction ? $" Nothing was taken out of '{item.Channel}'." : "";
             throw new OperationFailedException(ex.Message + instead, ex)
             {
                 Reason = ex.Status switch { 409 => OperationFailures.Conflict, 403 => OperationFailures.Forbidden, _ => null },
-                // an agent below its evaluation minimum: the move again with ConfirmEvaluation goes on
-                Code = ex.Code == AgentPromotionGate.Code ? AgentPromotionGate.Code : null,
+                // an agent below its evaluation minimum, or a preflight's errors: the move again with ConfirmEvaluation or ConfirmPreflight goes on
+                Code = ex.Code is AgentPromotionGate.Code or PreflightCode ? ex.Code : null,
             };
-        }
-        catch (DeployException ex)
-        {
-            throw new OperationFailedException($"The preflight in '{to}' could not be started, so the version stays staged and held there and nothing was taken out of '{item.Channel}': {ex.Message}", ex) { Reason = OperationFailures.Conflict };
         }
         return said;
     }
 
     /// <summary>The code of a move refused because the preflight found errors the person has not confirmed; the move again with <see cref="ChannelOrphanInput.ConfirmPreflight"/> activates it.</summary>
-    public const string PreflightCode = "preflight";
-
-    // whether the version's package declares the preflight task, read from its manifest on the server
-    private async Task<bool> DeclaresPreflightAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, int version, CancellationToken ct)
-    {
-        var (status, body) = await CallAsync(server, person, HttpMethod.Get, $"api/v1/definitions/{Escape(item.Kind)}/{Uri.EscapeDataString(item.Name)}/versions/{version}", null, ct);
-        Expect((status, body), server, $"read version {version} of the {item.Kind} '{item.Name}'");
-        var load = DbDataKit.Runner.PackageManifestReader.Load((string?)body?["manifest"] ?? "", "package.yaml");
-        return load.Ok && load.Manifest!.Tasks.Any(t => t.Name == DbDataKit.Runner.Preflight.TaskName);
-    }
+    public const string PreflightCode = ConsoleServedPromotions.PreflightCode;
 
     // the instance as the Gateway lists it, saved again with only its channel changed
     private async Task<JsonObject> SavedAgainAsync(RegisteredInstance server, RelayPerson person, ChannelOrphanInput item, string to, CancellationToken ct)
