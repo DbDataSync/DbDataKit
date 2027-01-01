@@ -2636,3 +2636,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A key call is a relationship
 
 - **New: a surrogate key call is read as a relationship.** When a model's query calls another model's key (`date_key(s.sold_on) AS date_key`), the lineage of the project has a key edge from the owner's key column to that column, so a Build package published again shows it on the console's Lineage page. A semantic file that uses both models joins them on it without a `relationships:` entry, when the owner's `grain` is the key's column; `project show semantic` marks it `key call` (`origin: key`), and `connection check` tests it for orphan keys and a repeated key. A fact that now reaches one model by two paths is refused as `ambiguous_relationship`. What to do: publish Build projects again for the key edges; give the relationships an `x_role` in the semantic file where the compile says a join is ambiguous.
+
+## Lineage shows a served entity model once
+
+- **Changed: a Gateway's lineage names a served entity model `dbdatakit://<group>~prod/entity-model/model-<name>/<name>` (it was `dbdatakit://<group>/entity-model/<name>`), and the console shows one node where a Runner runs the model's package and a Gateway serves the model.** What to do: a script or saved link that names the old id in `lineage impact`, `lineage provenance` or `?node=` takes the new one.

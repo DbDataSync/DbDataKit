@@ -209,6 +209,8 @@ public sealed class GatewayLineageTests : IDisposable
         var table = "sqlserver://warehouse01/Sales.territories.territory";
         Assert.Equal(NodeKind.Dataset, graph.Node(table)!.Kind);
         Assert.Contains(graph.Edges, e => e is { Kind: EdgeKind.Reads } && e.From == table && e.To == "dbdatakit://gw1/app/territory-notes");
+        // the model is named as a Runner names the node of its package, in production
+        Assert.Equal("dbdatakit://gw1~prod/entity-model/model-territories/territories", Assert.Single(graph.Downstream(table), e => e.Kind == EdgeKind.Serves).To);
         var dashboard = graph.Node("dbdatakit://gw1~prod/page/sales_overview")!;
         Assert.Equal(NodeKind.Consumer, dashboard.Kind);
         Assert.Equal("dbdatakit://gw1/semantic-model/sales_catalog", Assert.Single(graph.Upstream(dashboard.Id)).From);

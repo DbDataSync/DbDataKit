@@ -61,6 +61,16 @@ public static class LineageIdentity
         return SuiteObject(deployment, kind, $"{project}/{name}");
     }
 
+    /// <summary>The parts of a <see cref="SuiteObject(string, string, string)"/> id: its deployment, kind and name (which holds the project where there is one); false for any other id.</summary>
+    public static bool TrySuiteObject(string id, out string deployment, out string kind, out string name)
+    {
+        deployment = kind = name = "";
+        if (!id.StartsWith(LineageSchemes.Suite, StringComparison.Ordinal) || id[LineageSchemes.Suite.Length..].Split('/', 3) is not [var d, var k, var n]) return false;
+        if (d.Length == 0 || k.Length == 0 || n.Length == 0) return false;
+        (deployment, kind, name) = (d, k, n);
+        return true;
+    }
+
     /// <summary>
     /// The deployment a service group serves a node in while deployments do not exist: the group's id alone for a node of no channel (a data source, a package's
     /// deployment nodes), <c>&lt;group&gt;~&lt;channel&gt;</c> for a node of one channel (a dashboard, a report, a package's design lineage as a channel serves it).

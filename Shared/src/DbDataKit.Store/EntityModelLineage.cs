@@ -8,7 +8,7 @@ namespace DbDataKit.Store;
 /// <summary>
 /// An entity model in the suite's lineage graph (plan 18, G12), in the shared types and the identity <see cref="LineageIdentity"/> gives a table, so the table a Store model keeps, the table a Build model reads from it and the table the Gateway serves are one node.
 /// What the model says: a <c>dataset</c> node for each entity (the table <c>&lt;model&gt;.&lt;entity&gt;</c> on the model's connection), a <c>column</c> node for each attribute, and a <c>serving</c> node for the model
-/// (<c>dbdatakit://&lt;deployment&gt;/entity-model/&lt;name&gt;</c>) that each entity table <c>serves</c>. What feeds an entity is people and applications writing validated rows, which no definition says, so an entity and its columns have an <em>unknown upstream</em>:
+/// (<c>dbdatakit://&lt;deployment&gt;/entity-model/&lt;project&gt;/&lt;name&gt;</c>, the project being the model's package, <see cref="ModelPackage.NameOf"/>, as a Runner names the node of that package) that each entity table <c>serves</c>. What feeds an entity is people and applications writing validated rows, which no definition says, so an entity and its columns have an <em>unknown upstream</em>:
 /// a gap, shown as one. A model that keeps instances in schemas or on connections of their own is drawn for its own copy (<c>default</c>) only.
 /// </summary>
 public static class EntityModelLineage
@@ -20,7 +20,7 @@ public static class EntityModelLineage
     public static LineageGraph Design(DataModel.DataModel model, ConnectionDefinition connection, string deployment, string? connectionName = null)
     {
         ArgumentNullException.ThrowIfNull(model);
-        return Lay(model, connection, LineageIdentity.SuiteObject(deployment, DefinitionKindNames.EntityModel, model.Name), connectionName, node: null);
+        return Lay(model, connection, LineageIdentity.SuiteObject(deployment, DefinitionKindNames.EntityModel, ModelPackage.NameOf(model.Name), model.Name), connectionName, node: null);
     }
 
     /// <summary>
