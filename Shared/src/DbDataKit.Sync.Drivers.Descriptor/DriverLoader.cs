@@ -39,14 +39,16 @@ public static class DriverLoader
             if (!File.Exists(yamlPath))
                 continue;
 
+            DriverDescriptorYaml? descriptor = null;
             try
             {
-                var descriptor = DriverDescriptorReader.Read(yamlPath);
+                descriptor = DriverDescriptorReader.Read(yamlPath);
                 driverRegistry.Register(DriverDescriptorReader.BuildDriver(descriptor, libraryRegistry, repoRoot));
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or NotSupportedException
                 or YamlDotNet.Core.YamlException)
             {
+                if (descriptor is not null) driverRegistry.RegisterUnavailable(descriptor.Id, ex.Message);
                 onError($"Failed to load driver descriptor '{yamlPath}'", ex);
             }
         }

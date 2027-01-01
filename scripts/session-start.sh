@@ -9,8 +9,8 @@
 # machine, DBDATAKIT_DEV_PREPARE_ON_START=0 never.
 #
 # In a cloud session it also removes the IKVM packages from the NuGet cache (`${NUGET_PACKAGES:-~/.nuget/packages}/ikvm*`, about 4 GB): they are
-# the runtime of the JDBC test projects, which no build in a session builds (scripts/build-slot.sh sets DBDATAKIT_TEST_SKIP_JDBC=true), and a JDBC
-# build downloads them again. It says how much it freed. DBDATAKIT_KEEP_IKVM=true keeps them, for a session that builds JDBC on purpose. The folders
+# the runtime of the JDBC driver, which a build leaves out unless DBDATAKIT_TEST_SKIP_JDBC=false turns it on, and a build with it on downloads
+# them again. It says how much it freed. DBDATAKIT_KEEP_IKVM=true keeps them, for a session that builds JDBC on purpose. The folders
 # are renamed out of the cache at once and deleted in the background, so the hook does not wait for the disk.
 #
 # In a cloud session it also starts the machine's PostgreSQL cluster in the background (pg_ctlcluster, as root; the first cluster pg_lsclusters

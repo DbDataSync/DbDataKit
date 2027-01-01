@@ -94,7 +94,8 @@ dotnet test --project tests/DbDataKit.Sync.Engine.Tests --filter-trait "Category
   - `Sync.Drivers.DuckDb` — DuckDB: a query source, and a file as a target through the generic staging table (its ordinal numbered by the
     sequence of its own, `main.dbdatakit_staging_ordinal_<unique>`, which the staging provider makes and drops with the table) and the `ChangeApply` and `DeleteInsert`
     writers.
-  - `Sync.Drivers.ArrowFlightSql` and `Sync.Drivers.Jdbc` — a source over Arrow Flight SQL, and a JDBC driver run through IKVM.
+  - `Sync.Drivers.ArrowFlightSql` and `Sync.Drivers.Jdbc` — a source over Arrow Flight SQL, and a JDBC driver run through IKVM. The JDBC driver is
+    built only when turned on (`-p:SkipJdbc=false`; [testing-environment.md](../../docs/testing-environment.md#building-with-jdbc-skipjdbc)).
   - `Sync.Drivers.Descriptor` — reading a `driver.yaml`, the library behind it (`DriverDescriptorReader.BuildDriver`, `DriverLoader`) and the
     compiler of a `driver.csx` (`DriverScriptHost`).
   - `Sync.Scripting.Abstractions`, `Sync.Scripting` (the script compiler and host, the script test, schema browsing and the opener of a

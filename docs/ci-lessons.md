@@ -94,7 +94,7 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | a Linux-only test class (`HostUpgradeDockerTests`) fails on Windows in every test with `System.PlatformNotSupportedException: Unix file modes are not supported on this platform` at `File.SetUnixFileMode` in `InitializeAsync` | the class's setup (`InitializeAsync`, a constructor or a fixture) set a Unix mode before the test's own skip (`engine.Need()`, `Assert.Skip`) could run; `File.SetUnixFileMode` throws on Windows | setup that sets or reads Unix modes returns early unless `OperatingSystem.IsLinux()` (the same check the skip makes), and the test skips as before; a test that sets modes in its body checks the platform first (`HostFolderTests`) |
 | a Windows test run ends with `Unhandled exception. System.AggregateException: An error occurred while writing to logger(s). (Cannot access a disposed object. Object name: 'EventLogInternal'.)` after every test passed, the stack in a timer's callback (`ServingInstanceLease.Heartbeat`) | the host adds the Windows event log's logger, which throws once it is disposed, and an exception in a timer's callback ends the process. Disposing a timer does not wait for a callback already running, so a callback that logs can outlive the loggers the host disposes after it | a service that logs from a timer waits for a running callback before its `Dispose` returns (`ServingInstanceLease` holds a lock in its heartbeat and takes it when it stops), so the callback ends before the host disposes the loggers it was built with; test it with a logger that throws once disposed (`ServingInstanceLeaseTests`) |
 | `CS0006: Metadata file '.../DbDataKit.Failures.Analyzers/bin/Release/netstandard2.0/linux-x64/DbDataKit.Failures.Analyzers.dll' could not be found` or `CS8034: Unable to load Analyzer assembly .../win-x86/...` in a `dotnet publish -r <rid>` (the Build runtime package, the proxy's Scoop packages) | a publish passes its `RuntimeIdentifier` (and platform) to every project reference, so the analyzer that `Directory.Build.props` references was built per runtime, into a folder the compiler did not look in, or for x86 | the analyzer's reference removes them (`GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;...;Platform;PlatformTarget"`); a new analyzer reference does the same, and a `dotnet publish -r win-x86` of a product proves it |
-| `error DBKF001` in `DbDataKit.Sync.Drivers.Jdbc` in CI only, after a local full build passed | `scripts/build-slot.sh` sets `DBDATAKIT_TEST_SKIP_JDBC=true`, so a local build compiles nothing of the JDBC projects and an analyzer never sees their code | a change that adds or tightens an analyzer builds the JDBC projects once with `DBDATAKIT_TEST_SKIP_JDBC=false`, or reads the CI log of `checks / solution` for them |
+| `error DBKF001` in `DbDataKit.Sync.Drivers.Jdbc` in CI only, after a local full build passed | JDBC is off by default, locally and in CI, so a build compiles nothing of the JDBC projects and an analyzer never sees their code | a change that adds or tightens an analyzer builds the JDBC projects once with `DBDATAKIT_TEST_SKIP_JDBC=false` |
 | `MSB4018: The "GenerateDepsFile" task failed unexpectedly. System.IO.IOException: The process cannot access the file '.../DbDataKit.Failures.Analyzers/bin/Release/netstandard2.0/DbDataKit.Failures.Analyzers.deps.json' because it is being used by another process` in `dotnet build DbDataKit.slnx` (`checks / solution`), now and then | the analyzer project was built in two shapes in one solution build: the reference in `Directory.Build.props` set `TargetFramework` and removed `Platform`, while the solution and `DbDataKit.Failures.Tests` built it as `Release\|AnyCPU` with no target framework given. MSBuild builds each set of global properties as its own project, so two builds wrote the same `bin` folder at once | every reference to the analyzer uses the one shape `Directory.Build.props` defines (`DbDataKitFailureAnalyzerProject`, `SetPlatform="$(DbDataKitFailureAnalyzerPlatform)"`, `GlobalPropertiesToRemove="$(DbDataKitFailureAnalyzerPropertiesToRemove)"`), which is the shape the solution builds: the platform is set to `AnyCPU` rather than removed, and no target framework is given. A new reference to a project that the solution also builds has the solution's global properties, or the project is built twice; a `Message` target in the project shows how many times it runs |
 
 ### Timing (two-core runners)
@@ -624,9 +624,9 @@ How it works, and what to keep true when you add an image or a job that installs
 ### Maven Central answers 429 (the JDBC test project's jars)
 
 The JDBC test project (`Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests`) needs two jars, the PostgreSQL JDBC driver and `commons-logging` (a
-second jar on the class path). It downloads them when it builds, unless JDBC is left out (`DBDATAKIT_TEST_SKIP_JDBC=true`). Maven Central answers
+second jar on the class path). It downloads them when it builds with JDBC on (`DBDATAKIT_TEST_SKIP_JDBC=false`; JDBC is off by default). Maven Central answers
 `429 Too Many Requests` to a runner that downloads too often, and the build then failed with `error MSB3923: Failed to download file
-"https://repo1.maven.org/maven2/..."`. CI now keeps the jars in the Actions cache.
+"https://repo1.maven.org/maven2/..."`. A CI job that turns JDBC on keeps the jars in the Actions cache.
 
 - **The project** reads the jars from the folder `DBDATAKIT_TEST_JDBC_JARS` names, else from `obj/jdbc-jars/`, and downloads a jar only when that
   folder does not have it: from Maven Central, then from Google's mirror of it (`maven-central.storage-download.googleapis.com`), each with five
@@ -637,15 +637,14 @@ second jar on the class path). It downloads them when it builds, unless JDBC is 
   It needs the .NET SDK, so it comes after `setup-product` or `actions/setup-dotnet`.
 - **The log shows it.** A build with the cache filled has no `Downloading from "https://repo1.maven.org/..."` line; the jars are copied from
   `.jdbc-jars/` into the test project's output.
-- **`scripts/check_jdbc_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a job whose step runs `dotnet build`, `test`,
-  `publish` or `msbuild` on something that holds the JDBC test project (`DbDataKit.slnx`, `DbDataSync.slnf`, the project or `DbDataSync/tests`)
-  with JDBC on, and no earlier step uses the action. The jobs that do today: `dotnet` and `dotnet-integration` of
-  `dbdatasync-ci.yml`, and `solution` of `repo-checks.yml`.
+- **`scripts/check_jdbc_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a job that turns JDBC on and runs `dotnet
+  build`, `test`, `publish` or `msbuild` on something that holds the JDBC test project (`DbDataKit.slnx`, `DbDataSync.slnf`, the project or
+  `DbDataSync/tests`) with no earlier step that uses the action. No job turns JDBC on today.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | `error MSB3923: Failed to download file "https://repo1.maven.org/maven2/..."`, `429 (Too Many Requests)` in the step `Download the jars the cache does not have` of `jdbc-cache` | a cache miss (a new jar version, or the cache was evicted) while Maven Central limits the runner, and Google's mirror failed too | re-run the job; the next run that fills the cache saves it for every job after |
-| `check_jdbc_cache.py`: `job X, step N: it runs dotnet build ..., which builds the JDBC test project, but no step before it uses ./.github/actions/jdbc-cache` | a new job builds the Sync solution or the whole solution with JDBC on | add `- uses: ./.github/actions/jdbc-cache` after the .NET SDK is set up and before the build |
+| `check_jdbc_cache.py`: `job X, step N: it runs dotnet build ..., which builds the JDBC test project, but no step before it uses ./.github/actions/jdbc-cache` | a job builds the Sync solution or the whole solution with JDBC turned on | add `- uses: ./.github/actions/jdbc-cache` after the .NET SDK is set up and before the build |
 
 ### Sync's planner and the runner's engine work (plan 28c E11)
 

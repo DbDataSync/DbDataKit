@@ -3,6 +3,10 @@
 Each entry says what to do about it. Add to it in the pull request that makes the change, one entry per change, without rewriting other entries; a
 release moves the entries into its notes and empties this file.
 
+## JDBC sources are off by default
+
+- **Changed: a build of Sync leaves out the JDBC driver and its IKVM runtime.** A `driver.yaml` based on `JdbcGenericDriver` does not load, and a run on a connection that uses it fails with "the JDBC driver is not in this build". This holds for local builds, the images and the release. What to do: if you use a JDBC source, build with `-p:SkipJdbc=false` or `DBDATAKIT_TEST_SKIP_JDBC=false`.
+
 ## Servers join the console by a command it prints
 
 - **Changed: the console's `settings.yaml` lists the servers it joins at its start under `setup.servers`; `setup.members` is refused.** Each entry keeps its keys (`server`, `folder`, `group`). A console whose settings still say `setup.members` does not start: the message names the file, the line and `'members' is not a setup setting`. What to do: rename `members:` to `servers:` under `setup:` in the console's `settings.yaml`.
