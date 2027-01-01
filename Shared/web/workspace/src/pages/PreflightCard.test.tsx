@@ -39,7 +39,7 @@ function fakeConsole() {
     const url = new URL(String(input), 'http://localhost')
     const method = init?.method ?? 'GET'
     calls.push(`${method} ${url.pathname}${url.search}${init?.body ? ' ' + String(init.body) : ''}`)
-    if (url.pathname === '/api/deploys' && method === 'GET') return reply({ deploys: [{ id: 'd1', workspace_server: 'ws-1', project: 'sales', workspace: 'w1', build: 'b1', item: 'package', kind: 'build', target: 'r-1', target_name: 'jobs', product: 'runner', route: 'package',
+    if (url.pathname === '/api/deploys' && method === 'GET') return reply({ deploys: [{ id: 'd1', workspace_server: 'ws-1', workspace: 'sales', project: 'sales', draft: 'w1', build: 'b1', item: 'package', kind: 'build', target: 'r-1', target_name: 'jobs', product: 'runner', route: 'package',
       name: 'sales', channel: 'prod', version: 3, mode: 'serve', signature: 'verified', deployed_by: 'ana', deployed_at: '', outcome: 'ok', error: null, tasks: ['warehouse-nightly', 'status', 'check', 'preflight'] }] })
     if (url.pathname === '/api/deploys/d1/runs' && method === 'POST') return reply({ steps: [], run: { run_id: 'run-7', task: 'preflight', package: 'sales', channel: 'prod', version: 'served', target: 'jobs', runner: 'https://jobs', instance: 'r-1', on_behalf_of: 'ana' } }, 202)
     if (url.pathname === '/api/deploys/d1/runs/run-7') return reply({ run: run([{ part: 'status warehouse', findings: [

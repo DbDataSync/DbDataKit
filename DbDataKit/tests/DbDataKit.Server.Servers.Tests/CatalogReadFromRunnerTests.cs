@@ -87,9 +87,9 @@ public sealed class CatalogReadFromRunnerTests
                 return (response.StatusCode, JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject());
             }
 
-            var (made, madeBody) = await As(ada, HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects", new { id = Package, kind = "sync" });
+            var (made, madeBody) = await As(ada, HttpMethod.Post, $"/relay/{workspaceId}/api/v1/workspaces", new { id = Package, kind = "sync" });
             Assert.True(made == HttpStatusCode.Created, $"{made} {madeBody}");
-            var routes = $"/api/workspace-catalog/{workspaceId}/{Package}";
+            var routes = $"/api/workspace-catalog/{workspaceId}/{Package}/{Package}";
 
             // the channel picker: dev binds the slot, prod does not
             var (listed, channels) = await As(ada, HttpMethod.Get, $"{routes}/channels?runner={runnerId}&connection=crm");

@@ -2167,8 +2167,6 @@ Shared/web/runner/src/api.ts: 7
 Shared/web/runner/src/bindings.ts: 2
 Shared/web/runner/src/index.ts: 1
 Shared/web/runner/src/model.ts: 1
-Shared/web/runner/src/origin.test.ts: 2
-Shared/web/runner/src/origin.ts: 2
 Shared/web/runner/src/pages/BindingsCard.test.tsx: 2
 Shared/web/runner/src/pages/BindingsCard.tsx: 3
 Shared/web/runner/src/pages/CheckpointsCard.tsx: 1

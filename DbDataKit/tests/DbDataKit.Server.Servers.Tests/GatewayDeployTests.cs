@@ -163,20 +163,20 @@ public sealed class GatewayDeployTests : IAsyncLifetime
     /// <summary>A project of <paramref name="kind"/> with a draft, its files written, built through the console's relay as the person. Returns the draft and the build.</summary>
     private async Task<(string Draft, string Build)> BuildAsync(string project, string kind, IReadOnlyDictionary<string, string>? files = null)
     {
-        var made = await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = project, ["kind"] = kind });
+        var made = await Workspace(HttpMethod.Post, "/workspaces", new JsonObject { ["id"] = project, ["kind"] = kind });
         Assert.True(made.Status == HttpStatusCode.Created, made.Body?.ToJsonString());
-        var draft = (string)(await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
+        var draft = (string)(await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
         foreach (var (path, text) in files ?? new Dictionary<string, string>())
         {
-            var put = await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/{path}", new JsonObject { ["content"] = text });
+            var put = await Workspace(HttpMethod.Put, $"/workspaces/{project}/drafts/{draft}/files/{path}", new JsonObject { ["content"] = text });
             Assert.True(put.Status is HttpStatusCode.OK or HttpStatusCode.Created, $"{path}: {put.Status} {put.Body}");
         }
-        var requested = await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/builds");
+        var requested = await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds");
         Assert.True(requested.Status == HttpStatusCode.Accepted, requested.Body?.ToJsonString());
         var build = (string)requested.Body!["id"]!;
         for (var i = 0; i < 1200; i++)
         {
-            var read = (await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/builds/{build}")).Body!;
+            var read = (await Workspace(HttpMethod.Get, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds/{build}")).Body!;
             var status = (string)read["build"]!["status"]!;
             if (status is "succeeded" or "failed")
             {
@@ -190,7 +190,7 @@ public sealed class GatewayDeployTests : IAsyncLifetime
 
     private Task<(HttpStatusCode Status, JsonNode? Body)> DeployAsync(string project, string draft, string build, JsonObject? extra = null)
     {
-        var body = new JsonObject { ["workspaceServer"] = workspaceId, ["project"] = project, ["workspace"] = draft, ["build"] = build, ["target"] = gatewayId };
+        var body = new JsonObject { ["workspaceServer"] = workspaceId, ["workspace"] = project, ["project"] = project, ["draft"] = draft, ["build"] = build, ["target"] = gatewayId };
         foreach (var (key, value) in extra ?? []) body[key] = value?.DeepClone();
         return AsPerson(HttpMethod.Post, "/api/deploys", body);
     }
@@ -246,8 +246,8 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         Assert.Equal(publishedBy, semantic.PublishedBy);
         Assert.StartsWith("ed25519:", semantic.Signature);
         Assert.Equal(key, semantic.Signer);
-        Assert.Equal((workspaceId, "shop", "build", shopDraft, shopBuild, "semantic-model"),
-            ((string?)semantic.Build!["server"], (string?)semantic.Build["project"], (string?)semantic.Build["kind"], (string?)semantic.Build["workspace"], (string?)semantic.Build["build"], (string?)semantic.Build["item"]));
+        Assert.Equal((workspaceId, "shop", "shop", "build", shopDraft, shopBuild, "semantic-model"),
+            ((string?)semantic.Build!["server"], (string?)semantic.Build["workspace"], (string?)semantic.Build["project"], (string?)semantic.Build["kind"], (string?)semantic.Build["draft"], (string?)semantic.Build["build"], (string?)semantic.Build["item"]));
         var dataSource = await StoredAsync("data-source", "warehouse", 1);
         Assert.Equal((publishedBy, key, shopBuild), (dataSource.PublishedBy, dataSource.Signer, (string?)dataSource.Build!["build"]));
 
@@ -271,14 +271,14 @@ public sealed class GatewayDeployTests : IAsyncLifetime
 
         // ---- the Workspace server sent nothing: it holds no target and knows of no publish from these builds
         Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Get, "/publish-targets")).Status);
-        Assert.Null((await Workspace(HttpMethod.Get, $"/projects/sales/workspaces/{appDraft}/builds/{appBuild}")).Body!["publishes"]);
+        Assert.Null((await Workspace(HttpMethod.Get, $"/workspaces/sales/drafts/{appDraft}/projects/sales/builds/{appBuild}")).Body!["publishes"]);
 
         // ---- merging the draft retires its preview on the Gateway, as the person who merged it; the instance it previewed stays. This Gateway serves no Store, so the preview has no draft layer to remove
-        var file = await Workspace(HttpMethod.Put, $"/projects/sales/workspaces/{appDraft}/files/NOTES.md", new JsonObject { ["content"] = "A note.\n" });
+        var file = await Workspace(HttpMethod.Put, $"/workspaces/sales/drafts/{appDraft}/files/NOTES.md", new JsonObject { ["content"] = "A note.\n" });
         Assert.True(file.Status is HttpStatusCode.OK or HttpStatusCode.Created, $"{file.Status} {file.Body}");
-        var committed = await Workspace(HttpMethod.Post, $"/projects/sales/workspaces/{appDraft}/commit", new JsonObject { ["message"] = "Add a note" });
+        var committed = await Workspace(HttpMethod.Post, $"/workspaces/sales/drafts/{appDraft}/commit", new JsonObject { ["message"] = "Add a note" });
         Assert.True(committed.Status == HttpStatusCode.OK, $"{committed.Status} {committed.Body}");
-        var merged = await Workspace(HttpMethod.Post, $"/projects/sales/workspaces/{appDraft}/merge");
+        var merged = await Workspace(HttpMethod.Post, $"/workspaces/sales/drafts/{appDraft}/merge");
         Assert.True(merged.Status == HttpStatusCode.OK, $"{merged.Status} {merged.Body}");
         Assert.DoesNotContain((await Gateway(HttpMethod.Get, "/app-instances")).Body!["instances"]!.AsArray(), i => (string?)i!["name"] == name);
         Assert.Contains((await Gateway(HttpMethod.Get, "/app-instances")).Body!["instances"]!.AsArray(), i => (string?)i!["name"] == "sales");

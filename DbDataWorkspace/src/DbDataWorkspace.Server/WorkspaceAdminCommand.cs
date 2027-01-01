@@ -7,7 +7,7 @@ using DbDataKit.State;
 namespace DbDataWorkspace.Server;
 
 /// <summary>
-/// <c>dbdatakit-workspace project add|create|list</c> and <c>workspace list</c> on the server's directory, with the server stopped or running: the operator's way to give a new server its first project without a console (the management API
+/// <c>dbdatakit-workspace project add|create|list</c> and <c>draft list</c> on the server's directory, with the server stopped or running: the operator's way to give a new server its first project without a console (the management API
 /// does the same for a console, with a token). The rules are the API's: a project's name is checked, a taken name is refused, and a project is a git repository.
 /// </summary>
 public static class WorkspaceAdminCommand
@@ -29,11 +29,11 @@ public static class WorkspaceAdminCommand
             (args, context) => ListAsync(args, context, environment), DataSchemas.Object([("projects", DataSchemas.ListOf(ProjectRow))], "projects")),
     ]);
 
-    public static Noun Workspace(Func<string, string?>? environment) => new("workspace", "The drafts people are working on",
+    public static Noun Draft(Func<string, string?>? environment) => new("draft", "The drafts people are working on",
     [
-        new Verb("list", "The workspaces that exist now, with their owners (a project's with --project)", EffectClass.OfflineOnly, $"[--project <id>] {Where}",
-            (args, context) => ListWorkspacesAsync(args, context, environment),
-            DataSchemas.Object([("workspaces", DataSchemas.ListOf(DataSchemas.Object([("project", DataSchemas.String), ("id", DataSchemas.String), ("owner", DataSchemas.String), ("branch", DataSchemas.String)], "project", "id", "owner", "branch")))], "workspaces")),
+        new Verb("list", "The drafts that exist now, with their owners (a workspace's with --workspace)", EffectClass.OfflineOnly, $"[--workspace <id>] {Where}",
+            (args, context) => ListDraftsAsync(args, context, environment),
+            DataSchemas.Object([("drafts", DataSchemas.ListOf(DataSchemas.Object([("workspace", DataSchemas.String), ("id", DataSchemas.String), ("owner", DataSchemas.String), ("branch", DataSchemas.String)], "workspace", "id", "owner", "branch")))], "drafts")),
     ]);
 
     private static string Operator => "local:" + Environment.UserName;
@@ -115,15 +115,15 @@ public static class WorkspaceAdminCommand
         return CliExit.Ok;
     }
 
-    private static async Task<int> ListWorkspacesAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    private static async Task<int> ListDraftsAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "project", "repo" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync($"Usage: workspace list [--project <id>] {Where}"); return CliExit.Usage; }
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "workspace", "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync($"Usage: draft list [--workspace <id>] {Where}"); return CliExit.Usage; }
         var (store, _) = Open(DirectoryOf(parsed, environment), environment);
-        var all = store.Workspaces(parsed.Get("project"));
+        var all = store.Workspaces(parsed.Get("workspace"));
         foreach (var w in all) await context.Out.WriteLineAsync($"{w.Project}/{w.Id}  {w.OwnerName}  {w.Branch}");
-        if (all.Count == 0) await context.Out.WriteLineAsync("There is no workspace.");
-        context.Data["workspaces"] = all.Select(w => new Dictionary<string, object?> { ["project"] = w.Project, ["id"] = w.Id, ["owner"] = w.OwnerName, ["branch"] = w.Branch }).ToList();
+        if (all.Count == 0) await context.Out.WriteLineAsync("There is no draft.");
+        context.Data["drafts"] = all.Select(w => new Dictionary<string, object?> { ["workspace"] = w.Project, ["id"] = w.Id, ["owner"] = w.OwnerName, ["branch"] = w.Branch }).ToList();
         return CliExit.Ok;
     }
 }

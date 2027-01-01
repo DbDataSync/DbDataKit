@@ -14,15 +14,15 @@ public sealed class WorkspaceSyncProvisioningTests
 {
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
-        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
-        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders-set/workspaces", """{"name":"draft"}""")).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
+        return (string)(await server.AsAda(HttpMethod.Post, "/api/v1/workspaces/orders-set/drafts", """{"name":"draft"}""")).Body!["id"]!;
     }
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Put(WorkspaceHarness server, string id, string path, string text) =>
-        server.AsAda(HttpMethod.Put, $"/api/v1/projects/orders-set/workspaces/{id}/files/{path}", new JsonObject { ["content"] = text }.ToJsonString());
+        server.AsAda(HttpMethod.Put, $"/api/v1/workspaces/orders-set/drafts/{id}/files/{path}", new JsonObject { ["content"] = text }.ToJsonString());
 
     private static Task<(HttpResponseMessage Response, JsonNode? Body)> Plan(WorkspaceHarness server, string id, string json) =>
-        server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{id}/provisioning-plan", json);
+        server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/provisioning-plan", json);
 
     private const string Cache = "schema: catalog-cache/2\ngenerated_at: 2026-11-12T10:00:00Z\nconnections:\n  target-db:\n    engine: postgres\n    read: {server: prod-gateway, product: gateway, at: 2026-11-12T10:00:00Z}\n    databases: []\n    tables:\n      - schema: public\n        name: other\n        kind: table\n        columns:\n          - {name: x, type: integer, nullable: false}\n";
 
@@ -49,7 +49,7 @@ public sealed class WorkspaceSyncProvisioningTests
         var planned = await Plan(server, id, body);
         Assert.Equal(HttpStatusCode.OK, planned.Response.StatusCode);
         Assert.True((bool)planned.Body!["ok"]!, planned.Body.ToJsonString());
-        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files/catalog-cache.yaml")).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files/catalog-cache.yaml")).Response.StatusCode);
     }
 
     [Theory]
@@ -84,7 +84,7 @@ public sealed class WorkspaceSyncProvisioningTests
         var id = await DraftAsync(server);
         Assert.True((await Put(server, id, "catalog-cache.yaml", Cache)).Response.IsSuccessStatusCode);
 
-        var viewer = await server.Send("vic", ServerRole.Viewer, HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{id}/provisioning-plan", """{"replication":"orders"}""");
+        var viewer = await server.Send("vic", ServerRole.Viewer, HttpMethod.Post, $"/api/v1/workspaces/orders-set/drafts/{id}/projects/orders-set/provisioning-plan", """{"replication":"orders"}""");
         Assert.Equal(HttpStatusCode.OK, viewer.Response.StatusCode);
     }
 
@@ -94,7 +94,7 @@ public sealed class WorkspaceSyncProvisioningTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
         var path = "config/replications/orders/table-mappings/orders.yaml";
-        var mapping = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files/{path}")).Body!["content"]!;
+        var mapping = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files/{path}")).Body!["content"]!;
         Assert.True((await Put(server, id, path, mapping.Replace("columnMappings: []", "columnMappings:\n- sourceColumn: id\n  targetColumn: id"))).Response.IsSuccessStatusCode);
         Assert.True((await Put(server, id, "catalog-cache.yaml", Cache)).Response.IsSuccessStatusCode);
 
@@ -112,7 +112,7 @@ public sealed class WorkspaceSyncProvisioningTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
         var path = "config/replications/orders/table-mappings/orders.yaml";
-        var mapping = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files/{path}")).Body!["content"]!;
+        var mapping = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files/{path}")).Body!["content"]!;
         Assert.True((await Put(server, id, path, mapping.Replace("columnMappings: []", "columnMappings:\n- sourceColumn: id\n  targetColumn: id"))).Response.IsSuccessStatusCode);
         var first = await Plan(server, id, new JsonObject { ["replication"] = "orders", ["unsaved"] = new JsonObject { ["catalog-cache.yaml"] = Cache } }.ToJsonString());
         var source = first.Body!["data"]!["mappings"]![0]!;
@@ -146,7 +146,7 @@ public sealed class WorkspaceSyncProvisioningTests
         await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
         var path = "config/replications/orders/table-mappings/orders.yaml";
-        var mapping = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files/{path}")).Body!["content"]!;
+        var mapping = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files/{path}")).Body!["content"]!;
 
         var body = new JsonObject
         {
@@ -158,6 +158,6 @@ public sealed class WorkspaceSyncProvisioningTests
         var found = planned.Body["data"]!["mappings"]![0]!;
         Assert.Equal("missing", (string)found["target_plan"]!["state"]!);
         Assert.Contains("CREATE TABLE", (string)found["target_plan"]!["steps"]![0]!["command_text"]!);
-        Assert.Equal(mapping, (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files/{path}")).Body!["content"]!);
+        Assert.Equal(mapping, (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/workspaces/orders-set/drafts/{id}/files/{path}")).Body!["content"]!);
     }
 }

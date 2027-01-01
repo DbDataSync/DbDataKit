@@ -13,15 +13,17 @@ namespace DbDataKit.Server;
 /// <summary>The input of <c>deploy list</c>.</summary>
 public sealed record DeployListInput(
     [property: Description("The Workspace server the builds were made on: its id or name.")] string WorkspaceServer,
-    [property: Description("Only the deploys of builds of this project.")] string? Project = null,
-    [property: Description("Only the deploys of builds of this workspace (draft) of the project.")] string? Workspace = null,
-    [property: Description("Only the deploys of this build of the workspace.")] string? Build = null);
+    [property: Description("Only the deploys of builds of projects of this workspace.")] string? Workspace = null,
+    [property: Description("Only the deploys of builds of this project (of the workspace).")] string? Project = null,
+    [property: Description("Only the deploys of builds made in this draft of the workspace.")] string? Draft = null,
+    [property: Description("Only the deploys of this build.")] string? Build = null);
 
 /// <summary>The input of <c>deploy create</c>.</summary>
 public sealed record DeployCreateInput(
     [property: Description("The Workspace server the build was made on: its id or name.")] string WorkspaceServer,
-    [property: Description("The build's project.")] string Project,
-    [property: Description("The build's workspace (draft) of the project.")] string Workspace,
+    [property: Description("The workspace of the build's project.")] string Workspace,
+    [property: Description("The build's project, by its name in the workspace.")] string Project,
+    [property: Description("The draft the build was made in.")] string Draft,
     [property: Description("The build's id, as build show on the Workspace gives it.")] string Build,
     [property: Description("The Runner the build goes to: its id or name.")] string Target,
     [property: Description("The Runner's channel the package goes to, such as dev or prod.")] string? Channel = null,
@@ -100,7 +102,7 @@ public sealed record DeployBuildFinding(string Severity, string? Code, string Me
 public sealed record DeployBuildChecks(bool Passed, IReadOnlyList<DeployBuildFinding> Findings);
 
 /// <summary>The record of the build a deployed version comes from (<c>build-record/1</c>), as it was signed with the version.</summary>
-public sealed record DeployBuildRecord(string Schema, string Server, string Project, string Kind, string Workspace, string Build, string? Commit, bool UncommittedChanges, string Item, string? ManifestSha256, DeployBuildChecks Checks);
+public sealed record DeployBuildRecord(string Schema, string Server, string Workspace, string Draft, string Project, string Kind, string Build, string? Commit, bool UncommittedChanges, string Item, string? ManifestSha256, DeployBuildChecks Checks);
 
 /// <summary>A finding of a preflight: error or warning, its words and what it is about.</summary>
 public sealed record DeployPreflightFinding(string Severity, string Message, string? About);
@@ -119,10 +121,10 @@ public sealed record DeployPreviewRetired(string? By, string? At, IReadOnlyList<
 public sealed record DeployPreview(string? Instance, string? Previews, string? Address, string? Path, DeployPreviewRetired? Retired, string? RetireError);
 
 /// <summary>
-/// A deploy the console keeps: the build it came from (Workspace server, project, workspace, build, item and kind), where it went (target, product, route), what the target holds now (name, channel, version, mode, signature),
+/// A deploy the console keeps: the build it came from (Workspace server, workspace, project, draft, build, item and kind), where it went (target, product, route), what the target holds now (name, channel, version, mode, signature),
 /// the build record signed with it, who deployed it and when, whether it was taken (<c>ok</c>) or refused (with the target's words), the tasks a Runner package has, and its preflight or preview.
 /// </summary>
-public sealed record DeployView(IReadOnlyList<string> Tasks, string Id, string WorkspaceServer, string Project, string Workspace, string Build, string Item, string Kind, string Target, string TargetName, string Product,
+public sealed record DeployView(IReadOnlyList<string> Tasks, string Id, string WorkspaceServer, string Workspace, string Project, string Draft, string Build, string Item, string Kind, string Target, string TargetName, string Product,
     string Route, string? Name, string? Channel, int? Version, string? Mode, string? Signature, DeployBuildRecord? BuildRecord, string DeployedBy, string DeployedAt, string Outcome, string? Error, DeployPreflight? Preflight,
     DeployPreview? Preview);
 
@@ -204,7 +206,7 @@ public sealed class DeployOperations(ConsoleDeploys deploys, ConsoleDeployRuns r
     private static IReadOnlyList<OperationNeed> Viewer => [Need.OnServer(OperationRoles.Viewer)];
 
     public Operation<DeployListInput, DeployList> List => new("deploy", "list", "Lists the deploys of the builds of a Workspace server, newest first: what went where, by whom, and what the target answered", EffectClass.OfflineOnly,
-        (_, input, _) => Task.FromResult(new DeployList([.. deploys.List(input.WorkspaceServer, input.Project, input.Workspace, input.Build).Select(d => View(ConsoleDeploys.Describe(d)))])))
+        (_, input, _) => Task.FromResult(new DeployList([.. deploys.List(input.WorkspaceServer, input.Workspace, input.Project, input.Draft, input.Build).Select(d => View(ConsoleDeploys.Describe(d)))])))
     {
         Needs = Viewer, TargetInput = ["workspace_server"],
         Text = list => list.Deploys.Count == 0 ? "No deploy." : string.Join('\n', list.Deploys.Select(d => $"{d.Id}  {d.Build}  {d.TargetName}  {d.Outcome}{(d.Name is null ? "" : $"  {d.Name}")}{(d.Channel is null ? "" : $"/{d.Channel}")}{(d.Version is { } v ? $" v{v}" : "")}")),
@@ -323,7 +325,7 @@ public sealed class DeployOperations(ConsoleDeploys deploys, ConsoleDeployRuns r
         // a deploy to a Gateway is sent by the Builds tab's route, which runs it as before; this operation deploys to a Runner only
         if (await deploys.TargetProductAsync(input.Target, ct) == DeployProducts.Gateway)
             throw new OperationFailedException($"{input.Target} is a Gateway. This tool deploys a build to a Runner; a build goes to a Gateway from the Builds tab of its project.") { Reason = OperationFailures.BadRequest };
-        var done = await deploys.DeployAsync(new DeployBuildRequest(input.WorkspaceServer, input.Project, input.Workspace, input.Build, input.Target, input.Channel, input.Serve, input.ExpectedVersion, input.Bind, null, null,
+        var done = await deploys.DeployAsync(new DeployBuildRequest(input.WorkspaceServer, input.Workspace, input.Project, input.Draft, input.Build, input.Target, input.Channel, input.Serve, input.ExpectedVersion, input.Bind, null, null,
             input.Model, input.Note, input.ConfirmPreflight), Person(caller), ct);
         var body = done.Body;
         if (done.Status >= 400)
@@ -430,7 +432,7 @@ public sealed class DeployOperations(ConsoleDeploys deploys, ConsoleDeployRuns r
 
     /// <summary>A deploy record as <see cref="ConsoleDeploys.Describe"/> writes it, typed.</summary>
     internal static DeployView View(JsonObject d) => new(
-        Texts(d["tasks"]), Str(d, "id") ?? "", Str(d, "workspace_server") ?? "", Str(d, "project") ?? "", Str(d, "workspace") ?? "", Str(d, "build") ?? "", Str(d, "item") ?? "", Str(d, "kind") ?? "",
+        Texts(d["tasks"]), Str(d, "id") ?? "", Str(d, "workspace_server") ?? "", Str(d, "workspace") ?? "", Str(d, "project") ?? "", Str(d, "draft") ?? "", Str(d, "build") ?? "", Str(d, "item") ?? "", Str(d, "kind") ?? "",
         Str(d, "target") ?? "", Str(d, "target_name") ?? "", Str(d, "product") ?? "", Str(d, "route") ?? "", Str(d, "name"), Str(d, "channel"), Int(d, "version"), Str(d, "mode"), Str(d, "signature"),
         d["build_record"] is JsonObject record ? RecordOf(record) : null, Str(d, "deployed_by") ?? "", Str(d, "deployed_at") ?? "", Str(d, "outcome") ?? "", Str(d, "error"),
         d["preflight"] is JsonObject preflight ? PreflightOf(preflight) : null, d["preview"] is JsonObject preview ? PreviewOf(preview) : null);
@@ -438,7 +440,7 @@ public sealed class DeployOperations(ConsoleDeploys deploys, ConsoleDeployRuns r
     private static DeployBuildRecord RecordOf(JsonObject r)
     {
         var checks = r["checks"] as JsonObject ?? [];
-        return new DeployBuildRecord(Str(r, "schema") ?? BuildRecord.Schema, Str(r, "server") ?? "", Str(r, "project") ?? "", Str(r, "kind") ?? "", Str(r, "workspace") ?? "", Str(r, "build") ?? "", Str(r, "commit"),
+        return new DeployBuildRecord(Str(r, "schema") ?? BuildRecord.Schema, Str(r, "server") ?? "", Str(r, "workspace") ?? "", Str(r, "draft") ?? "", Str(r, "project") ?? "", Str(r, "kind") ?? "", Str(r, "build") ?? "", Str(r, "commit"),
             Bool(r, "uncommitted_changes"), Str(r, "item") ?? "", Str(r, "manifest_sha256"),
             new DeployBuildChecks(Bool(checks, "passed"), [.. Objects(checks["findings"]).Select(f => new DeployBuildFinding(Str(f, "severity") ?? "error", Str(f, "code"), Str(f, "message") ?? "", Str(f, "file"), Int(f, "line")))]));
     }

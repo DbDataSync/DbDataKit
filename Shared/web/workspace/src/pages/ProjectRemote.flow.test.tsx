@@ -25,9 +25,9 @@ function fakeWorkspace() {
     const path = decodeURIComponent(new URL(String(input), 'http://localhost').pathname).replace('/relay/ws-1', '')
     const method = init?.method ?? 'GET'
     sent.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : null })
-    const draft = '/api/v1/projects/orders/workspaces/ada-fix'
-    if (path === '/api/v1/projects/orders/fetch') return reply({ id: 'orders', remote: REMOTE })
-    if (path === '/api/v1/projects/orders/remote') return reply({ id: 'orders', remote: { ...REMOTE, moved: false }, outcome: 'pushed' })
+    const draft = '/api/v1/workspaces/orders/drafts/ada-fix'
+    if (path === '/api/v1/workspaces/orders/fetch') return reply({ id: 'orders', remote: REMOTE })
+    if (path === '/api/v1/workspaces/orders/remote') return reply({ id: 'orders', remote: { ...REMOTE, moved: false }, outcome: 'pushed' })
     if (path === `${draft}/changes`) return reply({ changes: [], uncommitted: updating !== null, behind: updating ? 0 : 2, updating, conflicts: updating ? ['views/orders.yaml'] : [], unresolved: updating && markers ? ['views/orders.yaml'] : [] })
     if (path === `${draft}/history`) return reply({ commits: [{ sha: 'c'.repeat(40), message: 'Title the grid', author: 'Ada', when: '2026-12-01T09:00:00Z' }] })
     if (path === `${draft}/pull`) { updating = REMOTE.head; return reply({ status: 'conflicts', sha: null, conflicts: ['views/orders.yaml'] }) }
@@ -72,7 +72,7 @@ describe('a project that follows a git remote', () => {
 
   it('fetches the remote when the card opens and says it has moved', async () => {
     await mount(<ProjectRemoteSection project={project({ ...REMOTE, moved: false, fetched_at: null })} canWrite={false} />)
-    expect(server.sent.some((s) => s.method === 'POST' && s.path === '/api/v1/projects/orders/fetch')).toBe(true)
+    expect(server.sent.some((s) => s.method === 'POST' && s.path === '/api/v1/workspaces/orders/fetch')).toBe(true)
     expect(q('ws-remote-line-orders')!.getAttribute('data-tone')).toBe('moved')
     expect(q('ws-remote-line-orders')!.textContent).toContain('new commits (now bbbbbbbb)')
     expect(q('ws-remote-edit-orders')).toBeNull()   // a viewer reads it and changes nothing

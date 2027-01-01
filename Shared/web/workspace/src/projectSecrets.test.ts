@@ -4,7 +4,7 @@ import { projectReferences, referencesIn, secretRows, secretTargets, type Runner
 import { PRODUCT } from '@dbdatakit/shell'
 
 const deploy = (over: Partial<DeployRecord>): DeployRecord => ({
-  id: 'd', workspace_server: 'ws-1', project: 'plant', workspace: 'ws', build: 'b', item: 'plant', kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: 'x',
+  id: 'd', workspace_server: 'ws-1', workspace: 'plant', project: 'plant', draft: 'ws', build: 'b', item: 'plant', kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: 'x',
   name: 'plant', channel: 'prod', version: 3, mode: 'serve', signature: null, deployed_by: 'ana', deployed_at: '2026-12-01T10:00:00Z', outcome: 'ok', error: null, ...over,
 })
 

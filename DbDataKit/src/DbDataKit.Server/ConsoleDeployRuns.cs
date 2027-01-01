@@ -41,7 +41,7 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
     /// <summary>A deploy the calls run against: the record, the Runner it went to and the Workspace server it came from.</summary>
     private sealed record Deployed(DeployRecord Record, string Package, string Channel, int Version, RegisteredInstance Runner, DeployTarget Target, RegisteredInstance WorkspaceServer)
     {
-        public string What(string task, string version) => $"{Record.WorkspaceServer}/{Record.Project}/{Record.Workspace}/{Record.Build}: {Package}/{Channel}/{task} {version} on {Runner.Name}";
+        public string What(string task, string version) => $"{Record.WorkspaceServer}/{Record.Workspace}/{Record.Project}/{Record.Draft}/{Record.Build}: {Package}/{Channel}/{task} {version} on {Runner.Name}";
     }
 
     /// <summary>
@@ -52,7 +52,7 @@ public sealed class ConsoleDeployRuns(ConsoleDeploys deploys, ConsoleInstances i
     {
         var record = deploys.Store.Get(deployId) ?? throw new Refusal(404, $"The console has no deploy '{deployId}'.");
         var workspaceServer = instances.Registry.Find(record.WorkspaceServer) ?? throw new Refusal(404, $"The Workspace server {record.WorkspaceServer} of this deploy is not registered any more.");
-        if (await deploys.ProjectRefusalAsync(workspaceServer, record.Project, person, ct) is { } unreadable) throw new Refusal(unreadable.Status, unreadable.Error);
+        if (await deploys.ProjectRefusalAsync(workspaceServer, record.Workspace, record.Project, person, ct) is { } unreadable) throw new Refusal(unreadable.Status, unreadable.Error);
         if (record.Outcome != AuditEvent.Ok)
             throw new Refusal(409, $"This deploy was refused ({record.Error}), so nothing of it is on {record.TargetName}. Publish the build again.");
         if (record.Product != DeployProducts.Runner || record.DefinitionName is not { Length: > 0 } package || record.Channel is not { Length: > 0 } channel || record.Version is not { } version)

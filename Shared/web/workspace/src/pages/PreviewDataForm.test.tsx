@@ -49,7 +49,7 @@ describe('Preview with data', () => {
   it('a record of a preview names the preview, the instance it previews and its channel, not a publication', () => {
     expect(publishedLine({ app: 'orders', instance: 'orders-d1', previews: 'acme', channel: 'dev', gateway: 'https://gateway:8816', version: 3 })).toBe('Sent orders to https://gateway:8816 as orders-d1, a preview of acme (version 3 in dev).')
     expect(publishedLine({ app: 'orders', gateway: 'https://gateway:8816', version: 3 })).toBe('Published orders to https://gateway:8816 as version 3.')
-    const record = { id: 'd1', workspace_server: 'ws-1', project: 'orders', workspace: 'd1', build: 'b1', item: 'app', kind: 'app', target: 'g-1', target_name: 'serving', product: 'gateway', route: 'app', name: 'orders',
+    const record = { id: 'd1', workspace_server: 'ws-1', workspace: 'orders', project: 'orders', draft: 'd1', build: 'b1', item: 'app', kind: 'app', target: 'g-1', target_name: 'serving', product: 'gateway', route: 'app', name: 'orders',
       channel: 'dev', version: 3, mode: 'preview', signature: null, deployed_by: 'ana', deployed_at: '', outcome: 'ok', error: null, preview: { instance: 'orders-d1', previews: 'acme', address: null, path: '/-/apps/orders-d1/' } } satisfies DeployRecord
     expect(deployLine(record)).toBe('Sent orders to serving as orders-d1, a preview of acme (version 3 in dev).')
     expect(deployLine({ ...record, mode: null, channel: null, preview: null })).toBe('Published orders to serving as version 3.')
