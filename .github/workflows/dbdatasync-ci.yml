@@ -71,7 +71,18 @@ jobs:
         # Category=Integration tests need real database instances (SQL Server, Postgres, MySQL,
         # MariaDB, Oracle) — see the dotnet-integration job below, which brings up the shared engines
         # from testenv/.
-        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
+        # A test run that goes 5 minutes without ending a test is stopped, with a dump of the test host and the names of the tests that were running,
+        # well before the job's time limit (docs/ci-lessons.md, "A test host that hangs").
+        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration" --blame-hang-timeout 5m --blame-hang-dump-type mini
+      - name: Keep the dump and the test sequence of a hung test run
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: hang-sync-dotnet-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/retry-results/**/*.dmp
+            ${{ runner.temp }}/retry-results/**/Sequence*.xml
+          if-no-files-found: ignore
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
