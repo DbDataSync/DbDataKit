@@ -16,7 +16,10 @@ public static class FlightSqlSettingsReader
         public static FlightSqlSettings From(ConnectionConfig connection, string? credential)
         {
             var properties = connection.Properties;
-            var useTls = !properties.TryGetValue(FlightSqlSettings.UseTlsKey, out var tls) || !FlightSqlSettings.IsFalse(tls);
+            // a connection a Runner's channel binds says TLS in its shared section; one of Sync's own file says it in properties
+            var bound = connection.BoundTls ? connection.Bound?.Tls : null;
+            var useTls = bound?.Encrypt ?? (!properties.TryGetValue(FlightSqlSettings.UseTlsKey, out var tls) || !FlightSqlSettings.IsFalse(tls));
+            var skipValidation = bound is not null ? !bound.EffectiveVerify : properties.TryGetValue(FlightSqlSettings.SkipCertificateValidationKey, out var skip) && FlightSqlSettings.IsTrue(skip);
 
             var auth = connection.AuthMode switch
             {
@@ -48,13 +51,14 @@ public static class FlightSqlSettingsReader
                 auth,
                 auth == FlightSqlAuthMethod.Basic ? connection.UserId : null,
                 auth == FlightSqlAuthMethod.None ? null : credential,
-                properties.TryGetValue(FlightSqlSettings.SkipCertificateValidationKey, out var skip) && FlightSqlSettings.IsTrue(skip),
+                skipValidation,
                 string.IsNullOrWhiteSpace(connection.Database) ? null : connection.Database,
                 FlightSqlSettings.Seconds(ConnectionTimeouts.ResolveConnectSeconds(connection)),
                 FlightSqlSettings.Seconds(ConnectionTimeouts.ResolveCommandSeconds(connection)),
                 mode,
                 FlightSqlSettings.Text(properties, FlightSqlSettings.DataSourceKey),
-                FlightSqlSettings.Text(properties, FlightSqlSettings.CompressionKey));
+                FlightSqlSettings.Text(properties, FlightSqlSettings.CompressionKey),
+                CaFile: bound is { Encrypt: true } && bound.EffectiveVerify ? bound.CaFile : null);
         }
     }
 }

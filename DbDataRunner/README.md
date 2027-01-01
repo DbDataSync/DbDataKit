@@ -340,15 +340,29 @@ Which connections each task opens:
 - `preview` and `try-strategy`: the connections of the mapping, the draft's mapping when the run is given its text.
 - `discover`, `describe` and `library-validate`: the one connection their input names.
 
-The Runner's answer carries the address and the login of the bound connection, whatever that connection is named; the login comes only from
-that answer. The engine then reads the definition with that address and login in place of the ones the connection's file names, keeping the file's
-driver, timeouts and properties, and keeps the password in the process's memory for the run. A table mapping names its database itself, so an endpoint whose database is the database of the definition's connection
-follows the binding: a mapping that writes `dw` on a connection whose database is `dw` writes `dw_test` when the slot is bound to a connection whose
-database is `dw_test`. An endpoint that names another database of the same server keeps it.
+The Runner's answer carries the bound connection, whatever that connection is named: its definition as the Runner keeps it (secret references
+only) and its login, which comes only from that answer. The engine reads the definition with the bound connection in place of the connection its
+file names: the bound connection's engine, address, timeouts and properties (over the file's own properties), and its `tls` section when it writes
+one; a bound connection in Sync's own form says TLS in its properties, which are read as the file's are. The file adds only what is Sync's own: the
+driver, scripts, hooks, segment order and test query. A timeout the bound connection leaves out is Sync's default (30 seconds to connect, 30 minutes
+for a command), not the shorter one of a query. The shared providers (`DbDataKit.Connections.*`) compose the connection string and make the
+connection, as they do for every Sync connection, and the engine keeps the password in the process's memory for the run. A table mapping names its
+database itself, so an endpoint whose database is the database of the definition's connection follows the binding: a mapping that writes `dw` on a
+connection whose database is `dw` writes `dw_test` when the slot is bound to a connection whose database is `dw_test`. An endpoint that names another
+database of the same server keeps it.
 
 A slot bound to a connection of another engine, one with no host and no connection string, or one that signs in any other way than a user and password, integrated sign-in or none (a token, for example) fails the run,
 naming the connection, the slot and the bound connection. A connection that no enabled replication uses has no slot, so `discover`, `describe` and
 `library-validate` fail on it, naming the slot.
+
+A source read through the ODBC proxy (an `odbc` connection with an `odbc_proxy` section, [The ODBC proxy](../docs/odbc-proxy.md)) is opened by the
+Runner, not by the task: the proxy holds the source's address and login, and the Runner reads it with its own suite certificate. The task asks for
+the slot as a database connection and reads it through that, in ANSI SQL, a whole table at a time (the `BatchReload` reader); the source's tables
+and columns are the proxy's catalog. Such a connection is only a source: no writer, staging or provisioning is offered on it. In a Sync project the
+connection's file is `engine: odbc`, `access: readonly` and the `odbc_proxy` section, with no address or login; outside a Runner task (a command
+line, a test in the Workspace) it cannot be opened, and opening it fails naming the connection. For example, a replication that reads `sales` from
+an Access database on `winsrv01` binds its `legacy` slot to the connection `sales-access`, whose `odbc_proxy` names `winsrv01` and the source
+`sales`; the drain asks the Runner for `legacy` and reads `sales` through the proxy.
 
 `library-validate` writes a scratch table into the connection its input names. In a channel that leaves a read slot unbound, the run has only
 production's read login for it, so the validation fails unless that login may create tables: bind the slot in the channel to validate against it.

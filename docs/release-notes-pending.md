@@ -2675,3 +2675,22 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## The Lineage page lists what each definition reads and writes
 
 - **New: a Runner's lineage has a `definitions` list.** For each version a channel serves, it holds every definition of the package (a Build model, a replication mapping, an entity model) with the tables it reads and writes, named as in the graph. `GET /api/v1/lineage` on a Runner, `GET /api/lineage` on the console and the operation `lineage show` send it, and the console's Lineage page lists it under the graph. What to do: nothing; a package published before without a `nodes` section in `lineage/design.json` adds no entry until it is built and published again.
+
+## Build and Sync open their connections with the shared connection code
+
+- **Changed: a Sync connection bound by a Runner's channel takes the bound connection's TLS, timeouts and properties.** A replication set's task
+  reads the bound connection's definition as the Runner keeps it: its `tls` section, when it writes one, decides encryption and certificate checks
+  (a connection in Sync's own form still says them in its properties), its `timeouts` replace the file's, and its `properties` go over the file's.
+  What to do: a bound connection whose server has a certificate the Runner does not trust needs `tls: { verify: false }` or its `ca_file` in the
+  console's connection, not in the Sync project's file.
+- **New: a Sync replication set reads a source through the ODBC proxy.** A connection file `engine: odbc`, `access: readonly` with an
+  `odbc_proxy` section (no address or login) loads as a source; in a Runner task the Runner opens it and the set reads it a whole table at a time
+  (`BatchReload`). Outside a Runner task it cannot be opened. Before, Sync refused such a file. What to do: nothing.
+- **Changed: Build opens a DuckDB or ODBC origin with the shared providers.** An ODBC origin's string gets the connection file's TLS settings over
+  it, as a SQL Server or PostgreSQL login does (a SQL Server or PostgreSQL ODBC driver's `Encrypt`, `TrustServerCertificate` or `sslmode` in the
+  login no longer decide by themselves), and the driver's read-only attribute is asked for on a read login. What to do: an ODBC origin whose server
+  has a certificate that is not trusted needs `tls: { verify: false }` in its connection file.
+- **Changed: a Flight SQL login no longer reads its token from an environment variable or a program.** `token_env` and `token_command` are gone
+  from the Flight SQL login grammar, for Build's origins and everywhere else; a login that has either fails, naming the option. What to do:
+  write the token in the login as `token=...` and keep the login in the vault (the Runner resolves its `vault:` reference); a token that
+  expires is renewed outside the suite and written to the vault.

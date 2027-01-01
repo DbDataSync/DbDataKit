@@ -26,6 +26,8 @@
     <!-- the runner a drain is run by in DrainOnTheRunnerTests (plan 28c, E03): its executor and the listener tasks speak to -->
     <ProjectReference Include="..\..\src\DbDataKit.Runner\DbDataKit.Runner.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner.Protocol.Server\DbDataKit.Runner.Protocol.Server.csproj" />
+    <!-- the database connection a Runner opens for a task, over a DuckDB file standing in for a source behind the ODBC proxy (OdbcProxySourceTests) -->
+    <ProjectReference Include="..\..\src\DbDataKit.Connectors\DbDataKit.Connectors.csproj" />
     <!-- the runner's state database on each engine that is up (RunnerRig) -->
     <ProjectReference Include="..\..\src\DbDataKit.Testing.State.Core\DbDataKit.Testing.State.Core.csproj" />
     <Using Include="DbDataKit.State" />

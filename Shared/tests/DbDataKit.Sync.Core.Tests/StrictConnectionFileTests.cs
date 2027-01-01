@@ -41,13 +41,14 @@ public sealed class StrictConnectionFileTests : IDisposable
     }
 
     [Fact]
-    public void A_connection_reached_through_an_odbc_proxy_is_refused_naming_the_rule_so_a_replication_cannot_use_it_as_a_source_or_a_target()
+    public void A_connection_reached_through_an_odbc_proxy_loads_as_an_odbc_source_with_no_address_or_login_of_its_own()
     {
-        var ex = Refused("schema: connection/2\nname: orders\nengine: odbc\naccess: readonly\nodbc_proxy: { proxy: winsrv01, source: sales }\n");
-        var d = Assert.Single(ex.Diagnostics, x => x.KeyPath == "odbc_proxy");
-        Assert.Equal(DbDataKit.Connections.ConnectionDefinitionLoader.KindNotKept, d.Code);
-        Assert.Contains("'orders'", d.Message);
-        Assert.Contains("does not read from or write to a proxy source", d.Message);
+        File.WriteAllText(_path, "schema: connection/2\nname: orders\nengine: odbc\naccess: readonly\nodbc_proxy: { proxy: winsrv01, source: sales }\n");
+
+        var connection = _repository.LoadConnection("orders");
+
+        Assert.Equal(DriverIds.Odbc, connection.DriverType);
+        Assert.Equal((null, null, AuthMode.None), (connection.Host, connection.ConnectionString, connection.AuthMode));
     }
 
     [Fact]

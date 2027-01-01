@@ -81,19 +81,14 @@ public sealed class MsSqlDriver : IDriver, IConnectionTester, IDialectProvider, 
 
     public DbConnection CreateConnection(ConnectionConfig connection, string? credential)
     {
-        // The shared composer builds the string (plan 13, A08): the operator's own string is still the base and the credential goes on
-        // top, escaped by the builder. Encryption is Mandatory and the certificate is verified unless the operator's string or
-        // `properties` say TrustServerCertificate / Encrypt otherwise; the old default of trusting any certificate is gone.
-        string connectionString = SharedConnection.Compose(connection, credential, Composition);
-
-        // Stamped here, at the one moment the config and the connection are in the same hand. Every
-        // command raised through CreateTimedCommand() reads it back off the connection.
-        return new SqlConnection(connectionString).WithCommandTimeout(connection);
+        // The shared provider composes the string and makes the connection: the operator's own string is still the base and the credential goes on
+        // top, escaped by the builder; the command timeout is stamped on the connection for every command raised through CreateTimedCommand().
+        return SharedConnection.Create(connection, credential, Composition);
     }
 
     private static readonly SharedConnectionOptions Composition = new()
     {
-        Composer = new SqlServerComposer(),
+        Provider = new SqlServerProvider(),
         DefaultDatabase = "master",
         ConnectTimeoutKeys = ["Connect Timeout", "Connection Timeout", "ConnectTimeout"],
         TlsKeys = ["Encrypt", "TrustServerCertificate", "Trust Server Certificate", "Server Certificate", "ServerCertificate"],

@@ -304,19 +304,20 @@ public sealed class MsSqlBatchReloadTests(MsSqlTestDatabase db) : IClassFixture<
             """);
 
         var observed = new List<int>();
-        var reload = ReloadAsync(new MsSqlDeleteInsertWriter(), new ListSegment("Region", ["EU"]));
-
+        // the observer is open before the reload starts: a reload that ends before a connection is made would leave nothing observed
         await using (var observer = db.OpenConnection())
         {
-            while (!reload.IsCompleted)
+            var reload = ReloadAsync(new MsSqlDeleteInsertWriter(), new ListSegment("Region", ["EU"]));
+            do
             {
                 await using var cmd = observer.CreateCommand();
                 cmd.CommandText = $"SELECT COUNT(*) FROM dbo.[{_targetTable}] WHERE Region = 'EU';";
                 observed.Add((int)(await cmd.ExecuteScalarAsync())!);
             }
+            while (!reload.IsCompleted);
+            await reload;
         }
 
-        await reload;
         Assert.NotEmpty(observed);
         Assert.DoesNotContain(0, observed);
         Assert.Equal(2000, (await GetTargetRowsAsync()).Count);

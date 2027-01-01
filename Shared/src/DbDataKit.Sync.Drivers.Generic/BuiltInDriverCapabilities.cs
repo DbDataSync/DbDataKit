@@ -257,6 +257,8 @@ public static class BuiltInDriverCapabilities
         FlightSql(DriverIds.ArrowFlightSqlMySql, "SELECT 1", tieSafe: false),
         FlightSql(DriverIds.ArrowFlightSqlOracle, "SELECT 1 FROM DUAL", tieSafe: true),
         FlightSql(DriverIds.ArrowFlightSqlDuckDb, "SELECT 1", tieSafe: true),
+        // an ODBC data source behind the ODBC proxy: read only, a whole table at a time, in ANSI SQL; its test reads the proxy's catalog, so it has no test query
+        new(DriverIds.Odbc, [BatchReload()], [], [], SupportsConnectionTest: true, [], DefaultTestQuery: null, SupportsTieSafeRowLimit: true),
     ];
 
     /// <summary>An Arrow Flight SQL driver reads only, a whole table at a time, in the SQL of the engine behind the server.</summary>

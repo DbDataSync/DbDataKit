@@ -146,6 +146,18 @@ The password is never in the file: `password_secret` is the reference `secret:db
 Unknown keys are errors with their position; `tls`, `read_login`, `write_login`, `connection_string_secret`, `access` and `managed_by` are refused because Sync
 does not use them. Another product's `extensions.<product>` block is not read.
 
+A source read through the ODBC proxy, from a Windows-only or 32-bit ODBC driver, is `engine: odbc` with `access: readonly` and an `odbc_proxy`
+section naming the proxy and the source, and no address or login: the proxy holds them. Only a Runner task opens it, and only as a source
+(the repository's `DbDataRunner/README.md`, "How a Sync set's tasks open their connections"):
+
+```yaml
+schema: connection/2
+name: legacy
+engine: odbc
+access: readonly
+odbc_proxy: { proxy: winsrv01, source: sales }
+```
+
 **The form of earlier releases is refused.** A file with `driverType`, `host` or `authMode` at the top and no `schema:` makes every command that reads
 connections fail with a message naming each such file and this form (`dbdatasync package publish --to runner --check` lists them). Nothing is converted: rewrite the files by hand.
 

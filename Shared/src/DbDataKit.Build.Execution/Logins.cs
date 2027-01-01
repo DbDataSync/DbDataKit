@@ -3,7 +3,6 @@ using System.Data.Common;
 using DbDataKit.Build.Core;
 using DbDataKit.Connections;
 using DbDataKit.Build.Models;
-using DuckDB.NET.Data;
 using Microsoft.Data.SqlClient;
 using Npgsql;
 using DbDataKit.Secrets;
@@ -122,7 +121,7 @@ public sealed class LoginSettings
     private string FlightSqlDescription()
     {
         try { var login = FlightSqlLogin.Parse(ConnectionString); return $"Flight SQL {login.HostAndPort}, {login.AuthenticationDescription}"; }
-        catch (FlightSqlLoginException) { return "Flight SQL (the login value is not a valid Flight SQL URI)"; }
+        catch (FlightSqlLoginException ex) { return $"Flight SQL (the login value is not a valid Flight SQL URI: {ex.Message})"; }                // the sentence is ours and repeats no part of the value
     }
 
     public string? User
@@ -164,33 +163,57 @@ public sealed class LoginSettings
     /// <summary>Opens a connection of the right provider. Internal on purpose: the write side is reached only through <see cref="MutationGate"/>, the read side through <see cref="ReadSession"/>.</summary>
     internal async Task<DbConnection> OpenAsync(CancellationToken ct)
     {
-        if (Engine == EngineNames.DuckDb) return await OpenDuckDbAsync(ct);
-        if (Engine == EngineNames.Odbc) return await OpenOdbcAsync(ct);
+        if (Login == Login.Write && Engine is EngineNames.DuckDb or EngineNames.Odbc)
+            throw new InvalidOperationException($"{(Engine == EngineNames.DuckDb ? "A DuckDB" : "An ODBC")} connection is only read.");
         // The connection string is composed by the engine's shared provider: the login's string with the connection file's TLS settings over it, and for a read login the session-level read-only recipe (a second layer; the login's
         // permissions are the real one). The provider makes the connection; it is opened here so a failure reaches the tool's own failure sentences as the driver raised it.
         var (provider, role, context, login) = Prepare();
         using var _ = login;
         var c = provider.Create(context);
+        // an ODBC driver is given the time the tool has always given it to connect; the shared default is for a query, not a Windows driver's first sign-in
+        if (c is System.Data.Odbc.OdbcConnection odbc) odbc.ConnectionTimeout = OdbcConnectSeconds;
         try
         {
             await c.OpenAsync(ct);
-            if (Login == Login.Read) await provider.ReadOnly.ApplyAsync(c, ct);
+            // a DuckDB origin is a file opened read-only by its string; the recipe's statements would also turn off the reads of Parquet and CSV files a native query makes
+            if (Login == Login.Read && Engine != EngineNames.DuckDb) await provider.ReadOnly.ApplyAsync(c, ct);
         }
         catch { await c.DisposeAsync(); throw; }
         return c;
     }
 
-    private (IDbProvider Provider, LoginRole Role, ConnectionContext Context, ResolvedLogin Login) Prepare()
+    private const int OdbcConnectSeconds = 30;
+
+    /// <summary>
+    /// The provider of the login's engine and what it composes from: the connection as the login's own string, TLS and properties over it, and the string as a whole-string login.
+    /// <list type="bullet">
+    /// <item>SQL Server (and Fabric) and PostgreSQL: the connection file's TLS settings over the string, and an application name for SQL Server.</item>
+    /// <item>An ODBC origin: the login's value goes to the driver manager as written (unixODBC on Linux and macOS, the system's on Windows) and the vendor's driver it names, or <c>DSN=name</c> when it is only a name; the tool ships
+    /// neither. There is no write side. A missing driver manager or driver surfaces as an exception that <see cref="Failures"/> turns into a sentence that says which is missing.</item>
+    /// <item>A DuckDB origin: the login's value is the <b>path of a .duckdb file</b>, opened read-only (<c>access_mode=READ_ONLY</c>: a file that is not there is an error, never created, and nothing can be written to it), or
+    /// <c>:memory:</c>, a database with no file, for a native query that reads a Parquet or CSV file. There is no write side and no login.</item>
+    /// </list>
+    /// </summary>
+    private (IDbProvider Provider, LoginRole Role, ConnectionContext Context, ResolvedLogin? Login) Prepare()
     {
-        IDbProvider provider = Engine == EngineNames.Postgres ? Postgres : SqlServer;
         var role = Login == Login.Read ? LoginRole.Read : LoginRole.Write;
-        var definition = new ConnectionDefinition
+        var access = ReadOnly || Engine is EngineNames.DuckDb or EngineNames.Odbc ? AccessMode.Readonly : AccessMode.Readwrite;
+        if (Engine == EngineNames.DuckDb)
         {
-            Name = Connection, Engine = Engine == EngineNames.Postgres ? EngineNames.Postgres : EngineNames.SqlServer, Access = ReadOnly ? AccessMode.Readonly : AccessMode.Readwrite,
-            Tls = Tls ?? DefaultTls ?? new TlsSpec(),
-            Properties = Engine == EngineNames.Postgres ? [] : new() { ["Application Name"] = Login == Login.Read ? $"{ProductInfo.Cli}-read" : $"{ProductInfo.Cli}-write" },
+            var path = ConnectionString.Trim();
+            var file = new ConnectionDefinition { Name = Connection, Engine = EngineNames.DuckDb, Access = access, Address = new AddressSpec { Database = path } };
+            return (DuckDb, role, new ConnectionContext { Definition = file, Role = role }, null);
+        }
+
+        var (provider, engine, properties) = Engine switch
+        {
+            EngineNames.Postgres => (Postgres, EngineNames.Postgres, new Dictionary<string, string>()),
+            EngineNames.Odbc => (Odbc, EngineNames.Odbc, new Dictionary<string, string>()),
+            _ => (SqlServer, EngineNames.SqlServer, new Dictionary<string, string> { ["Application Name"] = Login == Login.Read ? $"{ProductInfo.Cli}-read" : $"{ProductInfo.Cli}-write" }),
         };
-        var login = new ResolvedLogin(role, AuthMode.Sql, "env:" + Variable) { ConnectionString = SecretValue.From(ConnectionString) };
+        var definition = new ConnectionDefinition { Name = Connection, Engine = engine, Access = access, Tls = Tls ?? DefaultTls ?? new TlsSpec(), Properties = properties };
+        var text = Engine == EngineNames.Odbc ? OdbcConnectionString.Normalize(ConnectionString) : ConnectionString;
+        var login = new ResolvedLogin(role, AuthMode.Sql, "env:" + Variable) { ConnectionString = SecretValue.From(text) };
         return (provider, role, new ConnectionContext { Definition = definition, Login = login, Role = role }, login);
     }
 
@@ -204,33 +227,6 @@ public sealed class LoginSettings
 
     private static readonly IDbProvider SqlServer = new DbDataKit.Connections.SqlServer.SqlServerProvider();
     private static readonly IDbProvider Postgres = new DbDataKit.Connections.Postgres.PostgresProvider();
-
-    /// <summary>
-    /// An ODBC origin: the login's value goes to the driver manager as written (unixODBC on Linux and macOS, the system's on Windows) and the vendor's driver it names; the tool ships neither. There is no write side to an ODBC
-    /// connection. A missing driver manager or driver surfaces here as an exception that <see cref="Failures"/> turns into a sentence that says which is missing.
-    /// </summary>
-    private async Task<DbConnection> OpenOdbcAsync(CancellationToken ct)
-    {
-        if (Login == Login.Write) throw new InvalidOperationException("An ODBC connection is only read.");
-        var c = new System.Data.Odbc.OdbcConnection(OdbcConnectionString.Normalize(ConnectionString)) { ConnectionTimeout = 30 };
-        try { await c.OpenAsync(ct); }
-        catch { await c.DisposeAsync(); throw; }
-        return c;
-    }
-
-    /// <summary>
-    /// A DuckDB origin: the login's value is the **path of a .duckdb file**, opened read-only (`access_mode=READ_ONLY`: a file that is not there is an error, never created, and nothing can be written to it), or `:memory:`, a
-    /// database with no file, for a native query that reads a Parquet or CSV file. There is no write side to a DuckDB connection.
-    /// </summary>
-    private async Task<DbConnection> OpenDuckDbAsync(CancellationToken ct)
-    {
-        if (Login == Login.Write) throw new InvalidOperationException("A DuckDB connection is only read.");
-        var path = ConnectionString.Trim();
-        var builder = new DuckDBConnectionStringBuilder { DataSource = path };
-        if (!string.Equals(path, ":memory:", StringComparison.Ordinal)) builder["access_mode"] = "READ_ONLY";
-        var c = new DuckDBConnection(builder.ConnectionString);
-        try { await c.OpenAsync(ct); }
-        catch { await c.DisposeAsync(); throw; }
-        return c;
-    }
+    private static readonly IDbProvider Odbc = new DbDataKit.Connections.Odbc.OdbcProvider();
+    private static readonly IDbProvider DuckDb = new DbDataKit.Connections.DuckDb.DuckDbProvider();
 }

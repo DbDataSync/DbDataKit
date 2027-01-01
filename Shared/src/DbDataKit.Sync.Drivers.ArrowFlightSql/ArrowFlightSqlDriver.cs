@@ -231,7 +231,7 @@ public sealed class ArrowFlightSqlDriver : IDriver, IConnectionTester, IDialectP
     /// <summary>The returned connection is not open; the caller opens it, which is where authentication
     /// happens.</summary>
     public DbConnection CreateConnection(ConnectionConfig connection, string? credential) =>
-        new FlightSqlConnection(FlightSqlSettings.From(connection, credential), Dialect.RenderLiteral).WithCommandTimeout(connection);
+        FlightSqlProvider.Create(FlightSqlSettings.From(connection, credential), Dialect.RenderLiteral).WithCommandTimeout(connection);
 
     // ---- Introspection ----
 
