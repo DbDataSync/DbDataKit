@@ -36,7 +36,7 @@ public sealed class JdbcSqlExceptionTests(JdbcTestDatabase db) : IClassFixture<J
         };
         _connection = _driver.CreateConnection(config, TestSupport.TestEngines.Postgres.Password);
         _connection.Open();
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     public async ValueTask DisposeAsync() => await _connection.DisposeAsync();

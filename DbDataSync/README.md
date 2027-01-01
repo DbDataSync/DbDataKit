@@ -29,7 +29,7 @@ PostgreSQL target, for example. Support varies by engine:
 | Feature                       | SQL Server                     | PostgreSQL                | MySQL / MariaDB           | Oracle                            | DuckDB           |
 | ------------------------------ | ------------------------------- | -------------------------- | --------------------------- | ----------------------------------- | ------------------ |
 | Source (read from)            | Yes                             | Yes                        | Yes                         | Yes                                  | Yes (query only) |
-| Target (write to)             | Yes                             | Yes                        | Yes                         | Yes                                  | Yes (a file)     |
+| Target (write to)             | Yes                             | Yes                        | Yes                         | Yes                                  | Sample runs (a file) |
 | Incremental sync              | Native (Change Tracking / CDC)  | Native (logical decoding)  | Watermark column             | Native (Flashback Version Query)    | N/A              |
 | Change writer for an incremental pass (inserts, updates, deletes) | `ChangeApply` (default) or `MsSqlMerge` | `ChangeApply` (default)    | `ChangeApply` (default)      | `ChangeApply` (default)             | `ChangeApply` (default)|
 | Backfill / batch reload       | Yes                             | Yes                        | Yes                         | Yes                                  | Yes              |
@@ -46,9 +46,10 @@ other engines still stage first; each needs its own direct-load writer.
 Every engine above also offers `TriggerAudit`, a portable trigger-based option — see
 [Replication concepts](docs/replication-concepts.md#reader-kinds).
 DuckDB reads through a query, for sources like Parquet, CSV, an S3 glob, or an attached database. A DuckDB
-file is also a target: rows are staged into a table in the file with batched inserts, then applied with
-`ChangeApply` on an incremental pass or `DeleteInsert` on a reload. A replication from one DuckDB file into
-another needs no database server, which is how a replication runs on sample data. **Arrow Flight SQL** is also a source only — a reload of a
+file is also a target for a replication run on sample data: rows are staged into a table in the file with
+batched inserts, then applied with `ChangeApply` on an incremental pass or `DeleteInsert` on a reload, so a
+replication from one DuckDB file into another needs no database server. A sync project does not offer DuckDB
+as a target for a deployed replication. **Arrow Flight SQL** is also a source only — a reload of a
 table or query from any server speaking the protocol, usually a SQL proxy, with basic or bearer-token
 authentication; see [Drivers and libraries](docs/drivers-and-libraries.md#arrow-flight-sql).
 

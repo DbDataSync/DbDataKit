@@ -38,7 +38,7 @@ public sealed class JdbcMultipleJarsTests(JdbcTestDatabase db) : IClassFixture<J
             UserId = "dbdatasync",
         };
         _connection = _driver.CreateConnection(config, TestSupport.TestEngines.Postgres.Password);
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     public async ValueTask DisposeAsync() => await _connection.DisposeAsync();
