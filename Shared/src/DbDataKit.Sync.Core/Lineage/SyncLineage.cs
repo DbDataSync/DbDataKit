@@ -15,7 +15,7 @@ public sealed record SyncPackageNaming(string Project, Func<string, string> Slot
 
     /// <summary>
     /// A table of the slot the connection becomes. An endpoint that names another database of the server than the connection's own keeps that database whatever the channel binds
-    /// (<see cref="ChannelBoundConnection.DatabaseFor"/>), so it is part of the id; one that names the connection's own follows the binding and is not.
+    /// (<see cref="ConfigRepository.FollowsBinding"/>), so it is part of the id; one that names the connection's own follows the binding and is not.
     /// </summary>
     public DatasetIdentity Dataset(ConnectionConfig c, string? database, string? schema, string table)
     {
