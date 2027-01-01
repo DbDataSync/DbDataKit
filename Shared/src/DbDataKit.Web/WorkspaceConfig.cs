@@ -4,12 +4,12 @@ using DbDataKit.Outbound;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// The Workspace server's configuration folder in the console's configuration repository: <c>workspace.yaml</c> (format <c>workspace/1</c>), the settings a person chooses for the
+/// The Workspace server's configuration folder in the console's configuration repository: <c>workspace.yaml</c> (format <c>workspace-settings/1</c>), the settings a person chooses for the
 /// server, kept in a local copy in its volume. The console's repository keeps the file in <c>servers/&lt;instance id&gt;/workspace.yaml</c> and sends it to
 /// the server, which reads it from its copy, so it applies the settings while the console is down. The file holds the server's outbound list,
 /// which the console also gives the host's egress sidecar, and its <c>logs:</c> section (<see cref="LogsSection"/>), which the console's Logs page writes.
 /// <code>
-/// schema: workspace/1
+/// schema: workspace-settings/1
 /// outbound:
 ///   - https://api.nuget.org
 ///   - https://git.example.com
@@ -26,8 +26,8 @@ public static class WorkspaceConfig
     /// <summary>Where the Workspace's <c>logs:</c> section is kept, as a refusal of a section left in its <c>server.yaml</c> names it (<see cref="DbDataKit.Logs.LogSettings.RefuseIn"/>).</summary>
     public const string LogsKept = "workspace.yaml of the Workspace's configuration folder in the console's configuration repository";
 
-    /// <summary>The format the file names (<c>schema: workspace/1</c>).</summary>
-    public const string Format = "workspace/1";
+    /// <summary>The format the file names (<c>schema: workspace-settings/1</c>).</summary>
+    public const string Format = "workspace-settings/1";
 
     /// <summary>The paths of the server's volume the copy owns.</summary>
     public static readonly IReadOnlyList<string> Roots = [FileName];

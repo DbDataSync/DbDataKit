@@ -849,7 +849,7 @@ public sealed class HostProgramTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
-    private string Images(string? runner = null, string schema = "release-images/3")
+    private string Images(string? runner = null, string schema = "dbdatakit-release-images/3")
     {
         var path = Path.Combine(root, "images.json");
         File.WriteAllText(path, $$"""
@@ -922,9 +922,13 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains("`images.runner` is 'ghcr.io/example/dbdatakit-runner:latest', which is not an image named by its digest", error);
         Assert.False(File.Exists(path));
 
-        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/2"), "--settings", path);
+        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "dbdatakit-release-images/2"), "--settings", path);
         Assert.Equal(1, code);
-        Assert.Contains("images.json: `schema` is 'release-images/2', and this host reads release-images/3.", error);
+        Assert.Contains("images.json: `schema` is 'dbdatakit-release-images/2', and this host reads dbdatakit-release-images/3.", error);
+
+        (code, _, error) = await Run("settings", "init", "--images", Images(schema: "release-images/3"), "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("images.json: `schema` is 'release-images/3', and this host reads dbdatakit-release-images/3.", error);
 
         // a release that names no state image
         var images = Images();

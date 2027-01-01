@@ -4,7 +4,7 @@ Upgrades from the console (plan 24a UC08 and UC09). A library and the endpoints 
 
 ## What the console shows (UC08)
 
-`ReleaseFeed` lists the releases of the suite: the GitHub releases of `DbDataSync/DbDataKit` (tags `<product>/v<version>`, CalVer `YYYY.M.D.HHmm`), or a **mirror** for a site without internet. It reads the checksums of one release from its `SHA256SUMS` and, when the release has one, the compatibility generation it was built with from its `release.json` (`release/1`, `schemaVersions.generation`). It never downloads a program.
+`ReleaseFeed` lists the releases of the suite: the GitHub releases of `DbDataSync/DbDataKit` (tags `<product>/v<version>`, CalVer `YYYY.M.D.HHmm`), or a **mirror** for a site without internet. It reads the checksums of one release from its `SHA256SUMS` and, when the release has one, the compatibility generation it was built with from its `release.json` (`dbdatakit-release/1`, `schemaVersions.generation`). It never downloads a program.
 
 The console's setting is `upgrade.feed` in `settings.yaml` of its directory:
 
@@ -24,11 +24,11 @@ The console's **Upgrades** screen (`/upgrades`) lists the versions available per
 
 `GET /api/v1/upgrade` (viewer) is the status the console polls; `POST /api/v1/upgrade` (admin) takes `{"action": "prepare"}` or `{"action": "apply"}`. Both are audited, refusals too.
 
-- **prepare** downloads the zip for this platform from the feed's trusted prefix, checks it against the release's `SHA256SUMS` (size and hash; a tampered download is refused and nothing is staged), checks the release's compatibility generation against the peers the host names (`UpgradeOptions.Peers`; a server names none, because the console checks each server's generation when it calls it and its Upgrades screen marks a release outside N and N-1), stages the release as a `release/1` manifest signed with the server's own key and an `update-plan/1` journal, and reports what will happen. Nothing about the running server changes.
+- **prepare** downloads the zip for this platform from the feed's trusted prefix, checks it against the release's `SHA256SUMS` (size and hash; a tampered download is refused and nothing is staged), checks the release's compatibility generation against the peers the host names (`UpgradeOptions.Peers`; a server names none, because the console checks each server's generation when it calls it and its Upgrades screen marks a release outside N and N-1), stages the release as a `dbdatakit-release/1` manifest signed with the server's own key and an `update-plan/1` journal, and reports what will happen. Nothing about the running server changes.
 - **apply** drains (`IDrainCoordinator`: stop taking new work, wait for the work running, 10 minutes at most; past that nothing is changed and the server takes work again: running work is never stopped silently), then starts the helper, which stops the service, moves the program folder aside and the new one into its place, starts the service, waits for the new version to answer `/version` ready, and commits, or puts the old version back and says why. The status names the state (`none`, `prepared`, `draining`, `applying`, `committed`, `rolled_back`, `rejected`, `failed`) and the steps of the journal; the old version stays whole in `<program folder>.upgrade/versions/`.
 - An **image**, a **Scoop**, **WinGet** or **tool** install is not upgraded here: `prepare` returns the command and nothing is downloaded. A server **started by hand** (not a service or a unit) is shown the install script's command.
 
-It reuses the shelved updater's pieces as code (`DbDataKit.Update`: the `release/1` manifest, the downloader with its trusted-prefix policy, the archive extractor; `DbDataKit.Update.Service`: `UpdateHelper`'s swap with rollback and `update-plan/1`; `DbDataKit.Update.Detect`: how it was installed), without the updater as a product or a service.
+It reuses the shelved updater's pieces as code (`DbDataKit.Update`: the `dbdatakit-release/1` manifest, the downloader with its trusted-prefix policy, the archive extractor; `DbDataKit.Update.Service`: `UpdateHelper`'s swap with rollback and `update-plan/1`; `DbDataKit.Update.Detect`: how it was installed), without the updater as a product or a service.
 
 ### Needs of an install
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A stand-in for Sigstore and the release workflow, for the install tests: a Fulcio root and a Rekor key made for the test, written as a trust file
-(release-trust/1, as dist/release-trust.json is), and a release attestation (release.sigstore.json) signed as GitHub's artifact attestations sign:
+(dbdatakit-release-trust/1, as dist/release-trust.json is), and a release attestation (release.sigstore.json) signed as GitHub's artifact attestations sign:
 an in-toto statement of the subjects, a DSSE signature with a key whose certificate names the workflow at its ref and the commit it ran at, and a
 log entry with the log's signed entry timestamp. The signer, its refs and the certificate's extensions are the suite's, from dist/release-trust.json.
 Standard library and the openssl command only.
@@ -46,7 +46,7 @@ def make_trust(folder):
     openssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(folder / "log.key"))
     log_der = openssl("ec", "-in", str(folder / "log.key"), "-pubout", "-outform", "der")
     trust = {
-        "schema": "release-trust/1",
+        "schema": "dbdatakit-release-trust/1",
         "signer": SUITE,
         "certificate": EXTENSIONS,
         "sigstore": {

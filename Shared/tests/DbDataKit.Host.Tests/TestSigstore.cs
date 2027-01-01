@@ -41,7 +41,7 @@ public sealed class TestSigstore : IDisposable
     /// <summary>The trust a host of the test holds: the test's root and log, and <see cref="Signer"/>.</summary>
     public ReleaseTrust Trust { get; }
 
-    /// <summary>The trust file (<c>release-trust/1</c>) of the test, as <c>dist/release-trust.json</c> is written.</summary>
+    /// <summary>The trust file (<c>dbdatakit-release-trust/1</c>) of the test, as <c>dist/release-trust.json</c> is written.</summary>
     public JsonObject TrustJson(ReleaseSigner signer) => new()
     {
         ["schema"] = ReleaseTrust.Schema,

@@ -94,7 +94,7 @@ public sealed class WorkspaceOutboundTests
             }.ToJsonString();
         }
 
-        var folder = await Folder(WorkspaceConfig.FileName, "schema: workspace/1\noutbound:\n  - https://api.nuget.org\n", new string('a', 40));
+        var folder = await Folder(WorkspaceConfig.FileName, "schema: workspace-settings/1\noutbound:\n  - https://api.nuget.org\n", new string('a', 40));
         var (applied, _) = await server.AsAdmin(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, folder);
         Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
         Assert.True(server.Outbound.List.Restricted);
@@ -103,9 +103,10 @@ public sealed class WorkspaceOutboundTests
         var before = File.ReadAllText(Path.Combine(server.Settings.Volume, WorkspaceConfig.FileName));
         foreach (var (file, text, expected) in new[]
         {
-            (WorkspaceConfig.FileName, "schema: workspace/1\nrequire_signatures: true\n", "require_signatures"),
-            (WorkspaceConfig.FileName, "schema: workspace/1\noutbound:\n  - https://api.nuget.org/v3/index.json\n", "https://api.nuget.org/v3/index.json"),
-            (WorkspaceConfig.FileName, "schema: runner/2\n", "workspace/1"),
+            (WorkspaceConfig.FileName, "schema: workspace-settings/1\nrequire_signatures: true\n", "require_signatures"),
+            (WorkspaceConfig.FileName, "schema: workspace-settings/1\noutbound:\n  - https://api.nuget.org/v3/index.json\n", "https://api.nuget.org/v3/index.json"),
+            (WorkspaceConfig.FileName, "schema: runner/2\n", "workspace-settings/1"),
+            (WorkspaceConfig.FileName, "schema: workspace/1\n", "workspace.yaml: the file starts with `schema: workspace-settings/1`, and line 1 names 'workspace/1'."),
             ("runner.yaml", "schema: runner/2\n", "runner.yaml"),
         })
         {

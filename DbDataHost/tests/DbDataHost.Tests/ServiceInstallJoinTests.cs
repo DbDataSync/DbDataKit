@@ -80,7 +80,7 @@ public sealed class ServiceInstallJoinTests : IDisposable
         var digest = "@sha256:" + new string('4', 64);
         var names = string.Join(",", new[] { "console", "gateway", "runner", "workspace", "runtime", "egress", "state", "host" }
             .Select(n => $"\"{n}\":\"ghcr.io/example/dbdatakit-{n}{digest}\""));
-        File.WriteAllText(images, $"{{\"schema\":\"release-images/3\",\"version\":\"2026.12.20.900\",\"commit\":\"{TestSigstore.Commit}\",\"images\":{{{names}}}}}");
+        File.WriteAllText(images, $"{{\"schema\":\"dbdatakit-release-images/3\",\"version\":\"2026.12.20.900\",\"commit\":\"{TestSigstore.Commit}\",\"images\":{{{names}}}}}");
         var sums = Path.Combine(root, "SHA256SUMS");
         File.WriteAllText(sums, $"{Sha256(zip)}  {Path.GetFileName(zip)}\n{Sha256(images)}  images.json\n");
         var bundle = sigstore.SignInto(root, TestSigstore.Files(zip, images, sums));

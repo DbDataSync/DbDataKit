@@ -34,7 +34,7 @@ public class MirrorFolder : IDisposable
         if (listInSums) sums.Append(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(zip)))).Append(" *").Append(Path.GetFileName(zip)).Append('\n');
         File.WriteAllText(Path.Combine(directory, "SHA256SUMS"), sums.ToString());
         if (generation is { } g)
-            File.WriteAllText(Path.Combine(directory, "release.json"), $"{{\"schema\":\"release/1\",\"product\":\"{Product}\",\"version\":\"{version}{channelSuffix}\",\"channel\":\"{(channelSuffix.Length == 0 ? "stable" : "beta")}\",\"schemaVersions\":{{\"generation\":{g}}}}}");
+            File.WriteAllText(Path.Combine(directory, "release.json"), $"{{\"schema\":\"dbdatakit-release/1\",\"product\":\"{Product}\",\"version\":\"{version}{channelSuffix}\",\"channel\":\"{(channelSuffix.Length == 0 ? "stable" : "beta")}\",\"schemaVersions\":{{\"generation\":{g}}}}}");
         return zip;
     }
 

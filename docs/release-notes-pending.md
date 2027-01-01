@@ -2581,3 +2581,24 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: a deploy to a Gateway publishes in the channel it names.** `POST /api/deploys` to a Gateway with `channel` publishes the models, data sources, dashboards, reports and definitions in that channel and binds their slots there; an app goes through `PUT /api/v1/apps/{app}/channels/{channel}`. With no channel it goes to `prod`, as before; a channel that is not on the install's list is refused. What to do: a script that sent `channel` to a Gateway deploy and expected `prod` leaves it out. The Gateway serves models, data sources, dashboards and reports from `prod` only.
 - **Changed: a Store value that points at another model is checked on write.** The Gateway reads the other model's rows on its own data source, and a value whose row is not there is refused with the rule `reference`, as a reference inside one model is. So is a value pointing at a model the Gateway does not serve. What to do: publish the referenced model to the same Gateway, and correct rows that point at rows that do not exist.
 - **Fixed: the description of `depends_on` in the Runner's `package publish` operation names what the Runner takes:** `kind:name@version` or `kind:name`, not `name@range`. What to do: nothing.
+
+## The suite's release formats and the Workspace server's settings have new schema names
+
+- **Changed: `release/1` is `dbdatakit-release/1`, `release-images/3` is `dbdatakit-release-images/3`, `release-trust/1` is `dbdatakit-release-trust/1`, and
+  the Workspace server's `workspace.yaml` starts with `schema: workspace-settings/1` in place of `schema: workspace/1`.** Each keeps its number and its
+  fields. A file with the old name is refused with a message that names the file and the new name; nothing is converted. What to do: in each
+  `servers/<instance id>/workspace.yaml` of the console's configuration repository that holds a Workspace server's settings, change the first line to
+  `schema: workspace-settings/1`. The release files are written by the release, so there is nothing else to edit, except on a machine with an installed
+  host service (the next entry).
+- **An installed host service that accepts only `release-images/3` needs one upgrade by hand.** It refuses this release's `images.json`, from the console
+  and from `dbdatakit upgrade`, and changes nothing. What to do on Linux, as root:
+  1. Remove the host's container, which leaves the services running: `docker rm -f $(docker ps -aq --filter label=dbdatakit.host.self)` (`podman` in
+     place of `docker` on a machine that runs Podman).
+  2. Run this release's `install.sh` with `--system` and `--version <version>`. It keeps `/etc/dbdatakit/host.yaml` and starts the host from the
+     release's host image.
+  3. Upgrade the services: `dbdatakit upgrade --images /etc/dbdatakit/releases/<version>/images.json` (with `--admin <login>` for a state database on
+     another server).
+
+  On Windows, the host in the keeper's VM refuses `dbdatakit upgrade --release` the same way and runs on as it was. Where the VM has an SSH key
+  (`--ignition`), run the three steps in the VM, with the release's files and images there. Without one, make the VM again with this release, as
+  `docs/vm-keeper.md`, "What the keeper refuses", describes for a VM an earlier keeper made; the services' state stays in the old VM's data disk.

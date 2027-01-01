@@ -241,7 +241,7 @@ public sealed class UpgradeService
             return report;
         }
 
-        // the manifest (release/1) the helper checks again, signed with this install's own key: the helper trusts nothing in the journal, the service can hand it only what it checked
+        // the manifest (dbdatakit-release/1) the helper checks again, signed with this install's own key: the helper trusts nothing in the journal, the service can hand it only what it checked
         var manifest = new ReleaseManifest
         {
             Product = _options.Product, Version = target.Parsed.ToString(), Channel = target.Channel.ToString().ToLowerInvariant(), Published = target.Published,

@@ -44,10 +44,10 @@ public sealed record ReleaseArtifact
     public string? Signature { get; init; }
 }
 
-/// <summary>The <c>release/1</c> manifest. Trust comes from the detached signature over its exact bytes, never from parsing.</summary>
+/// <summary>The <c>dbdatakit-release/1</c> manifest. Trust comes from the detached signature over its exact bytes, never from parsing.</summary>
 public sealed record ReleaseManifest
 {
-    public const string SchemaId = "release/1";
+    public const string SchemaId = "dbdatakit-release/1";
 
     public string Schema { get; init; } = SchemaId;
     public string Product { get; init; } = "";
@@ -82,20 +82,24 @@ public sealed record ReleaseManifest
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
 
-    /// <summary>Parse and structurally validate. Throws <see cref="FormatException"/> on any violation.</summary>
-    public static ReleaseManifest Parse(ReadOnlySpan<byte> utf8)
+    /// <summary>
+    /// Parse and structurally validate. Throws <see cref="FormatException"/> on any violation. <paramref name="source"/> is the file or address the
+    /// bytes were read from, which a refusal of another schema names.
+    /// </summary>
+    public static ReleaseManifest Parse(ReadOnlySpan<byte> utf8, string? source = null)
     {
         ReleaseManifest? m;
         try { m = JsonSerializer.Deserialize<ReleaseManifest>(utf8, JsonOptions); }
         catch (JsonException ex) { throw new FormatException("Manifest is not valid JSON: " + ex.Message, ex); }
         if (m is null) throw new FormatException("Manifest is empty.");
-        m.Validate();
+        m.Validate(source);
         return m;
     }
 
-    public void Validate()
+    public void Validate(string? source = null)
     {
-        if (Schema != SchemaId) throw new FormatException($"Unsupported manifest schema '{Schema}'.");
+        if (Schema != SchemaId)
+            throw new FormatException($"{(source is null ? "The manifest" : source + ":")} `schema` is '{Schema}', and this program reads {SchemaId}.");
         if (string.IsNullOrWhiteSpace(Product)) throw new FormatException("Manifest product is missing.");
         var v = ReleaseVersion.TryParse(Version, out var pv) ? pv : throw new FormatException($"Bad version '{Version}'.");
         var ch = ParsedChannel;

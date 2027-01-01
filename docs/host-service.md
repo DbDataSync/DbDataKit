@@ -32,7 +32,7 @@ The services in `images.json` have the names the settings file uses, so each ima
 ```
 $ cat images.json
 {
-  "schema": "release-images/3",
+  "schema": "dbdatakit-release-images/3",
   ...
   "images": {
     "console": "ghcr.io/example/dbdatakit-console@sha256:5b1f...",

@@ -37,6 +37,17 @@ public class CliTests
     }
 
     [Fact]
+    public void Sign_refuses_a_manifest_under_the_schema_name_release_1_naming_the_file_and_the_new_name()
+    {
+        var (c, _, _) = Setup();
+        using var _c = c;
+        File.WriteAllText(c.P("release.json"), "{\"schema\":\"release/1\",\"product\":\"x\",\"version\":\"1.0.0\"}");
+        var sg = c.Run("manifest", "sign", "--manifest", c.P("release.json"), "--key-file", c.P("k1.key"), "--key-id", "k1");
+        Assert.Equal(1, sg.Code);
+        Assert.Contains($"{c.P("release.json")}: `schema` is 'release/1', and this program reads dbdatakit-release/1.", sg.Err);
+    }
+
+    [Fact]
     public void CreateSignVerify_RoundTrip()
     {
         var (c, pub, art) = Setup();

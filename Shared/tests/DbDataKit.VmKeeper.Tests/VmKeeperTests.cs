@@ -33,7 +33,7 @@ public sealed class VmKeeperTests : IDisposable
         var digest = "@sha256:" + new string('4', 64);
         var names = string.Join(",", new[] { "console", "gateway", "runner", "workspace", "runtime", "egress", "state", "host" }
             .Select(n => $"\"{n}\":\"ghcr.io/example/dbdatakit-{n}{digest}\""));
-        File.WriteAllText(images, $"{{\"schema\":\"release-images/3\",\"version\":\"2026.12.20.900\",\"commit\":\"{new string('a', 40)}\",\"images\":{{{names}}}}}");
+        File.WriteAllText(images, $"{{\"schema\":\"dbdatakit-release-images/3\",\"version\":\"2026.12.20.900\",\"commit\":\"{new string('a', 40)}\",\"images\":{{{names}}}}}");
         return new HostRelease(version, zip, [images]);
     }
 

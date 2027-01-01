@@ -17,7 +17,7 @@ were released, from one place.
 `images.json`:
 
     {
-      "schema": "release-images/3",
+      "schema": "dbdatakit-release-images/3",
       "version": "2026.12.13.1415",
       "commit": "<the released commit>",
       "images": {
@@ -39,7 +39,7 @@ import pathlib
 import re
 import sys
 
-SCHEMA = "release-images/3"
+SCHEMA = "dbdatakit-release-images/3"
 # the services' images, the runtime image, the egress sidecar's image, the state database's image and the host service's own image, which the host
 # runs from, are in every release; the export variant only when the commit has the export layer; `vault`, the OpenBao image of the zones' nodes
 # (dist/images/openbao.pin), in every release from the one that first carries it, and absent from a file written before

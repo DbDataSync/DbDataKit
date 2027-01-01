@@ -419,13 +419,13 @@ def _pem(der_b64):
 
 
 def release_trust_lines(path=RELEASE_TRUST):
-    """The host service's release trust (release-trust/1) as install.sh's bound variables: the signer's workflow, the refs it is trusted on (a ref,
+    """The host service's release trust (dbdatakit-release-trust/1) as install.sh's bound variables: the signer's workflow, the refs it is trusted on (a ref,
     or a prefix ending in *), its issuer, the OIDs of the Fulcio extensions the check reads (issuer, commit, ref), the certificate
     authorities' roots and intermediates as PEM, the transparency logs' keys (one `<key id hex> <kind> <DER key in base64>` line each) and the
     timestamp authorities' roots and intermediates. Design: docs/host-service.md#signed-releases"""
     trust = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    if trust.get("schema") != "release-trust/1":
-        raise SystemExit(f"{path}: schema is {trust.get('schema')!r}, and dist.py binds release-trust/1")
+    if trust.get("schema") != "dbdatakit-release-trust/1":
+        raise SystemExit(f"{path}: schema is {trust.get('schema')!r}, and dist.py binds dbdatakit-release-trust/1")
     signer, root = trust["signer"], trust["sigstore"]
 
     def chains(key):
@@ -524,7 +524,7 @@ def main():
     b.add_argument("--version", help="the release version (no leading v); needed for the Scoop manifest")
     b.add_argument("--sums", nargs=1, help="the release's SHA256SUMS; needed with --version")
     b.add_argument("--repo", default=DEFAULT_REPO)
-    b.add_argument("--trust", default=str(RELEASE_TRUST), help="the host service's release trust (release-trust/1) install.sh checks a release against; a test binds its own")
+    b.add_argument("--trust", default=str(RELEASE_TRUST), help="the host service's release trust (dbdatakit-release-trust/1) install.sh checks a release against; a test binds its own")
     b.add_argument("--base-url", help="serve the zips from <base-url>/<product>/v<version>/<zip> instead of the GitHub releases (the Windows install tests serve them from that machine)")
     b.add_argument("--pinned-base", help="serve each pinned outside download (scoopWith.pinned) from <pinned-base>/<its file name> instead of its own address, checked against the same pinned hash (the Windows install test serves gVisor's archive from that machine)")
     b.add_argument("--out", required=True)

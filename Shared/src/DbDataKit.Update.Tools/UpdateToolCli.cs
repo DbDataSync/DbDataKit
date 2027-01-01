@@ -128,7 +128,7 @@ public static class UpdateToolCli
     {
         var manifest = o.Require("manifest");
         var bytes = File.ReadAllBytes(manifest);
-        ReleaseManifest.Parse(bytes); // never sign something that is not a valid manifest
+        ReleaseManifest.Parse(bytes, manifest); // never sign something that is not a valid manifest
         var seed = LoadSeed(o, getEnv);
         var text = ManifestSigner.Sign(bytes, seed, o.Require("key-id"));
         var sigPath = o.Get("out") ?? manifest + ".sig";
@@ -149,7 +149,7 @@ public static class UpdateToolCli
         if (keys.Count == 0) throw new UsageException("Provide at least one --trusted-key id=base64.");
         var trust = new TrustStore(keys);
         var bytes = File.ReadAllBytes(manifest);
-        var v = ReleaseVerifier.VerifyManifest(bytes, File.ReadAllText(o.Get("sig") ?? manifest + ".sig"), trust, o.Get("product"));
+        var v = ReleaseVerifier.VerifyManifest(bytes, File.ReadAllText(o.Get("sig") ?? manifest + ".sig"), trust, o.Get("product"), manifest);
         // Optionally check artifacts sitting next to the manifest.
         var dir = o.Get("artifacts");
         if (dir is not null)

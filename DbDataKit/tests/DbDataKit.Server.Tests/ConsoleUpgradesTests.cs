@@ -58,7 +58,7 @@ public sealed class ConsoleUpgradesTests : IAsyncLifetime
         File.WriteAllText(zip, "zip " + version);
         File.WriteAllText(Path.Combine(folder, "SHA256SUMS"), Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(zip))) + " *" + Path.GetFileName(zip) + "\n");
         if (generation is { } g)
-            File.WriteAllText(Path.Combine(folder, "release.json"), $"{{\"schema\":\"release/1\",\"product\":\"{product}\",\"version\":\"{version}\",\"channel\":\"stable\",\"schemaVersions\":{{\"generation\":{g}}}}}");
+            File.WriteAllText(Path.Combine(folder, "release.json"), $"{{\"schema\":\"dbdatakit-release/1\",\"product\":\"{product}\",\"version\":\"{version}\",\"channel\":\"stable\",\"schemaVersions\":{{\"generation\":{g}}}}}");
     }
 
     [Fact]

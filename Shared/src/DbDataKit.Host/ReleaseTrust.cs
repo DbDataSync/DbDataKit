@@ -6,14 +6,14 @@ namespace DbDataKit.Host;
 /// <summary>
 /// Who may sign a release of the suite, and the roots its signature is checked against: the release workflow of the suite's repository on its main
 /// branch or on the host's version tags (<c>refs/tags/dbdatakit/v*</c>), signed through GitHub's artifact attestations with a certificate from Sigstore's Fulcio and logged in Sigstore's Rekor. The suite holds no
-/// signing key of its own. The suite's trust is the file <c>dist/release-trust.json</c> (<c>release-trust/1</c>), built into the program; <c>dist.py</c>
+/// signing key of its own. The suite's trust is the file <c>dist/release-trust.json</c> (<c>dbdatakit-release-trust/1</c>), built into the program; <c>dist.py</c>
 /// binds the same file into <c>install.sh</c>, so the host and the install trust the same signer.
 /// Design: docs/host-service.md#signed-releases
 /// </summary>
 public sealed class ReleaseTrust
 {
     /// <summary>The schema of the trust file.</summary>
-    public const string Schema = "release-trust/1";
+    public const string Schema = "dbdatakit-release-trust/1";
 
     /// <summary>The name of a release's attestation, beside its <c>images.json</c> and <c>SHA256SUMS</c>: one Sigstore bundle whose subjects are the
     /// host's zip, <c>images.json</c>, <c>SHA256SUMS</c> and every image of the release by its digest.</summary>
