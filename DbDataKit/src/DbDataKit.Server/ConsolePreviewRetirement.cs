@@ -21,12 +21,16 @@ public sealed class ConsolePreviewRetirement(ConsoleDeploys deploys, ConsoleInst
 {
     public const string AuditVerb = "preview.retire";
 
-    /// <summary>Retires the previews of the draft <paramref name="workspace"/> of <paramref name="project"/> on <paramref name="workspaceServer"/>, as <paramref name="person"/>.</summary>
-    public async Task<IReadOnlyList<PreviewRetired>> RetireAsync(RegisteredInstance workspaceServer, string project, string workspace, RelayPerson person, CancellationToken ct)
+    /// <summary>
+    /// Retires the previews of the draft <paramref name="draft"/> of the workspace <paramref name="workspace"/> on <paramref name="workspaceServer"/>, as <paramref name="person"/>: those of every
+    /// project of the workspace, since a draft is the whole workspace's. A deploy names its project by its key (<see cref="WorkspaceProjectKey"/>).
+    /// </summary>
+    public async Task<IReadOnlyList<PreviewRetired>> RetireAsync(RegisteredInstance workspaceServer, string workspace, string draft, RelayPerson person, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(workspaceServer);
         ArgumentNullException.ThrowIfNull(person);
-        var previews = deploys.Store.List(workspaceServer.InstanceId, project, workspace)
+        var previews = deploys.Store.List(workspaceServer.InstanceId, null, draft)
+            .Where(d => WorkspaceProjectKey.Split(d.Project).Workspace == workspace)
             .Where(d => d.Outcome == AuditEvent.Ok && d.Mode == "preview")
             .Select(d => (Record: d, Answer: Parse(d.Answer)))
             .Where(p => (string?)p.Answer?["instance"] is { Length: > 0 } && p.Answer!["retired"] is null)
@@ -63,18 +67,18 @@ public sealed class ConsolePreviewRetirement(ConsoleDeploys deploys, ConsoleInst
                 deploys.Store.Revise(record.Id, record.Mode, revised.ToJsonString());
             }
             audit.Record(new AuditEvent("user", person.Id, AuditVerb, outcome.Retired ? AuditEvent.Ok : AuditEvent.Refused, TargetKind: "server", TargetId: targetId,
-                Detail: JsonSerializer.Serialize(new { workspace_server = workspaceServer.InstanceId, project, workspace, instance = name, draft_models = outcome.DraftModels, error = outcome.Error })));
+                Detail: JsonSerializer.Serialize(new { workspace_server = workspaceServer.InstanceId, workspace, draft, instance = name, draft_models = outcome.DraftModels, error = outcome.Error })));
             outcomes.Add(outcome);
         }
         return outcomes;
     }
 
-    /// <summary>The project and the draft a relayed call ends, when it is a draft's merge (<c>POST .../workspaces/{id}/merge</c>) or abandon (<c>DELETE .../workspaces/{id}</c>); null for any other call.</summary>
-    public static (string Project, string Workspace)? DraftEndedBy(string method, string path)
+    /// <summary>The workspace and the draft a relayed call ends, when it is a draft's merge (<c>POST .../workspaces/{w}/drafts/{d}/merge</c>) or abandon (<c>DELETE .../workspaces/{w}/drafts/{d}</c>); null for any other call.</summary>
+    public static (string Workspace, string Draft)? DraftEndedBy(string method, string path)
     {
         var parts = path.Trim('/').Split('/');
-        if (parts is ["api", "v1", "projects", var project, "workspaces", var id, "merge"] && method == "POST") return (Uri.UnescapeDataString(project), Uri.UnescapeDataString(id));
-        if (parts is ["api", "v1", "projects", var p, "workspaces", var w] && method == "DELETE") return (Uri.UnescapeDataString(p), Uri.UnescapeDataString(w));
+        if (parts is ["api", "v1", "workspaces", var workspace, "drafts", var draft, "merge"] && method == "POST") return (Uri.UnescapeDataString(workspace), Uri.UnescapeDataString(draft));
+        if (parts is ["api", "v1", "workspaces", var w, "drafts", var d] && method == "DELETE") return (Uri.UnescapeDataString(w), Uri.UnescapeDataString(d));
         return null;
     }
 

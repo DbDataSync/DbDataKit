@@ -42,7 +42,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
     public event Action<RegisteredInstance>? Wrote;
 
     /// <summary>
-    /// Called after a Workspace server took a draft's merge or abandon relayed for a person, with the server, the project, the draft and the person, before the person is answered:
+    /// Called after a Workspace server took a draft's merge or abandon relayed for a person, with the server, the workspace, the draft and the person, before the person is answered:
     /// the console retires the draft's previews (<see cref="ConsolePreviewRetirement"/>). A failure is told to the log; the merge or abandon stays made.
     /// </summary>
     public Func<RegisteredInstance, string, string, RelayPerson, CancellationToken, Task>? DraftEnded { get; set; }
@@ -368,11 +368,11 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
                 }
                 if (product == ServerProducts.Workspace && DraftEnded is { } ended && ConsolePreviewRetirement.DraftEndedBy(context.Request.Method, path) is { } endedDraft)
                 {
-                    try { await ended(instance, endedDraft.Project, endedDraft.Workspace, new RelayPerson(userId, current.Name), context.RequestAborted); }
+                    try { await ended(instance, endedDraft.Workspace, endedDraft.Draft, new RelayPerson(userId, current.Name), context.RequestAborted); }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         // recovery: the merge or abandon is made; the previews that were not retired keep their deploy records, and the log has why
-                        log.LogWarning(ex, "The previews of the draft {Draft} of {Project} on {Server} were not retired; the draft's merge or abandon is made", endedDraft.Workspace, endedDraft.Project, instance.Name);
+                        log.LogWarning(ex, "The previews of the draft {Draft} of the workspace {Workspace} on {Server} were not retired; the draft's merge or abandon is made", endedDraft.Draft, endedDraft.Workspace, instance.Name);
                     }
                 }
             }
