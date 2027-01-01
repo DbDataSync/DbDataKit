@@ -132,7 +132,7 @@ The console has these routes, each under `api/workspace-catalog/{workspace}/{pro
 | `POST .../gateway-read` with `{"gateway", "connection", "data_source"?, "adopt"?}` | asks a Gateway for the tables and columns of one of its data sources, as the person ([below](#a-read-from-a-gateway)) |
 | `POST .../binding-test` with `{"runner", "channel", "connection", "role"?}` | asks the Runner's test of the connection's slot in the channel, as the person ([Testing a connection](#how-a-screen-asks-for-a-test)) |
 
-For each call, the console first asks the Workspace server for the project (`GET /api/v1/projects/{project}`) as the signed-in person. The answer says
+For each call, the console first asks the Workspace server for the project (`GET /api/v1/workspaces/{workspace}/projects/{project}`) as the signed-in person. The answer says
 whether the person may read the project and which package the project becomes on a Runner. The Workspace server's refusal is passed on with its own
 words. An app or a Store project is not read from a Runner: its kind makes no single package of tasks.
 
@@ -266,7 +266,7 @@ What the console does with it:
 
 1. It checks the request: the channel, the connection, the password, the draft, and the user when one is sent. A user has 1 to 256 characters, no space
    at either end and no control character.
-2. It asks the Workspace server for the project (`GET /api/v1/projects/{project}`) as the signed-in person, as for a read. That request carries no part of
+2. It asks the Workspace server for the project (`GET /api/v1/workspaces/{workspace}/projects/{project}`) as the signed-in person, as for a read. That request carries no part of
    the login. The answer says whether the person may read the project and which package it becomes on a Runner.
 3. It reads the draft's file of the connection from the Workspace server as the person: `connections/<connection>.yaml` of a build or store project,
    `config/connections/<connection>.yaml` of a sync project (`.yml` too). These requests carry no part of the login either. The console reads the file as
@@ -492,7 +492,7 @@ connection and optionally `role` (`default`, `read` or `write`; `default` when n
 
 What the console does:
 
-1. It asks the Workspace server for the project (`GET /api/v1/projects/{project}`) as the signed-in person, as for a read. The answer says whether the
+1. It asks the Workspace server for the project (`GET /api/v1/workspaces/{workspace}/projects/{project}`) as the signed-in person, as for a read. The answer says whether the
    person may read the project and which package it becomes on a Runner.
 2. It asks the Runner's binding test for that package, the channel and the connection's slot
    (`POST /api/v1/bindings/{channel}/integration/{package}/test`) as the signed-in person. The Runner asks for its admin role and records the person in
@@ -645,14 +645,14 @@ When a person presses **Test** next to a script, the Workspace server does this,
    secret, a time limit of two minutes, and write access only to the run folder. The test host compiles the script with the packages from the run
    folder, runs it against the generated rows, and writes the outcome into the run folder.
 
-The route is `POST /api/v1/projects/{project}/workspaces/{id}/scripts/{name}/test` with `{"rows": 3}`; agents call the same operation as the tool
+The route is `POST /api/v1/workspaces/{workspace}/drafts/{draft}/projects/{project}/scripts/{name}/test` with `{"rows": 3}`; agents call the same operation as the tool
 `script_test`. The answer has `ok`, a sentence in `message`, how it ran in `isolation`, the script's name and slot, where the input came from, each
 case (the input, the output and a note), the log lines a transform wrote, and `error`. A script that does not compile, that throws, or that does not
 exist is still a test that ran: `ok` is false and `error` has the compiler's or the script's words. Like every answer, it is shown on the screen that
 asked and kept nowhere.
 
 ```
-POST /api/v1/projects/orders-set/workspaces/ada-draft/scripts/upper-name/test
+POST /api/v1/workspaces/orders-set/drafts/ada-draft/projects/orders-set/scripts/upper-name/test
 {"rows": 3}
 
 200 {"ok": true, "message": "The script upper-name compiled and ran on generated input.", "isolation": "sandboxed", "name": "upper-name", "kind": "sqlColumnExpression",

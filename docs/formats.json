@@ -377,7 +377,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "one line of JSON written by the control service from the Workspace server's description of a build (BuildRecord.Text): the Workspace server, project, kind, workspace, build, commit, uncommitted changes, the item sent and the SHA-256 of its list of files, and what the kind's validators found; signed with the version (the message dbdatakit-definition/2 holds its SHA-256), kept as sent by the Runner or Gateway and by the console's deploys module; a reader that finds another schema treats the text as no record (BuildRecord.Read returns null); docs/publishing.md, the build record",
+      "note": "one line of JSON written by the control service from the Workspace server's description of a build (BuildRecord.Text): the Workspace server, workspace, draft, project, kind, build, commit, uncommitted changes, the item sent and the SHA-256 of its list of files, and what the kind's validators found; signed with the version (the message dbdatakit-definition/2 holds its SHA-256), kept as sent by the Runner or Gateway and by the console's deploys module; a reader that finds another schema treats the text as no record (BuildRecord.Read returns null); docs/publishing.md, the build record",
       "version_source": { "file": "Shared/src/DbDataKit.Deploy/BuildRecord.cs", "pattern": "Schema = \"build-record/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Deploy/BuildRecord.cs", "sha256": null } ]
     },

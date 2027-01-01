@@ -91,7 +91,7 @@ The Workspace server does not hold a publisher key. The calls it had for sending
 
 The Workspace server's former command `publisher` (its verbs `pair` and `list`) answers the same way and exits with code 2.
 
-Example: a script sends `POST /api/v1/projects/orders/workspaces/ana-draft/builds/4f1c.../publish` to the Workspace server. It answers 410 with
+Example: a script sends `POST /api/v1/workspaces/orders/drafts/ana-draft/projects/orders/builds/4f1c.../publish` to the Workspace server. It answers 410 with
 "The Workspace server never calls a Runner or a Gateway and does not hold a publisher key; the console does this, as the signed-in person: deploy
 the build from the Builds tab, or with the console's POST /api/deploys." The console's relay does not pass these calls.
 
@@ -102,11 +102,11 @@ the build from the Builds tab, or with the console's POST /api/deploys." The con
    install's channels list is refused before anything is read. An app that is not a preview goes through the Gateway's route for that channel
    (`PUT /api/v1/apps/{app}/channels/{channel}`), or `PUT /api/v1/apps/{app}` for `prod`. The Gateway serves models, data sources, dashboards and
    reports from `prod` only, so a version deployed to another channel waits there until a release promotes it to `prod`.
-2. The console asks the Workspace server for the project as the person (`GET /api/v1/projects/{project}`). The Workspace server answers a person who
+2. The console asks the Workspace server for the project as the person (`GET /api/v1/workspaces/{workspace}/projects/{project}`). The Workspace server answers a person who
    may read the project: one with the viewer role, or a role above it, on the project or on the whole server. Otherwise the deploy is refused in the
    Workspace server's words: "Workspace does not let you read the project 'orders': This needs the viewer role." The console also checks that the
    target is a registered Runner or Gateway. The console asks for no other role. The target decides what the person may do there (step 6).
-3. The console reads `GET /api/v1/projects/{project}/workspaces/{workspace}/builds/{build}/contents` from the Workspace server, as the person. The
+3. The console reads `GET /api/v1/workspaces/{workspace}/drafts/{draft}/projects/{project}/builds/{build}/contents` from the Workspace server, as the person. The
    answer has the build record and the items the build holds to send. A build that did not succeed is refused: "This build is failed, so there is
    nothing to publish. Only a build that succeeded is published."
 4. The console picks the item that the kind's route to the target's product takes (`GET /api/v1/project-kinds`). A kind that does not go to that

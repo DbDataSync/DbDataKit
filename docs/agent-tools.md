@@ -549,13 +549,13 @@ with the name the console lists the Workspace under.
 | --- | --- | --- |
 | `project_list_on_workspace` | lists the projects, with their kinds and how many drafts each has | viewer on the Workspace |
 | `project_create_on_workspace` | makes a project of a kind (`app`, `build`, `store`, `sync`, `integration`) from the kind's starter | admin on the Workspace |
-| `workspace_list_on_workspace` | lists a project's drafts, with their owners | viewer in the project |
-| `workspace_create_on_workspace` | makes a draft of a project: your own branch, started from the project's current commit | author in the project |
-| `workspace_abandon_on_workspace` | abandons your own draft, with what was not merged | author in the project |
-| `workspace_changes_on_workspace` | lists the files a draft changed, and whether some are not committed yet | viewer in the project |
-| `workspace_commit_on_workspace` | commits your own draft's changes, in your name | author in the project |
-| `workspace_merge_on_workspace` | merges a draft into its project, in your name; a conflict changes nothing | approver in the project |
-| `workspace_check_on_workspace` | checks a draft with its kind's validators, each finding with its file and line | viewer in the project |
+| `draft_list_on_workspace` | lists a workspace's drafts, with their owners | viewer in the workspace |
+| `draft_create_on_workspace` | makes a draft of a workspace: your own branch, started from the workspace's current commit | author in the workspace |
+| `draft_abandon_on_workspace` | abandons your own draft, with what was not merged | author in the workspace |
+| `draft_changes_on_workspace` | lists the files a draft changed, and whether some are not committed yet | viewer in the workspace |
+| `draft_commit_on_workspace` | commits your own draft's changes, in your name | author in the workspace |
+| `draft_merge_on_workspace` | merges a draft into its workspace, in your name; a conflict changes nothing | approver in the workspace |
+| `draft_check_on_workspace` | checks one project of a draft with its kind's validators, each finding with its file and line | viewer in the workspace |
 | `matrix_show_on_workspace` | shows how each engine of a build draft's connections supports each construct of DuckDB's SQL | viewer in the project |
 | `model_columns_on_workspace` | turns the columns a query on a build project's connection returns into the types a model declares | viewer in the project |
 | `conversation_run_on_workspace` | runs an agent project's scripted test conversations, with no model called, and answers each turn's calls, answer, what was given and which checks held | viewer in the project |
@@ -576,9 +576,9 @@ A role in the project is a role you hold on the whole Workspace or in that proje
 the project `sales`. Bo's agent may call `file_write_on_workspace` in `sales` and is refused it in `orders`, as Bo is on the Files screen
 ([Who may run an operation](#who-may-run-an-operation)).
 
-Example: Ana asks her agent to add a model to the Store project `territories`. The agent calls `workspace_create_on_workspace`,
-`file_write_on_workspace` and `workspace_commit_on_workspace`, and each call waits in Ana's inbox until she approves it. The agent then calls
-`workspace_check_on_workspace` and `build_start_on_workspace`, and reads the build's findings with `build_show_on_workspace`. Publishing the
+Example: Ana asks her agent to add a model to the Store project `territories`. The agent calls `draft_create_on_workspace`,
+`file_write_on_workspace` and `draft_commit_on_workspace`, and each call waits in Ana's inbox until she approves it. The agent then calls
+`draft_check_on_workspace` and `build_start_on_workspace`, and reads the build's findings with `build_show_on_workspace`. Publishing the
 build is done on the console's Builds tab: an agent cannot publish a build yet. An agent cannot preview a build or ask for a Build draft's
 compile or sample yet either.
 
