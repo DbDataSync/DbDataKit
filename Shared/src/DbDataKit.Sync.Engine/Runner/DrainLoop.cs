@@ -169,7 +169,9 @@ internal sealed class DrainLoop(
         var deadline = DateTimeOffset.UtcNow + interval;
         while (DateTimeOffset.UtcNow < deadline && !ct.IsCancellationRequested)
         {
+            // the clock moves on between the loop's test and this line, so what is left can already be below zero, which Task.Delay refuses
             var remaining = deadline - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero) break;
             await Task.Delay(remaining < sweep ? remaining : sweep, ct).ConfigureAwait(false);
             if (await plannerState.RefreshAsync(ct).ConfigureAwait(false))
                 return;
