@@ -20,10 +20,25 @@ public static class EntityModelLineage
     public static LineageGraph Design(DataModel.DataModel model, ConnectionDefinition connection, string deployment, string? connectionName = null)
     {
         ArgumentNullException.ThrowIfNull(model);
+        return Lay(model, connection, LineageIdentity.SuiteObject(deployment, DefinitionKindNames.EntityModel, model.Name), connectionName, node: null);
+    }
+
+    /// <summary>
+    /// The same graph as a package carries it, with no deployment: the serving node and the node each edge belongs to are <paramref name="reference"/> (<see cref="LineageIdentity.PackageReference"/>), which the server that runs the package
+    /// names in its own deployment (<see cref="PackageLineage.Resolve"/>).
+    /// </summary>
+    public static LineageGraph Packaged(DataModel.DataModel model, ConnectionDefinition connection, string reference, string? connectionName = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reference);
+        return Lay(model, connection, reference, connectionName, node: reference);
+    }
+
+    private static LineageGraph Lay(DataModel.DataModel model, ConnectionDefinition connection, string served, string? connectionName, string? node)
+    {
+        ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(connection);
         var nodes = new List<LineageNode>();
         var edges = new List<LineageEdge>();
-        var served = LineageIdentity.SuiteObject(deployment, DefinitionKindNames.EntityModel, model.Name);
         nodes.Add(new LineageNode(served, NodeKind.Serving, model.Title ?? model.Name, UnknownUpstream: false,
             new Dictionary<string, string> { ["serving"] = DefinitionKindNames.EntityModel, ["entity_model"] = model.Name, ["approval"] = model.Approval.ToString().ToLowerInvariant() }));
         foreach (var entity in model.Entities)
@@ -33,7 +48,7 @@ public static class EntityModelLineage
                 new Dictionary<string, string> { ["connection"] = connectionName ?? connection.Name, ["entity_model"] = model.Name, ["entity"] = entity.Name, ["role"] = entity.Role.ToString().ToLowerInvariant(), ["history"] = entity.History.ToString().ToLowerInvariant() }));
             foreach (var attribute in entity.Attributes)
                 nodes.Add(new LineageNode(LineageIdentity.Column(connection, dataset, attribute.Name), NodeKind.Column, attribute.Name, UnknownUpstream: true));
-            edges.Add(new LineageEdge(dataset.ToString(), served, EdgeKind.Serves, Granularity.Table, Confidence.Declared));
+            edges.Add(new LineageEdge(dataset.ToString(), served, EdgeKind.Serves, Granularity.Table, Confidence.Declared, Node: node));
         }
         return new LineageGraph(nodes, edges);
     }
