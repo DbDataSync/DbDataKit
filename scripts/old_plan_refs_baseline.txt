@@ -779,7 +779,7 @@ Shared/tests/DbDataKit.Sync.Engine.Tests/Runner/DrainRequestsTests.cs: 2
 Shared/tests/DbDataKit.Sync.Engine.Tests/Runner/ProtocolRunnerStateTests.cs: 2
 Shared/tests/DbDataKit.Sync.Engine.Tests/Runner/ProvisionOutputsTests.cs: 1
 Shared/tests/DbDataKit.Sync.Engine.Tests/Runner/ReplicationPlannerTests.cs: 2
-Shared/tests/DbDataKit.Sync.Engine.Tests/Runner/ReplicationSetPackageTests.cs: 8
+Shared/tests/DbDataKit.Sync.Engine.Tests/Runner/ReplicationSetPackageTests.cs: 7
 Shared/tests/DbDataKit.Sync.Engine.Tests/Runner/RunnerPackageSource.cs: 2
 Shared/tests/DbDataKit.Sync.Engine.Tests/Runner/RunnerRig.cs: 5
 Shared/tests/DbDataKit.Sync.Engine.Tests/Runner/SyncRuntimePackageTests.cs: 1

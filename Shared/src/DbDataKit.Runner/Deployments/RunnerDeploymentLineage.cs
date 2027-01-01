@@ -41,10 +41,11 @@ public static class RunnerDeploymentLineage
     /// replications), its graph, with a table named by its slot named by the connection the channel binds (<paramref name="connectionOf"/> finds the runner's connection by name; null names them by the slot), joined with the deployment;
     /// and the runs along it: the newest run of a task that reported writing a table, laid on the edges into the table and its columns. A package whose graph does not read, or would close a circle, is left out and named in the problems.
     /// </summary>
-    public static (LineageGraph Graph, List<string> Problems, IReadOnlyList<EdgeRun> Runs) BuildWithDesign(StateDatabase state, string group, TimeSpan lease, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, int runsPerPackage = RunsPerPackage)
+    public static (LineageGraph Graph, List<string> Problems, IReadOnlyList<EdgeRun> Runs) BuildWithDesign(StateDatabase state, string group, TimeSpan lease, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, int runsPerPackage = RunsPerPackage,
+        Func<DbDataKit.Dialect.ReleaseChannelList>? channels = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(group);
-        var publisher = new DefinitionPublisher(state, RunnerPackages.Kinds(), null, "runner");
+        var publisher = new DefinitionPublisher(state, RunnerPackages.Kinds(), null, "runner") { ReleaseChannels = channels ?? (() => DbDataKit.Dialect.ReleaseChannelList.Default) };
         var instances = new RunnerInstances(state);
         var runs = new RunStore(state, RunnerNames.EngineService);
         var kind = DefinitionVersionSource.Kind;
@@ -165,6 +166,10 @@ public static class RunnerDeploymentLineage
                     string text;
                     using (var reader = new StreamReader(payloads.OpenRead(file.PayloadId))) text = reader.ReadToEnd();
                     var bound = publisher.Bindings(head.Channel, kind, name).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
+                    // a read slot the channel leaves unbound is read through its production channel's binding, as a run of the version does
+                    if (new DefinitionStore(state).Get(kind, name, version) is { } stored)
+                        foreach (var slot in publisher.ResolveSlots(kind, name, head.Channel, stored.Content).Where(r => r.Source == SlotSource.Inherited))
+                            bound[slot.Slot] = slot.BoundTo!;
                     var slotProblems = new List<string>();
                     var design = PackageLineage.Resolve(PackageLineage.Read(text, $"{PackageLineage.Path} of {where}"),
                         slot => connectionOf is not null && bound.TryGetValue(slot, out var connection) ? Find(connectionOf, connection) : null, slotProblems, LineageIdentity.ImplicitDeployment(group, head.Channel));

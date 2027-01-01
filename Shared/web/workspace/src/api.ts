@@ -190,8 +190,10 @@ export interface EntitySample { table: string; file: string | null; count: numbe
 export interface StoreSampleResult { ok: boolean; error: string | null; seed: number; scale: number; entities: EntitySample[] }
 /** A replication's source table as its sample filled it: the connection it is read on and the mappings that read it, then the rows as an entity's. */
 export interface SyncSampleTable extends EntitySample { connection: string; mappings: string[] }
-/** What a sync project's Sample answered for one replication: each source table's rows, the mappings with no table to fill, or why the run stopped (naming its file). */
-export interface SyncSampleResult { ok: boolean; error: string | null; seed: number; scale: number; replication: string; skipped: string[]; tables: SyncSampleTable[] }
+/** A replication's target table after it ran on the sample rows: the mappings that write it, its rows, what of the mappings the run left out and why a pass failed. */
+export interface SyncSampleTarget { table: string; connection: string; mappings: string[]; count: number; columns: EntitySample['columns']; rows: EntitySample['rows']; notes: string[]; errors: string[] }
+/** What a sync project's Sample answered for one replication: each source table's rows, the target tables after the replication ran on them, the mappings with no table to fill, why the replication did not run, or why the sample stopped (naming its file). */
+export interface SyncSampleResult { ok: boolean; error: string | null; seed: number; scale: number; replication: string; skipped: string[]; tables: SyncSampleTable[]; targets: SyncSampleTarget[]; runError: string | null }
 /** A column of a table a seed fills, as the model declares it (the type DuckDB runs the seed in). */
 export interface SeedColumn { name: string; type: string; nullable: boolean }
 /** A table of a draft's model a seed can fill: its columns and key, the connections a build project loads it on, and the file of its seed (null: none yet). */

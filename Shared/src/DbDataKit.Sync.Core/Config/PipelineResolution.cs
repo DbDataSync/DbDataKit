@@ -43,6 +43,8 @@ public static class PipelineResolution
     public static ReplicationTaskConfig ApplyDefaults(ReplicationTaskConfig task)
     {
         var cp = task.ChangeProcessing;
+        if (cp?.Reader is null)
+            throw new ConfigValidationException($"Replication '{task.Name}' has no changeProcessing with a reader.");
         if (cp.Writer is null)
         {
             cp.Writer = new WriterConfig { Kind = DefaultWriterKind(cp.Reader.Kind) };
