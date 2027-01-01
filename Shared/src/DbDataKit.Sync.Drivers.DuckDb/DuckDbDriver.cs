@@ -18,7 +18,7 @@ namespace DbDataKit.Sync.Drivers.DuckDb;
 /// sample data in the Workspace writes into a DuckDB file this way.
 /// </para>
 /// </summary>
-public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider, ITableCatalogProvider
+public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider
 {
     public string DriverType => DriverIds.DuckDb;
 
@@ -41,9 +41,6 @@ public sealed class DuckDbDriver : IDriver, IConnectionTester, IDialectProvider,
     /// </summary>
     public IReadOnlyList<IChangeReader> Readers { get; } =
         [new BatchReloadReader(DuckDbDialect.Instance, DuckDbValueBinding.Instance)];
-
-    /// <summary>A target table's columns, for the writers and a script's queries.</summary>
-    public ITableCatalog Catalog => DuckDbCatalog.Instance;
 
     public IReadOnlyList<IStagingProvider> StagingProviders { get; } = [new DuckDbStagingProvider()];
 

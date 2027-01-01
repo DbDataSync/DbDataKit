@@ -248,7 +248,9 @@ public static class BuiltInDriverCapabilities
             GenericWriters,
             SupportsConnectionTest: true, Provisions, SupportsLibraryValidation: true,
             DefaultTestQuery: "SELECT banner FROM v$version WHERE banner LIKE 'Oracle%' FETCH FIRST 1 ROWS ONLY", SupportsTieSafeRowLimit: true),
-        new(DriverIds.DuckDb, [BatchReload()], [], [], SupportsConnectionTest: true, [], DefaultTestQuery: "SELECT version();", SupportsTieSafeRowLimit: true),
+        // a query source, and a file as a target: the generic staging table and the first two generic writers
+        new(DriverIds.DuckDb, [BatchReload()], [StagingTable], GenericWriters.Take(2).ToList(), SupportsConnectionTest: true, [], SupportsLibraryValidation: true,
+            DefaultTestQuery: "SELECT version();", SupportsTieSafeRowLimit: true),
         FlightSql(DriverIds.ArrowFlightSql, "SELECT 1", tieSafe: true),
         FlightSql(DriverIds.ArrowFlightSqlMsSql, "SELECT 1", tieSafe: true),
         FlightSql(DriverIds.ArrowFlightSqlPostgres, "SELECT 1", tieSafe: true),
