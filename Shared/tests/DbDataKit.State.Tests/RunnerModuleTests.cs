@@ -27,9 +27,10 @@ public sealed class RunnerModuleTests : IDisposable
     {
         Assert.Equal(StateScopeKind.Group, RunnerModule.Module.Scope);
         Assert.Equal("runner", RunnerModule.Module.Name);
-        var rule = Assert.Single(RunnerModule.Module.Retention);
-        Assert.Equal("instance", rule.Table);
-        Assert.Equal(["instance_label", "capability"], rule.Children!.Select(c => c.Table));
+        Assert.Equal(["instance", "task_lineage"], RunnerModule.Module.Retention.Select(r => r.Table));
+        Assert.Equal(["instance_label", "capability"], RunnerModule.Module.Retention[0].Children!.Select(c => c.Table));
+        Assert.Equal("runs.run", RunnerModule.Module.Retention[1].AgesWith);
+        Assert.Contains(RunsModule.Module.Retention, r => r.Table == "run");
     }
 
     [Theory]

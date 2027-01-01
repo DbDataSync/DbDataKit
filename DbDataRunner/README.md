@@ -670,7 +670,11 @@ An **integration** is a package of the kind `integration` (the kind every packag
 
 ## What a task reports it read and wrote
 
-A task says what it touched with the `DbDataKit.Jobs` library's `run.Lineage(reads, writes)`: plain strings, kept per task in the runner's state (`task_lineage` of the `runner` module: one row per task, direction and name, with the run that said it last; a rerun adds no row). Two kinds of line have a meaning (plan 27a IX12, plan 24a UC13):
+A task says what it touched with the `DbDataKit.Jobs` library's `run.Lineage(reads, writes)`: plain strings, kept per task in the runner's state (`task_lineage` of the `runner` module: one row per task, direction and name, with the run that said it last; a rerun adds no row).
+
+A row is kept as long as the run history: once no run has reported it for that age, the shared retention job removes it (hourly), and it leaves the lineage route. The age is the one of the run history (30 days, or what `state.retention` of `server.yaml` sets for the table `runs.run`, the module `runs` or every table); a figure for `runner.task_lineage` or for the module `runner` takes its place. Example: with `state.retention.tables: { runs.run: 7 }`, a task that last ran eight days ago has no runs and no outside systems in `lineage provenance`, and its next run records them again.
+
+Two kinds of line have a meaning (plan 27a IX12, plan 24a UC13):
 
 - `external://<kind>/<name>` (for example `external://http-api/crm`, `external://sftp/exports`): an outside system. `GET /api/v1/lineage` (and `sudo dbdatakit runner lineage graph`) lays a job node under the task's package and an outside-system node for each one, so `lineage provenance` of a table the task wrote shows the API upstream. A task whose systems would close a circle with another's is left out and named in `problems`.
 - a dataset identity (`engine://server/database.schema.table`, what `LineageIdentity.Dataset` gives): when the run ends, the runner tells the Gateway groups it is linked with (`gateways` in the group's `runner.yaml`, one entry per instance of a group, which the console writes when it links the groups, by default at their first join; `docs/suite-trust.md`, "A Runner group and a Gateway group") that the dataset changed, at an instance of each group that answers, so a Gateway empties the cached answers that read it. The runner calls as itself, with its suite certificate, where the trust policy lets its group call the Gateway's `data` area; a failed delivery never changes the run; with no link nothing is sent.

@@ -2,7 +2,7 @@
 
 ## Goal
 
-The Runner limits work per connection, follows Sync's state on the target, shows and resolves divergence, keeps run lineage under retention, and
+The Runner limits work per connection, follows Sync's state on the target, shows and resolves divergence, and
 its groups are tested for availability and outages; sandboxed tasks run apart from its files under SANDBOX.
 
 ## What exists today
@@ -16,7 +16,7 @@ its groups are tested for availability and outages; sandboxed tasks run apart fr
 - The Sync integration CI job takes about 39 minutes with a 45-minute limit.
 - A dry run is queued only for a task whose manifest declares the capability `dry-run` (`DbDataRunner/README.md`, "Dry runs"); what a dry run
   means for the kinds of work that do not declare it is the open design below.
-- Run lineage: the Runner keeps `task_lineage` with no retention; Store packages emit no design lineage; the apps host emits no graph of its own.
+- Run lineage: the Runner keeps `task_lineage` as long as its run history (`DbDataRunner/README.md`, "What a task reports it read and wrote"). Store packages emit no design lineage; the apps host emits no graph of its own.
   Store packages' design lineage is built with the node description of [RELEASES](RELEASES.md#the-node-description) in its phase 3, and the apps
   host's own graph is rewritten with `LINEAGE-1` ([RELEASES](RELEASES.md#rewrite-before-the-phases-start)).
 - `OutageTests` cover the console and a Gateway's store; no test of two Gateway instances behind a balancer; no outage rows for the Workspace and the Runner.
@@ -26,7 +26,6 @@ its groups are tested for availability and outages; sandboxed tasks run apart fr
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | RUNNER-1 | Concurrency limit per connection: a second resource per work item claimed together, set as a Runner setting per connection copy | none | M | a task over a connection with limit 1 holds a second task on that connection while another package's task runs |
-| RUNNER-8 | Lineage retention on the Runner: `task_lineage` is pruned with the run retention | none | S | runs older than the retention are gone after a prune |
 | RUNNER-12 | In a group of Runners, a run whose answer the console waits for (**Preview rows**, **Try**) is pinned to the instance that takes the call: that instance queues it for itself only, and the console's call that waits for the answer reaches the same instance, so the rows never leave that instance's memory and the first ask is answered. `docs/authoring-metadata.md` ("What the Runner does with an answer") follows; until it is built, a call that reaches another instance answers `gone` | none | M | a test with a group of two Runner instances behind one address: a `preview` taken by one instance runs there, and the console's answer call returns its rows on the first ask, never `gone` |
 
 ## Open designs
