@@ -185,8 +185,8 @@ describe('where a Build agent works (AG14)', () => {
   })
   it('says whether files can be changed', () => {
     expect(targetLine(undefined)).toBe('the console')
-    expect(targetLine({ server: 'b1', project: 'sales' })).toBe('b1 / sales (read only: no workspace)')
-    expect(targetLine({ server: 'b1', project: 'sales', workspace: 'ws1' })).toBe('b1 / sales / workspace ws1')
+    expect(targetLine({ server: 'b1', project: 'sales' })).toBe('b1 / sales (read only: no draft)')
+    expect(targetLine({ server: 'b1', project: 'sales', workspace: 'ws1' })).toBe('b1 / sales / draft ws1')
   })
 })
 

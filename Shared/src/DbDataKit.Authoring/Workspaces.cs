@@ -58,8 +58,8 @@ public sealed partial class Workspaces(string serverDirectory, TimeProvider cloc
     /// <summary>Makes the workspace. Throws <see cref="ArgumentException"/> for a name that is not valid or already taken and <see cref="GitWorktreeException"/> when git cannot make it (the project is not a repository, say).</summary>
     public Workspace Create(string project, string projectRoot, string ownerId, string ownerName, string name)
     {
-        if (!IsValidName(name)) throw new ArgumentException($"'{name}' is not a workspace name: lower-case letters, digits, '-' and '_', at most 32.");
-        if (!GitCommitService.IsRepositoryAt(projectRoot)) throw new GitWorktreeException("This project is not a git repository, so it has no workspaces.");
+        if (!IsValidName(name)) throw new ArgumentException($"'{name}' is not a draft name: lower-case letters, digits, '-' and '_', at most 32.");
+        if (!GitCommitService.IsRepositoryAt(projectRoot)) throw new GitWorktreeException("This project is not a git repository, so it has no drafts.");
         var id = $"{Slug(ownerId)}-{name}";
         if (Find(project, id) is not null) throw new ArgumentException($"You already have a draft called '{name}'.");
         var branch = $"ws/{id}";
@@ -93,7 +93,7 @@ public sealed partial class Workspaces(string serverDirectory, TimeProvider cloc
     /// <summary>Writes the record of a draft that changed (its base after an update, an update that waits on the person); its folder and branch are as they are.</summary>
     public Workspace Save(Workspace workspace)
     {
-        if (Find(workspace.Project, workspace.Id) is null) throw new ArgumentException($"There is no workspace '{workspace.Id}' in '{workspace.Project}'.");
+        if (Find(workspace.Project, workspace.Id) is null) throw new ArgumentException($"There is no draft '{workspace.Id}' in '{workspace.Project}'.");
         File.WriteAllText(RecordOf(workspace.Project, workspace.Id), JsonSerializer.Serialize(workspace));
         return workspace;
     }

@@ -23,7 +23,7 @@ The library of DbDataBacklog (plan 27 section 5, slice BK01): work items, epics,
 * An edit made on a stale copy is refused (`Conflict`), never merged over someone's change (`row_version`).
 * An item belongs to an epic of its own backlog; an epic belongs to none and is not planned in a sprint.
 * A backlog has at most one active sprint. Closing it keeps the finished items in it and sends the others to a planned sprint or back to the backlog, each with a history row.
-* A link names another item of the same backlog, a suite object (`build-model`, `sync-replication`, `semantic-model`, `store-entity`, `app`, `run`, `change-request`, by the identity the other side uses), a workspace or a pull request; a link whose target is gone is flagged (`BacklogStore.MarkTarget`), never deleted.
+* A link names another item of the same backlog, a suite object (`build-model`, `sync-replication`, `semantic-model`, `store-entity`, `app`, `run`, `change-request`, by the identity the other side uses), a draft (the link kind `workspace`) or a pull request; a link whose target is gone is flagged (`BacklogStore.MarkTarget`), never deleted.
 * An attachment's bytes are a payload of the payload store (25 MiB at most by default); the payload's owner row is the attachment's row, so the shared retention job removes a payload whose row has gone.
 * Every change writes a history row (who, the name they had then, what, old and new value) in the same transaction as the change.
 

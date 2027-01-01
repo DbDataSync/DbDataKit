@@ -105,7 +105,7 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
         {editable && canWrite && !asking && <button type="button" className="btn" data-testid="wsp-delete" onClick={() => setAsking(true)}>Delete</button>}
         {asking && (
           <>
-            <span className="hint">The file is removed from this workspace (it comes back only from a commit that has it).</span>
+            <span className="hint">The file is removed from this draft (it comes back only from a commit that has it).</span>
             <button type="button" className="btn btn-danger" disabled={remove.isPending} data-testid="wsp-delete-confirm" onClick={() => remove.mutate()}>Delete it</button>
             <button type="button" className="btn" data-testid="wsp-delete-cancel" onClick={() => setAsking(false)}>Keep it</button>
           </>
@@ -198,7 +198,7 @@ export function ChangesPanel({ project, id, editable, canWrite, onMerged, projec
   return (
     <div data-testid="wsp-changes">
       <ErrorBanner error={changes.error ?? history.error} />
-      {list.length === 0 && !changes.isLoading && <div className="empty" data-testid="wsp-changes-none">Nothing differs from where the workspace started.</div>}
+      {list.length === 0 && !changes.isLoading && <div className="empty" data-testid="wsp-changes-none">Nothing differs from where the draft started.</div>}
       {!projects && list.map((ch) => <ChangeRow key={ch.path} change={ch} />)}
       {projects && changesByProject(list, projects).map((g) => (
         <div key={g.project ?? ''} data-testid="wsp-change-group" data-project={g.project ?? ''} style={{ marginBottom: 8 }}>
@@ -228,7 +228,7 @@ export function ChangesPanel({ project, id, editable, canWrite, onMerged, projec
       {merge.isSuccess && merge.data.pushed && (
         <div className="hint" data-testid="wsp-merge-pushed">This project follows a git remote, so {merge.data.branch} was pushed there. {merge.data.pull_request_url
           ? <a href={merge.data.pull_request_url} target="_blank" rel="noopener noreferrer" data-testid="wsp-merge-pull-request">Open the pull request</a>
-          : 'Open the pull request where the remote lives.'} Abandon the workspace once it is merged.</div>
+          : 'Open the pull request where the remote lives.'} Abandon the draft once it is merged.</div>
       )}
       {commit.isSuccess && <div className="hint" data-testid="wsp-committed">{commit.data.committed ? `Committed ${commit.data.sha?.slice(0, 8) ?? ''}.` : 'There was nothing to commit.'}</div>}
       {push.isSuccess && (
@@ -250,7 +250,7 @@ export function HistoryPanel({ project, id }: { project: string; id: string }) {
     <div data-testid="wsp-history">
       <ErrorBanner error={history.error ?? events.error} />
       <div className="hint" style={{ margin: '4px 0' }}>Commits</div>
-      {history.data?.length === 0 && <div className="empty">No commits in this workspace yet.</div>}
+      {history.data?.length === 0 && <div className="empty">No commits in this draft yet.</div>}
       {(history.data ?? []).map((c) => <div key={c.sha} className="grid-row" style={{ gap: 14 }} data-testid="wsp-commit-row"><span className="mono">{c.sha.slice(0, 8)}</span><span>{c.message}</span><span className="hint">{c.author}, {when(c.when)}</span></div>)}
       <div className="hint" style={{ margin: '12px 0 4px' }}>What happened</div>
       {(events.data ?? []).map((e, i) => <div key={i} data-testid="wsp-event" data-kind={e.kind}>{describeEvent(e)} <span className="muted">({when(e.at)})</span></div>)}
@@ -494,7 +494,7 @@ export function WorkspacePage() {
     return (
       <WorkspaceShell crumbs={crumbs}>
         <div className="pane" data-testid="wsp-merged">
-          <div className="empty">Merged into {project}{merged.sha ? ` as ${merged.sha.slice(0, 8)}` : ''}. The workspace is finished and its folder is gone. <Link to="/" data-testid="wsp-back">Back to the workspaces</Link></div>
+          <div className="empty">Merged into {project}{merged.sha ? ` as ${merged.sha.slice(0, 8)}` : ''}. The draft is finished and its folder is gone. <Link to="/" data-testid="wsp-back">Back to the workspaces</Link></div>
           <div className="hint" style={{ margin: '12px 0 4px' }}>Its builds</div>
           <BuildsPanel project={project} id={id} canWrite={canWrite} closed />
         </div>
@@ -512,14 +512,14 @@ export function WorkspacePage() {
     <WorkspaceShell crumbs={crumbs}>
       <div className="pane" data-testid="wsp-page" data-workspace={id} data-area={area ?? ''}>
         <ErrorBanner error={workspaces.error} />
-        {workspaces.data && !mine && <div className="empty" data-testid="wsp-missing">There is no workspace {id} in {project}. <Link to="/">Back to the workspaces</Link></div>}
+        {workspaces.data && !mine && <div className="empty" data-testid="wsp-missing">There is no draft {id} in {project}. <Link to="/">Back to the workspaces</Link></div>}
         {mine && (
           <DraftProvider project={project} id={id} kind={kind} canEdit={editable && canWrite}>
             <div className="page-head">
               <h1 className="page-title mono" data-testid="wsp-title">{mine.name}</h1>
               <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span className="hint" data-testid="wsp-owner">{mine.owner}{mine.mine ? ' (you)' : ''}, branch <span className="mono">{mine.branch}</span></span>
-                {!asking && <button type="button" className="btn" disabled={!mine.mine || !canWrite} title={!mine.mine ? 'A workspace is abandoned by its owner.' : undefined} data-testid="wsp-abandon" onClick={() => setAsking(true)}>Abandon</button>}
+                {!asking && <button type="button" className="btn" disabled={!mine.mine || !canWrite} title={!mine.mine ? 'A draft is abandoned by its owner.' : undefined} data-testid="wsp-abandon" onClick={() => setAsking(true)}>Abandon</button>}
                 {asking && (
                   <>
                     <span className="hint">Whatever was committed here and not merged is lost.</span>
@@ -536,7 +536,7 @@ export function WorkspacePage() {
                 <Link to={workspaceDraftPath(workspace, id)} data-testid="wsp-draft-all">Commit and merge them together</Link>
               </div>
             )}
-            {!editable && <div className="hint" data-testid="wsp-readonly">This is {mine.owner}'s workspace: you can read it, and only they edit and commit it.</div>}
+            {!editable && <div className="hint" data-testid="wsp-readonly">This is {mine.owner}'s draft: you can read it, and only they edit and commit it.</div>}
             <DraftChrome project={project} id={id} editable={editable} canWrite={canWrite} openTab={openTab} />
             <div className="row" style={{ gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <nav style={{ flex: '0 0 300px', minWidth: 240, display: 'grid', gap: 12 }} aria-label="The draft" data-testid="wsp-nav">

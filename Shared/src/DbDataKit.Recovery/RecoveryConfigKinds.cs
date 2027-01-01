@@ -39,7 +39,7 @@ public static class RecoveryConfigKinds
             "the console's configuration repository: a server that lost its copy is sent it again."),
         new(Instances, "The servers the console manages", "`instances.yaml`: each server's address, the trusted suite peer its certificate names and the ceiling of its roles.", false,
             "a copy of the console's volume."),
-        new(Projects, "The Workspace's projects", "each project as a git repository, and each workspace as a worktree of one. They are content, not settings, and a restore needs them.", false,
+        new(Projects, "The Workspace's projects", "each workspace as a git repository, and each draft as a worktree of one. They are content, not settings, and a restore needs them.", false,
             "each project's git history; push each project to a remote of your own."),
         new(StateSettings, "Settings kept in the state", "settings of the group kept in its state database, such as the outbound list and `require_signatures`.", false,
             "`state backup`."),

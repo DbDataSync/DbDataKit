@@ -117,7 +117,7 @@ test('a person makes a workspace, edits a file, reads the diff, commits, is told
   await page.getByTestId('wsp-commit').click()
   await expect(page.getByTestId('wsp-committed')).toContainText('Committed')
 
-  // ---- merge it: the project's own copy holds the file, and the workspace is finished
+  // ---- merge it: the project's own copy holds the file, and the draft is finished
   await expect(page.getByTestId('wsp-merge')).toBeEnabled()
   await page.getByTestId('wsp-merge').click()
   await expect(page.getByTestId('wsp-merged')).toBeVisible()

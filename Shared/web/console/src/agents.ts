@@ -59,7 +59,7 @@ export interface MemoryItem { id: string; kind: 'person' | 'work'; agent: string
 
 export interface Usage { byPerson: UsageRow[]; byAgent: UsageRow[]; install: UsageRow | null }
 
-/** Where a Build agent works (plan 27a AG14): a Build server, one of its projects and, for anything that changes files, the person's own workspace. */
+/** Where a Build agent works (plan 27a AG14): a Build server, one of its projects and, for anything that changes files, the person's own draft. */
 export interface BuildTarget { server: string; project: string; workspace?: string }
 export interface BuildTargets { servers: { id: string; name: string }[]; projects: { id: string }[] | null; workspaces: { id: string; name?: string; owned?: boolean }[] | null }
 
@@ -70,7 +70,7 @@ export function buildTarget(server: string, project: string, workspace: string):
 
 /** What the target says in a line: which server and project, and whether files can be changed. */
 export const targetLine = (t: BuildTarget | undefined): string =>
-  t ? `${t.server} / ${t.project}${t.workspace ? ` / workspace ${t.workspace}` : ' (read only: no workspace)'}` : 'the console'
+  t ? `${t.server} / ${t.project}${t.workspace ? ` / draft ${t.workspace}` : ' (read only: no draft)'}` : 'the console'
 
 const targetQuery = (server?: string, project?: string): string => {
   const q = new URLSearchParams()

@@ -80,7 +80,7 @@ public sealed partial class BacklogService(BacklogStore store, WorkflowDefinitio
     /// <summary>The priorities, lowest first.</summary>
     public static IReadOnlyList<string> Priorities { get; } = ["lowest", "low", "medium", "high", "highest"];
 
-    /// <summary>The kinds of link: to another item, or to a suite object, a workspace or a pull request.</summary>
+    /// <summary>The kinds of link: to another item, or to a suite object, a draft or a pull request.</summary>
     public static IReadOnlyList<string> LinkKinds { get; } = ["relates", "blocks", "duplicates", "object", "workspace", "pull-request"];
 
     /// <summary>What an <c>object</c> link may name (plan 27a BK05); the identity is the lineage graph's, or the other side's own.</summary>
@@ -489,7 +489,7 @@ public sealed partial class BacklogService(BacklogStore store, WorkflowDefinitio
 
     /// <summary>
     /// Links an item to another item (<c>relates</c>, <c>blocks</c>, <c>duplicates</c>: <paramref name="target"/> is the other item's id), to a suite object (<c>object</c>, with <paramref name="targetKind"/> one of <see cref="ObjectKinds"/> and the identity
-    /// the lineage graph or the other side uses), to a workspace (<c>workspace</c>) or to a pull request (<c>pull-request</c>, <c>owner/repo#12</c>). Null when the item has that link already. A member's act.
+    /// the lineage graph or the other side uses), to a draft (<c>workspace</c>) or to a pull request (<c>pull-request</c>, <c>owner/repo#12</c>). Null when the item has that link already. A member's act.
     /// </summary>
     public BacklogLinkRow? AddLink(BacklogPerson person, Guid itemId, string linkKind, string? targetKind, string target, string? label = null)
     {
@@ -497,7 +497,7 @@ public sealed partial class BacklogService(BacklogStore store, WorkflowDefinitio
         var item = Get(itemId);
         if (!LinkKinds.Contains(linkKind)) throw Refuse(BacklogProblem.Invalid, $"'{linkKind}' is not a kind of link ({string.Join(", ", LinkKinds)}).");
         target = (target ?? "").Trim();
-        if (target.Length == 0 || target.Length > 400) throw Refuse(BacklogProblem.Invalid, "A link names its target: an item's id, an object's identity, a workspace or a pull request.");
+        if (target.Length == 0 || target.Length > 400) throw Refuse(BacklogProblem.Invalid, "A link names its target: an item's id, an object's identity, a draft or a pull request.");
         string kind;
         if (linkKind is "relates" or "blocks" or "duplicates")
         {

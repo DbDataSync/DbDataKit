@@ -43,14 +43,14 @@ export async function buildHelperStory(page: Page): Promise<void> {
   await expect(page.getByTestId('build-helper-done')).toBeVisible()
   expect(installed).toEqual([{ server: 'build-1', project: 'sales' }])
 
-  // start a conversation on a project, in a workspace: the chat says where it works, and read only until a workspace is chosen
+  // start a conversation on a project, in a draft: the chat says where it works, and read only until a draft is chosen
   await page.goto('/agents?tab=chat')
   await page.getByTestId('chat-agent-select').selectOption('build-helper')
   await page.getByTestId('build-server').selectOption('build-1')
   await page.getByTestId('build-project').selectOption('sales')
-  await expect(page.getByTestId('chat-target-line')).toContainText('build-1 / sales (read only: no workspace)')
+  await expect(page.getByTestId('chat-target-line')).toContainText('build-1 / sales (read only: no draft)')
   await page.getByTestId('build-workspace').selectOption('ws1')
-  await expect(page.getByTestId('chat-target-line')).toContainText('workspace ws1')
+  await expect(page.getByTestId('chat-target-line')).toContainText('draft ws1')
   await page.getByTestId('chat-start').click()
   await expect(page.getByTestId('chat-conversation')).toBeVisible()
   expect(started).toEqual([{ agent: 'build-helper', server: 'build-1', project: 'sales', workspace: 'ws1' }])
