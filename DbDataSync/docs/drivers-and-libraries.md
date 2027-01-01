@@ -267,6 +267,10 @@ the shared tables, but Sync's readers and writers do not carry their values. Pro
 "Sync does not replicate interval columns (interval); leave the column out, or give it a transform that reads it as text". Leave it out of the
 mapping, or add a transform that reads it as text.
 
+**JDBC sources are off by default.** A build of Sync leaves out the JDBC driver and its IKVM runtime (about 4 GB of packages). A `driver.yaml`
+whose `base` is `DbDataKit.Sync.Drivers.Jdbc.JdbcGenericDriver` does not load, and a run on a connection that uses it fails with "the JDBC driver is
+not in this build". To have it, build with `-p:SkipJdbc=false` or `DBDATAKIT_TEST_SKIP_JDBC=false`.
+
 **The JDBC driver reads PostgreSQL's names.** pgJDBC reports PostgreSQL's catalog names (`int4`, `bytea`, `timestamptz`), and the JDBC driver
 reads and writes them through the same table as the PostgreSQL driver: a `bytea` column is provisioned as `bytea`, a `varchar` with no length as
 `text`.

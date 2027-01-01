@@ -59,7 +59,7 @@ public sealed partial class SyncProjectKind(SyncPackageSettings? settings = null
             "columnMappings: []", "relationships: []", "scripts: {}", "hooks: {}", "provisioning: {}", "verification: []", "defaultSegmenting: []", "primaryKey: []",
             "sourceColumns:", "- name: id", "  nativeType: bigint", "  isPrimaryKey: true", "  keyOrdinal: 1", "targetColumns:", "- name: id", "  nativeType: bigint", "  isPrimaryKey: true", "  keyOrdinal: 1", "relationshipColumns: {}", "");
         var readme = $"# {title ?? id}\n\nA replication set of Sync. `config/replications/<name>/task.yaml` is a replication, `table-mappings/` its mappings (with the cache of the columns they read and write), `config/connections/` the connections by reference:\n"
-            + "a connection holds the name of its secret (`password_secret: secret:dbdatakit:sync:connection:<name>`), never a password. Edit in a workspace, check, merge, publish to a Runner; the connections are bound there.\n"
+            + "a connection holds the name of its secret (`password_secret: secret:dbdatakit:sync:connection:<name>`), never a password. Edit in a draft, check, merge, publish to a Runner; the connections are bound there.\n"
             + "`config/scripts/` holds the C# scripts a mapping can name (`<name>.yaml` the manifest, `<name>.csx` the code); the Scripts tab compiles and tests one against generated input, offline.\n";
         var scriptManifest = string.Join("\n", "schemaVersion: 1", "name: upper-name", "kind: sqlColumnExpression", "language: CSharp",
             "description: Upper-cases the Name column. A starting point; a mapping uses it once its column names it.", "parameters: []", "enabled: true", "");

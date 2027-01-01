@@ -126,7 +126,7 @@ export function workspaceViewsClient(files: FilesApi, options: WorkspaceViewsOpt
     open: (kind, name) => wrap(async (): Promise<OpenedDocument> => {
       const file = await find(kind, name)
       const read = file ? await files.read(file.path) : null
-      if (!file || !read) throw new ViewsClientError('not_found', `There is no ${kind} '${name}' in this workspace (${pathOf(kind, name)}).`)
+      if (!file || !read) throw new ViewsClientError('not_found', `There is no ${kind} '${name}' in this draft (${pathOf(kind, name)}).`)
       const checked = validateText(read.content, { kind, file: file.path })
       return { name, kind, text: read.content, version: read.hash, document: checked.document, diagnostics: checked.diagnostics }
     }),
@@ -153,7 +153,7 @@ export function workspaceViewsClient(files: FilesApi, options: WorkspaceViewsOpt
     }),
     delete: (kind, name) => wrap(async () => {
       const file = await find(kind, name)
-      if (!file) throw new ViewsClientError('not_found', `There is no ${kind} '${name}' in this workspace.`)
+      if (!file) throw new ViewsClientError('not_found', `There is no ${kind} '${name}' in this draft.`)
       await files.remove(file.path, file.hash)
     }),
     preview: (request) => (options.rows ? options.rows.preview(request) : Promise.reject(unavailable())),

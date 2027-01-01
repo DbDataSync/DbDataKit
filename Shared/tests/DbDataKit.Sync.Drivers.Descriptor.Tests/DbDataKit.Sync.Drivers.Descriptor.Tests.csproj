@@ -3,4 +3,8 @@
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataKit.Sync.Drivers.Descriptor\DbDataKit.Sync.Drivers.Descriptor.csproj" />
   </ItemGroup>
+  <!-- The IKVM runtime test restores the IKVM packages, so it is built only when JDBC is on (root Directory.Build.props). -->
+  <ItemGroup Condition="'$(SkipJdbc)' == 'true'">
+    <Compile Remove="DriverLibrariesPartTests.Ikvm.cs" />
+  </ItemGroup>
 </Project>

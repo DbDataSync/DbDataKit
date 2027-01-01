@@ -32,14 +32,14 @@ public static class WorkspaceFiles
         if (path.Length > MaxPathChars) throw new WorkspaceFileException($"A path is at most {MaxPathChars} characters.", 400);
         if (path.Any(char.IsControl)) throw new WorkspaceFileException("A path has no control characters.", 400);
         if (path.Contains('\\') || path.Contains(':')) throw new WorkspaceFileException("A path is written with '/' and has no drive or ':' in it.", 400);
-        if (path.StartsWith('/')) throw new WorkspaceFileException("A path is relative to the workspace, so it does not start with '/'.", 400);
+        if (path.StartsWith('/')) throw new WorkspaceFileException("A path is relative to the draft, so it does not start with '/'.", 400);
         var parts = path.Split('/');
         if (parts.Length > MaxDepth) throw new WorkspaceFileException($"A path is at most {MaxDepth} folders deep.", 400);
         foreach (var part in parts)
         {
             if (part.Length == 0) throw new WorkspaceFileException("A path has no empty part ('//' or a trailing '/').", 400);
-            if (part is "." or "..") throw new WorkspaceFileException("A path stays inside the workspace: no '.' or '..' parts.", 400);
-            if (part.TrimEnd(' ', '.').Equals(".git", StringComparison.OrdinalIgnoreCase)) throw new WorkspaceFileException("Git's own files (.git) are not files of the workspace.", 403);
+            if (part is "." or "..") throw new WorkspaceFileException("A path stays inside the draft: no '.' or '..' parts.", 400);
+            if (part.TrimEnd(' ', '.').Equals(".git", StringComparison.OrdinalIgnoreCase)) throw new WorkspaceFileException("Git's own files (.git) are not files of the draft.", 403);
             if (part.EndsWith(' ') || part.EndsWith('.')) throw new WorkspaceFileException("A part of a path does not end with a space or a '.'.", 400);
         }
         return string.Join('/', parts);
@@ -51,13 +51,13 @@ public static class WorkspaceFiles
         var relative = Normalize(path);
         var rootFull = Path.GetFullPath(root);
         var full = Path.GetFullPath(Path.Combine(rootFull, relative.Replace('/', Path.DirectorySeparatorChar)));
-        if (!full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new WorkspaceFileException("A path stays inside the workspace.", 400);
+        if (!full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new WorkspaceFileException("A path stays inside the draft.", 400);
         var at = rootFull;
         foreach (var part in relative.Split('/'))
         {
             at = Path.Combine(at, part);
             FileSystemInfo info = Directory.Exists(at) ? new DirectoryInfo(at) : new FileInfo(at);
-            if (info.LinkTarget is not null) throw new WorkspaceFileException($"'{relative}' goes through a symbolic link, which a workspace does not follow.", 403);
+            if (info.LinkTarget is not null) throw new WorkspaceFileException($"'{relative}' goes through a symbolic link, which a draft does not follow.", 403);
         }
         return full;
     }
@@ -89,7 +89,7 @@ public static class WorkspaceFiles
     public static string Read(string root, string path)
     {
         var full = Resolve(root, path);
-        if (!File.Exists(full)) throw new WorkspaceFileException($"There is no file '{Normalize(path)}' in this workspace.", 404);
+        if (!File.Exists(full)) throw new WorkspaceFileException($"There is no file '{Normalize(path)}' in this draft.", 404);
         var length = new FileInfo(full).Length;
         if (length > MaxFileBytes) throw new WorkspaceFileException($"'{Normalize(path)}' is {length} bytes; a file is shown and edited up to {MaxFileBytes}.", 413);
         var bytes = File.ReadAllBytes(full);
@@ -106,7 +106,7 @@ public static class WorkspaceFiles
         if (Utf8.GetByteCount(content) > MaxFileBytes) throw new WorkspaceFileException($"A file is at most {MaxFileBytes} bytes.", 413);
         if (Directory.Exists(full)) throw new WorkspaceFileException($"'{Normalize(path)}' is a folder.", 409);
         var isNew = !File.Exists(full);
-        if (isNew && List(root).Count >= MaxFiles) throw new WorkspaceFileException($"A workspace holds at most {MaxFiles} files.", 413);
+        if (isNew && List(root).Count >= MaxFiles) throw new WorkspaceFileException($"A draft holds at most {MaxFiles} files.", 413);
         // a file where a folder is needed: the part of the path that is a file is named
         var rootFull = Path.GetFullPath(root);
         for (var parent = Path.GetDirectoryName(full); parent is not null && parent.Length > rootFull.Length; parent = Path.GetDirectoryName(parent))
@@ -121,7 +121,7 @@ public static class WorkspaceFiles
     {
         var source = Resolve(root, from);
         var target = Resolve(root, to);
-        if (!File.Exists(source)) throw new WorkspaceFileException($"There is no file '{Normalize(from)}' in this workspace.", 404);
+        if (!File.Exists(source)) throw new WorkspaceFileException($"There is no file '{Normalize(from)}' in this draft.", 404);
         if (File.Exists(target) || Directory.Exists(target)) throw new WorkspaceFileException($"'{Normalize(to)}' is taken; delete or move it first.", 409);
         var rootFull = Path.GetFullPath(root);
         for (var parent = Path.GetDirectoryName(target); parent is not null && parent.Length > rootFull.Length; parent = Path.GetDirectoryName(parent))
@@ -135,7 +135,7 @@ public static class WorkspaceFiles
     public static void Delete(string root, string path)
     {
         var full = Resolve(root, path);
-        if (!File.Exists(full)) throw new WorkspaceFileException($"There is no file '{Normalize(path)}' in this workspace.", 404);
+        if (!File.Exists(full)) throw new WorkspaceFileException($"There is no file '{Normalize(path)}' in this draft.", 404);
         File.SetAttributes(full, FileAttributes.Normal);
         File.Delete(full);
         Prune(root, Path.GetDirectoryName(full)!);

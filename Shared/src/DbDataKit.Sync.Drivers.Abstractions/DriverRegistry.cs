@@ -12,6 +12,10 @@ public sealed class DriverRegistry
 {
     private readonly Dictionary<string, IDriver> _drivers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<IChangeReader>> _hostReaders = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _unavailable = new(StringComparer.Ordinal);
+
+    /// <summary>Keeps why a driver that is installed could not be loaded, so that <see cref="Get"/> can say it.</summary>
+    public void RegisterUnavailable(string driverType, string reason) => _unavailable[driverType] = reason;
 
     /// <param name="hostReaders">
     /// Readers the *host* supplies for this driver rather than the driver supplying itself — the
@@ -54,7 +58,8 @@ public sealed class DriverRegistry
     public IDriver Get(string driverType) =>
         _drivers.TryGetValue(driverType, out var driver)
             ? driver
-            : throw new InvalidOperationException($"No driver registered for '{driverType}'.");
+            : throw new InvalidOperationException($"No driver registered for '{driverType}'." +
+                (_unavailable.TryGetValue(driverType, out var reason) ? " " + reason : ""));
 
     public bool TryGet(string driverType, [NotNullWhen(true)] out IDriver? driver) =>
         _drivers.TryGetValue(driverType, out driver);

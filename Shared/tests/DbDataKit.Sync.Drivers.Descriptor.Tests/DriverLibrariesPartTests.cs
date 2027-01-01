@@ -11,7 +11,7 @@ namespace DbDataKit.Sync.Drivers.Descriptor.Tests;
 /// driver without a feed, without the SDK and without writing a byte under the view. The packages come from the machine's NuGet folder, which is a feed (as <see cref="DriverFixtures"/> does).
 /// </summary>
 [Trait("Category", "Integration")]
-public sealed class DriverLibrariesPartTests : IDisposable
+public sealed partial class DriverLibrariesPartTests : IDisposable
 {
     private const string LibraryId = "Microsoft.Data.Sqlite";
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"dbdatasync-part-test-{Guid.NewGuid():N}");
@@ -184,27 +184,6 @@ public sealed class DriverLibrariesPartTests : IDisposable
 
         Assert.Equal(before, DriverLibrariesPart.Snapshot(view));
         Assert.True(Directory.Exists(Path.Combine(Scratch, "drivers", "fixture-driver", "compiled")));
-    }
-
-    [Fact]
-    public async Task TheIkvmRuntimeOfAJdbcDriverIsRestoredIntoThePartAndLoadsFromAReadOnlyView()
-    {
-        var ikvm = KnownLibraries.TryGetById("ikvm")!;
-        WriteLibrary("ikvm", ikvm.PackageId, ikvm.PinnedVersion);
-
-        // IKVM's closure needs packages the machine's folder may not have: the public feed, as `library install` uses
-        var index = await DriverLibrariesPart.BuildAsync(Repo, Part, Platform);
-
-        Assert.Contains(index.Entries.Single().Packages, p => p.StartsWith("IKVM ", StringComparison.Ordinal));
-        Assert.Contains(index.Entries.Single().Packages, p => p.StartsWith("IKVM.Image.Runtime." + Platform, StringComparison.OrdinalIgnoreCase));
-        var view = ViewOf(Part);
-        var before = DriverLibrariesPart.Snapshot(view);
-
-        var libraries = new LibraryRegistry(view).LoadAll();
-
-        Assert.Empty(libraries.NotRestored);
-        Assert.Contains("ikvm", libraries.Installed.Keys);
-        Assert.Equal(before, DriverLibrariesPart.Snapshot(view));
     }
 }
 

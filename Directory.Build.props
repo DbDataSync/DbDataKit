@@ -5,10 +5,11 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <!-- Fast verifier runs (docs/testing-environment.md, "Fast verifier runs"): SkipJdbc leaves JDBC/IKVM out of the Sync API, the TaskRunner and the API tests
-       (about 3.5 GB of IKVM packages and a 300 MB JRE image per test bin). Off unless asked for: -p:SkipJdbc=true or DBDATAKIT_TEST_SKIP_JDBC=true. -->
+  <!-- JDBC is left out of every build unless asked for (docs/testing-environment.md, "Building with JDBC"): the IKVM packages it needs are about 4 GB.
+       Turn it on with -p:SkipJdbc=false or DBDATAKIT_TEST_SKIP_JDBC=false. -->
   <PropertyGroup>
-    <SkipJdbc Condition="'$(SkipJdbc)'=='' and '$(DBDATAKIT_TEST_SKIP_JDBC)'=='true'">true</SkipJdbc>
+    <SkipJdbc Condition="'$(SkipJdbc)'=='' and '$(DBDATAKIT_TEST_SKIP_JDBC)'=='false'">false</SkipJdbc>
+    <SkipJdbc Condition="'$(SkipJdbc)'==''">true</SkipJdbc>
   </PropertyGroup>
   <!-- Analyzer trial (trial branch only): -p:CodeQualityTrial=true adds the async, threading and disposal analyzers and the trial's severities
        (codequality-trial/trial.globalconfig). Run it with codequality-trial/run.sh, which also turns warnings-as-errors off for that build. -->
