@@ -699,7 +699,7 @@ This triage came from each subject's task rows and open designs, some read in fu
 | `ACTIONS-2`, `SUBSCRIPTIONS-1`, `KNOWLEDGE-3`, `KNOWLEDGE-4`, `KNOWLEDGE-12` | they refer to definitions, or bind slots, by names that gain a deployment |
 | `AGENTS-2` (model providers and usage per channel) | whether the console's `bindings.yml` (delivery and model slots) stays keyed by channel once deployments replace `bindings.yaml` |
 | `MASTERDATA-7` (a picker of drafts per channel and preview) | drafts are kept per deployment |
-| `RUNNER-1` (a concurrency limit per connection copy) | requirement D14 keeps a copy per deployment and revision, so the limit needs a key that spans them |
+| `RUNNER-1` (a concurrency limit per connection copy) | deployments share a named connection (requirement D14), so the limit counts the runs of every deployment that uses it |
 | `SYNC-1`, `SYNC-3` | how their connection slots are bound, and their deploy addresses, change |
 | `TRUSTZONES-9` | a Runner task publishes a definition outside any deployment; decide whether that stays |
 | `REPORTCATALOGS-2`, `-3` | `REPORTCATALOGS-2` binds its slots in `bindings.yaml`, keeps snapshots per channel, and is built in the same pull request as `TRUSTZONES-9` |
