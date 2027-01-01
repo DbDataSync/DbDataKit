@@ -108,11 +108,11 @@ public sealed partial class WorkspaceBuilds : IDisposable
         if (kind != ProjectKindNames.App) return RequestArtifact(project, kind, workspace, requestedBy);
         var readiness = Readiness();
         if (!readiness.Ready) throw new WorkspaceBuildException(string.Join(" ", readiness.Problems), 409);
-        var root = workspaces.RootOf(workspace);
+        var root = project.FolderIn(workspaces.RootOf(workspace));
         if (!File.Exists(Path.Combine(root, "app.yaml"))) throw new WorkspaceBuildException("This draft has no app.yaml, so there is nothing to build. An app project has its manifest, app.yaml, at the top.", 409);
 
         var current = settings();
-        var (commit, dirty) = Head(root);
+        var (commit, dirty) = Head(workspaces.RootOf(workspace));
         var row = store.RequestBuild(project.Id, workspace.Id, requestedBy, commit);
         lock (running)
         {
@@ -130,8 +130,8 @@ public sealed partial class WorkspaceBuilds : IDisposable
     {
         var projectKind = kinds.Find(kind) ?? throw new WorkspaceBuildException($"This server does not know the kind '{kind}' ({string.Join(", ", kinds.Names)}).", 409);
         if (!projectKind.Produces) throw new WorkspaceBuildException($"A {kind} project is not built here: it is checked, and has nothing to publish.", 409);
-        var root = workspaces.RootOf(workspace);
-        var (commit, dirty) = Head(root);
+        var root = project.FolderIn(workspaces.RootOf(workspace));
+        var (commit, dirty) = Head(workspaces.RootOf(workspace));
         var row = store.RequestBuild(project.Id, workspace.Id, requestedBy, commit);
         lock (running)
         {

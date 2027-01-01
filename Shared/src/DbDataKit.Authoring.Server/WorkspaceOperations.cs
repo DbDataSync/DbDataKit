@@ -18,7 +18,14 @@ public sealed record ProjectListInput;
 /// <param name="Title">Its title, if it has one.</param>
 /// <param name="Workspaces">How many drafts of it exist now.</param>
 /// <param name="Created">When it was made or added.</param>
-public sealed record ProjectSummary(string Id, string Kind, string? Title, int Workspaces, DateTimeOffset Created);
+public sealed record ProjectSummary(string Id, string Kind, string? Title, int Workspaces, DateTimeOffset Created)
+{
+    /// <summary>The workspace (the git repository) the project is a folder of; its drafts are the workspace's.</summary>
+    public string? Workspace { get; init; }
+
+    /// <summary>The project's folder in the workspace's repository; <c>.</c> for the root.</summary>
+    public string? Path { get; init; }
+}
 
 /// <summary>The projects this server hosts.</summary>
 public sealed record ProjectList(IReadOnlyList<ProjectSummary> Projects);
@@ -28,7 +35,9 @@ public sealed record ProjectCreateInput(
     [property: Description("The new project's id: lower-case letters, digits and '-', starting with a letter.")] string Project,
     [property: Description("Its kind: app (the default), build, store, sync, integration or agent.")] string? Kind = null,
     [property: Description("A title people read.")] string? Title = null,
-    [property: Description("A template of that kind to start from; the kind's own starter when left out.")] string? Template = null);
+    [property: Description("A template of that kind to start from; the kind's own starter when left out.")] string? Template = null,
+    [property: Description("The workspace (git repository) to put the project in: one this server hosts gets the project as a new folder, a new name makes that workspace. Left out: a new workspace of the project's name, with the project at its root.")] string? Workspace = null,
+    [property: Description("The project's folder in the workspace; its name when left out (the root for a new workspace of its own name).")] string? Path = null);
 
 /// <summary>The input of an operation on the drafts of one project.</summary>
 public sealed record ProjectInput([property: Description("The project's id, as project list gives it.")] string Project);
@@ -300,16 +309,21 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         (_, _, _) =>
         {
             var drafts = store.Workspaces().GroupBy(w => w.Project).ToDictionary(g => g.Key, g => g.Count());
-            return Task.FromResult(new ProjectList([.. store.Projects().Select(p => Summary(p, drafts.GetValueOrDefault(p.Id)))]));
+            return Task.FromResult(new ProjectList([.. projects.Projects().Select(p => Summary(p, drafts.GetValueOrDefault(p.Workspace.Id)))]));
         })
     {
         Text = list => list.Projects.Count == 0 ? "This server hosts no project." : string.Join('\n', list.Projects.Select(p => $"{p.Id}  {p.Kind}")),
     };
 
-    public Operation<ProjectCreateInput, ProjectSummary> ProjectCreate => new("project", "create", "Makes a new project of a kind: a git repository on this server with the kind's starter as its first commit",
+    public Operation<ProjectCreateInput, ProjectSummary> ProjectCreate => new("project", "create", "Makes a new project of a kind, as a folder of a workspace (a git repository on this server) with the kind's starter, committed",
         EffectClass.RepoFilesOnly, (caller, input, _) =>
         {
-            try { return Task.FromResult(Summary(projects.Create(input.Project, input.Kind ?? ProjectKindNames.App, input.Title, AuthorOf(caller), caller.Person, input.Template), 0)); }
+            try
+            {
+                var made = projects.Create(input.Project, input.Kind ?? ProjectKindNames.App, input.Title, AuthorOf(caller), caller.Person, input.Template, input.Workspace, input.Path);
+                var drafts = store.Workspaces().Count(w => w.Project == made.Id);
+                return Task.FromResult(projects.FindHosted(input.Project) is { } hosted ? Summary(hosted, drafts) : Summary(made, drafts));
+            }
             catch (WorkspaceProjectException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
@@ -322,7 +336,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         (caller, input, _) =>
         {
             var hosted = Project(input.Project);
-            return Task.FromResult(new WorkspaceList([.. workspaces.List(hosted.Id).Select(w => Summary(w, caller))]));
+            return Task.FromResult(new WorkspaceList([.. workspaces.List(hosted.Workspace).Select(w => Summary(w, caller))]));
         })
     {
         Needs = [Need.On("project", (ProjectInput i) => i.Project, role: OperationRoles.Viewer)],
@@ -334,7 +348,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         {
             var hosted = Project(input.Project);
             Workspace made;
-            try { made = workspaces.Create(hosted.Id, hosted.Root, caller.Person, NameOf(caller), input.Name); }
+            try { made = workspaces.Create(hosted.Workspace, hosted.Root, caller.Person, NameOf(caller), input.Name); }
             catch (ArgumentException ex) { throw new OperationFailedException(ex.Message, ex); }
             catch (GitWorktreeException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
             Told("created", made, caller, made.Branch);
@@ -446,10 +460,10 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         async (_, input, cancellation) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
-            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var kindName = hosted.Kind;
             var kind = projects.Kinds.Find(kindName)
                 ?? throw new OperationFailedException($"The project '{hosted.Id}' is of a kind this server does not know ({kindName}).") { Reason = OperationFailures.Conflict };
-            var found = await DraftCheck.RunAsync(kind, workspaces.RootOf(workspace), cancellation).ConfigureAwait(false);
+            var found = await DraftCheck.RunAsync(kind, hosted.FolderIn(workspaces.RootOf(workspace)), cancellation).ConfigureAwait(false);
             return new WorkspaceCheck(kind.Name, !found.Any(d => d.IsError), [.. found.Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line))]);
         })
     {
@@ -463,18 +477,18 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         async (caller, input, cancellation) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
-            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var kindName = hosted.Kind;
             if (kindName == ProjectKindNames.Build)
             {
                 var build = projects.Kinds.Find(kindName) as BuildProjectKind
                     ?? throw new OperationFailedException("This server runs no Build tests.") { Reason = OperationFailures.Conflict };
-                try { return BuildTestReport.Of(await build.RunTestsAsync(workspaces.RootOf(workspace), cancellation).ConfigureAwait(false)); }
+                try { return BuildTestReport.Of(await build.RunTestsAsync(hosted.FolderIn(workspaces.RootOf(workspace)), cancellation).ConfigureAwait(false)); }
                 catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
             }
             if (kindName != ProjectKindNames.Integration)
                 throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a Build or an integration project's tests run here.") { Reason = OperationFailures.Conflict };
             if (tests is null) throw new OperationFailedException("This server runs no integration tests.") { Reason = OperationFailures.Conflict };
-            var report = await tests.RunAsync(workspaces.RootOf(workspace), hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
+            var report = await tests.RunAsync(hosted.FolderIn(workspaces.RootOf(workspace)), hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
             return new WorkspaceTestRun(report.Ok, report.Message, report.Isolation,
                 [.. report.Tests.Select(t => new WorkspaceTestLine(t.File, t.Passed, t.Message, (long)t.Elapsed.TotalMilliseconds))],
                 [.. report.Diagnostics.Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line))]);
@@ -489,8 +503,8 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         "Runs the scripted test conversations of an agent project's draft, with the model's replies written in each file, so no model is called: each turn's calls, answer, the knowledge the model was given and whether its checks held", EffectClass.OfflineOnly,
         async (_, input, cancellation) =>
         {
-            var (_, workspace) = AgentDraft(input.Project, input.Workspace);
-            var project = AgentProject.Read(AgentProjectKind.ReadFiles(workspaces.RootOf(workspace)));
+            var (hosted, workspace) = AgentDraft(input.Project, input.Workspace);
+            var project = AgentProject.Read(AgentProjectKind.ReadFiles(hosted.FolderIn(workspaces.RootOf(workspace))));
             var chosen = project.Conversations.Where(c => input.Path is null || c.File == input.Path).ToList();
             if (input.Path is not null && chosen.Count == 0) throw new OperationFailedException($"The draft has no conversation file '{input.Path}'.") { Reason = OperationFailures.NotFound };
             var runs = new List<ConversationRun>();
@@ -517,8 +531,8 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         "Says what a knowledge file of an agent project's draft is about and which of its agents it reaches: given from the start, given once the work touches its subject, found by search, or not at all", EffectClass.OfflineOnly,
         (_, input, _) =>
         {
-            var (_, workspace) = AgentDraft(input.Project, input.Workspace);
-            var files = new Dictionary<string, string>(AgentProjectKind.ReadFiles(workspaces.RootOf(workspace)), StringComparer.Ordinal);
+            var (hosted, workspace) = AgentDraft(input.Project, input.Workspace);
+            var files = new Dictionary<string, string>(AgentProjectKind.ReadFiles(hosted.FolderIn(workspaces.RootOf(workspace))), StringComparer.Ordinal);
             string path;
             try { path = WorkspaceFiles.Normalize(input.Path); }
             catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
@@ -550,10 +564,10 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         (_, input, _) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
-            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var kindName = hosted.Kind;
             var build = projects.Kinds.Find(kindName) as BuildProjectKind
                 ?? throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; the support matrix is a Build project's.") { Reason = OperationFailures.Conflict };
-            try { return Task.FromResult(build.SupportMatrix(workspaces.RootOf(workspace))); }
+            try { return Task.FromResult(build.SupportMatrix(hosted.FolderIn(workspaces.RootOf(workspace)))); }
             catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
         })
     {
@@ -569,10 +583,10 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         (_, input, _) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
-            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var kindName = hosted.Kind;
             var build = projects.Kinds.Find(kindName) as BuildProjectKind
                 ?? throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; a model's columns are a Build project's.") { Reason = OperationFailures.Conflict };
-            try { return Task.FromResult(new ModelColumns(build.ColumnTypes(workspaces.RootOf(workspace), input.Connection, input.Columns))); }
+            try { return Task.FromResult(new ModelColumns(build.ColumnTypes(hosted.FolderIn(workspaces.RootOf(workspace)), input.Connection, input.Columns))); }
             catch (ProjectKindUnavailableException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
             catch (ArgumentException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
         })
@@ -587,11 +601,11 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         async (caller, input, cancellation) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
-            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var kindName = hosted.Kind;
             if (kindName != ProjectKindNames.Sync)
                 throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only a sync project's scripts are tested here.") { Reason = OperationFailures.Conflict };
             if (scriptTests is null) throw new OperationFailedException("This server tests no Sync scripts.") { Reason = OperationFailures.Conflict };
-            var report = await scriptTests.RunAsync(workspaces.RootOf(workspace), input.Name, input.Rows ?? DbDataKit.Sync.Scripting.ScriptSampleTest.DefaultRows, hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
+            var report = await scriptTests.RunAsync(hosted.FolderIn(workspaces.RootOf(workspace)), input.Name, input.Rows ?? DbDataKit.Sync.Scripting.ScriptSampleTest.DefaultRows, hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
             var o = report.Outcome;
             return new WorkspaceScriptTest(report.Ok, report.Message, report.Isolation, input.Name, o?.Kind ?? "", o?.Source ?? "",
                 [.. (o?.Cases ?? []).Select(c => new WorkspaceScriptCase(c.Input, c.Output, c.Note))], o?.Log ?? [], o?.Error);
@@ -605,8 +619,8 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public Operation<WorkspaceInput, WorkspaceFileList> FileList => new("file", "list", "Lists the files of a draft with their sizes", EffectClass.OfflineOnly,
         (_, input, _) =>
         {
-            var (_, workspace) = Draft(input.Project, input.Workspace);
-            var files = WorkspaceFiles.List(workspaces.RootOf(workspace));
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            var files = WorkspaceFiles.List(hosted.FolderIn(workspaces.RootOf(workspace)));
             return Task.FromResult(new WorkspaceFileList([.. files.Select(f => new WorkspaceFileLine(f.Path, f.Size))], files.Count >= WorkspaceFiles.MaxFiles));
         })
     {
@@ -617,8 +631,8 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public Operation<FileInput, FileText> FileRead => new("file", "read", "Reads the text of one file of a draft", EffectClass.OfflineOnly,
         (_, input, _) =>
         {
-            var (_, workspace) = Draft(input.Project, input.Workspace);
-            try { return Task.FromResult(new FileText(WorkspaceFiles.Normalize(input.Path), WorkspaceFiles.Read(workspaces.RootOf(workspace), input.Path))); }
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            try { return Task.FromResult(new FileText(WorkspaceFiles.Normalize(input.Path), WorkspaceFiles.Read(hosted.FolderIn(workspaces.RootOf(workspace)), input.Path))); }
             catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
@@ -629,10 +643,10 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public Operation<FileWriteInput, FileWritten> FileWrite => new("file", "write", "Writes the whole text of one file of the caller's own draft, making it when it is new; a save is not history, the commit is",
         EffectClass.RepoFilesOnly, (caller, input, _) =>
         {
-            var (_, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
+            var (hosted, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
             try
             {
-                var made = WorkspaceFiles.Write(workspaces.RootOf(workspace), input.Path, input.Content);
+                var made = WorkspaceFiles.Write(hosted.FolderIn(workspaces.RootOf(workspace)), input.Path, input.Content);
                 var path = WorkspaceFiles.Normalize(input.Path);
                 Told("file-written", workspace, caller, path);
                 return Task.FromResult(new FileWritten(path, made, System.Text.Encoding.UTF8.GetByteCount(input.Content)));
@@ -657,7 +671,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public Operation<RecordingAddInput, FileWritten> RecordingAdd => new("recording", "add", "Adds a recording of an outside API (an http-recording/1 file, such as a Runner's recorded run gives) to the tests of the caller's own draft",
         EffectClass.RepoFilesOnly, (caller, input, _) =>
         {
-            var (_, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
+            var (hosted, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
             string path;
             try { path = WorkspaceFiles.Normalize(input.Path); }
             catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
@@ -667,7 +681,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (DbDataKit.Jobs.Testing.RecordingException ex) { throw new OperationFailedException(ex.Message + " Nothing was written.", ex); }
             try
             {
-                var made = WorkspaceFiles.Write(workspaces.RootOf(workspace), path, input.Content);
+                var made = WorkspaceFiles.Write(hosted.FolderIn(workspaces.RootOf(workspace)), path, input.Content);
                 Told("file-written", workspace, caller, path);
                 return Task.FromResult(new FileWritten(path, made, System.Text.Encoding.UTF8.GetByteCount(input.Content)));
             }
@@ -684,10 +698,10 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public Operation<FileInput, FileDeleted> FileDelete => new("file", "delete", "Deletes one file of the caller's own draft", EffectClass.RepoFilesOnly,
         (caller, input, _) =>
         {
-            var (_, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
+            var (hosted, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
             try
             {
-                WorkspaceFiles.Delete(workspaces.RootOf(workspace), input.Path);
+                WorkspaceFiles.Delete(hosted.FolderIn(workspaces.RootOf(workspace)), input.Path);
                 var path = WorkspaceFiles.Normalize(input.Path);
                 Told("file-deleted", workspace, caller, path);
                 return Task.FromResult(new FileDeleted(path));
@@ -705,7 +719,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         EffectClass.RepoFilesOnly, (caller, input, _) =>
         {
             var (hosted, workspace) = Draft(input.Project, input.Workspace);
-            try { return Task.FromResult(Summary(builds.Request(hosted, store.FindProject(hosted.Id)!.Kind, workspace, caller.Person), null)); }
+            try { return Task.FromResult(Summary(builds.Request(hosted, hosted.Kind, workspace, caller.Person), null)); }
             catch (WorkspaceBuildException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
@@ -740,7 +754,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     private (AuthoringProject Project, Workspace Workspace) AgentDraft(string project, string id)
     {
         var (hosted, workspace) = Draft(project, id);
-        var kind = store.FindProject(hosted.Id)?.Kind ?? "";
+        var kind = hosted.Kind;
         return kind == AgentProjectKind.KindName ? (hosted, workspace)
             : throw new OperationFailedException($"The project '{hosted.Id}' is a {kind} project; this is an agent project's.") { Reason = OperationFailures.Conflict };
     }
@@ -751,7 +765,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     private (AuthoringProject Project, Workspace Workspace) Draft(string project, string id)
     {
         var hosted = Project(project);
-        var workspace = workspaces.Find(hosted.Id, id) ?? throw new OperationFailedException($"The project {hosted.Id} has no draft '{id}'.") { Reason = OperationFailures.NotFound };
+        var workspace = workspaces.Find(hosted.Workspace, id) ?? throw new OperationFailedException($"The project {hosted.Id} has no draft '{id}'.") { Reason = OperationFailures.NotFound };
         return (hosted, workspace);
     }
 
@@ -767,7 +781,10 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         Reason = status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, 413 => OperationFailures.TooLarge, _ => null },
     };
 
-    private static ProjectSummary Summary(WorkspaceProjectRow p, int drafts) => new(p.Id, p.Kind, p.Title, drafts, p.CreatedAt);
+    private static ProjectSummary Summary(WorkspaceProjectRow p, int drafts) => new(p.Id, p.Kind, p.Title, drafts, p.CreatedAt) { Workspace = p.Id };
+
+    private static ProjectSummary Summary(HostedProject p, int drafts) =>
+        new(p.Project.Name, p.Project.Kind, p.Workspace.Id == p.Project.Name ? p.Workspace.Title : null, drafts, p.Workspace.CreatedAt) { Workspace = p.Workspace.Id, Path = p.Project.Path };
 
     private static WorkspaceSummary Summary(Workspace w, OperationCaller caller) => new(w.Project, w.Id, w.Name, w.OwnerName, w.Owner == caller.Person, w.Branch, w.Base, w.Created);
 

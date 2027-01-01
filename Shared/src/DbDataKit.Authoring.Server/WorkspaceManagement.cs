@@ -105,11 +105,20 @@ public static class WorkspaceManagement
             // a token with no role on the server and none on any project reads nothing; one scoped to some projects lists those and no others
             if (ManagementAuthorization.Authorize(token, ServerRole.Viewer) is { Allowed: false } refused && !token.Projects.Keys.Any(p => ManagementAuthorization.Authorize(token, ServerRole.Viewer, p).Allowed)) return Refused(refused);
             var drafts = store.Workspaces().GroupBy(w => w.Project).ToDictionary(g => g.Key, g => g.Count());
-            // a token scoped to some projects sees those and no others
+            // the right to read is a workspace's: a token scoped to some workspaces sees their projects and no others. A workspace whose file does not read, or whose project name
+            // another workspace also lists, is named under `workspaces` with the sentence that says why
+            var problems = new Dictionary<string, string>(StringComparer.Ordinal);
+            var served = projects.Projects(problems);
             return Results.Json(new
             {
-                projects = store.Projects().Where(p => ManagementAuthorization.Authorize(token, ServerRole.Viewer, p.Id).Allowed)
-                    .Select(p => new { id = p.Id, kind = p.Kind, title = p.Title, workspaces = drafts.GetValueOrDefault(p.Id), created = p.CreatedAt, remote = RemoteOf(p, projects.FetchState(p.Id, fetch: false)) }),
+                projects = served.Where(p => ManagementAuthorization.Authorize(token, ServerRole.Viewer, p.Workspace.Id).Allowed)
+                    .Select(p => new
+                    {
+                        id = p.Project.Name, kind = p.Project.Kind, title = p.Workspace.Id == p.Project.Name ? p.Workspace.Title : null, workspaces = drafts.GetValueOrDefault(p.Workspace.Id), created = p.Workspace.CreatedAt,
+                        remote = RemoteOf(p.Workspace, projects.FetchState(p.Workspace.Id, fetch: false)), workspace = p.Workspace.Id, path = p.Project.Path,
+                    }),
+                workspaces = store.Projects().Where(w => ManagementAuthorization.Authorize(token, ServerRole.Viewer, w.Id).Allowed)
+                    .Select(w => new { id = w.Id, title = w.Title, projects = served.Where(p => p.Workspace.Id == w.Id).Select(p => p.Project.Name), problem = problems.GetValueOrDefault(w.Id) }),
             });
         });
 
@@ -139,21 +148,31 @@ public static class WorkspaceManagement
             var token = context.ManagementToken();
             if (ManagementAuthorization.Authorize(token, ServerRole.Admin) is { Allowed: false } refused) return Refused(refused);
             var body = await Body(context);
-            string? id, title, kind, template;
-            try { (id, title, kind, template) = (body?["id"]?.GetValue<string>(), body?["title"]?.GetValue<string>(), body?["kind"]?.GetValue<string>() ?? ProjectKindNames.App, body?["template"]?.GetValue<string>()); }
-            catch (InvalidOperationException) { id = title = kind = template = null; }
+            string? id, title, kind, template, workspace, path;
+            try
+            {
+                (id, title, kind, template) = (body?["id"]?.GetValue<string>(), body?["title"]?.GetValue<string>(), body?["kind"]?.GetValue<string>() ?? ProjectKindNames.App, body?["template"]?.GetValue<string>());
+                (workspace, path) = (body?["workspace"]?.GetValue<string>(), body?["path"]?.GetValue<string>());
+            }
+            catch (InvalidOperationException) { id = title = kind = template = workspace = path = null; }
             if (id is null || kind is null) return Results.Json(new { error = "The body is a JSON object with the project's \"id\" (and optionally a \"title\", a \"kind\", app by default, a \"template\" of that kind, or a \"remote\" to clone it from)." }, statusCode: StatusCodes.Status400BadRequest);
             var (remote, problem) = RemoteIn(body);
             if (problem is not null) return Results.Json(new { error = problem }, statusCode: StatusCodes.Status400BadRequest);
             if (remote is not null && template is not null) return Results.Json(new { error = "A project made from a git remote starts as the remote's branch, so it takes no template." }, statusCode: StatusCodes.Status400BadRequest);
+            if (remote is not null && (workspace is not null || path is not null)) return Results.Json(new { error = "A workspace made from a git remote lists its projects in its own workspace.yaml, so it takes no \"workspace\" or \"path\"." }, statusCode: StatusCodes.Status400BadRequest);
             try
             {
                 // from a remote: cloned through the outbound list as the remote's login; else the kind's starter in a new repository
                 var made = remote is not null
                     ? projects.CreateFromRemote(id, kind, title, remote, token.SubjectId)
-                    : projects.Create(id, kind, title, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdatakit-workspace.local"), token.SubjectId, template);
+                    : projects.Create(id, kind, title, new GitAuthor(Actor(token), $"{token.SubjectId}@dbdatakit-workspace.local"), token.SubjectId, template, workspace, path);
                 Audit(token, "project.create", id, "ok");
-                return Results.Json(new { id = made.Id, kind = made.Kind, title = made.Title, workspaces = 0, created = made.CreatedAt, remote = RemoteOf(made, projects.FetchState(made.Id, fetch: false)) }, statusCode: StatusCodes.Status201Created);
+                var hosted = projects.FindHosted(id);
+                return Results.Json(new
+                {
+                    id, kind = hosted?.Project.Kind ?? made.Kind, title = made.Title, workspaces = store.Workspaces().Count(w => w.Project == made.Id), created = made.CreatedAt,
+                    remote = RemoteOf(made, projects.FetchState(made.Id, fetch: false)), workspace = made.Id, path = hosted?.Project.Path,
+                }, statusCode: StatusCodes.Status201Created);
             }
             catch (WorkspaceProjectException ex)
             {
@@ -171,9 +190,9 @@ public static class WorkspaceManagement
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/events", (string project, string id, HttpContext context) =>
         {
             if (projects.Find(project) is not { } hosted) return Results.NotFound();
-            var decision = ManagementAuthorization.Authorize(context.ManagementToken(), ServerRole.Viewer, hosted.Id);
+            var decision = ManagementAuthorization.Authorize(context.ManagementToken(), ServerRole.Viewer, hosted.Workspace);
             if (!decision.Allowed) return Refused(decision);
-            return Results.Json(new { events = store.Events(hosted.Id, id).Select(e => new { kind = e.Kind, actor = e.ActorName, detail = e.Detail, at = e.OccurredAt }) });
+            return Results.Json(new { events = store.Events(hosted.Workspace, id).Select(e => new { kind = e.Kind, actor = e.ActorName, detail = e.Detail, at = e.OccurredAt }) });
         });
 
         // ---- builds, previews and publishing (plan 22a GP35) ----
@@ -206,7 +225,7 @@ public static class WorkspaceManagement
             hosted = null!;
             if (projects.Find(project) is not { } found) return Results.NotFound();
             hosted = found;
-            var decision = ManagementAuthorization.Authorize(context.ManagementToken(), needed, found.Id);
+            var decision = ManagementAuthorization.Authorize(context.ManagementToken(), needed, found.Workspace);
             return decision.Allowed ? null : Refused(decision);
         }
 
@@ -221,7 +240,7 @@ public static class WorkspaceManagement
                 return Results.Json(new { error = problem ?? "The body is {\"remote\": {\"url\", \"branch\", \"credential\"}}, or {\"remote\": null} to take the remote away." }, statusCode: StatusCodes.Status400BadRequest);
             try
             {
-                var (row, outcome) = projects.SetRemote(project, remote);
+                var (row, outcome) = projects.SetRemote(projects.Find(project)?.Workspace ?? project, remote);
                 Audit(token, "project.remote", project, "ok");
                 return Results.Json(new JsonObject
                 {
@@ -241,7 +260,7 @@ public static class WorkspaceManagement
         app.MapPost("/api/v1/projects/{project}/fetch", (string project, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
-            if (store.FindProject(hosted.Id) is not { } row) return Results.NotFound();
+            if (store.FindProject(hosted.Workspace) is not { } row) return Results.NotFound();
             if (row.Remote is null) return Results.Json(new { error = "This project follows no git remote." }, statusCode: StatusCodes.Status409Conflict);
             return Results.Json(new JsonObject { ["id"] = row.Id, ["remote"] = RemoteOf(row, projects.FetchState(row.Id, fetch: true)) });
         });
@@ -251,12 +270,13 @@ public static class WorkspaceManagement
         app.MapGet("/api/v1/projects/{project}", (string project, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
-            if (store.FindProject(hosted.Id) is not { } row) return Results.NotFound();
-            var package = projects.Kinds.Find(row.Kind)?.Publishes.Any(r => r is { Product: "runner", What: "package" }) == true ? PackageArtifacts.NameOf(row.Id) : null;
+            if (store.FindProject(hosted.Workspace) is not { } row) return Results.NotFound();
+            var package = projects.Kinds.Find(hosted.Kind)?.Publishes.Any(r => r is { Product: "runner", What: "package" }) == true ? PackageArtifacts.NameOf(hosted.Id) : null;
             return Results.Json(new JsonObject
             {
-                ["id"] = row.Id, ["kind"] = row.Kind, ["title"] = row.Title, ["created"] = row.CreatedAt,
+                ["id"] = hosted.Id, ["kind"] = hosted.Kind, ["title"] = row.Id == hosted.Id ? row.Title : null, ["created"] = row.CreatedAt,
                 ["workspaces"] = store.Workspaces().Count(w => w.Project == row.Id), ["package"] = package, ["remote"] = RemoteOf(row, projects.FetchState(row.Id, fetch: false)),
+                ["workspace"] = row.Id, ["path"] = hosted.Folder,
             });
         });
 
@@ -295,10 +315,10 @@ public static class WorkspaceManagement
         {
             (compiler, root) = (null!, null!);
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
-            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            var kindName = store.FindProject(hosted.Id)!.Kind;
+            if (workspaces.Find(hosted.Workspace, id) is not { } workspace) return Results.NotFound();
+            var kindName = hosted.Kind;
             if (projects.Kinds.Find(kindName) is not IDraftCompiler found) return Results.Json(new { error = $"A project of the kind '{kindName}' has nothing to compile." }, statusCode: StatusCodes.Status409Conflict);
-            (compiler, root) = (found, workspaces.RootOf(workspace));
+            (compiler, root) = (found, hosted.FolderIn(workspaces.RootOf(workspace)));
             return null;
         }
 
@@ -376,8 +396,8 @@ public static class WorkspaceManagement
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/store-sample", async (string project, string id, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
-            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            if (store.FindProject(hosted.Id)!.Kind != ProjectKindNames.Store) return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (workspaces.Find(hosted.Workspace, id) is not { } workspace) return Results.NotFound();
+            if (hosted.Kind != ProjectKindNames.Store) return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
             if (storeSample is null) return Results.Json(new { error = "This server does not make the sample rows of a store project." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with optional \"seed\" (default 1), \"scale\" (1 to 10000, default 100) and \"limit\" (1 to 500, default 50).";
@@ -385,7 +405,7 @@ public static class WorkspaceManagement
             try { (seed, scale, limit) = (body?["seed"]?.GetValue<int>() ?? 1, body?["scale"]?.GetValue<int>() ?? 100, body?["limit"]?.GetValue<int>() ?? 50); }
             catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
             if (scale is < 1 or > 10000 || limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
-            var root = workspaces.RootOf(workspace);
+            var root = hosted.FolderIn(workspaces.RootOf(workspace));
             return Results.Json(await Task.Run(() => storeSample(root, seed, scale, limit), context.RequestAborted));
         });
 
@@ -393,8 +413,8 @@ public static class WorkspaceManagement
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync-sample", async (string project, string id, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
-            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            if (store.FindProject(hosted.Id)!.Kind != ProjectKindNames.Sync) return Results.Json(new { error = "Sample source tables are for a sync project." }, statusCode: StatusCodes.Status409Conflict);
+            if (workspaces.Find(hosted.Workspace, id) is not { } workspace) return Results.NotFound();
+            if (hosted.Kind != ProjectKindNames.Sync) return Results.Json(new { error = "Sample source tables are for a sync project." }, statusCode: StatusCodes.Status409Conflict);
             if (syncSample is null) return Results.Json(new { error = "This server does not make the sample source tables of a sync project." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with \"replication\" (the folder name under config/replications/) and optional \"seed\" (default 1), \"scale\" (1 to 10000, default 100) and \"limit\" (1 to 500, default 50).";
@@ -403,7 +423,7 @@ public static class WorkspaceManagement
             try { (replication, seed, scale, limit) = (body?["replication"]?.GetValue<string>(), body?["seed"]?.GetValue<int>() ?? 1, body?["scale"]?.GetValue<int>() ?? 100, body?["limit"]?.GetValue<int>() ?? 50); }
             catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
             if (!SyncSampleSources.IsReplicationName(replication) || scale is < 1 or > 10000 || limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
-            var root = workspaces.RootOf(workspace);
+            var root = hosted.FolderIn(workspaces.RootOf(workspace));
             return Results.Json(await Task.Run(() => syncSample(root, replication!, seed, scale, limit), context.RequestAborted));
         });
 
@@ -411,8 +431,8 @@ public static class WorkspaceManagement
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/seeds", async (string project, string id, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
-            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            var kind = store.FindProject(hosted.Id)!.Kind;
+            if (workspaces.Find(hosted.Workspace, id) is not { } workspace) return Results.NotFound();
+            var kind = hosted.Kind;
             if (kind is not (ProjectKindNames.Build or ProjectKindNames.Store)) return Results.Json(new { error = "Seeds are for a build or store project." }, statusCode: StatusCodes.Status409Conflict);
             if (seedPreview is null) return Results.Json(new { error = "This server does not run the seeds of a draft." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
@@ -421,7 +441,7 @@ public static class WorkspaceManagement
             try { limit = body?["limit"]?.GetValue<int>() ?? 50; }
             catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
             if (limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
-            var root = workspaces.RootOf(workspace);
+            var root = hosted.FolderIn(workspaces.RootOf(workspace));
             return Results.Json(await Task.Run(() => seedPreview(root, kind, limit), context.RequestAborted));
         });
 
@@ -452,10 +472,10 @@ public static class WorkspaceManagement
         {
             (tools, root) = (null!, null!);
             if (InProject(project, context, needed, out var hosted) is { } refused) return refused;
-            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            var kindName = store.FindProject(hosted.Id)!.Kind;
+            if (workspaces.Find(hosted.Workspace, id) is not { } workspace) return Results.NotFound();
+            var kindName = hosted.Kind;
             if (projects.Kinds.Find(kindName) is not ISyncDraftTools found) return Results.Json(new { error = $"A project of the kind '{kindName}' has no Sync scripts to run." }, statusCode: StatusCodes.Status409Conflict);
-            (tools, root) = (found, workspaces.RootOf(workspace));
+            (tools, root) = (found, hosted.FolderIn(workspaces.RootOf(workspace)));
             return null;
         }
 
@@ -609,11 +629,11 @@ public static class WorkspaceManagement
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/builds", (string project, string id, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Author, out var hosted) is { } refused) return refused;
-            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
+            if (workspaces.Find(hosted.Workspace, id) is not { } workspace) return Results.NotFound();
             var token = context.ManagementToken();
             try
             {
-                var row = builds.Request(hosted, store.FindProject(hosted.Id)!.Kind, workspace, token.SubjectId);
+                var row = builds.Request(hosted, hosted.Kind, workspace, token.SubjectId);
                 Audit(token, "build.request", $"{hosted.Id}/{id}/{row.Id}", "ok");
                 return Results.Json(DescribeBuild(row), statusCode: StatusCodes.Status202Accepted);
             }
@@ -648,7 +668,7 @@ public static class WorkspaceManagement
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (!Guid.TryParse(build, out var buildId) || builds.Find(hosted.Id, id, buildId) is not { } found) return Results.NotFound();
-            var kind = store.FindProject(hosted.Id)!.Kind;
+            var kind = hosted.Kind;
             var items = found.Row.Status == WorkspaceBuildStatus.Succeeded && projects.Kinds.Find(kind) is { } projectKind ? BuildContents.Of(projectKind.Publishes, builds.FolderOf(hosted.Id, buildId)) : [];
             return Results.Json(new JsonObject
             {
@@ -660,7 +680,7 @@ public static class WorkspaceManagement
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/builds/{build}/files/{sha256}", (string project, string id, string build, string sha256, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
-            if (!Guid.TryParse(build, out var buildId) || builds.Find(hosted.Id, id, buildId) is not { Row.Status: WorkspaceBuildStatus.Succeeded } || projects.Kinds.Find(store.FindProject(hosted.Id)!.Kind) is not { } projectKind) return Results.NotFound();
+            if (!Guid.TryParse(build, out var buildId) || builds.Find(hosted.Id, id, buildId) is not { Row.Status: WorkspaceBuildStatus.Succeeded } || projects.Kinds.Find(hosted.Kind) is not { } projectKind) return Results.NotFound();
             var folder = builds.FolderOf(hosted.Id, buildId);
             var file = BuildContents.Of(projectKind.Publishes, folder).SelectMany(i => i.Files).FirstOrDefault(f => f.Sha256 == sha256.ToLowerInvariant());
             return file is null ? Results.NotFound() : Results.File(Path.Combine(folder, file.Path.Replace('/', Path.DirectorySeparatorChar)), "application/octet-stream");

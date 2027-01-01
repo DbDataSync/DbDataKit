@@ -131,7 +131,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     }
 
     [Fact]
-    public void The_command_line_makes_adds_and_lists_projects_and_lists_workspaces()
+    public async Task The_command_line_makes_adds_and_lists_projects_and_lists_workspaces()
     {
         Assert.Contains("hosts no project", Run("project", "list"));
         Assert.Contains("Made the app project orders", Run("project", "create", "orders", "--title", "Orders"));
@@ -140,7 +140,12 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
 
         var existing = Path.Combine(server.Directory, "elsewhere");
         LibGit2Sharp.Repository.Init(existing);
-        Assert.Contains($"Hosting {existing} as the app project billing", Run("project", "add", "billing", "--path", existing));
+        // a repository without workspace.yaml is no workspace: refused, naming the file to add
+        var (output, error) = (new StringWriter(), new StringWriter());
+        Assert.NotEqual(0, await WorkspaceCli.Router(server.Scratch!.Environment).RunAsync(["project", "add", "billing", "--path", existing, "--repo", server.Directory], new CliContext(output, error, TextReader.Null)));
+        Assert.Contains("workspace.yaml", error.ToString());
+        File.WriteAllText(Path.Combine(existing, "workspace.yaml"), "schema: workspace/1\nprojects:\n  billing: {kind: app, path: .}\n");
+        Assert.Contains($"Hosting {existing} as the workspace billing", Run("project", "add", "billing", "--path", existing));
         var listed = Run("project", "list");
         Assert.Contains("orders", listed);
         Assert.Contains("billing", listed);

@@ -7,7 +7,8 @@ export interface ProjectRemote { url: string; branch: string | null; credential:
 export interface RemoteInput { url: string; branch?: string; credential?: string }
 
 /** A project the server hosts (`GET /api/v1/projects`): its kind, how many workspaces it has now, and the git remote it follows, if any. */
-export interface ProjectSummary { id: string; kind: string; title: string | null; workspaces: number; created: string; remote?: ProjectRemote | null }
+/** A project: a folder (`path`, `.` for the root) of a workspace, the git repository `workspace`, whose drafts (`workspaces`) it shares with the workspace's other projects. */
+export interface ProjectSummary { id: string; kind: string; title: string | null; workspaces: number; created: string; remote?: ProjectRemote | null; workspace?: string; path?: string }
 
 /** A workspace: one person's draft of a project. `mine` is whether the signed-in person owns it, and only they abandon it. */
 export interface WorkspaceSummary { id: string; name: string; owner: string; mine: boolean; branch: string; base: string; created: string }
@@ -190,7 +191,7 @@ export const workspaceApi = {
   /** Stores the list (an administrator's); `null` removes it. */
   setOutbound: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
   projects: () => request<{ projects: ProjectSummary[] }>('/api/v1/projects').then((r) => r.projects),
-  createProject: (id: string, title: string | null, kind?: string, template?: string, remote?: RemoteInput) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== PROJECT_KIND.app ? { kind } : {}), ...(template ? { template } : {}), ...(remote ? { remote } : {}) })),
+  createProject: (id: string, title: string | null, kind?: string, template?: string, remote?: RemoteInput, workspace?: string, path?: string) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== PROJECT_KIND.app ? { kind } : {}), ...(template ? { template } : {}), ...(remote ? { remote } : {}), ...(workspace ? { workspace } : {}), ...(path ? { path } : {}) })),
   /** Gives a project a git remote, changes it, or takes it away (null). */
   setRemote: (project: string, remote: RemoteInput | null) => request<{ id: string; remote: ProjectRemote | null; outcome: 'pushed' | 'updated' | 'same' | null }>(`/api/v1/projects/${enc(project)}/remote`, { method: 'PUT', body: JSON.stringify({ remote }) }),
   /** Fetches a project's remote (a fetch in the last half minute is answered from the server's memory). */
