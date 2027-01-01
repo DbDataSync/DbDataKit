@@ -246,8 +246,8 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         Assert.Equal(publishedBy, semantic.PublishedBy);
         Assert.StartsWith("ed25519:", semantic.Signature);
         Assert.Equal(key, semantic.Signer);
-        Assert.Equal((workspaceId, "shop", "build", shopDraft, shopBuild, "semantic-model"),
-            ((string?)semantic.Build!["server"], (string?)semantic.Build["project"], (string?)semantic.Build["kind"], (string?)semantic.Build["workspace"], (string?)semantic.Build["build"], (string?)semantic.Build["item"]));
+        Assert.Equal((workspaceId, "shop", "shop", "build", shopDraft, shopBuild, "semantic-model"),
+            ((string?)semantic.Build!["server"], (string?)semantic.Build["workspace"], (string?)semantic.Build["project"], (string?)semantic.Build["kind"], (string?)semantic.Build["draft"], (string?)semantic.Build["build"], (string?)semantic.Build["item"]));
         var dataSource = await StoredAsync("data-source", "warehouse", 1);
         Assert.Equal((publishedBy, key, shopBuild), (dataSource.PublishedBy, dataSource.Signer, (string?)dataSource.Build!["build"]));
 

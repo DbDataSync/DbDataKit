@@ -41,6 +41,9 @@ public sealed class WorkspaceBuildTests
     /// <summary>A pin that records <paramref name="sha256"/> as this platform's program, so a script standing in for Bun passes the server's check.</summary>
     private static BunPin PinOf(string sha256) => BunPin.Parse($"VERSION=0.0.0\nBIN_SHA256_{BunLocator.CurrentRid().Replace('-', '_')}={sha256}\n", "test.pin");
 
+    // what names the project orders of the workspace orders in the store: its workspace and its name (AuthoringProject.Key)
+    private static readonly string OrdersKey = new DbDataKit.Authoring.AuthoringProject("orders", "", null) { Workspace = "orders" }.Key;
+
     private static async Task<(string Project, string Workspace)> DraftAsync(WorkspaceHarness server)
     {
         Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/workspaces", Orders)).Response.StatusCode);
@@ -90,7 +93,7 @@ public sealed class WorkspaceBuildTests
         var refused = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds");
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
         Assert.Contains("No package store is set", (string)refused.Body!["error"]!);
-        Assert.Empty(server.Store().Builds("orders"));                       // nothing was asked for, so no row
+        Assert.Empty(server.Store().Builds(OrdersKey));                       // nothing was asked for, so no row
         Assert.Contains(server.Audit(), a => a.Command == "build.request" && a.Outcome.StartsWith("refused", StringComparison.Ordinal));
     }
 
@@ -176,7 +179,7 @@ public sealed class WorkspaceBuildTests
         Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).StartsWith("Unsandboxed (allowed): ", StringComparison.Ordinal));
 
         // the table has it, from queued through running to succeeded, with who asked
-        var row = Assert.Single(server.Store().Builds("orders", workspace));
+        var row = Assert.Single(server.Store().Builds(OrdersKey, workspace));
         Assert.Equal(("succeeded", "ada"), (row.Status, row.RequestedBy));
         Assert.NotNull(row.StartedAt);
         Assert.NotNull(row.FinishedAt);
@@ -210,7 +213,7 @@ public sealed class WorkspaceBuildTests
 
         // the roles: a viewer reads builds and previews but does not ask for one
         Assert.Equal(HttpStatusCode.Forbidden, (await server.Send("vic", ServerRole.Viewer, HttpMethod.Post, root + "/builds")).Response.StatusCode);
-        Assert.Contains(server.Audit(), a => a.Command == "build.request" && a.Outcome == "ok" && a.Target!.StartsWith("orders/" + workspace, StringComparison.Ordinal));
+        Assert.Contains(server.Audit(), a => a.Command == "build.request" && a.Outcome == "ok" && a.Target!.StartsWith($"{OrdersKey}/{workspace}/", StringComparison.Ordinal));
     }
 
     private static HttpRequestMessage WithToken(WorkspaceHarness server, string user, ServerRole role, HttpMethod method, string path)
@@ -238,7 +241,7 @@ public sealed class WorkspaceBuildTests
         Assert.Equal(("src/main.tsx", 1), ((string)found["file"]!, (int)found["line"]!));
         Assert.Contains("not allowed", string.Join(" ", done["result"]!["diagnostics"]!.AsArray().Select(d => (string)d!["message"]!)) + (string)done["build"]!["message"]!, StringComparison.OrdinalIgnoreCase);
         Assert.True((bool)done["result"]!["uncommitted_changes"]!);
-        var row = Assert.Single(server.Store().Builds("orders", workspace));
+        var row = Assert.Single(server.Store().Builds(OrdersKey, workspace));
         Assert.Equal("failed", row.Status);
         // there is nothing to preview or to hand the console
         Assert.Equal(HttpStatusCode.Conflict, (await server.Send("vic", ServerRole.Viewer, HttpMethod.Get, $"{root}/builds/{id}/preview")).Response.StatusCode);
@@ -396,7 +399,7 @@ public sealed class WorkspaceBuildTests
         var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/workspaces/orders/drafts/{workspace}/projects/orders/builds");
         Assert.Equal(HttpStatusCode.Conflict, asked.Response.StatusCode);
         Assert.Contains("sandbox.missing: allow", asked.Body!.ToJsonString());
-        Assert.Empty(server.Store().Builds("orders", workspace));
+        Assert.Empty(server.Store().Builds(OrdersKey, workspace));
     }
 
     [Fact]
@@ -422,14 +425,14 @@ public sealed class WorkspaceBuildTests
         await using var server = await WorkspaceHarness.StartAsync();
         var (_, workspace) = await DraftAsync(server);
         var store = server.Store();
-        var queued = store.RequestBuild("orders", workspace, "ada");
-        var running = store.RequestBuild("orders", workspace, "ada");
+        var queued = store.RequestBuild(OrdersKey, workspace, "ada");
+        var running = store.RequestBuild(OrdersKey, workspace, "ada");
         store.SetBuildStatus(running.Id, "running");
 
         using var restarted = new WorkspaceBuilds(server.Directory, store, new DbDataKit.Authoring.Workspaces(server.Directory, TimeProvider.System), () => new WorkspaceAppSettings(), _ => { });
 
-        Assert.All(store.Builds("orders", workspace), b => Assert.Equal("failed", b.Status));
-        Assert.Contains("server stopped", store.Builds("orders", workspace).First(b => b.Id == queued.Id).Message);
+        Assert.All(store.Builds(OrdersKey, workspace), b => Assert.Equal("failed", b.Status));
+        Assert.Contains("server stopped", store.Builds(OrdersKey, workspace).First(b => b.Id == queued.Id).Message);
     }
 
     [Fact]
