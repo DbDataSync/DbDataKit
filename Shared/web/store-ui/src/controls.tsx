@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { StoreClientProvider, useLoad, useStoreClient } from './context'
 import { EditGrid, GridView, emptyRow, gridProblems, pasteInto, type CellText } from '@dbdatakit/data-grid'
-import { columnOf, draftChange, gridRowsOf, keyOf, pastedKeys, pastedRows, pastePlan, rowIdOf, shownAttributes, toInput } from './fields'
+import { columnOf, draftChange, gridRowsOf, keylessRows, keyOf, pastedKeys, pastedRows, pastePlan, rowIdOf, shownAttributes, titleOf, toInput, KEY_NEEDED } from './fields'
 import { DraftBannerView, ErrorNote, FormView, HistoryView, InstancePickerView, ViolationList } from './views'
 import { StoreError, type ApplyResult, type AttributeSchema, type EntitySchema, type ModelSchema, type RowValues, type StoredRow, type Violation } from './types'
 
@@ -208,7 +208,8 @@ function EditorBody({ model, entity: entityName, canWrite, pageSize, columns, wa
   if (schema.error) return <ErrorNote error={schema.error} />
   if (!entity) return <div className="sui-loading" aria-busy="true">Loading…</div>
   const shown = shownAttributes(entity, columns)
-  const done = (result?: ApplyResult) => { setSelected(null); setCreating(false); setPasted(null); setRefresh((r) => r + 1); setWaiting(result?.waiting ? result.waiting.id : null) }
+  // `keep` holds the pasted rows that were not sent, which stay in the paste grid
+  const done = (result?: ApplyResult, keep: CellText[][] | null = null) => { setSelected(null); setCreating(false); setPasted(keep); setRefresh((r) => r + 1); setWaiting(result?.waiting ? result.waiting.id : null) }
   const startPaste = (cells: string[][]) => { setSelected(null); setCreating(false); setPasted(pasteInto([], shown.map(columnOf), { row: 0, column: 0 }, cells).rows) }
   return (
     <div className="sui-editor">
@@ -244,16 +245,18 @@ function EditorBody({ model, entity: entityName, canWrite, pageSize, columns, wa
 /**
  * Rows pasted from a spreadsheet, before they are sent: the cells in the shared grid, each checked against its attribute's type, editable. Each row's key
  * is looked up: a row whose key exists updates that row on the version read here (a row changed since is refused by the Store, naming its key), the
- * others are inserts, and the button says how many of each before anything is sent. All of it goes as one write (one change request when the model asks
- * for approval). The Store's rules still decide; a refusal is shown under the grid.
+ * others are inserts, and the button says how many of each, and how many values the updates clear, before anything is sent. A row without a key the
+ * Store cannot fill is marked, left out and kept in the grid. The rest goes as one write (one change request when the model asks for approval). The
+ * Store's rules still decide; a refusal is shown under the grid.
  */
-function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel }: { model: string; entity: EntitySchema; attributes: AttributeSchema[]; rows: CellText[][]; onRows: (rows: CellText[][]) => void; onSaved: (result?: ApplyResult) => void; onCancel: () => void }) {
+function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel }: { model: string; entity: EntitySchema; attributes: AttributeSchema[]; rows: CellText[][]; onRows: (rows: CellText[][]) => void; onSaved: (result?: ApplyResult, keep?: CellText[][] | null) => void; onCancel: () => void }) {
   const client = useStoreClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   const [violations, setViolations] = useState<Violation[]>([])
   const columns = attributes.map(columnOf)
-  const read = gridProblems(columns, rows).size === 0 ? pastedRows(attributes, rows) : null
+  const keyless = keylessRows(entity, attributes, rows)
+  const read = gridProblems(columns, rows).size === 0 ? pastedRows(attributes, rows.filter((_, i) => !keyless.rows.has(i))) : null
   const keys = read ? pastedKeys(entity, read) : []
   const keysId = keys.map((k) => rowIdOf(entity, k)).join('\u0002')
   // the stored rows under the pasted keys, looked up again when the keys change; null while a lookup runs
@@ -275,7 +278,11 @@ function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel 
   const add = async () => {
     if (!plan || plan.changes.length === 0) return
     setBusy(true); setError(null); setViolations([])
-    try { onSaved(await client.apply(model, plan.changes)) }
+    try {
+      const result = await client.apply(model, plan.changes)
+      setStored(null)
+      onSaved(result, keyless.rows.size > 0 ? rows.filter((_, i) => keyless.rows.has(i)).map((row) => [...row]) : null)
+    }
     catch (e) {
       const failure = e instanceof Error ? e : new Error(String(e))
       setError(failure)
@@ -286,14 +293,16 @@ function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel 
   }
   return (
     <div className="sui-paste" data-testid="sui-paste">
-      <EditGrid columns={columns} rows={rows} onRows={onRows} />
+      <EditGrid columns={columns} rows={rows} onRows={onRows} problems={keyless.problems} />
+      {keyless.hidden.length > 0 && <div className="sui-error" role="alert" data-testid="sui-paste-hidden-key">The grid does not show {keyless.hidden.map(titleOf).join(', ')}. {KEY_NEEDED}</div>}
       <ViolationList violations={violations} />
       <ErrorNote error={violations.length > 0 ? null : error ?? lookupError} />
       <div className="sui-actions">
         <button type="button" data-testid="sui-paste-add" disabled={busy || !plan || plan.changes.length === 0} onClick={() => void add()}>
-          {plan ? pasteLabel(plan.inserts, plan.updates) : read ? 'Checking keys…' : 'Add rows'}
+          {plan && (plan.changes.length > 0 || keyless.rows.size === 0) ? pasteLabel(plan.inserts, plan.updates, plan.cleared) : read && !plan ? 'Checking keys…' : 'Add rows'}
         </button>
         {plan && plan.unchanged > 0 && <span className="sui-note" data-testid="sui-paste-unchanged">{plural(plan.unchanged, 'row is', 'rows are')} the same as stored</span>}
+        {keyless.rows.size > 0 && <span className="sui-note" data-testid="sui-paste-keyless">{plural(keyless.rows.size, 'row has no key and is', 'rows have no key and are')} not sent</span>}
         <button type="button" data-testid="sui-paste-cancel" disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
     </div>
@@ -302,10 +311,10 @@ function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel 
 
 function plural(n: number, one: string, many: string) { return `${n} ${n === 1 ? one : many}` }
 
-/** The paste button's words: what it adds and what it updates. */
-export function pasteLabel(inserts: number, updates: number): string {
+/** The paste button's words: what it adds, what it updates and how many values the updates clear. */
+export function pasteLabel(inserts: number, updates: number, cleared = 0): string {
   if (inserts === 0 && updates === 0) return 'Nothing to change'
-  const parts = [inserts > 0 ? `add ${plural(inserts, 'row', 'rows')}` : null, updates > 0 ? `update ${plural(updates, 'row', 'rows')}` : null].filter(Boolean).join(', ')
+  const parts = [inserts > 0 ? `add ${plural(inserts, 'row', 'rows')}` : null, updates > 0 ? `update ${plural(updates, 'row', 'rows')}` : null, cleared > 0 ? `clearing ${plural(cleared, 'value', 'values')}` : null].filter(Boolean).join(', ')
   return parts.charAt(0).toUpperCase() + parts.slice(1)
 }
 

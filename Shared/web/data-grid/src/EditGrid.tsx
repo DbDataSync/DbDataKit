@@ -10,6 +10,8 @@ export interface EditGridProps {
   onRows?: (rows: CellText[][]) => void
   /** Offers to add and remove rows (on by default). */
   rowButtons?: boolean
+  /** Problems the host found beyond the cells' own checks, by `cellId`, marked and listed like them; a cell's own problem comes first. */
+  problems?: ReadonlyMap<string, string>
 }
 
 /**
@@ -18,9 +20,10 @@ export interface EditGridProps {
  * below. An empty cell is NULL. Enter and the arrow keys up and down move between rows. Test ids: `dg-edit`, `dg-cell` (with `data-row`, `data-column`,
  * `data-problem`), `dg-problems`, `dg-problem`, `dg-add-row`, `dg-remove-row`, `dg-paste-note`.
  */
-export function EditGrid({ columns, rows, onRows, rowButtons = true }: EditGridProps) {
+export function EditGrid({ columns, rows, onRows, rowButtons = true, problems: found }: EditGridProps) {
   const readOnly = !onRows
-  const problems = useMemo(() => gridProblems(columns, rows), [columns, rows])
+  const own = useMemo(() => gridProblems(columns, rows), [columns, rows])
+  const problems = found ? new Map([...found, ...own]) : own
   const [note, setNote] = useState<string | null>(null)
   const table = useRef<HTMLTableElement>(null)
   const focus = (row: number, column: number) => {
