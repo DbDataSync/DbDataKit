@@ -19,14 +19,14 @@ class SkipJdbcTests(unittest.TestCase):
 
     def test_the_jdbc_references_are_conditional(self):
         for rel in (
-            "DbDataSync/src/DbDataSync.TaskRunner/DbDataSync.TaskRunner.csproj",
+            "Shared/src/DbDataKit.Sync.Engine/DbDataKit.Sync.Engine.csproj",
             "Shared/tests/DbDataKit.Sync.Drivers.Jdbc.Tests/DbDataKit.Sync.Drivers.Jdbc.Tests.csproj",
         ):
             with self.subTest(rel):
                 text = read(rel)
                 self.assertRegex(
                     text,
-                    r'<ProjectReference Condition="\'\$\(SkipJdbc\)\' != \'true\'" Include="[^"]*DbDataSync\.Drivers\.Jdbc\.csproj"',
+                    r'<ProjectReference Condition="\'\$\(SkipJdbc\)\' != \'true\'" Include="[^"]*DbDataKit\.Sync\.Drivers\.Jdbc\.csproj"',
                 )
 
     def test_ikvm_is_only_referenced_when_not_skipped(self):

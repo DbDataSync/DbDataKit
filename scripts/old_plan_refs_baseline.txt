@@ -702,7 +702,6 @@ Shared/src/DbDataKit.Sync.State/SyncStateModule.cs: 6
 Shared/src/DbDataKit.Sync.State/TaskRunStore.cs: 4
 Shared/src/DbDataKit.Sync.State/WatermarkCheckpoint.cs: 1
 Shared/src/DbDataKit.Sync.State/WorkQueueStore.cs: 6
-DbDataSync/src/DbDataSync.TaskRunner/DbDataSync.TaskRunner.csproj: 6
 Shared/src/DbDataKit.Sync.Engine/EngineComposition.cs: 1
 Shared/src/DbDataKit.Sync.Engine/PositionLogTracking.cs: 1
 Shared/src/DbDataKit.Sync.Engine/RunExecutor.cs: 11
@@ -1456,7 +1455,6 @@ Shared/src/DbDataKit.State/Quality/QualityModule.cs: 9
 Shared/src/DbDataKit.State/Quality/QualityStore.cs: 7
 Shared/src/DbDataKit.State/README.md: 1
 Shared/src/DbDataKit.State/Releases/Releases.cs: 4
-Shared/src/DbDataKit.State/Runner/ConnectionCopies.cs: 1
 Shared/src/DbDataKit.State/Runner/RoutingCheck.cs: 4
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs: 14
 Shared/src/DbDataKit.State/Runner/RunnerStores.cs: 2
@@ -2415,7 +2413,7 @@ docs/serving-layer.md: 45
 docs/suite-data-flow.md: 4
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 130
-docs/ui-editors.md: 265
+docs/ui-editors.md: 260
 docs/views-testing.md: 11
 docs/views.md: 71
 duckdb.pin: 1
