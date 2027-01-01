@@ -92,7 +92,7 @@ dotnet test --project tests/DbDataKit.Sync.Engine.Tests --filter-trait "Category
   - `Sync.Drivers.MsSql` — SQL Server, with its own faster implementations (Change Tracking reader, `SqlBulkCopy` staging, MERGE writers)
     alongside the generic ones. `Sync.Drivers.Postgres`, `Sync.Drivers.MySql` and `Sync.Drivers.Oracle` are the other server engines.
   - `Sync.Drivers.DuckDb` — DuckDB: a query source, and a file as a target through the generic staging table (its ordinal numbered by the
-    sequence `main.dbdatakit_staging_ordinal`, which the staging provider creates in the file) and the `ChangeApply` and `DeleteInsert`
+    sequence of its own, `main.dbdatakit_staging_ordinal_<unique>`, which the staging provider makes and drops with the table) and the `ChangeApply` and `DeleteInsert`
     writers.
   - `Sync.Drivers.ArrowFlightSql` and `Sync.Drivers.Jdbc` — a source over Arrow Flight SQL, and a JDBC driver run through IKVM.
   - `Sync.Drivers.Descriptor` — reading a `driver.yaml`, the library behind it (`DriverDescriptorReader.BuildDriver`, `DriverLoader`) and the

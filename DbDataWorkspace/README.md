@@ -331,13 +331,19 @@ neither gets generated rows (`DbDataKit.SampleData`'s README, "Sync projects"). 
 on a store project's Sample tab, and clicks **Sample**. Each table shows how many rows it has, where they came from, the connection it is read on,
 the mappings that read it and its first 50 rows in the grid. Nothing in the draft changes.
 
+The replication then runs on those rows, and **Target rows** shows each target table after the run: its row count and first 50 rows, the mappings
+that write it, why a pass failed, and what of the mappings the run left out. Source filters and column expressions run in DuckDB, and one DuckDB
+refuses is left out. Scripts, hooks, relationship columns and a writer other than `ChangeApply` or `DeleteInsert` are always left out. The run is on two DuckDB files in a temporary folder, so no database is opened
+(`DbDataKit.SampleData`'s README, "Sync projects").
+
 The columns, types and key of each table come from the draft's `catalog-cache.yaml`, so no database is opened. A draft without the file is asked to
 refresh the catalog of the replication's source connection first. Two mappings that read one table share its rows. A mapping that reads a query, or
 more than one source, has no table to fill; the tab lists it under "Not sampled".
 
 Example: the replication `orders` reads `dbo.orders` and `dbo.customers` on the connection `crm`, and the draft has `samples/dbo/customers.yaml`
 with two rows. Ana opens **Sample**, picks `orders`, sets the scale to 20 and clicks **Sample**. `dbo.customers` shows its two rows "from
-samples/dbo/customers.yaml", and `dbo.orders` shows "20 rows, generated from its columns".
+samples/dbo/customers.yaml", and `dbo.orders` shows "20 rows, generated from its columns". Under **Target rows**, `public.customers` holds her
+two rows and `public.orders` holds 20 rows. A mapping with the filter `status = 'open'` gives only the open ones.
 
 ## A project's seeds
 

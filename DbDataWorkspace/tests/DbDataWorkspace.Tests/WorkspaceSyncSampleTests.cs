@@ -23,6 +23,16 @@ public sealed class WorkspaceSyncSampleTests
           target:
             connectionName: dw
             database: dw
+        scheduling:
+          mode: Periodic
+          cronExpression: "0 0 * * *"
+        changeProcessing:
+          reader:
+            kind: MsSqlChangeTracking
+          cache:
+            kind: MsSqlStagingTable
+          writer:
+            kind: MsSqlMerge
         """;
 
     private static string MappingOf(string table) => $"""
@@ -88,12 +98,12 @@ public sealed class WorkspaceSyncSampleTests
     private static JsonNode Table(JsonObject answer, string name) => answer["tables"]!.AsArray().Single(t => (string)t!["table"]! == name)!;
 
     [Fact]
-    public void Each_source_table_is_typed_by_the_cache_and_filled_from_its_table_file_or_generated()
+    public async Task Each_source_table_is_typed_by_the_cache_and_filled_from_its_table_file_or_generated()
     {
         var root = Draft(files: [("samples/dbo/customers.yaml", "columns: [id, name]\nrows:\n  - [1, Ada]\n  - [2, Ben]")]);
         try
         {
-            var answer = WorkspaceSyncSamples.Run(root, "orders", 7, 20, 50);
+            var answer = await WorkspaceSyncSamples.RunAsync(root, "orders", 7, 20, 50);
 
             Assert.True((bool)answer["ok"]!, answer.ToJsonString());
             var customers = Table(answer, "dbo.customers");
@@ -107,23 +117,147 @@ public sealed class WorkspaceSyncSampleTests
             Assert.Equal(["id", "customer_id", "status", "amount"], orders["columns"]!.AsArray().Select(c => (string)c!["name"]!));
             Assert.Equal(["INTEGER", "INTEGER", "VARCHAR", "DECIMAL(18,2)"], orders["columns"]!.AsArray().Select(c => (string)c!["type"]!));
             Assert.False((bool)orders["columns"]![0]!["nullable"]!);
-            Assert.Equal(orders["rows"]!.ToJsonString(), Table(WorkspaceSyncSamples.Run(root, "orders", 7, 20, 50), "dbo.orders")["rows"]!.ToJsonString());
-            Assert.NotEqual(orders["rows"]!.ToJsonString(), Table(WorkspaceSyncSamples.Run(root, "orders", 8, 20, 50), "dbo.orders")["rows"]!.ToJsonString());
+            Assert.Equal(orders["rows"]!.ToJsonString(), Table(await WorkspaceSyncSamples.RunAsync(root, "orders", 7, 20, 50), "dbo.orders")["rows"]!.ToJsonString());
+            Assert.NotEqual(orders["rows"]!.ToJsonString(), Table(await WorkspaceSyncSamples.RunAsync(root, "orders", 8, 20, 50), "dbo.orders")["rows"]!.ToJsonString());
         }
         finally { Directory.Delete(root, true); }
     }
 
     [Fact]
-    public void A_draft_with_no_catalog_cache_is_asked_to_refresh_it()
+    public async Task A_draft_with_no_catalog_cache_is_asked_to_refresh_it()
     {
         var root = Draft(cache: false);
         try
         {
-            var answer = WorkspaceSyncSamples.Run(root, "orders", 1, 10, 50);
+            var answer = await WorkspaceSyncSamples.RunAsync(root, "orders", 1, 10, 50);
 
             Assert.False((bool)answer["ok"]!);
             Assert.Contains("Refresh the catalog", (string)answer["error"]!);
             Assert.Empty(answer["tables"]!.AsArray());
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task The_replication_runs_on_the_sample_rows_and_the_target_holds_them()
+    {
+        var mapped = MappingOf("customers") + "\ncolumnMappings:\n- {sourceColumn: id, targetColumn: customer_id}\n- {sourceColumn: name, targetColumn: full_name, transform: 'upper({{column}})'}";
+        var root = Draft(files:
+        [
+            ("samples/dbo/customers.yaml", "columns: [id, name]\nrows:\n  - [1, Ada]\n  - [2, Ben]"),
+            ("config/replications/orders/table-mappings/customers.yaml", mapped.Replace("primaryKey:\n- id", "primaryKey:\n- id", StringComparison.Ordinal)),
+        ]);
+        try
+        {
+            var answer = await WorkspaceSyncSamples.RunAsync(root, "orders", 7, 20, 50);
+
+            Assert.True((bool)answer["ok"]!, answer.ToJsonString());
+            var targets = answer["targets"]!.AsArray();
+            var customers = targets.Single(t => (string)t!["table"]! == "public.customers")!;
+            Assert.Empty(customers["errors"]!.AsArray());
+            Assert.Equal("dw", (string)customers["connection"]!);
+            Assert.Equal(["customer_id", "full_name"], customers["columns"]!.AsArray().Select(c => (string)c!["name"]!));
+            Assert.Equal(["1|ADA", "2|BEN"], customers["rows"]!.AsArray().Select(r => $"{r![0]}|{r[1]}"));
+            Assert.Contains(customers["notes"]!.AsArray(), n => ((string)n!).Contains("run in DuckDB", StringComparison.Ordinal));
+            var orders = targets.Single(t => (string)t!["table"]! == "public.orders")!;
+            Assert.Empty(orders["errors"]!.AsArray());
+            Assert.True(20 == (long)orders["count"]!, answer.ToJsonString());
+            Assert.Equal(Table(answer, "dbo.orders")["rows"]!.ToJsonString(), orders["rows"]!.ToJsonString());
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task A_run_copies_each_cached_type_and_nulls()
+    {
+        var typed = Cache + """
+
+                  - database: crm
+                    schema: dbo
+                    name: wide
+                    kind: table
+                    columns:
+                      - {name: id, type: bigint, nullable: false, key: true}
+                      - {name: flag, type: bit, nullable: true}
+                      - {name: ratio, type: float, nullable: true}
+                      - {name: born, type: date, nullable: true}
+                      - {name: at, type: datetime2, nullable: true}
+                      - {name: zoned, type: datetimeoffset, nullable: true}
+                      - {name: money, type: money, nullable: true}
+            """;
+        var root = Draft(files: [("config/replications/orders/table-mappings/wide.yaml", MappingOf("wide"))]);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "catalog-cache.yaml"), typed.ReplaceLineEndings("\n") + "\n");
+
+            var answer = await WorkspaceSyncSamples.RunAsync(root, "orders", 3, 40, 50);
+
+            Assert.True((bool)answer["ok"]!, answer.ToJsonString());
+            var wide = answer["targets"]!.AsArray().Single(t => (string)t!["table"]! == "public.wide")!;
+            Assert.Empty(wide["errors"]!.AsArray());
+            Assert.Equal(Table(answer, "dbo.wide")["rows"]!.ToJsonString(), wide["rows"]!.ToJsonString());
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task A_filter_narrows_the_target_and_hooks_are_not_run()
+    {
+        var bound = MappingOf("orders").Replace("table: orders\ntargets", "table: orders\n  filter: id <= 3\ntargets", StringComparison.Ordinal)
+            + "\nhooks:\n  beforeLoad:\n  - {sql: \"DROP TABLE nothing\", connection: target}";
+        var root = Draft(files: [("config/replications/orders/table-mappings/orders.yaml", bound)]);
+        try
+        {
+            var answer = await WorkspaceSyncSamples.RunAsync(root, "orders", 7, 5, 50);
+
+            var orders = answer["targets"]!.AsArray().Single(t => (string)t!["table"]! == "public.orders")!;
+            Assert.Empty(orders["errors"]!.AsArray());
+            Assert.True(3 == (long)orders["count"]!, answer.ToJsonString());
+            Assert.Contains("orders: the mapping's scripts and hooks are not run.", orders["notes"]!.AsArray().Select(n => (string)n!));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task SQL_that_DuckDB_refuses_is_left_out_and_reads_no_file_of_the_machine()
+    {
+        var secret = Path.Combine(Directory.CreateTempSubdirectory("ddw-sync-secret-").FullName, "secret.txt");
+        File.WriteAllText(secret, "not-for-a-sample");
+        var read = $"(SELECT content FROM read_text('{secret.Replace('\\', '/')}'))";
+        var mapped = MappingOf("customers").Replace("table: customers\ntargets", $"table: customers\n  filter: ISNULL(name, '') <> ''\ntargets", StringComparison.Ordinal)
+            + $"\ncolumnMappings:\n- {{sourceColumn: id, targetColumn: id}}\n- {{sourceColumn: name, targetColumn: name, transform: \"{read}\"}}";
+        var root = Draft(files: [("config/replications/orders/table-mappings/customers.yaml", mapped)]);
+        try
+        {
+            var answer = await WorkspaceSyncSamples.RunAsync(root, "orders", 7, 5, 50);
+
+            var customers = answer["targets"]!.AsArray().Single(t => (string)t!["table"]! == "public.customers")!;
+            Assert.Empty(customers["errors"]!.AsArray());
+            Assert.Equal(5, (long)customers["count"]!);
+            Assert.DoesNotContain("not-for-a-sample", answer.ToJsonString(), StringComparison.Ordinal);
+            var notes = customers["notes"]!.AsArray().Select(n => (string)n!).ToList();
+            Assert.Contains(notes, n => n.StartsWith("customers: the expression of the column name is not applied, because DuckDB refuses it", StringComparison.Ordinal));
+            Assert.Contains(notes, n => n.StartsWith("customers: the source filter is not applied, because DuckDB refuses it", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+            Directory.Delete(Path.GetDirectoryName(secret)!, true);
+        }
+    }
+
+    [Fact]
+    public async Task A_replication_that_cannot_be_read_keeps_its_source_sample_and_says_why()
+    {
+        var root = Draft(files: [("config/replications/orders/task.yaml", "schemaVersion: 2\nname: orders\nendpoints:\n  source:\n    connectionName: crm\n    database: crm")]);
+        try
+        {
+            var answer = await WorkspaceSyncSamples.RunAsync(root, "orders", 1, 5, 50);
+
+            Assert.True((bool)answer["ok"]!, answer.ToJsonString());
+            Assert.Equal(2, answer["tables"]!.AsArray().Count);
+            Assert.Empty(answer["targets"]!.AsArray());
+            Assert.Contains("changeProcessing", (string)answer["runError"]!);
         }
         finally { Directory.Delete(root, true); }
     }
@@ -150,12 +284,12 @@ public sealed class WorkspaceSyncSampleTests
     }
 
     [Fact]
-    public void A_table_the_cache_does_not_hold_names_its_mapping_file()
+    public async Task A_table_the_cache_does_not_hold_names_its_mapping_file()
     {
         var root = Draft(files: [("config/replications/orders/table-mappings/lines.yaml", MappingOf("lines"))]);
         try
         {
-            var answer = WorkspaceSyncSamples.Run(root, "orders", 1, 10, 50);
+            var answer = await WorkspaceSyncSamples.RunAsync(root, "orders", 1, 10, 50);
 
             Assert.False((bool)answer["ok"]!);
             Assert.Contains("config/replications/orders/table-mappings/lines.yaml: the source table dbo.lines is not in catalog-cache.yaml", (string)answer["error"]!);
