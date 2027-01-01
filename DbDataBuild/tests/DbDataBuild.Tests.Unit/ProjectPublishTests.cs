@@ -165,6 +165,40 @@ public class ProjectPublishTests
     }
 
     [Fact]
+    public void Each_model_is_a_node_whose_reads_and_writes_hold_every_table_edge_with_the_columns_the_analysis_gives_or_a_mapped_models_declared_ones()
+    {
+        var dir = CompiledProject();
+        // a count reads the mapped table and no column of it: its read lists the mapped model's declared columns
+        TestFiles.WriteAllText(Path.Combine(dir, "models", "marts", "event_count.yml"), "name: marts.event_count\nkind: full\ncolumns:\n  - {name: n, type: BIGINT, nullable: false}\n");
+        TestFiles.WriteAllText(Path.Combine(dir, "models", "marts", "event_count.sql"), "SELECT COUNT(*) AS n FROM staging.events\n");
+        Assert.Equal(0, RefreshPlansTests.Compile(dir).Exit);
+        var output = Path.Combine(dir, "out");
+        RunnerProject.Write(Built(dir), output);
+
+        var (graph, nodes) = DbDataKit.Lineage.PackageLineage.ReadDocument(File.ReadAllText(Path.Combine(output, "files", "lineage", "design.json")), "lineage/design.json");
+
+        Assert.Equal(["build-model:marts.event_count", "build-model:marts.fct_events", "build-model:marts.summary"], nodes.Select(n => n.Key.Local));
+        Assert.All(nodes, n => Assert.Equal("sales", n.Key.Project));
+        static string TableOf(string id) => id.IndexOf('#') is var hash and >= 0 ? id[..hash] : id;
+        foreach (var edge in graph.Edges.Where(e => e.Kind != DbDataKit.Lineage.EdgeKind.Binds))
+        {
+            var node = Assert.Single(nodes, n => n.Key.Reference == edge.Node);
+            Assert.Contains(node.Writes, w => w.Table == TableOf(edge.To));
+            Assert.Contains(node.Reads, r => r.Table == TableOf(edge.From));
+        }
+
+        var events = graph.Nodes.Single(n => n.Kind == DbDataKit.Lineage.NodeKind.Dataset && n.Name == "staging.events").Id;
+        var fct = nodes.Single(n => n.Key.Name == "marts.fct_events");
+        Assert.Equal(["amount", "event_id", "event_ts"], Assert.Single(fct.Reads).Columns);                     // the query analysis's column edges
+        Assert.Equal(["event_id", "event_ts", "amount"], nodes.Single(n => n.Key.Name == "marts.event_count").Reads.Single(r => r.Table == events).Columns);   // the mapped model's declared columns
+        var written = Assert.Single(fct.Writes);
+        Assert.Equal([("event_id", "bigint"), ("event_ts", "datetime2(6)"), ("amount", "decimal(14, 2)")], written.Columns.Select(c => (c.Name, c.Type)));       // as SQL Server names them
+        Assert.Equal(["event_id"], written.Key);
+        Assert.Equal(new DbDataKit.Lineage.NodeReports("sqlserver-hourly"), fct.Reports);
+        Assert.Equal("sqlserver-quiet", nodes.Single(n => n.Key.Name == "marts.summary").Reports.Job);
+    }
+
+    [Fact]
     public void A_connection_file_of_the_previous_format_is_published_as_the_current_one_and_the_file_in_the_project_stays_as_written()
     {
         // plan 33 6d, rule 5: nothing that leaves the machine carries an old number

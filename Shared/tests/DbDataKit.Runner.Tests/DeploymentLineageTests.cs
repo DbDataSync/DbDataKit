@@ -159,7 +159,7 @@ public sealed class DeploymentLineageTests
         var api = LineageIdentity.ExternalSystem("http-api", "crm");
         var share = LineageIdentity.ExternalSystem("sftp", "exports");
         Assert.Equal([api, share], graph.Nodes.Where(n => n.Kind == NodeKind.ExternalSystem).Select(n => n.Id).Order());
-        var job = LineageIdentity.SuiteObject(Group, "task", $"{Name}/pull");
+        var job = ExternalSystemLineage.TaskId(Group, Name, "pull");
         Assert.Contains(graph.Edges, e => e.From == api && e.To == job && e.Kind == EdgeKind.Reads);
         Assert.Contains(graph.Edges, e => e.From == job && e.To == share && e.Kind == EdgeKind.Serves && e.Detail == "wrote to");
         Assert.Contains(graph.Edges, e => e.From == DeploymentIds.Package(Group, Kind, Name) && e.To == job && e.Kind == EdgeKind.Deploys);
@@ -169,6 +169,22 @@ public sealed class DeploymentLineageTests
         Assert.DoesNotContain(graph.Nodes, n => n.Id.Contains("ghost", StringComparison.Ordinal));
         Assert.Equal(graph.Fingerprint(), LineageJson.Read(LineageJson.Write(graph)).Fingerprint());      // the wire form carries the kind
         Assert.Equal(graph.Fingerprint(), RunnerDeploymentLineage.Build(rig.Database, Group, Lease).Fingerprint());   // asking again adds nothing
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public void Every_node_of_the_deployment_is_in_the_groups_implicit_deployment_and_a_kept_record_with_a_retired_suite_id_is_refused_naming_it(string engine)
+    {
+        using var rig = new Rig(engine);
+        rig.Publish("ada", PublishMode.Serve);
+        var store = new TaskLineageStore(rig.Database);
+        store.Record(Name, "prod", "pull", Guid.NewGuid(), ["external://http-api/crm", "suite://old-group/task/pull"], []);
+
+        var (graph, problems) = RunnerDeploymentLineage.BuildWithProblems(rig.Database, Group, Lease);
+
+        var problem = Assert.Single(problems);
+        Assert.StartsWith($"The task lineage record of task '{Name}/pull' on channel 'prod' (reads) holds the lineage id `suite://old-group/task/pull`", problem);
+        Assert.All(graph.Nodes.Where(n => n.Kind is NodeKind.Deployment or NodeKind.Job), n => Assert.StartsWith($"dbdatakit://{Group}/", n.Id));
+        Assert.Contains(graph.Nodes, n => n.Id == $"dbdatakit://{Group}/task/{Name}/pull");
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -184,8 +200,8 @@ public sealed class DeploymentLineageTests
 
         var problem = Assert.Single(problems);
         Assert.Contains($"{Name}/b", problem);
-        Assert.Contains(graph.Nodes, n => n.Id == LineageIdentity.SuiteObject(Group, "task", $"{Name}/a"));
-        Assert.DoesNotContain(graph.Nodes, n => n.Id == LineageIdentity.SuiteObject(Group, "task", $"{Name}/b"));
+        Assert.Contains(graph.Nodes, n => n.Id == ExternalSystemLineage.TaskId(Group, Name, "a"));
+        Assert.DoesNotContain(graph.Nodes, n => n.Id == ExternalSystemLineage.TaskId(Group, Name, "b"));
     }
 
     [Theory, MemberData(nameof(Engines))]

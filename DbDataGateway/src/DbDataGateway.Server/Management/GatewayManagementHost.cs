@@ -344,7 +344,7 @@ public static class GatewayManagementHost
                         .. instances.List().Select(i => instances.Resolve(i.Name)?.Instance ?? i).Select(i => new GatewayConsumer(GatewayLineageGraph.AppConsumerKind, i.Name, [.. i.Bindings.Keys.Select(model => "entity-model:" + model)], i.Channel))];
                 },
                 (name, text) => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources[name].Provider),
-                app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadRecorder>(), app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadStore>(), instanceId, () => ReleaseChannels(app)),
+                app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadRecorder>(), app.Services.GetRequiredService<DbDataGateway.Server.State.TableReadStore>(), instanceId),
             audit: audit,
             outbound: new GatewayOutboundManagement(outboundOperations, audit),
             connectionCopies: new GatewayConnectionCopies(GatewayConnectionCopies.In(state),

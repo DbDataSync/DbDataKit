@@ -40,10 +40,10 @@ public sealed class GatewayCacheManagement(GatewayCache cache, Func<LineageGraph
         return [.. reached.Select(n => CacheNameOf(n.Id)).Where(n => n is not null).Select(n => n!).Concat(rules).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary><c>suite://&lt;instance&gt;/data-source/&lt;name&gt;</c> is the cache dataset <c>data-source/&lt;name&gt;</c> (and the same for a semantic model); any other node is not one the cache keys entries by.</summary>
+    /// <summary><c>dbdatakit://&lt;group&gt;/data-source/&lt;name&gt;</c> is the cache dataset <c>data-source/&lt;name&gt;</c> (and the same for a semantic model); any other node is not one the cache keys entries by.</summary>
     public static string? CacheNameOf(string nodeId)
     {
-        const string prefix = "suite://";
+        const string prefix = DbDataKit.Dialect.LineageSchemes.Suite;
         if (!nodeId.StartsWith(prefix, StringComparison.Ordinal)) return null;
         var rest = nodeId[prefix.Length..];
         var slash = rest.IndexOf('/');

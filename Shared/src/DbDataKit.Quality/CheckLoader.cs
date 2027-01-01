@@ -58,7 +58,9 @@ public static class CheckLoader
         string? dataset = null;
         if (map.Get("dataset") is { } d)
         {
-            if (d is YamlScalar { Value.Length: > 0 } ds) dataset = ds.Value;
+            if (d is YamlScalar { Value.Length: > 0 } retired && DbDataKit.Dialect.LineageSchemes.IsRetired(retired.Value))
+                diagnostics.Add(catalog.Create(SharedCodes.InvalidValue, file, d.Line, d.Column, DbDataKit.Dialect.LineageSchemes.RetiredRefusal("`dataset`", retired.Value)));
+            else if (d is YamlScalar { Value.Length: > 0 } ds) dataset = ds.Value;
             else diagnostics.Add(catalog.Create(SharedCodes.InvalidValue, file, d.Line, d.Column, "`dataset` is a dataset's lineage identity or its name, as text."));
         }
 

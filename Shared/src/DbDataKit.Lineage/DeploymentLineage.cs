@@ -15,21 +15,21 @@ public static class DeploymentTypes
 }
 
 /// <summary>
-/// The identities of deployment lineage, so the host that builds it (the runner) and everything that reads it (the command line, the console) agree. Every identity is <see cref="LineageIdentity.SuiteObject"/>:
-/// the runner group is the server's instance id. The edges run the way a definition travels:
+/// The identities of deployment lineage, so the host that builds it (the runner) and everything that reads it (the command line, the console) agree. Every identity is <see cref="LineageIdentity.SuiteObject(string, string, string)"/>
+/// with the runner group as its deployment (<see cref="LineageIdentity.ImplicitDeployment"/>: these nodes belong to no channel). The edges run the way a definition travels:
 /// <c>package -[deploys]-> version -[deploys]-> channel -[deploys]-> runner instance</c>, with <c>group -[deploys]-> instance</c> and
 /// <c>runtime -[deploys]-> instance</c> beside, and <c>version -[runs]-> run</c> for a run that names its version. The edge into an instance says which version it has in that channel and in what state
 /// (<see cref="DeploymentDetail"/>); the edge into a channel says whether the version is its active, previous or staged one.
 /// </summary>
 public static class DeploymentIds
 {
-    public static string Package(string group, string kind, string name) => LineageIdentity.SuiteObject(group, "package", $"{kind}/{name}");
-    public static string Version(string group, string kind, string name, int version) => LineageIdentity.SuiteObject(group, "version", $"{kind}/{name}/{version}");
-    public static string Channel(string group, string kind, string name, string channel) => LineageIdentity.SuiteObject(group, "channel", $"{kind}/{name}/{channel}");
-    public static string Group(string group) => LineageIdentity.SuiteObject(group, "group", group);
-    public static string Instance(string group, string instance) => LineageIdentity.SuiteObject(group, "instance", instance);
-    public static string Runtime(string group, string version) => LineageIdentity.SuiteObject(group, "runtime", version);
-    public static string Run(string group, string run) => LineageIdentity.SuiteObject(group, "run", run);
+    public static string Package(string group, string kind, string name) => LineageIdentity.SuiteObject(LineageIdentity.ImplicitDeployment(group), "package", $"{kind}/{name}");
+    public static string Version(string group, string kind, string name, int version) => LineageIdentity.SuiteObject(LineageIdentity.ImplicitDeployment(group), "version", $"{kind}/{name}/{version}");
+    public static string Channel(string group, string kind, string name, string channel) => LineageIdentity.SuiteObject(LineageIdentity.ImplicitDeployment(group), "channel", $"{kind}/{name}/{channel}");
+    public static string Group(string group) => LineageIdentity.SuiteObject(LineageIdentity.ImplicitDeployment(group), "group", group);
+    public static string Instance(string group, string instance) => LineageIdentity.SuiteObject(LineageIdentity.ImplicitDeployment(group), "instance", instance);
+    public static string Runtime(string group, string version) => LineageIdentity.SuiteObject(LineageIdentity.ImplicitDeployment(group), "runtime", version);
+    public static string Run(string group, string run) => LineageIdentity.SuiteObject(LineageIdentity.ImplicitDeployment(group), "run", run);
 }
 
 /// <summary>The property names of deployment nodes.</summary>

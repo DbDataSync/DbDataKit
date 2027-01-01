@@ -149,8 +149,19 @@ public sealed class LineageStore(StateDatabase database, string service)
             return cmd.ExecuteScalar() as string;
         });
 
-    /// <summary>The owner's design graph; an empty one when nothing is stored.</summary>
-    public LineageGraph Load(string owner) =>
+    /// <summary>
+    /// The owner's design graph; an empty one when nothing is stored. A stored graph that holds an id of the retired scheme <c>suite://</c> is refused, naming the owner: it is replaced whole
+    /// (<see cref="Replace"/>) by the owner's graph built with this version.
+    /// </summary>
+    public LineageGraph Load(string owner)
+    {
+        var graph = LoadStored(owner);
+        if (PackageLineage.RetiredId(graph) is { } retired)
+            throw new LineageGraphException(DbDataKit.Dialect.LineageSchemes.RetiredRefusal($"The stored lineage of '{owner}' ({service})", retired));
+        return graph;
+    }
+
+    private LineageGraph LoadStored(string owner) =>
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
