@@ -140,4 +140,15 @@ test('pasted rows whose key exists update those rows in the same write, and a ro
   await pasteOnGrid(page, 'code\tname\tquota\r\nNE\tNorth East\t9\r\nSE\tSouth East\t4\r\n')
   await expect(page.getByTestId('sui-paste-unchanged')).toHaveText('2 rows are the same as stored')
   await expect(page.getByTestId('sui-paste-add')).toBeDisabled()
+  await page.getByTestId('sui-paste-cancel').click()
+
+  // an empty cell over a stored value is said on the button; a row with no key is marked, not sent and kept
+  await pasteOnGrid(page, 'code\tname\tquota\r\nNE\tNorth East\t\r\n\tNowhere\t1\r\n')
+  await expect(page.getByTestId('sui-paste-add')).toHaveText('Update 1 row, clearing 1 value')
+  await expect(page.locator('[data-testid="dg-cell"][data-row="1"][data-column="0"]')).toHaveAttribute('data-problem', 'The key is needed to add or update a row.')
+  await expect(page.getByTestId('sui-paste-keyless')).toHaveText('1 row has no key and is not sent')
+  await page.getByTestId('sui-paste-add').click()
+  await expect(page.getByTestId('dg-edit-row')).toHaveCount(1)
+  await expect(page.locator('[data-testid="dg-cell"][data-row="0"][data-column="1"]')).toHaveValue('Nowhere')
+  expect(store.writes.at(-1)).toEqual({ changes: [{ action: 'update', entity: 'item', key: { code: 'NE' }, expected_version: 3, values: { quota: null } }] })
 })
