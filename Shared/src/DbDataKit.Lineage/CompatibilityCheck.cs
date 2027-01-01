@@ -29,7 +29,7 @@ public sealed record CompatibilityFinding(string Reader, string Project, string 
 /// </summary>
 public static class CompatibilityCheck
 {
-    private const string EntityModelKind = "entity-model";
+    private const string EntityModelKind = DbDataKit.State.DefinitionKindNames.EntityModel;
 
     /// <summary>The findings, ordered by reader, table and column; none when the change breaks no reader.</summary>
     public static IReadOnlyList<CompatibilityFinding> Check(IReadOnlyList<DependencyNode> before, IReadOnlyList<DependencyNode> after, IEnumerable<DependencyNode> readers)
