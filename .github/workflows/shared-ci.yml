@@ -253,20 +253,13 @@ jobs:
         with:
           name: kerberos-client
           packages: krb5-user libsasl2-modules-gssapi-mit
-      # The two Docker Hub images (the domain controller's base and the domain's PostgreSQL) come through Google's mirror, so Docker Hub's limit on
-      # anonymous pulls does not fail the job; testenv then builds with DBDATAKIT_TEST_PULL=false (docs/ci-lessons.md, "Infrastructure").
-      - name: Pull the Docker Hub images through mirror.gcr.io
-        run: |
-          for image in ubuntu:24.04 postgres:17; do
-            docker pull "mirror.gcr.io/library/$image" && docker tag "mirror.gcr.io/library/$image" "$image"
-          done
       # the domain controller installs Samba from .apt-archives/samba-ad (its build context), not from Ubuntu's servers
       - uses: ./.github/actions/apt-cache
         with:
           name: samba-ad
           dockerfile: testenv/samba-ad/Dockerfile
       - name: Start the test domain controller (testenv profile samba-ad)
-        run: DBDATAKIT_TEST_PULL=false testenv/testenv.sh up samba-ad
+        run: testenv/testenv.sh up samba-ad
       # the spike's base image installs its Kerberos and LDAP packages from .apt-archives/spike-base, not from Ubuntu's servers
       - uses: ./.github/actions/apt-cache
         with:

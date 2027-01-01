@@ -4,7 +4,7 @@ import { ApiError, ErrorBanner } from '@dbdatakit/shell'
 import { FOLDERS, semanticModelName, viewFileOf, workspaceViewsClient } from '../build/workspaceStore'
 import { clientStore, type ViewKind } from '@dbdatakit/visuals'
 import { DashboardEditor, type EditorHost } from '@dbdatakit/views-editor'
-import { workspaceApi, type CheckDiagnostic } from '../api'
+import { changesKey, workspaceApi, type CheckDiagnostic } from '../api'
 import { draftFilesApi, semanticModelOf, semanticPaths, viewFindings, type DraftFiles } from '../buildViews'
 import { findingsKey } from './SyncSetPanel'
 
@@ -75,7 +75,7 @@ export function BuildViewsPanel({ project, id, paths, canWrite }: { project: str
     },
     changed: async () => {
       await client.invalidateQueries({ queryKey: ['workspace', 'files', project, id] })
-      await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] })
+      await client.invalidateQueries({ queryKey: changesKey(project, id) })
       await client.invalidateQueries({ queryKey: ['workspace', 'file', project, id] })
       await client.invalidateQueries({ queryKey: findingsKey(project, id) })
     },

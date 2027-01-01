@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Remove="xunit.v3" />
     <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.HangDump" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" />
     <PackageReference Include="Microsoft.Data.SqlClient" />

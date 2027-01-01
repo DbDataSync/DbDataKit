@@ -17,12 +17,13 @@ public sealed record SyncSampleSource(IReadOnlyList<string> Mappings, string Con
 }
 
 /// <summary>
-/// Makes the sample rows of a replication's source tables in the host's process: <c>{ok, error, seed, scale, replication, tables, skipped}</c>, each
-/// table with its name, the file that made its rows (null: the generator), its columns, its row count and its first rows as text. The host gives it to
+/// Makes the sample rows of a replication's source tables in the host's process and runs the replication on them:
+/// <c>{ok, error, seed, scale, replication, tables, skipped, targets}</c>, each source table with its name, the file that made its rows (null: the generator),
+/// its columns, its row count and its first rows as text, and each target table with its rows after the run, what of the mappings was left out and why a pass failed. The host gives it to
 /// <see cref="WorkspaceManagement.Map"/>; this library does not run DuckDB, because serving modules reference it.
 /// Design: Shared/src/DbDataKit.SampleData/README.md#sync-projects
 /// </summary>
-public delegate JsonObject SyncSampleRunner(string root, string replication, int seed, int scale, int limit);
+public delegate Task<JsonObject> SyncSampleRunner(string root, string replication, int seed, int scale, int limit, CancellationToken cancellationToken);
 
 /// <summary>
 /// The source tables of a replication in a sync draft, as sample data fills them: each table one of its mappings reads, typed by the draft's

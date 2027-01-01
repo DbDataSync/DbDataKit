@@ -34,13 +34,6 @@ public static class ModelDeployPackage
     /// <summary>The contract step (<see cref="ModelContractJob"/>): a plan without an approval, exactly the approved plan with one.</summary>
     public const string ContractTask = "contract";
 
-    /// <summary>The package name of a model: <c>model-&lt;name&gt;</c>, with what a package name does not take made a dash.</summary>
-    public static string NameOf(string model)
-    {
-        var name = "model-" + new string([.. model.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' ? c : '-')]);
-        return name.Length > 64 ? name[..64] : name;
-    }
-
     /// <summary>The package of the model text, or null with the reasons in <paramref name="problems"/>. <paramref name="runtimeRange"/> is the runtimes it accepts (<c>*</c> for any).</summary>
     public static BuiltModelPackage? Build(string modelText, List<string> problems, string? package = null, string runtimeRange = "*")
     {
@@ -55,7 +48,7 @@ public static class ModelDeployPackage
 
         // every task is a person's act: by hand only, never scheduled, never retried
         static PackageTask Manual(Type job, params string[] capabilities) { var t = ManifestGenerator.TaskOf(job); return t with { Entry = new TaskEntry(), Schedule = new Schedule(), Triggers = [TaskTrigger.ByHand()], Limits = t.Limits with { Attempts = 1 }, Capabilities = [.. t.Capabilities, .. capabilities] }; }
-        var name = package ?? NameOf(model.Name);
+        var name = package ?? ModelPackage.NameOf(model.Name);
         var manifest = new PackageManifest(name, $"The Store model {model.Name}: deploy its tables",
             new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(RuntimeName, runtimeRange)),
             new BuiltAgainst(TargetDotnet(), null, RunnerProtocol.V1), [
@@ -86,7 +79,7 @@ public static class ModelDeployPackage
         // a reference to an entity of another model reads that model; which of its attributes is said only when the reference names one (else it is that model's key, which this file does not hold)
         var reads = model.Entities.SelectMany(e => e.Attributes).Select(a => a.References).Where(r => r?.Model is { } other && other != model.Name)
             .GroupBy(r => r!.Model!, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => new EntityModelRead(LineageIdentity.PackageReference(NameOf(g.Key), DefinitionKindNames.EntityModel, g.Key),
+            .Select(g => new EntityModelRead(LineageIdentity.PackageReference(ModelPackage.NameOf(g.Key), DefinitionKindNames.EntityModel, g.Key),
                 [.. g.Where(r => r!.Attribute is not null).Select(r => $"{r!.Entity}.{r.Attribute}").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)])).ToList();
         var reports = new NodeReports(Freshness: model.Checks?.FirstOrDefault(c => c.Kind == CheckKind.Freshness)?.Id);
         var graph = EntityModelLineage.Packaged(model, slot, key.Reference, model.Connection);

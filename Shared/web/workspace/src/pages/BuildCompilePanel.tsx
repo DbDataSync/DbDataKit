@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
-import { workspaceApi, type CheckDiagnostic, type CompileResult, type LoweredResult, type SampleResult } from '../api'
+import { changesKey, workspaceApi, type CheckDiagnostic, type CompileResult, type LoweredResult, type SampleResult } from '../api'
 import { cellText, compileActions, compileCounts, compiledWord } from '../buildCompile'
 import { modelsOf } from '../buildPlan'
 import { findingsKey } from './SyncSetPanel'
@@ -112,7 +112,7 @@ export function BuildCompilePanel({ project, id, paths, canWrite }: { project: s
     },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ['workspace', 'files', project, id] })
-      await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] })
+      await client.invalidateQueries({ queryKey: changesKey(project, id) })
       await client.invalidateQueries({ queryKey: ['workspace', 'file', project, id] })
       await client.invalidateQueries({ queryKey: findingsKey(project, id) })
       await compile.mutateAsync()

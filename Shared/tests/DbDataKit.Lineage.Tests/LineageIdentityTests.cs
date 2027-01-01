@@ -80,6 +80,10 @@ public class LineageIdentityTests
         Assert.True(LineageIdentity.TryPackageReference("masters/entity-model:customers", out var project, out var kind, out var name));
         Assert.Equal(("masters", "entity-model", "customers"), (project, kind, name));
         Assert.False(LineageIdentity.TryPackageReference("dbdatakit://g/entity-model/customers", out _, out _, out _));
+        Assert.True(LineageIdentity.TrySuiteObject("dbdatakit://g~prod/entity-model/model-sales/sales", out var deployment, out var suiteKind, out var rest));
+        Assert.Equal(("g~prod", "entity-model", "model-sales/sales"), (deployment, suiteKind, rest));
+        Assert.False(LineageIdentity.TrySuiteObject("sqlserver://sql01/crm.dbo.orders", out _, out _, out _));
+        Assert.False(LineageIdentity.TrySuiteObject("dbdatakit://g/entity-model", out _, out _, out _));
         Assert.False(LineageIdentity.TryPackageReference("postgres://db/orders", out _, out _, out _));
         Assert.Throws<ArgumentException>(() => LineageIdentity.Dataset(connection, "s", " "));
     }

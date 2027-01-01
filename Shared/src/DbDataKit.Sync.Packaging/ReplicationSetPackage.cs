@@ -19,7 +19,7 @@ public sealed record SetPackageFile(string Path, string Source);
 public sealed record PublishedReplication(string Replication, string Task, string Mode, string? Cron, int? FrequencySeconds, IReadOnlyList<string> Slots, int Mappings, IReadOnlyDictionary<string, string>? SlotConnections = null);
 
 /// <summary>A replication set made into a `package/1` definition package: the manifest (text and model), the files of the definition and what each replication became.</summary>
-/// <param name="Lineage">The design lineage the package carries (<see cref="DbDataKit.Lineage.PackageLineage"/>): the replications' tables and columns, by the identity of the repository's connections, as the drain reports what it wrote.</param>
+/// <param name="Lineage">The design lineage the package carries (<see cref="DbDataKit.Lineage.PackageLineage"/>): the replications' tables and columns, each table named by the slot its connection becomes, and each mapping's node.</param>
 public sealed record BuiltReplicationSet(string Name, PackageManifest Manifest, string ManifestText, IReadOnlyList<SetPackageFile> Files, IReadOnlyList<PublishedReplication> Replications, string? Lineage = null);
 
 /// <summary>
@@ -271,7 +271,10 @@ public static class ReplicationSetPackage
         // the replications' design lineage: what the deleted Sync server's lineage served, carried by the package for the Runner's; a replication that does not read is already a problem above
         var lineageProblems = new List<string>();
         var (replications, lineageConnections) = SyncLineage.Load(config, lineageProblems);
-        var lineage = DbDataKit.Lineage.PackageLineage.Write(SyncLineage.Design([.. replications.Where(r => r.Task.Enabled)], lineageConnections));
+        var enabled = replications.Where(r => r.Task.Enabled).ToList();
+        var naming = new SyncPackageNaming(package, SlotNameOf);
+        var nodes = ReplicationSetNodes.Describe(naming, enabled, lineageConnections, published.ToDictionary(p => p.Replication, p => p.Task, StringComparer.Ordinal));
+        var lineage = DbDataKit.Lineage.PackageLineage.Write(SyncLineage.Design(enabled, lineageConnections, package: naming), nodes);
 
         return new BuiltReplicationSet(package, manifest, text, Files(repoRoot), published, lineage);
     }

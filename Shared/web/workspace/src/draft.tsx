@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { workspaceApi, type FileList } from './api'
+import { changesKey, workspaceApi, type FileList } from './api'
 
 /** The query that holds a draft's findings for the overview and the chrome's count; every save, new file, move and delete invalidates it. */
 export const findingsKey = (project: string, id: string) => ['workspace', 'findings', project, id] as const
@@ -130,7 +130,7 @@ export function DraftProvider({ project, id, kind, canEdit, enabled = true, chil
   const afterSave = useCallback(async () => {
     await client.invalidateQueries({ queryKey: filesKey(project, id) })
     await client.invalidateQueries({ queryKey: findingsKey(project, id) })
-    await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] })
+    await client.invalidateQueries({ queryKey: changesKey(project, id) })
     await client.invalidateQueries({ queryKey: ['workspace', 'catalog', project, id] })
     // a replication's provisioning plan reads the saved files under the unsaved edits, so what a save wrote is planned again; a plan kept from
     // before the edits is dropped, so it is never shown as the plan of the saved files

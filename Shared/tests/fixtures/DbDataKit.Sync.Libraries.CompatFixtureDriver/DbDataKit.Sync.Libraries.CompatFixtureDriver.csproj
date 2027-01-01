@@ -18,6 +18,7 @@
   <ItemGroup>
     <PackageReference Remove="xunit.v3" />
     <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.HangDump" />
   </ItemGroup>
 
   <ItemGroup>

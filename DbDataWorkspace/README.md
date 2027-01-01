@@ -1,6 +1,6 @@
 # DbDataWorkspace
 
-The server where people (and, later, agents) author projects in git workspaces. A workspace is a git repository, and a project is a folder of it with a kind (an app, a Build, Store, Sync, integration or agent project, see [`docs/integrations.md`](../docs/integrations.md), or a project of actions, see [`DbDataKit.Actions`](../Shared/src/DbDataKit.Actions/README.md); a new kind is added by the recipe in "Adding a kind of project"), listed in the workspace's `workspace.yaml` ([below](#workspaces-and-projects)). A **draft** is one person's edits to a whole workspace, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. The screens and routes still call a draft a workspace. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
+The server where people (and, later, agents) author projects in git workspaces. A workspace is a git repository, and a project is a folder of it with a kind (an app, a Build, Store, Sync, integration or agent project, see [`docs/integrations.md`](../docs/integrations.md), or a project of actions, see [`DbDataKit.Actions`](../Shared/src/DbDataKit.Actions/README.md); a new kind is added by the recipe in "Adding a kind of project"), listed in the workspace's `workspace.yaml` ([below](#workspaces-and-projects)). A **draft** is one person's edits to a whole workspace, a git worktree on its own branch in a folder the server owns, so a draft never changes what is published. Some texts of a project's page still call a draft a workspace. The server lists, creates and abandons workspaces, shows their changes, commits, pushes and merges them (the shared library `DbDataKit.Authoring`, which Build serves its workspaces with too), and keeps a record of what was done in its state database. It has no web page of its own: the console it joined shows its screens (Servers, then the Workspace server, then Workspaces).
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. A preview with live data is a preview instance on the Gateway, sent by the console ([docs/apps.md](../docs/apps.md#building-previewing-and-publishing-in-the-workspace-server)). A project can follow a git remote ([below](#a-project-that-follows-a-git-remote)). The builds write the `build` table of the state module.
 
 The commands below are those of the program `dbdatakit-workspace`. On an install the program is in the Workspace's container, and a person runs a
@@ -96,6 +96,31 @@ Making a project puts it in a workspace:
   workspace that follows a git remote changes only by a draft merged there, so this is refused: the person adds the folder and its line in a
   draft.
 
+Removing a project takes it out of its workspace: `DELETE /api/v1/workspaces/{workspace}/projects/{project}` (an administrator's) removes its line
+from `workspace.yaml` and its folder, in one commit on the workspace's branch, so the git history keeps both. The project at a workspace's root is
+the whole workspace and is not removed, and a workspace that follows a git remote is refused as above: the person removes the folder and its line in
+a draft. A draft made before the removal still holds the folder until it is updated from the workspace. For example, an administrator adds
+`ledger` to `sales` in the folder `finance/ledger`, then removes it: `sales` has two commits more, and its `workspace.yaml` lists `models` and
+`portal` again.
+
+### The screens of a workspace
+
+The Workspaces page has a card for each workspace the server hosts. The card is the editor of its `workspace.yaml`: it lists the workspace's
+projects with the kind and folder of each, and an administrator adds a project (a name, a kind and a folder, the name when left empty) or removes
+one, asked twice. Below them the card lists the workspace's drafts with their owners, and **New draft** makes one. The form **New project** at the
+top makes a project in a new workspace or in one the server hosts.
+
+A draft of a workspace with one project opens on that project's page (`/orders/orders/<draft>/files`). A draft of a workspace with several projects
+opens on the draft's page, `/<workspace>/<draft>`: it lists the projects, each opening its own page of the draft, shows the changes of all of them
+under the project each file is in (files outside every project's folder, such as `workspace.yaml`, last), and has one **Commit** and one **Merge
+into the workspace** that take all of them, with the draft's history beside them. A project's page of such a draft names the other projects and
+links back to the draft's page. Why: a draft is one branch, so what is committed and merged is always the whole workspace; the draft's page shows it
+that way, and each project's page stays where its kind's tabs are.
+
+Example: Ada opens `ada-fix` of `sales` and lands on `/sales/<draft>`, which lists `models` and `portal`. She opens `models`, adds
+`models/NOTES.md`, goes back to the draft's page through **Commit and merge them together**, opens `portal` and edits `apps/portal/app.yaml`. On the
+draft's page the Changes tab lists `models/NOTES.md` under `models` and `apps/portal/app.yaml` under `portal`, and one commit takes both.
+
 ## A project that follows a git remote
 
 A project can live in a git repository hosted elsewhere (GitHub, Azure DevOps, GitLab, any git server) and be authored in the Workspace. The Workspace
@@ -104,11 +129,11 @@ through a pull request, never inside the Workspace.
 
 - **Made from a remote.** On the Workspaces page, **New project**, then **From a git remote**: the address, the branch (the remote's default when left
   empty) and the login. The server clones the branch into `projects/<id>/`. The same is `POST /api/v1/workspaces` with `"remote": {"url", "branch", "credential"}`.
-- **Given a remote.** On a project's card, **Give it a git remote** (an administrator's; `PUT /api/v1/workspaces/{workspace}/remote`). The project and the remote
+- **Given a remote.** On a workspace's card, **Give it a git remote** (an administrator's; `PUT /api/v1/workspaces/{workspace}/remote`). The project and the remote
   are brought together without losing a commit: an empty remote, or one behind the project, is pushed the project's branch; a remote ahead of the project
   moves the project forward; a remote and a project that both have commits the other lacks are refused, and nothing changes. **Stop following the remote**
   (`{"remote": null}`) leaves the project in the Workspace only, and its drafts are merged there again.
-- **The remote has moved.** The project's card fetches the remote when it opens and says when the remote has new commits; a fetch is answered from
+- **The remote has moved.** The workspace's card fetches the remote when it opens and says when the remote has new commits; a fetch is answered from
   memory for 30 seconds after the last one (`POST /api/v1/workspaces/{workspace}/fetch`). A fetch that fails is shown on the card with its reason. A draft's
   Changes tab says how many of the project's commits the draft does not have.
 - **Updating a draft.** **Update from the project** (the owner's, author role; `POST .../{id}/pull`) fetches the remote and merges its branch into the
@@ -358,13 +383,19 @@ neither gets generated rows (`DbDataKit.SampleData`'s README, "Sync projects"). 
 on a store project's Sample tab, and clicks **Sample**. Each table shows how many rows it has, where they came from, the connection it is read on,
 the mappings that read it and its first 50 rows in the grid. Nothing in the draft changes.
 
+The replication then runs on those rows, and **Target rows** shows each target table after the run: its row count and first 50 rows, the mappings
+that write it, why a pass failed, and what of the mappings the run left out. Source filters and column expressions run in DuckDB, and one DuckDB
+refuses is left out. Scripts, hooks, relationship columns and a writer other than `ChangeApply` or `DeleteInsert` are always left out. The run is on two DuckDB files in a temporary folder, so no database is opened
+(`DbDataKit.SampleData`'s README, "Sync projects").
+
 The columns, types and key of each table come from the draft's `catalog-cache.yaml`, so no database is opened. A draft without the file is asked to
 refresh the catalog of the replication's source connection first. Two mappings that read one table share its rows. A mapping that reads a query, or
 more than one source, has no table to fill; the tab lists it under "Not sampled".
 
 Example: the replication `orders` reads `dbo.orders` and `dbo.customers` on the connection `crm`, and the draft has `samples/dbo/customers.yaml`
 with two rows. Ana opens **Sample**, picks `orders`, sets the scale to 20 and clicks **Sample**. `dbo.customers` shows its two rows "from
-samples/dbo/customers.yaml", and `dbo.orders` shows "20 rows, generated from its columns".
+samples/dbo/customers.yaml", and `dbo.orders` shows "20 rows, generated from its columns". Under **Target rows**, `public.customers` holds her
+two rows and `public.orders` holds 20 rows. A mapping with the filter `status = 'open'` gives only the open ones.
 
 ## A project's seeds
 
@@ -548,6 +579,7 @@ is taken, a file that is not text) answers 422 with its sentence, and a file ove
 | `GET /api/v1/workspaces` | viewer (a token scoped to some workspaces lists those and their projects) |
 | `POST /api/v1/workspaces` `{id, title?, kind?, template?}` or `{id, remote}` | admin (a workspace with its first project at its root; `remote`: `{url, branch?, credential?}`, cloned through the outbound list) |
 | `POST /api/v1/workspaces/{workspace}/projects` `{id, title?, kind?, template?, path?}` | admin (a project in the workspace, which is made when the server does not host it) |
+| `DELETE /api/v1/workspaces/{workspace}/projects/{project}` | admin (the project's line in `workspace.yaml` and its folder removed in one commit; not the project at the root, not in a workspace that follows a git remote) |
 | `GET /api/v1/workspaces/{workspace}/projects/{project}` | viewer (one project's record) |
 | `PUT /api/v1/workspaces/{workspace}/remote` `{remote}` | admin (gives the workspace a git remote, changes it, or takes it away with `null`) |
 | `POST /api/v1/workspaces/{workspace}/fetch` | viewer (fetches the workspace's remote; answered from memory within 30 seconds of the last fetch) |
@@ -579,7 +611,7 @@ the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspa
 `{"workspace":"territories","draft":"<draft id>","project":"territories","path":"models/regions.yaml","content":"..."}` writes the file as the
 person the token names, and is refused with "A draft is its owner's." when the draft is someone else's.
 
-The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 79 routes, each with its role, checked at the relay against what the person holds, in the route's workspace too, and by the server again), not the whole API. A route the table leaves out is refused at the console (403) for everyone, so a screen that calls it fails; the test `WorkspaceRelayTableTests` in `DbDataKit.Server.Tests` builds a Workspace server and fails when a route it maps is neither in the table nor listed there as one the console does not relay (`/api/v1/info`, one project's record, a move of the state, and the operations, which the console runs itself for its agents). The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
+The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 80 routes, each with its role, checked at the relay against what the person holds, in the route's workspace too, and by the server again), not the whole API. A route the table leaves out is refused at the console (403) for everyone, so a screen that calls it fails; the test `WorkspaceRelayTableTests` in `DbDataKit.Server.Tests` builds a Workspace server and fails when a route it maps is neither in the table nor listed there as one the console does not relay (`/api/v1/info`, one project's record, a move of the state, and the operations, which the console runs itself for its agents). The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
 
 ## Build and test
 

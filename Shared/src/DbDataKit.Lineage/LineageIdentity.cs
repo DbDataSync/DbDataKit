@@ -22,12 +22,16 @@ public static class LineageIdentity
     private static readonly HashSet<string> ThisMachine = new(StringComparer.Ordinal) { ".", "(local)", "localhost", "127.0.0.1", "::1", "[::1]" };
 
     /// <summary>The dataset a table of this connection is.</summary>
-    public static DatasetIdentity Dataset(ConnectionDefinition connection, string? schema, string table)
+    public static DatasetIdentity Dataset(ConnectionDefinition connection, string? schema, string table) => DatasetIn(connection, null, schema, table);
+
+    /// <summary><see cref="Dataset"/> with <paramref name="otherDatabase"/> in place of the connection's database, for a definition that names another database of the same server; null keeps the connection's.</summary>
+    public static DatasetIdentity DatasetIn(ConnectionDefinition connection, string? otherDatabase, string? schema, string table)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentException.ThrowIfNullOrWhiteSpace(table);
         var engine = connection.Engine.Trim().ToLowerInvariant();
         var (host, port, database) = Parts(connection);
+        if (otherDatabase is not null) database = otherDatabase.Trim();
         var rules = Rules(engine);
         string Fold(string? name) => name is null ? "" : rules.FoldCase(name);
         var name = string.Join('.', new[] { Fold(database), Fold(schema), Fold(table) }.Where(p => p.Length > 0));
@@ -59,6 +63,16 @@ public static class LineageIdentity
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(project);
         return SuiteObject(deployment, kind, $"{project}/{name}");
+    }
+
+    /// <summary>The parts of a <see cref="SuiteObject(string, string, string)"/> id: its deployment, kind and name (which holds the project where there is one); false for any other id.</summary>
+    public static bool TrySuiteObject(string id, out string deployment, out string kind, out string name)
+    {
+        deployment = kind = name = "";
+        if (!id.StartsWith(LineageSchemes.Suite, StringComparison.Ordinal) || id[LineageSchemes.Suite.Length..].Split('/', 3) is not [var d, var k, var n]) return false;
+        if (d.Length == 0 || k.Length == 0 || n.Length == 0) return false;
+        (deployment, kind, name) = (d, k, n);
+        return true;
     }
 
     /// <summary>

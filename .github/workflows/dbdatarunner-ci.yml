@@ -107,6 +107,8 @@ jobs:
           name: runner-engines
 
   # The same suite with its state on SQL Server: the tests take the run's engine (DBDATAKIT_TEST_STATE_ENGINE), so nothing in them names PostgreSQL.
+  # The suite runs one test at a time and each test starts a runner over a database of its own, so it is split over two jobs to stay well inside the
+  # time limit: part 1 runs the classes of FIRST_PART and part 2 every other class, so a new class runs without a change here.
   state-engines:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
@@ -116,6 +118,21 @@ jobs:
       fail-fast: false
       matrix:
         state: [sqlserver]
+        part: [1, 2]
+    env:
+      # about half of the suite's time (the step "Write the slowest test classes" of a run has the times)
+      FIRST_PART: >-
+        DbDataRunner.Tests.RunnerMetadataTests
+        DbDataRunner.Tests.StagingServerTests
+        DbDataRunner.Tests.RunnerServerTests
+        DbDataRunner.Tests.PublishApiTests
+        DbDataRunner.Tests.RunReadApiTests
+        DbDataRunner.Tests.GroupTests
+        DbDataRunner.Tests.RunnerCliTests
+        DbDataRunner.Tests.WebhookTests
+        DbDataRunner.Tests.RunRequestTests
+        DbDataRunner.Tests.RunnerConnectionCopyTests
+        DbDataRunner.Tests.OperatorApiTests
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -135,11 +152,11 @@ jobs:
         working-directory: .
         run: scripts/fetch-polyglot.sh
       - run: dotnet build DbDataRunner.slnf -c Release
-      - run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 27 --long-running 60 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build ${{ matrix.part == 1 && '--filter-class' || '--filter-not-class' }} $FIRST_PART --minimum-expected-tests 27 --long-running 60 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: runner-state-${{ matrix.state }}
+          name: runner-state-${{ matrix.state }}-${{ matrix.part }}
 

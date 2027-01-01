@@ -151,4 +151,34 @@ public sealed class WorkspaceProjectsTests
         Assert.Contains("workspace.yaml", (string)listed["workspaces"]!.AsArray().Single(w => (string)w!["id"]! == "sales")!["problem"]!);
         Assert.Equal(HttpStatusCode.NotFound, (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces/sales/projects/models")).Response.StatusCode);
     }
+
+    [Fact]
+    public async Task An_administrator_removes_a_project_from_a_workspace_in_one_commit_and_the_root_project_is_kept()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        await MadeAsync(server, """{"id":"models","kind":"build","workspace":"sales"}""");
+        await MadeAsync(server, """{"id":"portal","kind":"app","workspace":"sales","path":"apps/portal"}""");
+        var checkout = Path.Combine(server.Directory, "projects", "sales");
+        int Commits() { using var repo = new Repository(checkout); return repo.Commits.Count(); }
+        var before = Commits();
+
+        // an author may not; an administrator may, and the line and the folder leave together in one commit
+        Assert.Equal(HttpStatusCode.Forbidden, (await server.AsAda(HttpMethod.Delete, "/api/v1/workspaces/sales/projects/portal")).Response.StatusCode);
+        var removed = await server.AsAdmin(HttpMethod.Delete, "/api/v1/workspaces/sales/projects/portal");
+        Assert.True(HttpStatusCode.NoContent == removed.Response.StatusCode, removed.Body?.ToJsonString());
+        Assert.DoesNotContain("portal", File.ReadAllText(Path.Combine(checkout, "workspace.yaml")));
+        Assert.False(Directory.Exists(Path.Combine(checkout, "apps", "portal")));
+        Assert.Equal(before + 1, Commits());
+        using (var repo = new Repository(checkout)) Assert.True(repo.RetrieveStatus().IsDirty is false);
+        var listed = (await server.AsAda(HttpMethod.Get, "/api/v1/workspaces")).Body!;
+        Assert.Equal(["models"], listed["workspaces"]!.AsArray().Single(w => (string)w!["id"]! == "sales")!["projects"]!.AsArray().Select(p => (string)p!));
+
+        // a project the workspace does not list, and the project at a workspace's root, are refused and nothing changes
+        Assert.Equal(HttpStatusCode.NotFound, (await server.AsAdmin(HttpMethod.Delete, "/api/v1/workspaces/sales/projects/portal")).Response.StatusCode);
+        await MadeAsync(server, """{"id":"orders"}""");
+        var root = await server.AsAdmin(HttpMethod.Delete, "/api/v1/workspaces/orders/projects/orders");
+        Assert.Equal(HttpStatusCode.Conflict, root.Response.StatusCode);
+        Assert.Contains("root", (string)root.Body!["error"]!);
+        Assert.Contains("orders: {kind: app, path: .}", File.ReadAllText(Path.Combine(server.Directory, "projects", "orders", "workspace.yaml")));
+    }
 }

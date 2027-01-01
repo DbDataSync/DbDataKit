@@ -11,8 +11,11 @@ export interface RemoteInput { url: string; branch?: string; credential?: string
  * now) and git remote it shares with the workspace's other projects. Its name is unique in its workspace only.
  */
 export interface ProjectSummary { id: string; kind: string; title: string | null; drafts: number; created: string; remote?: ProjectRemote | null; workspace?: string; path?: string }
-/** A workspace the server hosts, with its projects (`GET /api/v1/workspaces`). */
-export interface WorkspaceListing { id: string; projects: string[]; drafts?: number; remote?: ProjectRemote | null; file?: string | null }
+/**
+ * A workspace the server hosts (`GET /api/v1/workspaces`): the names of the projects its `workspace.yaml` lists, how many drafts it has, its git remote, and `problem`, the sentence that says
+ * why its file does not read (it then serves no project).
+ */
+export interface WorkspaceListing { id: string; title?: string | null; projects: string[]; drafts?: number; remote?: ProjectRemote | null; problem?: string | null }
 
 /**
  * The key the screens hold a project by in memory: `<workspace>/<project>`, or the project's name alone when its workspace has the same name (a workspace of one project, made with
@@ -25,6 +28,14 @@ export const splitProjectKey = (key: string): { workspace: string; project: stri
   const slash = key.indexOf('/')
   return slash < 0 ? { workspace: key, project: key } : { workspace: key.slice(0, slash), project: key.slice(slash + 1) }
 }
+
+/**
+ * The query keys of what belongs to a whole draft (its changes, its commits, its events), by the draft's workspace: a project's page and the draft's page across the projects read and
+ * refresh the same entries, so a file saved on one is a change on the other.
+ */
+export const changesKey = (project: string, id: string) => ['workspace', 'changes', splitProjectKey(project).workspace, id] as const
+export const historyKey = (project: string, id: string) => ['workspace', 'history', splitProjectKey(project).workspace, id] as const
+export const eventsKey = (project: string, id: string) => ['workspace', 'events', splitProjectKey(project).workspace, id] as const
 
 /** A draft: one person's branch of a workspace, shared by the workspace's projects. `mine` is whether the signed-in person owns it, and only they abandon it. */
 export interface WorkspaceSummary { id: string; name: string; owner: string; mine: boolean; branch: string; base: string; created: string }
@@ -179,8 +190,10 @@ export interface EntitySample { table: string; file: string | null; count: numbe
 export interface StoreSampleResult { ok: boolean; error: string | null; seed: number; scale: number; entities: EntitySample[] }
 /** A replication's source table as its sample filled it: the connection it is read on and the mappings that read it, then the rows as an entity's. */
 export interface SyncSampleTable extends EntitySample { connection: string; mappings: string[] }
-/** What a sync project's Sample answered for one replication: each source table's rows, the mappings with no table to fill, or why the run stopped (naming its file). */
-export interface SyncSampleResult { ok: boolean; error: string | null; seed: number; scale: number; replication: string; skipped: string[]; tables: SyncSampleTable[] }
+/** A replication's target table after it ran on the sample rows: the mappings that write it, its rows, what of the mappings the run left out and why a pass failed. */
+export interface SyncSampleTarget { table: string; connection: string; mappings: string[]; count: number; columns: EntitySample['columns']; rows: EntitySample['rows']; notes: string[]; errors: string[] }
+/** What a sync project's Sample answered for one replication: each source table's rows, the target tables after the replication ran on them, the mappings with no table to fill, why the replication did not run, or why the sample stopped (naming its file). */
+export interface SyncSampleResult { ok: boolean; error: string | null; seed: number; scale: number; replication: string; skipped: string[]; tables: SyncSampleTable[]; targets: SyncSampleTarget[]; runError: string | null }
 /** A column of a table a seed fills, as the model declares it (the type DuckDB runs the seed in). */
 export interface SeedColumn { name: string; type: string; nullable: boolean }
 /** A table of a draft's model a seed can fill: its columns and key, the connections a build project loads it on, and the file of its seed (null: none yet). */
@@ -211,8 +224,10 @@ export const workspaceApi = {
   /** Stores the list (an administrator's); `null` removes it. */
   setOutbound: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
   projects: () => request<{ projects: ProjectSummary[] }>('/api/v1/workspaces').then((r) => r.projects),
-  /** The workspaces hosted, each with its projects. */
-  workspaceList: () => request<{ workspaces: WorkspaceListing[] }>('/api/v1/workspaces').then((r) => r.workspaces),
+  /** The workspaces hosted, each with its projects, and the projects themselves: one read of `GET /api/v1/workspaces`. */
+  hosted: () => request<{ projects: ProjectSummary[]; workspaces: WorkspaceListing[] }>('/api/v1/workspaces'),
+  /** Takes a project out of its workspace (an administrator's): its line in `workspace.yaml` and its folder, in one commit on the workspace's branch. */
+  removeProject: (workspace: string, project: string) => request<void>(`/api/v1/workspaces/${enc(workspace)}/projects/${enc(project)}`, { method: 'DELETE' }),
   /**
    * Makes a project: in `workspace` (made when the server does not host it yet, at `path`), or, with no workspace, a new workspace of that name holding it at its root; with a `remote`,
    * a workspace cloned from that git remote.

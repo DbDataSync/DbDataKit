@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { DraftProvider, findingsKey, filesKey, useDraft, useDraftFile } from '../draft'
-import { designerOf, designerPath, filesPath } from '../designers'
+import { designerOf, designerPath, draftPath, filesPath, workspaceDraftPath } from '../designers'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, CodeEditor, DiffViewer, ErrorBanner, Link, Navigate, useIsAdmin, useNavigate } from '@dbdatakit/shell'
-import { projectKey, workspaceApi, type Change } from '../api'
-import { commitState, conflictsOf, describeEvent, fileTree, languageOf, mergeState, pathProblem, pulledLine, saveState, statusWord, type TreeNode } from '../model'
+import { changesKey, historyKey, eventsKey, projectKey, workspaceApi, type Change } from '../api'
+import { changesByProject, commitState, conflictsOf, describeEvent, fileTree, languageOf, mergeState, pathProblem, pulledLine, saveState, statusWord, type TreeNode } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
 import { BuildsPanel } from './BuildsPanel'
 import { CheckPanel } from './CheckPanel'
@@ -76,7 +76,7 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
   const loaded = { data: file.saved, isLoading: file.loading, error: file.error }
   const text = file.text ?? ''
   const dirty = file.dirty
-  const refresh = async () => { await client.invalidateQueries({ queryKey: findingsKey(project, id) }); await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] }) }
+  const refresh = async () => { await client.invalidateQueries({ queryKey: findingsKey(project, id) }); await client.invalidateQueries({ queryKey: changesKey(project, id) }) }
   const save = useMutation({ mutationFn: () => draft.saveOne(path) })
   const move = useMutation({
     mutationFn: () => workspaceApi.moveFile(project, id, path, target.trim()),
@@ -172,12 +172,16 @@ function ChangeRow({ change }: { change: Change }) {
  * holding conflict markers marked), and the next commit finishes it; Undo the update puts the draft back. A merge of a project that follows a git remote pushes the branch and shows the
  * pull request's link; the draft stays.
  */
-export function ChangesPanel({ project, id, editable, canWrite, onMerged }: { project: string; id: string; editable: boolean; canWrite: boolean; onMerged: (sha: string | null) => void }) {
+export function ChangesPanel({ project, id, editable, canWrite, onMerged, projects }: {
+  project: string; id: string; editable: boolean; canWrite: boolean; onMerged: (sha: string | null) => void
+  /** The workspace's projects, on the draft's page across them: the changes are listed under the project each file is in, and the buttons name the workspace. */
+  projects?: readonly { id: string; path?: string }[]
+}) {
   const client = useQueryClient()
   const [message, setMessage] = useState('')
-  const changes = useQuery({ queryKey: ['workspace', 'changes', project, id], queryFn: () => workspaceApi.changes(project, id) })
-  const history = useQuery({ queryKey: ['workspace', 'history', project, id], queryFn: () => workspaceApi.history(project, id) })
-  const refresh = async () => { await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] }); await client.invalidateQueries({ queryKey: ['workspace', 'history', project, id] }); await client.invalidateQueries({ queryKey: ['workspace', 'events', project, id] }) }
+  const changes = useQuery({ queryKey: changesKey(project, id), queryFn: () => workspaceApi.changes(project, id) })
+  const history = useQuery({ queryKey: historyKey(project, id), queryFn: () => workspaceApi.history(project, id) })
+  const refresh = async () => { await client.invalidateQueries({ queryKey: changesKey(project, id) }); await client.invalidateQueries({ queryKey: historyKey(project, id) }); await client.invalidateQueries({ queryKey: eventsKey(project, id) }) }
   const commit = useMutation({ mutationFn: () => workspaceApi.commit(project, id, message.trim()), onSuccess: async () => { setMessage(''); await refresh() } })
   const push = useMutation({ mutationFn: () => workspaceApi.push(project, id), onSuccess: refresh })
   const merge = useMutation({ mutationFn: () => workspaceApi.merge(project, id), onSuccess: async (r) => { if (r.merged) onMerged(r.sha ?? null); else await refresh() } })
@@ -195,13 +199,19 @@ export function ChangesPanel({ project, id, editable, canWrite, onMerged }: { pr
     <div data-testid="wsp-changes">
       <ErrorBanner error={changes.error ?? history.error} />
       {list.length === 0 && !changes.isLoading && <div className="empty" data-testid="wsp-changes-none">Nothing differs from where the workspace started.</div>}
-      {list.map((ch) => <ChangeRow key={ch.path} change={ch} />)}
+      {!projects && list.map((ch) => <ChangeRow key={ch.path} change={ch} />)}
+      {projects && changesByProject(list, projects).map((g) => (
+        <div key={g.project ?? ''} data-testid="wsp-change-group" data-project={g.project ?? ''} style={{ marginBottom: 8 }}>
+          <div className="hint mono" style={{ margin: '6px 0 2px' }}>{g.project ?? 'Outside every project'}</div>
+          {g.changes.map((ch) => <ChangeRow key={ch.path} change={ch} />)}
+        </div>
+      ))}
       <form className="row" style={{ gap: 10, margin: '12px 0 6px', flexWrap: 'wrap', alignItems: 'center' }} onSubmit={(e) => { e.preventDefault(); if (c.enabled) commit.mutate() }}>
         <input className="input" style={{ flex: 1, minWidth: 220 }} placeholder="what this change is" aria-label="Commit message" value={message} onChange={(e) => setMessage(e.target.value)} data-testid="wsp-commit-message" />
         <button type="submit" className="btn" disabled={!c.enabled} title={c.why ?? undefined} data-testid="wsp-commit">Commit</button>
-        <button type="button" className="btn" disabled={!editable || !canWrite || !!updating || uncommitted || pull.isPending} title={updating ? 'Finish the update first: resolve the files and commit, or undo it.' : uncommitted ? 'Commit or discard the changes first: an update starts from what is committed.' : undefined} data-testid="wsp-pull" onClick={() => pull.mutate()}>Update from the project</button>
+        <button type="button" className="btn" disabled={!editable || !canWrite || !!updating || uncommitted || pull.isPending} title={updating ? 'Finish the update first: resolve the files and commit, or undo it.' : uncommitted ? 'Commit or discard the changes first: an update starts from what is committed.' : undefined} data-testid="wsp-pull" onClick={() => pull.mutate()}>{projects ? 'Update from the workspace' : 'Update from the project'}</button>
         <button type="button" className="btn" disabled={!editable || !canWrite || commits.length === 0 || push.isPending} data-testid="wsp-push" onClick={() => push.mutate()}>Push the branch</button>
-        <button type="button" className="btn btn-primary" disabled={!m.enabled} title={m.why ?? undefined} data-testid="wsp-merge" onClick={() => merge.mutate()}>Merge into the project</button>
+        <button type="button" className="btn btn-primary" disabled={!m.enabled} title={m.why ?? undefined} data-testid="wsp-merge" onClick={() => merge.mutate()}>{projects ? 'Merge into the workspace' : 'Merge into the project'}</button>
       </form>
       {c.why && uncommitted === false && commits.length > 0 && <div className="hint" data-testid="wsp-commit-why">{c.why}</div>}
       {m.why && <div className="hint" data-testid="wsp-merge-why">{m.why}</div>}
@@ -233,9 +243,9 @@ export function ChangesPanel({ project, id, editable, canWrite, onMerged }: { pr
 }
 
 /** The commits of the draft, and what the server recorded as happening to it. */
-function HistoryPanel({ project, id }: { project: string; id: string }) {
-  const history = useQuery({ queryKey: ['workspace', 'history', project, id], queryFn: () => workspaceApi.history(project, id) })
-  const events = useQuery({ queryKey: ['workspace', 'events', project, id], queryFn: () => workspaceApi.events(project, id) })
+export function HistoryPanel({ project, id }: { project: string; id: string }) {
+  const history = useQuery({ queryKey: historyKey(project, id), queryFn: () => workspaceApi.history(project, id) })
+  const events = useQuery({ queryKey: eventsKey(project, id), queryFn: () => workspaceApi.events(project, id) })
   return (
     <div data-testid="wsp-history">
       <ErrorBanner error={history.error ?? events.error} />
@@ -262,7 +272,7 @@ function useMakeFiles(project: string, id: string, openFile: (path: string) => v
     mutationFn: async (made: { path: string; text: string }[]) => { for (const f of made) await workspaceApi.writeFile(project, id, f.path, f.text); return made[0].path },
     onSuccess: async (first) => {
       await client.invalidateQueries({ queryKey: filesKey(project, id) })
-      await client.invalidateQueries({ queryKey: ['workspace', 'changes', project, id] })
+      await client.invalidateQueries({ queryKey: changesKey(project, id) })
       await client.invalidateQueries({ queryKey: findingsKey(project, id) })
       openFile(first)
     },
@@ -450,6 +460,8 @@ export function WorkspacePage() {
   const mine = workspaces.data?.find((w) => w.id === id)
   const projects = useQuery({ queryKey: ['workspace', 'projects'], queryFn: () => workspaceApi.projects() })
   const kind = projects.data?.find((p) => projectKey(p) === project)?.kind
+  // the other projects of the workspace: the draft is theirs too, and its page across them commits and merges them at once
+  const siblings = (projects.data ?? []).filter((p) => (p.workspace ?? p.id) === workspace)
   const designer = designerOf(kind)
   const abandon = useMutation({
     mutationFn: () => workspaceApi.abandon(project, id),
@@ -518,6 +530,12 @@ export function WorkspacePage() {
               </div>
             </div>
             <ErrorBanner error={abandon.error} />
+            {siblings.length > 1 && (
+              <div className="hint" data-testid="wsp-draft-projects">This draft holds the edits of every project of {workspace}:{' '}
+                {siblings.map((p, i) => <span key={p.id}>{i > 0 ? ', ' : ''}{p.id === name ? <span className="mono">{p.id}</span> : <Link to={draftPath(projectKey(p), id)} className="mono" data-testid={`wsp-draft-project-${p.id}`}>{p.id}</Link>}</span>)}.{' '}
+                <Link to={workspaceDraftPath(workspace, id)} data-testid="wsp-draft-all">Commit and merge them together</Link>
+              </div>
+            )}
             {!editable && <div className="hint" data-testid="wsp-readonly">This is {mine.owner}'s workspace: you can read it, and only they edit and commit it.</div>}
             <DraftChrome project={project} id={id} editable={editable} canWrite={canWrite} openTab={openTab} />
             <div className="row" style={{ gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
