@@ -9,13 +9,35 @@ using Microsoft.AspNetCore.Routing;
 
 namespace DbDataKit.Authoring;
 
-/// <summary>A project a server serves, as authoring needs to know it.</summary>
-/// <param name="Id">The id the server serves it under; the token's per-project scope names it.</param>
-/// <param name="Root">The checkout the project is served from (what a merge changes and a workspace starts at).</param>
-/// <param name="RemoteUrl">The address of the git remote the project follows, or null when it lives only in this server.</param>
+/// <summary>A project a server serves, as authoring needs to know it: a folder of a workspace, the git repository that holds it.</summary>
+/// <param name="Id">The id the server serves it under: the project's name in its workspace file.</param>
+/// <param name="Root">The checkout of the workspace the project is in (what a merge changes and a draft starts at).</param>
+/// <param name="RemoteUrl">The address of the git remote the workspace follows, or null when it lives only in this server.</param>
+/// <remarks>
+/// A draft is a draft of the whole workspace (<see cref="Workspace"/>), so every project of the workspace sees the same drafts; the project's own files are those under
+/// <see cref="Folder"/> of a draft. The right to read is the workspace's: the token's per-project scope names the workspace.
+/// Design: DbDataWorkspace/README.md#workspaces-and-projects
+/// </remarks>
 public sealed record AuthoringProject(string Id, string Root, string? RemoteUrl)
 {
     public bool IsRemote => RemoteUrl is not null;
+
+    /// <summary>The workspace (the git repository) the project is in; its drafts and the right to read are the workspace's. Its id, when the host does not say.</summary>
+    public string Workspace { get => workspace ?? Id; init => workspace = value; }
+
+    private readonly string? workspace;
+
+    /// <summary>The project's folder in the repository, <c>/</c> between the parts; <see cref="WorkspaceLayout.RootFolder"/> when its files are the whole repository.</summary>
+    public string Folder { get; init; } = WorkspaceLayout.RootFolder;
+
+    /// <summary>The project's kind as the workspace file names it; empty when the host does not say.</summary>
+    public string Kind { get; init; } = "";
+
+    /// <summary>The project's folder in a draft (or a checkout) whose root is <paramref name="draftRoot"/>: where its kind reads and its file calls write.</summary>
+    public string FolderIn(string draftRoot) => Folder == WorkspaceLayout.RootFolder ? draftRoot : Path.Combine(draftRoot, Folder.Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>A path inside the project as a path inside the repository (what git's history names).</summary>
+    public string InRepository(string path) => Folder == WorkspaceLayout.RootFolder ? path : $"{Folder}/{path}";
 }
 
 /// <summary>What a server tells the authoring calls: which projects it serves and how it reaches a project's remote. Read again on every call, so a project added or removed is served or gone at once.</summary>
@@ -125,9 +147,10 @@ public static class WorkspaceApi
             if (projects.Find(project) is not { } found) return Results.NotFound();
             hosted = found;
             var token = context.ManagementToken();
-            var decision = ManagementAuthorization.Authorize(token, needed, hosted.Id);
+            // the right to read, and every other role on a project, is held on its workspace
+            var decision = ManagementAuthorization.Authorize(token, needed, hosted.Workspace);
             if (!decision.Allowed) return Refused(decision);
-            if (workspaces.Find(hosted.Id, id) is not { } w) return Results.NotFound();
+            if (workspaces.Find(hosted.Workspace, id) is not { } w) return Results.NotFound();
             workspace = w;
             return ownerOnly && w.Owner != token.SubjectId ? Results.Json(new { error = "A workspace is its owner's." }, statusCode: StatusCodes.Status403Forbidden) : null;
         }
@@ -153,12 +176,12 @@ public static class WorkspaceApi
 
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/move", async (string project, string id, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Author, true, out _, out var workspace) is { } refused) return refused;
+            if (Resolve(project, id, context, ServerRole.Author, true, out var hosted, out var workspace) is { } refused) return refused;
             var body = await BodyOf(context);
             if (Text(body, "from") is not { } from || Text(body, "to") is not { } to) return Results.Json(new { error = "The body is a JSON object with the file's \"from\" and \"to\" paths." }, statusCode: StatusCodes.Status400BadRequest);
             try
             {
-                WorkspaceFiles.Move(workspaces.RootOf(workspace), from, to);
+                WorkspaceFiles.Move(hosted.FolderIn(workspaces.RootOf(workspace)), from, to);
                 Told(context, workspace, "file-moved", $"{WorkspaceFiles.Normalize(from)} -> {WorkspaceFiles.Normalize(to)}");
                 return Results.Json(new { from = WorkspaceFiles.Normalize(from), to = WorkspaceFiles.Normalize(to) });
             }
@@ -193,11 +216,11 @@ public static class WorkspaceApi
         // the earlier texts of one file (plan 33 SC21e): the commits in which it changed, and its text as one of them committed it; a screen shows it beside the current text and the author puts it into the editor
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/file-history/{**path}", (string project, string id, string path, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out _, out var workspace) is { } refused) return refused;
+            if (Resolve(project, id, context, ServerRole.Viewer, false, out var hosted, out var workspace) is { } refused) return refused;
             try
             {
                 var normal = WorkspaceFiles.Normalize(path);
-                return Results.Json(new { path = normal, commits = GitWorkspaceOperations.FileHistory(workspaces.RootOf(workspace), normal).Select(c => new { sha = c.Sha, message = c.Message, author = c.AuthorName, when = c.WhenUtc }) });
+                return Results.Json(new { path = normal, commits = GitWorkspaceOperations.FileHistory(workspaces.RootOf(workspace), hosted.InRepository(normal)).Select(c => new { sha = c.Sha, message = c.Message, author = c.AuthorName, when = c.WhenUtc }) });
             }
             catch (WorkspaceFileException ex) { return FileFailed(ex); }
             catch (GitOperationException ex) { return Failed(ex); }
@@ -205,12 +228,12 @@ public static class WorkspaceApi
 
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/file-at/{sha}/{**path}", (string project, string id, string sha, string path, HttpContext context) =>
         {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out _, out var workspace) is { } refused) return refused;
+            if (Resolve(project, id, context, ServerRole.Viewer, false, out var hosted, out var workspace) is { } refused) return refused;
             if (sha.Length is < 7 or > 40 || !sha.All(Uri.IsHexDigit)) return Results.Json(new { error = "A commit is named by its hexadecimal id (7 to 40 digits)." }, statusCode: StatusCodes.Status400BadRequest);
             try
             {
                 var normal = WorkspaceFiles.Normalize(path);
-                var content = GitWorkspaceOperations.FileAt(workspaces.RootOf(workspace), sha, normal);
+                var content = GitWorkspaceOperations.FileAt(workspaces.RootOf(workspace), sha, hosted.InRepository(normal));
                 return content is null ? Results.Json(new { error = $"{normal} is not a text file of that commit (it has none there, or it is binary or too large)." }, statusCode: StatusCodes.Status404NotFound) : Results.Json(new { path = normal, sha, content });
             }
             catch (WorkspaceFileException ex) { return FileFailed(ex); }

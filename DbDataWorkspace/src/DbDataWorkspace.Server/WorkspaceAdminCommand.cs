@@ -101,11 +101,17 @@ public static class WorkspaceAdminCommand
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync($"Usage: project list {Where}"); return CliExit.Usage; }
-        var (store, projects) = Open(DirectoryOf(parsed, environment), environment);
-        var all = store.Projects();
-        foreach (var p in all) await context.Out.WriteLineAsync($"{p.Id}  {p.Kind}  {projects.RootOf(p)}");
-        if (all.Count == 0) await context.Out.WriteLineAsync("This server hosts no project. Make one with: project create <id>");
-        context.Data["projects"] = all.Select(p => new Dictionary<string, object?> { ["id"] = p.Id, ["kind"] = p.Kind, ["title"] = p.Title ?? "", ["path"] = projects.RootOf(p) }).ToList();
+        var (_, projects) = Open(DirectoryOf(parsed, environment), environment);
+        // each project of each workspace, with the folder that holds its files; a workspace whose workspace.yaml does not read is named with why
+        var problems = new Dictionary<string, string>(StringComparer.Ordinal);
+        var all = projects.Projects(problems);
+        foreach (var p in all) await context.Out.WriteLineAsync($"{p.Project.Name}  {p.Project.Kind}  {p.Served.FolderIn(p.Served.Root)}");
+        foreach (var (workspace, problem) in problems) await context.Out.WriteLineAsync($"{workspace}: {problem}");
+        if (all.Count == 0 && problems.Count == 0) await context.Out.WriteLineAsync("This server hosts no project. Make one with: project create <id>");
+        context.Data["projects"] = all.Select(p => new Dictionary<string, object?>
+        {
+            ["id"] = p.Project.Name, ["kind"] = p.Project.Kind, ["title"] = p.Workspace.Id == p.Project.Name ? p.Workspace.Title ?? "" : "", ["path"] = p.Served.FolderIn(p.Served.Root), ["workspace"] = p.Workspace.Id,
+        }).ToList();
         return CliExit.Ok;
     }
 
