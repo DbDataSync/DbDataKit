@@ -90,7 +90,7 @@ public sealed class ConsoleDevelopmentLoginsTests : IAsyncLifetime
             }
             await next(context);
         });
-        server.MapGet("/api/v1/workspaces/{project}/projects/{project}", (string project) =>
+        server.MapGet("/api/v1/workspaces/{project}/projects/{name}", (string project) =>
         {
             workspaceCalls.Enqueue($"GET /api/v1/workspaces/{project}/projects/{project}");
             return project switch
@@ -102,14 +102,14 @@ public sealed class ConsoleDevelopmentLoginsTests : IAsyncLifetime
             };
         });
         // the draft d1 of crm-to-dw: a Sync set with the connection crm (its own user and secret) and the connection web (an HTTP API)
-        server.MapGet("/api/v1/workspaces/{project}/drafts/{id}/files", (string project, string id) =>
+        server.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/files", (string project, string id) =>
         {
-            workspaceCalls.Enqueue($"GET /api/v1/workspaces/{project}/drafts/{id}/files");
+            workspaceCalls.Enqueue($"GET /api/v1/workspaces/{project}/drafts/{id}/projects/{project}/files");
             return id == "d1" ? Results.Json(new { files = DraftFiles.Keys.Select(p => new { path = p, size = DraftFiles[p].Length }) }) : Results.NotFound();
         });
-        server.MapGet("/api/v1/workspaces/{project}/drafts/{id}/files/{**path}", (string project, string id, string path) =>
+        server.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/files/{**path}", (string project, string id, string path) =>
         {
-            workspaceCalls.Enqueue($"GET /api/v1/workspaces/{project}/drafts/{id}/files/{path}");
+            workspaceCalls.Enqueue($"GET /api/v1/workspaces/{project}/drafts/{id}/projects/{project}/files/{path}");
             return id == "d1" && DraftFiles.TryGetValue(path, out var text) ? Results.Json(new { path, content = text }) : Results.NotFound();
         });
     }
@@ -299,7 +299,7 @@ public sealed class ConsoleDevelopmentLoginsTests : IAsyncLifetime
         Assert.DoesNotContain(Password, copy);
         Assert.DoesNotContain(Password, body.ToJsonString());
         Assert.Empty(carried);
-        Assert.Equal(["GET /api/v1/workspaces/crm-to-dw/projects/crm-to-dw", "GET /api/v1/workspaces/crm-to-dw/drafts/d1/files", "GET /api/v1/workspaces/crm-to-dw/drafts/d1/files/config/connections/crm.yaml"], workspaceCalls.ToArray());
+        Assert.Equal(["GET /api/v1/workspaces/crm-to-dw/projects/crm-to-dw", "GET /api/v1/workspaces/crm-to-dw/drafts/d1/projects/crm-to-dw/files", "GET /api/v1/workspaces/crm-to-dw/drafts/d1/projects/crm-to-dw/files/config/connections/crm.yaml"], workspaceCalls.ToArray());
     }
 
     [Fact]

@@ -141,10 +141,10 @@ public sealed class BuildSeedsThroughConsoleTests
             Task<(HttpStatusCode Status, JsonNode? Body)> Workspace(HttpMethod method, string path, JsonNode? body = null) => Call(method, $"/relay/{workspaceId}/api/v1{path}", body);
 
             // the project, its files in a draft, compiled and built on the Workspace server
-            var made = await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = Project, ["kind"] = "build" });
+            var made = await Workspace(HttpMethod.Post, "/workspaces", new JsonObject { ["id"] = Project, ["kind"] = "build" });
             Assert.True(made.Status == HttpStatusCode.Created, made.Body?.ToJsonString());
-            var draft = (string)(await Workspace(HttpMethod.Post, $"/projects/{Project}/workspaces", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
-            var files = $"/projects/{Project}/workspaces/{draft}";
+            var draft = (string)(await Workspace(HttpMethod.Post, $"/workspaces/{Project}/drafts", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
+            var files = $"/workspaces/{Project}/drafts/{draft}/projects/{Project}";
             foreach (var path in (await Workspace(HttpMethod.Get, files + "/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList())
                 await Workspace(HttpMethod.Delete, $"{files}/files/{path}");
 

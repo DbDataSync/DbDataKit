@@ -363,7 +363,7 @@ public static class ServerProducts
     ];
 
     private static readonly IReadOnlyList<(string Method, Regex Pattern, ServerRole Needed)> WorkspaceTable =
-        [.. WorkspaceRoutes.Select(r => (r.Method, new Regex("^" + r.Route.Replace("{w}", "(?<w>[A-Za-z0-9._-]+)").Replace("{d}", "[A-Za-z0-9._-]+").Replace("{p}", "[A-Za-z0-9._-]+").Replace("{b}", "[0-9A-Fa-f-]{36}").Replace("{sha}", "[0-9A-Fa-f]{7,40}").Replace("{name}", "[A-Za-z0-9_-]+").Replace("{path}", ".+") + "/?$", RegexOptions.CultureInvariant), r.Needed))];
+        [.. WorkspaceRoutes.Select(r => (r.Method, new Regex("^" + r.Route.Replace("{w}", "(?<w>[A-Za-z0-9._-]+)").Replace("{d}", "[A-Za-z0-9._-]+").Replace("{id}", "[A-Za-z0-9._-]+").Replace("{p}", "[A-Za-z0-9._-]+").Replace("{b}", "[0-9A-Fa-f-]{36}").Replace("{sha}", "[0-9A-Fa-f]{7,40}").Replace("{name}", "[A-Za-z0-9_-]+").Replace("{path}", ".+") + "/?$", RegexOptions.CultureInvariant), r.Needed))];
 
     /// <summary>The role the relay requires of the signed-in person for a call to a server of this product, or null when the relay does not pass the call (or, for a product whose server alone decides, does not judge it).</summary>
     public static ServerRole? RoleNeeded(string? product, string method, string path)

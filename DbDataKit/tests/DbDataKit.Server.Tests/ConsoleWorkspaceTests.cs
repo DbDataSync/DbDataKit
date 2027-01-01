@@ -68,7 +68,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         workspace.MapPut("/api/v1/workspaces/{project}/drafts/{id}/files/{**path}", (string path, HttpContext c) => Needs(c, ServerRole.Author, () => Results.Json(new { path })));
         workspace.MapDelete("/api/v1/workspaces/{project}/drafts/{id}/files/{**path}", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.NoContent()));
         workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/move", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.Ok()));
-        workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/recordings", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.Ok()));
+        workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/recordings", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.Ok()));
         workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/changes", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Ok()));
         workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/history", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Ok()));
         workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/commit", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.Ok()));
@@ -76,14 +76,14 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/merge", (HttpContext c) => Needs(c, ServerRole.Approver, () => Results.Ok()));
         // builds and previews (plan 22a GP35b), each with the server's own role rule
         workspace.MapGet("/api/v1/app-build", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { ready = true })));
-        workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/builds", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.Json(new { id = Build }, statusCode: 202)));
-        workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/builds", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { builds = Array.Empty<object>() })));
-        workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/builds/{build}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { build = new { id = Build } })));
-        workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/builds/{build}/preview", (HttpContext c) => Needs(c, ServerRole.Viewer, () => PreviewPage()));
-        workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/builds/{build}/preview/{**path}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => PreviewPage()));
+        workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/builds", (HttpContext c) => Needs(c, ServerRole.Author, () => Results.Json(new { id = Build }, statusCode: 202)));
+        workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/builds", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { builds = Array.Empty<object>() })));
+        workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/builds/{build}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { build = new { id = Build } })));
+        workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/builds/{build}/preview", (HttpContext c) => Needs(c, ServerRole.Viewer, () => PreviewPage()));
+        workspace.MapGet("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/builds/{build}/preview/{**path}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => PreviewPage()));
         // a store draft's sample rows (the Sample tab) and the outbound list of the server's group (the Workspaces page)
-        workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/store-sample", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { ok = true, seed = 1, scale = 100, entities = Array.Empty<object>() })));
-        workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/projects/{project}/sync-sample", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { ok = true, seed = 1, scale = 100, replication = "orders", tables = Array.Empty<object>() })));
+        workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/store-sample", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { ok = true, seed = 1, scale = 100, entities = Array.Empty<object>() })));
+        workspace.MapPost("/api/v1/workspaces/{project}/drafts/{id}/projects/{name}/sync-sample", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { ok = true, seed = 1, scale = 100, replication = "orders", tables = Array.Empty<object>() })));
         workspace.MapGet("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
         workspace.MapPost("/api/v1/outbound/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { cut_off = Array.Empty<object>() })));
         workspace.MapPut("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
@@ -311,22 +311,22 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     }
 
     [Fact]
-    public void The_table_names_each_route_with_its_method_and_role_and_the_project_it_is_in()
+    public void The_table_names_each_route_with_its_method_and_role_and_the_workspace_it_is_in()
     {
         Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/workspaces"));
-        Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/projects/"));
+        Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/workspaces/"));
         Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "post", "api/v1/workspaces/orders/drafts?x=1"));
         Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "DELETE", "api/v1/workspaces/orders/drafts/ada-draft"));
-        Assert.Equal("orders", ServerProducts.ProjectOf("dbdatakit-workspace", "GET", "api/v1/workspaces/orders/drafts/ada-draft/events"));
-        Assert.Null(ServerProducts.ProjectOf("dbdatakit-workspace", "GET", "api/v1/workspaces"));
+        Assert.Equal("orders", ServerProducts.WorkspaceOf("dbdatakit-workspace", "GET", "api/v1/workspaces/orders/drafts/ada-draft/events"));
+        Assert.Null(ServerProducts.WorkspaceOf("dbdatakit-workspace", "GET", "api/v1/workspaces"));
         Assert.Equal(ServerRole.Approver, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/workspaces/orders/drafts/ada-draft/merge"));
         Assert.Equal(ServerRole.Author, ServerProducts.RoleNeeded("dbdatakit-workspace", "PUT", "api/v1/workspaces/orders/drafts/ada-draft/files/views/orders.yaml"));
-        Assert.Equal("orders", ServerProducts.ProjectOf("dbdatakit-workspace", "GET", "api/v1/workspaces/orders/drafts/ada-draft/projects/orders/builds/" + Build + "/preview/x.js"));
+        Assert.Equal("orders", ServerProducts.WorkspaceOf("dbdatakit-workspace", "GET", "api/v1/workspaces/orders/drafts/ada-draft/projects/orders/builds/" + Build + "/preview/x.js"));
         Assert.Null(ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/workspaces/orders/drafts/a/projects/orders/b/events"));
         Assert.Null(ServerProducts.RoleNeeded("dbdatakit-runner", "GET", "api/v1/workspaces"));      // another product's table is its own
         Assert.True(ServerProducts.Relayable("dbdatabuild", "DELETE", "api/v1/workspaces/x/projects/x"));   // a product with no table is not limited
         // every route of the table is a call a screen makes: the list is the whole of what passes
-        Assert.Equal(71, ServerProducts.WorkspaceRoutes.Count);
+        Assert.Equal(79, ServerProducts.WorkspaceRoutes.Count);
         // a project's git remote: given by an administrator, fetched by anyone who reads the project; a draft updated from it by its author
         Assert.Equal(ServerRole.Admin, ServerProducts.RoleNeeded("dbdatakit-workspace", "PUT", "api/v1/workspaces/orders/remote"));
         Assert.Equal(ServerRole.Viewer, ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/workspaces/orders/fetch"));
@@ -360,6 +360,6 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         foreach (var gone in new[] { "/publish", "/run", "/binding-test", "/contract", "/preview-data" })
             Assert.Null(ServerProducts.RoleNeeded("dbdatakit-workspace", "POST", "api/v1/workspaces/orders/drafts/ada-draft/projects/orders/builds/" + Build + gone));
         Assert.Null(ServerProducts.RoleNeeded("dbdatakit-workspace", "GET", "api/v1/publisher-keys"));
-        Assert.All(ServerProducts.WorkspaceRoutes, r => Assert.True(ServerProducts.Relayable("dbdatakit-workspace", r.Method, r.Route.Replace("{p}", "orders").Replace("{id}", "ada-draft").Replace("{b}", Build).Replace("{sha}", "abc1234").Replace("{name}", "edge").Replace("{path}", "views/orders.yaml"))));
+        Assert.All(ServerProducts.WorkspaceRoutes, r => Assert.True(ServerProducts.Relayable("dbdatakit-workspace", r.Method, r.Route.Replace("{w}", "orders").Replace("{p}", "orders").Replace("{d}", "ada-draft").Replace("{id}", "ada-draft").Replace("{b}", Build).Replace("{sha}", "abc1234").Replace("{name}", "edge").Replace("{path}", "views/orders.yaml"))));
     }
 }

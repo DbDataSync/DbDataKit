@@ -70,7 +70,7 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
 
     /// <summary>A Workspace server's project route: <c>crm-to-dw</c> (a sync project, its package), <c>sales-dw</c> and <c>legacy-dw</c> (build projects the Runner holds no version of), <c>site</c> (an app, no package), <c>payroll</c> (the person may not read it).</summary>
     private void MapWorkspace(WebApplication server) =>
-        server.MapGet("/api/v1/workspaces/{project}/projects/{project}", (string project, HttpContext c) =>
+        server.MapGet("/api/v1/workspaces/{project}/projects/{name}", (string project, HttpContext c) =>
         {
             reached.Enqueue($"workspace GET {project} by {c.ManagementToken().SubjectName}");
             return project switch

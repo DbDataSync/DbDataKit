@@ -139,17 +139,17 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     /// <summary>A project of <paramref name="kind"/> with a draft, built through the console's relay as the person; the draft gets the files of <paramref name="files"/> first. Returns the draft and the build.</summary>
     private async Task<(string Draft, string Build)> BuildAsync(string project, string kind, IReadOnlyDictionary<string, string>? files = null, bool succeeds = true)
     {
-        var made = await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = project, ["kind"] = kind });
+        var made = await Workspace(HttpMethod.Post, "/workspaces", new JsonObject { ["id"] = project, ["kind"] = kind });
         Assert.True(made.Status == HttpStatusCode.Created, made.Body?.ToJsonString());
-        var draft = (string)(await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
+        var draft = (string)(await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
         foreach (var (path, text) in files ?? new Dictionary<string, string>())
-            Assert.True((await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/{path}", new JsonObject { ["content"] = text })).Status is HttpStatusCode.OK or HttpStatusCode.Created);
-        var requested = await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/builds");
+            Assert.True((await Workspace(HttpMethod.Put, $"/workspaces/{project}/drafts/{draft}/files/{path}", new JsonObject { ["content"] = text })).Status is HttpStatusCode.OK or HttpStatusCode.Created);
+        var requested = await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds");
         Assert.True(requested.Status == HttpStatusCode.Accepted, requested.Body?.ToJsonString());
         var build = (string)requested.Body!["id"]!;
         for (var i = 0; i < 300; i++)
         {
-            var read = (await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/builds/{build}")).Body!;
+            var read = (await Workspace(HttpMethod.Get, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds/{build}")).Body!;
             var status = (string)read["build"]!["status"]!;
             if (status is "succeeded" or "failed")
             {
@@ -191,7 +191,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Contains($"[workspace:{workspaceId}/orders/orders/{draft}]", version.Note);
         Assert.Contains(runner.Publishing.Publisher.Bindings("dev", "integration", "orders"), b => b.Slot == "source" && b.BoundTo == "erp");
         // the record names the same content the runner holds: the hash of the item's list of files
-        var contents = (await Workspace(HttpMethod.Get, $"/projects/orders/workspaces/{draft}/builds/{build}/contents")).Body!;
+        var contents = (await Workspace(HttpMethod.Get, $"/workspaces/orders/drafts/{draft}/projects/orders/builds/{build}/contents")).Body!;
         Assert.Equal((string?)contents["items"]![0]!["manifest_sha256"], (string?)record["manifest_sha256"]);
 
         // the console keeps the deploy, found by the Workspace server, project, workspace and build
@@ -204,7 +204,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         // the Workspace server sent nothing: it has no targets to list (the relay passes no such call) and knows nothing of the deploy
         Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Get, "/publish-targets")).Status);
-        Assert.Null((await Workspace(HttpMethod.Get, $"/projects/orders/workspaces/{draft}/builds/{build}")).Body!["publishes"]);
+        Assert.Null((await Workspace(HttpMethod.Get, $"/workspaces/orders/drafts/{draft}/projects/orders/builds/{build}")).Body!["publishes"]);
     }
 
     [Fact]
@@ -238,11 +238,11 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     private async Task<string> RebuildAsync(string project, string draft, IReadOnlyDictionary<string, string> files)
     {
         foreach (var (path, text) in files)
-            Assert.True((await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/{path}", new JsonObject { ["content"] = text })).Status is HttpStatusCode.OK or HttpStatusCode.Created);
-        var build = (string)(await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/builds")).Body!["id"]!;
+            Assert.True((await Workspace(HttpMethod.Put, $"/workspaces/{project}/drafts/{draft}/files/{path}", new JsonObject { ["content"] = text })).Status is HttpStatusCode.OK or HttpStatusCode.Created);
+        var build = (string)(await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds")).Body!["id"]!;
         for (var i = 0; i < 300; i++)
         {
-            var status = (string?)(await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/builds/{build}")).Body!["build"]!["status"];
+            var status = (string?)(await Workspace(HttpMethod.Get, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds/{build}")).Body!["build"]!["status"];
             if (status == "succeeded") return build;
             Assert.NotEqual("failed", status);
             await Task.Delay(100);
@@ -442,8 +442,8 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_draft_with_no_build_tests_its_connection_in_a_channel_that_binds_the_slot_and_a_channel_that_does_not_says_so()
     {
-        Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = "orders", ["kind"] = "sync" })).Status);
-        Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/projects/orders/workspaces", new JsonObject { ["name"] = "draft" })).Status);
+        Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/workspaces", new JsonObject { ["id"] = "orders", ["kind"] = "sync" })).Status);
+        Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/workspaces/orders/drafts", new JsonObject { ["name"] = "draft" })).Status);
         // an administrator bound the slot in dev to a connection the runner has; the runner holds no version of the package anywhere
         Directory.CreateDirectory(runner.ConnectionsDirectory);
         File.WriteAllText(Path.Combine(runner.ConnectionsDirectory, "erp.yaml"), "schema: connection/1\nname: erp\nengine: sqlserver\nconnection_string: 'Server=erp-dev;Database=erp'\nauth: { mode: integrated }\n");
@@ -611,7 +611,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         // the Workspace server knows nothing of where the build went: it lists no target and runs no task (the relay passes neither call)
         Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Get, "/publish-targets")).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Post, $"/projects/orders/workspaces/{draft}/builds/{build}/run", new JsonObject { ["task"] = "provision" })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Workspace(HttpMethod.Post, $"/workspaces/orders/drafts/{draft}/projects/orders/builds/{build}/run", new JsonObject { ["task"] = "provision" })).Status);
     }
 
     [Fact]

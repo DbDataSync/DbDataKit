@@ -210,33 +210,33 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
     public async Task Validate_of_a_library_runs_on_the_Runner_in_dev_with_the_bound_login_and_writes_and_drops_a_scratch_table()
     {
         const string project = "libraries-sync";
-        var made = await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = project, ["kind"] = "sync" });
+        var made = await Workspace(HttpMethod.Post, "/workspaces", new JsonObject { ["id"] = project, ["kind"] = "sync" });
         Assert.True(made.Status == HttpStatusCode.Created, made.Body?.ToJsonString());
-        var draft = (string)(await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
+        var draft = (string)(await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
         // the set's one connection is dw, and its one replication copies a table within it, periodic at 03:00 so that only the validation runs: every slot of a set is bound where its version is staged
         foreach (var template in new[] { "config/connections/source-db.yaml", "config/connections/target-db.yaml" })
         {
-            var deleted = await Workspace(HttpMethod.Delete, $"/projects/{project}/workspaces/{draft}/files/{template}");
+            var deleted = await Workspace(HttpMethod.Delete, $"/workspaces/{project}/drafts/{draft}/files/{template}");
             Assert.True(deleted.Status is HttpStatusCode.OK or HttpStatusCode.NoContent, $"{template}: {deleted.Status} {deleted.Body}");
         }
         foreach (var (path, text) in new[] { ("config/replications/orders/task.yaml", Replication()), ("config/replications/orders/table-mappings/orders.yaml", Mapping()) })
         {
-            var written = await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/{path}", new JsonObject { ["content"] = text });
+            var written = await Workspace(HttpMethod.Put, $"/workspaces/{project}/drafts/{draft}/files/{path}", new JsonObject { ["content"] = text });
             Assert.True(written.Status is HttpStatusCode.OK or HttpStatusCode.Created, $"{path}: {written.Status} {written.Body}");
         }
-        var put = await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/config/connections/dw.yaml", new JsonObject { ["content"] = ConnectionFile() });
+        var put = await Workspace(HttpMethod.Put, $"/workspaces/{project}/drafts/{draft}/files/config/connections/dw.yaml", new JsonObject { ["content"] = ConnectionFile() });
         Assert.True(put.Status is HttpStatusCode.OK or HttpStatusCode.Created, put.Body?.ToJsonString());
 
         // the Libraries tab reads the draft's libraries through the console's relay
-        var listed = await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/sync/libraries");
+        var listed = await Workspace(HttpMethod.Get, $"/workspaces/{project}/drafts/{draft}/projects/{project}/sync/libraries");
         Assert.True(listed.Status == HttpStatusCode.OK, $"{listed.Status} {listed.Body}");
 
-        var requested = await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/builds");
+        var requested = await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds");
         Assert.True(requested.Status == HttpStatusCode.Accepted, requested.Body?.ToJsonString());
         var build = (string)requested.Body!["id"]!;
         for (var i = 0; ; i++)
         {
-            var read = (await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/builds/{build}")).Body!;
+            var read = (await Workspace(HttpMethod.Get, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds/{build}")).Body!;
             var built = (string)read["build"]!["status"]!;
             if (built == "succeeded") break;
             Assert.True(built != "failed" && i < 1200, read.ToJsonString());

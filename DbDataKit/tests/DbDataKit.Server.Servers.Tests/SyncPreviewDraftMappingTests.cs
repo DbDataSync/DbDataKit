@@ -44,7 +44,7 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
 
     private async Task Put(string project, string draft, string path, string text)
     {
-        var put = await Workspace(HttpMethod.Put, $"/projects/{project}/workspaces/{draft}/files/{path}", new JsonObject { ["content"] = text });
+        var put = await Workspace(HttpMethod.Put, $"/workspaces/{project}/drafts/{draft}/files/{path}", new JsonObject { ["content"] = text });
         Assert.True(put.Status is HttpStatusCode.OK or HttpStatusCode.Created, $"{path}: {put.Status} {put.Body}");
     }
 
@@ -82,11 +82,11 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
         await h.ExecuteSourceAsync($"CREATE TABLE dbo.region_src (id INT NOT NULL PRIMARY KEY, name NVARCHAR(50) NOT NULL, region INT NOT NULL); INSERT INTO dbo.region_src VALUES (1, '{OtherRegion}', 1), (2, 'b', 2), (3, 'c', 2);");
 
         const string project = "regions-sync";
-        var made = await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = project, ["kind"] = "sync" });
+        var made = await Workspace(HttpMethod.Post, "/workspaces", new JsonObject { ["id"] = project, ["kind"] = "sync" });
         Assert.True(made.Status == HttpStatusCode.Created, made.Body?.ToJsonString());
-        var draft = (string)(await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
+        var draft = (string)(await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts", new JsonObject { ["name"] = "draft" })).Body!["id"]!;
         foreach (var template in new[] { "config/connections/source-db.yaml", "config/connections/target-db.yaml", "config/replications/orders/table-mappings/orders.yaml" })
-            await Workspace(HttpMethod.Delete, $"/projects/{project}/workspaces/{draft}/files/{template}");
+            await Workspace(HttpMethod.Delete, $"/workspaces/{project}/drafts/{draft}/files/{template}");
         foreach (var name in new[] { "src", "tgt" })
             await Put(project, draft, $"config/connections/{name}.yaml", File.ReadAllText(Path.Combine(h.SyncDirectory, "config", "connections", name + ".yaml")));
         await Put(project, draft, "config/replications/regional/task.yaml", $"""
@@ -114,12 +114,12 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
         // the version is built from a mapping without a filter
         await Put(project, draft, "config/replications/regional/table-mappings/main.yaml", Mapping(null));
 
-        var requested = await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/builds");
+        var requested = await Workspace(HttpMethod.Post, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds");
         Assert.True(requested.Status == HttpStatusCode.Accepted, requested.Body?.ToJsonString());
         var build = (string)requested.Body!["id"]!;
         for (var i = 0; ; i++)
         {
-            var read = (await Workspace(HttpMethod.Get, $"/projects/{project}/workspaces/{draft}/builds/{build}")).Body!;
+            var read = (await Workspace(HttpMethod.Get, $"/workspaces/{project}/drafts/{draft}/projects/{project}/builds/{build}")).Body!;
             var status = (string)read["build"]!["status"]!;
             if (status == "succeeded") break;
             Assert.True(status != "failed" && i < 1200, read.ToJsonString());
