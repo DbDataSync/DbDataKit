@@ -2652,3 +2652,4 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## Lineage shows a served entity model once
 
 - **Changed: a Gateway's lineage names a served entity model `dbdatakit://<group>~prod/entity-model/model-<name>/<name>` (it was `dbdatakit://<group>/entity-model/<name>`), and the console shows one node where a Runner runs the model's package and a Gateway serves the model.** What to do: a script or saved link that names the old id in `lineage impact`, `lineage provenance` or `?node=` takes the new one.
+- **Changed: a Runner's lineage ids start with the group's instance id (`dbdatakit://runner-<guid>/...`, `runner-<guid>~<channel>`), not the group's name (`main`).** Two Runner groups with no `group:` line no longer get the same ids. What to do: a script or saved link that names a Runner's node id takes the new one.

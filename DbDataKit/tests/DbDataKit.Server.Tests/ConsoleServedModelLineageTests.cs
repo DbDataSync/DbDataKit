@@ -28,7 +28,7 @@ public sealed class ConsoleServedModelLineageTests : IAsyncLifetime
               code: {type: VARCHAR(10), required: true}
         """;
 
-    private const string OnRunner = "dbdatakit://main~prod/entity-model/model-territories/territories";
+    private const string OnRunner = "dbdatakit://runner-1~prod/entity-model/model-territories/territories";
     private const string OnGateway = "dbdatakit://gateway-1~prod/entity-model/model-territories/territories";
     private const string Source = "dbdatakit://gateway-1/data-source/mdm";
 
@@ -48,7 +48,7 @@ public sealed class ConsoleServedModelLineageTests : IAsyncLifetime
     {
         var problems = new List<string>();
         var package = ModelDeployPackage.Build(Model, problems)!;
-        return PackageLineage.Resolve(PackageLineage.Read(package.Lineage, PackageLineage.Path), _ => Bound, problems, LineageIdentity.ImplicitDeployment("main", ReleaseChannelNames.Production));
+        return PackageLineage.Resolve(PackageLineage.Read(package.Lineage, PackageLineage.Path), _ => Bound, problems, LineageIdentity.ImplicitDeployment("runner-1", ReleaseChannelNames.Production));
     }
 
     // what the Gateway serves: the model's tables on its own data source (another server here, so both sides' tables are seen), and a table statements read

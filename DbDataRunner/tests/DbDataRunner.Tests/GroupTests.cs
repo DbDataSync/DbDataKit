@@ -31,6 +31,25 @@ public sealed class GroupTests
         }
     }
 
+    [Fact]
+    public async Task Two_runner_groups_that_name_no_group_have_their_own_lineage_ids_and_one_group_has_one()
+    {
+        await using var one = new RunnerHarness();
+        await using var other = new RunnerHarness();
+        await using var second = new RunnerHarness(sharedState: one.Settings.State);
+        await one.StartAsync();
+        await other.StartAsync();
+        await second.StartAsync();
+
+        static async Task<string> GroupNodeAsync(RunnerHarness h) => (string)Assert.Single((await h.GetAsync("/api/v1/lineage")).Body!["nodes"]!.AsArray(),
+            n => (string?)n!["properties"]?["deployment"] == "group")!["id"]!;
+
+        var first = await GroupNodeAsync(one);
+        Assert.StartsWith("dbdatakit://runner-", first);
+        Assert.Equal(first, await GroupNodeAsync(second));
+        Assert.NotEqual(first, await GroupNodeAsync(other));
+    }
+
     [Theory, MemberData(nameof(ServerEngines))]
     public async Task Two_runners_on_one_database_are_a_group_a_silent_one_loses_its_item_and_does_not_finish_it_when_it_returns(string engine)
     {

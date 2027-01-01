@@ -22,7 +22,7 @@ public static class RunnerLineageNoun
             var directory = Path.GetFullPath(Repo.Value ?? RunnerSettings.DefaultDirectory(environment));
             var group = RunnerSettings.GroupOf(directory);
             var state = RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, group);
-            try { return Task.FromResult(RunnerDeploymentLineage.Build(state, group, new RunnerSettings(directory, new Uri("https://localhost:0")).InstanceLease)); }
+            try { return Task.FromResult(RunnerDeploymentLineage.Build(state, RunnerServer.InstanceId(state), group, new RunnerSettings(directory, new Uri("https://localhost:0")).InstanceLease)); }
             finally { (state as IDisposable)?.Dispose(); }
         }, deployment: true);
         return new Noun(inner.Name, inner.Summary, [.. inner.Verbs.Select(verb => verb with { Usage = $"{verb.Usage} {Where}", Run = (args, context) => RunAsync(verb, args, context) })]);

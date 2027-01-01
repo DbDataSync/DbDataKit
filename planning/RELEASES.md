@@ -570,7 +570,7 @@ of the node's `freshness` check.
   implicit deployment each caller passes until phase 6 are built (`docs/lineage.md`, "Identity").
 - The server instance id and the Runner group leave the key. Where a node runs is a fact of its deployment, as "How things are identified" says.
 - Phase 6 replaces the deployment nodes of `DeploymentIds` and the implicit deployments, and gives every caller its deployment. The Runner and the Gateway then both name a served entity model by its deployment, the ids match exactly, and the console's join of
-  entity-model nodes by channel, project and name (RELEASES-16) is deleted.
+  entity-model nodes by channel, project and name (`ConsoleLineage`, `docs/lineage.md`) is deleted.
 
 ##### Two halves: the logical node and the physical graph
 
