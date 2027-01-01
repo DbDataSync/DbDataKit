@@ -17,7 +17,7 @@ Before any of it was built, a spike proved the parts the design rests on, in a t
   Gateway, the Runner and the Workspace (`DbDataHost/tests/check-images.sh`), and `install.sh` installs the host service from a release made there
   (`DbDataHost/tests/check-install.sh`). The suite release
   builds, checks and pushes these images, the runtime image and the Gateway's export variant (on the Gateway's image), and lists each by its digest
-  in `images.json` (`release-images/1`, `dist/release_images.py`), an asset of the host service's release `dbdatakit/v<version>`
+  in `images.json` (`dbdatakit-release-images/3`, `dist/release_images.py`), an asset of the host service's release `dbdatakit/v<version>`
   (`DbDataHost/dist.json`); `docs/releases.md`, "The images of a release".
 - The runtime image of sandboxed runs (`dist/images/Dockerfile.runtime`: the pinned .NET runtime image as 65534, with `tar` and none of the services'
   programs; published by the suite release, which names it under `dotnet` in the sandbox launcher's runtimes files of the Runner's and the
