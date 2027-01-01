@@ -275,7 +275,7 @@ test('an app is made from the template, a spec edited, built, previewed, committ
   await done.getByTestId('wsp-preview-data-name').fill('sales-fix')
   const deployed = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/deploys')
   await done.getByTestId('wsp-preview-data').click()
-  expect((await deployed).postDataJSON()).toMatchObject({ project, workspace: id, build: buildId, previews: 'sales', previewName: 'sales-fix' })
+  expect((await deployed).postDataJSON()).toMatchObject({ workspace: project, project, draft: id, build: buildId, previews: 'sales', previewName: 'sales-fix' })
   const sent = page.getByTestId('wsp-preview-data-done')
   await expect(sent).toHaveAttribute('data-instance', 'sales-fix', { timeout: 60_000 })
   await expect(sent.getByTestId('wsp-preview-data-link')).toHaveAttribute('href', `${appsUrl}/-/apps/sales-fix/`)
