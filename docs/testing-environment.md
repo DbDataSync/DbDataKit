@@ -290,9 +290,9 @@ has the steps, from a bare Ubuntu machine to the spike's `results.zip`, what to 
 
 ## Building without JDBC (`SkipJdbc`)
 
-`DBDATAKIT_TEST_SKIP_JDBC=true` (or `-p:SkipJdbc=true`) leaves JDBC and IKVM out of the Sync build: `DbDataSync.TaskRunner` does not reference
+`DBDATAKIT_TEST_SKIP_JDBC=true` (or `-p:SkipJdbc=true`) leaves JDBC and IKVM out of the Sync build: `DbDataKit.Sync.Engine` does not reference
 `DbDataKit.Sync.Drivers.Jdbc` (the define `SKIP_JDBC` guards the rest), and `DbDataKit.Sync.Drivers.Jdbc` and `.Jdbc.Tests` build nothing (a message says so). No IKVM
-package is restored. Off by default, so CI is unchanged. Build the Sync projects one by one with it (not a solution that needs the Jdbc projects to produce
+package is restored. Off by default; the shared libraries' CI jobs turn it on, and Sync's jobs, which run the JDBC tests, leave it off. Build the Sync projects one by one with it (not a solution that needs the Jdbc projects to produce
 output): `dotnet build Shared/tests/DbDataKit.Sync.Engine.Tests`.
 
 With JDBC on, the JDBC test project (`DbDataKit.Sync.Drivers.Jdbc.Tests`) downloads its two jars from Maven Central into `obj/jdbc-jars/`.

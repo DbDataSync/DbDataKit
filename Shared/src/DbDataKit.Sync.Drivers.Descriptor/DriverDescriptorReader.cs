@@ -1,3 +1,4 @@
+using DbDataKit.Sync.Core.Config;
 using System.Reflection;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Descriptor;
@@ -40,7 +41,9 @@ public static class DriverDescriptorReader
         var type = Type.GetType(descriptor.Base)
             ?? throw new NotSupportedException(
                 $"Driver '{descriptor.Id}': base '{descriptor.Base}' could not be resolved to a type. " +
-                "Use an assembly-qualified name, e.g. 'DbDataKit.Sync.Drivers.Jdbc.JdbcGenericDriver, DbDataKit.Sync.Drivers.Jdbc'.");
+                (RenamedNamespaces.RenameTypeName(descriptor.Base) is { } renamed
+                    ? $"Its namespace was renamed: write '{renamed}'."
+                    : "Use an assembly-qualified name, e.g. 'DbDataKit.Sync.Drivers.Jdbc.JdbcGenericDriver, DbDataKit.Sync.Drivers.Jdbc'."));
 
         var method = type.GetMethod(
                 "FromDescriptor", BindingFlags.Public | BindingFlags.Static, [typeof(DriverDescriptorYaml), typeof(string)])

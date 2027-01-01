@@ -25,7 +25,7 @@ Every command that takes `--repo` resolves the repository root the same way (`Db
 
 ## The engine's process (Runner task only)
 
-A Runner starts the engine, the program `dbdatasync-runtime` (the project `DbDataSync.TaskRunner`), as the task of a published replication set.
+A Runner starts the engine, the program `dbdatasync-runtime` (the project `DbDataSync.TaskRunner`, which runs the shared library `DbDataKit.Sync.Engine`), as the task of a published replication set.
 The Runner is Sync's only scheduler. It starts the program with no arguments and names the task in the environment; the program refuses any
 argument (exit code 64).
 

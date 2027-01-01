@@ -58,6 +58,29 @@ public static partial class RenamedNamespaces
         return found;
     }
 
+    /// <summary>
+    /// An assembly-qualified type name (a <c>driver.yaml</c>'s <c>base</c>) with each old namespace and assembly name written as its new one, or
+    /// null when it names none: <c>DbDataSync.Drivers.Jdbc.JdbcGenericDriver, DbDataSync.Drivers.Jdbc</c> is
+    /// <c>DbDataKit.Sync.Drivers.Jdbc.JdbcGenericDriver, DbDataKit.Sync.Drivers.Jdbc</c>.
+    /// </summary>
+    public static string? RenameTypeName(string typeName)
+    {
+        var parts = typeName.Split(',');
+        var changed = false;
+        for (var i = 0; i < parts.Length && i < 2; i++)
+        {
+            var part = parts[i].Trim();
+            foreach (var (old, renamed) in Renamed)
+                if (part == old || part.StartsWith(old + ".", StringComparison.Ordinal))
+                {
+                    parts[i] = (i == 0 ? "" : " ") + renamed + part[old.Length..];
+                    changed = true;
+                    break;
+                }
+        }
+        return changed ? string.Join(",", parts) : null;
+    }
+
     [GeneratedRegex(@"^\s*(?:global\s+)?using\s+(?:static\s+)?(?:\w+\s*=\s*)?(?<name>DbDataSync(?:\.\w+)+)\s*;")]
     private static partial Regex UsingDirective();
 }

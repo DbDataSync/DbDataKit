@@ -8,6 +8,7 @@ provider: duckdb
 catalog_reader: duckdb
 roles:
   sync_source: { status: supported, note: "query only: Parquet, CSV, an S3 glob or an attached database" }
+  sync_target: { status: supported, note: "a DuckDB file: batched insert staging (the ordinal numbered by a sequence in the file); ChangeApply for incremental passes, DeleteInsert for reloads" }
   build_origin: { status: supported, note: "project import reads a DuckDB database's catalog" }
   gateway_source: { status: supported, note: "opened READ_ONLY in the sandbox (no external access, locked configuration)" }
   semantic_emitter: { status: supported, note: "the DuckDB twin of each query, on a read-only file (plan 19 J03)" }

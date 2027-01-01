@@ -718,8 +718,8 @@ This triage came from each subject's task rows and open designs, some read in fu
 The container subjects, `KERBEROS`, `ODBCPROXY`, `CERTIFICATES`, `CI`, `WINDOWSVM`, `SECURITYREVIEW`, `FABRICSERVING`, `CODEQUALITY`, `DEADCODE`,
 `DOCSREVIEW`, `NAMING` and `TESTING` are about other things. `NAMING` and phase 1 both choose words, so each reads the other's list. `TESTING`'s
 browser story of the Releases screen, `releases.spec.ts`, goes when phase 6 removes the screen. `SANDBOX` can continue; its hosted connections check
-each call against the binding of the run's channel, which phase 6 makes the deployment's. `SAMPLEDATA-13` moves Sync's engine into a shared library,
-which helps phase 4. `CLI` beyond `CLI-9` removes the command lines of Build, Sync and the Store, as this design expects. `RUNNER` beyond `RUNNER-1`
+each call against the binding of the run's channel, which phase 6 makes the deployment's. Sync's engine is the shared library `DbDataKit.Sync.Engine`,
+which phase 4 can call. `CLI` beyond `CLI-9` removes the command lines of Build, Sync and the Store, as this design expects. `RUNNER` beyond `RUNNER-1`
 and `RUNNER-8`, `AGENTS` beyond `AGENTS-2` and `AGENTS-6`, and `KNOWLEDGE` beyond the tasks above can continue. `CODECLEANUP` can continue; its
 comment cleanup of Build and Sync code is wasted where phase 4 rewrites that code.
 
