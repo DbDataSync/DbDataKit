@@ -2762,3 +2762,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## Only servers read secrets and sources by the trust policy
 
 - **Changed: a `read_secrets` or `read_source` rule of `trust-policy.yaml` (`trust-policy/1`, changed in place) names a Gateway, a Runner, a Workspace or an ODBC proxy as its caller.** A rule that names a console, a host, a vault node or a reconciler fails to read, naming the file and the line, so the console refuses to publish the policy. A peer grants no such read whatever its copy says, and a zone's reconciler removes the role it wrote for one. What to do: remove such a rule from `trust-policy.yaml`; nothing else needed it.
+
+## A Build project reads a source behind the ODBC proxy
+
+- **New: a Build project's connection file takes an `odbc_proxy` section** (`engine: odbc`, `access: readonly`, no address or login). In a Runner task the Runner opens it and the task reads its rows and its catalog (tables, columns, primary keys) through it, with parameters written `@name`; outside a Runner task opening it fails naming the connection. Before, Build refused such a file. What to do: nothing.

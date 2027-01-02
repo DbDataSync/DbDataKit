@@ -34,7 +34,7 @@ ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position";
     // For a Flight SQL server the metadata calls come first and `information_schema` is the fallback; for an ODBC source whose dialect says `catalog: odbc` the driver's catalog functions are the only way.
     private static IMetadataCatalog? FlightSqlMetadata(ReadSession read, string target) => target == EngineNames.FlightSql || OdbcFunctions(read, target) ? read.Metadata : null;
 
-    private static bool OdbcFunctions(ReadSession read, string target) => target == EngineNames.Odbc && read.Dialect.Catalog == Models.CatalogStyle.Odbc;
+    private static bool OdbcFunctions(ReadSession read, string target) => target == EngineNames.Odbc && read.CatalogFromSource;
 
     private static async Task<T> FlightSqlFallbackAsync<T>(ReadSession read, Func<Task<T>> informationSchema)
     {
@@ -107,7 +107,7 @@ ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position";
             RequireCatalog(read);
             if (FlightSqlMetadata(read, target) is { } metadata && await metadata.ForeignKeysAsync(schema, ct) is { } offered)
                 return offered.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<State.ForeignKeyShape>)kv.Value.Select(k => new State.ForeignKeyShape(k.Name, k.Columns, k.ReferencedSchema, k.ReferencedTable, k.ReferencedColumns)).ToList(), StringComparer.Ordinal);
-            if (OdbcFunctions(read, target)) { read.Note("foreign keys were not read: the ODBC driver does not offer SQLForeignKeys"); return new Dictionary<string, IReadOnlyList<State.ForeignKeyShape>>(); }
+            if (OdbcFunctions(read, target)) { read.Note(read.ThroughProxy ? "foreign keys were not read: the ODBC proxy's catalog does not say them" : "foreign keys were not read: the ODBC driver does not offer SQLForeignKeys"); return new Dictionary<string, IReadOnlyList<State.ForeignKeyShape>>(); }
             var ansi = target == EngineNames.FlightSql ? await FlightSqlFallbackAsync(read, () => read.QueryAsync(AnsiForeignKeys, [new GateParameter("schema", DbType.String, schema)], ct))
                 : await read.QueryAsync(AnsiForeignKeys, [new GateParameter("schema", DbType.String, schema)], ct);
             return ansi.GroupBy(r => r[0]!.ToString()!, StringComparer.Ordinal).ToDictionary(
@@ -192,7 +192,7 @@ ORDER BY kcu.table_name, kcu.constraint_name, kcu.ordinal_position";
         {
             if (read.Metadata is { } metadata && await metadata.IndexesAsync(schema, ct) is { } offered)
                 return Items(offered.Values.SelectMany(x => x).Select(i => (i.Table, i.Name, i.Unique, i.Columns, i.Include)));
-            read.Note("indexes were not read: the ODBC driver does not offer SQLStatistics, so declare them by hand");
+            read.Note(read.ThroughProxy ? "indexes were not read: the ODBC proxy's catalog does not say them, so declare them by hand" : "indexes were not read: the ODBC driver does not offer SQLStatistics, so declare them by hand");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
