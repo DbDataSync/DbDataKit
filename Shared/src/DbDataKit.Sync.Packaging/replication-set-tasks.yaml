@@ -11,6 +11,7 @@ tasks:
       - { name: repo_dir, default: "repo" }
       - { name: run_all, type: bool, default: "false" }
       - { name: requests, default: "" }
+      - { name: mappings, type: json, wait_for_running: true }
     progress:
       checkpoints:
         - name: watermark

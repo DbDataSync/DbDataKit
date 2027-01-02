@@ -231,8 +231,9 @@ public sealed class ProtocolRunnerStateTests
         var task = ManifestGenerator.TaskOf(typeof(DrainJob));
 
         Assert.Equal("drain", task.Name);
-        Assert.Equal(["replication", "degree_of_parallelism", "repo_dir", "run_all", "requests"], task.Inputs.Select(i => i.Name));
-        Assert.Equal([true, false, false, false, false], task.Inputs.Select(i => i.Required));
+        Assert.Equal(["replication", "degree_of_parallelism", "repo_dir", "run_all", "requests", "mappings"], task.Inputs.Select(i => i.Name));
+        Assert.Equal([true, false, false, false, false, false], task.Inputs.Select(i => i.Required));
+        Assert.Equal(["mappings"], task.Inputs.Where(i => i.WaitForRunning).Select(i => i.Name));
         // the position (the declared checkpoint of Sync's own state, part for part), the batches of initial loads and the rows each mapping read (plan 28c E11b)
         Assert.Equal(["batch", "reads", "requests", "watermark"], task.Progress.Checkpoints.Select(c => c.Name).Order());
         var checkpoint = task.Progress.Checkpoints.Single(c => c.Name == "watermark");

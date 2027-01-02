@@ -226,6 +226,10 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.All(orders.Connections, c => Assert.Null(c.Env));     // the tasks ask the Runner for each slot; no login is put in their environment
         Assert.Equal("orders", orders.Inputs.Single(i => i.Name == "replication").Default);
         Assert.Equal(ReplicationSetPackage.RepoDir, orders.Inputs.Single(i => i.Name == "repo_dir").Default);
+        // a run limited to named mappings waits for a periodic drain, and is not queued behind a continuous one, which does not end on its own
+        Assert.True(orders.Inputs.Single(i => i.Name == "mappings").WaitForRunning);
+        Assert.False(built.Manifest.Tasks.Single(t => t.Name == "events").Inputs.Single(i => i.Name == "mappings").WaitForRunning);
+        Assert.Contains("wait_for_running: true", built.ManifestText, StringComparison.Ordinal);
         // plan 28c E12g: a killed drain is run again by the retry chain, so a periodic bulk load does not wait for its next cron time; it survives the manifest's text
         Assert.All(drains, t => Assert.Equal((ReplicationSetPackage.DrainAttempts, ReplicationSetPackage.DrainBackoff, ReplicationSetPackage.DrainMaxBackoff), (t.Limits.Attempts, t.Limits.Backoff, t.Limits.MaxBackoff)));
         Assert.Contains("attempts: 3", built.ManifestText);

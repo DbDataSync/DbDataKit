@@ -94,7 +94,7 @@ public sealed class DrainLoopTests : IDisposable
         public List<string> Ran { get; } = [];
     }
 
-    private Rig Create(string replication, bool runAll = false, int parallelism = 1, IReplicationPlanner? planner = null, FakeDrainQueue? queue = null)
+    private Rig Create(string replication, bool runAll = false, int parallelism = 1, IReplicationPlanner? planner = null, FakeDrainQueue? queue = null, IReadOnlyList<string>? only = null)
     {
         queue ??= new FakeDrainQueue();
         var checkpoints = new Checkpoints();
@@ -103,7 +103,7 @@ public sealed class DrainLoopTests : IDisposable
         var gate = new ChangePollingGate(new ChangeSourceResolver(_config, _drivers), new NoCounters(), plannerState, NullLogger.Instance);
         planner ??= new ReplicationPlanner(_config, plannerState, gate, _drivers, new EngineReconcileEnqueuer(_config, plannerState), NullLogger.Instance);
         var loop = new DrainLoop(replication, _config, planner, plannerState, state, queue, runAll, parallelism, NullLogger.Instance,
-            cycleInterval: TimeSpan.FromMilliseconds(100), sweepInterval: TimeSpan.FromMilliseconds(20));
+            cycleInterval: TimeSpan.FromMilliseconds(100), sweepInterval: TimeSpan.FromMilliseconds(20), only: only);
         return new Rig { Queue = queue, Loop = loop, State = state };
     }
 
@@ -235,6 +235,24 @@ public sealed class DrainLoopTests : IDisposable
         Assert.Equal(["Primary:a", "Primary:b"], rig.Ran);
     }
 
+    [Fact]
+    public async Task ARunLimitedToNamedMappings_RunsOnlyTheirs_PlansNothing_AndGivesTheOtherItemsBack()
+    {
+        Save("limited", new SchedulingConfig { Mode = ScheduleMode.Periodic, CronExpression = "0 0 1 1 *" }, "a", "b", "c");
+        var queue = new FakeDrainQueue();
+        // an item of `a`, left by an earlier drain, is older than what this run queues
+        var left = WorkQueueStore.Describe("limited", RunKind.Primary, "a");
+        await queue.EnqueueAsync(left.Kind, left.Subject, left.Part, left.Resource, left.Lane, left.Payload, CancellationToken.None);
+        var rig = Create("limited", runAll: true, queue: queue, only: ["b"]);
+
+        await rig.Loop.RunAsync(Runs(rig), CancellationToken.None);
+        await rig.Loop.ReleaseUnfinishedAsync();
+
+        Assert.Equal(["Primary:b"], rig.Ran);
+        Assert.Equal([("a", "Pending"), ("b", "Done")], queue.Rows.OrderBy(r => r.Subject).Select(r => (r.Subject, r.Status)));
+        Assert.Equal(1, rig.Loop.Cycles);
+    }
+
     private sealed class NothingIsDue : IReplicationPlanner
     {
         public Task<bool> TickContinuousAsync(string replication, ReplicationTaskConfig task, IReadOnlyList<string> mappingNames, CancellationToken cancellationToken) => Task.FromResult(false);
@@ -336,6 +354,28 @@ public sealed class DrainLoopTests : IDisposable
 
         Assert.Equal(2, attempts);
         Assert.Equal("Done", Assert.Single(rig.Queue.Rows).Status);
+    }
+
+    [Fact]
+    public void MappingsNarrowRunAll_AndEachRefusalNamesTheMapping()
+    {
+        Save("periodic", new SchedulingConfig { Mode = ScheduleMode.Periodic, CronExpression = "0 0 1 1 *" }, "orders", "customers");
+        Save("live", new SchedulingConfig { Mode = ScheduleMode.Continuous, FrequencySeconds = 1 }, "orders");
+        static DrainInput Input(string replication, bool runAll, params string[] mappings) => new(replication, RunAll: runAll, Mappings: mappings);
+
+        Assert.Null(DrainMappings.Resolve(new DrainInput("periodic", RunAll: true), _config));
+        Assert.Equal(["customers", "orders"], DrainMappings.Resolve(Input("periodic", true, "orders", "customers", "orders"), _config));
+        void Refused(DrainInput input, params string[] said)
+        {
+            var ex = Assert.Throws<DbDataKit.Jobs.Api.TaskFailureException>(() => DrainMappings.Resolve(input, _config));
+            Assert.Equal(DbDataKit.Jobs.Api.TaskFailureKind.Permanent, ex.Kind);
+            Assert.All(said, s => Assert.Contains(s, ex.Message, StringComparison.Ordinal));
+        }
+
+        Refused(Input("periodic", true, "orders", "nothing"), "'nothing'", "periodic");
+        Refused(Input("periodic", false, "orders"), "'orders'", "run_all");
+        Refused(Input("live", true, "orders"), "'orders'", "'live'", "Continuous");
+        Refused(Input("periodic", true), "no mapping");
     }
 
     [Fact]
