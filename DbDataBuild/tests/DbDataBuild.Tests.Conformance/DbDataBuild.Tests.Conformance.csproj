@@ -47,6 +47,10 @@
     <DbDataKitReference Include="Runner.Client" />   <!-- the publishing client the publish and operation tests send packages to a runner with -->
     <DbDataKitReference Include="Testing.Suite" />   <!-- the test console that admits a runner and calls it as the console does -->
     <DbDataKitReference Include="Jobs.Testing" />   <!-- the DbDataKit.Jobs library's run simulator: the operation tasks of plan 28c E21 run in process against a real engine -->
+    <!-- Sync's engine in process: the replication mappings a refresh runs before the models that read their tables (MappingCopyConformanceTests) -->
+    <DbDataKitReference Include="Sync.Engine" />
+    <Compile Include="..\..\..\Shared\tests\DbDataKit.Sync.Engine.Tests\RealInitialLoadEnqueuer.cs" Link="Sync\RealInitialLoadEnqueuer.cs" />
+    <Compile Include="..\..\..\Shared\tests\DbDataKit.Sync.Engine.Tests\ScriptingForTests.cs" Link="Sync\ScriptingForTests.cs" />
     <!-- a real dbdatakit-runner server, in process, runs a refresh plan as a task (plan 28c, E01: RefreshOnRunnerConformanceTests) -->
     <ProjectReference Include="..\..\..\DbDataRunner\src\DbDataRunner.Server\DbDataRunner.Server.csproj" />
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
