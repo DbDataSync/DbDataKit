@@ -100,8 +100,8 @@ folder; a server that joins later gets it at the next pass. A file that does not
 changed by hand, and not copied: each server keeps the set it last received.
 
 **Seeing it.** Each server's recovery report gives the folder, the interval, the count and its last snapshot; the Restore page's State tab shows
-them, and the Monitoring page shows how old each server's newest snapshot is, with a warning when it is more than twice its interval old, when none
-was written or no folder is set, and a failure when the last one failed.
+them, and the Monitoring page shows how old each server's newest snapshot is, with a warning when it is more than twice its interval old or no folder
+is set, and a failure when the last one failed.
 
 **Restoring a server from it.** With the service stopped, `state restore --from <its subfolder>` takes the newest snapshot's state. The volume copy
 goes back by copying `volume/` over the service's volume; each file is checked against `volume.json` first.

@@ -2771,5 +2771,5 @@ Each item below used to get a message of its own naming what replaced it. It now
   copy it off the machine. How often and how many: the Restore page's State tab, card Backup set, or the operations `backup-set show` and
   `backup-set set` (`backup.yml` of the console's configuration repository). A server run as a program writes into `<directory>/<service>` of that
   set, or where its own `state.housekeeping.backup_directory` says (`docs/backup-and-recovery.md`, "The backup set").
-- **New: the Monitoring page shows how old each server's newest snapshot is**, with a warning when it is more than twice its interval old, when none
-  was written or no folder is set.
+- **New: the Monitoring page shows how old each server's newest snapshot is**, with a warning when it is more than twice its interval old or no folder
+  is set, and a failure when the last one failed.

@@ -215,9 +215,9 @@ describe('the age of each server\'s snapshot in the backup set', () => {
     expect(row.detail).toContain(`The newest snapshot is ${duration(3 * 3600_000)} old`)
   })
 
-  it('warns when the snapshot is more than twice its interval old, or none was written, and fails when the last one failed', () => {
+  it('warns when the snapshot is more than twice its interval old or no folder is set, and fails when the last one failed; a server with none yet is fine', () => {
     expect(backupRow(runner({}, '2026-12-30T12:00:00Z'), now)!.state).toBe('warning')
-    expect(backupRow(runner({}, null), now)!.detail).toBe('No snapshot yet')
+    expect(backupRow(runner({}, null), now)!.state).toBe('ok')
     expect(backupRow(runner({}, '2027-01-02T09:00:00Z', 'failed'), now)!.state).toBe('failed')
     expect(backupRow(runner({}, null, null, null), now)!.detail).toContain('no backup folder is set')
   })
