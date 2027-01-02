@@ -1246,15 +1246,3 @@ a parameter the deployment fills, such as `pos: [pos_east, pos_west]`, so that t
 
 - Option A (recommended): `deployment/1` accepts a list for a parameter in phase 6, in a row after RELEASES-39.
 - Option B: the list parameter waits for a later phase.
-
-### RELEASES-P22: A run limited to named mappings waits because the package manifest says so (awaiting the owner)
-
-A Sync replication `erp-orders` is running, and a person (or, later, a Build run) asks for a run of `orders` only. A task takes one run at a
-time, so the Runner refused any second run. The limited run has to wait instead, and the Runner must learn that from something, since it knows
-nothing about Sync. A task input in the package manifest now takes `wait_for_running: true`: a run that gives that input a value is queued
-behind the running one. The drain's `mappings` input has it. This adds a key to the open format `package/1`, and a Runner from before this
-version refuses a replication set published with it.
-
-- Option A (recommended, built): the manifest key. Any package can use it, and the Runner has no knowledge of Sync.
-- Option B: the caller asks for it on each start (`"wait": true`). No format change, but a caller that leaves it out is refused while the
-  replication runs.

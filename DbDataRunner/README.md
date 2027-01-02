@@ -309,7 +309,9 @@ POST /api/v1/tasks/sales/prod/erp-orders/run
 The run makes one pass of each named mapping, with the holds and the polling gate set aside, and ends. It moves the same positions as a scheduled
 pass, and it leaves the queued work of the other mappings for the next run. A pass that starts an initial load runs the load's segments too.
 
-- A run of the task is going: the new run waits in the queue and starts when that run ends. Each run asked for this way is queued.
+- A run of the task is going: the new run waits in the queue and starts when that run ends. Each run asked for this way is queued. The Runner
+  knows to queue it because the task's input `mappings` declares `wait_for_running: true` in the package manifest
+  ([an input a run waits with](../Shared/src/DbDataKit.Runner.Abstractions/README.md)); any package can declare it on an input of its own.
 - No `run_all`, or a name the replication does not have: the run fails, naming the mapping.
 - A `Continuous` replication: its own run keeps the mappings current. While that run is up, the request is refused (409); otherwise the run fails,
   naming the mapping and the replication.
