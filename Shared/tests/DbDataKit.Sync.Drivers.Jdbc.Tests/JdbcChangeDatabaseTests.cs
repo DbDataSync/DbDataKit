@@ -68,6 +68,6 @@ public sealed class JdbcChangeDatabaseTests(JdbcTestDatabase db) : IClassFixture
         // The real java.sql.SQLException is preserved as the cause, not swallowed — pgJDBC's own
         // org.postgresql.util.PSQLException, a real SQLException subclass, not the exact base type.
         Assert.IsAssignableFrom<java.sql.SQLException>(ex.InnerException);
-        Assert.Contains("TableSpec.Database", ex.Message);
+        Assert.Contains("its connection's database", ex.Message);
     }
 }

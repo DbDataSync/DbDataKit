@@ -127,8 +127,8 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var mapping = new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = _sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = targetTable }],
             ColumnMappings =
             [
                 new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" },
@@ -165,7 +165,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
     {
         await using var command = _admin.CreateCommand();
         command.CommandTimeout = 300;
-        command.CommandText = $"SELECT COUNT_BIG(*), COALESCE(SUM(CAST(CHECKSUM(Id, Name) AS BIGINT)), 0) FROM dbo.[{table}];";
+        command.CommandText = $"SELECT COUNT_BIG(*), COALESCE(SUM(CAST(CHECKSUM(Id, Name) AS BIGINT)), 0) FROM {(table.Contains("].dbo.[", StringComparison.Ordinal) ? "[" : "dbo.[")}{table}];";
         await using var reader = await command.ExecuteReaderAsync();
         await reader.ReadAsync();
         return (reader.GetInt64(0), reader.GetInt64(1));
@@ -331,6 +331,39 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
     }
 
     public static TheoryData<string> RunnerEngines => RunnerRig.Engines;
+
+    [Fact]
+    public async Task TwoSlotsBoundToTwoDatabasesOfOneServer_ReplicateFromOneIntoTheOther()
+    {
+        var other = $"{_databaseName}_other";
+        await ExecuteAsync(_admin, $"CREATE DATABASE [{other}];");
+        try
+        {
+            await ExecuteAsync(_admin, $"CREATE TABLE [{other}].dbo.[{_runnerTarget}] (Id INT NOT NULL PRIMARY KEY, Name NVARCHAR(50) NOT NULL);");
+            var target = _config.LoadConnection("tgt-conn");
+            _config.SaveConnection(new ConnectionInput
+            {
+                DriverType = target.DriverType, Host = target.Host, Port = target.Port, Properties = target.Properties, Database = other,
+                AuthMode = target.AuthMode, UserId = target.UserId, Password = TestSupport.TestEngines.MsSql.Password, Name = "tgt-conn",
+            }, Author);
+            await InsertRowsAsync(3);
+            var source = await PackageSourceAsync();
+            using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
+
+            var result = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-sync"));
+
+            Assert.True(result.End.State == TaskEndState.Succeeded && result.ExitCode == 0, Describe(rig, result));
+            Assert.Equal(3, (await TargetFingerprintAsync($"{other}].dbo.[{_runnerTarget}")).Count);
+            // the table of the same name beside the source was not written
+            Assert.Equal(0, (await TargetFingerprintAsync(_runnerTarget)).Count);
+        }
+        finally
+        {
+            await using var bootstrap = new SqlConnection(ServerConnectionString);
+            await bootstrap.OpenAsync();
+            await MsSqlScratch.DropDatabaseAsync(bootstrap, other);
+        }
+    }
 
     [Fact]
     public async Task AFailingTarget_LeavesTheCheckpointWhereItWas_AndTheNextDrainDeliversTheChanges()
@@ -993,8 +1026,8 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var mappingConfig = new TableMappingConfig
         {
             Name = mapping,
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = source }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = target }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = source }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = target }],
             ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" }, new ColumnMapping { SourceColumn = "Name", TargetColumn = "Name" }],
             SourceColumns = await CachedColumnsAsync(source),
             TargetColumns = await CachedColumnsAsync(target),

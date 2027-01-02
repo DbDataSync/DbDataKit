@@ -128,6 +128,14 @@ public static class SyncOfflineCheck
         return (info.Dialect, info.ToCanonical, info.Unchecked ?? (info.ToCanonical is null ? "its types are not known offline" : null));
     }
 
+    /// <summary>The database every table of the connection is in, as the engine takes it; empty where the draft's file does not read, which the check of that file reports.</summary>
+    internal static string DatabaseOf(string root, string connection)
+    {
+        if (!SyncProjectKind.IsName(connection)) return "";
+        try { return ConfigRepository.ReadOnly(Path.Combine(root, "config"), SecretStore.ForProviders()).LoadConnection(connection).TableDatabase(); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or ConfigFileException or ConfigValidationException) { return ""; }   // recovery: see the summary
+    }
+
     private sealed record Side(string Connection, string Database, string Schema, string Table, string? Query, string? Filter, int Line, int FilterLine, int TableLine)
     {
         public TableRef Ref => new() { ConnectionName = Connection, Database = Database, Schema = Schema, Table = Table };
@@ -256,14 +264,12 @@ public static class SyncOfflineCheck
                 quoted => quoted.StartsWith('"') && descriptor.Dialect.QuoteIdentifier != "doubleQuote" ? ansi.SplitQualifiedName(quoted) : dialect.SplitQualifiedName(quoted));
         }
 
-        private static Side? SideOf(YamlNode? list, YamlMapping? inherited, bool source)
+        private Side? SideOf(YamlNode? list, YamlMapping? inherited, bool source)
         {
             if (list is not YamlSequence { Items: [YamlMapping spec] }) return null;
             var connection = Text(spec, "connectionName") is { Length: > 0 } own ? own : Text(inherited, "connectionName");
             if (string.IsNullOrWhiteSpace(connection)) return null;
-            // an explicit "" on the mapping is a real answer (no database to name); null inherits the replication's
-            var database = spec.Get("database") is YamlScalar d && (d.Value.Length > 0 || d.Quoted) ? d.Value : Text(inherited, "database") ?? "";
-            return new(connection, database, Text(spec, "schema") ?? "dbo", Text(spec, "table") ?? "", source ? Text(spec, "query") : null, source ? Text(spec, "filter") : null,
+            return new(connection, DatabaseOf(root, connection), Text(spec, "schema") ?? "dbo", Text(spec, "table") ?? "", source ? Text(spec, "query") : null, source ? Text(spec, "filter") : null,
                 spec.Line, LineOf(spec, "filter"), LineOf(spec, "table"));
         }
 

@@ -232,8 +232,8 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         await SaveMappingAsync("e2e-sync", new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = _targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = _sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = _targetTable }],
             ColumnMappings =
             [
                 new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" },
@@ -541,8 +541,8 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         await SaveMappingAsync("e2e-sync", new TableMappingConfig
         {
             Name = name,
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = _sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = targetTable }],
             ColumnMappings =
             [
                 new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" },
@@ -959,8 +959,8 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         await SaveMappingAsync("reload-only", new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = _reloadTargetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = _sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = _reloadTargetTable }],
             ColumnMappings =
             [
                 new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" },
@@ -1007,8 +1007,8 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         await SaveMappingAsync(replicationName, new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = _sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = targetTable }],
             ColumnMappings =
             [
                 new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" },
@@ -1128,8 +1128,8 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         await SaveMappingAsync(replicationName, new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Schema = "dbo", Table = _sourceTable }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = targetTable }],
             ColumnMappings =
             [
                 new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" },
@@ -1485,8 +1485,8 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         _configRepository.SaveTableMapping("query-sync", new TableMappingConfig
         {
             Name = "main",
-            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Database = _databaseName, Query = $"SELECT Id, Name FROM dbo.[{_sourceTable}] WHERE Id = 1", AllowSubquery = true }],
-            Targets = [new TableSpec { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = _targetTable }],
+            Sources = [new SourceTableSpec { ConnectionName = "src-conn", Query = $"SELECT Id, Name FROM dbo.[{_sourceTable}] WHERE Id = 1", AllowSubquery = true }],
+            Targets = [new TableSpec { ConnectionName = "tgt-conn", Schema = "dbo", Table = _targetTable }],
             ColumnMappings =
             [
                 new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" },

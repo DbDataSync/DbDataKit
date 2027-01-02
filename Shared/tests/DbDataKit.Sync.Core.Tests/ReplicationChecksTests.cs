@@ -236,7 +236,7 @@ public sealed class ReplicationChecksTests : IDisposable
         _config.SaveReplicationTask(Task(), Author);
         var mapping = Path.Combine(_root, "config", "replications", "sales", "table-mappings", "m1.yaml");
         Directory.CreateDirectory(Path.GetDirectoryName(mapping)!);
-        File.WriteAllText(mapping, "schemaVersion: 1\nname: m1\nsources:\n- { connectionName: s, database: d, schema: dbo, table: T }\ntargets:\n- { connectionName: t, database: d, schema: dbo, table: T }\n");
+        File.WriteAllText(mapping, "schemaVersion: 1\nname: m1\nsources:\n- { connectionName: s, schema: dbo, table: T }\ntargets:\n- { connectionName: t, schema: dbo, table: T }\n");
         var script = Path.Combine(_root, "config", "scripts", "s1.yaml");
         _config.SaveScript(new ScriptDefinition { Manifest = new ScriptConfig { Name = "s1", Kind = "hook", Language = ScriptLanguage.Sql }, Code = "SELECT 1;" }, Author);
 

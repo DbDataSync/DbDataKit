@@ -36,7 +36,7 @@ public sealed class DrainPlanningGapsTests : IDisposable
         _config.SaveReplicationTask(new ReplicationTaskConfig
         {
             Name = name,
-            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "src", Database = "App" }, Target = new EndpointRef { ConnectionName = "src", Database = "DW" } },
+            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "src"  }, Target = new EndpointRef { ConnectionName = "src"  } },
             Scheduling = scheduling,
             ChangeProcessing = new ChangeProcessingConfig
             {

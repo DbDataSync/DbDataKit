@@ -788,8 +788,8 @@ public sealed class ScriptTestService(
         if (mapping.Sources.Count == 0 || mapping.Targets.Count == 0)
             return (null, null);
 
-        return (EndpointResolution.ResolveSource(task, mapping.Sources[0]),
-                EndpointResolution.ResolveTarget(task, mapping.Targets[0]));
+        return (EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection),
+                EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection));
     }
 
     /// <summary>

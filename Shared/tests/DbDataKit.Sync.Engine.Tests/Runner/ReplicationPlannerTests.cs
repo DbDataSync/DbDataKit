@@ -114,8 +114,8 @@ public sealed class ReplicationPlannerTests : IDisposable
             Name = name,
             Endpoints = new TaskEndpoints
             {
-                Source = new EndpointRef { ConnectionName = "src", Database = "App" },
-                Target = new EndpointRef { ConnectionName = "src", Database = "DW" },
+                Source = new EndpointRef { ConnectionName = "src"  },
+                Target = new EndpointRef { ConnectionName = "src"  },
             },
             Scheduling = scheduling,
             ChangeProcessing = new ChangeProcessingConfig

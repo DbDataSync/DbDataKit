@@ -19,10 +19,8 @@ public sealed class WorkspaceSyncSampleTests
         endpoints:
           source:
             connectionName: crm
-            database: crm
           target:
             connectionName: dw
-            database: dw
         scheduling:
           mode: Periodic
           cronExpression: "0 0 * * *"
@@ -249,7 +247,7 @@ public sealed class WorkspaceSyncSampleTests
     [Fact]
     public async Task A_replication_that_cannot_be_read_keeps_its_source_sample_and_says_why()
     {
-        var root = Draft(files: [("config/replications/orders/task.yaml", "schemaVersion: 2\nname: orders\nendpoints:\n  source:\n    connectionName: crm\n    database: crm")]);
+        var root = Draft(files: [("config/replications/orders/task.yaml", "schemaVersion: 2\nname: orders\nendpoints:\n  source:\n    connectionName: crm")]);
         try
         {
             var answer = await WorkspaceSyncSamples.RunAsync(root, "orders", 1, 5, 50);

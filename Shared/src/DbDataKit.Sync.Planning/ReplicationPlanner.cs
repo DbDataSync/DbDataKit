@@ -256,7 +256,7 @@ public sealed class ReplicationPlanner(
             var holds = new List<ReadHold>();
             foreach (var spec in mapping.Sources)
             {
-                var source = EndpointResolution.ResolveSource(task, spec);
+                var source = EndpointResolution.ResolveSource(task, spec, configRepository.LoadConnection);
                 var connection = configRepository.LoadConnection(source.ConnectionName);
                 if (driverRegistry.Get(connection.DriverType) is not IDialectProvider dialectProvider)
                     return ReadHold.None;

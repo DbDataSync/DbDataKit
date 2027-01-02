@@ -56,12 +56,6 @@ export function useReadLine(connectionName: string | undefined): string | null {
   return c?.read ? readLine(c.read) : null
 }
 
-/** The databases a connection has, from the cache. */
-export function useDatabases(connectionName: string | undefined): MetadataAnswer<string[]> {
-  const c = connectionOf(useCatalog(), connectionName)
-  return c.data ? { data: c.data.databases.map((d) => d.name), problem: null } : { data: undefined, problem: c.problem }
-}
-
 /** The tables of a connection's database, from the cache. */
 export function useTables(connectionName: string | undefined, database: string | undefined): MetadataAnswer<TableMetadata[]> {
   const c = connectionOf(useCatalog(), connectionName)

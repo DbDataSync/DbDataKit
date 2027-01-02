@@ -266,8 +266,8 @@ public class MappingProvisioner(
                     continue;
                 }
 
-                sources = [.. mapping.Sources.Select(s => EndpointResolution.ResolveSource(task, s))];
-                target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+                sources = [.. mapping.Sources.Select(s => EndpointResolution.ResolveSource(task, s, configRepository.LoadConnection))];
+                target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
             }
             catch (ConfigValidationException ex)
             {
@@ -652,8 +652,8 @@ public class MappingProvisioner(
                 $"{mapping.Targets.Count} target(s) — provisioning plans a mapping of one or more sources and one target.");
 
         // a mapping of several sources is planned from its first source: the target's shape is the same for every source (the replication-wide plan adds each source's own side)
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
+        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
         return (task, mapping, source, target);
     }
 

@@ -76,7 +76,7 @@ public static class SyncSampleSources
             if (table is null) { skipped.Add($"{mappingName}: it reads a query, not a table."); continue; }
             var connection = Text(spec, "connectionName") ?? Text(inherited, "connectionName");
             if (connection is null) { problems.Add($"{file}: the source names no connection, and the replication's task.yaml gives none."); continue; }
-            var database = spec.Get("database") is YamlScalar d && (d.Value.Length > 0 || d.Quoted) ? d.Value : Text(inherited, "database") ?? "";
+            var database = SyncOfflineCheck.DatabaseOf(root, connection);
             var schema = Text(spec, "schema") ?? "dbo";
             if (!cache.Connections.TryGetValue(connection, out var cached)) { problems.Add($"{file}: the connection '{connection}' has no entry in {CatalogCache.FileName}. Refresh its catalog."); continue; }
             var found = cached.Tables.FirstOrDefault(t =>

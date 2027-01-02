@@ -4,7 +4,7 @@ import { TrackingCard, modeOf, noStateTableReason, retentionText, withMode, with
 import type { ReplicationTaskConfig } from '../types'
 
 const task = (tracking: ReplicationTaskConfig['tracking'], target: string | null = null): ReplicationTaskConfig => ({
-  name: 'orders', enabled: true, endpoints: { source: null, target: target ? { connectionName: target, database: null } : null },
+  name: 'orders', enabled: true, endpoints: { source: null, target: target ? { connectionName: target } : null },
   scheduling: { mode: 'Continuous', frequencySeconds: 60, cronExpression: null },
   changeProcessing: { reader: { kind: 'BatchReload', options: {} }, cache: { kind: 'StagingTable', options: {} }, writer: { kind: 'DeleteInsert', options: {} }, degreeOfParallelism: 4, bulkLoadDegreeOfParallelism: 4 },
   tracking,

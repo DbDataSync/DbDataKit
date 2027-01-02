@@ -642,8 +642,8 @@ public sealed class RunExecutor(
             throw new ConfigValidationException(
                 $"Table mapping '{mapping.Name}' reads {mapping.Sources.Count} source(s) into one table; a verification check compares a mapping of one source with its target.");
 
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
+        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
 
         DbConnection? sourceConnection = null;
         DbConnection? targetConnection = null;
@@ -738,7 +738,7 @@ public sealed class RunExecutor(
 
         long read = 0, written = 0;
         var failed = new List<(string Source, Exception Error)>();
-        foreach (var source in MappingSources.Of(task, mapping))
+        foreach (var source in MappingSources.Of(task, mapping, configRepository.LoadConnection))
         {
             var single = mapping.WithOnlySource(source.Spec);
             try
@@ -775,8 +775,8 @@ public sealed class RunExecutor(
     private async Task<(long RowsRead, long RowsWritten, RunTiming? Timing, WatermarkChange? Watermark)> RunSourceAsync(
         ReplicationTaskConfig task, TableMappingConfig mapping, string? sourceName, WorkItem item, CancellationToken cancellationToken)
     {
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
+        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
 
         // Two levels of override, resolved in order. First the mapping's own stage config, if it
         // has one — Kind *and* Options together, since reading one stage's Kind from the mapping
@@ -2038,7 +2038,7 @@ public sealed class RunExecutor(
 
     /// <summary>Built from the script host this executor already has, rather than injected: a worker
     /// that never meets a custom segment never runs anything through it.</summary>
-    private CustomSegmentExpansion CustomSegments => field ??= new(new SegmentingStrategyRunner(scriptHost));
+    private CustomSegmentExpansion CustomSegments => field ??= new(new SegmentingStrategyRunner(scriptHost), configRepository.LoadConnection);
 
     /// <summary>Injects the work item's segment into a per-iteration copy of one role's options under
     /// the well-known key. All three roles get it: the reader needs it to scope what it reads, and a

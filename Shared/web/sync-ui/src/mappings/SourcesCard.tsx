@@ -23,7 +23,7 @@ export function sourcesProblems(sources: SourceTableSpec[], sourceColumn: Source
 /** The mapping with one more source, a copy of the last one's schema and table to edit (the next database usually names its table alike). */
 export function withSourceAdded(sources: SourceTableSpec[], sourceColumn: SourceColumnConfig | null | undefined): { sources: SourceTableSpec[]; sourceColumn: SourceColumnConfig | null } {
   const last = sources[sources.length - 1]
-  const added: SourceTableSpec = { connectionName: null, database: null, schema: last?.schema ?? '', table: last?.table ?? '', filter: null, query: null, name: '' }
+  const added: SourceTableSpec = { connectionName: null, schema: last?.schema ?? '', table: last?.table ?? '', filter: null, query: null, name: '' }
   return { sources: [...sources, added], sourceColumn: sourceColumn ?? { name: 'source_name' } }
 }
 
