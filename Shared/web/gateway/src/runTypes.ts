@@ -46,6 +46,8 @@ export interface ReplayResult extends RunResult { replay_of: number; run_id: num
 
 /** A saved query as the Gateway lists it (SL17). `owner` is the email or UPN (D35), `owner_name` the display name as of the last save. */
 export interface SavedQueryRow {
+  /** Why the query cannot run as it is, such as a member its model no longer has; only a query read alone says it. */
+  problem?: string
   model: string
   name: string
   owner: string
