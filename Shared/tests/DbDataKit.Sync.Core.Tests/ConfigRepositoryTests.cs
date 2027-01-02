@@ -136,7 +136,7 @@ public sealed class ConfigRepositoryTests : IDisposable
         lines.Insert(at + 1, indent + "database: production");
         File.WriteAllText(path, string.Join('\n', lines));
 
-        var ex = Assert.Throws<ConfigValidationException>(() => file == "task.yaml"
+        var ex = Assert.Throws<ConfigFileException>(() => file == "task.yaml"
             ? (object)_repository.LoadReplicationTask("orders")
             : _repository.LoadTableMapping("orders", "lines"));
 

@@ -29,10 +29,8 @@ public sealed class SyncInProcessTests : IDisposable
         endpoints:
           source:
             connectionName: crm
-            database: crm
           target:
             connectionName: dw
-            database: dw
         """;
 
     private const string Mapping = """

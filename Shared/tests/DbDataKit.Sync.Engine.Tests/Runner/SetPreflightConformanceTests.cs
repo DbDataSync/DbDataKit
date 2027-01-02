@@ -97,10 +97,8 @@ public sealed class SetPreflightConformanceTests(ITestOutputHelper output) : IAs
             endpoints:
               source:
                 connectionName: {source}
-                database: {sourceDatabase}
               target:
                 connectionName: {target}
-                database: {targetDatabase}
             {tracking ?? ""}
             """);
         Write($"replications/{name}/table-mappings/main.yaml", $"""

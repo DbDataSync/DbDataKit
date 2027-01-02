@@ -50,8 +50,8 @@ internal static class StrictConfigFile
     {
         var diagnostics = new List<ConfigDiagnostic>();
         var root = StrictYamlReader.Read(text, file, diagnostics);
-        if (root is not null) Walk(root, typeof(T), "", file, diagnostics);
-        var removed = diagnostics.Where(d => d.Message.Contains("is no longer a setting", StringComparison.Ordinal)).ToList();
+        var removed = new List<ConfigDiagnostic>();
+        if (root is not null) Walk(root, typeof(T), "", file, diagnostics, removed);
         if (removed.Count > 0) throw new ConfigFileException(file, removed);
     }
 
@@ -97,7 +97,7 @@ internal static class StrictConfigFile
     public static void CheckNode<T>(YamlNode node, string path, string file, List<ConfigDiagnostic> diagnostics) =>
         Walk(node, typeof(T), path, file, diagnostics);
 
-    private static void Walk(YamlNode node, Type type, string path, string file, List<ConfigDiagnostic> diagnostics)
+    private static void Walk(YamlNode node, Type type, string path, string file, List<ConfigDiagnostic> diagnostics, List<ConfigDiagnostic>? removedKeys = null)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
         if (type == typeof(string) || type.IsPrimitive || type.IsEnum || type.IsAbstract || type.IsInterface || type == typeof(object)) return;
@@ -105,14 +105,14 @@ internal static class StrictConfigFile
         if (TryDictionaryValue(type, out var valueType))
         {
             if (node is YamlMapping dict)
-                foreach (var e in dict.Entries) Walk(e.Value, valueType, Join(path, e.Key.Value), file, diagnostics);
+                foreach (var e in dict.Entries) Walk(e.Value, valueType, Join(path, e.Key.Value), file, diagnostics, removedKeys);
             return;
         }
         if (type != typeof(string) && typeof(IEnumerable).IsAssignableFrom(type))
         {
             var itemType = type.IsArray ? type.GetElementType()! : type.IsGenericType ? type.GetGenericArguments()[0] : typeof(object);
             if (node is YamlSequence seq)
-                for (var i = 0; i < seq.Items.Count; i++) Walk(seq.Items[i], itemType, $"{path}[{i}]", file, diagnostics);
+                for (var i = 0; i < seq.Items.Count; i++) Walk(seq.Items[i], itemType, $"{path}[{i}]", file, diagnostics, removedKeys);
             return;
         }
         if (node is not YamlMapping map || !type.IsClass) return;
@@ -128,8 +128,10 @@ internal static class StrictConfigFile
             {
                 if (type.GetCustomAttributes<RemovedKeyAttribute>(inherit: false).FirstOrDefault(r => r.Key == entry.Key.Value) is { } removed)
                 {
-                    diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(SharedCodes.UnknownKey, file, entry.Key.Line, entry.Key.Column,
-                        $"{FileSubject(type, file)}: `{keyPath}` is no longer a setting. {removed.Advice}", keyPath: keyPath));
+                    var refusal = DefaultDiagnosticCatalog.Instance.Create(SharedCodes.UnknownKey, file, entry.Key.Line, entry.Key.Column,
+                        $"{FileSubject(type, file)}: `{keyPath}` is no longer a setting. {removed.Advice}", keyPath: keyPath);
+                    diagnostics.Add(refusal);
+                    removedKeys?.Add(refusal);
                     continue;
                 }
                 var near = DidYouMean.Closest(entry.Key.Value, properties.Keys);
@@ -140,7 +142,7 @@ internal static class StrictConfigFile
             if (property.GetCustomAttribute<ChecksSectionAttribute>() is not null)
                 DbDataKit.Quality.CheckSection.Read(entry.Value, file, diagnostics);
             else
-                Walk(entry.Value, property.PropertyType, keyPath, file, diagnostics);
+                Walk(entry.Value, property.PropertyType, keyPath, file, diagnostics, removedKeys);
         }
     }
 

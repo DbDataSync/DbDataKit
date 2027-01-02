@@ -145,12 +145,10 @@ public sealed class CachedColumnsYamlRoundTripTests : IDisposable
             name: old
             sources:
             - connectionName: s
-              database: d
               schema: dbo
               table: T
             targets:
             - connectionName: t
-              database: d
               schema: dbo
               table: T
             columnMappings:

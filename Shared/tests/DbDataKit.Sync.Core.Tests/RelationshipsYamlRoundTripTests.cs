@@ -175,12 +175,10 @@ public sealed class RelationshipsYamlRoundTripTests : IDisposable
             name: old
             sources:
             - connectionName: s
-              database: d
               schema: dbo
               table: Orders
             targets:
             - connectionName: t
-              database: d
               schema: dbo
               table: Orders
             columnMappings:

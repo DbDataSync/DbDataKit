@@ -138,7 +138,7 @@ public sealed class ReplicationSetPackageTests : IDisposable
     }
 
     [Fact]
-    public void A_joined_table_is_read_by_the_node_and_another_database_of_the_server_stays_in_the_table_id()
+    public void A_joined_table_is_read_by_the_node_and_a_table_id_names_no_database_until_its_slot_is_bound()
     {
         OnlyOrders();
         var joined = Orders("t1", "orders");
@@ -156,14 +156,14 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.Equal(["Region", "CustomerId"], node.Reads.Single(r => r.Table.EndsWith("Customers", StringComparison.Ordinal)).Columns);
         Assert.Equal(["Id", "CustomerId"], node.Reads.Single(r => r.Table.EndsWith("dbo.Orders", StringComparison.Ordinal)).Columns);
         var write = Assert.Single(node.Writes);
-        Assert.Equal("postgres://@dwh/reporting/public.orders", write.Table);
+        Assert.Equal("postgres://@dwh/public.orders", write.Table);
         Assert.Equal([("id", "bigint"), ("region", "varchar(10)")], write.Columns.Select(c => (c.Name, c.Type)));
         Assert.All(graph.Edges.Where(e => e.Node == node.Key.Reference && e.Granularity == DbDataKit.Lineage.Granularity.Table), e => Assert.Contains(node.Reads, r => r.Table == e.From));
-        Assert.Contains(graph.Edges, e => e.From == "sqlserver://@crm_src/dbo.Customers#Region" && e.To == "postgres://@dwh/reporting/public.orders#region");
+        Assert.Contains(graph.Edges, e => e.From == "sqlserver://@crm_src/dbo.Customers#Region" && e.To == "postgres://@dwh/public.orders#region");
 
         var bound = new DbDataKit.Connections.ConnectionDefinition { Name = "wh", Engine = EngineNames.Postgres, Address = new DbDataKit.Connections.AddressSpec { Host = "pg", Database = "dw_test" } };
         var resolved = DbDataKit.Lineage.PackageLineage.Resolve(graph, slot => slot == "dwh" ? bound : null, []);
-        Assert.NotNull(resolved.Node("postgres://pg/reporting.public.orders"));
+        Assert.NotNull(resolved.Node("postgres://pg/dw_test.public.orders"));
         Assert.NotNull(resolved.Node("postgres://pg/dw_test.public.orders_copy"));
     }
 

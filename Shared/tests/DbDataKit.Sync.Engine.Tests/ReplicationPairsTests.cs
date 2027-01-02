@@ -175,7 +175,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         Assert.Equal(GenericDriverKinds.ChangeApply, PipelineResolution.Writer(_config.LoadReplicationTask(Replication), mapping: null).Kind);
 
         await SaveMappingAsync("main", _targetTable, verify);
-        _watermarkKey = WatermarkKey.Build(new SourceTableRef { ConnectionName = "src-conn", Database = _source.Database, Schema = _source.Schema, Table = _sourceTable }, DialectOf(_source));
+        _watermarkKey = WatermarkKey.Build(new SourceTableRef { ConnectionName = "src-conn", Database = _config.LoadConnection("src-conn").TableDatabase(), Schema = _source.Schema, Table = _sourceTable }, DialectOf(_source));
     }
 
     private async Task SaveMappingAsync(string name, string targetTable, bool verify = false)
@@ -461,6 +461,12 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         return string.Join("\n", lines);
     }
 
+    private async Task<bool> TargetHasEntryAsync()
+    {
+        try { return await TargetEntryCountAsync() > 0; }
+        catch (System.Data.Common.DbException) { return false; }   // recovery: the table is made by the first pass that records an entry, which the drain may end before
+    }
+
     private async Task<long> TargetEntryCountAsync()
     {
         await using var connection = _target.Open();
@@ -501,7 +507,7 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         await InsertAsync(2, "two", 2m);
         await DrainAsync(RunMode.Runner);
         // the first drain is the initial load and may end before the pass that follows it has recorded an entry: drain again until the target holds one
-        for (var again = 0; again < 3 && await TargetEntryCountAsync() == 0; again++) await DrainAsync(RunMode.Runner);
+        for (var again = 0; again < 3 && !await TargetHasEntryAsync(); again++) await DrainAsync(RunMode.Runner);
         var store = new StateTrackingStore(_rig!.Database);
         var identities = store.Identities().Where(SyncPositionLogCopy.IsIdentity).ToList();
         Assert.True(identities.Count == 1, _rig.LogText(_lastRunId));

@@ -271,7 +271,6 @@ public sealed class ConfigHistoryDiffAndRestoreTests : IDisposable
             name: broken
             sources:
             - connectionName: orders-db
-              database: App
               table: Orders
             targets:
             - table: NoConnectionAnywhere

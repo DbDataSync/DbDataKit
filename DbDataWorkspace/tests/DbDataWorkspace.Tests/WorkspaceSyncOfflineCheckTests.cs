@@ -21,10 +21,8 @@ public sealed class WorkspaceSyncOfflineCheckTests
         endpoints:
           source:
             connectionName: crm
-            database: crm
           target:
             connectionName: dw
-            database: dw
         """;
 
     // the line numbers the tests name are those of this text
@@ -310,10 +308,8 @@ public sealed class WorkspaceSyncOfflineCheckTests
         endpoints:
           source:
             connectionName: crm
-            database: crm
           target:
             connectionName: dw
-            database: dw
         """;
 
     // the source file may be checked out with CRLF, and the tests below edit this text by lines
