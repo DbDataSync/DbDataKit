@@ -31,6 +31,8 @@ public sealed class ReleaseFileTests
         var finance = release.Needs[1];
         Assert.Null(finance.From);
         Assert.Equal(new ReleaseNeedRead("revenue", "DECIMAL(18, 2)"), finance.Reads[0]);
+        Assert.Equal(["portal/app:portal"], finance.AnyMemberReaders);
+        Assert.Empty(customers.AnyMemberReaders);
         var orders = Assert.Single(release.Offers);
         Assert.Equal(("orders", "build-model", "models", "sales.orders"), (orders.Name, orders.Kind, orders.Project, orders.Model));
         Assert.Equal(["id", "customer_id", "total", "ordered_at"], orders.Columns);
@@ -111,6 +113,23 @@ public sealed class ReleaseFileTests
         var ex = Assert.Throws<ReleaseFileException>(() => ReleaseFile.Parse(text, "sales.release.yaml", Projects));
         Assert.Contains("sales.release.yaml", ex.Message);
         Assert.Contains(expected, ex.Message);
+    }
+
+    [Fact]
+    public void A_need_read_only_by_a_reader_that_may_read_any_member_lists_no_members()
+    {
+        var release = ReleaseFile.Parse(Head + "needs:\n  finance: {kind: semantic-model, any_member: [\"reports/page:sql\"]}\n", "sales.release.yaml", Projects);
+        var finance = Assert.Single(release.Needs);
+        Assert.Empty(finance.Reads);
+        Assert.Equal(["reports/page:sql"], finance.AnyMemberReaders);
+    }
+
+    [Fact]
+    public void A_reader_under_any_member_that_does_not_name_a_node_fails_naming_the_need()
+    {
+        var ex = Assert.Throws<ReleaseFileException>(() => ReleaseFile.Parse(Head + "needs:\n  finance: {kind: semantic-model, any_member: [board]}\n", "sales.release.yaml", Projects));
+        Assert.Contains("sales.release.yaml:", ex.Message);
+        Assert.Contains("'board' under 'any_member' of the need 'finance'", ex.Message);
     }
 
     [Fact]

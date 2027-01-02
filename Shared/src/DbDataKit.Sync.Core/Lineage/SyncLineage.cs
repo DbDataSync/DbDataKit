@@ -25,9 +25,6 @@ public sealed record SyncPackageNaming(string Project, Func<string, string> Slot
 /// </summary>
 public static class SyncLineage
 {
-    /// <summary>The kind of a replication mapping's node in a package's dependency graph; its name is <c>&lt;replication&gt;/&lt;mapping&gt;</c>.</summary>
-    public const string MappingNodeKind = "sync-mapping";
-
     /// <summary>The connection as lineage identifies it (its engine, address and database): what a table of it is a node of, for the graph and for the checks that are stored under the same identity (plan 23a FQ10).</summary>
     public static ConnectionDefinition DefinitionOf(ConnectionConfig c)
     {
@@ -88,7 +85,7 @@ public static class SyncLineage
             foreach (var mapping in replication.Mappings.OrderBy(m => m.Name, StringComparer.Ordinal))
             {
                 var where = $"{replication.Task.Name}/{mapping.Name}";
-                var node = package is null ? null : LineageIdentity.PackageReference(package.Project, MappingNodeKind, where);
+                var node = package is null ? null : LineageIdentity.PackageReference(package.Project, NodeKinds.SyncMapping, where);
                 var related = new Dictionary<string, (string Id, DatasetIdentity Identity, ConnectionDefinition Definition)>(StringComparer.Ordinal);
                 var sources = new List<(string Id, DatasetIdentity? Identity, ConnectionDefinition? Definition)>();
                 foreach (var source in mapping.Sources)
