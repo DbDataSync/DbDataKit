@@ -10,7 +10,11 @@ namespace DbDataKit.State;
 public sealed record DefinitionVersion(string Kind, string Name, int Version, string Hash, string Content, IReadOnlyList<string> DependsOn, string PublishedBy, DateTimeOffset PublishedAt, string? Note, int Format = DefinitionFormat.First, string? Signature = null, string? Signer = null, string? Build = null);
 
 /// <summary>What happened to a definition: <c>publish</c> (a new version, served at once), <c>switch</c> (a channel moved to another version) or <c>rollback</c>.</summary>
-public sealed record DefinitionEvent(long Id, string Action, string Kind, string Name, string Channel, int Version, string ActorId, DateTimeOffset At);
+public sealed record DefinitionEvent(long Id, string Action, string Kind, string Name, string Channel, int Version, string ActorId, DateTimeOffset At)
+{
+    /// <summary>The named deployment the event happened in (<see cref="Channel"/> is then that deployment's channel); null for a channel's own.</summary>
+    public string? Deployment { get; init; }
+}
 
 /// <summary>The validation a publish asked for refused the content, so nothing was stored and the channel still serves what it served.</summary>
 public class DefinitionRejectedException(string message) : Exception(message);
@@ -76,19 +80,20 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            return Serving(connection, null, kind, name, channel) is { } serving ? ReadVersion(connection, null, kind, name, serving.Version) : null;
+            return DefinitionPublisher.ForRead(database, connection, null, channel) is { } place && Serving(connection, null, kind, name, place.Key) is { } serving ? ReadVersion(connection, null, kind, name, serving.Version) : null;
         });
 
     public IReadOnlyList<DefinitionVersion> CurrentOfKind(string kind, string channel = Production) =>
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
+            if (DefinitionPublisher.ForRead(database, connection, null, channel) is not { } place) return [];
             using var command = database.Command(Module, connection, """
                 SELECT v.kind, v.name, v.version, v.hash, v.content, v.depends_on, v.published_by, v.published_at, v.note, v.format, v.signature, v.signer, v.build_record
                 FROM {table:definition_serving} s JOIN {table:definition_version} v ON v.kind = s.kind AND v.name = s.name AND v.version = s.version
-                WHERE s.kind = $kind AND s.channel = $channel ORDER BY v.name;
+                WHERE s.kind = $kind AND s.deployment = $deployment ORDER BY v.name;
                 """);
-            command.Bind(database, "kind", kind).Bind(database, "channel", channel);
+            command.Bind(database, "kind", kind).Bind(database, "deployment", place.Key);
             using var reader = command.ExecuteReader();
             var found = new List<DefinitionVersion>();
             while (reader.Read()) found.Add(Read(reader));
@@ -100,11 +105,12 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var command = database.Command(Module, connection, "SELECT DISTINCT channel FROM {table:definition_serving} WHERE kind = $kind;");
+            var channelOf = DefinitionPublisher.ChannelLabels(database, connection, null);
+            using var command = database.Command(Module, connection, "SELECT DISTINCT deployment FROM {table:definition_serving} WHERE kind = $kind;");
             command.Bind(database, "kind", kind);
             using var reader = command.ExecuteReader();
             var found = new List<string>();
-            while (reader.Read()) found.Add(reader.GetString(0));
+            while (reader.Read()) if (channelOf(reader.GetString(0)) is { } channel) found.Add(channel);
             return (IReadOnlyList<string>)[.. found.OrderBy(c => c == Production ? 0 : 1).ThenBy(c => c, StringComparer.Ordinal)];
         });
 
@@ -127,19 +133,23 @@ public sealed partial class DefinitionStore(StateDatabase database) : IDefinitio
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var command = database.Command(Module, connection, "SELECT id, action, kind, name, channel, version, actor_id, happened_at FROM {table:definition_event} WHERE id > $since ORDER BY id;");
+            var labels = DefinitionPublisher.Labels(database, connection, null);
+            using var command = database.Command(Module, connection, "SELECT id, action, kind, name, deployment, version, actor_id, happened_at FROM {table:definition_event} WHERE id > $since ORDER BY id;");
             command.Bind(database, "since", sinceId);
             using var reader = command.ExecuteReader();
             var found = new List<DefinitionEvent>();
             while (reader.Read() && found.Count < limit)
-                found.Add(new DefinitionEvent(reader.Int64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.Int32(5), reader.GetString(6), reader.Time(7)));
+            {
+                var (channel, deployment) = labels(reader.GetString(4));
+                found.Add(new DefinitionEvent(reader.Int64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), channel, reader.Int32(5), reader.GetString(6), reader.Time(7)) { Deployment = deployment });
+            }
             return (IReadOnlyList<DefinitionEvent>)found;
         });
 
-    private (int Version, int? Previous)? Serving(DbConnection connection, DbTransaction? transaction, string kind, string name, string channel)
+    private (int Version, int? Previous)? Serving(DbConnection connection, DbTransaction? transaction, string kind, string name, string deployment)
     {
-        using var command = database.Command(Module, connection, transaction, "SELECT version, previous_version FROM {table:definition_serving} WHERE kind = $kind AND name = $name AND channel = $channel;");
-        command.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "channel", channel);
+        using var command = database.Command(Module, connection, transaction, "SELECT version, previous_version FROM {table:definition_serving} WHERE kind = $kind AND name = $name AND deployment = $deployment;");
+        command.Bind(database, "kind", kind).Bind(database, "name", name).Bind(database, "deployment", deployment);
         using var reader = command.ExecuteReader();
         return reader.Read() ? (reader.Int32(0), reader.NullableInt32(1)) : null;
     }

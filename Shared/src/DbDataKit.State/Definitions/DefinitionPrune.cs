@@ -49,13 +49,15 @@ public sealed partial class DefinitionPublisher
             }
 
             var reasons = new Dictionary<int, string>();
-            using (var command = _database.Command(Module, connection, transaction, "SELECT channel, version, previous_version, staged_version FROM {table:definition_serving} WHERE kind = $kind AND name = $name;"))
+            var labels = Labels(_database, connection, transaction);
+            using (var command = _database.Command(Module, connection, transaction, "SELECT deployment, version, previous_version, staged_version FROM {table:definition_serving} WHERE kind = $kind AND name = $name;"))
             {
                 command.Bind(_database, "kind", kind).Bind(_database, "name", name);
                 using var reader = command.ExecuteReader();
                 while (reader.Read())
                 {
-                    var channel = reader.GetString(0);
+                    var (label, deployment) = labels(reader.GetString(0));
+                    var channel = deployment is null ? label : $"deployment {deployment}";
                     reasons.TryAdd(reader.Int32(1), $"active in {channel}");
                     if (reader.NullableInt32(2) is { } previous) reasons.TryAdd(previous, $"the previous version in {channel}");
                     if (reader.NullableInt32(3) is { } staged) reasons.TryAdd(staged, $"staged in {channel}");
@@ -106,7 +108,7 @@ public sealed partial class DefinitionPublisher
                         delete.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "version", (long)version);
                         delete.ExecuteNonQuery();
                     }
-                    Log(connection, transaction, "prune", kind, name, DefinitionStore.Production, version, by, now);
+                    Log(connection, transaction, "prune", kind, name, ForWrite(connection, transaction, DefinitionStore.Production, now), version, by, now);
                 }
                 transaction.Commit();
             }

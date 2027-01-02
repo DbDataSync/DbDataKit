@@ -1,9 +1,10 @@
 namespace DbDataKit.State;
 
 /// <summary>
-/// The <c>definitions</c> module (plan 29 section 3.4): published definitions, which version each channel serves, and the log of what was published or switched. Kept per group: every
-/// instance of a serving or runner group sees the same versions, and two groups in one database each have their own. The event log is the record of who changed what a channel serves
-/// and is how an instance learns something moved, so it has no age limit.
+/// The <c>definitions</c> module: published definitions, which version each deployment serves, and the log of what was published or switched. Kept per group: every
+/// instance of a serving or runner group sees the same versions, and two groups in one database each have their own. The event log is the record of who changed what a deployment serves
+/// and is how an instance learns something moved, so it has no age limit. A channel is named by a stable id with its name as the label (<see cref="DefinitionDeployments"/>), and a
+/// channel's own publishes go to its implicit deployment.
 /// Design: docs/publishing.md#the-store-dbdatakitstate-definitions
 /// </summary>
 public static class DefinitionsModule
@@ -180,11 +181,126 @@ public static class DefinitionsModule
             -- The publisher keys a group takes are the ones the suite's signed policy names, the same for every kind, so the group keeps no trust store of its own.
             DROP TABLE {table:definition_publisher_key};
             """,
+            """
+            -- What a group serves is kept by deployment, and a channel is named by a stable id with its name as the label, so renaming a channel keeps everything under it.
+            -- The tables keyed by the channel's name are dropped, not converted: the group's administrator publishes again (the module's notice says so). The versions and
+            -- their files name no channel and stay.
+            DROP TABLE {table:definition_serving};
+            DROP TABLE {table:definition_event};
+            DROP TABLE {table:definition_instance_status};
+            DROP TABLE {table:definition_activation_hold};
+            DROP TABLE {table:definition_staged_hold};
+
+            -- Each channel the group has held anything under: its stable id, its lifecycle, and its name, which is only its label. A rename changes name and keeps id.
+            CREATE TABLE {table:definition_channel} (
+                id          {{key}} NOT NULL,
+                lifecycle   {{key}} NOT NULL,
+                name        {{key}} NOT NULL,
+                created_at  {{time}} NOT NULL,
+                renamed_at  {{time}} NULL,
+                renamed_by  {{key}} NULL,
+                PRIMARY KEY (id)
+            );
+            CREATE UNIQUE INDEX {index:definition_channel_by_name} ON {table:definition_channel}(lifecycle, name);
+
+            -- Each deployment the group serves, with its lifecycle and the id of its channel. is_implicit is 1 for the deployment a channel's own publishes go to
+            -- (one per channel, keyed by the channel's id), 0 for a named deployment.
+            CREATE TABLE {table:definition_deployment} (
+                deployment   {{key}} NOT NULL,
+                lifecycle    {{key}} NOT NULL,
+                channel_id   {{key}} NOT NULL,
+                is_implicit  {{int}} NOT NULL,
+                created_at   {{time}} NOT NULL,
+                created_by   {{key}} NOT NULL,
+                PRIMARY KEY (deployment)
+            );
+            CREATE INDEX {index:definition_deployment_by_channel} ON {table:definition_deployment}(channel_id);
+
+            -- The version a deployment serves, the one before it (what a rollback returns to) and the one it has staged. One row per deployment and definition.
+            -- version is 0 while a deployment has a version staged and nothing active yet (no version is numbered 0).
+            CREATE TABLE {table:definition_serving} (
+                deployment       {{key}} NOT NULL,
+                kind             {{key}} NOT NULL,
+                name             {{key}} NOT NULL,
+                version          {{int}} NOT NULL,
+                previous_version {{int}} NULL,
+                switched_at      {{time}} NOT NULL,
+                switched_by      {{key}} NOT NULL,
+                staged_version   {{int}} NULL,
+                staged_at        {{time}} NULL,
+                staged_by        {{key}} NULL,
+                PRIMARY KEY (deployment, kind, name)
+            );
+
+            -- Append-only: one row for each publish, stage, activation, switch, rollback, retirement, bind and approval. Instances poll it with WHERE id > $last.
+            -- deployment is '-' for an event of a version that is in no deployment (an approval). note carries what an event needs to say beyond its columns.
+            CREATE TABLE {table:definition_event} (
+                {{identity:id}},
+                action       {{key}} NOT NULL,
+                deployment   {{key}} NOT NULL,
+                kind         {{key}} NOT NULL,
+                name         {{key}} NOT NULL,
+                version      {{int}} NOT NULL,
+                actor_id     {{key}} NOT NULL,
+                happened_at  {{time}} NOT NULL,
+                note         {{text}} NULL
+            );
+
+            -- The version one instance has of a definition in a deployment and its state (preparing, ready, active, failed), with what it found (note_text; has_losses is 1 when a
+            -- runner's dry run of the progress migration would lose progress). gone_at is set when the instance left the group; retention removes such rows.
+            CREATE TABLE {table:definition_instance_status} (
+                instance     {{key}} NOT NULL,
+                deployment   {{key}} NOT NULL,
+                kind         {{key}} NOT NULL,
+                name         {{key}} NOT NULL,
+                version      {{int}} NOT NULL,
+                state        {{key}} NOT NULL,
+                error_text   {{text}} NULL,
+                reported_at  {{time}} NOT NULL,
+                gone_at      {{time}} NULL,
+                note_text    {{text}} NULL,
+                has_losses   {{int}} NOT NULL DEFAULT 0,
+                PRIMARY KEY (instance, deployment, kind, name)
+            );
+            CREATE INDEX {index:definition_instance_status_by_place} ON {table:definition_instance_status}(deployment, kind, name);
+
+            -- While an activation waits for the runs of a package in flight, no new run of it starts. One row per deployment and definition, with a lease (expires_at).
+            CREATE TABLE {table:definition_activation_hold} (
+                deployment  {{key}} NOT NULL,
+                kind        {{key}} NOT NULL,
+                name        {{key}} NOT NULL,
+                held_by     {{key}} NOT NULL,
+                held_at     {{time}} NOT NULL,
+                expires_at  {{time}} NOT NULL,
+                PRIMARY KEY (deployment, kind, name)
+            );
+
+            -- A staged version that waits for an administrator. One row per deployment and definition, naming the version it holds; a later stage replaces it.
+            CREATE TABLE {table:definition_staged_hold} (
+                deployment  {{key}} NOT NULL,
+                kind        {{key}} NOT NULL,
+                name        {{key}} NOT NULL,
+                version     {{int}} NOT NULL,
+                reason      {{text}} NOT NULL,
+                held_by     {{key}} NOT NULL,
+                held_at     {{time}} NOT NULL,
+                PRIMARY KEY (deployment, kind, name)
+            );
+            """,
         ],
         // an instance that left the group: its status rows are history after the retention age
         retention: [new RetentionRule("definition_instance_status", "gone_at")],
-        // the ninth migration drops the trust store, which the code of version 8 reads; the eighth migration drops the bindings, which the code of version 7 reads, so it is not compatible with the previous version; the seventh migration (the staged hold) adds a table, which the code of version 6 never reads, so a version it staged without a hold activates as before; the sixth migration (the build record) adds a nullable column, which the code of version 5 never reads; the fifth (signatures and the trust store) adds nullable columns and a table, which the code of version 4 never reads, so it is compatible as the fourth is; the fourth only adds a column with a default, which the code of version 3 never reads and whose inserts it leaves to the default (format 1): an instance of the previous version still works with it
-        compatibleWithPrevious: 0);
+        // the tenth migration drops the tables keyed by channel and makes them again keyed by deployment, which the code of version 9 cannot read; the ninth migration drops the trust store, which the code of version 8 reads; the eighth migration drops the bindings, which the code of version 7 reads, so it is not compatible with the previous version; the seventh migration (the staged hold) adds a table, which the code of version 6 never reads, so a version it staged without a hold activates as before; the sixth migration (the build record) adds a nullable column, which the code of version 5 never reads; the fifth (signatures and the trust store) adds nullable columns and a table, which the code of version 4 never reads, so it is compatible as the fourth is; the fourth only adds a column with a default, which the code of version 3 never reads and whose inserts it leaves to the default (format 1): an instance of the previous version still works with it
+        compatibleWithPrevious: 0,
+        breaks: [new StateModuleBreak(10, OldLayoutNotice)]);
+
+    /// <summary>
+    /// What a service says when it finds the module at the layout of an earlier release, keyed by channel: the migration to version 10 drops what each channel served, staged, held and
+    /// reported, and converts none of it.
+    /// </summary>
+    public const string OldLayoutNotice =
+        "The group's definitions were kept by channel name; this release keeps them by deployment and a stable channel id, and does not convert them. " +
+        "The versions published stay, and nothing is served: publish each definition again (or promote it again) to every channel that served it.";
 }
 
 /// <summary>
