@@ -199,6 +199,8 @@ public class CredentialKeyDetectorTests
     [InlineData("state:\n  engine: postgres\n  connection: \"Host=db;Username=gateway;Password=hunter2\"\n", "connection: Password", 3)]
     [InlineData("sources:\n  - connection_string: 'Driver={x};Pwd=hunter2'\n", "connection_string: Pwd", 2)]
     [InlineData("password: hunter2\n", "password", 1)]
+    [InlineData("name: sales\nconnection_string: Driver={Microsoft Access Driver (*.mdb, *.accdb)};Uid=reader;Pwd=typed\n", "connection_string: Pwd", 2)]
+    [InlineData("state: { engine: postgres, connection: 'Host=db;Password=hunter2' }\n", "connection: Password", 1)]
     public void A_yaml_file_with_a_secrets_value_written_out_is_found_by_its_key_and_line(string text, string key, int line) =>
         Assert.Equal((key, line), CredentialKeyDetector.FindLiteralInYaml(text));
 

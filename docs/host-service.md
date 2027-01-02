@@ -3157,8 +3157,9 @@ account.
 - **Planned, once wslc is stable:** the host service runs on Windows on wslc as well as in the keeper's VM, with [the Windows front](#the-windows-front) in front of it. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
-- **Planned:** the host's backup command, which copies the machine's files (`host.yaml`, `host-keys/`) beside the machine's part of the backup set,
-  `/etc/dbdatakit/backups`.
+- **Planned:** the host's backup command, which copies `host.yaml` beside the machine's part of the backup set, `/etc/dbdatakit/backups`. The
+  host's keys (`host-keys/`) never go there as they are: the set holds each service's encrypted secret store, and the master key beside it would
+  open every one. Only an export of the keys encrypted to the suite's recovery key may leave the machine.
 - **Planned:** an upgrade on a machine whose `host.yaml` has no `state` section keeps its way back in the backup set: a snapshot of each service,
   taken with the services stopped, which `dbdatakit upgrade rollback` restores. Until then the host refuses that upgrade, and the way back of an
   upgrade holds the state and the host folders, not the services' volumes.

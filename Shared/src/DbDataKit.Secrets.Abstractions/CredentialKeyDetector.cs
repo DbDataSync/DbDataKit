@@ -139,7 +139,9 @@ public static partial class CredentialKeyDetector
         var lines = (text ?? "").Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
-            foreach (Match match in YamlConnectionRegex().Matches(lines[i]))
+            // a block entry takes the rest of the line (a connection string may hold commas and braces); a flow mapping's entry ends at `,` or `}`
+            var block = YamlConnectionLineRegex().Match(lines[i]);
+            foreach (var match in block.Success ? [block] : YamlConnectionRegex().Matches(lines[i]).ToArray())
             {
                 var value = match.Groups["value"].Value.Trim();
                 if (value.Length >= 2 && (value[0] == '\'' || value[0] == '"') && value[^1] == value[0]) value = value[1..^1].Replace("''", "'", StringComparison.Ordinal);
@@ -152,6 +154,9 @@ public static partial class CredentialKeyDetector
 
     [GeneratedRegex(@"(?:^|[\s{,-])(?<key>connection|connection_string|connectionString)\s*:\s+(?![{\[])(?<value>'(?:[^']|'')*'|""[^""]*""|[^,}#\r\n]*)")]
     private static partial Regex YamlConnectionRegex();
+
+    [GeneratedRegex(@"^\s*(?:-\s+)?(?<key>connection|connection_string|connectionString)\s*:\s+(?![{\[])(?<value>.+?)\s*$")]
+    private static partial Regex YamlConnectionLineRegex();
 
     [GeneratedRegex(@"(?:^|[\s{,-])(?<key>[A-Za-z_][\w-]*)\s*:\s+(?![{\[])(?<value>'[^']*'|""[^""]*""|[^,}#\r\n]*)")]
     private static partial Regex YamlPairRegex();
