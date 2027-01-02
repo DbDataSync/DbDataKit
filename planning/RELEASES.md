@@ -1031,6 +1031,12 @@ Requirements D12, A4, A5, N5 and P10, and:
 
 Each point is open. Where a point says what to do, that is a review's suggestion and is not agreed.
 
+First loads:
+- How a first load works, in Sync and in general. Today a replication's first load is an action of its own: a single-source mapping queues a
+  Bulk Load batch, and a new source of a mapping of several sources loads inside the regular pass. The direction to decide and
+  design: "first load" may disappear as a concept, leaving a back fill followed by change processing, both started by a person and neither
+  automatic, bound together only by recording the current change position before the back fill reads.
+
 Switching:
 - Requirement D3 lets a run keep its revision and D6 makes changes additive until the switch, so runs in flight could finish on the old revision
   while new ones start. Which cases need a drain (the same node writing the same table or progress record), and which may overlap, is open; D19
