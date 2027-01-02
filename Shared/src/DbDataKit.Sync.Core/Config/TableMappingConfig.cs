@@ -199,6 +199,21 @@ public sealed class ColumnMapping
     public string? Relationship { get; set; }
 
     /// <summary>
+    /// The value this column gets from a source whose table lacks <see cref="SourceColumn"/>, converted to the target column's type. It is a value, not SQL,
+    /// and it is never used for a source that has the column. Null means the column has no default; see <see cref="DefaultNull"/> for NULL.
+    /// Design: DbDataSync/docs/replication-concepts.md#a-source-that-does-not-match
+    /// </summary>
+    public string? Default { get; set; }
+
+    /// <summary>As <see cref="Default"/>, for NULL: a source that lacks the column writes NULL.</summary>
+    public bool DefaultNull { get; set; }
+
+    /// <summary>Whether a source that lacks the column is filled with <see cref="Default"/> or NULL.</summary>
+    [YamlDotNet.Serialization.YamlIgnore]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasDefault => Default is not null || DefaultNull;
+
+    /// <summary>
     /// A copy with <see cref="Transform"/> replaced and every other field carried over unchanged. What a
     /// generated (scripted) transform must use instead of a fresh object initializer — the latter has
     /// silently dropped <see cref="Relationship"/>/<see cref="TargetType"/>/<see cref="Renames"/> in the
@@ -213,6 +228,8 @@ public sealed class ColumnMapping
         TargetType = TargetType,
         Renames = Renames,
         Relationship = Relationship,
+        Default = Default,
+        DefaultNull = DefaultNull,
     };
 }
 
@@ -290,6 +307,13 @@ public sealed class TableMappingConfig
 
     /// <summary>The target column that holds each row's source name, and joins the target's key; required when the mapping has several sources. Null for a mapping of one source that does not keep its name.</summary>
     public SourceColumnConfig? SourceColumn { get; set; }
+
+    /// <summary>
+    /// What a source whose table does not match the mapping does: one of <see cref="SourceMismatch"/>'s values; null is <see cref="SourceMismatch.Fail"/>. A source does not
+    /// match when its table is not there, or lacks a mapped column that has no <see cref="ColumnMapping.Default"/>.
+    /// Design: DbDataSync/docs/replication-concepts.md#a-source-that-does-not-match
+    /// </summary>
+    public string? OnMismatch { get; set; }
 
     /// <summary>
     /// Named joins from this mapping's own primary source table to a foreign table, for a

@@ -156,8 +156,9 @@ export const syncMappingSchema: SchemaNode = {
     columnMappings: {
       type: 'array',
       description: 'Columns that do not simply correspond by name.',
-      items: { type: 'object', required: ['sourceColumn', 'targetColumn'], properties: { sourceColumn: { type: 'string' }, targetColumn: { type: 'string' }, transform: { description: 'An expression applied to the source value.', type: 'string' }, targetType: { type: 'string' } } },
+      items: { type: 'object', required: ['sourceColumn', 'targetColumn'], properties: { sourceColumn: { type: 'string' }, targetColumn: { type: 'string' }, transform: { description: 'An expression applied to the source value.', type: 'string' }, targetType: { type: 'string' }, default: { description: 'The value for a source whose table lacks the column, read as the target column\'s type.', type: 'string' }, defaultNull: { description: 'A source whose table lacks the column gets NULL.', type: 'boolean' } } },
     },
+    onMismatch: { description: 'What a source whose table does not match does: stop the run, or be left out with a warning. Absent is fail.', enum: ['fail', 'skip'] },
     primaryKey: { type: 'array', description: 'The target columns that identify a row.', items: { type: 'string' } },
     scripts,
     hooks,

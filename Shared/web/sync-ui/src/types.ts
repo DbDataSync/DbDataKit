@@ -232,6 +232,10 @@ export interface ColumnMapping {
   renames?: RenameStep[]
   /** The relationship a column comes through; null for a column of the mapping's own source table. */
   relationship?: string | null
+  /** The value a source whose table lacks the column gets; absent is no default. */
+  default?: string | null
+  /** A source whose table lacks the column gets NULL. */
+  defaultNull?: boolean
   [key: string]: unknown
 }
 
@@ -248,12 +252,17 @@ export interface RelationshipConfig {
   joinKeys: RelationshipJoinKey[]
 }
 
+/** What a source whose table does not match does: stop the run, or be left out with a warning. */
+export type SourceMismatch = 'fail' | 'skip'
+
 export interface TableMappingConfig {
   schemaVersion?: number
   name: string
   sources: SourceTableSpec[]
   /** The column that tells the sources' rows apart; required with more than one source. */
   sourceColumn?: SourceColumnConfig | null
+  /** What a source whose table does not match does; absent is `fail`. */
+  onMismatch?: SourceMismatch | null
   targets: TableSpec[]
   columnMappings: ColumnMapping[]
   relationships: RelationshipConfig[]
