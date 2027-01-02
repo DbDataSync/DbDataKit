@@ -768,6 +768,11 @@ does not start a phase.
   kind and name (the kinds F4 lists for a need), such as a dashboard in `sales-eu` that uses the semantic model `finance` of `finance-prod`. An
   agent or a skill is never a need: it ships in the release that runs it. `needs` is then the one way a definition says what it depends on;
   `depends_on`, Build's mapped models and the other declarations listed under "Today" fold into it.
+- A need of another deployment's semantic model is structural, as a table's is: it names the model and the members it uses with their types
+  (measure `revenue`, decimal; attribute `region`, text). The cut derives it from the nodes of the release's definitions, one need per model:
+  the union of the members every dashboard, report, app and semantic model of the release reads, however many there are. The deployment
+  checks that one need against what the other deployment serves, and a member it drops or retypes is a warning naming the deployment that
+  needs it. A member that keeps its name and type and changes its meaning is not detected (P12).
 - A permission design is needed before phase 8.
 - The new Sync features (requirement B4) can start beside phase 1.
 - In phase 4, a Build project's run finds a replication mapping in another published Runner package (the Sync project's) in the same Runner group and channel. Phase 6 replaces that lookup.
