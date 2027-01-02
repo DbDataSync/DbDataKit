@@ -97,7 +97,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new (2027-01-02): written by `project publish` in the Workspace for each model that names a replication mapping, with the Sync project, its package and target slots, and the table with its columns and key; a Runner reads the models from it and Build's preflight compares the slots' bindings; a file of another schema is an error naming the file",
+      "note": "new (2027-01-02): written by `project publish` in the Workspace for each model that names a replication mapping, with the Sync project, its package and target slots, and the table with its columns and key; a Runner reads the models from it and Build's preflight compares the slots' bindings; a file of another schema is an error naming the file. Changed in place (2027-01-02): each reference says whether its replication is continuous (`continuous`, required), which decides whether a refresh runs its mapping; a record without it is an error saying to publish the project again",
       "version_source": { "file": "Shared/src/DbDataKit.Build.Models/ReplicationMappings.cs", "pattern": "Format = \"build-replications/(\\d+)\";" },
       "example": "DbDataBuild/tests/DbDataBuild.Tests.Unit/Golden/replications/replications.json",
       "files": [ { "path": "Shared/src/DbDataKit.Build.Models/ReplicationMappings.cs", "sha256": null } ]

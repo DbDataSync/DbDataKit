@@ -1300,6 +1300,34 @@ The check (`refresh.check`, or `--check`) chooses what to compare before anythin
 
 **Parallelism (step 5, as built; `docs/research/refresh-plans.md` section 16).** `parallel: n` on a plan and `--parallel n` on `connection refresh` (the flag wins; 1 to 64; default 1 is the one-after-another run of the earlier steps). `RefreshScheduler` starts a load when the loads of the run it reads (the graph in `loads.yml`, plus an earlier load of the same model) have ended, in the order of the plan among those ready, up to `n` at once; every decision (a failure upstream, a stop, a busy lock) is taken on one coordinator thread and only the load itself runs on another, so the failure rules read as in the sequential run. `stop` starts nothing new and lets the loads in flight finish (they are not cancelled); `continue` skips only what reads a failed load; `ignore`, `--only-failed`, `on_busy`, `max_runtime` and `expected_every` are per load and unchanged. Each load that runs together has a *worker* (`RefreshWorker`): a read session, a write session (`MutationGate.OpenSiblingAsync`: same command, permissions, statement log and ordinal) and a tracking session when the records are on another connection; the run's own sessions write the event rows. The statement log is written a whole line at a time and an ordinal is taken together with its opening line, so the ordinals rise down the file; results are listed in the order of the plan; progress lines are in start order. A dry run goes one load at a time. The graph is the one `loads.yml` carries: a loads file with none (compiled by an older version) makes the run sequential and says so (the line `parallel: 1 (the loads file has no dependency graph, ...)`, a `warnings` entry, and `parallel_effective` in the JSON document). `connections.<name>.max_parallel` (1 to 64) caps the sessions one run has at a connection: at an origin the read sessions of the check, `source` resolvers and transfers (`SessionLimits`), at the destination `parallel` itself. Tested with a fake load runner (`RefreshParallelTests`) and on both engines (`ApplyConformanceTests` and `CopyConformanceTests`).
 
+### 10.7 Mapping runs in a refresh
+
+A model that reads the table a replication mapping writes ([Reading the table a replication mapping writes](docs/models.md#reading-the-table-a-replication-mapping-writes)) depends on that mapping as it depends on any model: a refresh on a Runner runs the mapping first and the models that read its table after it, in the one order the dependency graph gives. Only the mappings of a periodic replication get a run. A continuous replication keeps its tables current on its own, so a model that reads one reads what has arrived, and nothing is started for it.
+
+**What compile writes.** The package's record (`rendered/replications.json`) says of each reference whether its replication is continuous (`continuous`, from the `scheduling.mode` of the Sync project's replication when the Workspace resolves the reference). `project compile` writes a `replications:` list into `loads.yml`, one entry for each mapping of a periodic replication that a model loaded on the connection reads, directly or through views and other models: the mapped model, the reference, the Sync package, the replication (the Sync package's task), the mapping, and `read_by`, the loaded models that read it. The header carries `replications: N`, and the list is hashed with the file; a file with none has neither. Example, for `staging.orders` naming `erp-sync/erp/orders` and read by `marts.totals` through a view:
+
+```yaml
+replications:
+  - model: "staging.orders"
+    reference: "erp-sync/erp/orders"
+    package: "erp-sync"
+    replication: "erp"
+    mapping: "orders"
+    read_by:
+      - "marts.report"
+      - "marts.totals"
+```
+
+**How a refresh runs it.** `connection refresh` puts one step in front of the loads for each entry that a selected load reads (`mapping erp-sync/erp/orders` in its output). The step starts the replication's task in the refresh's own channel with the inputs `run_all: true` and `mappings: ["orders"]` (`Run.StartTaskAsync`, `ReplicationStarts.Inputs`; [A run starts a task of another package](../docs/channel-bindings.md#a-run-starts-a-task-of-another-package)) and waits for that run's end. When the replication's own run is going, the Runner waits for it to end and then runs the mapping, so the models read what that run wrote as well. The loads that read the mapping's table start once the step has ended; a load that reads no mapping may run beside it when the plan's `parallel` allows.
+
+- The step succeeds when the started run succeeded. It fails when that run failed or stopped, or when the Runner refused the start (the Sync package is not served in the channel, say); its detail is the Runner's words.
+- A failed step is a failure of the plan's `on_failure`: under `continue` (the default) the loads that read the table are `skipped: upstream failed`, and their detail names the mapping ("the run of the mapping `erp-sync/erp/orders`, whose table it reads, failed"); the rest run. `stop` runs nothing after it; `ignore` runs them on the rows the table holds.
+- The step writes no `run_log` row: the Runner's run history holds the run it started, which names the refresh's run as the one that started it. The JSON document lists it in `results` with `mapping` set and in `mapping_runs`; lineage and checks leave it out.
+- A dry run starts nothing and says which task it would run for which mapping.
+- `connection refresh` on the command line has no Runner to start a run on: it runs no mapping, prints "Not run: the mapping `erp-sync/erp/orders`. ..." and lists nothing in `mapping_runs`; the loads read the rows the table holds.
+
+**Before a version is served.** The package's `preflight` asks the Runner, for each mapping in the record, whether it would start that run in the channel (`CheckStart`; nothing is started), and warns, naming the mapping and the Sync package, when it would not: "The mapping `erp-sync/erp/orders` of the Sync package `erp-sync` cannot be run in this channel, so the models that read its table are skipped: ... the package 'erp-sync' is not served in the channel 'prod'." A mapping it would run is information. The finding is a warning, not an error, because the refresh still runs the models that read nothing of it.
+
 ## 11. Planning decision table
 
 Rows are (model kind x target condition). Every cell is an operation, a question, or an explicit refusal with a diagnostic code. A test enumerates the cross-product and fails on any undefined cell.
