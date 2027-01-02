@@ -1,5 +1,5 @@
 import { Field } from '@dbdatakit/shell'
-import type { SourceColumnConfig, SourceTableSpec } from '../types'
+import type { SourceColumnConfig, SourceMismatch, SourceTableSpec } from '../types'
 
 /** What a source's rows carry in the source column: its own name, else its connection's, else the replication's source connection. */
 export function sourceNameOf(source: SourceTableSpec, inheritedConnection: string | null): string {
@@ -31,15 +31,18 @@ export function withSourceAdded(sources: SourceTableSpec[], sourceColumn: Source
  * The mapping's sources past the first, and the source column that tells their rows apart. One table can be filled from several databases, each a
  * connection with its own schema and table name; every source is read in its turn, its rows written with its name in the source column, which leads
  * the target's key. A pass of one source replaces only the rows with its name. The first source is edited in the source side above; its name and
- * the others' are edited here.
+ * the others' are edited here. It also says what a source whose table does not match does.
  * Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
  */
-export function SourcesCard({ sources, sourceColumn, connections, inheritedConnection, onChange, editable = true }: {
+export function SourcesCard({ sources, sourceColumn, connections, inheritedConnection, onChange, onMismatch, onMismatchChange, editable = true }: {
   sources: SourceTableSpec[]
   sourceColumn: SourceColumnConfig | null | undefined
   connections: { name: string }[]
   inheritedConnection: string | null
   onChange: (next: { sources: SourceTableSpec[]; sourceColumn: SourceColumnConfig | null }) => void
+  onMismatch?: SourceMismatch | null
+  /** Called with undefined for `fail`, so the file does not state the default. */
+  onMismatchChange: (next: SourceMismatch | undefined) => void
   editable?: boolean
 }) {
   const many = sources.length > 1
@@ -108,6 +111,14 @@ export function SourcesCard({ sources, sourceColumn, connections, inheritedConne
           </table>
         )}
         {problems.map((p) => <span key={p} className="hint error" data-testid="sources-problem">{p}</span>)}
+        <Field label="A source whose table does not match">
+          <select value={onMismatch ?? 'fail'} disabled={!editable} data-testid="source-on-mismatch"
+            onChange={(e) => onMismatchChange(e.target.value === 'skip' ? 'skip' : undefined)}>
+            <option value="fail">stops the run</option>
+            <option value="skip">is left out, with a warning</option>
+          </select>
+        </Field>
+        <span className="hint">A source does not match when its table is not there or lacks a mapped column that has no default.</span>
         {editable && (
           <div>
             <button type="button" className="btn btn-sm" data-testid="source-add" onClick={() => onChange(withSourceAdded(sources, column))}>Add a source</button>

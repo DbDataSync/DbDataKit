@@ -130,6 +130,14 @@ public static class ServingModule
                 PRIMARY KEY (name)
             );
             """,
+            // the members of its model each saved query asks for, so that a change to a model can count who it breaks; member is empty when the query's text does not say
+            """
+            CREATE TABLE {table:saved_query_use} (
+                query_id  {{int}} NOT NULL,
+                member    {{key}} NOT NULL,
+                PRIMARY KEY (query_id, member)
+            );
+            """,
         ],
         // the third to eighth migrations only add nullable columns or a table, which the code of the version before never reads or writes: an instance of the previous version still works with them
         compatibleWithPrevious: 1);

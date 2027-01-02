@@ -238,6 +238,20 @@ describe('the sync Designer in the Workspace frame', () => {
     expect(saved.sources).toEqual([{ schema: 'dbo', table: 'orders' }])
   })
 
+  it('edits what a source that does not match does and a column\'s default, as unsaved edits Save mapping writes', async () => {
+    await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
+    await click('[data-testid="auto-map-button"]')
+    await click('[data-testid="column-mapping-default-null-1"]')
+    const onMismatch = q('[data-testid="source-on-mismatch"]') as HTMLSelectElement
+    await act(async () => { onMismatch.value = 'skip'; onMismatch.dispatchEvent(new Event('change', { bubbles: true })) })
+    await settle()
+    await click('[data-testid="save-mapping-button"]')
+    const saved = yamlOf(server.files['config/replications/orders/table-mappings/dbo.orders.yaml'])
+    expect(saved.onMismatch).toBe('skip')
+    expect(saved.columnMappings[1]).toMatchObject({ targetColumn: 'customer_id', defaultNull: true })
+    expect(saved.columnMappings[0].defaultNull).toBeUndefined()
+  })
+
   it('shows each target type nobody set as the type the Workspace infers, and writes none', async () => {
     await render(<WorkspaceModule />, '/plant/plant/ws-p/designer/replications/orders/mappings/dbo.orders/columns')
     expect(q('[data-testid="column-mapping-type-0-text"]')?.textContent).toBe('integer')

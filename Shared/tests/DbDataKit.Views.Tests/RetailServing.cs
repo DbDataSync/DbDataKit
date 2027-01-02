@@ -300,13 +300,13 @@ internal sealed class RetailServing : IServingQueries
                     arrays.Add(text.Build()); arrowFields.Add(new Field(column, StringType.Default, true)); break;
             }
         }
-        var schema = new Schema(arrowFields, new Dictionary<string, string> { ["qis.status"] = "complete", ["qis.descriptor"] = descriptor.ToJsonString() });
+        var schema = new Apache.Arrow.Schema(arrowFields, new Dictionary<string, string> { ["qis.status"] = "complete", ["qis.descriptor"] = descriptor.ToJsonString() });
         return new TableAnswer(new RecordBatch(schema, arrays, rows.Count), new ServingProvenance(name, null, "prod", source));
     }
 
     private sealed class TableAnswer(RecordBatch batch, ServingProvenance provenance) : IServingAnswer
     {
-        public Schema Schema => batch.Schema;
+        public Apache.Arrow.Schema Schema => batch.Schema;
         public ServingProvenance Provenance { get; } = provenance;
 
         public async IAsyncEnumerable<RecordBatch> ReadBatchesAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)

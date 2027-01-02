@@ -163,6 +163,16 @@ public sealed class WorkspaceSyncOfflineCheckTests
     }
 
     [Fact]
+    public void A_missing_column_with_a_default_is_filled_and_one_of_a_source_the_mapping_skips_is_a_warning()
+    {
+        var filled = CheckOf(Draft(Mapping.Replace("  targetColumn: shipped_on\n", "  targetColumn: shipped_on\n  default: '2000-01-01'\n")));
+        Assert.DoesNotContain(filled, d => d.Message.Contains("'shipped_on'", StringComparison.Ordinal));
+
+        var skipped = CheckOf(Draft(Mapping.Replace("name: orders\nsources", "name: orders\nonMismatch: skip\nsources")));
+        Assert.Equal("warning", One(skipped, SyncOfflineCheck.Column, "'shipped_on'").Severity);
+    }
+
+    [Fact]
     public void A_draft_with_no_cache_reports_none_of_the_checks_and_says_so()
     {
         var found = CheckOf(Draft(cache: null));

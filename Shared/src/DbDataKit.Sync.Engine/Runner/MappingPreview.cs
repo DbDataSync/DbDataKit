@@ -52,6 +52,7 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
             var dialect = (driver as IDialectProvider)?.Dialect;
             string sql;
             string label;
+            IReadOnlyList<ColumnMapping> filled = [];
             if (!string.IsNullOrWhiteSpace(source.Query) && source.Table.Length == 0)
             {
                 sql = $"SELECT * FROM ({source.Query}) preview_query";
@@ -59,7 +60,14 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
             }
             else
             {
-                var mapped = mapping.ColumnMappings.Where(c => string.IsNullOrEmpty(c.Relationship) && c.SourceColumn.Length > 0).Select(c => c.SourceColumn).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                // a column the source lacks and fills is not asked of it: it is shown with its default
+                if (mapping.ColumnMappings.Any(c => c.HasDefault))
+                {
+                    var live = await driver.ListColumnsAsync(connection, source.Database, source.Schema, source.Table, ct).ConfigureAwait(false);
+                    filled = SourceMismatch.Compare(mapping, live.Select(c => c.Name)).Filled;
+                }
+                var mapped = mapping.ColumnMappings.Where(c => string.IsNullOrEmpty(c.Relationship) && c.SourceColumn.Length > 0).Select(c => c.SourceColumn).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Where(c => !filled.Any(f => string.Equals(f.SourceColumn, c, StringComparison.OrdinalIgnoreCase))).ToList();
                 var list = mapped.Count > 0 && dialect is not null ? string.Join(", ", mapped.Select(dialect.QuoteIdentifier)) : "*";
                 var table = dialect?.QualifyTable(source.Schema, source.Table) ?? $"{source.Schema}.{source.Table}";
                 sql = $"SELECT {list} FROM {table}{(string.IsNullOrWhiteSpace(source.Filter) ? "" : $" WHERE ({source.Filter})")}";
@@ -96,6 +104,12 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
             {
                 throw new PreviewException($"The read of {label} for the mapping '{mapping.Name}' fails on '{source.ConnectionName}': {DriverFailures.DescribeForThePerson(ex, driver.DriverType)}",
                     $"The read of {label} for the mapping '{mapping.Name}' fails on '{source.ConnectionName}'. The database's reason went to the person who asked and is not kept.", ex);
+            }
+
+            foreach (var column in filled)
+            {
+                columns.Add(column.SourceColumn);
+                foreach (var row in rows) row.Add(column.DefaultNull ? null : JsonValue.Create(column.Default));
             }
 
             return new MappingPreviewAnswer(task.Name, mapping.Name, source.ConnectionName, label, columns, rows, more, limit);

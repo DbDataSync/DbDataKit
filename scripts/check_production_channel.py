@@ -38,6 +38,10 @@ ALLOWED = {
         "a set of delivery channels made by hand (tests, a host with no bindings) knows only the channel a message that names none goes to",
     ("Shared/src/DbDataKit.Delivery/DeliveryService.cs", "release == DbDataKit.State.DefinitionStore.Production ? null : release"):
         "a message in the channel that names none goes to is stored with no release channel, as one that names none",
+    ("DbDataGateway/src/DbDataGateway.Server/Management/GatewayModelMoves.cs", "channel != DefinitionStore.Production"):
+        "a Gateway serves its models from the channel a call that names none goes to, whatever the lifecycle calls it: a change in another channel changes nothing served",
+    ("DbDataGateway/src/DbDataGateway.Server/Management/GatewayModelMoves.cs", "f.Channel == DefinitionStore.Production"):
+        "the definitions that read the models a Gateway serves are those of the same channel the models are served from",
 }
 
 # (path relative to the root, a text the line holds): what the storage key made there keeps

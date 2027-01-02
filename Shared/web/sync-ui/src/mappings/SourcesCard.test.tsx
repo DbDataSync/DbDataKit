@@ -8,7 +8,7 @@ const west: SourceTableSpec = { connectionName: 'west', schema: 'pos', table: 'o
 
 function render(sources: SourceTableSpec[], sourceColumn: { name: string; type?: string | null } | null): string {
   return renderToStaticMarkup(
-    <SourcesCard sources={sources} sourceColumn={sourceColumn} connections={[{ name: 'east' }, { name: 'west' }]} inheritedConnection={null} onChange={() => {}} />)
+    <SourcesCard sources={sources} sourceColumn={sourceColumn} connections={[{ name: 'east' }, { name: 'west' }]} inheritedConnection={null} onChange={() => {}} onMismatchChange={() => {}} />)
 }
 
 describe('a mapping\'s sources', () => {
@@ -48,5 +48,13 @@ describe('a mapping\'s sources', () => {
     const html = render([east], null)
     expect(html).not.toContain('sources-table')
     expect(html).toContain('data-testid="source-add"')
+  })
+
+  it('says what a source that does not match does, fail unless the mapping says skip', () => {
+    expect(render([east], null)).toContain('data-testid="source-on-mismatch"')
+    expect(render([east], null)).toMatch(/<option value="fail" selected="">/)
+    const html = renderToStaticMarkup(
+      <SourcesCard sources={[east]} sourceColumn={null} connections={[]} inheritedConnection={null} onChange={() => {}} onMismatch="skip" onMismatchChange={() => {}} />)
+    expect(html).toMatch(/<option value="skip" selected="">/)
   })
 })

@@ -323,8 +323,9 @@ public static class SyncOfflineCheck
                 if (Cached(source, file) is { } sourceCache)
                 {
                     sourceTable = Find(sourceCache, source.Database, source.Schema, source.Table);
+                    var skips = Text(mapping, "onMismatch") == SourceMismatch.Skip;
                     if (sourceTable is null)
-                        Found.Add(new("error", Table, $"The source table {Label(source)} of the connection '{source.Connection}' is not in {CatalogCache.FileName}{Where(sourceCache)}. Refresh the connection's catalog, or correct the table's name.", file, source.TableLine));
+                        Found.Add(new(skips ? "warning" : "error", Table, $"The source table {Label(source)} of the connection '{source.Connection}' is not in {CatalogCache.FileName}{Where(sourceCache)}. Refresh the connection's catalog, or correct the table's name.", file, source.TableLine));
                     else SourceColumns(file, mapping, source, sourceCache, sourceTable, sourceInfo, columns);
                 }
             }
@@ -363,7 +364,10 @@ public static class SyncOfflineCheck
                 }
                 if (ColumnOf(from, name) is not { } cached)
                 {
-                    Found.Add(new("error", Column, $"The source column '{name}' is not a column of {fromLabel} in {CatalogCache.FileName}{Where(sourceCache)}.", file, at));
+                    // a source that lacks a column with a default is filled; one the mapping skips is left out, not stopped
+                    var own = Text(column, "relationship") is not { Length: > 0 };
+                    if (own && (Text(column, "default") is not null || Text(column, "defaultNull") == "true")) continue;
+                    Found.Add(new(own && Text(mapping, "onMismatch") == SourceMismatch.Skip ? "warning" : "error", Column, $"The source column '{name}' is not a column of {fromLabel} in {CatalogCache.FileName}{Where(sourceCache)}.", file, at));
                     continue;
                 }
                 if (info?.ToCanonical is not { } read || !checkedTypes.Add(fromLabel + "." + cached.Name)) continue;

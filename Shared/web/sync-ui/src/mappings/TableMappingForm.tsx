@@ -194,7 +194,8 @@ export function TableMappingForm({ model, name, tab, base, afterRemove }: { mode
       <SourceFilterCard filter={source.filter} onChange={(filter) => setSource({ ...source, filter })} editable={draft.canEdit} />
 
       <SourcesCard sources={mapping.sources.length > 0 ? mapping.sources : [source]} sourceColumn={mapping.sourceColumn} connections={model.connections}
-        inheritedConnection={task?.endpoints.source?.connectionName ?? null} onChange={(next) => set({ ...mapping, ...next })} editable={draft.canEdit} />
+        inheritedConnection={task?.endpoints.source?.connectionName ?? null} onChange={(next) => set({ ...mapping, ...next })}
+        onMismatch={mapping.onMismatch} onMismatchChange={(onMismatch) => set({ ...mapping, onMismatch })} editable={draft.canEdit} />
 
       {/* a mapping that was never saved is in no published version, so there is nothing of it to read yet */}
       {!view.isNew && <MappingRowsPreview replication={model.replication} mapping={name} />}

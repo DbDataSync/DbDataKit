@@ -543,6 +543,7 @@ public sealed class ConfigRepository
         ConfigValidation.ValidatePrimaryKey(mapping);
         EndpointResolution.Validate(task, mapping);
         ConfigValidation.ValidateSourceColumn(task, mapping);
+        ConfigValidation.ValidateSourceMismatch(mapping);
         ValidateHooks(mapping.Hooks);
         ConfigValidation.ValidateRelationships(mapping);
         var primaryReader = PipelineResolution.Reader(task, mapping);

@@ -73,6 +73,8 @@ runs:
           args=()
           while IFS= read -r line; do [ -n "$line" ] && args+=(--build-arg "$line"); done <<< "$BUILD_ARGS"
           rm -rf "$dir.new"
+          # a testenv image's Docker Hub bases, from docker.io when the mirror does not serve them (testenv/images.sh); nothing for another image
+          testenv/images.sh --fresh --bases "$DOCKERFILE" > /dev/null || true
           docker build -f "$DOCKERFILE" ${args[@]+"${args[@]}"} --target apt-archives --no-cache --output "type=local,dest=$dir.new" . \
             && [ -f "$dir.new/release" ] && rm -rf "$dir" && mv "$dir.new" "$dir"
         else

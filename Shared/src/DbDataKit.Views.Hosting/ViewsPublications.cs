@@ -48,6 +48,10 @@ public sealed class ViewsPublications
         return For(kind).Build(new DefinitionVersion(kind, name, version, string.Empty, text, dependsOn, "draft", DateTimeOffset.UtcNow, null));
     }
 
+    /// <summary>The members <paramref name="text"/> uses that the models this channel serves no longer have, in words (<see cref="ModelMembers.Gone"/>); null when it lacks none.</summary>
+    public string? GoneMembers(string kind, string name, string text) =>
+        ViewsLoader.Load(text, ViewDefinitions.FileName(kind, name, text)).Document is { } document ? ModelMembers.Gone(document, store, channel) : null;
+
     /// <summary>The subscribers a follower is given (alone, or beside the host's own).</summary>
     public IReadOnlyList<IDefinitionSubscriber> Subscribers => [Pages];
 

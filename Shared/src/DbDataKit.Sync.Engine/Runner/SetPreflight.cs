@@ -150,15 +150,36 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
             return;
         }
 
+        try { SourceMismatch.ValidateValue(mapping); }
+        catch (ConfigValidationException ex)
+        {
+            // recovery: a value the file should not hold is a finding of this mapping, and the preflight goes on to the others
+            found.Add(new(Preflight.Error, ex.Message, Failure: Kept(ex, $"the mapping '{mapping.Name}'")));
+            return;
+        }
+
+        var sourceName = MappingSources.NameOf(task, mapping.Sources[0]);
         targets.Add(target);
         await using var sourceSide = await OpenAsync(source, "source", found, ct).ConfigureAwait(false);
         await using var targetSide = await OpenAsync(target, "target", found, ct).ConfigureAwait(false);
 
         IReadOnlyList<ColumnMetadata>? sourceColumns = null;
-        if (sourceSide is not null) sourceColumns = await SourceAsync(task, mapping, source, sourceSide, found, ct).ConfigureAwait(false);
+        var filled = new List<ColumnMapping>();
+        var leftOut = false;
+        if (sourceSide is not null)
+        {
+            var read = await SourceAsync(task, mapping, source, sourceName, sourceSide, found, ct).ConfigureAwait(false);
+            (sourceColumns, leftOut) = (read.Columns, read.LeftOut);
+            filled.AddRange(read.Filled);
+        }
         IReadOnlyList<ColumnMetadata>? targetColumns = null;
         var targetExists = false;
         if (targetSide is not null) (targetExists, targetColumns) = await TargetAsync(task, mapping, target, targetSide, found, ct).ConfigureAwait(false);
+
+        // a source that does not match reads nothing: nothing more of it is checked
+        if (leftOut) return;
+
+        if (filled.Count > 0) Defaults(mapping, source, sourceName, filled, sourceSide!.Dialect, targetSide?.Dialect, targetColumns, found);
 
         // the plans a person's Apply would run, made from the live catalogs as `provision` makes them, never applied
         if (sourceSide is not null && targetSide is not null && sourceColumns is { Count: > 0 } && (source.Query is null || source.Table.Length > 0))
@@ -176,31 +197,59 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
 
     // ---- the source
 
-    private async Task<IReadOnlyList<ColumnMetadata>?> SourceAsync(ReplicationTaskConfig task, TableMappingConfig mapping, SourceTableRef source, Side side, List<PreflightFinding> found, CancellationToken ct)
+    /// <summary>What the preflight read of a source: its columns, the mapped columns its defaults fill, and whether the source does not match and is left out.</summary>
+    private sealed record SourceRead(IReadOnlyList<ColumnMetadata>? Columns, IReadOnlyList<ColumnMapping> Filled, bool LeftOut = false);
+
+    /// <summary>The finding of a source that does not match: an error when the run would stop, a warning when the source is left out.</summary>
+    private static SourceRead Mismatched(TableMappingConfig mapping, SourceTableRef source, string sourceName, SourceShape shape, List<PreflightFinding> found)
+    {
+        var said = $"the source '{sourceName}' of the mapping '{mapping.Name}' does not match: {shape.Why(Label(source))}.";
+        var skips = SourceMismatch.Skips(mapping);
+        found.Add(new(skips ? Preflight.Warning : Preflight.Error, skips
+            ? $"The source '{sourceName}' is left out of each run: {shape.Why(Label(source))} (onMismatch: {SourceMismatch.Skip})."
+            : char.ToUpperInvariant(said[0]) + said[1..] + " The run would stop here (onMismatch: fail).", source.ConnectionName));
+        return new SourceRead(null, [], LeftOut: true);
+    }
+
+    /// <summary>Each default read as the type of the column it fills: a text that is not a value of the type, or a NULL the target column refuses, is an error.</summary>
+    private static void Defaults(TableMappingConfig mapping, SourceTableRef source, string sourceName, IReadOnlyList<ColumnMapping> filled,
+        SqlDialect? sourceDialect, SqlDialect? targetDialect, IReadOnlyList<ColumnMetadata>? targetColumns, List<PreflightFinding> found)
+    {
+        var live = mapping.WithOnlySource(mapping.Sources[0]);
+        if (targetColumns is { Count: > 0 }) live.TargetColumns = [.. targetColumns.Select(c => new CachedColumn(c.Name, c.NativeType, c.IsNullable, c.IsPrimaryKey, c.IsIdentity, c.KeyOrdinal))];
+        foreach (var column in filled)
+        {
+            if (column.DefaultNull && targetColumns is not null && ColumnOf(targetColumns, column.TargetColumn) is { IsNullable: false })
+                found.Add(new(Preflight.Error, $"The source '{sourceName}' lacks '{column.SourceColumn}', which is filled with NULL, and the target column '{column.TargetColumn}' does not take NULL."));
+            try { SourceDefaults.Value(live, column, sourceDialect, targetDialect); }
+            catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException)
+            {
+                // recovery: a default that does not convert is a finding, and the other columns are still checked
+                found.Add(new(Preflight.Error, $"The source '{sourceName}' lacks '{column.SourceColumn}', and its default '{column.Default}' is not a value of the column's type: {ex.Message}", source.ConnectionName));
+            }
+        }
+    }
+
+    private async Task<SourceRead> SourceAsync(ReplicationTaskConfig task, TableMappingConfig mapping, SourceTableRef source, string sourceName, Side side, List<PreflightFinding> found, CancellationToken ct)
     {
         var about = source.ConnectionName;
         if (!string.IsNullOrWhiteSpace(source.Query) && source.Table.Length == 0)
         {
             // a query source: its text compiles and the login may run it, by a read that returns no row
             await ZeroRowReadAsync(side, $"SELECT * FROM ({source.Query}) preflight_query WHERE 1 = 0", $"The query of the mapping '{mapping.Name}'", about, found, ct).ConfigureAwait(false);
-            return null;
+            return new SourceRead(null, []);
         }
 
         var columns = await side.Driver.ListColumnsAsync(side.Connection, source.Database, source.Schema, source.Table, ct).ConfigureAwait(false);
-        if (columns.Count == 0)
-        {
-            found.Add(new(Preflight.Error, $"The source table {Label(source)} is not on the connection '{source.ConnectionName}', or its run login cannot see it.", about));
-            return null;
-        }
+        var shape = SourceMismatch.Compare(mapping, columns.Select(c => c.Name));
+        if (!shape.Matches) return Mismatched(mapping, source, sourceName, shape, found);
+        if (shape.Filled.Count > 0)
+            found.Add(new(Preflight.Info, $"{Label(source)} of the source '{sourceName}' lacks columns the mapping copies; they are filled: {shape.Filling}.", about));
 
         var mapped = new List<string>();
         foreach (var column in mapping.ColumnMappings.Where(c => string.IsNullOrEmpty(c.Relationship)))
         {
-            if (ColumnOf(columns, column.SourceColumn) is not { } live)
-            {
-                found.Add(new(Preflight.Error, $"The source column '{column.SourceColumn}' of the mapping '{mapping.Name}' is not a column of {Label(source)}.", about));
-                continue;
-            }
+            if (ColumnOf(columns, column.SourceColumn) is not { } live) continue;   // filled by its default
             mapped.Add(live.Name);
             if (side.Dialect is { } dialect && dialect.ReadColumnType(live.NativeType) is { IsMapped: false } read)
                 found.Add(new(Preflight.Warning, $"The source column '{live.Name}' of {Label(source)} has the type {live.NativeType}, which the {side.Driver.DriverType} driver does not read{(read.Note is { Length: > 0 } n ? $" ({n})" : "")}.", about));
@@ -248,7 +297,7 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
             }
         }
 
-        return columns;
+        return new SourceRead(columns, shape.Filled);
     }
 
     private async Task ZeroRowReadAsync(Side side, string sql, string what, string about, List<PreflightFinding> found, CancellationToken ct, string? database = null, string hint = "")
