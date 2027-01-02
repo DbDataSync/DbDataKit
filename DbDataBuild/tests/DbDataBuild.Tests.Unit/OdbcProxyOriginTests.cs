@@ -2,6 +2,8 @@ using DbDataBuild.Cli;
 using DbDataKit.Build.Core;
 using DbDataKit.Build.Execution;
 using DbDataKit.Build.Models;
+using DbDataKit.Build.Runner;
+using DbDataKit.Jobs.Testing;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Api.Database;
 using static DbDataBuild.Tests.Unit.TestSupport;
@@ -136,5 +138,64 @@ public class OdbcProxyOriginTests : IAsyncLifetime
         Assert.Contains("BIGINT", model.Replace("INTEGER", "BIGINT", StringComparison.Ordinal));
         Assert.Contains("DECIMAL(10, 2)", model);
         Assert.Contains("the ODBC proxy's catalog does not say them", o.ToString() + e);
+    }
+
+    [Fact]
+    public void Project_model_update_compares_a_mapped_model_with_the_proxys_catalog()
+    {
+        using var runner = ProxySources.Use(Runner);
+        Cli("project", "import", "sales", "src.orders", "--write");
+        var (exit, said) = Cli("project", "model", "update", "--check");
+        Assert.True(exit == 0, said);
+
+        Execute("ALTER TABLE src.orders ADD COLUMN channel VARCHAR");
+        (exit, said) = Cli("project", "model", "update", "--check");
+        Assert.NotEqual(0, exit);
+        Assert.Contains("channel", said);
+
+        (exit, said) = Cli("project", "model", "update", "--write");
+        Assert.True(exit == 0, said);
+        Assert.Contains("channel", File.ReadAllText(Path.Combine(dir, "models", "src", "orders.yml")));
+    }
+
+    [Fact]
+    public void Outside_a_runner_task_project_model_update_says_why_the_connection_was_not_read()
+    {
+        using (ProxySources.Use(Runner)) Cli("project", "import", "sales", "src.orders", "--write");
+        _opened.Clear();
+        var (_, said) = Cli("project", "model", "update", "--write");
+        Assert.Contains("The connection `sales` is read through the ODBC proxy", said);
+        Assert.Empty(_opened);
+    }
+
+    [Fact]
+    public async Task The_inspect_task_of_a_runner_asks_its_runner_for_the_connection()
+    {
+        var before = Environment.GetEnvironmentVariable(RefreshJob.PackageDirectoryVariable);
+        Environment.SetEnvironmentVariable(RefreshJob.PackageDirectoryVariable, dir);
+        try
+        {
+            using var simulator = new RunSimulator<InspectViewJob>(new InspectViewInput("sales"), slots: async (slot, _, ct) => await Runner(slot, ct), package: "sales", channel: "prod");
+            var attempt = await simulator.RunAsync();
+
+            Assert.True(attempt.Outcome == DbDataKit.Monitoring.RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
+            Assert.NotEmpty(_opened);
+            Assert.All(_opened, slot => Assert.Equal("sales", slot));
+        }
+        finally { Environment.SetEnvironmentVariable(RefreshJob.PackageDirectoryVariable, before); }
+    }
+
+    private (int Exit, string Said) Cli(params string[] args)
+    {
+        var o = new StringWriter(); var e = new StringWriter();
+        var exit = CliApp.Run([.. args, "--project", dir], o, e, environment: NoVariable);
+        return (exit, o.ToString() + e);
+    }
+
+    private void Execute(string sql)
+    {
+        var connection = DbDataKit.Connectors.DatabaseConnector.OpenAsync(Source(AccessMode.Readwrite)).GetAwaiter().GetResult();
+        try { connection.ExecuteAsync(new DatabaseCommand(sql)).GetAwaiter().GetResult(); }
+        finally { connection.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
     }
 }
