@@ -1,12 +1,12 @@
 # Status
 
-Written 2027-01-02 08:24 UTC from `dev` at [550e067c84](https://github.com/DbDataSync/DbDataKit/commit/550e067c845f67b9f36e5eb75eae48373cafcc50) (committed 2027-01-02 08:24 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2027-01-02 08:26 UTC from `dev` at [550e067c84](https://github.com/DbDataSync/DbDataKit/commit/550e067c845f67b9f36e5eb75eae48373cafcc50) (committed 2027-01-02 08:24 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
 ## Totals
 
-179 open tasks in 50 subjects: 6 ready, 0 in progress, 72 blocked, 101 not started. 7 open proposed decisions. 1 open CI failure. `main` has not moved for 0.2 days.
+179 open tasks in 50 subjects: 7 ready, 0 in progress, 72 blocked, 100 not started. 7 open proposed decisions. 1 open CI failure. `main` has not moved for 0.2 days.
 
 New task rows, by where they come from: this week 75 (owner 66, follow-up 1, new work 8, unknown 0); last week 52 (owner 48, follow-up 2, new work 1, unknown 1). Weeks start on Monday, UTC; "How the work goes" has every week.
 
@@ -35,7 +35,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 
 | Subject | Index status | Open tasks | Ready | In progress | Blocked | Not started | Open proposals |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [TRUST](https://github.com/DbDataSync/DbDataKit/blob/550e067c845f67b9f36e5eb75eae48373cafcc50/planning/TRUST.md) | ready | 3 | 0 | 0 | 0 | 3 | 0 |
+| [TRUST](https://github.com/DbDataSync/DbDataKit/blob/550e067c845f67b9f36e5eb75eae48373cafcc50/planning/TRUST.md) | ready | 3 | 1 | 0 | 0 | 2 | 0 |
 | [OPENBAO](https://github.com/DbDataSync/DbDataKit/blob/550e067c845f67b9f36e5eb75eae48373cafcc50/planning/OPENBAO.md) | ready | 3 | 0 | 0 | 2 | 1 | 0 |
 | [CTRIMAGE](https://github.com/DbDataSync/DbDataKit/blob/550e067c845f67b9f36e5eb75eae48373cafcc50/planning/CTRIMAGE.md) | active | 1 | 0 | 0 | 0 | 1 | 0 |
 | [CTRHOST](https://github.com/DbDataSync/DbDataKit/blob/550e067c845f67b9f36e5eb75eae48373cafcc50/planning/CTRHOST.md) | next | 2 | 0 | 0 | 1 | 1 | 0 |
@@ -85,7 +85,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [NAMING](https://github.com/DbDataSync/DbDataKit/blob/550e067c845f67b9f36e5eb75eae48373cafcc50/planning/NAMING.md) | queued | 2 | 0 | 0 | 1 | 1 | 0 |
 | [WINDOWSVM](https://github.com/DbDataSync/DbDataKit/blob/550e067c845f67b9f36e5eb75eae48373cafcc50/planning/WINDOWSVM.md) | queued | 2 | 0 | 0 | 1 | 1 | 0 |
 | [RELEASES](https://github.com/DbDataSync/DbDataKit/blob/550e067c845f67b9f36e5eb75eae48373cafcc50/planning/RELEASES.md) | open design | 28 | 5 | 0 | 22 | 1 | 5 |
-| **Total** | | **179** | **6** | **0** | **72** | **101** | **7** |
+| **Total** | | **179** | **7** | **0** | **72** | **100** | **7** |
 
 ## Trend
 
@@ -441,7 +441,7 @@ The newest, [8c9e8e3db](https://github.com/DbDataSync/DbDataKit/commit/8c9e8e3db
 
 </details>
 
-GitHub API calls in this run: 174.
+GitHub API calls in this run: 173.
 
 ## Tests retried in the last 7 days
 
