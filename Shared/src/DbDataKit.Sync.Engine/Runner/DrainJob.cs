@@ -17,9 +17,12 @@ namespace DbDataKit.Sync.Engine.Runner;
 /// What the manifest's <c>inputs</c> say for the task <c>drain</c>: which replication of the definition to drain, how many passes at once, and where in the package the definition is (<c>repo_dir</c>, relative to the
 /// package's root: the directory that holds <c>config/</c> and <c>libraries/</c>). <c>run_all</c> is the API's "Run now": a pass for every mapping at once, whatever the schedule, the holds and the gate say (plan 28c E11; the
 /// default is to plan as the API's scheduler does). <c>requests</c> is what an operator asked of the replication through the API (a bulk load, a reconcile sweep, a verification, a resync: <see cref="DrainRequest"/>, as a JSON
-/// list), queued before the first cycle (plan 28c E12).
+/// list), queued before the first cycle (plan 28c E12). <c>mappings</c> narrows <c>run_all</c> to the named mappings (<see cref="DrainMappings"/>): one pass of each and the run ends; a run given it waits for the task's
+/// running run.
 /// </summary>
-public sealed record DrainInput(string Replication, int DegreeOfParallelism = 4, string RepoDir = "repo", bool RunAll = false, string Requests = "");
+public sealed record DrainInput(
+    string Replication, int DegreeOfParallelism = 4, string RepoDir = "repo", bool RunAll = false, string Requests = "",
+    [property: WaitForRunning] IReadOnlyList<string>? Mappings = null);
 
 /// <summary>One mapping's position: where its incremental read got to (<c>ChangeWatermarks.Watermark</c> and its time).</summary>
 public sealed class WatermarkProgress
@@ -200,7 +203,10 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
         // The definition is read, never written (ED8): each connection of the replication is opened as the channel binds its slot, its login kept in this process's memory, so no secret store file or key is
         // created; the configuration is the read-only repository (no git service, no directory created in the view); the engine's own caches go to the scratch directory.
         var configRoot = Path.Combine(repoRoot, "config");
-        var (config, secrets) = await ChannelConnections.OpenAsync(Slots, configRoot, ChannelConnections.OfReplications(ConfigRepository.ReadOnly(configRoot, SecretStore.ForProviders()), [Input.Replication]), ct).ConfigureAwait(false);
+        var definition = ConfigRepository.ReadOnly(configRoot, SecretStore.ForProviders());
+        // before a connection is opened: a run that names what cannot be run changes nothing
+        var only = DrainMappings.Resolve(Input, definition);
+        var (config, secrets) = await ChannelConnections.OpenAsync(Slots, configRoot, ChannelConnections.OfReplications(definition, [Input.Replication]), ct).ConfigureAwait(false);
         _config = config;
         var engine = EngineComposition.Compose(config, repoRoot, new ScriptCacheDirectory(Path.Combine(scratch, "script-cache")));
 
@@ -227,7 +233,7 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
         await DrainRequests.ApplyAsync(Input.Requests, Input.Replication, queue, checkpoints, checkpoints, Run.Log, ct, bulkLoads).ConfigureAwait(false);
 
         using var drain = new DrainLoop(Input.Replication, config, planner, plannerState, state, queue, Input.RunAll, Math.Max(1, Input.DegreeOfParallelism), Run.Log, Status, outputs: outputs,
-            requestItem: item => DrainRequests.ApplyItemAsync(item, Input.Replication, queue, checkpoints, checkpoints, Run.Log, ct, bulkLoads));
+            requestItem: item => DrainRequests.ApplyItemAsync(item, Input.Replication, queue, checkpoints, checkpoints, Run.Log, ct, bulkLoads), only: only);
         try
         {
             await drain.RunAsync(

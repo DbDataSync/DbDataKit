@@ -286,10 +286,10 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         return source;
     }
 
-    private async Task OnTheRunnerAsync(RunnerRig rig)
+    private async Task OnTheRunnerAsync(RunnerRig rig, IReadOnlyList<string>? mappings = null)
     {
         var result = await rig.Executor.RunAsync(await rig.DrainRequestAsync(_package!, Replication, runId: Guid.CreateVersion7(), runAll: true,
-            connectionHandles: new Dictionary<string, string> { ["src_conn"] = "src-conn", ["tgt_conn"] = "tgt-conn" }));
+            connectionHandles: new Dictionary<string, string> { ["src_conn"] = "src-conn", ["tgt_conn"] = "tgt-conn" }, mappings: mappings));
         _lastRunId = result.RunId;
         if (result.End.State != TaskEndState.Succeeded || result.ExitCode != 0)
             throw new Xunit.Sdk.XunitException($"the drain on the runner ended {result.End.State} (exit {result.ExitCode}); log:\n{rig.LogText(result.RunId)}");
@@ -309,6 +309,28 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         _rig!.Dispose();
         _rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
         foreach (var mapping in _mappings) _rig.SeedWatermark(mapping, _watermarkKey, position);
+    }
+
+    [Fact]
+    public async Task ADrainWithRunAllAndMappings_MovesOnlyTheNamedMappingsPosition()
+    {
+        await SetUpAsync(EngineNames.Postgres, EngineNames.Postgres);
+        await AddSecondMappingAsync();
+        var task = _config.LoadReplicationTask(Replication);
+        task.Scheduling = new SchedulingConfig { Mode = ScheduleMode.Periodic, CronExpression = "0 0 1 1 *" };
+        _config.SaveReplicationTask(task, Author);
+        await InsertAsync(1, "one", 1m);
+        await DrainAsync(RunMode.Runner);
+        Assert.Equal("1", Position(RunMode.Runner, "main"));
+        Assert.Equal("1", Position(RunMode.Runner, "second"));
+
+        await InsertAsync(2, "two", 2m);
+        await OnTheRunnerAsync(_rig!, ["main"]);
+
+        Assert.Equal("2", Position(RunMode.Runner, "main"));
+        Assert.Equal("1", Position(RunMode.Runner, "second"));
+        Assert.Equal(await SourceRowsAsync(), await TargetRowsAsync());
+        Assert.Single(await SecondTargetRowsAsync());
     }
 
     [Theory]

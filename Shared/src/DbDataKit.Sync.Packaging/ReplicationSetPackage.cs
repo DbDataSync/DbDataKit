@@ -230,7 +230,10 @@ public static class ReplicationSetPackage
             }
 
             // the drain, named for the replication: its input says which replication of the definition it drains (the template has where the definition is in the package and the retries)
-            var inputs = drain.Inputs.Select(i => i.Name == "replication" ? i with { Default = task.Name } : i).ToList();
+            // a continuous drain does not end on its own, so a run does not wait behind it: it is refused while one is up, and fails naming the mapping when none is
+            var inputs = drain.Inputs.Select(i => i.Name == "replication" ? i with { Default = task.Name }
+                : i.WaitForRunning && task.Scheduling.Mode == ScheduleMode.Continuous ? i with { WaitForRunning = false }
+                : i).ToList();
             tasks.Add(drain with { Name = taskName, Schedule = schedule, Inputs = inputs, Connections = slots });   // no `concurrency`: it limits the runs of the whole package, which would serialize the replications of the set (and a continuous drain, which stays up, would starve the others); the queue already keeps one task from running twice
             published.Add(new PublishedReplication(task.Name, taskName, task.Scheduling.Mode.ToString(), task.Scheduling.CronExpression, task.Scheduling.FrequencySeconds, [.. slots.Select(s => s.Name)], mappings.Count, new Dictionary<string, string>(slotNames, StringComparer.Ordinal)));
         }

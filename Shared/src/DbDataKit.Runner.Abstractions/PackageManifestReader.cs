@@ -534,13 +534,14 @@ public static class PackageManifestReader
                 var at = $"{path}.inputs[{i}]";
                 positions[at] = list.Items[i];
                 if (Map(list.Items[i], at, "{name: since, type: date}") is not { } map) continue;
-                Keys(map, at, "name", "type", "required", "default", "description");
+                Keys(map, at, "name", "type", "required", "default", "description", "wait_for_running");
                 var name = Text(map, "name", at, true);
                 var type = Choice(map, "type", at, TypeWords) ?? ProgressType.Text;
                 var required = Flag(map, "required", at) ?? false;
                 var def = Text(map, "default", at, false, allowEmpty: true);
                 var description = Text(map, "description", at, false);
-                if (name is not null) found.Add(new TaskInput(name, type, required, def, description));
+                var waitForRunning = Flag(map, "wait_for_running", at) ?? false;
+                if (name is not null) found.Add(new TaskInput(name, type, required, def, description, waitForRunning));
             }
 
             return found;

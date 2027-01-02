@@ -308,10 +308,34 @@ public sealed partial class RunnerScheduler : IDisposable
 
     private static string OwnerOf(TaskRef task) => $"{task.Package}/{task.Channel}";
 
-    /// <summary>Puts one item of the task on the queue, or returns null when an earlier one is queued or running and the task does not allow overlap.</summary>
+    /// <summary>
+    /// Whether a run with these inputs waits for the task's running run: the task takes one run at a time and the run gives a value to an input its manifest marks
+    /// <see cref="TaskInput.WaitForRunning"/>. False when the version cannot be read: the run is then refused as any second run is.
+    /// </summary>
+    private bool WaitsForRunning(Served task, string version, IReadOnlyDictionary<string, string>? inputs)
+    {
+        if (task.AllowOverlap || inputs is not { Count: > 0 }) return false;
+        try
+        {
+            var content = _versions.GetAsync(task.Ref.Package, version, task.Ref.Channel, _stop.Token).GetAwaiter().GetResult();
+            var declared = content?.Manifest.Tasks.FirstOrDefault(t => t.Name == task.Ref.Task)?.Inputs;
+            return declared?.Any(i => i.WaitForRunning && inputs.TryGetValue(i.Name, out var value) && value.Length > 0) == true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            // recovery: the run is queued as one that does not wait, and the start of the run reports what is wrong with the version
+            _log?.LogWarning(ex, "The manifest of {Task} version {Version} could not be read to see whether a run waits.", task.Ref, version);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Puts one item of the task on the queue, or returns null when an earlier one is queued or running and the task does not allow overlap.
+    /// A run that <paramref name="waits"/> is always queued, with a part of its own: the queue claims no item of the task while one without a part runs, and claims none without a part while this one runs.
+    /// </summary>
     private Guid? TryEnqueue(Served task, string trigger, IReadOnlyDictionary<string, string>? inputs, string? requestedBy,
         string? part = null, int triggerDepth = 0, string? triggerSource = null, Action<System.Data.Common.DbConnection, System.Data.Common.DbTransaction, Guid>? alsoWrite = null, bool pinned = false,
-        Guid? runId = null, int priority = 0)
+        Guid? runId = null, int priority = 0, bool waits = false)
     {
         var payload = new WorkPayload
         {
@@ -326,12 +350,20 @@ public sealed partial class RunnerScheduler : IDisposable
             Pinned = pinned ? true : null,
         };
         var concurrency = task.Limits.Concurrency;
+        var resource = concurrency is null ? "" : $"package:{task.Ref.Package}";
+        if (waits)
+        {
+            part = $"wait:{runId?.ToString("D") ?? payload.Chain}";
+            // waiting runs have different parts, so a resource of the task's own keeps two of them from being claimed together; with a package resource the run lock does it
+            if (concurrency is null) resource = $"turn:{OwnerOf(task.Ref)}/{task.Ref.Task}";
+        }
+
         try
         {
             return _queue.EnqueueOrThrow(
                 OwnerOf(task.Ref), Kind, task.Ref.Task,
                 part: part ?? (task.AllowOverlap ? payload.Chain : ModuleWorkQueueStore.NoPart),
-                resource: concurrency is null ? "" : $"package:{task.Ref.Package}",
+                resource: resource,
                 payloadJson: payload.ToJson(),
                 resourceLimit: concurrency ?? 1,
                 alsoWrite: alsoWrite,
@@ -1000,7 +1032,8 @@ public sealed partial class RunnerScheduler : IDisposable
         // whoever asked
         // Design: docs/integrations.md#8-dry-run-and-trial-runs
         if (dryRun && SupportsDryRunAsync(task, served.Row.Version).GetAwaiter().GetResult() != true) throw new DryRunNotSupportedException(DryRunRefusal(task));
-        return TryEnqueue(served, WorkPayload.ManualTrigger, Marked(task, inputs, dryRun, recordHttp, approvedStatements), requestedBy);
+        return TryEnqueue(served, WorkPayload.ManualTrigger, Marked(task, inputs, dryRun, recordHttp, approvedStatements), requestedBy,
+            waits: WaitsForRunning(served, served.Row.Version, inputs));
     }
 
     /// <summary>
@@ -1023,7 +1056,8 @@ public sealed partial class RunnerScheduler : IDisposable
         inputs = Marked(task, inputs, dryRun: false, recordHttp: false);
         var served = Find(task);
         // a task that allows overlapping runs takes the request as a part of its own, so two requests run side by side and the same request is still found once
-        return TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy, part: served.AllowOverlap ? runId.ToString("D") : null, triggerSource: source, runId: runId, priority: RequestedRunPriority);
+        return TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy, part: served.AllowOverlap ? runId.ToString("D") : null, triggerSource: source, runId: runId, priority: RequestedRunPriority,
+            waits: WaitsForRunning(served, served.Row.Version, inputs));
     }
 
     /// <summary>
@@ -1056,7 +1090,7 @@ public sealed partial class RunnerScheduler : IDisposable
         if (dryRun && content.Manifest.Tasks.FirstOrDefault(t => t.Name == task.Task)?.SupportsDryRun != true) throw new DryRunNotSupportedException(DryRunRefusal(task));
         inputs = Marked(task, inputs, dryRun, recordHttp, approvedStatements);
         // queued first, pinned second: a tick that reads the pin sees the item in flight, and one that read the pin before can no longer remove the new stamp
-        var queued = TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy, pinned: true);
+        var queued = TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy, pinned: true, waits: WaitsForRunning(served, version, inputs));
         _pinnedOwners[OwnerOf(task)] = Interlocked.Increment(ref _pinStamp);
         return queued;
     }
