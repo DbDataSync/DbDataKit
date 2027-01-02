@@ -80,4 +80,4 @@ asks:
 
 | First seen | Job | Likely cause | Who fixes it | Fix |
 | --- | --- | --- | --- | --- |
-| 2027-01-01, test, run 53204950482 | `build-conformance / conformance-full` | testenv pulled a Docker Hub image through `mirror.gcr.io`, which answered `Quota exceeded for quota metric 'Read requests to external upstream hosts per organization per host'`; a pull has no retry or fallback to Docker Hub | `backup/ci-mirror-quota` | none yet |
+| 2027-01-01, test, run 53204950482 | `build-conformance / conformance-full` | testenv pulled a Docker Hub image through `mirror.gcr.io`, which answered `Quota exceeded for quota metric 'Read requests to external upstream hosts per organization per host'`; a pull has no retry or fallback to Docker Hub | unassigned | none yet |
