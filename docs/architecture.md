@@ -12,7 +12,7 @@ How the suite's services fit together, what runs where, and the changes planned.
 - **Application services**: the control, Workspace, Runner and Gateway services, the ones people work with through screens, each with its own
   state database. The host service, the signer and the ODBC proxy are the services that install, secure and connect them.
 - **Service group** (a group, where the kind is clear): one or more instances of one kind of service, named together in their suite
-  certificates, such as `dbdatakit:runner:eu:runner-4f2a` for an instance of the Runner group `eu`. A Runner group, a Gateway group, a Workspace
+  certificates, such as `spiffe://suite.example.com/runner/eu/runner-4f2a` for an instance of the Runner group `eu`. A Runner group, a Gateway group, a Workspace
   group and an ODBC proxy group are service groups. A Runner or Gateway group shares its configuration and its state database; a Workspace has
   no group today, and each ODBC proxy keeps its own configuration and has no state database. A service group never mixes kinds: a Gateway group and a Runner group that
   work together are linked. Each running copy is an instance of its group. "Member" is kept for people in a group of people, such as the members

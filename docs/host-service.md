@@ -2386,7 +2386,7 @@ report of what restoring it depends on, which the console's Restore page shows
 ([configuration.md](configuration.md#the-consoles-restore-screens)):
 
 ```
-{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","host":"dbdatakit:host::h-4f2c","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
+{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","host":"spiffe://suite.example.com/host/h-4f2c","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
                                "folders":"/etc/dbdatakit","master_key":{"folder":"/etc/dbdatakit/host-keys","protection":"file","rotated":null},
                                "network":"relay",...},"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
                                "host_folder":"/etc/dbdatakit/runner","data_mount":"/data","volume":"dbdatakit-runner","volume_mount":"/volume",
@@ -2397,7 +2397,7 @@ The console's container searches the audit log of this machine's vault node with
 
 ```
 {"api":2,"call":"vault-audit","certificate":"rn1","limit":50}
-    -> {"audit":{"zone":"main","node":"srv-1","entries":[{"time":"2026-12-29T05:00:00Z","name":"dbdatakit:runner:eu:rn1",...}],"truncated":false}}
+    -> {"audit":{"zone":"main","node":"srv-1","entries":[{"time":"2026-12-29T05:00:00Z","name":"spiffe://suite.example.com/runner/eu/rn1",...}],"truncated":false}}
     -> from a host with no vault node: {"unavailable":"..."}
 ```
 

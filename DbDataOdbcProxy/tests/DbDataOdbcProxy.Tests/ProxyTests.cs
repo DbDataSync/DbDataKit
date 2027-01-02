@@ -32,7 +32,7 @@ public sealed class ProxyTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         // the console's listener for peers presents a certificate of the suite, with the issuing key's and the root after it
-        using var credential = _suite.Peer(DbDataKit.Trust.SuiteName.Of("console", null, "console-test"), "127.0.0.1", "localhost");
+        using var credential = _suite.Peer(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "console", null, "console-test"), "127.0.0.1", "localhost");
         var certificate = credential.WithKey();
         var chain = credential.Chain();
         _consoleFingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate);
@@ -91,8 +91,8 @@ public sealed class ProxyTests : IAsyncLifetime
         // the console's policy lets runner group-1 read sales through this proxy's group; runner group-2 reads nothing
         _suite.Rules = DbDataKit.Trust.TrustPolicy.Read(
             $"schema: trust-policy/1\nrules:\n  - caller: runner/group-1\n    read_source: sales\n    proxy: proxy/{proxy.Group}\n", "trust-policy.yaml");
-        var runner = await Admit(DbDataKit.Trust.SuiteName.Of("runner", "group-1", "runner-1"));
-        var stranger = await Admit(DbDataKit.Trust.SuiteName.Of("runner", "group-2", "runner-2"));
+        var runner = await Admit(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "runner", "group-1", "runner-1"));
+        var stranger = await Admit(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "runner", "group-2", "runner-2"));
         _suite.Publish(trust, runner, stranger);
         var endpoint = new OdbcProxyEndpoint(settings.FlightListen, proxy.Group!);
 

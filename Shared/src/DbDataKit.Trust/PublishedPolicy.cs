@@ -84,7 +84,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
     public SuiteKeyList? Keys { get; init; }
 
     /// <summary>
-    /// The peers this policy is the part for (<see cref="PolicyParts.KeyOf"/>: <c>runner/eu</c>, <c>host</c>); null for the whole policy, which only
+    /// The peers this policy is the part for (<see cref="PolicyParts.KeyOf(SuiteName)"/>: <c>runner/eu</c>, <c>host</c>); null for the whole policy, which only
     /// the console holds. A peer takes only the whole policy or its own part.
     /// </summary>
     public string? For { get; init; }

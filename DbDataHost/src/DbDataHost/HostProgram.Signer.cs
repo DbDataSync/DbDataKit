@@ -31,7 +31,7 @@ public static partial class HostProgram
     {
         var call = args.Length > 1 ? args[1] : null;
         // in the signer's own container
-        if (call == "serve") return await SignerServeAsync(output, error, stop);
+        if (call == "serve") return await SignerServeAsync(args, output, error, stop);
         if (call == "machine") return await SignerMachineAsync(input ?? Console.In, output, error, stop);
         if (call == "rewrap-keys") return await SignerRewrapAsync(output, error);
 
@@ -301,18 +301,26 @@ public static partial class HostProgram
     }
 
     // in the signer's container: its secret store under the key the host gives the container, its records, and its two sockets
-    private static async Task<int> SignerServeAsync(TextWriter output, TextWriter error, CancellationToken stop)
+    // the trust domain the host's settings name (--trust-domain), written into the root the signer makes at its first start
+    private static async Task<int> SignerServeAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop)
     {
         if (Environment.GetEnvironmentVariable(HostApiProtocol.VariableName) is not { Length: > 0 } endpoint)
         {
             await error.WriteLineAsync($"dbdatakit: signer serve runs in the signer's container, which the host starts with {HostApiProtocol.VariableName}.");
             return 2;
         }
+        var at = Array.IndexOf(args, HostSigner.TrustDomainOption);
+        var trustDomain = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        if (trustDomain is not null && DbDataKit.Trust.SuiteTrustDomain.Problem(trustDomain) is { } problem)
+        {
+            await error.WriteLineAsync($"dbdatakit: the signer could not start: {problem}.");
+            return 2;
+        }
         var data = ServiceContainerSpec.DataPath;
         try
         {
             using var store = OpenSignerStore(endpoint);
-            using var signer = new SuiteSigner(store, store, Path.Combine(data, SignerService.RecordsFolder));
+            using var signer = new SuiteSigner(store, store, Path.Combine(data, SignerService.RecordsFolder), trustDomain: trustDomain);
             await SignerService.ServeAsync(signer, HostSigner.SocketPath, HostSigner.MachineSocketPath, message => output.WriteLine(message), stop);
             return 0;
         }

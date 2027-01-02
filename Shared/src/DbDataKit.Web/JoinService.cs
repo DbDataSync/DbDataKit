@@ -23,6 +23,9 @@ public sealed record JoinedServer(
 {
     /// <summary>The listen settings the server reported (<see cref="JoinRequest.Listeners"/>); null when it reported none.</summary>
     public IReadOnlyDictionary<string, string[]>? Listeners { get; init; }
+
+    /// <summary>The suite's trust domain, which the name of the server's certificate is in.</summary>
+    public string? TrustDomain { get; init; }
 }
 
 /// <summary>What the console hands a joining server about its group, in the join's answer.</summary>
@@ -171,7 +174,8 @@ public sealed partial class JoinService(
         DbDataKit.Trust.SuiteIssued issued;
         try
         {
-            var name = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.ForProduct(record.Product)!, joinedGroup, request.InstanceId!);
+            var kind = DbDataKit.Trust.SuiteKinds.ForProduct(record.Product)!;
+            var name = DbDataKit.Trust.SuiteName.Of(suite.TrustDomain, kind, DbDataKit.Trust.SuiteKinds.NameGroup(kind, joinedGroup), request.InstanceId!);
             issued = await suite.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(name, [address.IdnHost], ServerRoles.Names(record.Ceiling), Convert.FromBase64String(request.CertificateRequest!),
                 DbDataKit.Trust.SuiteJoinClaim.ServerJoin, System.Text.Json.JsonSerializer.Serialize(request, JoinEvidence)), ct);
         }
@@ -184,7 +188,7 @@ public sealed partial class JoinService(
         }
         var server = new JoinedServer(request.InstanceId!, string.IsNullOrWhiteSpace(request.Name) ? request.InstanceId! : request.Name!, record.Product, address,
             request.CertificateFingerprint!, serverKey, record.Ceiling, joinedGroup, record.Id, record.MadeBy, now, request.Generation, request.ProgramVersion)
-        { Listeners = request.Listeners };
+        { Listeners = request.Listeners, TrustDomain = suite.TrustDomain };
         var answer = new JoinAnswer(consoleId, consoleName, [.. ServerRoles.Names(record.Ceiling)], joinedGroup, server.InstanceId,
             handover?.GroupKey, handover?.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, handover?.Link, issued, suite.ConsoleThumbprint is { } own ? Thumbprints.Format(own) : null);
         Audit(now, record, target, "joined");
@@ -217,7 +221,7 @@ public sealed partial class JoinService(
         : r.TokenKey is null || Base64Url.Decode(r.TokenKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the token key is missing or not a 32-byte key"
         : r.Proof is null || Base64Url.Decode(r.Proof) is not { Length: 64 } ? "the proof is missing or not a signature"
         : r.Product is not { } p || !ProductPattern().IsMatch(p) ? "the product is missing or not a lower-case name"
-        : DbDataKit.Trust.SuiteKinds.ForProduct(p) is null or DbDataKit.Trust.SuiteKinds.Host ? $"'{p}' is not a server that joins"
+        : !DbDataKit.Trust.SuiteKinds.IsServer(DbDataKit.Trust.SuiteKinds.ForProduct(p)) ? $"'{p}' is not a server that joins"
         : r.Group is { } g && !GroupPattern().IsMatch(g) ? "the group is not letters, digits and . _ -, up to 64"
         : r.InstanceId is not { } i || !IdPattern().IsMatch(i) ? "the instance id is missing or not valid (letters, digits and . _ : -, up to 64)"
         : r.Name is { } n && (n.Length > 100 || n.Any(char.IsControl)) ? "the name is too long or has control characters"

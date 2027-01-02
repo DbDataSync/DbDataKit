@@ -205,7 +205,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     /// <summary>
     /// A machine's join: the token is found by its verifier and checked (proof, unused, not ended, not cancelled, made for a machine), every service the
     /// host names must be one the token names with the same group, the host must join as the machine the token names, and only then is the token spent.
-    /// The host is issued its suite certificate (<c>dbdatakit:host::&lt;host id&gt;</c>, naming the token's machine) by <paramref name="suite"/>, whose
+    /// The host is issued its suite certificate (<c>spiffe://&lt;trust domain&gt;/host/&lt;host id&gt;</c>, naming the token's machine) by <paramref name="suite"/>, whose
     /// root the host pinned and the proof is made over, which refuses a machine that holds a host's certificate already; once issued, the machine is
     /// recorded, replacing a record with the same key or of the same machine.
     /// </summary>
@@ -257,7 +257,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         DbDataKit.Trust.SuiteIssued issued;
         try
         {
-            issued = await suite.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Host, null, host.Id), [host.Machine], [],
+            issued = await suite.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(DbDataKit.Trust.SuiteName.Of(suite.TrustDomain, DbDataKit.Trust.SuiteKinds.Host, null, host.Id), [host.Machine], [],
                 Convert.FromBase64String(request.CertificateRequest!), DbDataKit.Trust.SuiteJoinClaim.HostJoin, JsonSerializer.Serialize(request, Json)), ct);
         }
         catch (Exception ex) when (ex is DbDataKit.Trust.SuiteIssueException or ArgumentException or FormatException)

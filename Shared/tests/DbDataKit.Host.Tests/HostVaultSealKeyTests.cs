@@ -16,7 +16,7 @@ public sealed class HostVaultSealKeyTests : IDisposable
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
     private const string Policy = "schema: trust-policy/1\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n    vault:\n      nodes: [{machine: m1.example.com}, {machine: m2.example.com, voter: false}]\n";
     private readonly string root = Directory.CreateTempSubdirectory("host-seal-").FullName;
-    private readonly SuiteRoot suiteRoot = SuiteRoot.Create("seal-test", Now.AddDays(-1));
+    private readonly SuiteRoot suiteRoot = SuiteRoot.Create("seal-test", Now.AddDays(-1), LocalSuiteIssuer.TestDomain);
     private readonly SuiteAuthority authority;
     private readonly SealConsole console = new();
 
@@ -112,7 +112,7 @@ public sealed class HostVaultSealKeyTests : IDisposable
     private (X509Certificate2 Certificate, ECDsa Key, string Id) Certificate(string id, params string[] machines)
     {
         var key = SuiteCredential.NewKey();
-        return (authority.Issue(SuiteCredential.Request(key), SuiteName.Of(SuiteKinds.Host, null, id), machines, [], Now), key, id);
+        return (authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, id), machines, [], Now), key, id);
     }
 
     private async Task<(HostVaultSealKey Seal, HostVaultSecrets Secrets)> HostAsync((X509Certificate2 Certificate, ECDsa Key, string Id) host, List<IssuedCertificate> issued,

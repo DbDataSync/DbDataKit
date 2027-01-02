@@ -36,10 +36,10 @@ public sealed class RunnerVaultSecretsTests : IDisposable
     {
         // the runner's suite certificate, and two vault nodes of the zone main, each a fake serving a suite certificate of the kind vault
         using var suite = new LocalSuiteIssuer();
-        using var credential = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "main", "runner-1"));
+        using var credential = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "main", "runner-1"));
         using var runner = credential.WithKey();
-        using var copyNode = suite.Peer(SuiteName.Of(SuiteKinds.Vault, "main", "node-1"), "127.0.0.1");
-        using var fileNode = suite.Peer(SuiteName.Of(SuiteKinds.Vault, "main", "node-2"), "127.0.0.1");
+        using var copyNode = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "main", "node-1"), "127.0.0.1");
+        using var fileNode = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "main", "node-2"), "127.0.0.1");
         await using var copyVault = await FakeVault.StartAsync(https: true, copyNode.WithKey());
         copyVault.TrustCertificate(runner).Put("secret", "db/orders", new Dictionary<string, string> { ["password"] = "from-the-copy" });
         await using var fileVault = await FakeVault.StartAsync(https: true, fileNode.WithKey());

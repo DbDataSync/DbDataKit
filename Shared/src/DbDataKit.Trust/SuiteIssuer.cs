@@ -35,6 +35,9 @@ public interface ISuiteIssuer
     /// <summary>The SHA-256 of the suite's root certificate.</summary>
     string RootFingerprint { get; }
 
+    /// <summary>The suite's trust domain, which the root carries: every name a join is issued for is in it.</summary>
+    string TrustDomain { get; }
+
     /// <summary>The suite's root certificate, PEM, which the console's listener for peers gives anyone (<see cref="SuiteRootPin.RootPath"/>).</summary>
     string RootPem { get; }
 
@@ -64,10 +67,13 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     private long _keyList = 1;
     private IReadOnlyList<PolicyPublisher> _publishers = [];
 
-    public LocalSuiteIssuer(string? consoleThumbprint = null, TimeProvider? clock = null)
+    /// <summary>The trust domain of the roots a test's issuer makes, unless it names another.</summary>
+    public const string TestDomain = "suite.test";
+
+    public LocalSuiteIssuer(string? consoleThumbprint = null, TimeProvider? clock = null, string trustDomain = TestDomain)
     {
         _clock = clock ?? TimeProvider.System;
-        _root = SuiteRoot.Create("local", _clock.GetUtcNow());
+        _root = SuiteRoot.Create("local", _clock.GetUtcNow(), trustDomain);
         Authority = _root.MakeAuthority(_clock.GetUtcNow());
         ConsoleThumbprint = consoleThumbprint;
     }
@@ -92,6 +98,12 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     private string? Current => _publishers.LastOrDefault(p => !p.Retired)?.KeyId;
 
     public string RootFingerprint => Authority.Fingerprint;
+
+    /// <summary>The suite's trust domain, which the root carries.</summary>
+    public string TrustDomain => Authority.TrustDomain;
+
+    /// <summary>The name of a peer of this suite: <see cref="SuiteName.Of"/> in its trust domain.</summary>
+    public SuiteName Name(string kind, string? group, string instance) => SuiteName.Of(TrustDomain, kind, group, instance);
 
     public string RootPem => Authority.Root.ExportCertificatePem();
 

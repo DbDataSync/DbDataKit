@@ -2714,6 +2714,21 @@ Each item below used to get a message of its own naming what replaced it. It now
 
 - **New: a Sync table mapping may list several sources and declare a `sourceColumn`.** Each source is a connection with its own schema and table, and an optional `name` (the connection's name when left out). Every row gets its source's name in the source column, which leads the target's key; a pass of one source replaces only that source's rows, and each source keeps its own position. The sync project's mapping page has a Sources card to add and name them, and the Runner's `preview` and `try-strategy` tasks take a `source` input. A source with no position loads in the pass itself, with the mapping's Bulk Load reader, from a position captured before it is read; no Bulk Load batch is queued for it. A mapping of several sources with no `sourceColumn`, or with `defaultSegmenting`, is refused when it is saved, naming the mapping. What to do: nothing for a mapping of one source (`DbDataSync/docs/replication-concepts.md`, "Many sources into one table").
 
+## Peers are named in SPIFFE's form
+
+- **Changed, a clean break: a trusted suite peer's certificate names it `spiffe://<trust domain>/<kind>/<group>/<instance>`**, such as
+  `spiffe://suite.example.com/runner/eu/runner-1`, in place of `dbdatakit:runner:eu:runner-1`; a console, a host and a Workspace have no group
+  segment (`spiffe://suite.example.com/console/console-1`). The names change everywhere they appear: the signer's protocol and records, the
+  published policy's issued and revocation lists, the console's `instances.yaml` (`peer:`), the host API's `config` answer, link books, OpenBao's
+  certificate roles (`allowed_uri_sans: spiffe://suite.example.com/runner/eu/*`) and the vault's audit search. A certificate, a signer's records or
+  an `instances.yaml` entry with a name of the earlier form is refused, with a message that names it. What to do: set the install up again and join
+  each server and each machine again. This release also brings the key list ("Replaced keys are refused" above), so it is done once.
+- **New: the trust domain.** The administrator names it in `host.yaml` on the console's machine (`signer: { trust_domain: suite.example.com }`)
+  before the signer's first start; without it the signer makes one (`dbdatakit-7f3a9c21e0b4`). The signer writes it into the suite's root, and it
+  never changes. What to do: add `signer.trust_domain` before setting the install up again if you want a name of your own.
+- **Changed: a Runner or a Gateway that joins with no group is in the group `main`**, the group its settings already default to, and the console
+  lists it there. What to do: nothing.
+
 ## A change to a served model that breaks what people saved is held until it is confirmed
 
 - **New: a Gateway holds a publish, activation, switch, rollback or retirement of a semantic or entity model that drops or retypes a member something uses.** It answers 409, code `compatibility`, with the published definitions that use it (`findings`) and the saved dashboards, reports and queries counted per member (`saved_readers`). The same call with `confirm_compatibility: true` goes ahead. What to do: a script that publishes or removes a model sends the confirmation when it means to break its readers.
