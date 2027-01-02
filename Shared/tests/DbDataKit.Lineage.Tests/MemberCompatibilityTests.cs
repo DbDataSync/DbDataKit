@@ -40,7 +40,7 @@ public sealed class MemberCompatibilityTests
     public void A_published_definition_that_names_the_member_or_names_none_is_a_finding()
     {
         var reference = GatewayNodes.DefinitionReference(DefinitionKindNames.SemanticModel, "finance");
-        PackageNode Node(string name, params string[] attributes) => new(new PackageNodeKey("sales", "page", name), [], [], NodeReports.None, [new(reference, attributes)]);
+        PackageNode Node(string name, params string[] attributes) => new(new PackageNodeKey("sales", NodeKinds.Page, name), [], [], NodeReports.None, [new(reference, attributes)]);
         var findings = MemberCompatibility.Published(DefinitionKindNames.SemanticModel, "finance", Dropped,
             [("a", Node("a", "revenue")), ("b", Node("b")), ("c", Node("c", "region"))]);
 

@@ -74,14 +74,14 @@ public class LineageIdentityTests
         Assert.Equal("duckdb:///C:/data/shop.duckdb.main.orders", Id(Sql(EngineNames.DuckDb, null, null, "C:\\data\\shop.duckdb"), "main", "orders"));
         Assert.Equal("postgres://db/orders", Id(Sql(EngineNames.Postgres, "db"), null, "orders"));
         Assert.Equal("dbdatakit://build-1a2b/model/marts.orders", LineageIdentity.SuiteObject("build-1a2b", "model", "marts.orders"));
-        Assert.Equal("dbdatakit://sales-eu/build-model/sales-dw/fct_orders", LineageIdentity.SuiteObject("sales-eu", "build-model", "sales-dw", "fct_orders"));
+        Assert.Equal("dbdatakit://sales-eu/build-model/sales-dw/fct_orders", LineageIdentity.SuiteObject("sales-eu", NodeKinds.BuildModel, "sales-dw", "fct_orders"));
         Assert.Equal("gateway-1", LineageIdentity.ImplicitDeployment("gateway-1"));
         Assert.Equal("gateway-1~test", LineageIdentity.ImplicitDeployment("gateway-1", "test"));
         Assert.True(LineageIdentity.TryPackageReference("masters/entity-model:customers", out var project, out var kind, out var name));
-        Assert.Equal(("masters", "entity-model", "customers"), (project, kind, name));
+        Assert.Equal(("masters", NodeKinds.EntityModel, "customers"), (project, kind, name));
         Assert.False(LineageIdentity.TryPackageReference("dbdatakit://g/entity-model/customers", out _, out _, out _));
         Assert.True(LineageIdentity.TrySuiteObject("dbdatakit://g~prod/entity-model/model-sales/sales", out var deployment, out var suiteKind, out var rest));
-        Assert.Equal(("g~prod", "entity-model", "model-sales/sales"), (deployment, suiteKind, rest));
+        Assert.Equal(("g~prod", NodeKinds.EntityModel, "model-sales/sales"), (deployment, suiteKind, rest));
         Assert.False(LineageIdentity.TrySuiteObject("sqlserver://sql01/crm.dbo.orders", out _, out _, out _));
         Assert.False(LineageIdentity.TrySuiteObject("dbdatakit://g/entity-model", out _, out _, out _));
         Assert.False(LineageIdentity.TryPackageReference("postgres://db/orders", out _, out _, out _));
