@@ -71,7 +71,7 @@ public static class CompatibilityCheck
             {
                 var now = written.GetValueOrDefault(table);
                 string? next = now is not null && now.TryGetValue(column, out var t) ? t : null;
-                if (next is not null && string.Equals(Normal(next), Normal(type), StringComparison.Ordinal)) continue;
+                if (next is not null && TypeChanges.KeepsReaders(type, next)) continue;
                 if (!changed.TryGetValue(table, out var list)) changed[table] = list = [];
                 list.Add((column, next is null ? ColumnChanges.Removed : ColumnChanges.Retyped, type, next));
             }
@@ -213,9 +213,6 @@ public static class CompatibilityCheck
         var name = ShortName(table);
         return name[(name.LastIndexOf('.') + 1)..];
     }
-
-    // a type compared without case and spaces: "numeric(18, 2)" and "NUMERIC(18,2)" are one type
-    private static string Normal(string type) => string.Concat(type.Where(c => !char.IsWhiteSpace(c))).ToLowerInvariant();
 
     private static Dictionary<string, Dictionary<string, string>> Columns(IEnumerable<DependencyNode> nodes)
     {

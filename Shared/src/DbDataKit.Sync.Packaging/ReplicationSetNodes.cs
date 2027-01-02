@@ -67,7 +67,7 @@ internal static class ReplicationSetNodes
             writes.Add(new TableWrite(package.Dataset(connection, target.Schema, target.Table).ToString(), [.. columns.Select(c => new WrittenColumn(c.Name, c.Type))], key));
         }
 
-        return new PackageNode(new PackageNodeKey(package.Project, SyncLineage.MappingNodeKind, $"{task.Name}/{mapping.Name}"),
+        return new PackageNode(new PackageNodeKey(package.Project, NodeKinds.SyncMapping, $"{task.Name}/{mapping.Name}"),
             [.. reads.Select(r => new TableRead(r.Key, r.Value))], writes, new NodeReports(Job: job));
     }
 

@@ -385,6 +385,79 @@ public sealed class SchedulerTests
     }
 
     [Theory, MemberData(nameof(Engines))]
+    public async Task A_run_with_a_value_for_an_input_that_waits_is_queued_behind_the_running_run_and_starts_when_it_ends(string engine)
+    {
+        using var h = new SchedulerHarness(engine);
+        var job = Def("job") with { Inputs = [new TaskInput("names", ProgressType.Json, WaitForRunning: true)] };
+        h.Activate(Manifest(Package, job), "1");
+        var releases = new System.Collections.Concurrent.ConcurrentQueue<TaskCompletionSource>();
+        var runner = new FakeRunner(h.Database)
+        {
+            Behaviour = async (_, _) =>
+            {
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                releases.Enqueue(release);
+                await release.Task;
+                return new TaskEnd(TaskEndState.Succeeded);
+            },
+        };
+        var scheduler = h.NewScheduler(runner);
+        var task = new TaskRef(Package, Channel, "job");
+        var names = new Dictionary<string, string> { ["names"] = """["a"]""" };
+
+        var plain = scheduler.RunNow(task);
+        await scheduler.TickAsync();
+        await FakeStarted(h, runner, 1);
+        var first = scheduler.RunNow(task, names);
+        var second = scheduler.RunNow(task, names);
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Null(scheduler.RunNow(task));                                              // a run without a value is refused as before
+        Assert.Null(scheduler.RunNow(task, new Dictionary<string, string> { ["names"] = "" }));
+        await scheduler.TickAsync();
+        Assert.Single(runner.Requests);                                                   // they wait
+
+        foreach (var expected in new[] { 2, 3 })
+        {
+            Assert.True(releases.TryDequeue(out var release));
+            release!.SetResult();
+            await Until(() => h.Queue.ListInFlight(Owner).Count == 4 - expected, "the ended run's item to be finished", explain: h.Explain);
+            await scheduler.TickAsync();
+            await FakeStarted(h, runner, expected);
+            await scheduler.TickAsync();
+            Assert.Equal(expected, runner.Requests.Count);                                 // one at a time
+        }
+
+        Assert.True(releases.TryDequeue(out var last));
+        last!.SetResult();
+        await scheduler.WhenIdleAsync();
+        Assert.Equal(new Guid?[] { plain, first, second }, runner.Requests.Select(r => (Guid?)r.RunId));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_run_without_a_plain_run_going_holds_off_the_next_plain_run_until_it_ends(string engine)
+    {
+        using var h = new SchedulerHarness(engine);
+        h.Activate(Manifest(Package, Def("job") with { Inputs = [new TaskInput("names", ProgressType.Json, WaitForRunning: true)] }), "1");
+        var release = new TaskCompletionSource();
+        var runner = new FakeRunner(h.Database) { Behaviour = async (_, _) => { await release.Task; return new TaskEnd(TaskEndState.Succeeded); } };
+        var scheduler = h.NewScheduler(runner);
+        var task = new TaskRef(Package, Channel, "job");
+
+        var named = scheduler.RunNow(task, new Dictionary<string, string> { ["names"] = """["a"]""" });
+        await scheduler.TickAsync();
+        await FakeStarted(h, runner, 1);
+        var plain = scheduler.RunNow(task);
+        Assert.NotNull(plain);
+        await scheduler.TickAsync();
+        Assert.Single(runner.Requests);
+        release.SetResult();
+        await Until(() => h.Queue.ListInFlight(Owner).Count == 1, "the ended run's item to be finished", explain: h.Explain);
+        await Tick(scheduler);
+        Assert.Equal(new Guid?[] { named, plain }, runner.Requests.Select(r => (Guid?)r.RunId));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
     public async Task A_run_not_yet_started_follows_the_active_version(string engine)
     {
         using var h = new SchedulerHarness(engine);
