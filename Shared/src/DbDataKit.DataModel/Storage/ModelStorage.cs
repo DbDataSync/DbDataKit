@@ -31,12 +31,7 @@ public sealed record ExpandPlan(string Schema, IReadOnlyList<StructureStep> Stat
 /// One step of the contract of an instance's tables: <paramref name="Step"/> is what it does (<c>drop column territory.note</c>, <c>make territory.region required</c>), the text to run and its risk. A column that becomes required has the count of rows that have no value (<paramref name="NullCheck"/>),
 /// which must be zero; a column that is dropped is named in <paramref name="Table"/> and <paramref name="DroppedColumn"/>.
 /// </summary>
-public sealed record ContractStep(StructureStep Step, string? NullCheck = null, string? Table = null, string? DroppedColumn = null)
-{
-    public string Object => Step.Object;
-    public string Description => Step.Description;
-    public string Text => Step.Text;
-}
+public sealed record ContractStep(StructureStep Step, string? NullCheck = null, string? Table = null, string? DroppedColumn = null);
 
 /// <summary>
 /// What the contract step of expand-then-contract does to an instance's tables (plan 26 Z13b; plan 21 decision 4): the columns the model no longer has are dropped, the columns it requires and the table keeps nullable are made required.
@@ -320,7 +315,7 @@ public static class ModelStorage
     }
 
     private static string Hash(string schema, IReadOnlyList<ContractStep> steps) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(schema + "\n" + string.Join("\n", steps.Select(s => s.Text))))).ToLowerInvariant();
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(schema + "\n" + string.Join("\n", steps.Select(s => s.Step.Text))))).ToLowerInvariant();
 
     /// <summary>
     /// Runs a contract plan in one transaction, for the person who approved it: <paramref name="approvedHash"/> is the <see cref="ContractPlan.Hash"/> of the plan they read, and a plan that is not that one is refused, so what runs is what was reviewed. A column that
@@ -343,11 +338,11 @@ public static class ModelStorage
                     count.Transaction = transaction;
                     count.CommandText = step.NullCheck;
                     var missing = Convert.ToInt64(await count.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
-                    if (missing > 0) throw new StorageException($"{step.Description}: {missing} row{(missing == 1 ? " has" : "s have")} no value for it. Give them one first; nothing was changed.");
+                    if (missing > 0) throw new StorageException($"{step.Step.Description}: {missing} row{(missing == 1 ? " has" : "s have")} no value for it. Give them one first; nothing was changed.");
                 }
                 await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
-                command.CommandText = step.Text;
+                command.CommandText = step.Step.Text;
                 await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);

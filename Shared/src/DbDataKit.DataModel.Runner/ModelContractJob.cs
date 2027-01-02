@@ -57,7 +57,7 @@ public sealed class ModelContractJob : RunnerJob<ModelContractInput, NoProgress,
         // a run without the hash, or the runner's dry run, reads the plan; only a run with both the hash and the person's approval of the statements changes the tables
         var approve = Input.Approve.Trim();
         var report = new ModelContractReport(model.Name, schema, engine, plan.Hash, approve.Length == 0 || Run.DryRun, false,
-            [.. plan.Steps.Select(s => new ModelContractStep(s.Object, s.Description, s.Text, s.NullCheck is not null))], [.. plan.Blocked], [.. plan.Notes], dropped, RunnerProtocol.StatementsText(plan.Steps.Select(s => s.Text)));
+            [.. plan.Steps.Select(s => new ModelContractStep(s.Step.Object, s.Step.Description, s.Step.Text, s.NullCheck is not null))], [.. plan.Blocked], [.. plan.Notes], dropped, RunnerProtocol.StatementsText(plan.Steps.Select(s => s.Step.Text)));
 
         if (!report.DryRun)
         {
