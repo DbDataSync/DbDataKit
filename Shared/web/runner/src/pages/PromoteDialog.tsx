@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ErrorBanner } from '@dbdatakit/shell'
+import { CompatibilityWarning, compatibilityHold, ErrorBanner } from '@dbdatakit/shell'
 import { Modal } from './Dialogs'
 import { emptyPromoteForm, parseBindings, preflightRefused, promoteApi, promoteBlock, promoteBody, promotionText, targetServers, type ConsoleServer, type PromoteAnswer, type PromoteForm } from '../promote'
 
@@ -19,6 +19,8 @@ export interface PromoteDialogViewProps {
   onSend: () => void
   /** Sends the promotion again, confirming the errors its preflight found. */
   onConfirmPreflight: () => void
+  /** Sends the promotion again, confirming the compatibility warning: the readers the version breaks. */
+  onConfirmCompatibility?: () => void
   onCancel: () => void
 }
 
@@ -28,6 +30,7 @@ export function PromoteDialogView(p: PromoteDialogViewProps) {
   const set = (over: Partial<PromoteForm>) => p.onForm({ ...p.form, ...over })
   const target = p.servers.find((s) => s.id === p.form.to)
   const bindings = parseBindings(p.form.bindings)
+  const held = compatibilityHold(p.failure)
   return (
     <Modal label={`Promote ${p.name} to another runner`} testId="runner-promote-dialog" onCancel={p.onCancel}>
       <span className="hint">The same version is sent as you: the files the target already holds are not sent again, its signature travels and the target checks it against the keys it trusts. The target refuses a connection slot its channel does not bind and a dependency that is not active there, naming it. Each runner numbers its versions on its own.</span>
@@ -65,7 +68,7 @@ export function PromoteDialogView(p: PromoteDialogViewProps) {
       </label>
       {!bindings.ok && <div className="field-error" role="alert" data-testid="runner-promote-bindings-problem">{bindings.problem}</div>}
       {p.servers.length === 0 && <div className="empty" data-testid="runner-promote-none">The console manages no other runner to promote to.</div>}
-      <ErrorBanner error={p.failure} />
+      {held && p.onConfirmCompatibility ? <CompatibilityWarning held={held} busy={p.busy} onConfirm={p.onConfirmCompatibility} /> : <ErrorBanner error={p.failure} />}
       {preflightRefused(p.failure) && !p.busy && (
         <div className="row" style={{ gap: 8, marginTop: 8 }}>
           <span className="hint" data-testid="runner-promote-preflight-hint">The version stays staged and held in {p.form.toChannel}. Activate it anyway if these errors do not matter for this version; the Runner keeps your confirmation in its record of the activation.</span>
@@ -86,9 +89,10 @@ export function PromoteDialogView(p: PromoteDialogViewProps) {
 export function PromoteDialog({ here, name, channels, versions, from, version, onCancel, onDone }: { here: string; name: string; channels: string[]; versions: number[]; from?: string; version?: number; onCancel: () => void; onDone: () => void }) {
   const [form, setForm] = useState<PromoteForm>({ ...emptyPromoteForm, fromChannel: from ?? channels[0] ?? '', toChannel: from ?? channels[0] ?? '', version: version === undefined ? '' : String(version) })
   const servers = useQuery({ queryKey: ['console', 'servers'], queryFn: promoteApi.servers })
-  const send = useMutation({ mutationFn: (confirmPreflight: boolean) => promoteApi.promote({ ...promoteBody(here, name, form), ...(confirmPreflight ? { confirmPreflight } : {}) }), onSuccess: onDone })
+  const send = useMutation({ mutationFn: (confirm: { confirmPreflight?: boolean; confirmCompatibility?: boolean }) => promoteApi.promote({ ...promoteBody(here, name, form), ...confirm }), onSuccess: onDone })
   return (
     <PromoteDialogView name={name} servers={targetServers(servers.data ?? [], here)} channels={channels} versions={versions} form={form} busy={send.isPending} failure={send.error ?? servers.error} result={send.data ?? null}
-      onForm={(next) => { send.reset(); setForm(next) }} onSend={() => send.mutate(false)} onConfirmPreflight={() => send.mutate(true)} onCancel={onCancel} />
+      onForm={(next) => { send.reset(); setForm(next) }} onSend={() => send.mutate({})} onConfirmPreflight={() => send.mutate({ confirmPreflight: true })}
+      onConfirmCompatibility={() => send.mutate({ confirmCompatibility: true })} onCancel={onCancel} />
   )
 }

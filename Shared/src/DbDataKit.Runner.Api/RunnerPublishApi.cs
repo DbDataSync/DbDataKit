@@ -297,6 +297,16 @@ public static partial class RunnerPublishApi
                 Forward(publishing, context, caller(context), "POST", $"definitions/{kind}/{Esc(name)}/{Esc(act)}", optionalBody: true));
         }
 
+        // what a move of a package into a channel would break, without moving it: the console asks it before a move on a runner whose group is linked with Gateway groups, and checks the nodes those groups serve too
+        app.MapPost($"{root}/definitions/{Kind}/{{name}}/compatibility", async (string name, HttpContext context) =>
+        {
+            if (Deny(caller(context), ServerRole.Viewer) is { } denied) return denied;
+            var body = await ReadBodyAsync(context);
+            if (body.Error is { } bad) return bad;
+            try { return Results.Json(Compatibility(publishing, name, body.Json!)); }
+            catch (RunnerPublishException ex) { return Error(ex.Status, ex.Message); } // recovery: a question the body does not ask rightly is answered with its status and words
+        });
+
         // every kind the runner takes, with the publisher keys its policy names
         app.MapGet($"{root}/trust", Handler(context => Forward(publishing, context, caller(context), "GET", "trust", hasBody: false)));
 
@@ -309,6 +319,40 @@ public static partial class RunnerPublishApi
                     [RunnerPublishing.ChannelsSetting] = new JsonArray([.. publishing.GroupChannels.Select(c => (JsonNode)c)]), ["max_artifact_bytes"] = publishing.MaxArtifactBytes,
                     [RunnerPublishing.LimitsSetting] = LimitsJson(publishing.GroupLimits), ["limits_built_in"] = ValuesJson(DbDataKit.Runner.Execution.GroupLimits.BuiltIn),
                 }));
+    }
+
+    private const string Kind = RunnerPublishing.Kind;
+
+    /// <summary>
+    /// The answer of <c>POST definitions/integration/{name}/compatibility</c>: the body names the move as the move's own call does, <c>{"act": "publish", "channel", "manifest", "artifacts"}</c> (the files the runner holds already) or
+    /// <c>{"act": "activate" | "switch" | "rollback", "channel", "version"}</c>, and the answer is the package's nodes before and after it (<c>before</c>, <c>after</c>, as a lineage document's <c>definitions</c>), the <c>findings</c> against the nodes
+    /// of every channel the group serves, what could not be read (<c>problems</c>), and whether the version that would serve describes its nodes (<c>described</c>).
+    /// </summary>
+    private static JsonObject Compatibility(RunnerPublishing publishing, string name, JsonObject json)
+    {
+        var channel = Text(json, "channel") ?? DbDataKit.State.DefinitionStore.Production;
+        if (DbDataKit.Dialect.ReleaseChannelNames.ChannelNameProblem(channel) is { } notChannel) throw new RunnerPublishException(400, notChannel);
+        if (!Int(json, "version", out var version, out var problem)) throw new RunnerPublishException(400, problem!);
+        var head = publishing.Publisher.Head(Kind, name, channel);
+        var answer = Text(json, "act") switch
+        {
+            "publish" => Text(json, "manifest") is { } manifest
+                ? publishing.CompatibilityOf(name, channel, manifest, json["artifacts"] is JsonArray files
+                    ? [.. files.OfType<JsonObject>().Where(f => Text(f, "path") is not null && Text(f, "sha256") is not null).Select(f => new DbDataKit.State.ArtifactRef(Text(f, "path")!, Text(f, "sha256")!.ToLowerInvariant(), 0, null))]
+                    : [])
+                : throw new RunnerPublishException(400, "A publish names its manifest and artifacts, as the publish does."),
+            "activate" => head?.Staged is { } staged ? publishing.CompatibilityOf(name, channel, staged) : DbDataKit.Runner.Deployments.CompatibilityAnswer.Nothing,
+            "switch" => version is { } v ? publishing.CompatibilityOf(name, channel, v) : throw new RunnerPublishException(400, "A switch names its version."),
+            "rollback" => head?.Previous is { } previous ? publishing.CompatibilityOf(name, channel, previous) : DbDataKit.Runner.Deployments.CompatibilityAnswer.Nothing,
+            _ => throw new RunnerPublishException(400, "act is publish, activate, switch or rollback."),
+        };
+        return new JsonObject
+        {
+            ["name"] = name, ["channel"] = channel, ["described"] = answer.Described,
+            ["before"] = DbDataKit.Lineage.LineageJson.WriteDefinitions(answer.Before), ["after"] = DbDataKit.Lineage.LineageJson.WriteDefinitions(answer.After),
+            ["findings"] = DbDataKit.Lineage.CompatibilityJson.Write(answer.Findings),
+            ["problems"] = new JsonArray([.. answer.Problems.Select(p => (JsonNode)JsonValue.Create(p)!)]),
+        };
     }
 
     /// <summary>The route that allows a version to run outside the sandbox in a channel.</summary>

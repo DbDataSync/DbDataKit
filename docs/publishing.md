@@ -473,6 +473,12 @@ The tab reads `GET /api/deploys/01a2.../runs/<run>?step=provision-statements` un
 `"statements": "CREATE TABLE \"dbo\".\"orders\" (...)"`. The tab then reads `...?step=provision-applied` until the run ends, and shows each
 statement the run reports. A run of `provision` without `statements` is refused by the Runner.
 
+### A move that breaks a reader
+
+A publish, activation, switch or rollback of a Runner package that removes or retypes a column another definition reads is held with a warning naming each reader (409, code `compatibility`, with `findings`) until it is sent again with `confirm_compatibility: true` (`confirmCompatibility` in the console's promotion and deploy calls); a publish to stage is stored with a hold naming the readers in place of being refused.
+
+Every activation runs the check again, including a staged version that activates by itself once every runner has prepared it. For example, `erp-copy` version 2, which stops copying `amount`, is staged while nothing reads `amount`, so it is stored with no hold. While the runners prepare it, `sales-dw` is served with `fct_orders` reading `amount`. When the last runner reports version 2 ready, the activation finds `fct_orders`, leaves version 2 staged behind a hold naming it (the hold is in the channel's `staging` and in the package's events), and `prod` keeps serving version 1 until an administrator activates version 2 with `confirm_compatibility: true`. A staged version with no finding at that moment activates by itself as before. The Runner checks the readers of its own group; the console adds the readers of the Gateway groups linked with it before it relays the move. Both keep the confirmation in their audit and in the note of the move. How the check works and an example: [lineage.md](lineage.md#the-compatibility-check).
+
 ### A Build plan that drops a column a Gateway serves
 
 Before Build's `apply_plan` is queued, the console asks the Gateways linked with the Runner's group who reads the columns the plan takes away. A

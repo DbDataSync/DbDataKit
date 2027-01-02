@@ -90,7 +90,8 @@ export interface VersionIsolation { runs_as: 'suite' | 'sandboxed' | 'unsandboxe
 
 export interface VersionInfo { version: number; hash: string; published_by: string; published_at: string; note: string | null; depends_on: string[]; files: number; isolation?: VersionIsolation | null }
 
-export interface StagingInfo { channel: string; version: number; summary: string; all_ready: boolean; failed: { instance: string; error: string }[]; losses: string[]; needs_confirmation: boolean }
+/** `hold`: what the staged version waits for an administrator's activation for (a preflight, the readers a compatibility warning names); null or absent when it activates by itself. */
+export interface StagingInfo { channel: string; version: number; summary: string; all_ready: boolean; failed: { instance: string; error: string }[]; losses: string[]; needs_confirmation: boolean; hold?: string | null }
 
 export interface InstanceStagingStatus { instance: string; channel: string; version: number; state: string; error: string | null; note: string | null; has_losses: boolean; at: string; gone: boolean }
 
@@ -215,6 +216,8 @@ export interface ActivateRequest {
   losses?: string[]
   anyway?: boolean
   reason?: string
+  /** Go ahead although the move removes or retypes a column another definition reads, after the person read the warning (recorded in the audit and the move's note). */
+  confirm_compatibility?: boolean
 }
 
 interface TaskKey { package: string; channel: string; task: string }

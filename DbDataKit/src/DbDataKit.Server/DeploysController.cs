@@ -11,7 +11,7 @@ namespace DbDataKit.Server;
 /// <summary>The body of <c>POST api/deploys</c>: the build (Workspace server, workspace, project, draft, build), the target, and what the deploy of its kind takes (<see cref="DeployBuildRequest"/>); <c>previews</c> sends an app build as a preview of that instance, named <c>previewName</c> (by default <c>&lt;app&gt;-&lt;draft&gt;</c>), in <c>channel</c> (by default <c>dev</c>).</summary>
 public sealed record DeployBody(string? WorkspaceServer, string? Workspace, string? Project, string? Draft, string? Build, string? Target, string? Channel = null, bool Serve = false, int? ExpectedVersion = null,
     Dictionary<string, string>? Bind = null, string? DataSource = null, List<string>? Adopt = null, string? Model = null, string? Note = null, bool ConfirmPreflight = false, string? Previews = null, string? PreviewName = null,
-    string? PreviewInstance = null)
+    string? PreviewInstance = null, bool ConfirmCompatibility = false)
 {
     /// <summary>What a body that still names <c>previewInstance</c> is told: read as a deploy of a version, it would publish a preview to production.</summary>
     public const string PreviewInstanceGone = "\"previewInstance\" is not read: a preview is an instance of its own. Name the instance it previews as \"previews\", and optionally the preview's \"previewName\" and \"channel\".";
@@ -21,7 +21,7 @@ public sealed record DeployBody(string? WorkspaceServer, string? Workspace, stri
 public sealed record DeployHandoverBody(string? Gateway, List<string>? Clients = null);
 
 /// <summary>The body of <c>POST api/deploys/{id}/activate</c>: whether the person confirms the errors the preflight found (the Runner keeps the confirmation with the activation).</summary>
-public sealed record DeployActivateBody(bool Confirm = false);
+public sealed record DeployActivateBody(bool Confirm = false, bool ConfirmCompatibility = false);
 
 /// <summary>
 /// The body of <c>POST api/deploys/{id}/runs</c>: the task, its inputs (names and text values), whether the version the channel serves runs it (<c>served</c>) rather than the version the deploy staged, and whether the call waits for
@@ -99,7 +99,7 @@ public sealed class DeploysController(DeployOperations operations, ConsoleDeploy
 
         var input = OperationActions.Input(("workspace_server", body.WorkspaceServer), ("workspace", body.Workspace), ("project", body.Project), ("draft", body.Draft), ("build", body.Build), ("target", body.Target), ("channel", body.Channel),
             ("serve", body.Serve), ("expected_version", body.ExpectedVersion), ("bind", body.Bind is null ? null : JsonSerializer.SerializeToNode(body.Bind)), ("model", body.Model), ("note", body.Note),
-            ("confirm_preflight", body.ConfirmPreflight));
+            ("confirm_preflight", body.ConfirmPreflight), ("confirm_compatibility", body.ConfirmCompatibility));
         return await RunAsync<DeployCreated>(operations.Create, input, done =>
         {
             // a preflight still running is not a refusal: the version is staged and waits, and the person activates it once the run has ended
@@ -187,7 +187,7 @@ public sealed class DeploysController(DeployOperations operations, ConsoleDeploy
     [HttpPost("{id}/activate")]
     [DisableRequestTimeout]   // waits for the Runner's instances to have the staged version ready
     public Task<IActionResult> Activate(string id, [FromBody] DeployActivateBody? body, CancellationToken ct) =>
-        RunAsync<DeployActivated>(operations.Activate, OperationActions.Input(("deploy", id), ("confirm", body?.Confirm ?? false)),
+        RunAsync<DeployActivated>(operations.Activate, OperationActions.Input(("deploy", id), ("confirm", body?.Confirm ?? false), ("confirm_compatibility", body?.ConfirmCompatibility ?? false)),
             activated => StatusCode(activated.Activation == "waiting" ? 202 : 200, Json(activated)), ct);
 
     [HttpPost("{id}/contract")]

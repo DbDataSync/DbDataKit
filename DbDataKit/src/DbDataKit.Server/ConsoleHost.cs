@@ -235,7 +235,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleChannelConnections>();   // a connection put on a Runner for a channel as the signed-in person: its login, its copy, the bind of a package's slot
         builder.Services.AddSingleton<ConsoleDraftBindingTest>();   // the Runner's test of a draft's connection slot in a channel, asked as the signed-in person; no version is needed
         builder.Services.AddSingleton<ConsoleBindingCompare>();   // plan 27a IX25: compare, adopt and publish of bindings and connections against a Runner or a Gateway, and the combined posture list
-        builder.Services.AddSingleton<ConsolePromotions>();   // plan 30 PB06: a package promoted from one runner group to another as the signed-in person
+        builder.Services.AddSingleton<ConsolePromotions>();
+        builder.Services.AddSingleton<ConsoleCompatibility>();   // the compatibility check of a move relayed to a Runner linked with Gateway groups   // plan 30 PB06: a package promoted from one runner group to another as the signed-in person
         builder.Services.AddSingleton<ConsoleDeploys>();
         builder.Services.AddSingleton<ConsoleServedPromotions>();   // a promotion that puts a Runner package in service as a deploy does: the preflight and the Runner's activation checks before production
         builder.Services.AddSingleton<ConsolePreviewRetirement>();   // a draft's previews retired when its merge or abandon is relayed, as the person   // the deploy of a build from a Workspace server to a Runner or a Gateway, as the person, signed with the console's publisher key
@@ -298,6 +299,8 @@ public static class ConsoleHost
         repository = app.Services.GetRequiredService<ConsoleConfigRepository>();
         var previews = app.Services.GetRequiredService<ConsolePreviewRetirement>();
         app.Services.GetRequiredService<ConsoleRelay>().DraftEnded = (server, workspace, draft, person, ct) => previews.RetireAsync(server, workspace, draft, person, ct);
+        var compatibility = app.Services.GetRequiredService<ConsoleCompatibility>();
+        app.Services.GetRequiredService<ConsoleRelay>().MoveGuard = compatibility.GuardAsync;
         outbound.Audit.Target = new StateOutboundAudit(app.Services.GetRequiredService<AuditLog>(), ConsoleSettings.Product);
         ConsoleOutbound.KeepManaged(outbound.Gate, app.Services.GetRequiredService<InstanceRegistry>().All());
         // an undo or a commit of outbound.yml changed by hand is used at once

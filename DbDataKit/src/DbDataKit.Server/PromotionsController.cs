@@ -12,8 +12,9 @@ namespace DbDataKit.Server;
 /// <param name="Bindings">The target channel's own bindings (slot to the name of what it is bound to there, never a value), written before the version is published.</param>
 /// <param name="ConfirmEvaluation">For an agent: promote it although its evaluation is below the target channel's minimum or it was never evaluated, after the person read the warning.</param>
 /// <param name="ConfirmPreflight">For a package served in a production channel: activate it although its preflight found errors, after the person read them.</param>
+/// <param name="ConfirmCompatibility">Go ahead although the version removes or retypes a column another definition reads, after the person read the warning (409, code <c>compatibility</c>).</param>
 public sealed record PromotionBody(string From, string To, string Name, string FromChannel, string ToChannel, int? Version = null, string? Mode = null, Dictionary<string, string>? Bindings = null, int? ExpectedVersion = null, string? Note = null, string? Kind = null,
-    bool ConfirmEvaluation = false, bool ConfirmPreflight = false);
+    bool ConfirmEvaluation = false, bool ConfirmPreflight = false, bool ConfirmCompatibility = false);
 
 /// <summary>
 /// The Promote action of the runner's Packages screen (plan 30 PB06): <c>POST api/promotions</c> sends a version of a package from one group to another as the signed-in person (<see cref="ConsolePromotions"/>): the files the target holds are not sent again,
@@ -44,6 +45,7 @@ public sealed class PromotionsController(ConsoleServedPromotions promotions) : C
         if (body.Mode is not (null or "serve" or "stage")) return BadRequest(new { error = "The mode is 'serve' or 'stage'." });
         try
         {
+            using var confirming = ConsoleCompatibility.Confirming(body.ConfirmCompatibility);
             var served = await promotions.PromoteAsync(body.From, body.To, new PromoteRequest(kind, body.Name, body.FromChannel, body.ToChannel, body.Version, body.Mode, body.Bindings, body.ExpectedVersion, body.Note), Person, ct,
                 body.ConfirmEvaluation, body.ConfirmPreflight);
             var (done, warning) = served.Promotion;

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, ErrorBanner, useModule, useReleaseChannels } from '@dbdatakit/shell'
+import { ApiError, CompatibilityWarning, compatibilityHold, ErrorBanner, useModule, useReleaseChannels } from '@dbdatakit/shell'
 import { projectKey, workspaceApi, type BuildDetail, type BuildSummary, type PublishOptions } from '../api'
 import { deployApi, deployBody, deployLine, deployPlace, deployTargets, hostedServer, type ActivateAnswer, type DeployAnswer } from '../deploys'
 import { adoptionRequest, BUILD_STATUS, buildBusy, buildButton, buildWord, diagnosticLine, makeLabel, notIsolated, publishedLine } from '../model'
@@ -73,14 +73,14 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
   const deployTo = deployTargets(servers.data ?? [], kinds.data?.find((k) => k.name === kind))
   const deploysKey = ['console', 'deploys', server, project, id, buildId]
   const deploys = useQuery({ queryKey: deploysKey, queryFn: () => deployApi.deploys({ ...deployPlace(server!, project, id), build: buildId }), enabled: server !== null })
-  const publish = useMutation<DeployAnswer, Error, { target: string; note: string; options: PublishOptions }>({
-    mutationFn: (p) => deployApi.deploy(deployBody({ ...deployPlace(server!, project, id), build: buildId }, p.target, p.note, p.options)),
+  const publish = useMutation<DeployAnswer, Error, { target: string; note: string; options: PublishOptions; confirmCompatibility?: boolean }>({
+    mutationFn: (p) => deployApi.deploy({ ...deployBody({ ...deployPlace(server!, project, id), build: buildId }, p.target, p.note, p.options), ...(p.confirmCompatibility ? { confirmCompatibility: true } : {}) }),
     // every read of this draft's deploys is asked again, not only this build's: the replication pages say which version a Runner has from them
     onSettled: () => client.invalidateQueries({ queryKey: ['console', 'deploys', server, project, id] }),
   })
   // a version served in production waits for its preflight: the deploy's answer (taken, or refused with 409) says what it found, and Activate goes on from there
-  const activate = useMutation<ActivateAnswer, Error, { deploy: string; confirm: boolean }>({
-    mutationFn: (a) => deployApi.activate(a.deploy, a.confirm),
+  const activate = useMutation<ActivateAnswer, Error, { deploy: string; confirm: boolean; confirmCompatibility?: boolean }>({
+    mutationFn: (a) => deployApi.activate(a.deploy, a.confirm, a.confirmCompatibility),
     onSettled: () => client.invalidateQueries({ queryKey: ['console', 'deploys', server, project, id] }),
   })
   const preflight = preflightOfPublish(publish.isSuccess ? publish.data : null, publish.isError ? publish.error : null)
@@ -174,7 +174,9 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
                 </>
               )}
             {publish.isPending && <div className="hint" data-testid="wsp-publish-progress">Publishing: the console reads the build from this server and sends it, as you, to the Runner or Gateway, which checks it and stores the version...</div>}
-            {publish.isError && <PublishFailure error={publish.error} />}
+            {publish.isError && (compatibilityHold(publish.error) && publish.variables
+              ? <CompatibilityWarning held={compatibilityHold(publish.error)!} busy={publish.isPending} onConfirm={() => publish.mutate({ ...publish.variables!, confirmCompatibility: true })} />
+              : <PublishFailure error={publish.error} />)}
             {publish.isSuccess && (
               <div data-testid="wsp-published" data-version={publish.data.deployed.version ?? publish.data.deploy.version ?? ''}>
                 <div className="empty" data-testid="wsp-published-line">{publishedLine(publish.data.deployed)}</div>
@@ -185,7 +187,9 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
               <>
                 <PreflightCard preflight={shownPreflight.preflight} busy={activate.isPending} onActivate={canWrite ? (confirm) => activate.mutate({ deploy: shownPreflight.deploy, confirm }) : undefined} />
                 {activate.data && <div className="hint" data-testid="wsp-preflight-activated">{activate.data.message}</div>}
-                <ErrorBanner error={activate.error} />
+                {compatibilityHold(activate.error) && activate.variables
+                  ? <CompatibilityWarning held={compatibilityHold(activate.error)!} busy={activate.isPending} onConfirm={() => activate.mutate({ ...activate.variables!, confirmCompatibility: true })} />
+                  : <ErrorBanner error={activate.error} />}
               </>
             )}
           </>
