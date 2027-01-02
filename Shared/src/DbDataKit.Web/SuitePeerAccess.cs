@@ -147,8 +147,8 @@ public sealed class SuiteAccess(SuiteTrustFolder folder, Func<HttpContext, PeerA
 /// <summary>
 /// The console a server takes tokens from: a token's key is the management key its header carries, which the policy key of the server's key list
 /// signed for an hour and which names the token's issuer (<see cref="ManagementKey"/>), and the most the console may grant here is the role ceiling of
-/// the join token this server joined with, which its own suite certificate carries. A server that holds no root, no key list or no certificate takes
-/// no token.
+/// the join token this server joined with, which the signed policy it holds lists by its name (<see cref="PublishedPolicy.CeilingOf"/>). A server that
+/// holds no root, no key list or no certificate takes no token, and one whose policy lists no ceiling for it takes none above no role.
 /// Design: docs/suite-trust.md#the-consoles-management-key
 /// </summary>
 public sealed class PolicyConsoles(SuiteTrustFolder folder, TimeProvider? clock = null) : ITrustedTokenIssuers
@@ -187,9 +187,16 @@ public sealed class PolicyConsoles(SuiteTrustFolder folder, TimeProvider? clock 
         return new TrustedTokenIssuer(clientId, Name, key.PublicKey, ceiling);
     }
 
+    // the server's own ceiling, as the signed policy it holds lists it by the name its certificate carries: none with no certificate, and empty (so no
+    // token is taken) with no policy, one that does not read, or no entry for the name
     private ServerRole? Ceiling()
     {
         using var own = folder.Certificate();
-        return own is not null && ServerRoles.TryParse(SuiteCertificates.CeilingOf(own), out var ceiling) ? ceiling : null;
+        if (own is null || SuiteCertificates.NameOf(own) is not { } name) return null;
+        PublishedPolicy? policy;
+        try { policy = folder.Policy(); }
+        // recovery: a policy that does not read lists no ceiling, so the server takes no token of the console until it holds one that does
+        catch (PublishedPolicyException) { return ServerRole.None; }
+        return policy is not null && ServerRoles.TryParse(policy.CeilingOf(name), out var ceiling) ? ceiling : ServerRole.None;
     }
 }

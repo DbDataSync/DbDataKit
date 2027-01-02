@@ -175,7 +175,7 @@ public sealed class PolicyPartsTests : IDisposable
     {
         var folder = new SuiteTrustFolder(_folder, new FileSuiteKeys(Path.Combine(_folder, "key.pem")));
         var key = SuiteCredential.NewKey();
-        using var certificate = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Gateway, "main", "gw-1"), ["gw-1.example.com"], [], Now);
+        using var certificate = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Gateway, "main", "gw-1"), ["gw-1.example.com"], Now);
         await folder.KeepAsync(key, certificate, _authority.Issuing, _authority.Root);
         var policy = TrustPolicy.Read(Policy, "trust-policy.yaml");
         string Part(string part, long number) =>

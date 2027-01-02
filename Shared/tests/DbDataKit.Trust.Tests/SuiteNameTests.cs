@@ -82,9 +82,9 @@ public sealed class SuiteNameTests : IDisposable
     {
         var name = Sample(kind);
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var certificate = _authority.Issue(SuiteCredential.Request(key), name, ["node-1.example.com"], kind == SuiteKinds.Gateway ? ["admin"] : [], Now);
+        using var certificate = _authority.Issue(SuiteCredential.Request(key), name, ["node-1.example.com"], Now);
         var uris = UrisOf(certificate);
-        Assert.Equal(name.ToString(), uris[0]);
+        Assert.Equal([name.ToString()], uris);
         Assert.Equal(System.Text.Encoding.ASCII.GetBytes(name.ToString()), System.Text.Encoding.ASCII.GetBytes(uris[0]));
         Assert.Equal(name, SuiteCertificates.NameOf(certificate));
         // the root carries its trust domain with no trailing slash
@@ -92,38 +92,39 @@ public sealed class SuiteNameTests : IDisposable
     }
 
     [Fact]
-    public void A_certificate_with_two_names_or_a_uri_of_another_scheme_is_refused()
+    public void A_certificate_with_a_second_uri_of_any_scheme_is_refused()
     {
         var name = Sample(SuiteKinds.Runner).ToString();
         using (var two = SelfSigned(name, Sample(SuiteKinds.Gateway).ToString()))
         {
             Assert.Null(SuiteCertificates.ReadName(two, out var problem));
-            Assert.Contains("exactly one name", problem);
+            Assert.Contains("carries exactly one, its name", problem);
         }
         using (var other = SelfSigned(name, "https://evil.example/x"))
             Assert.Null(SuiteCertificates.ReadName(other, out _));
-        using (var ceilings = SelfSigned(name, "dbdatakit-ceiling:admin", "dbdatakit-ceiling:viewer"))
-            Assert.Null(SuiteCertificates.ReadName(ceilings, out _));
+        // the role ceiling an earlier release wrote as a second URI makes the certificate one no peer takes
         using (var withCeiling = SelfSigned(name, "dbdatakit-ceiling:admin"))
         {
-            Assert.Equal(name, SuiteCertificates.ReadName(withCeiling, out _)?.ToString());
-            Assert.Equal(["admin"], SuiteCertificates.CeilingOf(withCeiling));
+            Assert.Null(SuiteCertificates.ReadName(withCeiling, out var problem));
+            Assert.Contains("dbdatakit-ceiling:admin", problem);
         }
+        using (var one = SelfSigned(name))
+            Assert.Equal(name, SuiteCertificates.ReadName(one, out _)?.ToString());
     }
 
     [Fact]
     public void The_authority_refuses_a_name_of_another_trust_domain_and_a_peer_compares_the_domain_exactly()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        Assert.Throws<SuiteIssueException>(() => _authority.Issue(SuiteCredential.Request(key), Sample(SuiteKinds.Runner, "other.test"), [], [], Now));
-        Assert.Throws<SuiteIssueException>(() => _authority.Issue(SuiteCredential.Request(key), Sample(SuiteKinds.Runner, "suite.test.evil"), [], [], Now));
-        using var issued = _authority.Issue(SuiteCredential.Request(key), Sample(SuiteKinds.Runner), [], [], Now);
+        Assert.Throws<SuiteIssueException>(() => _authority.Issue(SuiteCredential.Request(key), Sample(SuiteKinds.Runner, "other.test"), [], Now));
+        Assert.Throws<SuiteIssueException>(() => _authority.Issue(SuiteCredential.Request(key), Sample(SuiteKinds.Runner, "suite.test.evil"), [], Now));
+        using var issued = _authority.Issue(SuiteCredential.Request(key), Sample(SuiteKinds.Runner), [], Now);
         Assert.True(new SuitePeers(_authority.Root, () => [_authority.Issuing], clock: new FixedClock(Now)).Check(issued).Ok);
 
         // a second suite's root, even one a vault once trusted, issues names its peers and OpenBao's roles do not take
         using var otherRoot = SuiteRoot.Create("console-other", Now.AddDays(-1), "other.test");
         using var other = otherRoot.MakeAuthority(Now);
-        using var stranger = other.Issue(SuiteCredential.Request(key), Sample(SuiteKinds.Runner, "other.test"), [], [], Now);
+        using var stranger = other.Issue(SuiteCredential.Request(key), Sample(SuiteKinds.Runner, "other.test"), [], Now);
         Assert.False(new SuitePeers(_authority.Root, () => [_authority.Issuing], clock: new FixedClock(Now)).Check(stranger).Ok);
         Assert.False(OpenBaoGlob(TrustZoneVault.AnyInstance(Domain, SuiteKinds.Runner, "eu"), Sample(SuiteKinds.Runner, "other.test").ToString()));
         Assert.False(OpenBaoGlob(TrustZoneVault.AnyInstance(Domain, SuiteKinds.Runner, "eu"), Sample(SuiteKinds.Runner, "suite.test.evil").ToString()));

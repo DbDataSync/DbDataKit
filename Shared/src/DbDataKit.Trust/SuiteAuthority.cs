@@ -264,12 +264,11 @@ public sealed class SuiteAuthority : IDisposable
 
     /// <summary>
     /// A certificate for <paramref name="name"/> over the public key of <paramref name="signingRequest"/> (a PKCS#10 request in DER, signed with that key):
-    /// the name as a URI (its SPIFFE ID), <paramref name="addresses"/> as DNS or IP names, <paramref name="ceiling"/> (the role names the join allowed; none for a peer
-    /// with no roles) as a second URI (<see cref="SuiteCertificates.CeilingScheme"/>), client and server use, valid for <see cref="SuiteCredential.Lifetime"/> from <see cref="SuiteClock.Tolerance"/>
+    /// the name as its one URI (its SPIFFE ID), <paramref name="addresses"/> as DNS or IP names, client and server use, valid for <see cref="SuiteCredential.Lifetime"/> from <see cref="SuiteClock.Tolerance"/>
     /// before now and never past the issuing key. Throws <see cref="SuiteIssueException"/> for a request whose signature does not hold or whose key is
     /// not ECDSA P-256, and for a name of another trust domain than the root's.
     /// </summary>
-    public X509Certificate2 Issue(byte[] signingRequest, SuiteName name, IEnumerable<string> addresses, IReadOnlyList<string> ceiling, DateTimeOffset now)
+    public X509Certificate2 Issue(byte[] signingRequest, SuiteName name, IEnumerable<string> addresses, DateTimeOffset now)
     {
         if (name.Domain != TrustDomain) throw new SuiteIssueException($"{name} is not in the suite's trust domain {TrustDomain}");
         var asked = Read(signingRequest);
@@ -283,8 +282,7 @@ public sealed class SuiteAuthority : IDisposable
         foreach (var address in addresses.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase))
             if (IPAddress.TryParse(address.Trim('[', ']'), out var ip)) names.AddIpAddress(ip);
             else names.AddDnsName(address);
-        string[] uris = SuiteCertificates.CeilingUri(ceiling) is { } roles ? [name.ToString(), roles.OriginalString] : [name.ToString()];
-        request.CertificateExtensions.Add(SuiteCertificates.AlternativeNames(uris, names));
+        request.CertificateExtensions.Add(SuiteCertificates.AlternativeNames([name.ToString()], names));
 
         var end = now.Add(SuiteCredential.Lifetime);
         if (end > Issuing.NotAfter) end = Issuing.NotAfter;
@@ -315,39 +313,34 @@ public static class SuiteCertificates
     public const string ClientAuth = "1.3.6.1.5.5.7.3.2";
 
     /// <summary>
-    /// The URI the policy key's certificate carries, and the scheme of the URI that carries a peer's role ceiling (<c>dbdatakit-ceiling:admin,operator</c>).
-    /// Both are names in the subject alternative name rather than private object ids: an id under the UUID arc (2.25) has an arc wider than 32 bits,
-    /// which Windows cannot turn into text, so reading such a certificate's extensions throws there.
+    /// The URI the policy key's certificate carries: a name in the subject alternative name rather than a private object id, because an id under the
+    /// UUID arc (2.25) has an arc wider than 32 bits, which Windows cannot turn into text, so reading such a certificate's extensions throws there.
     /// Design: docs/suite-trust.md#a-trusted-suite-peers-certificate
     /// </summary>
     public const string PolicyKey = "dbdatakit-policy:key";
 
-    /// <inheritdoc cref="PolicyKey"/>
-    public const string CeilingScheme = "dbdatakit-ceiling";
-
     private const string SubjectAlternativeName = "2.5.29.17";
 
-    /// <summary>The suite name a certificate carries; null when it carries none, or any URI but its name and its ceiling (<see cref="ReadName"/>).</summary>
+    /// <summary>The suite name a certificate carries; null when it carries none, or any URI but its name (<see cref="ReadName"/>).</summary>
     public static SuiteName? NameOf(X509Certificate2 certificate) => ReadName(certificate, out _);
 
     /// <summary>
-    /// The suite name a certificate carries, or null with why it carries none. A suite certificate carries exactly one name, its SPIFFE ID, and at
-    /// most one role ceiling (<see cref="CeilingScheme"/>); a certificate with any other URI, of any scheme, is refused, and so is one that names a
-    /// peer the way an earlier release did.
+    /// The suite name a certificate carries, or null with why it carries none. A suite certificate carries exactly one URI, its SPIFFE ID, as
+    /// SPIFFE's X.509 rule asks; a certificate with any other URI, of any scheme, is refused, and so is one that names a peer the way an earlier
+    /// release did. A peer's role ceiling is in the signed policy, by its name (<see cref="PublishedPolicy.CeilingOf"/>).
     /// </summary>
     public static SuiteName? ReadName(X509Certificate2 certificate, out string? problem)
     {
         List<string> uris;
         try { uris = [.. Uris(certificate)]; }
         catch (AsnContentException) { problem = "its certificate's names cannot be read"; return null; }
-        var names = uris.Where(u => !u.StartsWith(CeilingScheme + ":", StringComparison.Ordinal)).ToList();
-        if (names.Count == 0) { problem = "its certificate names no peer of the suite"; return null; }
-        if (names.Count > 1 || uris.Count - names.Count > 1)
+        if (uris.Count == 0) { problem = "its certificate names no peer of the suite"; return null; }
+        if (uris.Count > 1)
         {
-            problem = $"its certificate carries the URIs {string.Join(", ", uris)}, and a suite certificate carries exactly one name and at most one role ceiling";
+            problem = $"its certificate carries the URIs {string.Join(", ", uris)}, and a suite certificate carries exactly one, its name";
             return null;
         }
-        var name = SuiteName.Read(names[0], out var why);
+        var name = SuiteName.Read(uris[0], out var why);
         problem = name is null ? "its certificate names no peer of the suite: " + why : null;
         return name;
     }
@@ -372,25 +365,6 @@ public static class SuiteCertificates
             list.AddRange(extension.EnumerateIPAddresses().Select(a => a.ToString()));
         }
         return list;
-    }
-
-    /// <summary>The role names of the ceiling the certificate carries (the join's); empty when it carries none.</summary>
-    public static IReadOnlyList<string> CeilingOf(X509Certificate2 certificate)
-    {
-        List<string> uris;
-        try { uris = [.. Uris(certificate).Where(u => u.StartsWith(CeilingScheme + ":", StringComparison.Ordinal))]; }
-        catch (AsnContentException) { return []; }
-        return uris.Count == 1 ? [.. uris[0][(CeilingScheme.Length + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries)] : [];
-    }
-
-    // the ceiling as one URI, the role names separated by commas; none for a peer with no roles
-    internal static Uri? CeilingUri(IReadOnlyList<string> roles)
-    {
-        if (roles.Count == 0) return null;
-        foreach (var role in roles)
-            if (role.Length == 0 || !role.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
-                throw new ArgumentException($"'{role}' is not a role name: a role name is letters, digits, '-' and '_'.", nameof(roles));
-        return new Uri(CeilingScheme + ":" + string.Join(',', roles));
     }
 
     /// <summary>

@@ -21,6 +21,8 @@ export interface RunRecord {
   isolation_label?: string | null
   /** Who allowed an unsandboxed run and when, or why it ran unsandboxed. */
   isolation_note?: string | null
+  /** The run that started this one and waited for it; null for a run a schedule, a trigger or a person started. */
+  parent_run?: string | null
 }
 
 import type { RunLogLine } from './logs'

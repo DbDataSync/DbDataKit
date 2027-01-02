@@ -5,7 +5,11 @@ namespace DbDataKit.Trust;
 /// <param name="Revoked">The revoked certificates of the peers the part names.</param>
 /// <param name="Certificates">The issued certificates of the peers the part names.</param>
 /// <param name="Proxies">The ODBC proxies the part names.</param>
-public sealed record PolicyPart(TrustPolicy Policy, IReadOnlyList<RevokedCertificate> Revoked, IReadOnlyList<IssuedCertificate> Certificates, IReadOnlyList<JoinedProxy> Proxies);
+public sealed record PolicyPart(TrustPolicy Policy, IReadOnlyList<RevokedCertificate> Revoked, IReadOnlyList<IssuedCertificate> Certificates, IReadOnlyList<JoinedProxy> Proxies)
+{
+    /// <summary>The role ceilings of the peers the part is for, by name (<see cref="PublishedPolicy.Ceilings"/>): a group's part holds only its own peers'.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Ceilings { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+}
 
 /// <summary>
 /// The part of the policy each peer is sent: a peer holds only what concerns its zones, so a peer of one DbDataKit security zone learns no rule,
@@ -46,8 +50,19 @@ public static class PolicyParts
         _ => new PeerSelector(kind, string.IsNullOrEmpty(group) ? null : group).ToString(),
     };
 
-    /// <summary>The part for <paramref name="key"/> (<see cref="KeyOf(SuiteName)"/>) of the policy and the lists the signer signs with it.</summary>
+    /// <summary>
+    /// The part for <paramref name="key"/> (<see cref="KeyOf(SuiteName)"/>) of the policy and the lists the signer signs with it; of
+    /// <paramref name="ceilings"/> (the peers' role ceilings by name) the part keeps those of the peers it is for.
+    /// </summary>
     public static PolicyPart For(string key, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, IReadOnlyList<IssuedCertificate> certificates,
+        IReadOnlyList<JoinedProxy> proxies, IReadOnlyDictionary<string, IReadOnlyList<string>>? ceilings = null)
+    {
+        var own = (ceilings ?? new Dictionary<string, IReadOnlyList<string>>()).Where(c => SuiteName.Parse(c.Key) is { } name && KeyOf(name) == key)
+            .ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);
+        return Part(key, policy, revoked, certificates, proxies) with { Ceilings = own };
+    }
+
+    private static PolicyPart Part(string key, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, IReadOnlyList<IssuedCertificate> certificates,
         IReadOnlyList<JoinedProxy> proxies)
     {
         if (key == Hosts)

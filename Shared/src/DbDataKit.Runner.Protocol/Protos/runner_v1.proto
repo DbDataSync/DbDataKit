@@ -67,6 +67,11 @@ service RunnerApi {
   // compares the two bindings before it runs (Build's preflight, for a model that reads the table a replication mapping writes)
   rpc SlotBinding(SlotBindingRequest) returns (SlotBindingReply);
 
+  // ---- a task of another package (additive): starts it in the run's own channel and answers when it has ended. The runner allows only the starts the run's published package
+  // derives from what it depends on (Build's rendered/replications.json: the replication mappings its models read), refuses a run in the sandbox, and lends the waiting run's slot
+  // to the started one
+  rpc StartTask(StartTaskRequest) returns (StartTaskReply);
+
   // ---- engine work (plan 28c E11): the durable queue of an engine's own items, bound to the run's own owner (the run's package, channel and task)
   rpc EnqueueWork(EnqueueWorkRequest) returns (EnqueueWorkReply);
   rpc ClaimWork(ClaimWorkRequest) returns (ClaimWorkReply);
@@ -523,8 +528,7 @@ message CancelNotice {
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // connections (added to v1 by plan 28c E02: additive, a new call and new messages)
 
-// A task asks for the connection a slot of its manifest is bound to in its own channel, with the login of one role ("default", "read" or "write").
-// Only a slot the run was started with can be asked for; the answer is held in the task's memory for the run and never written by the runner to a log.
+// A run asks which connection its own channel binds a slot of a package to: a name only, never an address or a login.
 message SlotBindingRequest {
   string package = 1;
   string slot = 2;
@@ -535,6 +539,23 @@ message SlotBindingReply {
   string connection = 2;   // the connection's name; empty when not bound
 }
 
+// A run starts a task of another package in its own channel, with text inputs as a schedule's or a trigger's are, and waits for its end.
+message StartTaskRequest {
+  string package = 1;
+  string task = 2;
+  map<string, string> inputs = 3;
+}
+
+// The started run's end: its id (the last attempt's, when it was retried), its outcome as the run history names it, and the failure's words when it failed.
+message StartTaskReply {
+  string run_id = 1;
+  string outcome = 2;
+  bool succeeded = 3;
+  string failure = 4;
+}
+
+// A task asks for the connection a slot of its manifest is bound to in its own channel, with the login of one role ("default", "read" or "write").
+// Only a slot the run was started with can be asked for; the answer is held in the task's memory for the run and never written by the runner to a log.
 message ResolveConnectionRequest {
   string slot = 1;
   string role = 2;
