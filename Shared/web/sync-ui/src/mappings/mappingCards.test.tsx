@@ -81,7 +81,7 @@ describe('a mapping\'s verification checks', () => {
 })
 
 describe('a mapping\'s provisioning and query source', () => {
-  const side = (state: 'missing' | 'satisfied', n: number) => ({ action: 'CreateTargetTable', state, warnings: [], steps: Array.from({ length: n }, (_, i) => ({ title: `s${i}`, command_text: `X${i};`, rationale: null, scope: 'table' })) })
+  const side = (state: 'missing' | 'satisfied', n: number) => ({ action: 'CreateTargetTable', state, warnings: [], steps: Array.from({ length: n }, (_, i) => ({ object: 'dbo.t', description: `s${i}`, text: `X${i};`, risk: 'safe' as const, reasons: [], scope: 'table' })) })
 
   it('counts the statements its plan would run, for the tab\'s badge', () => {
     expect(pendingSteps({ mapping: 'm', source: null, target: null, source_plan: side('satisfied', 0), target_plan: side('missing', 2), excluded: null })).toBe(2)

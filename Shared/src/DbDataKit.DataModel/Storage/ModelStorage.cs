@@ -104,7 +104,7 @@ public static class ModelStorage
         var tableColumns = new Dictionary<string, IReadOnlyList<NativeColumn>>();
         var declarations = new Dictionary<(string Entity, string Attribute), string>();
 
-        statements.Add(Created(schema, $"create schema {schema}", ddl.CreateSchema(schema), "a new schema"));
+        statements.Add(StructureStep.Safe(schema, $"create schema {schema}", ddl.CreateSchema(schema), "a new schema"));
         var constraints = new List<StructureStep>();
         foreach (var entity in model.Entities)
         {
@@ -132,20 +132,20 @@ public static class ModelStorage
                 columns.Add(new NativeColumn(ValidToColumn, instant, null, true, new ColumnShape(ValidToColumn, instantType, null, null, null, true, null)));
             }
             tableColumns[entity.Name] = columns;
-            statements.Add(Created($"{schema}.{entity.Name}", $"create table {schema}.{entity.Name}", ddl.CreateTable(schema, entity.Name, columns), NewTable));
+            statements.Add(StructureStep.Safe($"{schema}.{entity.Name}", $"create table {schema}.{entity.Name}", ddl.CreateTable(schema, entity.Name, columns), NewTable));
             if (dated)
             {
                 // each version is a row, so the key alone is not the primary key: the key and when the version starts are; one version of a key is open at a time, and a unique value is unique among the open ones
-                constraints.Add(Created($"{schema}.{entity.Name}", $"primary key of {schema}.{entity.Name}", ddl.AddPrimaryKey(schema, entity.Name, Name("pk", entity.Name), Keyed([.. entity.Key, ValidFromColumn])), OfNewTable));
-                constraints.Add(Created($"{schema}.{entity.Name}", $"one open version of each key of {schema}.{entity.Name}", ddl.CreateUniqueIndexWhere(schema, entity.Name, Name("ux", entity.Name, "open"), Keyed(entity.Key), $"{dialect.Quote(ValidToColumn)} IS NULL"), OfNewTable));
+                constraints.Add(StructureStep.Safe($"{schema}.{entity.Name}", $"primary key of {schema}.{entity.Name}", ddl.AddPrimaryKey(schema, entity.Name, Name("pk", entity.Name), Keyed([.. entity.Key, ValidFromColumn])), OfNewTable));
+                constraints.Add(StructureStep.Safe($"{schema}.{entity.Name}", $"one open version of each key of {schema}.{entity.Name}", ddl.CreateUniqueIndexWhere(schema, entity.Name, Name("ux", entity.Name, "open"), Keyed(entity.Key), $"{dialect.Quote(ValidToColumn)} IS NULL"), OfNewTable));
                 foreach (var unique in entity.Attributes.Where(a => a.Unique && !(entity.Key is [var only] && only == a.Name)))
-                    constraints.Add(Created($"{schema}.{entity.Name}", $"unique {unique.Name} among the open versions of {schema}.{entity.Name}", ddl.CreateUniqueIndexWhere(schema, entity.Name, Name("ux", entity.Name, unique.Name), Keyed([unique.Name]), $"{dialect.Quote(ValidToColumn)} IS NULL"), OfNewTable));
+                    constraints.Add(StructureStep.Safe($"{schema}.{entity.Name}", $"unique {unique.Name} among the open versions of {schema}.{entity.Name}", ddl.CreateUniqueIndexWhere(schema, entity.Name, Name("ux", entity.Name, unique.Name), Keyed([unique.Name]), $"{dialect.Quote(ValidToColumn)} IS NULL"), OfNewTable));
             }
             else
             {
-                constraints.Add(Created($"{schema}.{entity.Name}", $"primary key of {schema}.{entity.Name}", ddl.AddPrimaryKey(schema, entity.Name, Name("pk", entity.Name), Keyed(entity.Key)), OfNewTable));
+                constraints.Add(StructureStep.Safe($"{schema}.{entity.Name}", $"primary key of {schema}.{entity.Name}", ddl.AddPrimaryKey(schema, entity.Name, Name("pk", entity.Name), Keyed(entity.Key)), OfNewTable));
                 foreach (var unique in entity.Attributes.Where(a => a.Unique && !(entity.Key is [var only] && only == a.Name)))
-                    constraints.Add(Created($"{schema}.{entity.Name}", $"unique {unique.Name} of {schema}.{entity.Name}", ddl.AddUnique(schema, entity.Name, Name("uq", entity.Name, unique.Name), Keyed([unique.Name])), OfNewTable));
+                    constraints.Add(StructureStep.Safe($"{schema}.{entity.Name}", $"unique {unique.Name} of {schema}.{entity.Name}", ddl.AddUnique(schema, entity.Name, Name("uq", entity.Name, unique.Name), Keyed([unique.Name])), OfNewTable));
             }
         }
 
@@ -156,9 +156,9 @@ public static class ModelStorage
             return new NativeColumn(c.Name, declaration, null, c.Nullable, new ColumnShape(c.Name, declaration.Split('(')[0], c.Type.Kind == CanonicalKind.String ? c.Type.Length ?? -1 : null, null, null, c.Nullable, null));
         }).ToList();
         tableColumns[AuditTable] = auditColumns;
-        statements.Add(Created($"{schema}.{AuditTable}", $"create table {schema}.{AuditTable}", ddl.CreateTable(schema, AuditTable, auditColumns), NewTable));
-        constraints.Add(Created($"{schema}.{AuditTable}", $"primary key of {schema}.{AuditTable}", ddl.AddPrimaryKey(schema, AuditTable, "pk__audit", ["audit_id"]), OfNewTable));
-        constraints.Add(Created($"{schema}.{AuditTable}", $"index of {schema}.{AuditTable}", ddl.CreateIndex(schema, AuditTable, new IndexSpec("ix__audit_entity_at", false, Keyed(["entity", "at"]), [])), OfNewTable));
+        statements.Add(StructureStep.Safe($"{schema}.{AuditTable}", $"create table {schema}.{AuditTable}", ddl.CreateTable(schema, AuditTable, auditColumns), NewTable));
+        constraints.Add(StructureStep.Safe($"{schema}.{AuditTable}", $"primary key of {schema}.{AuditTable}", ddl.AddPrimaryKey(schema, AuditTable, "pk__audit", ["audit_id"]), OfNewTable));
+        constraints.Add(StructureStep.Safe($"{schema}.{AuditTable}", $"index of {schema}.{AuditTable}", ddl.CreateIndex(schema, AuditTable, new IndexSpec("ix__audit_entity_at", false, Keyed(["entity", "at"]), [])), OfNewTable));
 
         foreach (var entity in model.Entities)
             foreach (var attribute in entity.Attributes.Where(a => a.References is not null))
@@ -183,7 +183,7 @@ public static class ModelStorage
                 var targetAttribute = reference.Attribute ?? target.Key[0];
                 if (declarations[(entity.Name, attribute.Name)] != declarations[(target.Name, targetAttribute)])
                     throw new StorageException($"`{entity.Name}.{attribute.Name}` is `{attribute.Type}` and points at `{target.Name}.{targetAttribute}`, which is `{target.Attribute(targetAttribute)!.Type}`: a reference needs the same type at both ends.");
-                constraints.Add(Created($"{schema}.{entity.Name}", $"foreign key {attribute.Name} of {schema}.{entity.Name}",
+                constraints.Add(StructureStep.Safe($"{schema}.{entity.Name}", $"foreign key {attribute.Name} of {schema}.{entity.Name}",
                     ddl.AddForeignKey(schema, entity.Name, Name("fk", entity.Name, attribute.Name), [attribute.Name], schema, target.Name, [targetAttribute]), OfNewTable));
             }
         statements.AddRange(constraints);
@@ -193,8 +193,6 @@ public static class ModelStorage
     private const string NewTable = "a new table";
     private const string OfNewTable = "a key, constraint or index of a new table";
 
-    /// <summary>A step that only adds something: safe, because nothing that holds data changes.</summary>
-    internal static StructureStep Created(string obj, string description, string text, string reason) => new(false, obj, description, text, RiskClass.Safe, [reason]);
 
     private static NativeColumn InstanceNative(ISqlDialect dialect)
     {
@@ -265,7 +263,7 @@ public static class ModelStorage
                     blocked.Add($"`{table}` has no `{column.Name}`, which is part of how the model now keeps its rows (history or instances). That changes the keys of a table that holds rows: it is a planned change of its own, not an addition.");
                     continue;
                 }
-                statements.Add(Created($"{schema}.{table}", $"add column {table}.{column.Name}", ddl.AddColumn(schema, table, column with { Nullable = true }), "a nullable column, so the rows that exist stay as they are"));
+                statements.Add(StructureStep.Safe($"{schema}.{table}", $"add column {table}.{column.Name}", ddl.AddColumn(schema, table, column with { Nullable = true }), "a nullable column, so the rows that exist stay as they are"));
                 if (!column.Nullable) notes.Add($"`{table}.{column.Name}` is required in the model; it is added as nullable because rows may exist. The writer requires it from now on; a later change makes the column NOT NULL once every row has a value.");
             }
             var wanted = columns.Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
@@ -300,13 +298,13 @@ public static class ModelStorage
             foreach (var extra in have.Keys.Where(c => !wanted.ContainsKey(c)).Order(StringComparer.Ordinal))
             {
                 if (structural.Contains(extra)) { blocked.Add($"`{table}.{extra}` is how the table keeps its rows (history or instances) and the model does not use it now. That changes the keys of a table that holds rows: a planned change of its own, not a contract step."); continue; }
-                steps.Add(new(new StructureStep(false, $"{schema}.{table}", $"drop column {table}.{extra}", ddl.DropColumn(schema, table, extra), RiskClass.Destructive, ["the model no longer has the column; its values are lost"]),
+                steps.Add(new(StructureStep.Destructive($"{schema}.{table}", $"drop column {table}.{extra}", ddl.DropColumn(schema, table, extra), ["the model no longer has the column; its values are lost"]),
                     Table: table, DroppedColumn: extra));
             }
             foreach (var column in columns.Where(c => !c.Nullable && have.TryGetValue(c.Name, out var nullable) && nullable && !structural.Contains(c.Name)))
             {
                 var nullCheck = $"SELECT COUNT(*) FROM {ddl.Qualified(schema, table)} WHERE {ddl.Quote(column.Name)} IS NULL";
-                steps.Add(new(new StructureStep(false, $"{schema}.{table}", $"make {table}.{column.Name} required", ddl.AlterColumn(schema, table, column), RiskClass.Risky, [$"every row must have a value, and this check must count none: {nullCheck}"]), nullCheck));
+                steps.Add(new(StructureStep.Risky($"{schema}.{table}", $"make {table}.{column.Name} required", ddl.AlterColumn(schema, table, column), [$"every row must have a value, and this check must count none: {nullCheck}"]), nullCheck));
             }
         }
         foreach (var table in liveTables.Keys.Where(t => !full.TableColumns!.ContainsKey(t) && t != DraftStorage.Table).Order(StringComparer.Ordinal))

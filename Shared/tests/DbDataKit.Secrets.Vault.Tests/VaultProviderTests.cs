@@ -353,7 +353,7 @@ public sealed class VaultProviderTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         _vault.Put("secret", "db/orders", new Dictionary<string, string> { ["password"] = "kept-value" });
         _vault.Put("secret", "db/stock", new Dictionary<string, string> { ["password"] = "other-value" });
-        TrustPolicy Granting(string paths) => TrustPolicy.Read((zoned ? "schema: trust-policy/1\nzones:\n  - name: main\n    groups: [runner/work]\n    secrets: [db/*]\n" : "schema: trust-policy/1\n")
+        TrustPolicy Granting(string paths) => TrustPolicy.Read((zoned ? "schema: trust-policy/1\nzones:\n  - name: main\n    groups: [runner/work]\n    secrets: [db/*]\n    vault: {nodes: [{machine: vault-1.example.com}]}\n" : "schema: trust-policy/1\n")
             + $"rules:\n  - caller: runner/work\n    read_secrets: [{paths}]\n", TrustPolicy.FileName);
         _suite.Rules = Granting("db/orders, db/stock");
         var folder = new SuiteTrustFolder(SuiteTrustFolder.In(_dir), new FileSuiteKeys(Path.Combine(_dir, "key.pem")));

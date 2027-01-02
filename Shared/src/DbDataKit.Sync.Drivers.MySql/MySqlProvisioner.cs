@@ -67,7 +67,8 @@ public static class MySqlProvisioner
                 .Select(c => $"{MySqlDialect.Instance.QuoteIdentifier(c.Name)} {c.NativeType} NOT NULL")
                 .ToList();
 
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                MySqlDialect.Instance.QualifyTable(table.Schema, shadowTable),
                 $"Create the shadow table {MySqlDialect.Instance.QualifyTable(table.Schema, shadowTable)}",
                 MySqlTriggerAudit.CreateShadowTable(table.Schema, table.Table, definitions),
                 "Holds one row per write to the source table, keyed by the source's primary key. It " +
@@ -91,7 +92,8 @@ public static class MySqlProvisioner
                      "the existing trigger, before enabling this."]);
             }
 
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                MySqlDialect.Instance.QualifyTable(table.Schema, table.Table),
                 $"Create the change triggers on {MySqlDialect.Instance.QualifyTable(table.Schema, table.Table)}",
                 MySqlTriggerAudit.CreateTriggers(table.Schema, table.Table, keyColumns),
                 "MySQL cannot combine INSERT, UPDATE and DELETE in one trigger definition, so this creates " +
@@ -103,7 +105,8 @@ public static class MySqlProvisioner
         // trigger of the text that recorded only the new key of an update; the shadow table and the
         // replication's position are not touched.
         if (keyColumns.Count > 0 && state.TriggerExists && state.TriggerOutdated)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                MySqlDialect.Instance.QualifyTable(table.Schema, table.Table),
                 $"Replace the change triggers on {MySqlDialect.Instance.QualifyTable(table.Schema, table.Table)}",
                 MySqlTriggerAudit.CreateTriggers(table.Schema, table.Table, keyColumns),
                 "The installed update trigger records only the new key of an UPDATE, so a primary key update at " +

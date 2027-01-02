@@ -89,14 +89,16 @@ public static class MsSqlProvisioner
         var steps = new List<ProvisioningStep>();
 
         if (!changeTrackingEnabledAtDatabase)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                database,
                 $"Enable Change Tracking on database [{database}]",
                 $"ALTER DATABASE [{database}] SET CHANGE_TRACKING = ON (CHANGE_RETENTION = {retentionDays} DAYS, AUTO_CLEANUP = ON);",
                 "Database-scoped — shared by every mapping on this database.",
                 ProvisioningStepScope.Database));
 
         if (snapshotIsolationRequested && snapshotIsolationEnabled == false)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                database,
                 $"Allow snapshot isolation on database [{database}]",
                 $"ALTER DATABASE [{database}] SET ALLOW_SNAPSHOT_ISOLATION ON;",
                 "Needed by this mapping's 'snapshotIsolation' reader option, so a concurrent delete " +
@@ -104,7 +106,8 @@ public static class MsSqlProvisioner
                 ProvisioningStepScope.Database));
 
         if (!changeTrackingEnabledAtTable)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                qualifiedTable,
                 $"Enable Change Tracking on {qualifiedTable}",
                 $"ALTER TABLE {qualifiedTable} ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = OFF);",
                 "TRACK_COLUMNS_UPDATED is off because nothing reads Change Tracking's column mask.",
@@ -145,7 +148,8 @@ public static class MsSqlProvisioner
         var warnings = new List<string>();
 
         if (!cdcEnabledAtDatabase)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                database,
                 $"Enable Change Data Capture on database [{database}]",
                 $"USE [{database}];\nEXEC sys.sp_cdc_enable_db;",
                 "Database-scoped, and it creates the cdc schema, its tables, and two SQL Server Agent " +
@@ -165,7 +169,8 @@ public static class MsSqlProvisioner
                     "net changes. The reader will fall back to reading every intermediate change, " +
                     "which is correct and more work per pass.");
 
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                MsSqlDialect.Instance.QualifyTable(schema, table),
                 $"Enable Change Data Capture on {MsSqlDialect.Instance.QualifyTable(schema, table)}",
                 $"USE [{database}];\n" +
                 $"EXEC sys.sp_cdc_enable_table @source_schema = N'{Literal(schema)}', " +
@@ -231,7 +236,8 @@ public static class MsSqlProvisioner
                 .Select(c => $"{SqlIdentifier.Quote(c.Name)} {c.NativeType} NOT NULL")
                 .ToList();
 
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                MsSqlDialect.Instance.QualifyTable(table.Schema, shadowTable),
                 $"Create the shadow table {MsSqlDialect.Instance.QualifyTable(table.Schema, shadowTable)}",
                 MsSqlTriggerAudit.CreateShadowTable(table.Schema, table.Table, definitions),
                 "Holds one row per write to the source table, keyed by the source's primary key. It " +
@@ -240,7 +246,8 @@ public static class MsSqlProvisioner
         }
 
         if (keyColumns.Count > 0 && !state.TriggerExists)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                MsSqlDialect.Instance.QualifyTable(table.Schema, table.Table),
                 $"Create the change trigger on {MsSqlDialect.Instance.QualifyTable(table.Schema, table.Table)}",
                 MsSqlTriggerAudit.CreateTrigger(table.Schema, table.Table, keyColumns),
                 "One statement-level trigger covering inserts, updates and deletes. Set-based rather " +

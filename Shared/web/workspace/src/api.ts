@@ -177,7 +177,8 @@ export interface SyncDriverInstall { id: string; version: string; library?: stri
 /** What the set's task `library-validate` answered on a Runner: whether the connection's driver staged and wrote through the library, with which provider and writer, and why not. */
 export interface LibraryValidation { library: string; connection: string; ok: boolean; stagingProvider: string | null; writer: string | null; rowsWritten: number; message: string | null }
 /** One statement of a provisioning plan: what it does, the exact text a server would run, why, and where it runs (`database` or `table`). */
-export interface ProvisioningStep { title: string; command_text: string; rationale: string | null; scope: string }
+/** A step of a provisioning plan in the suite's structure-step shape: what it changes, what it does, the statement, how risky it is and why, and whether it runs on the database or the table. */
+export interface ProvisioningStep { object: string; description: string; text: string; risk: 'safe' | 'risky' | 'destructive'; reasons: string[]; scope: string }
 /** One side's plan: `state` is `satisfied` (nothing to do), `missing` (the steps change it), `unsupported` (the warnings say why) or `unknown` (a cache cannot say; the warnings say why). */
 export interface ProvisioningSide { action: string; state: 'satisfied' | 'missing' | 'unsupported' | 'unknown'; steps: ProvisioningStep[]; warnings: string[] }
 export interface ProvisioningEndpoint { connection: string; table: string }

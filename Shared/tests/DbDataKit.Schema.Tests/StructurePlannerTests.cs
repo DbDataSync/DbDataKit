@@ -255,4 +255,17 @@ public class StructurePlannerTests
         Assert.Null(ContractSteps.Of("alter column x", ["col.type.widen"]));
         Assert.Equal(("retype", "x"), ContractSteps.Of("alter column x", ["col.type.other"]));
     }
+
+    /// <summary>The steps another kind's planner makes (the Store's storage, Sync's provisioning) carry their risk and reasons, and none of Build's tracked-shape fields.</summary>
+    [Fact]
+    public void A_step_made_by_risk_carries_it_and_its_reasons()
+    {
+        var drop = StructureStep.Destructive("sales.orders", "drop column orders.note", "ALTER TABLE sales.orders DROP COLUMN note", "its values are lost");
+        Assert.Equal(RiskClass.Destructive, drop.Risk);
+        Assert.Equal(["its values are lost"], drop.Reasons);
+        Assert.False(drop.IsTrack);
+        Assert.Null(drop.HashAfter ?? drop.ShapeSource ?? drop.Expect);
+        Assert.Equal(RiskClass.Safe, StructureStep.Safe("sales", "create schema sales", "CREATE SCHEMA sales", "a new schema").Risk);
+        Assert.Equal(["on the source", "why"], StructureStep.Risky("sales.orders", "turn on tracking", "ALTER TABLE ...", "on the source", "why").Reasons);
+    }
 }

@@ -23,6 +23,9 @@ using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Sync.Drivers.ArrowFlightSql.Tests;
 
+// inside DbDataKit.*, a bare Schema names the namespace DbDataKit.Schema; this alias makes it Arrow's type
+using Schema = Apache.Arrow.Schema;
+
 public enum ServerAuth
 {
     /// <summary>Anyone may call.</summary>

@@ -130,12 +130,6 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// proof signed with that certificate's key for the call and the name asked for (<see cref="DbDataKit.Trust.ProofCalls"/>).</summary>
     public PeerProof? Proof { get; init; }
 
-    /// <summary>
-    /// <see cref="SignerProtocol.Vault"/>: true when the console says the host is the host of the console's own machine, which holds the node of a zone
-    /// that names no machine.
-    /// </summary>
-    public bool? ConsoleMachine { get; init; }
-
     /// <summary><see cref="SignerProtocol.Revoke"/>, <see cref="SignerProtocol.Certificates"/>: the instance (every instance when null for the list);
     /// <see cref="SignerProtocol.Console"/>: the console's id.</summary>
     public string? Instance { get; init; }
