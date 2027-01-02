@@ -70,7 +70,7 @@ public sealed class GroupRoutingTests
         var told = Assert.Single(a.Status().Problems, p => p.Message.Contains("lost the lease", StringComparison.Ordinal));
         Assert.Contains("another runner took the item", told.Message);
         Assert.Empty(h.Queue.ListInFlight(h.Owner()));
-        Assert.Single(h.Runs.Read(new RunQuery(Service, "pkg/prod/job", Outcome: RunOutcome.Succeeded)));   // only B's run succeeded
+        Assert.Single(h.Runs.Read(new RunQuery(Service, Package: "pkg", Channel: "prod", Task: "job", Outcome: RunOutcome.Succeeded)));   // only B's run succeeded
         Assert.Equal(RunOutcome.Interrupted, h.Runs.Get(runnerA.Requests.Single().RunId!.Value)!.Run.Outcome);
     }
 

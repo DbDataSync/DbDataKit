@@ -34,7 +34,8 @@ public sealed class TaskExecutorTests
         Assert.Equal(RunOutcome.Succeeded, run.Run.Outcome);
         Assert.Equal(("sample", "1.0.0", "prod", 1), (run.Package, run.PackageVersion, run.Channel, run.Attempt));
         Assert.Equal("runner", run.Service);
-        Assert.Equal("sample/prod/ok", run.Run.JobId);
+        Assert.Equal(TaskJobs.JobId("sample", run.Deployment!, "ok"), run.Run.JobId);
+        Assert.Equal("sample/prod/ok", run.Label);
         var log = h.Log(request.RunId!.Value);
         Assert.Contains(log, l => l is { Level: "Information" } && l.Message == "hello from ok");
         Assert.Contains(log, l => l is { Level: "Warning" } && l.Message == "a warning on standard error");

@@ -88,13 +88,17 @@ public static class TaskDeployments
     public static RunQuery RunsOf(StateDatabase database, TaskRef task, string service, int limit = 100) =>
         new(service, Limit: limit, Package: task.Package, Deployment: FindKeyOf(database, task), Task: task.Task);
 
-    /// <summary>Records that a run of <paramref name="task"/> began, under its deployment's key, with the channel's name as it is now and the task's reference as the job.</summary>
+    /// <summary>
+    /// Records that a run of <paramref name="task"/> began, under its deployment's key, with the channel's name as it is now; the job is the task in its deployment
+    /// (<see cref="TaskJobs.JobId"/>), so the runs of two deployments of one channel are two jobs.
+    /// </summary>
     public static Guid StartRun(this RunStore runs, StateDatabase database, TaskRef task, Guid? runId, string? packageVersion = null, int? attempt = null, Guid? parentRunId = null,
         System.Data.Common.DbConnection? connection = null, System.Data.Common.DbTransaction? transaction = null)
     {
         ArgumentNullException.ThrowIfNull(runs);
-        return runs.Start(task.ToString(), runId, connection: connection, transaction: transaction, package: task.Package, packageVersion: packageVersion, channel: task.Channel, attempt: attempt,
-            parentRunId: parentRunId, deployment: KeyOf(database, task), task: task.Task);
+        var deployment = KeyOf(database, task);
+        return runs.Start(TaskJobs.JobId(task.Package, deployment, task.Task), runId, connection: connection, transaction: transaction, package: task.Package, packageVersion: packageVersion,
+            channel: task.Channel, attempt: attempt, parentRunId: parentRunId, deployment: deployment, task: task.Task);
     }
 
     /// <summary>

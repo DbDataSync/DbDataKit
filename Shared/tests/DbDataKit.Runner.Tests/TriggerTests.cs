@@ -81,7 +81,7 @@ internal sealed class TriggerHarness : IDisposable
 
     public static readonly RunOutcome[] AnyOutcome = [RunOutcome.Succeeded, RunOutcome.CompletedWithFailures, RunOutcome.Failed, RunOutcome.Stopped, RunOutcome.Interrupted];
 
-    public int RunsOf(string task) => Runs.Read(new RunQuery("runner", $"pkg/prod/{task}", Limit: 500)).Count;
+    public int RunsOf(string task) => Runs.Read(new RunQuery("runner", Package: $"pkg", Channel: $"prod", Task: $"{task}", Limit: 500)).Count;
 
     public void Dispose()
     {
@@ -276,7 +276,7 @@ public sealed class TriggerTests
 
         await h.Tick(one);
         await h.Tick(two);
-        var runs = h.Runs.Read(new RunQuery("runner", "pkg/prod/b", Limit: 500));
+        var runs = h.Runs.Read(new RunQuery("runner", Package: "pkg", Channel: "prod", Task: "b", Limit: 500));
         Assert.Equal((6, 6), (h.RunsOf("a"), runs.Count));
         Assert.Equal(6, runs.Select(r => r.Id).Distinct().Count());
         Assert.Empty(h.Queue.ListInFlight(h.Owner()));

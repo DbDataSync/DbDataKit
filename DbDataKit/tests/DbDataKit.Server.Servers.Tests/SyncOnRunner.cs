@@ -509,7 +509,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
             var state = TestFolderStates.For(RunnerDirectory).Open(DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
             var runs = new RunStore(state, DbDataKit.Runner.RunnerNames.EngineService);
             var text = new System.Text.StringBuilder();
-            foreach (var run in runs.Read(new RunQuery(Service: DbDataKit.Runner.RunnerNames.EngineService, JobId: $"{Package}/{Channel}/{task}", Limit: 3)))
+            foreach (var run in runs.Read(DbDataKit.Runner.TaskDeployments.RunsOf(state, new DbDataKit.Runner.TaskRef(Package, Channel, task), DbDataKit.Runner.RunnerNames.EngineService, limit: 3)))
             {
                 text.AppendLine($"run {run.Id} {run.Run.Outcome}");
                 foreach (var line in runs.Logs(run.Id, limit: 60).TakeLast(30)) text.AppendLine($"  [{line.Level}] {line.Message}");

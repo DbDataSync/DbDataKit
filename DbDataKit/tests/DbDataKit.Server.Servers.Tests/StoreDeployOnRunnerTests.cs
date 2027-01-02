@@ -178,12 +178,12 @@ public sealed class StoreDeployOnRunnerTests
             });
             async Task<RunOutcome> WaitForRunAsync(string which, Func<Task<string>> start)
             {
-                var before = runs.Read(new RunQuery(RunnerNames.EngineService, which)).Count;
+                var before = runs.Read(DbDataKit.Runner.TaskDeployments.RunsOf(state, DbDataKit.Runner.TaskRef.Parse(which), RunnerNames.EngineService)).Count;
                 await start();
                 var until = DateTime.UtcNow.AddSeconds(120);
                 while (DateTime.UtcNow < until)
                 {
-                    var all = runs.Read(new RunQuery(RunnerNames.EngineService, which));
+                    var all = runs.Read(DbDataKit.Runner.TaskDeployments.RunsOf(state, DbDataKit.Runner.TaskRef.Parse(which), RunnerNames.EngineService));
                     if (all.Count > before && all[0].Run.Outcome is not RunOutcome.Running and var done) return done;
                     await Task.Delay(500);
                 }
@@ -191,7 +191,7 @@ public sealed class StoreDeployOnRunnerTests
                 return RunOutcome.Failed;
             }
 
-            string Logs(string? which = null) => string.Join("\n", runs.Read(new RunQuery(RunnerNames.EngineService, which ?? job)).Take(1).SelectMany(r => runs.Logs(r.Id, limit: 80)).Select(l => $"[{l.Level}] {l.Message}"));
+            string Logs(string? which = null) => string.Join("\n", runs.Read(DbDataKit.Runner.TaskDeployments.RunsOf(state, DbDataKit.Runner.TaskRef.Parse(which ?? job), RunnerNames.EngineService)).Take(1).SelectMany(r => runs.Logs(r.Id, limit: 80)).Select(l => $"[{l.Level}] {l.Message}"));
             // the newest report of the contract task, as the Runner's steps route serves it
             JsonNode ContractReport() => JsonNode.Parse(new StepStore(state, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(state, new DbDataKit.Runner.TaskRef(package, Channel, ModelDeployPackage.ContractTask))).Recent("contract-report", 1, null, null).Single().ResultJson!)!;
 

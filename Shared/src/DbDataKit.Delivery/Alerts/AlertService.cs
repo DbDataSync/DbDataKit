@@ -35,6 +35,8 @@ public sealed class HealthAlertSource(Func<CancellationToken, Task<IReadOnlyList
 /// <summary>
 /// The failed runs of the install's run history (the <c>runs</c> module, every service and package that wrote to it): the last run of each job within <paramref name="window"/> that failed, was interrupted or finished with failures is a reading of kind
 /// <see cref="AlertKinds.FailedRun"/>, source <c>failed:&lt;job&gt;</c>; a job whose last run succeeded is not failing, so a later good run is the recovery. A run that is under way says nothing yet, so the last one that ended counts while it runs.
+/// A runner's task is a job per deployment (<see cref="TaskJobs.JobId"/>), so two deployments of one channel fail and recover apart, and the message names the task as a person reads it
+/// (<see cref="StoredRun.Label"/>). A runner's run recorded with no deployment was kept under a job id the Runner no longer writes, so it is not read: its task's runs since are.
 /// </summary>
 public sealed class RunHistoryAlertSource(RunStore runs, TimeProvider? time = null, TimeSpan? window = null) : IAlertSource
 {
@@ -43,10 +45,11 @@ public sealed class RunHistoryAlertSource(RunStore runs, TimeProvider? time = nu
         var now = (time ?? TimeProvider.System).GetUtcNow();
         var evaluator = new HealthEvaluator(time);
         var since = now - (window ?? TimeSpan.FromDays(7));
-        var last = runs.Read(new RunQuery(StartedSince: since, Limit: 1000)).Where(r => r.Run.Outcome != RunOutcome.Running).GroupBy(r => r.Run.JobId, StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.Run.Started).First());
+        var last = runs.Read(new RunQuery(StartedSince: since, Limit: 1000)).Where(r => r.Run.Outcome != RunOutcome.Running && !(r.Package is not null && r.Deployment is null))
+            .GroupBy(r => r.Run.JobId, StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.Run.Started).First());
         var readings = new List<AlertReading>();
         foreach (var run in last)
-            foreach (var f in evaluator.Evaluate(new JobExpectation(run.Run.JobId), run.Run).Findings.Where(f => f.Rule == HealthRule.Failed))
+            foreach (var f in evaluator.Evaluate(new JobExpectation(run.Label), run.Run).Findings.Where(f => f.Rule == HealthRule.Failed))
                 readings.Add(new AlertReading(AlertKinds.FailedRun, "failed:" + run.Run.JobId, f.Message, f.Severity));
         return Task.FromResult<IReadOnlyList<AlertReading>>(readings);
     }

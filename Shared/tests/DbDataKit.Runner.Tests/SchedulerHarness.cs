@@ -98,6 +98,10 @@ internal sealed class SchedulerHarness : IDisposable
 
     public RunStore Runs => new(Database, Service);
 
+    /// <summary>The last run of <paramref name="task"/> of the package in the channel's own deployment, or null.</summary>
+    public StoredRun? LastRun(string task, string package = Package, string channel = Channel) =>
+        Runs.Read(TaskDeployments.RunsOf(Database, new TaskRef(package, channel, task), Service, limit: 1)).FirstOrDefault();
+
     public ModuleJobStateStore Jobs => new(Database, Service);
 
     /// <summary>The owner the scheduler keeps a package's items, schedule state and pauses under in the channel's implicit deployment.</summary>

@@ -14,7 +14,7 @@ recovers.
 
 | Kind | What it tells | Raised by | Days |
 | --- | --- | --- | --- |
-| `failed-run` | The last run of a job failed. A run that is under way says nothing; the last one that ended counts. | the console (its own jobs), a Runner (its group's tasks) | |
+| `failed-run` | The last run of a job failed. A run that is under way says nothing; the last one that ended counts. A Runner's task is a job per deployment, so two deployments of one channel are told apart ([Deployments and the channel id](publishing.md#deployments-and-the-channel-id)). | the console (its own jobs), a Runner (its group's tasks) | |
 | `late-data` | A job or dataset is overdue or behind its source. | nothing raises it yet | |
 | `approvals-waiting` | A step of an agent has waited more than an hour for approval. | the console | |
 | `expiring-preview` | A preview is about to expire. | nothing raises it yet | |

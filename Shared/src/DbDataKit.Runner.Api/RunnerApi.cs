@@ -603,6 +603,8 @@ public static class RunnerApi
             ["package"] = run.Package,
             ["package_version"] = run.PackageVersion,
             ["channel"] = run.Channel,
+            // the named deployment of the channel it ran in; null in the channel's own deployment
+            ["deployment"] = run.NamedDeployment,
             ["task"] = task,
             ["attempt"] = run.Attempt,
             ["outcome"] = RunOutcomeNames.Of(run.Run.Outcome),

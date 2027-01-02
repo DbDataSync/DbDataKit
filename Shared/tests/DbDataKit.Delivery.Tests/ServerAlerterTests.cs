@@ -143,6 +143,42 @@ public sealed class ServerAlerterTests : IDisposable
         Assert.Equal(3, h.Store.List(source: AlertService.ServerMessageSource + AlertKinds.FailedRun).Count);
     }
 
+    [Theory]
+    [MemberData(nameof(Engines))]
+    public async Task Two_named_deployments_of_one_channel_fail_and_recover_as_two_alerts(string engine)
+    {
+        using var h = new DeliveryHarness(engine);
+        Write([Rule(AlertKinds.FailedRun)], ServerAlertFolder.RunnerKinds);
+        var runs = new RunStore(h.Database, "runner");
+        var source = new RunHistoryAlertSource(runs, h.Clock);
+        var alerter = Alerter(h, new LinkBook(h.Clock), ServerAlertFolder.RunnerKinds, source, () => true);
+        var eu = new DbDataKit.Runner.TaskRef("sales", "prod", "load") { Deployment = "sales-eu" };
+        var us = new DbDataKit.Runner.TaskRef("sales", "prod", "load") { Deployment = "sales-us" };
+        void Ran(DbDataKit.Runner.TaskRef task, RunOutcome outcome)
+        {
+            var run = DbDataKit.Runner.TaskDeployments.StartRun(runs, h.Database, task, null, packageVersion: "1", attempt: 1);
+            runs.Finish(run, outcome, at: h.Clock.GetUtcNow());
+        }
+
+        // a run recorded before the Runner kept its runs by deployment names no deployment, and is not read
+        runs.Finish(runs.Start("sales/prod/load", package: "sales", packageVersion: "1", channel: "prod"), RunOutcome.Failed, at: h.Clock.GetUtcNow());
+        Ran(eu, RunOutcome.Failed);
+        Ran(us, RunOutcome.Failed);
+
+        var readings = (await source.ReadAsync(default)).OrderBy(r => r.Source, StringComparer.Ordinal).ToList();
+        Assert.Equal(["failed:sales/sales-eu/load", "failed:sales/sales-us/load"], readings.Select(r => r.Source));
+        Assert.StartsWith("The last run of sales/prod/load in deployment sales-eu failed", readings[0].Message, StringComparison.Ordinal);
+        Assert.StartsWith("The last run of sales/prod/load in deployment sales-us failed", readings[1].Message, StringComparison.Ordinal);
+        Assert.Equal(2, (await alerter.RaiseAsync()).Sum(r => r.Sent));
+
+        // one deployment's good run recovers its own alert; the other still fails and stays quiet in its cool-down
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        Ran(us, RunOutcome.Succeeded);
+        var next = await alerter.RaiseAsync();
+        Assert.Equal((0, 1), (next.Sum(r => r.Sent), next.Sum(r => r.Recovered)));
+        Assert.Equal("failed:sales/sales-eu/load", Assert.Single(await source.ReadAsync(default)).Source);
+    }
+
     [Fact]
     public async Task The_sender_leaves_the_outbox_messages_that_are_not_alerts()
     {
