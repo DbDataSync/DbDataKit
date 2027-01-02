@@ -63,7 +63,8 @@ internal interface IRunBackend
 
     Task FailUnitAsync(string name, string key, string error, IReadOnlyDictionary<string, long>? counts, CancellationToken ct);
 
-    Task SkipUnitAsync(string name, string key, CancellationToken ct);
+    /// <summary>Records the unit skipped: not begun (the run stopped first), or begun and skipped by the job with <paramref name="reason"/>.</summary>
+    Task SkipUnitAsync(string name, string key, string? reason, CancellationToken ct);
 
     // ---- files, inbox, dead letters (ClaimFile, TakeInbox, Reject)
     /// <summary>True when a file with this hash was already processed on the connection; otherwise the file is noted as seen.</summary>

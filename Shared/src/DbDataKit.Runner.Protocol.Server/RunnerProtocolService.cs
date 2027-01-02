@@ -452,7 +452,7 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
                 await session.Backend.FailUnitAsync(request.Name, request.Key, request.Error, counts, CancellationToken.None).ConfigureAwait(false);
                 break;
             case UnitOutcome.Skipped:
-                await session.Backend.SkipUnitAsync(request.Name, request.Key, CancellationToken.None).ConfigureAwait(false);
+                await session.Backend.SkipUnitAsync(request.Name, request.Key, request.Error.Length == 0 ? null : request.Error, CancellationToken.None).ConfigureAwait(false);
                 break;
             default:
                 throw Refuse(StatusCode.InvalidArgument, $"EndUnit for '{request.Name}' names no outcome.");

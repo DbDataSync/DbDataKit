@@ -28,8 +28,9 @@ namespace DbDataKit.Runner.Connections;
 /// <param name="redactor">Every value revealed is registered with it.</param>
 /// <param name="kerberos">The runner's Kerberos accounts, from which a task whose connections name one gets that account's ticket (<see cref="CredentialAsync"/>); null: a connection that names one is refused.</param>
 /// <param name="signIn">Gets a ticket from a keytab (MIT's kinit unless a test gives another).</param>
+/// <param name="providers">The engines whose connection strings this runner writes, for a <c>build-login</c> slot bound to a connection whose login is a user and a password (<see cref="BuildLoginAsync"/>); null: such a slot is refused, naming the engine.</param>
 public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectionCatalog catalog, ISecretResolver secrets, IRedactor? redactor = null,
-    KerberosProcessAccount.Source? kerberos = null, KerberosSignInStep? signIn = null) : ISlotResolver
+    KerberosProcessAccount.Source? kerberos = null, KerberosSignInStep? signIn = null, ProviderRegistry? providers = null) : ISlotResolver
 {
     /// <summary>The scope a refused bind names for a slot of a package in a channel (<c>bindings/runner/&lt;package&gt;/&lt;slot&gt;/&lt;channel&gt;</c>), which the caller passes back to confirm that the channel's binding uses production's connection.</summary>
     public static string ProductionBindingScope(string package, string slot, string channel) => $"bindings/runner/{package}/{slot}/{channel}";
@@ -138,7 +139,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
                     {
                         // a role the connection has no login for gets no variable; a login whose secret is missing is an error, never the other role's login
                         if (role == LoginRole.Write && Definition(slot.Name, connection).Access == AccessMode.Readonly) continue;
-                        if (await PrimarySecretAsync(slot.Name, connection, role, ct).ConfigureAwait(false) is { } value)
+                        if (await BuildLoginAsync(slot.Name, connection, role, ct).ConfigureAwait(false) is { } value)
                             variables[LoginEnvironment.Name("build", slot.Name, role)] = value;     // named after the slot: a Build project reads the login of its own connection, whatever the channel binds it to (plan 28c E21)
                     }
 
@@ -344,13 +345,41 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
         }
     }
 
-    /// <summary>The login's one secret as the engines read it: the whole connection string, else the password, else the token; null when the connection has no login for the role.</summary>
-    private async Task<string?> PrimarySecretAsync(string slot, string connection, LoginRole role, CancellationToken ct)
+    /// <summary>
+    /// The login of one role as Build reads it from <c>DBDATAKIT_BUILD_&lt;SLOT&gt;_READ|WRITE</c>: a whole connection string. A login kept as a whole string (<c>connection_string_secret</c>) is that string; a login
+    /// of a user and a password (<c>password_secret</c>) is written into a connection string by the shared composer of the connection's engine, from the connection's address, TLS, timeouts and properties, with the user and
+    /// the password last; a token login is the token. Null when the connection has no login for the role. The whole string is registered with the redactor beside the password.
+    /// Design: DbDataRunner/README.md#a-build-login-from-a-connection-with-a-user-and-a-password
+    /// </summary>
+    private async Task<string?> BuildLoginAsync(string slot, string connection, LoginRole role, CancellationToken ct)
     {
         var definition = Definition(slot, connection);
         var spec = definition.LoginFor(role);
-        var reference = spec?.ConnectionStringSecret ?? spec?.PasswordSecret ?? spec?.TokenSecret ?? (spec is null && role != LoginRole.Read ? definition.ConnectionStringSecret : null);
-        return await RevealAsync(slot, connection, reference, ct).ConfigureAwait(false);
+        if (spec is null) return role == LoginRole.Read ? null : await RevealAsync(slot, connection, definition.ConnectionStringSecret, ct).ConfigureAwait(false);
+        if (spec.ConnectionStringSecret is { } whole) return await RevealAsync(slot, connection, whole, ct).ConfigureAwait(false);
+        if (spec.PasswordSecret is { } reference) return await ComposedLoginAsync(slot, connection, definition, spec, role, reference, ct).ConfigureAwait(false);
+        return await RevealAsync(slot, connection, spec.TokenSecret, ct).ConfigureAwait(false);
+    }
+
+    private async Task<string> ComposedLoginAsync(string slot, string connection, ConnectionDefinition definition, LoginSpec spec, LoginRole role, string reference, CancellationToken ct)
+    {
+        if (providers is null || !providers.TryGet(definition.Engine, out var provider))
+            throw new SlotResolutionException($"The connection '{connection}' bound to the slot '{slot}' signs in with a user and a password, and this runner cannot write a connection string of the engine '{definition.Engine}' for Build. "
+                + "Keep the login as a whole connection string (connection_string_secret) instead.") { AboutConnection = true };
+        var password = await RevealAsync(slot, connection, reference, ct).ConfigureAwait(false) ?? "";
+        using var login = new ResolvedLogin(role, AuthMode.Sql, SecretRef.Parse(reference).ToAuditString()) { UserName = spec.User, Password = SecretValue.From(password) };
+        string text;
+        try
+        {
+            text = provider.Composer.Compose(new ConnectionContext { Definition = definition, Login = login, Role = role });
+        }
+        catch (ConnectionPolicyException ex)
+        {
+            throw new SlotResolutionException($"The login of the connection '{connection}' bound to the slot '{slot}' cannot be written as a connection string: {ex.Message}", ex) { AboutConnection = true };
+        }
+
+        redactor?.Register(text);
+        return text;
     }
 
     private async Task<string?> RevealAsync(string slot, string connection, string? reference, CancellationToken ct)

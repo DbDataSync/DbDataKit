@@ -80,9 +80,19 @@ public sealed class ConnectionSlotTests : IDisposable
             new DefinitionPublisher(database, RunnerPackages.Kinds(), new PayloadStore(database), "runner"),
             new InMemoryConnectionCatalog(new[] { "src_db", "a_db", "b_db", "dst_db", "ro_db" }.Select(Catalogued)),
             new SecretResolverChain([new EnvSecretProvider(n => (secrets ?? Secrets).TryGetValue(n, out var v) ? v : null)]),
-            redactor);
+            redactor, providers: Providers);
 
         public void Bind(string channel, string slot, string connection) => Publisher.Bind(channel, "integration", Package, slot, connection, "test");
+    }
+
+    private static readonly ProviderRegistry Providers = new ProviderRegistry().Register(new DbDataKit.Connections.Postgres.PostgresProvider()).Register(new DbDataKit.Connections.SqlServer.SqlServerProvider());
+
+    /// <summary>The user and the password a login variable's connection string carries: Build reads the variable as a whole connection string.</summary>
+    private static (string? User, string? Password) LoginOf(string value)
+    {
+        var parsed = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = value };
+        string? Key(params string[] names) => names.Select(n => parsed.TryGetValue(n, out var v) ? v?.ToString() : null).FirstOrDefault(v => v is not null);
+        return (Key("Username", "User Id", "User ID", "UID"), Key("Password", "PWD"));
     }
 
     private static Rig RigFor(ExecutorHarness h, IDictionary<string, string>? secrets = null) => new(h.Database, h.Redactor, secrets);
@@ -114,10 +124,12 @@ public sealed class ConnectionSlotTests : IDisposable
         var environ = (await File.ReadAllTextAsync($"/proc/{pid}/environ")).Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(e => e.Split('=', 2)).ToDictionary(p => p[0], p => p.Length > 1 ? p[1] : "");
         // src_db has one login: it is the read login and the write login
-        Assert.Equal(SrcSecret, environ["DBDATAKIT_BUILD_SRC_READ"]);
-        Assert.Equal(SrcSecret, environ["DBDATAKIT_BUILD_SRC_WRITE"]);
-        Assert.Equal(DstRead, environ["DBDATAKIT_BUILD_DST_READ"]);
-        Assert.Equal(DstWrite, environ["DBDATAKIT_BUILD_DST_WRITE"]);
+        // each is a whole connection string, the connection's address with the user and the password of the login
+        Assert.Equal(("svc_run", SrcSecret), LoginOf(environ["DBDATAKIT_BUILD_SRC_READ"]));
+        Assert.Equal(("svc_run", SrcSecret), LoginOf(environ["DBDATAKIT_BUILD_SRC_WRITE"]));
+        Assert.Equal(("svc_read", DstRead), LoginOf(environ["DBDATAKIT_BUILD_DST_READ"]));
+        Assert.Equal(("svc_write", DstWrite), LoginOf(environ["DBDATAKIT_BUILD_DST_WRITE"]));
+        Assert.Contains("db.example", environ["DBDATAKIT_BUILD_SRC_READ"], StringComparison.Ordinal);
         // and nothing else
         Assert.Equal(["DBDATAKIT_BUILD_DST_READ", "DBDATAKIT_BUILD_DST_WRITE", "DBDATAKIT_BUILD_SRC_READ", "DBDATAKIT_BUILD_SRC_WRITE"], environ.Keys.Where(k => k.StartsWith("DBDATAKIT_SECRET_", StringComparison.Ordinal) || k.StartsWith("DBDATAKIT_BUILD_", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
 
@@ -184,8 +196,42 @@ public sealed class ConnectionSlotTests : IDisposable
         var variables = await rig.Resolver.EnvironmentAsync(handles, slots, CancellationToken.None);
 
         Assert.Equal(["DBDATAKIT_BUILD_RO_READ"], variables.Keys);
-        Assert.Equal(DstRead, variables["DBDATAKIT_BUILD_RO_READ"]);
+        Assert.Equal(("svc_read", DstRead), LoginOf(variables["DBDATAKIT_BUILD_RO_READ"]));
         Assert.Equal(new Dictionary<string, string> { ["ro"] = "ro_db", ["plain"] = "src_db" }, handles);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_user_and_password_login_is_written_as_a_connection_string_a_whole_string_is_kept_as_it_is_and_an_engine_the_runner_cannot_write_is_refused(string engine)
+    {
+        using var h = Harness(engine);
+        var rig = RigFor(h);
+        var catalog = new InMemoryConnectionCatalog(
+        [
+            new ConnectionDefinition
+            {
+                Name = "pg_db", Engine = EngineNames.Postgres, Address = new AddressSpec { Host = "db.example", Database = "d" }, Tls = new TlsSpec { Encrypt = false },
+                Auth = new LoginSpec { Mode = AuthMode.Sql, User = "svc_run", PasswordSecret = "env:SRC_PW" },
+            },
+            new ConnectionDefinition { Name = "whole_db", Engine = EngineNames.Postgres, Auth = new LoginSpec { Mode = AuthMode.Sql, ConnectionStringSecret = "env:WHOLE" } },
+            new ConnectionDefinition { Name = "odbc_db", Engine = EngineNames.Odbc, ConnectionString = "DSN=legacy", Auth = new LoginSpec { Mode = AuthMode.Sql, User = "u", PasswordSecret = "env:SRC_PW" } },
+        ]);
+        var secrets = new SecretResolverChain([new EnvSecretProvider(n => n == "WHOLE" ? "Host=h;Database=d;Username=x;Password=whole-pw-9" : Secrets.GetValueOrDefault(n))]);
+        var resolver = new RunnerSlotResolver(rig.Publisher, catalog, secrets, h.Redactor, providers: Providers);
+        ConnectionSlot[] slot = [new("s", EngineNames.Postgres, SlotEnvironmentFormats.BuildLogin)];
+
+        var composed = (await resolver.EnvironmentAsync(new Dictionary<string, string> { ["s"] = "pg_db" }, slot, CancellationToken.None))["DBDATAKIT_BUILD_S_READ"];
+        var parsed = new Npgsql.NpgsqlConnectionStringBuilder(composed);
+        Assert.Equal(("db.example", "d", "svc_run", SrcSecret, Npgsql.SslMode.Disable), (parsed.Host, parsed.Database, parsed.Username, parsed.Password, parsed.SslMode));
+        Assert.Equal("leak: ***", h.Redactor.Redact("leak: " + composed));
+
+        var whole = await resolver.EnvironmentAsync(new Dictionary<string, string> { ["s"] = "whole_db" }, slot, CancellationToken.None);
+        Assert.Equal("Host=h;Database=d;Username=x;Password=whole-pw-9", whole["DBDATAKIT_BUILD_S_WRITE"]);
+
+        var refused = await Assert.ThrowsAsync<SlotResolutionException>(() => resolver.EnvironmentAsync(new Dictionary<string, string> { ["s"] = "odbc_db" }, slot, CancellationToken.None));
+        Assert.Contains("'odbc'", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("slot 's'", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("connection_string_secret", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(SrcSecret, refused.Message, StringComparison.Ordinal);
     }
 
     // ---- production's connection in another channel (plan 27a IX17)
@@ -328,10 +374,10 @@ public sealed class ConnectionSlotTests : IDisposable
         Assert.Empty(rig.Resolver.ReadLoginOnly(new TaskRef(Package, "prod", "run"), slots));
 
         var variables = await rig.Resolver.EnvironmentAsync(handles, slots, [.. readOnly.Keys], CancellationToken.None);
-        Assert.Equal(DstRead, variables["DBDATAKIT_BUILD_DST_READ"]);
+        Assert.Equal(("svc_read", DstRead), LoginOf(variables["DBDATAKIT_BUILD_DST_READ"]));
         Assert.DoesNotContain("DBDATAKIT_BUILD_DST_WRITE", variables.Keys);
-        Assert.DoesNotContain(DstWrite, variables.Values);
-        Assert.Equal(SrcSecret, variables["DBDATAKIT_BUILD_SRC_READ"]);
+        Assert.DoesNotContain(variables.Values, v => v.Contains(DstWrite, StringComparison.Ordinal));
+        Assert.Equal(("svc_run", SrcSecret), LoginOf(variables["DBDATAKIT_BUILD_SRC_READ"]));
         Assert.DoesNotContain("DBDATAKIT_BUILD_SRC_WRITE", variables.Keys);
         // the slot the channel binds itself keeps both of its variables
         Assert.Contains("DBDATAKIT_BUILD_OWN_WRITE", variables.Keys);

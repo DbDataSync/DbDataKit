@@ -24,8 +24,15 @@ public static class RefreshCounters
     public static readonly Counter Rows = new("rows");
 }
 
-/// <summary>One load of a refresh as the command's JSON document reports it (`data.results`), or a mapping run before the loads (<paramref name="Mapping"/>, then named by the mapping).</summary>
-public sealed record LoadResult(string Name, string State, string? Detail, long Rows, string? Mapping = null);
+/// <summary>
+/// One load of a refresh as the command's JSON document reports it (`data.results`), or a mapping run before the loads (<paramref name="Mapping"/>, then named by the mapping). <paramref name="Reason"/> is the reason after
+/// the state (`upstream failed`, `busy`), when the load did not end `done`.
+/// </summary>
+public sealed record LoadResult(string Name, string State, string? Detail, long Rows, string? Mapping = null, string? Reason = null)
+{
+    /// <summary>Why a load that is not `done` or `failed` did not run, as its unit records it: the reason and the detail (`upstream failed: the run of the mapping ... failed`).</summary>
+    public string SkipReason => string.Join(": ", new[] { Reason ?? (State == "skipped" ? null : State), Detail }.Where(p => !string.IsNullOrEmpty(p))) is { Length: > 0 } said ? said : State;
+}
 
 /// <summary>
 /// One refresh plan as a runner task: runs `connection refresh &lt;connection&gt; &lt;plan&gt;` in this process with the command's own class (<see cref="BuildCall.Refresh"/>), so the rows written to the target
@@ -104,6 +111,8 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         {
             if (load.State == "failed")
                 throw new TaskFailureException(TaskFailureKind.Permanent, $"{(load.Mapping is null ? "The load" : "The run of the mapping")} `{load.Mapping ?? load.Name}` failed{(string.IsNullOrEmpty(load.Detail) ? "" : ": " + load.Detail)}", load.Name);
+            // a load the refresh did not run (its upstream failed, another refresh held it, the plan stopped) is recorded skipped with its reason, never completed, so a retry of the run loads it
+            if (load.State is "skipped" or "not run") throw new UnitSkippedException(load.SkipReason);
             return Task.CompletedTask;
         }, ct).ConfigureAwait(false);
 
@@ -195,7 +204,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         var load = Text("member") is { Length: > 0 } member ? member : Text("load");
         var mapping = Text("mapping") is { Length: > 0 } reference ? reference : null;
         return new LoadResult(mapping is null ? model + "." + load : DbDataKit.Build.Apply.MappingRuns.LoadName + " " + mapping, Text("state"), Text("detail") is { Length: > 0 } detail ? detail : null,
-            e.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Number ? rows.GetInt64() : 0, mapping);
+            e.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Number ? rows.GetInt64() : 0, mapping, Text("reason") is { Length: > 0 } reason ? reason : null);
     }).ToList();
 
     internal static string Describe(JsonDocument document) => CommandDocument.Describe(document);

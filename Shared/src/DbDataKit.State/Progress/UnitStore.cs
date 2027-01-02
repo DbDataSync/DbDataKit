@@ -2,7 +2,7 @@ using System.Data.Common;
 
 namespace DbDataKit.State;
 
-/// <summary>What a unit row says. <see cref="Skipped"/> is a unit this chain did not run (the run stopped first); a unit that is reused because it completed earlier stays <see cref="Completed"/>.</summary>
+/// <summary>What a unit row says. <see cref="Skipped"/> is a unit this chain did not run: the run stopped first, or the job found the unit had nothing it could do (a load whose upstream failed), with the reason in its error; a unit that is reused because it completed earlier stays <see cref="Completed"/>.</summary>
 public static class UnitState
 {
     public const string Started = "started";
@@ -108,16 +108,23 @@ public sealed class UnitStore(StateDatabase database, ProgressKey key)
             return cmd.ExecuteNonQuery() == 1;
         });
 
+    /// <summary>
+    /// Records a started unit skipped by the job itself, with <paramref name="reason"/> as its error: the unit began and found it had nothing it could do (a load whose upstream failed). A retry runs it again. When the unit
+    /// is not started in this attempt it is recorded as <see cref="MarkSkipped"/> records one, with the reason. True when a row was written.
+    /// </summary>
+    public bool Skip(string chain, string name, string unitKey, int attempt, string? reason) =>
+        End(UnitState.Skipped, reason, chain, name, unitKey, attempt, null) || MarkSkipped(chain, name, unitKey, attempt, reason);
+
     /// <summary>Records that the attempt did not run a unit (the run stopped at the first failure). Nothing changes when the unit already has a row. True when the row was written.</summary>
-    public bool MarkSkipped(string chain, string name, string unitKey, int attempt) =>
+    public bool MarkSkipped(string chain, string name, string unitKey, int attempt, string? reason = null) =>
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
             var now = database.Time.GetUtcNow();
             using var cmd = database.Command(Module, connection, database.Dialect.InsertOrIgnore(
-                "{table:unit_result}", "package, deployment, task, chain, unit_name, unit_key, state, attempt, started_at, completed_at, row_version",
-                "$package, $deployment, $task, $chain, $unit_name, $unit_key, 'skipped', $attempt, $now, $now, 1", "package, deployment, task, chain, unit_name, unit_key"));
-            Bind(cmd, chain, name, unitKey).Bind(database, "attempt", (long)attempt).Bind(database, "now", now);
+                "{table:unit_result}", "package, deployment, task, chain, unit_name, unit_key, state, attempt, started_at, completed_at, error, row_version",
+                "$package, $deployment, $task, $chain, $unit_name, $unit_key, 'skipped', $attempt, $now, $now, $error, 1", "package, deployment, task, chain, unit_name, unit_key"));
+            Bind(cmd, chain, name, unitKey).Bind(database, "attempt", (long)attempt).Bind(database, "now", now).Bind(database, "error", reason, System.Data.DbType.String);
             return cmd.ExecuteNonQuery() == 1;
         });
 

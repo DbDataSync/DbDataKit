@@ -538,6 +538,20 @@ public sealed class Stoppable : RunnerJob<StopInput, NoProgress, NoSlots>
         }, ct, new UnitOptions(Input.Stop ? OnFailure.Stop : OnFailure.Continue));
 }
 
+/// <summary>Units 1 to 4, of which 2 fails and 3 has nothing it can do because it needs 2: the job skips it with the reason.</summary>
+[RunnerTask("skipping")]
+public sealed class Skipping : RunnerJob<NoInput, NoProgress, NoSlots>
+{
+    protected override Task RunAsync(CancellationToken ct) =>
+        ForEachAsync(StopUnits.Number, Enumerable.Range(1, 4), parallelism: 1, (n, ct) =>
+        {
+            World.Current.Ran.Add(n);
+            if (n == 2 && World.Current.Ran.Count(r => r == 2) == 1) throw new InvalidOperationException("number 2 is bad");
+            if (n == 3 && World.Current.Ran.Count(r => r == 2) == 1) throw new UnitSkippedException("upstream failed: number 2 failed");
+            return Task.CompletedTask;
+        }, ct);
+}
+
 // ---- every kind of progress value
 
 public enum Speed

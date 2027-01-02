@@ -30,7 +30,6 @@ public sealed class MappingRunsInRefreshTests : IAsyncLifetime
     private const string SyncFolder = "sync";
     private const string BuildFolder = "dw";
     private const string RefreshTask = "warehouse-default";
-    private const string WarehouseLogin = "DBDATAKIT_TEST_MAPPING_RUNS_LOGIN";
 
     private readonly string root = Path.Combine(Path.GetTempPath(), "ddk-mapping-runs-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly string sourceDatabase = "mr_src_" + Guid.NewGuid().ToString("N")[..10];
@@ -72,21 +71,17 @@ public sealed class MappingRunsInRefreshTests : IAsyncLifetime
         await InstallRuntimeAsync(runnerDirectory, "build-runtime", Programs.BuildRuntimeOutput, await BuildRuntimeManifestAsync());
         Step("runtime packages installed");
 
-        // the connections the runner knows, a login as a reference and its value in the runner's environment: `tgt` is the Sync project's target and `wh` the Build project's warehouse, one database
-        // (a Build slot takes a whole connection string as its login, so the warehouse is a connection of its own)
+        // the connections the runner knows, each login a user and a password whose value is in the runner's environment: `tgt` is the Sync project's target, and the Build project's warehouse slot is bound to it too,
+        // so the runner writes Build's login from the same user and password
         var login = new NpgsqlConnectionStringBuilder(postgres);
         var connections = Path.Combine(runnerDirectory, "connections");
         Directory.CreateDirectory(connections);
         File.WriteAllText(Path.Combine(connections, "src.yaml"), Connection("src", sourceDatabase));
         File.WriteAllText(Path.Combine(connections, "tgt.yaml"), Connection("tgt", warehouseDatabase));
-        File.WriteAllText(Path.Combine(connections, "wh.yaml"),
-            "schema: connection/1\nname: wh\nengine: postgres\ntls:\n  encrypt: false\n  trust_server_certificate: true\n" +
-            $"read_login: {{ connection_string_secret: 'env:{WarehouseLogin}' }}\nwrite_login: {{ connection_string_secret: 'env:{WarehouseLogin}' }}\n");
         var environment = new Dictionary<string, string>
         {
             [EnvSecretProvider.VariableNameFor("dbdatakit:sync:connection:src")] = login.Password!,
             [EnvSecretProvider.VariableNameFor("dbdatakit:sync:connection:tgt")] = login.Password!,
-            [WarehouseLogin] = ConnectionString(warehouseDatabase),
         };
 
         var consoleDirectory = Path.Combine(root, "console");
@@ -416,7 +411,7 @@ public sealed class MappingRunsInRefreshTests : IAsyncLifetime
         return build;
     }
 
-    private async Task DeployAsync(string draft, string project, string build, JsonObject bind)
+    private async Task<JsonNode> DeployAsync(string draft, string project, string build, JsonObject bind)
     {
         var deployed = await Call(HttpMethod.Post, "/api/deploys", new JsonObject
         {
@@ -424,6 +419,20 @@ public sealed class MappingRunsInRefreshTests : IAsyncLifetime
         });
         Assert.True(deployed.Status == HttpStatusCode.OK, $"deploy {project}: {deployed.Status} {deployed.Body}\n{string.Join('\n', steps)}\n{Tail(runner?.Output ?? "")}");
         Assert.Equal("activated", (string?)deployed.Body!["deployed"]!["preflight"]!["activation"]);
+        return deployed.Body!["deployed"]!["preflight"]!;
+    }
+
+    /// <summary>Every finding's message in a deploy's preflight report, with its severity.</summary>
+    private static List<(string Severity, string Message)> Findings(JsonNode? node)
+    {
+        var found = new List<(string, string)>();
+        if (node is JsonObject o)
+        {
+            if (o["message"] is JsonValue m && o["severity"] is JsonValue s && m.TryGetValue<string>(out var message) && s.TryGetValue<string>(out var severity)) found.Add((severity, message));
+            foreach (var (_, child) in o) found.AddRange(Findings(child));
+        }
+        else if (node is JsonArray a) foreach (var child in a) found.AddRange(Findings(child));
+        return found;
     }
 
     [Fact]
@@ -435,7 +444,10 @@ public sealed class MappingRunsInRefreshTests : IAsyncLifetime
         var draft = (string)(await Ok(Workspace(HttpMethod.Post, $"/workspaces/{SyncProject}/drafts", new JsonObject { ["name"] = "draft" }), "make a draft", HttpStatusCode.OK, HttpStatusCode.Created))["id"]!;
         await WriteProjectsAsync(draft);
         await DeployAsync(draft, SyncProject, await BuildAsync(draft, SyncProject), new JsonObject { ["src"] = "src", ["tgt"] = "tgt" });
-        await DeployAsync(draft, BuildProject, await BuildAsync(draft, BuildProject), new JsonObject { ["warehouse"] = "wh" });
+        // the warehouse slot is bound to the Sync target's own connection, whose login is a user and a password: the preflight finds both slots bound to it
+        var preflight = Findings(await DeployAsync(draft, BuildProject, await BuildAsync(draft, BuildProject), new JsonObject { ["warehouse"] = "tgt" }));
+        Assert.DoesNotContain(preflight, f => f.Message.Contains("Bind both slots to the same connection", StringComparison.Ordinal));
+        Assert.Contains(preflight, f => f.Message.Contains("are both bound to `tgt`", StringComparison.Ordinal));
         Step("both packages served");
 
         // ---- 1. the mapping's run ends before the model that reads its table loads: the replication's table is empty when the refresh starts, so the rows the model has came through the run the refresh started
@@ -503,6 +515,12 @@ public sealed class MappingRunsInRefreshTests : IAsyncLifetime
         Assert.True((Text(failed, "outcome"), Text(failed, "failed_item")) == ("completed_with_failures", "mapping erp-sync/erp/orders"), $"{failed.ToJsonString()}\n{log}");
         Assert.Contains($"The run of the mapping `erp-sync/erp/orders` failed: run {Text(mappingRun, "id")} of erp-sync/prod/erp ended {Text(mappingRun, "outcome")}", log, StringComparison.Ordinal);
         Assert.Contains("skipped: upstream failed: the run of the mapping `erp-sync/erp/orders`, whose table it reads, failed)  load marts.totals.default", log, StringComparison.Ordinal);
+        // the runner's units say the same: the mapping failed, the load that reads its table was skipped with the reason, and the other load completed
+        var units = (await Ok(Runner(HttpMethod.Get, $"/runs/{third}/units"), "the units of the third refresh"))["units"]!.AsArray().ToDictionary(u => Text(u, "key"), u => u!);
+        Assert.Equal("failed", Text(units["mapping erp-sync/erp/orders"], "state"));
+        Assert.True(Text(units["marts.totals.default"], "state") == "skipped", units["marts.totals.default"].ToJsonString());
+        Assert.StartsWith("upstream failed: the run of the mapping `erp-sync/erp/orders`", Text(units["marts.totals.default"], "error"), StringComparison.Ordinal);
+        Assert.Equal("completed", Text(units["marts.events.default"], "state"));
         Assert.Equal(150, await CountAsync(warehouseDatabase, "marts.totals"));
         Assert.Equal(50, await CountAsync(warehouseDatabase, "marts.events"));
         Step("refresh 3: a failed mapping skipped its reader");

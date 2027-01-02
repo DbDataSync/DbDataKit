@@ -657,6 +657,26 @@ public abstract class SampleJobTestsBase(bool remote)
             h.UnitsOf("stoppable").List(chain).OrderBy(u => u.Key, StringComparer.Ordinal).Select(u => u.State).ToArray());
         Assert.Equal(8, h.World.Ran.Count);                                             // six, then 1 and 2 again: 3 to 6 did not run
     }
+
+    [Theory]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
+    public async Task A_unit_the_job_skips_is_recorded_skipped_with_its_reason_and_runs_again_on_the_retry(string engine)
+    {
+        using var h = NewHarness(engine);
+        var chain = NewChain();
+
+        var first = await h.Run<Skipping>(chain: chain);
+        Assert.Equal(RunOutcome.CompletedWithFailures, first.Outcome);
+        Assert.Equal("2", first.End.FirstFailedItem);                                  // the skipped unit is not a failure
+        var units = h.UnitsOf("skipping").List(chain).OrderBy(u => u.Key, StringComparer.Ordinal).ToList();
+        Assert.Equal([UnitState.Completed, UnitState.Failed, UnitState.Skipped, UnitState.Completed], units.Select(u => u.State).ToArray());
+        Assert.Equal("upstream failed: number 2 failed", units[2].Error);
+
+        var retry = await h.Run<Skipping>(attempt: 2, chain: chain);
+        Assert.Equal(RunOutcome.Succeeded, retry.Outcome);
+        Assert.Equal([1, 2, 2, 3, 3, 4], h.World.Ran.Order().ToArray());                     // 1 and 4 completed; 2 failed and 3 was skipped, so both run again
+        Assert.All(h.UnitsOf("skipping").List(chain), u => Assert.Equal(UnitState.Completed, u.State));
+    }
 }
 
 /// <summary>The sample jobs run in-process over the real stores (plan 28a R03a).</summary>

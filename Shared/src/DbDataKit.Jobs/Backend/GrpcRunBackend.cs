@@ -247,7 +247,7 @@ internal sealed class GrpcRunBackend : IRunBackend, IAsyncDisposable
 
     public Task FailUnitAsync(string name, string key, string error, IReadOnlyDictionary<string, long>? counts, CancellationToken ct) => EndUnitAsync(name, key, UnitOutcome.Failed, error, counts, ct);
 
-    public Task SkipUnitAsync(string name, string key, CancellationToken ct) => EndUnitAsync(name, key, UnitOutcome.Skipped, null, null, ct);
+    public Task SkipUnitAsync(string name, string key, string? reason, CancellationToken ct) => EndUnitAsync(name, key, UnitOutcome.Skipped, reason, null, ct);
 
     // ---- engine work (plan 28c E11)
 
