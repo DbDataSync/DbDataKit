@@ -1,7 +1,7 @@
 using Apache.Arrow;
 using DbDataKit.Connections.Api.Database;
 
-namespace DbDataBuild.Tests;
+namespace DbDataBuild.Tests.Unit;
 
 /// <summary>
 /// A connection as the ODBC proxy gives it, over a DuckDB file: the proxy takes parameters as <c>@name</c> (it rewrites them for the source's driver), and DuckDB takes <c>$name</c>, so the marker is rewritten here. The
