@@ -170,7 +170,7 @@ export function TableMappingForm({ model, name, tab, base, afterRemove }: { mode
           )}
           {draft.canEdit && (
             <button type="button" className="btn btn-primary" disabled={!view.dirty || !canSave || draft.saving} data-testid="save-mapping-button"
-              title={canSave ? undefined : 'A mapping needs a source table or query, a target table and, for a table, at least one mapped column; several sources need a source column and a name each, and several targets a name each.'}
+              title={canSave ? undefined : 'A mapping needs a source table or query, a target table and, for a table, at least one mapped column; several sources need a source column and a name each, and each target a connection and a table.'}
               onClick={() => void run(() => draft.saveOne(view.path))}>Save mapping</button>
           )}
         </div>

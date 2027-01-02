@@ -469,20 +469,14 @@ public static class ConfigValidation
         ConsumingReaderOptions.TryGetValue(readerKind, out var option) && options.TryGetValue(option, out var value) && bool.TryParse(value, out var on) && on ? option : null;
 
     /// <summary>
-    /// A mapping of several targets: each target has a name of its own (<see cref="MappingTargets.NameOf"/>), and its change reader does not discard changes as a pair reads them.
-    /// Each pair keeps its own position, so a reader that discards what is behind one pair's position loses the changes the other targets have not read yet.
+    /// A mapping of several targets reads with a change reader that does not discard changes as a pair reads them. Each pair keeps its own position, so a reader that discards
+    /// what is behind one pair's position loses the changes the other targets have not read yet.
     /// Design: DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
     /// </summary>
-    public static void ValidateTargets(ReplicationTaskConfig task, TableMappingConfig mapping, string readerKind, IReadOnlyDictionary<string, string> readerOptions)
+    public static void ValidateTargets(TableMappingConfig mapping, string readerKind, IReadOnlyDictionary<string, string> readerOptions)
     {
         if (mapping.Targets.Count < 2)
             return;
-
-        var names = mapping.Targets.Select(t => MappingTargets.NameOf(task, t)).ToList();
-        var repeated = names.GroupBy(n => n, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
-        if (repeated is not null)
-            throw new ConfigValidationException(
-                $"Table mapping '{mapping.Name}' has two targets named '{repeated.Key}'. Give each target its own name; a target with none is named after its connection.");
 
         if (ConsumingOption(readerKind, readerOptions) is { } option)
             throw new ConfigValidationException(ConsumingReaderMessage(mapping.Name, mapping.Targets.Count, readerKind, option));

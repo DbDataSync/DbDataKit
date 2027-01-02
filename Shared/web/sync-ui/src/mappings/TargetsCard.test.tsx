@@ -24,10 +24,11 @@ describe('a mapping\'s targets', () => {
     expect(added[1]).toMatchObject({ connectionName: null, schema: 'dbo', table: 'orders', name: '' })
   })
 
-  it('says what stops several targets from saving: two targets with one name, or a target with no table', () => {
+  it('says what stops several targets from saving: a target with no table or no connection, and not two targets of one name', () => {
     expect(targetsProblems([warehouse, reporting], null)).toEqual([])
-    expect(targetsProblems([warehouse, { ...reporting, name: 'warehouse' }], null)).toEqual(["Two targets are named 'warehouse'."])
+    expect(targetsProblems([warehouse, { ...reporting, name: 'warehouse' }], null)).toEqual([])
     expect(targetsProblems([warehouse, { ...reporting, table: ' ' }], null)).toEqual(['Each target needs a table.'])
+    expect(targetsProblems([warehouse, { ...reporting, name: null, connectionName: null }], null)).toEqual(['Each target needs a connection.'])
   })
 
   it('edits each target past the first and leaves the first one\'s table to the target side', () => {

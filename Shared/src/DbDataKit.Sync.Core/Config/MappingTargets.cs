@@ -19,9 +19,16 @@ public static class MappingTargets
     public static string NameOf(ReplicationTaskConfig task, TableSpec spec) =>
         string.IsNullOrWhiteSpace(spec.Name) ? EndpointResolution.ResolveTarget(task, spec).ConnectionName : spec.Name;
 
-    /// <summary>Every target of <paramref name="mapping"/>, in the file's order, resolved against the replication's endpoints.</summary>
-    public static IReadOnlyList<Target> Of(ReplicationTaskConfig task, TableMappingConfig mapping) =>
-        [.. mapping.Targets.Select(t => new Target(t, EndpointResolution.ResolveTarget(task, t), NameOf(task, t)))];
+    /// <summary>
+    /// Every target of <paramref name="mapping"/>, in the file's order, resolved against the replication's endpoints. A name two targets share, such as the connection of
+    /// two targets on one connection, is followed by the target's schema and table, so a log line tells them apart.
+    /// </summary>
+    public static IReadOnlyList<Target> Of(ReplicationTaskConfig task, TableMappingConfig mapping)
+    {
+        var targets = mapping.Targets.Select(t => (Spec: t, At: EndpointResolution.ResolveTarget(task, t), Name: NameOf(task, t))).ToList();
+        return [.. targets.Select(t => new Target(t.Spec, t.At,
+            targets.Count(o => string.Equals(o.Name, t.Name, StringComparison.Ordinal)) > 1 ? $"{t.Name} ({t.At.Schema}.{t.At.Table})" : t.Name))];
+    }
 
     /// <summary>Every pair of a source and a target of <paramref name="mapping"/>: each source in the file's order, and for each, every target in the file's order.</summary>
     public static IReadOnlyList<Pair> Pairs(ReplicationTaskConfig task, TableMappingConfig mapping)

@@ -1,22 +1,18 @@
 import type { TableSpec } from '../types'
 
-/** What a run calls a target: its own name, else its connection's, else the replication's target connection. */
+/** What a run's log calls a target: its own name, else its connection's, else the replication's target connection. */
 export function targetNameOf(target: TableSpec, inheritedConnection: string | null): string {
   return target.name?.trim() || target.connectionName || inheritedConnection || ''
 }
 
 /** The problems that stop a mapping of these targets from saving, in the words the engine uses; empty when there are none. */
 export function targetsProblems(targets: TableSpec[], inheritedConnection: string | null): string[] {
-  const problems: string[] = []
-  const seen = new Set<string>()
+  const problems = new Set<string>()
   for (const target of targets) {
-    const name = targetNameOf(target, inheritedConnection)
-    if (!target.table.trim()) problems.push('Each target needs a table.')
-    if (!name) problems.push('Each target needs a name or a connection.')
-    else if (seen.has(name)) problems.push(`Two targets are named '${name}'.`)
-    seen.add(name)
+    if (!target.table.trim()) problems.add('Each target needs a table.')
+    if (!targetNameOf(target, inheritedConnection)) problems.add('Each target needs a connection.')
   }
-  return problems
+  return [...problems]
 }
 
 /** The mapping with one more target, a copy of the last one's schema and table to edit (the next database usually names its table alike). */

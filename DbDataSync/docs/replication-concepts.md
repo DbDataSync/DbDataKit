@@ -478,7 +478,8 @@ Each pair of a source and a target runs as its own unit:
 - The mapping's reader, cache and writer run on every target, so each must be one every target's engine has, such as `StagingTable` and
   `ChangeApply`.
 
-A target's name is the value of its `name`. A target with no `name` is named after its connection, and each name is used once in the mapping. A
+A target's name is the value of its `name`, and is how the run's log names it. A target with no `name` is named after its connection; when two
+targets have one name, such as two targets on one connection, the log adds each one's schema and table. A
 mapping that goes from one target to several keeps its positions under new keys, one for each pair, so on the next pass each target starts as a
 newly added target does.
 

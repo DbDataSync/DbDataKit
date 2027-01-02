@@ -7,7 +7,7 @@ using LibGit2Sharp;
 namespace DbDataKit.Sync.Core.Tests;
 
 /// <summary>
-/// A mapping of several targets: the key <c>targets[].name</c> through the YAML it is stored as, the names and position keys of its targets, and what saving it refuses.
+/// A mapping of several targets: the key <c>targets[].name</c> through the YAML it is stored as, the names and position keys of its targets, and the reader saving it refuses.
 /// Design: DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
 /// </summary>
 public sealed class SeveralTargetsTests : IDisposable
@@ -80,12 +80,13 @@ public sealed class SeveralTargetsTests : IDisposable
     }
 
     [Fact]
-    public void Two_targets_with_one_name_are_refused_naming_the_mapping()
+    public void Two_targets_with_one_name_are_told_apart_by_their_table()
     {
         var mapping = FanOut();
-        mapping.Targets[1].Name = "warehouse";
-        var refused = Assert.IsType<ConfigValidationException>(Save(mapping));
-        Assert.Contains("Table mapping 'orders' has two targets named 'warehouse'", refused.Message);
+        mapping.Targets[1].Name = null;
+        mapping.Targets[1].ConnectionName = "warehouse";
+        Assert.Null(Save(mapping));
+        Assert.Equal(["warehouse (dbo.orders)", "warehouse (public.orders)"], MappingTargets.Of(_task, mapping).Select(t => t.Name));
     }
 
     [Theory]

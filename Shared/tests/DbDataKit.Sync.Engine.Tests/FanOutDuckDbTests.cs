@@ -87,17 +87,6 @@ public sealed class FanOutDuckDbTests : IDisposable
         Assert.Equal(["1|11.00", "2|20.00", "3|30.00"], await RowsAsync(Reporting, "sales"));
     }
 
-    [Fact]
-    public async Task Two_targets_with_one_name_are_refused_when_the_mapping_is_saved()
-    {
-        await ExecuteAsync(Warehouse, "CREATE TABLE orders (id INTEGER PRIMARY KEY, amount DECIMAL(10,2));");
-        await SaveAsync();
-        var mapping = _config.LoadTableMapping("shop", "orders");
-        mapping.Targets[1].Name = "warehouse";
-        var refused = Assert.Throws<ConfigValidationException>(() => _config.SaveTableMapping("shop", mapping, Author));
-        Assert.Contains("two targets named 'warehouse'", refused.Message);
-    }
-
     private async Task<TaskRunRecord> PassAsync()
     {
         var runId = _queue.Enqueue("shop", RunKind.Primary, "orders");
