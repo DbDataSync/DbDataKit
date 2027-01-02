@@ -80,6 +80,10 @@ public static class RunsModule
             );
             CREATE INDEX {index:run_failure_by_run} ON {table:run_failure}(run_id, kept_at);
             """,
+            """
+            -- The run that started this one (a runner's run that started a task of another package and waited for it), which the run history names; null for a run a schedule, a trigger or a person started.
+            ALTER TABLE {table:run} {{addcolumn}} parent_run_id {{uuid}} NULL;
+            """,
         ],
         retention:
         [
@@ -97,7 +101,9 @@ public static class RunsModule
 /// <param name="Attempt">Which attempt of the work item this run was (1 is the first), or null when not recorded.</param>
 /// <param name="Isolation">How a runner ran it (<see cref="RunIsolation"/>), or null when not recorded.</param>
 /// <param name="IsolationNote">Who allowed an unsandboxed run and when, or why it ran unsandboxed.</param>
-public sealed record StoredRun(Guid Id, string Service, RunRecord Run, string? Package = null, string? PackageVersion = null, string? Channel = null, int? Attempt = null, string? Isolation = null, string? IsolationNote = null);
+/// <param name="ParentRunId">The run that started this one, or null for a run a schedule, a trigger or a person started.</param>
+public sealed record StoredRun(Guid Id, string Service, RunRecord Run, string? Package = null, string? PackageVersion = null, string? Channel = null, int? Attempt = null, string? Isolation = null, string? IsolationNote = null,
+    Guid? ParentRunId = null);
 
 /// <summary>The values of <c>runs.run.isolation</c>: how a runner ran a run of a package. The console and the audit show them as labels.</summary>
 public static class RunIsolation
@@ -138,22 +144,23 @@ public sealed record RunQuery(string? Service = null, string? JobId = null, RunO
 public sealed class RunStore(StateDatabase database, string service)
 {
     private const string Module = RunsModule.Name;
-    private const string RunColumns = "id, service, job_id, started_at, finished_at, outcome, rows_moved, failed_item, failure_kind, failure_message, package, package_version, channel, attempt, isolation, isolation_note, failure_id";
+    private const string RunColumns = "id, service, job_id, started_at, finished_at, outcome, rows_moved, failed_item, failure_kind, failure_message, package, package_version, channel, attempt, isolation, isolation_note, failure_id, parent_run_id";
 
     /// <summary>The most failure details one run keeps; a run that fails more often than this (a unit per row of a large file) keeps its first ones, and the later failures carry no id.</summary>
     public const int MaxFailuresPerRun = 50;
 
     /// <summary>Records that a run began. <paramref name="runId"/> is the queue's run id when the run came from the work queue, so the two records match; a new id otherwise.</summary>
     public Guid Start(string jobId, Guid? runId = null, DateTimeOffset? at = null, DbConnection? connection = null, DbTransaction? transaction = null,
-        string? package = null, string? packageVersion = null, string? channel = null, int? attempt = null)
+        string? package = null, string? packageVersion = null, string? channel = null, int? attempt = null, Guid? parentRunId = null)
     {
         var id = runId ?? database.NewId();
         Write(connection, c =>
         {
-            using var cmd = database.Command(Module, c, transaction, "INSERT INTO {table:run} (id, service, job_id, started_at, outcome, package, package_version, channel, attempt) VALUES ($id, $service, $job, $at, $outcome, $package, $package_version, $channel, $attempt);");
+            using var cmd = database.Command(Module, c, transaction, "INSERT INTO {table:run} (id, service, job_id, started_at, outcome, package, package_version, channel, attempt, parent_run_id) VALUES ($id, $service, $job, $at, $outcome, $package, $package_version, $channel, $attempt, $parent);");
             cmd.Bind(database, "id", id).Bind(database, "service", service).Bind(database, "job", jobId).Bind(database, "at", at ?? database.Time.GetUtcNow()).Bind(database, "outcome", RunOutcome.Running.ToString())
                 .Bind(database, "package", package, System.Data.DbType.String).Bind(database, "package_version", packageVersion, System.Data.DbType.String)
-                .Bind(database, "channel", channel, System.Data.DbType.String).Bind(database, "attempt", attempt, System.Data.DbType.Int32);
+                .Bind(database, "channel", channel, System.Data.DbType.String).Bind(database, "attempt", attempt, System.Data.DbType.Int32)
+                .Bind(database, "parent", parentRunId);
             cmd.ExecuteNonQuery();
         });
         return id;
@@ -363,7 +370,8 @@ public sealed class RunStore(StateDatabase database, string service)
                 var id = reader.Uuid(0);
                 var failure = Text(8) is { } kind ? new RunFailure(kind, Text(9) ?? "", Text(16)) : null;
                 runs.Add(new StoredRun(id, reader.GetString(1), new RunRecord(reader.GetString(2), id.ToString("D"), reader.Time(3), reader.NullableTime(4),
-                    Enum.Parse<RunOutcome>(reader.GetString(5)), reader.NullableInt64(6), Text(7), failure), Text(10), Text(11), Text(12), reader.NullableInt32(13), Text(14), Text(15)));
+                    Enum.Parse<RunOutcome>(reader.GetString(5)), reader.NullableInt64(6), Text(7), failure), Text(10), Text(11), Text(12), reader.NullableInt32(13), Text(14), Text(15),
+                    reader.IsDBNull(17) ? null : reader.Uuid(17)));
             }
 
             return (IReadOnlyList<StoredRun>)runs;
