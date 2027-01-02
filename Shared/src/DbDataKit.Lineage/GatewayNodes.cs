@@ -111,7 +111,7 @@ public static partial class GatewayNodes
 
     /// <summary>
     /// The node of a semantic model: <c>semantic-model:&lt;name&gt;</c> in <paramref name="project"/>. It reads each table of the catalog that a data source of the Gateway serves, by the slot that data source is (<c>engine://@&lt;data source&gt;/schema.table</c>,
-    /// <see cref="PackageLineage.SlotDataset"/>), with the physical columns its members and its relationships use; a table none of them uses is read with the columns the catalog declares for it. A table with a member bound through an expression that
+    /// <see cref="PackageLineage.SlotConnection"/>), with the physical columns its members and its relationships use; a table none of them uses is read with the columns the catalog declares for it. A table with a member bound through an expression that
     /// is not a plain column name is read with no columns listed, since the expression may read any of them. It writes nothing and reports nothing: it is served, not run.
     /// </summary>
     /// <param name="project">The project that publishes the model.</param>
@@ -152,7 +152,7 @@ public static partial class GatewayNodes
                 continue;
             }
             var (schema, physical) = SplitPhysical(table.Physical);
-            var id = PackageLineage.SlotDataset(PackageLineage.SlotConnection(dataSource, engine), null, schema, physical).ToString();
+            var id = LineageIdentity.Dataset(PackageLineage.SlotConnection(dataSource, engine), schema, physical).ToString();
             IReadOnlyList<string> columns = unknown.Contains(table.Name) ? []
                 : used[table.Name].Count > 0 ? [.. used[table.Name]]
                 : [.. table.Columns.Select(c => c.Value ?? c.Key).Where(c => PlainName().IsMatch(c)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
