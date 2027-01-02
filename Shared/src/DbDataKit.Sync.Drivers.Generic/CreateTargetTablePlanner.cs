@@ -1,4 +1,5 @@
 using DbDataKit.Dialect;
+using DbDataKit.Schema.Planning;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Core.Sql;
@@ -44,9 +45,8 @@ public static class CreateTargetTablePlanner
         var sql = CreateTableStatement.Build(targetDialect, qualifiedTable, rendered);
 
         var step = new ProvisioningStep(
-            $"Create table {qualifiedTable}",
-            sql,
-            "Additive only — never runs when the table already exists, and never alters one that does.",
+            StructureStep.Safe(qualifiedTable, $"Create table {qualifiedTable}", sql,
+                "Additive only — never runs when the table already exists, and never alters one that does."),
             ProvisioningStepScope.Table);
 
         return new ProvisioningPlan(ProvisioningActions.CreateTargetTable, ProvisioningState.Missing, [step], warnings);

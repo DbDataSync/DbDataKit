@@ -21,7 +21,8 @@ namespace DbDataKit.Sync.Provisioning;
 /// </summary>
 public static class CachedProvisioningPlan
 {
-    public sealed record Step(string Title, string CommandText, string? Rationale, string Scope);
+    /// <summary>A step as the plan shows it: <see cref="DbDataKit.Schema.Planning.StructureStep"/>'s object, description, statement, risk (<c>safe</c>, <c>risky</c> or <c>destructive</c>) and reasons, and the step's scope (<c>database</c> or <c>table</c>).</summary>
+    public sealed record Step(string Object, string Description, string Text, string Risk, IReadOnlyList<string> Reasons, string Scope);
 
     public sealed record SidePlan(string Action, string State, IReadOnlyList<Step> Steps, IReadOnlyList<string> Warnings);
 
@@ -166,7 +167,7 @@ public static class CachedProvisioningPlan
     }
 
     private static SidePlan Describe(ProvisioningPlan plan) =>
-        new(plan.Action, plan.State.ToString().ToLowerInvariant(), [.. plan.Steps.Select(s => new Step(s.Title, s.CommandText, s.Rationale, s.Scope.ToString().ToLowerInvariant()))], plan.Warnings);
+        new(plan.Action, plan.State.ToString().ToLowerInvariant(), [.. plan.Steps.Select(s => new Step(s.Step.Object, s.Step.Description, s.Step.Text, s.Step.Risk.ToString().ToLowerInvariant(), s.Step.Reasons, s.Scope.ToString().ToLowerInvariant()))], plan.Warnings);
 
     private static SidePlan Unknown(string action, string why) => new(action, "unknown", [], [why]);
 }

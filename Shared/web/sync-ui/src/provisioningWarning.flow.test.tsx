@@ -41,7 +41,7 @@ function fakeConsole() {
       return reply({ run: { id: `run-${run[1]}`, task: 'provision', outcome: 'succeeded', started: '', finished: 'now', version: '4', failure: null, steps } })
     }
     if (path.endsWith('/provisioning-plan')) {
-      return reply({ ok: true, diagnostics: [], data: { replication: 'orders', cache_generated_at: null, cache_server: null, mappings: [{ mapping: 'orders', source: null, target: { connection: 'dw', table: 'dbo.orders' }, source_plan: null, excluded: null, target_plan: { action: 'CreateTargetTable', state: 'missing', steps: [{ title: 'Create', command_text: 'CREATE TABLE x', rationale: null, scope: 'table' }], warnings: [] } }] } })
+      return reply({ ok: true, diagnostics: [], data: { replication: 'orders', cache_generated_at: null, cache_server: null, mappings: [{ mapping: 'orders', source: null, target: { connection: 'dw', table: 'dbo.orders' }, source_plan: null, excluded: null, target_plan: { action: 'CreateTargetTable', state: 'missing', steps: [{ object: 'dbo.t', description: 'Create', text: 'CREATE TABLE x', risk: 'safe', reasons: [], scope: 'table' }], warnings: [] } }] } })
     }
     if (path.endsWith('/files')) return reply({ files: [], truncated: false, max_file_bytes: 1 })
     return reply({ error: `no ${path}` }, 404)

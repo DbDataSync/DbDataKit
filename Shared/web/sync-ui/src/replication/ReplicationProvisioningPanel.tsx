@@ -73,13 +73,14 @@ function GroupPanel({ replication, group, onApply, name }: {
       <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {group.warnings.length > 0 && <div className="banner warn" role="alert" data-testid="provisioning-group-warnings">{group.warnings.map((w, i) => <div key={i}>{w}</div>)}</div>}
         {group.steps.map((step, i) => (
-          <div key={i} className="provisioning-step" data-testid="provisioning-step" data-step-title={step.title}>
+          <div key={i} className="provisioning-step" data-testid="provisioning-step" data-step-title={step.description}>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <span>{step.title}</span>
+              <span>{step.description}</span>
               <span className="badge" data-testid="provisioning-step-scope">{step.scope}</span>
+              <span className={step.risk === 'safe' ? 'badge' : 'badge error'} data-testid="provisioning-step-risk">{step.risk}</span>
             </div>
-            {step.rationale && <div className="hint">{step.rationale}</div>}
-            <pre className="mono" style={{ margin: 0, overflow: 'auto', maxWidth: '100%', maxHeight: 220 }} data-testid="provisioning-step-sql">{step.commandText}</pre>
+            {step.reasons.map((r, j) => <div key={j} className="hint">{r}</div>)}
+            <pre className="mono" style={{ margin: 0, overflow: 'auto', maxWidth: '100%', maxHeight: 220 }} data-testid="provisioning-step-sql">{step.text}</pre>
             <div className="hint" data-testid="provisioning-step-mappings">
               {step.mappings.map((m, j) => <span key={m}>{j > 0 && ', '}{name(m)}</span>)}
             </div>
