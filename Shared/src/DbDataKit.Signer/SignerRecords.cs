@@ -19,7 +19,7 @@ public sealed record SignerTokenRow(string Verifier, string Product, string? Gro
 /// <summary>A certificate the signer issued.</summary>
 /// <param name="Serial">Its serial (upper-case hex).</param>
 /// <param name="Fingerprint">The SHA-256 of the certificate, 64 lower-case hex digits.</param>
-/// <param name="Name">The peer it names (<c>dbdatakit:runner:eu:runner-1</c>).</param>
+/// <param name="Name">The peer it names (<c>spiffe://suite.example.com/runner/eu/runner-1</c>).</param>
 /// <param name="Instance">The peer's instance.</param>
 /// <param name="NotAfter">When it ends.</param>
 /// <param name="IssuedAt">When the signer issued it.</param>
@@ -153,6 +153,12 @@ public sealed class SignerRecords(string folder, TimeProvider? clock = null) : I
         catch (JsonException ex) { throw new InvalidDataException($"The signer's records {source} are not valid JSON: {ex.Message}", ex); }
         if (book is null || book.Schema != Schema)
             throw new InvalidDataException($"The signer's records {source} are {book?.Schema ?? "of no schema"}; this signer reads {Schema}.");
+        // a certificate recorded under a name of an earlier release is of a root this signer cannot keep: the install is set up again
+        if (book.Certificates.FirstOrDefault(c => DbDataKit.Trust.SuiteName.Parse(c.Name) is null) is { } old)
+        {
+            _ = DbDataKit.Trust.SuiteName.Read(old.Name, out var why);
+            throw new InvalidDataException($"The signer's records {source} list the certificate {old.Serial}, and {why}.");
+        }
         return book;
     }
 

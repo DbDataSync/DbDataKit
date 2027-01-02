@@ -24,9 +24,10 @@ public sealed class PreflightJob : RunnerJob<PreflightInput, NoProgress, NoSlots
             throw new TaskFailureException(TaskFailureKind.Permanent, $"The package directory ({RefreshJob.PackageDirectoryVariable}) is not set or does not exist; the preflight runs from the project the package holds.");
         var (connections, refusal) = BuildPreflight.Connections(Input.Connections);
         if (refusal is not null) throw new TaskFailureException(TaskFailureKind.Permanent, $"{Preflight.TaskName}: {refusal}");
+        var reads = BuildPreflight.ReplicationReads(project);
         if (Run.DryRun)
         {
-            Run.WouldDo($"read the status of {string.Join(", ", connections)} (connection status); nothing is written");
+            Run.WouldDo($"read the status of {string.Join(", ", connections)} (connection status){(reads.Count == 0 ? "" : " and compare the bindings of the models that read a replication mapping's table")}; nothing is written");
             return;
         }
 
@@ -41,5 +42,11 @@ public sealed class PreflightJob : RunnerJob<PreflightInput, NoProgress, NoSlots
             var recorded = Preflight.Document($"status {connection}", findings, JsonNode.Parse(document.RootElement.GetRawText()));
             await Step(BuildPreflight.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
         }
+
+        if (reads.Count == 0) return;
+        Status($"{Preflight.TaskName} {BuildPreflight.ReplicationsPart}");
+        var bindings = await BuildPreflight.ReplicationFindingsAsync(reads, Run.Package, Run.SlotBindingAsync, ct).ConfigureAwait(false);
+        var compared = Preflight.Document(BuildPreflight.ReplicationsPart, bindings);
+        await Step(BuildPreflight.Result, compared).Repeatable().RunAsync(_ => Task.FromResult(compared), ct).ConfigureAwait(false);
     }
 }

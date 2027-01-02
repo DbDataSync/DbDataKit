@@ -109,6 +109,13 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     /// <summary>The suite's root the peer keeps; null before its first certificate.</summary>
     public X509Certificate2? Root() => ReadCertificate(AuthorityFile);
 
+    /// <summary>The suite's trust domain, which the root the peer keeps carries; null before its first certificate.</summary>
+    public string? TrustDomain()
+    {
+        using var root = Root();
+        return root is null ? null : SuiteCertificates.TrustDomainOf(root);
+    }
+
     /// <summary>The issuing keys' certificates the peer knows: the one its certificate came with, and those its policy lists.</summary>
     public IReadOnlyCollection<X509Certificate2> Issuing()
     {

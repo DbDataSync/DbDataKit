@@ -3,7 +3,7 @@ namespace DbDataKit.Trust.Tests;
 public sealed class PolicyPartsTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 22, 10, 0, 0, TimeSpan.Zero);
-    private readonly SuiteRoot _root = SuiteRoot.Create("console-test", Now.AddDays(-1));
+    private readonly SuiteRoot _root = SuiteRoot.Create("console-test", Now.AddDays(-1), LocalSuiteIssuer.TestDomain);
     private readonly SuiteAuthority _authority;
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "ddk-parts-" + Guid.NewGuid().ToString("N")[..8]);
 
@@ -55,7 +55,7 @@ public sealed class PolicyPartsTests : IDisposable
     ];
 
     private static readonly RevokedCertificate[] Revoked =
-        [new("11", "dbdatakit:gateway:dmz:gw-old", Now.AddDays(10)), new("12", "dbdatakit:runner:eu:r-old", Now.AddDays(10))];
+        [new("11", "spiffe://suite.test/gateway/dmz/gw-old", Now.AddDays(10)), new("12", "spiffe://suite.test/runner/eu/r-old", Now.AddDays(10))];
 
     private static readonly JoinedProxy[] Proxies = [new("windows", "p-1", "windows", new Uri("https://proxy-1.example.com:7810"))];
 
@@ -114,7 +114,7 @@ public sealed class PolicyPartsTests : IDisposable
         var read = TrustPolicy.Read(Policy, "trust-policy.yaml");
         // a rule of a group of the zone that also names a secret of another zone keeps only the zone's own
         var policy = read with { Rules = [.. read.Rules, new TrustRule(new PeerSelector(SuiteKinds.Gateway, "main"), ReadSecrets: ["connections/erp/login", "connections/web/x"])] };
-        Assert.Equal("reconciler/work", PolicyParts.KeyOf(SuiteName.Of(SuiteKinds.Reconciler, "work", "m1.example.com")));
+        Assert.Equal("reconciler/work", PolicyParts.KeyOf(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, "work", "m1.example.com")));
         var issued = Issued.Append(new IssuedCertificate("09", SuiteKinds.Reconciler, "work", Print("09"))).Append(new IssuedCertificate("10", SuiteKinds.Reconciler, "dmz", Print("10"))).ToArray();
         var work = PolicyParts.For("reconciler/work", policy, Revoked, issued, Proxies);
         Assert.Equal(["work"], work.Policy.Zones.Select(z => z.Name));
@@ -175,7 +175,7 @@ public sealed class PolicyPartsTests : IDisposable
     {
         var folder = new SuiteTrustFolder(_folder, new FileSuiteKeys(Path.Combine(_folder, "key.pem")));
         var key = SuiteCredential.NewKey();
-        using var certificate = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(SuiteKinds.Gateway, "main", "gw-1"), ["gw-1.example.com"], [], Now);
+        using var certificate = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Gateway, "main", "gw-1"), ["gw-1.example.com"], [], Now);
         await folder.KeepAsync(key, certificate, _authority.Issuing, _authority.Root);
         var policy = TrustPolicy.Read(Policy, "trust-policy.yaml");
         string Part(string part, long number) =>

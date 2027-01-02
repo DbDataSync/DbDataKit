@@ -5,7 +5,7 @@ import { chosenSettings, searchTime, VaultAuditFoundView } from './VaultAudit'
 
 const found = (over: Partial<VaultAuditSearched>): VaultAuditSearched => ({
   zone: 'main', node: 'v1.example.com', truncated: false, problem: null, notSearched: [],
-  entries: [{ time: '2026-12-29T05:00:00Z', name: 'dbdatakit:runner:eu:rn1', commonName: 'runner rn1', role: 'dbdatakit-read-runner-eu', serial: '7', operation: 'read', path: 'secret/data/connections/erp/login', allowed: true, error: null, remoteAddress: '10.0.0.2' }],
+  entries: [{ time: '2026-12-29T05:00:00Z', name: 'spiffe://suite.test/runner/eu/rn1', commonName: 'runner rn1', role: 'dbdatakit-read-runner-eu', serial: '7', operation: 'read', path: 'secret/data/connections/erp/login', allowed: true, error: null, remoteAddress: '10.0.0.2' }],
   ...over,
 })
 
@@ -15,7 +15,7 @@ describe('the vault audit log', () => {
   it('lists each request with its certificate, path and result', () => {
     const text = html(found({}))
 
-    expect(text).toContain('dbdatakit:runner:eu:rn1')
+    expect(text).toContain('spiffe://suite.test/runner/eu/rn1')
     expect(text).toContain('secret/data/connections/erp/login')
     expect(text).toContain('Allowed')
     expect(text).toContain('Searched the node of the zone &#x27;main&#x27; on v1.example.com.')

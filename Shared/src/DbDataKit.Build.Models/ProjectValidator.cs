@@ -117,6 +117,8 @@ public static class ProjectValidator
         var models = new List<BuiltModel>();
         var descriptors = new List<DeclaredModel>();
         var macros = MacroLibrary.Load(projectRoot, diags);
+        // read once, and only when a model refers to a replication mapping
+        var replications = new Lazy<IReplicationMappings?>(() => ReplicationReferences.For(projectRoot));
         if (Directory.Exists(Path.Combine(projectRoot, RetiredSourcesDir)))
             diags.Add(new Diagnostic(DiagnosticCatalog.InvalidValue, new(RetiredSourcesDir, 0, 0),
                 $"`{RetiredSourcesDir}/` is no longer read: the tables the tool does not build are mapped models now.",
@@ -208,12 +210,13 @@ public static class ProjectValidator
                 var merged = YamlMerge.Merge(headLayer == null ? [.. above, new YamlLayer(file, own)] : [.. above, headLayer, new YamlLayer(file, own)], ModelDefinitionLoader.LayeredKeys, diags);
                 if (diags.Count > before) continue;
                 var kindName = ModelKindShape.NameOf(merged.Root.Get("kind"));
-                if (kindName is DeclaredModelLoader.MappedKind or NativeQuery.Kind)
+                var refersToMapping = merged.Root.Get(ReplicationReferences.Key) is not null;
+                if (kindName is DeclaredModelLoader.MappedKind or NativeQuery.Kind || refersToMapping)
                 {
                     mappedStems.Add(stem);
                     if (kindName == NativeQuery.Kind) nativeStems.Add(stem);
                     var nativeFile = set.Contains(stem + ".native.sql") ? File.ReadAllText(Path.Combine(projectRoot, stem + ".native.sql")) : null;
-                    if (DeclaredModelLoader.LoadMerged(merged, file, expected, diags, connections, nativeFile) is { } mapped)
+                    if (DeclaredModelLoader.LoadMerged(merged, file, expected, diags, connections, nativeFile, refersToMapping ? replications.Value : null) is { } mapped)
                     {
                         CheckLayout(effectiveConfig.Layout, file, mapped.Name, diags);
                         declared.Add((mapped.Name, file));

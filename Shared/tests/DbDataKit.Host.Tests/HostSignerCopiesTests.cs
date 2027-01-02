@@ -124,7 +124,14 @@ public sealed class HostSignerCopiesTests : IDisposable
         Assert.Equal("/backup/signer", Read(services + "signer:\n  backup_directory: /backup/signer/\n").Signer!.BackupDirectory);
         Assert.Contains("absolute folder", Assert.Throws<HostSettingsException>(() => Read(services + "signer:\n  backup_directory: backup\n")).Message);
         Assert.Contains("absolute folder", Assert.Throws<HostSettingsException>(() => Read(services + "signer:\n  backup_directory: /backup/../etc\n")).Message);
-        Assert.Contains("is missing", Assert.Throws<HostSettingsException>(() => Read(services + "signer: {}\n")).Message);
+        Assert.Contains("names neither", Assert.Throws<HostSettingsException>(() => Read(services + "signer: {}\n")).Message);
+        // the trust domain the signer writes into the root it makes, given alone or beside the folder
+        var named = Read(services + "signer:\n  trust_domain: suite.example.com\n").Signer!;
+        Assert.Equal(("suite.example.com", (string?)null), (named.TrustDomain, named.BackupDirectory));
+        Assert.Equal([.. HostSigner.Command, HostSigner.TrustDomainOption, "suite.example.com"],
+            HostSigner.CommandOf(Read(services + "signer:\n  trust_domain: suite.example.com\n  backup_directory: /b\n")));
+        Assert.Equal(HostSigner.Command, HostSigner.CommandOf(Read(services)));
+        Assert.Contains("trust_domain", Assert.Throws<HostSettingsException>(() => Read(services + "signer:\n  trust_domain: Suite.Example\n")).Message);
         Assert.Contains("backup_folder", Assert.Throws<HostSettingsException>(() => Read(services + "signer:\n  backup_folder: /b\n")).Message);
     }
 }

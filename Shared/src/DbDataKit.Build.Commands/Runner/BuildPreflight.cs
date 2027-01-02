@@ -80,6 +80,59 @@ public static class BuildPreflight
         return found;
     }
 
+    /// <summary>The part of the preflight that compares the bindings of the models that read the table a replication mapping writes.</summary>
+    public const string ReplicationsPart = "replications";
+
+    /// <summary>A model of the package that reads the table a replication mapping writes: the model, the reference, the Sync package and its target slots, and the slot of this package the model reads through.</summary>
+    public sealed record ReplicationRead(string Model, string Reference, string Package, IReadOnlyList<string> TargetSlots, string Slot);
+
+    /// <summary>The models of the project at <paramref name="project"/> (a package's folder) that refer to a replication mapping, one for each connection the model reads through.</summary>
+    public static IReadOnlyList<ReplicationRead> ReplicationReads(string project)
+    {
+        var validated = DbDataKit.Build.Models.ProjectValidator.Validate(project);
+        var defaults = DbDataKit.Build.Models.ProjectConfigLoader.LoadFromProject(project, []).DefaultConnections;
+        return [.. validated.DeclaredModels.Where(d => d.Replication is not null).OrderBy(d => d.Name, StringComparer.Ordinal)
+            .SelectMany(d => (d.Connections ?? defaults).Select(slot => new ReplicationRead(d.Name, d.Replication!.Reference, d.Replication.Package, d.Replication.TargetSlots, slot)))];
+    }
+
+    /// <summary>
+    /// The findings of every model of <paramref name="reads"/>: <paramref name="bindingOf"/> answers the connection the run's channel binds a slot of a package to (package, slot), or null, and is asked once for this
+    /// package's slot and once for each target slot of the Sync package.
+    /// </summary>
+    public static async Task<IReadOnlyList<PreflightFinding>> ReplicationFindingsAsync(IReadOnlyList<ReplicationRead> reads, string package, Func<string, string, CancellationToken, Task<string?>> bindingOf, CancellationToken ct)
+    {
+        var found = new List<PreflightFinding>();
+        foreach (var read in reads)
+        {
+            var own = await bindingOf(package, read.Slot, ct).ConfigureAwait(false);
+            var targets = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var slot in read.TargetSlots) targets[slot] = await bindingOf(read.Package, slot, ct).ConfigureAwait(false);
+            found.AddRange(ReplicationFindings(read, package, own, targets));
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// What the bindings of one model that reads a mapping's table come to: the model reads the table the mapping writes only when the channel binds this package's slot <see cref="ReplicationRead.Slot"/> and one of the Sync
+    /// package's target slots to the same connection. Otherwise it is a warning naming both slots, since the model would read a table the mapping does not write. <paramref name="ownBinding"/> is what this package's slot is
+    /// bound to, <paramref name="targetBindings"/> what each target slot of the Sync package is bound to (null: not bound).
+    /// Design: DbDataBuild/docs/models.md#reading-the-table-a-replication-mapping-writes
+    /// </summary>
+    public static IReadOnlyList<PreflightFinding> ReplicationFindings(ReplicationRead read, string package, string? ownBinding, IReadOnlyDictionary<string, string?> targetBindings)
+    {
+        var own = $"`{package}`'s slot `{read.Slot}`";
+        if (ownBinding is null) return [new(Preflight.Warning, $"{own} has no binding in this channel, so it is not known whether `{read.Model}` reads the table the mapping `{read.Reference}` writes.", read.Model)];
+        var bound = read.TargetSlots.Where(s => targetBindings.GetValueOrDefault(s) is not null).ToList();
+        if (bound.Count == 0)
+            return [new(Preflight.Warning, $"The Sync package `{read.Package}` binds no connection to {Slots(read.TargetSlots)} in this channel, so `{read.Model}`, which reads the table the mapping `{read.Reference}` writes, reads what `{ownBinding}` holds and the mapping writes nothing there.", read.Model)];
+        if (bound.FirstOrDefault(s => string.Equals(targetBindings[s], ownBinding, StringComparison.Ordinal)) is { } same)
+            return [new(Preflight.Info, $"`{read.Model}` reads the table the mapping `{read.Reference}` writes: {own} and `{read.Package}`'s slot `{same}` are both bound to `{ownBinding}`.", read.Model)];
+        var others = string.Join(", ", bound.Select(s => $"`{read.Package}`'s slot `{s}` to `{targetBindings[s]}`"));
+        return [new(Preflight.Warning, $"{own} is bound to `{ownBinding}`, and {others}: `{read.Model}` would read a table the mapping `{read.Reference}` does not write. Bind both slots to the same connection.", read.Model)];
+
+        static string Slots(IReadOnlyList<string> slots) => slots.Count == 1 ? $"its slot `{slots[0]}`" : $"its slots {string.Join(", ", slots.Select(s => $"`{s}`"))}";
+    }
+
     /// <summary>The step each connection's findings are recorded under, keyed by the part (<c>status &lt;connection&gt;</c>).</summary>
     public static readonly ValueStep<JsonObject, JsonObject> Result = Step.Value<JsonObject, JsonObject>(Preflight.StepName, r => (string?)r["part"] ?? "preflight");
 }

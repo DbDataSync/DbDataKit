@@ -13,7 +13,10 @@ public sealed class TrustPolicyException(string message, Exception? inner = null
 /// <param name="Group">The group; null for any.</param>
 public sealed record PeerSelector(string Kind, string? Group)
 {
-    public bool Matches(SuiteName name) => name.Kind == Kind && (Group is null || Group == name.Group);
+    public bool Matches(SuiteName name) => Matches(name.Kind, name.Group);
+
+    /// <summary>Whether the selector takes a peer of <paramref name="kind"/> in <paramref name="group"/> (null: a peer in no group).</summary>
+    public bool Matches(string kind, string? group) => kind == Kind && (Group is null || Group == group);
 
     public override string ToString() => Group is null ? Kind : Kind + "/" + Group;
 
@@ -25,7 +28,8 @@ public sealed record PeerSelector(string Kind, string? Group)
         var group = slash < 0 ? null : text[(slash + 1)..];
         problem = !SuiteKinds.All.Contains(kind) ? $"'{kind}' is not a kind of the suite's peers ({string.Join(", ", SuiteKinds.All)})"
             : group is { Length: 0 } ? "a group is written after the slash, or * for any group"
-            : group is not null && group != "*" && SuiteName.Parse($"{SuiteName.Scheme}:{kind}:{group}:x") is null ? $"'{group}' is not a group name (letters, digits and . _ -)"
+            : group is not null && !SuiteKinds.Grouped(kind) ? $"a {kind} is in no group, so it is written '{kind}' alone"
+            : group is not null && group != "*" && !SuiteName.IsGroup(group) ? $"'{group}' is not a group name (letters, digits and . _ -)"
             : null;
         return problem is null ? new PeerSelector(kind, group is null or "*" ? null : group) : null;
     }
@@ -108,11 +112,19 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     /// </summary>
     public const string NodesRole = "dbdatakit-nodes";
 
-    /// <summary>The URI name of the certificates the <see cref="NodesRole"/> takes: every node of <paramref name="zone"/>.</summary>
-    public static string NodesOf(string zone)
+    /// <summary>The URI name of the certificates the <see cref="NodesRole"/> takes: every node of <paramref name="zone"/> in the trust domain <paramref name="domain"/>.</summary>
+    public static string NodesOf(string domain, string zone) => AnyInstance(domain, SuiteKinds.Vault, zone);
+
+    /// <summary>
+    /// The pattern of OpenBao's <c>allowed_uri_sans</c> that takes every instance of <paramref name="kind"/> in <paramref name="group"/> (every group when
+    /// null) of the trust domain <paramref name="domain"/>: <c>spiffe://suite.example.com/runner/eu/*</c>. The group is checked as a group of a suite name,
+    /// so the pattern cannot be widened by it.
+    /// </summary>
+    public static string AnyInstance(string domain, string kind, string? group)
     {
         const string any = "any";
-        return SuiteName.Of(SuiteKinds.Vault, zone, any).ToString()[..^any.Length] + "*";
+        if (group is null && SuiteKinds.Grouped(kind)) return SuiteName.Of(domain, kind, "g", any).ToString()[..^("g/".Length + any.Length)] + "*";
+        return SuiteName.Of(domain, kind, group, any).ToString()[..^any.Length] + "*";
     }
 
     /// <summary>
@@ -131,12 +143,7 @@ public sealed record TrustZoneVault(string Provider, IReadOnlyList<TrustVaultNod
     public const string RevocationList = "dbdatakit";
 
     /// <summary>The URI name of the certificates the <see cref="ReconcilerRole"/> takes: a reconciler of <paramref name="zone"/> on any machine.</summary>
-    public static string ReconcilersOf(string zone)
-    {
-        const string any = "any";
-        // the zone is checked as a group of a suite name, so the pattern cannot be widened by it
-        return SuiteName.Of(SuiteKinds.Reconciler, zone, any).ToString()[..^any.Length] + "*";
-    }
+    public static string ReconcilersOf(string domain, string zone) => AnyInstance(domain, SuiteKinds.Reconciler, zone);
 
 
     /// <summary>The voters a cluster may have: Raft accepts writes while a majority is up, so three survive one lost machine and five survive two.</summary>
@@ -260,9 +267,13 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     private static readonly string[] NodeKeys = ["machine", "voter"];
 
     /// <summary>Whether <paramref name="caller"/> may call <paramref name="service"/> in <paramref name="area"/> (null: the service as a whole).</summary>
-    public bool MayCall(SuiteName caller, SuiteName service, string? area = null) =>
-        caller.Kind == SuiteKinds.Console || service.Kind == SuiteKinds.Console
-        || Rules.Any(r => r.Call is { } call && r.Caller.Matches(caller) && call.Matches(service) && (r.Areas is null || (area is not null && r.Areas.Contains(area))));
+    public bool MayCall(SuiteName caller, SuiteName service, string? area = null) => MayCall(caller.Kind, caller.Group, service.Kind, service.Group, area);
+
+    /// <summary>Whether a peer of <paramref name="callerKind"/> in <paramref name="callerGroup"/> may call one of <paramref name="serviceKind"/> in
+    /// <paramref name="serviceGroup"/> in <paramref name="area"/> (null: the service as a whole): what a screen asks of two groups.</summary>
+    public bool MayCall(string callerKind, string? callerGroup, string serviceKind, string? serviceGroup, string? area = null) =>
+        callerKind == SuiteKinds.Console || serviceKind == SuiteKinds.Console
+        || Rules.Any(r => r.Call is { } call && r.Caller.Matches(callerKind, callerGroup) && call.Matches(serviceKind, serviceGroup) && (r.Areas is null || (area is not null && r.Areas.Contains(area))));
 
     /// <summary>Whether <paramref name="caller"/> may read <paramref name="source"/> through the proxy <paramref name="proxy"/>.</summary>
     public bool MayReadSource(SuiteName caller, SuiteName proxy, string source) =>
@@ -372,7 +383,7 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
         if (zone.Entries.FirstOrDefault(e => !ZoneKeys.Contains(e.Key.Value)) is { } unknown)
             throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of a zone ({string.Join(", ", ZoneKeys)})");
         var name = Scalar(zone, "name", file) ?? throw Problem(file, zone.Line, "the zone has no 'name'");
-        if (SuiteName.Parse($"{SuiteName.Scheme}:{SuiteKinds.Vault}:{name}:x") is null) throw Problem(file, zone.GetEntry("name")!.Value.Line, $"'{name}' is not a zone name (letters, digits and . _ -)");
+        if (!SuiteName.IsGroup(name)) throw Problem(file, zone.GetEntry("name")!.Value.Line, $"'{name}' is not a zone name (letters, digits and . _ -)");
         var groups = new List<PeerSelector>();
         foreach (var text in List(zone, "groups", file) ?? [])
         {
@@ -422,8 +433,8 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
         if (map.Entries.FirstOrDefault(e => !NodeKeys.Contains(e.Key.Value)) is { } unknown)
             throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of a node ({string.Join(", ", NodeKeys)})");
         var machine = Scalar(map, "machine", file) ?? throw Problem(file, map.Line, "the node has no 'machine'");
-        // the machine is also the node's name in its certificate (dbdatakit:vault:<zone>:<machine>), so an IPv6 address, which holds ':', is not one
-        if (Uri.CheckHostName(machine) is not (UriHostNameType.Dns or UriHostNameType.IPv4) || SuiteName.Parse($"{SuiteName.Scheme}:{SuiteKinds.Vault}:zone:{machine}") is null)
+        // the machine is also the node's name in its certificate (spiffe://<trust domain>/vault/<zone>/<machine>), so an IPv6 address, which holds ':', is not one
+        if (Uri.CheckHostName(machine) is not (UriHostNameType.Dns or UriHostNameType.IPv4) || !SuiteName.IsInstance(machine))
             throw Problem(file, map.GetEntry("machine")!.Value.Line, $"'{machine}' is not a machine's name: a DNS name or an IPv4 address, as the machine joined the console");
         var voter = Scalar(map, "voter", file) switch
         {

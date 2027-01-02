@@ -190,6 +190,8 @@ internal sealed class InProcessRun : IRunBackend
         return Task.FromResult(_runs.KeepFailure(Identity.RunId, detail.Id, DbDataKit.Failures.FailureDetailJson.Write(detail), detail.At));
     }
 
+    public Task<string?> SlotBindingAsync(string package, string slot, CancellationToken ct) => Task.FromResult(_env.SlotBindings?.Invoke(package, slot));
+
     // ---- engine work: the queue is the runner's (the scheduling module and the claim bound to a run's token live in the protocol host), so an in-process run has none
 
     private static NotSupportedException NoWork() => new("An engine's work queue is the runner's: a run in this process (DbDataKit.Jobs in process) has none. Run the job through a runner, or take the queue's calls out of the test.");

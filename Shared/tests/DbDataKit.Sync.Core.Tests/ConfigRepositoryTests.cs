@@ -56,7 +56,7 @@ public sealed class ConfigRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void ReadOnly_WithChannelBoundConnections_LoadsTheBoundAddressAndLogin_AndEndpointsOnTheConnectionsDatabaseFollowIt()
+    public void ReadOnly_WithBoundConnections_LoadsTheBoundAddressAndLogin_AndEndpointsOnTheConnectionsDatabaseFollowIt()
     {
         // a channel binds the slot of `orders-db` (database App) to a connection on sql-test whose database is App_test
         _repository.SaveConnection(SqlAuthInput("orders-db"), Author);

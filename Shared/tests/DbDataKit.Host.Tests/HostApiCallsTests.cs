@@ -72,7 +72,9 @@ public sealed class HostApiCallsTests : IDisposable
             var other = service == "gateway" ? "runner" : "gateway";
             if (DbDataKit.Trust.SuiteKinds.ForProduct(service) is { } kind)
             {
-                Assert.NotNull(api.Answer(service, $$"""{"api":2,"call":"policy","part":"{{kind}}/eu"}""")["unavailable"]);
+                // a Workspace has no group, so its part is its kind alone
+                var own = DbDataKit.Trust.SuiteKinds.Grouped(kind) ? $"{kind}/eu" : kind;
+                Assert.NotNull(api.Answer(service, $$"""{"api":2,"call":"policy","part":"{{own}}"}""")["unavailable"]);
                 Assert.Equal($"the {service}'s container asks for the part of {kind}, never {other}/eu", Error(api.Answer(service, $$"""{"api":2,"call":"policy","part":"{{other}}/eu"}""")));
             }
             else Assert.Equal("the console's container is sent no part of the policy; the console holds the whole of it", Error(api.Answer(service, """{"api":2,"call":"policy","part":"gateway/eu"}""")));

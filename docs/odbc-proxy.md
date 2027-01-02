@@ -452,7 +452,7 @@ console. It holds:
 - each call an administrator makes to read a failure's detail (`failure show`), search the log (`log search`), or set or end a level while the proxy
   runs (`log-level set`, `log-level clear`; `docs/error-handling.md`, "The level set while a service runs"): the console, the person, the operation
   (`log-level.set`), the logger, the level and the time, and how it ended;
-- each read a caller makes: the caller's suite name (`dbdatakit:runner:eu:runner-1`), its kind and group, the source, the call (`source.query`,
+- each read a caller makes: the caller's suite name (`spiffe://suite.example.com/runner/eu/runner-1`), its kind and group, the source, the call (`source.query`,
   `source.catalog` or `source.server-facts`), the run or person from `x-odbc-proxy-for`, and how it ended (`ok`, `refused: <rule>` or
   `failed: <kind>`).
 
@@ -466,7 +466,7 @@ since the proxy does not know who made it.
 Example, the Runner `runner-1` of the group `eu` reads `sales` for run 42:
 
 ```json
-{"at":"2026-12-16T10:00:00+00:00","consoleId":"dbdatakit:runner:eu:runner-1","consoleName":"runner/eu","userId":"eu","userName":null,"byConsole":false,"command":"source.query","target":"sales","outcome":"ok","tokenId":"peer:runner-1","detail":"for run:42"}
+{"at":"2026-12-16T10:00:00+00:00","consoleId":"spiffe://suite.example.com/runner/eu/runner-1","consoleName":"runner/eu","userId":"eu","userName":null,"byConsole":false,"command":"source.query","target":"sales","outcome":"ok","tokenId":"peer:runner-1","detail":"for run:42"}
 ```
 
 ## Planned

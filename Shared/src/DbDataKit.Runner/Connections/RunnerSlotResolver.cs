@@ -73,6 +73,14 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
         return handles;
     }
 
+    /// <summary>The connection the channel binds the slot to by the rule <see cref="Handles"/> follows (a read slot the channel leaves unbound reads its production channel's binding), or null; a name only, nothing is revealed.</summary>
+    public string? BindingOf(TaskRef task, string slot)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        var resolved = publisher.ResolveSlots(PackageActivator.Kind, task.Package, task.Channel, [new DefinitionSlot(slot)]);
+        return resolved.FirstOrDefault(r => r.Slot == slot && r.Source != SlotSource.Missing)?.BoundTo;
+    }
+
     /// <summary>
     /// At the moment a run starts, so a binding written by hand is held to it as much as one made through the API: a task in a channel that is not production does not get the connection that any
     /// production channel of the install's channels list binds the same slot to, because what it sends or writes would reach production's far side, unless the channel's binding carries an administrator's confirmation for that slot

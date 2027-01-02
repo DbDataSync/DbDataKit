@@ -459,6 +459,13 @@ public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : I
     public void StoreCertificate(string certificatePem, string keyPem, string authorityPem, string kind = DbDataKit.Trust.SuiteKinds.Vault) =>
         Write(FileOf(kind), new JsonObjectText { Certificate = certificatePem, Wrapped = Wrap(Encoding.ASCII.GetBytes(keyPem)), Authority = authorityPem });
 
+    /// <summary>The suite's trust domain, as the node's certificate this host keeps names it (or the reconciler's, by <paramref name="kind"/>); null before its first.</summary>
+    public string? TrustDomain(string kind = DbDataKit.Trust.SuiteKinds.Vault)
+    {
+        using var held = Certificate(kind);
+        return held is null ? null : DbDataKit.Trust.SuiteCertificates.NameOf(held)?.Domain;
+    }
+
     /// <summary>The node's certificate this host keeps (or the reconciler's, by <paramref name="kind"/>), without its key; null before its first. The caller disposes it.</summary>
     public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate(string kind = DbDataKit.Trust.SuiteKinds.Vault) =>
         Read(FileOf(kind))?.Certificate is { } pem ? System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(pem) : null;
@@ -668,7 +675,7 @@ public sealed class HostVaultPlace(HostSettings settings, DbDataKit.Trust.SuiteT
 }
 
 /// <summary>
-/// Keeps the vault node's certificate of the kind <c>vault</c> (<c>dbdatakit:vault:&lt;zone&gt;:&lt;machine&gt;</c>) current: when the host holds none for
+/// Keeps the vault node's certificate of the kind <c>vault</c> (<c>spiffe://&lt;trust domain&gt;/vault/&lt;zone&gt;/&lt;machine&gt;</c>) current: when the host holds none for
 /// the node the policy places here, holds one of another zone or machine, holds one two thirds of the way through its life, or holds one made with an
 /// issuing key the host's key list no longer names, it makes a new key and asks the console for a certificate
 /// (<see cref="DbDataKit.Trust.SuiteTrustKeeper.VaultCertificateAsync"/>), and keeps it with its key wrapped under the master key. The reconciler's
@@ -700,7 +707,8 @@ public sealed class HostVaultCertificate(HostVaultSecrets secrets, DbDataKit.Tru
     /// </summary>
     public async Task<bool> EnsureAsync(HostVaultNodeSettings node, CancellationToken cancel, bool replaced = false)
     {
-        var name = DbDataKit.Trust.SuiteName.Of(kind, node.Zone, node.Node);
+        var name = DbDataKit.Trust.SuiteName.Of(keeper.Folder.TrustDomain() ?? throw new InvalidOperationException("The host holds no suite root yet, so it cannot name its vault node."),
+            kind, node.Zone, node.Node);
         var now = clock.GetUtcNow();
         using (var held = secrets.Certificate(kind))
             if (held is not null && string.Equals(DbDataKit.Trust.SuiteCertificates.NameOf(held)?.ToString(), name.ToString(), StringComparison.OrdinalIgnoreCase)

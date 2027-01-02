@@ -77,9 +77,9 @@ public sealed class RunnerOdbcProxyTests : IAsyncLifetime
         }
 
         _suite.Rules = TrustPolicy.Read($"schema: trust-policy/1\nrules:\n  - caller: runner/{Group}\n    read_source: sales\n    proxy: proxy/{ProxyGroup}\n", "trust-policy.yaml");
-        var proxy = await AdmitAsync(SuiteName.Of(SuiteKinds.Proxy, ProxyGroup, "proxy-1"));
-        var runner = await AdmitAsync(SuiteName.Of(SuiteKinds.Runner, Group, "runner-1"));
-        var stranger = await AdmitAsync(SuiteName.Of(SuiteKinds.Runner, OtherGroup, "runner-2"));
+        var proxy = await AdmitAsync(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Proxy, ProxyGroup, "proxy-1"));
+        var runner = await AdmitAsync(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, Group, "runner-1"));
+        var stranger = await AdmitAsync(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, OtherGroup, "runner-2"));
         _suite.Publish(proxy, runner, stranger);
         _runner = new SuiteClient(runner);
         _stranger = new SuiteClient(stranger);

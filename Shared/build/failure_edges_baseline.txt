@@ -92,7 +92,7 @@ DbDataHost/src/DbDataHost/HostProgram.cs: 25
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 2
 DbDataKit/src/DbDataKit.Server/ConfigHistoryController.cs: 4
-DbDataKit/src/DbDataKit.Server/ConsoleAgents.cs: 3
+DbDataKit/src/DbDataKit.Server/ConsoleAgents.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleAuditTrail.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleBindingCompare.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleBindings.cs: 1
@@ -649,7 +649,7 @@ Shared/src/DbDataKit.Transfer.Conformance/ConformanceRunner.cs: 2
 Shared/src/DbDataKit.Transfer/Gate/AdoWriteExecutor.cs: 1
 Shared/src/DbDataKit.Transfer/Gate/WriteGate.cs: 2
 Shared/src/DbDataKit.Trust/SuiteAuthority.cs: 5
-Shared/src/DbDataKit.Trust/SuiteName.cs: 2
+Shared/src/DbDataKit.Trust/SuiteName.cs: 1
 Shared/src/DbDataKit.Trust/SuiteTrustFolder.cs: 7
 Shared/src/DbDataKit.Trust/TrustCalls.cs: 3
 Shared/src/DbDataKit.Update.Service/UpdateHelper.cs: 9

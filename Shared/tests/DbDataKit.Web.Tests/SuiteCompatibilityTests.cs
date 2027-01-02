@@ -131,13 +131,13 @@ public sealed class SuiteCompatibilityTests : IAsyncLifetime
     public void TheRegistryRecordsTheGenerationAndAFileWithoutTheKeyLoads()
     {
         var path = Path.Combine(_directory, "instances.yaml");
-        File.WriteAllText(path, "instances:\n  - {id: old-1, name: old, url: 'https://old.example:8443/', peer: 'dbdatakit:runner:old-1:old-1', apiVersion: 1, joined: '2026-10-01T00:00:00Z'}\n");
+        File.WriteAllText(path, "instances:\n  - {id: old-1, name: old, url: 'https://old.example:8443/', peer: 'spiffe://suite.test/runner/old-1/old-1', apiVersion: 1, joined: '2026-10-01T00:00:00Z'}\n");
         var registry = new InstanceRegistry(path);
 
         var old = Assert.Single(registry.All());
         Assert.Null(old.Generation);
 
-        registry.Add(new JoinedServer("new-1", "new", "runner", new Uri("https://new.example:8443/"), "def", [], ServerRole.Operator, "night", "token-1", "user-7", DateTimeOffset.UtcNow, Generation: 3));
+        registry.Add(new JoinedServer("new-1", "new", "runner", new Uri("https://new.example:8443/"), "def", [], ServerRole.Operator, "night", "token-1", "user-7", DateTimeOffset.UtcNow, Generation: 3) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain });
         Assert.Equal(3, registry.Find("new-1")!.Generation);
         Assert.Contains("generation: 3", File.ReadAllText(path), StringComparison.Ordinal);
         Assert.Null(registry.Find("old-1")!.Generation);
@@ -150,7 +150,7 @@ public sealed class SuiteCompatibilityTests : IAsyncLifetime
         Assert.Null(registry.SetGeneration("nobody", 2));
 
         // an entry that has a key this reader does not know (a newer console wrote it) still reads
-        File.AppendAllText(path, "  - {id: odd-1, name: odd, url: 'https://odd.example:8443/', peer: 'dbdatakit:runner:odd-1:odd-1', apiVersion: 1, generation: seven, future: yes, joined: '2026-10-01T00:00:00Z'}\n");
+        File.AppendAllText(path, "  - {id: odd-1, name: odd, url: 'https://odd.example:8443/', peer: 'spiffe://suite.test/runner/odd-1/odd-1', apiVersion: 1, generation: seven, future: yes, joined: '2026-10-01T00:00:00Z'}\n");
         Assert.Null(registry.Find("odd-1")!.Generation);
     }
 

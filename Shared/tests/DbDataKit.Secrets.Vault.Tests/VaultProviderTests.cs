@@ -18,10 +18,10 @@ public sealed class VaultProviderTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _service = _suite.Peer(SuiteName.Of(SuiteKinds.Runner, "work", "runner-1"));
+        _service = _suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "work", "runner-1"));
         _serviceCertificate = _service.WithKey();
         // the fake stands for a vault node of the zone main: it serves a suite certificate of the kind vault, issued by the same authority
-        using var node = _suite.Peer(SuiteName.Of(SuiteKinds.Vault, "main", "node-1"), "127.0.0.1", "localhost");
+        using var node = _suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, "main", "node-1"), "127.0.0.1", "localhost");
         _vault = await FakeVault.StartAsync(https: true, node.WithKey());
         _azure = await FakeVault.StartAsync();
     }
@@ -228,7 +228,7 @@ public sealed class VaultProviderTests : IAsyncLifetime
         var unknown = await Assert.ThrowsAsync<VaultReadException>(() => Read(chain, "vault:nowhere/app#x"));
         Assert.Contains("no vault connection 'nowhere'", unknown.Message);
 
-        using var stranger = _suite.Peer(SuiteName.Of(SuiteKinds.Gateway, "dmz", "gateway-1"));
+        using var stranger = _suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Gateway, "dmz", "gateway-1"));
         var (other, _) = Chain(new VaultProviderOptions { Peer = Peer(stranger) });
         Assert.Contains("refused signing in with this service's suite certificate", (await Assert.ThrowsAsync<VaultReadException>(() => Read(other, "vault:corp/app#x"))).Message);
     }
@@ -357,7 +357,7 @@ public sealed class VaultProviderTests : IAsyncLifetime
             + $"rules:\n  - caller: runner/work\n    read_secrets: [{paths}]\n", TrustPolicy.FileName);
         _suite.Rules = Granting("db/orders, db/stock");
         var folder = new SuiteTrustFolder(SuiteTrustFolder.In(_dir), new FileSuiteKeys(Path.Combine(_dir, "key.pem")));
-        await _suite.AdmitAsync(folder, SuiteName.Of(SuiteKinds.Runner, "work", "runner-2"), [], [], ct);
+        await _suite.AdmitAsync(folder, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "work", "runner-2"), [], [], ct);
         using (var credential = await folder.CredentialAsync(ct))
         using (var certificate = credential!.WithKey())
             _vault.TrustCertificate(certificate);
@@ -394,7 +394,7 @@ public sealed class VaultProviderTests : IAsyncLifetime
         _vault.Put("secret", "db/orders", new Dictionary<string, string> { ["password"] = "kept-value" });
         _suite.Rules = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: runner/work\n    read_secrets: [db/orders]\n", TrustPolicy.FileName);
         var folder = new SuiteTrustFolder(SuiteTrustFolder.In(_dir), new FileSuiteKeys(Path.Combine(_dir, "key.pem")));
-        await _suite.AdmitAsync(folder, SuiteName.Of(SuiteKinds.Runner, "work", "runner-2"), [], [], ct);
+        await _suite.AdmitAsync(folder, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "work", "runner-2"), [], [], ct);
         using (var credential = await folder.CredentialAsync(ct))
         using (var certificate = credential!.WithKey())
             _vault.TrustCertificate(certificate);

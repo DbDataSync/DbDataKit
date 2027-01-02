@@ -36,14 +36,17 @@ public static class PolicyParts
     /// The part <paramref name="name"/> is sent: <c>kind/group</c> (<c>kind</c> for a peer with no group), <see cref="Hosts"/> for a host; null for the
     /// console, which holds the whole policy.
     /// </summary>
-    public static string? KeyOf(SuiteName name) => name.Kind switch
+    public static string? KeyOf(SuiteName name) => KeyOf(name.Kind, name.Group);
+
+    /// <summary>The part a peer of <paramref name="kind"/> in <paramref name="group"/> (none: null or empty) is sent, as <see cref="KeyOf(SuiteName)"/>.</summary>
+    public static string? KeyOf(string kind, string? group) => kind switch
     {
         SuiteKinds.Console => null,
         SuiteKinds.Host => Hosts,
-        _ => new PeerSelector(name.Kind, name.Group).ToString(),
+        _ => new PeerSelector(kind, string.IsNullOrEmpty(group) ? null : group).ToString(),
     };
 
-    /// <summary>The part for <paramref name="key"/> (<see cref="KeyOf"/>) of the policy and the lists the signer signs with it.</summary>
+    /// <summary>The part for <paramref name="key"/> (<see cref="KeyOf(SuiteName)"/>) of the policy and the lists the signer signs with it.</summary>
     public static PolicyPart For(string key, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, IReadOnlyList<IssuedCertificate> certificates,
         IReadOnlyList<JoinedProxy> proxies)
     {

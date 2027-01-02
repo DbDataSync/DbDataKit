@@ -20,6 +20,9 @@ public sealed class RunnerEnvironment(StateDatabase database, string package, st
     /// <summary>Opens the connection a slot is bound to; without it a slot cannot be opened.</summary>
     public SlotOpener? SlotOpener { get; init; }
 
+    /// <summary>The connection the run's channel binds a slot of a package to (package, slot), or null when it binds none; null: the run knows no bindings, and every slot reads as unbound.</summary>
+    public Func<string, string, string?>? SlotBindings { get; init; }
+
     /// <summary>The caps of step results (<c>step.max_result_bytes</c>) and streams.</summary>
     public StepOptions? Steps { get; init; }
 
