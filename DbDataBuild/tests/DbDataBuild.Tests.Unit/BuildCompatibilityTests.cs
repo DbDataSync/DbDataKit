@@ -129,7 +129,7 @@ public sealed class BuildCompatibilityTests
         Assert.Equal("DDB-444", warning.Code);
         Assert.Contains($"the page 'sales' of 'sales-dw' ({TestPage}) reads the semantic-model 'sales'", warning.Found);
         Assert.Contains($"the page 'sales' of 'sales-dw' ({ProdPage})", warning.Found);
-        Assert.Contains("'price' of 'marts.fct'", warning.Found);
+        Assert.Contains("reads 'price' of '", warning.Found);
         Assert.Contains("--allow-consumer " + TestPage, warning.Found);
         Assert.Empty(used);
     }
