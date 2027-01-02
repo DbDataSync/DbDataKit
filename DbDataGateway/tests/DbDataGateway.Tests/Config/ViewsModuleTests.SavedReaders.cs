@@ -42,13 +42,13 @@ public sealed partial class ViewsModuleTests
         publish["confirm_compatibility"] = true;
         var published = await ManagementAsync(HttpMethod.Put, model, "admin", ServerRole.Admin, publish);
         Assert.Equal((HttpStatusCode.OK, 2), (published.Status, (int)published.Body!["version"]!));
-        var audited = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(VerbPrefix: "compatibility confirm", Limit: 10));
+        var audited = new AuditLog(state, DbDataGateway.Server.State.GatewayState.ServiceId).Read(new AuditQuery(VerbPrefix: "management.compatibility_confirm", Limit: 10));
         Assert.Contains("removed orders.net_revenue", Assert.Single(audited).Entry.ToString());
 
         var opened = await ManagementAsync(HttpMethod.Get, "/api/v1/my/pages/board", ada.Id, ServerRole.Viewer);
         Assert.Equal("'orders.net_revenue' of the semantic model 'sales_catalog' is gone.", (string)opened.Body!["problem"]!);
         var render = await ManagementAsync(HttpMethod.Post, "/api/v1/my/pages/board/render", ada.Id, ServerRole.Viewer, new JsonObject { ["parameters"] = new JsonObject(), ["layout"] = "desk" });
-        Assert.Contains("'orders.net_revenue' of the semantic model 'sales_catalog' is gone.", render.Body!.ToJsonString());
+        Assert.Contains("'orders.net_revenue' of the semantic model 'sales_catalog' is gone.", (string)render.Body!["message"]!);
         var reopened = await ManagementAsync(HttpMethod.Get, query, ada.Id, ServerRole.Viewer);
         Assert.Equal("'orders.net_revenue' of the semantic model 'sales_catalog' is gone.", (string)reopened.Body!["problem"]!);
 
