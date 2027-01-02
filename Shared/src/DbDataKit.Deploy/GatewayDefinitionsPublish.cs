@@ -110,7 +110,9 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, str
             var held = await ServedAsync(ModelKind, lower, $"reading the model {name}");
             var body = new JsonObject { ["catalog"] = catalog, ["managedBy"] = consoleId, ["sources"] = map.DeepClone(), ["ssas"] = new JsonObject() };
             if (slots.Length > 0) body["slots"] = new JsonArray([.. slots.Select(s => (JsonNode?)s)]);
-            var request = new DefinitionPublishRequest(ModelKind, lower, body.ToJsonString(), ExpectedVersion: held?.Latest ?? 0,
+            // the model's node (docs/lineage.md, "Nodes of what a Gateway serves"), when the build wrote one, goes with the version as its lineage/design.json
+            var node = GatewayBuildNodes.FileFor(folder, ModelKind, lower);
+            var request = new DefinitionPublishRequest(ModelKind, lower, body.ToJsonString(), node is null ? null : [node], ExpectedVersion: held?.Latest ?? 0,
                 DependsOn: [.. used.Where(owned.Contains).Select(u => "data-source:" + u)], Extra: adopt is { Count: > 0 } ? new JsonObject { ["adopt"] = new JsonArray([.. adopt.Select(a => (JsonNode?)a)]) } : null);
             var answer = await PublishBindingSlotsAsync(request, slots, $"the model {name} on the data sources {string.Join(", ", used.Select(u => "'" + u + "'"))}");
             step($"Published {name} to the Gateway.");
@@ -151,7 +153,8 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, str
                     versions[model] = (await ServedAsync(ModelKind, model, $"reading the model {model} the {kind} {definition} queries"))?.Active;
                 var dependsOn = DbDataKit.Views.ViewDefinitions.DependsOn(kind, definition, text, m => versions.GetValueOrDefault(m.ToLowerInvariant()));
                 var held = await ServedAsync(kind, definition, $"reading the {kind} {definition}");
-                var answer = await PublishAsync(new DefinitionPublishRequest(kind, definition, text, ExpectedVersion: held?.Latest ?? 0, DependsOn: [.. dependsOn]));
+                var node = GatewayBuildNodes.FileFor(folder, kind, definition);
+                var answer = await PublishAsync(new DefinitionPublishRequest(kind, definition, text, node is null ? null : [node], ExpectedVersion: held?.Latest ?? 0, DependsOn: [.. dependsOn]));
                 if (!answer.Ok) throw Refused(answer, $"the {kind} {definition}");
                 step($"Published the {kind} {definition} to the Gateway.");
                 published.Add(new JsonObject { ["kind"] = kind, ["name"] = definition, ["version"] = (int?)answer.Body["version"], ["unchanged"] = (bool?)answer.Body["unchanged"], ["depends_on"] = new JsonArray([.. dependsOn.Select(d => (JsonNode?)d)]) });
