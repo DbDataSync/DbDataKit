@@ -16,8 +16,9 @@ public static class ColumnChanges
 public sealed record CompatibilityFinding(string Reader, string Project, string Kind, string Name, string Table, string Column, string Change, string? TypeBefore, string? TypeAfter, bool WholeTable = false)
 {
     /// <summary>The finding in words: "the build-model 'fct_orders' of 'sales-dw' (dbdatakit://...) reads 'amount' of 'staging.orders', which the change removes".</summary>
-    public string Text =>
-        $"the {Kind} '{Name}' of '{Project}' ({Reader}) reads {(WholeTable ? "the whole table" : $"'{Column}' of")} '{CompatibilityCheck.ShortName(Table)}'{(WholeTable ? $", and the change {(Change == ColumnChanges.Removed ? "removes" : "retypes")} its column '{Column}'" : $", which the change {(Change == ColumnChanges.Removed ? "removes" : $"retypes from {TypeBefore} to {TypeAfter}")}")}";
+    public string Text => GatewayNodes.TryDefinitionReference(Table, out var modelKind, out var model)
+        ? $"the {Kind} '{Name}' of '{Project}' ({Reader}) {(WholeTable ? "may use any member of" : $"uses '{Column}' of")} the {MemberCompatibility.ModelWords(modelKind)} '{model}'{(WholeTable ? $", and the change {(Change == ColumnChanges.Removed ? "removes" : "retypes")} '{Column}'" : $", which the change {(Change == ColumnChanges.Removed ? "removes" : $"retypes from {TypeBefore} to {TypeAfter}")}")}"
+        : $"the {Kind} '{Name}' of '{Project}' ({Reader}) reads {(WholeTable ? "the whole table" : $"'{Column}' of")} '{CompatibilityCheck.ShortName(Table)}'{(WholeTable ? $", and the change {(Change == ColumnChanges.Removed ? "removes" : "retypes")} its column '{Column}'" : $", which the change {(Change == ColumnChanges.Removed ? "removes" : $"retypes from {TypeBefore} to {TypeAfter}")}")}";
 }
 
 /// <summary>

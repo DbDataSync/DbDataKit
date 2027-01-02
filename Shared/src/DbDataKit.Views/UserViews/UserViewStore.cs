@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Lineage;
 using DbDataKit.State;
 
 namespace DbDataKit.Views;
@@ -75,7 +76,7 @@ public sealed partial class UserViewStore(StateDatabase database)
 
     /// <summary>
     /// Creates the owner's document (<paramref name="expectedVersion"/> null; one of that name is a conflict) or saves a new version of it (the version the caller read: another is a conflict). The text is stored as it
-    /// is: the host has validated it, the store does not read it.
+    /// is: the host has validated it. The store reads it only to record the members its widgets use.
     /// </summary>
     public UserView Save(string owner, string kind, string name, string title, string text, string savedBy, int? expectedVersion = null, string? ownerName = null)
     {
@@ -117,10 +118,42 @@ public sealed partial class UserViewStore(StateDatabase database)
                 history.Bind(database, "id", current.Id).Bind(database, "version", current.Version).Bind(database, "text", current.Text).Bind(database, "by", current.UpdatedBy).Bind(database, "at", current.UpdatedAt);
                 history.ExecuteNonQuery();
             }
+            RecordUses(connection, transaction, current?.Id ?? Read(connection, transaction, owner, kind, name)!.Id, name, text);
             transaction.Commit();
             return Read(connection, null, owner, kind, name)!;
         });
     }
+
+    /// <summary>The members the document's widgets use replace those recorded for it (<see cref="ViewDefinitions.Uses"/>); a text that does not load records none.</summary>
+    private void RecordUses(DbConnection connection, DbTransaction transaction, Guid id, string name, string text)
+    {
+        using (var clear = database.Command(Module, connection, transaction, "DELETE FROM {table:user_view_use} WHERE view_id = $id;"))
+            clear.Bind(database, "id", id).ExecuteNonQuery();
+        if (ViewsLoader.Load(text, ViewDefinitions.FileName(ViewDefinitions.Page, name, text)).Document is not { } document) return;
+        foreach (var use in ViewDefinitions.Uses(document))
+            foreach (var member in (use.Members is { } members ? members : [""]).Distinct(StringComparer.Ordinal))
+            {
+                using var insert = database.Command(Module, connection, transaction, database.Dialect.InsertOrIgnore("{table:user_view_use}",
+                    "view_id, model_kind, model, member", "$id, $kind, $model, $member", "view_id, model_kind, model, member"));
+                insert.Bind(database, "id", id).Bind(database, "kind", use.Kind).Bind(database, "model", use.Model.ToLowerInvariant()).Bind(database, "member", member);
+                insert.ExecuteNonQuery();
+            }
+    }
+
+    /// <summary>Who uses which member of the model <paramref name="model"/> of <paramref name="modelKind"/> in the documents people saved.</summary>
+    public IReadOnlyList<SavedUse> UsesOf(string modelKind, string model) =>
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var command = database.Command(Module, connection,
+                "SELECT u.member, v.name, v.owner, v.doc_text FROM {table:user_view_use} u JOIN {table:user_view} v ON v.id = u.view_id WHERE u.model_kind = $kind AND u.model = $model;");
+            command.Bind(database, "kind", modelKind).Bind(database, "model", model.ToLowerInvariant());
+            using var reader = command.ExecuteReader();
+            var uses = new List<SavedUse>();
+            while (reader.Read())
+                uses.Add(new SavedUse(reader.GetString(0), new SavedItem(PageKinds.OfText(reader.GetString(3)) == SavedItemTypes.Report ? SavedItemTypes.Report : SavedItemTypes.Dashboard, reader.GetString(1), reader.GetString(2))));
+            return (IReadOnlyList<SavedUse>)uses;
+        });
 
     /// <summary>Makes an earlier version the document again, **as a new version** (the history only grows). <paramref name="expectedVersion"/> is the version the caller sees as current.</summary>
     public UserView Restore(string owner, string kind, string name, int version, string savedBy, int expectedVersion, Func<string, string> titleOf, string? ownerName = null)
@@ -140,7 +173,7 @@ public sealed partial class UserViewStore(StateDatabase database)
             using var transaction = database.BeginTransaction(connection, Module);
             var current = Read(connection, transaction, owner, kind, name);
             if (current is null) return false;
-            foreach (var table in new[] { "user_view_share", "user_view_version" })
+            foreach (var table in new[] { "user_view_share", "user_view_version", "user_view_use" })
             {
                 using var children = database.Command(Module, connection, transaction, $"DELETE FROM {{table:{table}}} WHERE view_id = $id;");
                 children.Bind(database, "id", current.Id).ExecuteNonQuery();

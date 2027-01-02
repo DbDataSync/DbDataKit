@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using DbDataKit.Lineage;
 using DbDataKit.Semantic;
 using DbDataKit.Serving;
 using DbDataKit.Serving.Semantic;
@@ -73,6 +74,7 @@ public sealed partial class SavedQueryStore(StateDatabase database, TimeProvider
                 """);
             BindDefinition(history, owner, model, name, version, query).Bind(database, "id", id).Bind(database, "savedBy", savedBy).Bind(database, "now", now);
             history.ExecuteNonQuery();
+            RecordUses(connection, transaction, id, model, query);
             transaction.Commit();
             return Read(connection, null, owner, model, name)!;
         });
@@ -125,7 +127,7 @@ public sealed partial class SavedQueryStore(StateDatabase database, TimeProvider
             using var transaction = connection.BeginTransaction();
             var current = Read(connection, transaction, owner, model, name);
             if (current is null) return false;
-            foreach (var table in new[] { "saved_query_share", "saved_query_version" })
+            foreach (var table in new[] { "saved_query_share", "saved_query_version", "saved_query_use" })
             {
                 using var children = database.Command("serving", connection, transaction, $"DELETE FROM {{table:{table}}} WHERE query_id = $id;");
                 children.Bind(database, "id", current.Id).ExecuteNonQuery();
@@ -175,6 +177,34 @@ public sealed partial class SavedQueryStore(StateDatabase database, TimeProvider
             var grantees = new List<string>();
             while (reader.Read()) grantees.Add(reader.GetString(0));
             return (IReadOnlyList<string>)grantees;
+        });
+
+    // ---------- who uses a member ----------
+
+    /// <summary>The members the query asks for replace those recorded for it (<see cref="SavedQueryMembers"/>).</summary>
+    private void RecordUses(DbConnection connection, DbTransaction transaction, long id, string model, SavedQueryDef query)
+    {
+        using (var clear = database.Command("serving", connection, transaction, "DELETE FROM {table:saved_query_use} WHERE query_id = $id;"))
+            clear.Bind(database, "id", id).ExecuteNonQuery();
+        foreach (var member in SavedQueryMembers.Of(model, query) ?? [""])
+        {
+            using var insert = database.Command("serving", connection, transaction, "INSERT INTO {table:saved_query_use} (query_id, member) VALUES ($id, $member);");
+            insert.Bind(database, "id", id).Bind(database, "member", member).ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Who uses which member of the semantic model <paramref name="model"/> in the queries people saved.</summary>
+    public IReadOnlyList<SavedUse> UsesOf(string model) =>
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var command = database.Command("serving", connection,
+                "SELECT u.member, q.name, q.owner FROM {table:saved_query_use} u JOIN {table:saved_query} q ON q.id = u.query_id WHERE LOWER(q.model) = $model;");
+            command.Bind(database, "model", model.ToLowerInvariant());
+            using var reader = command.ExecuteReader();
+            var uses = new List<SavedUse>();
+            while (reader.Read()) uses.Add(new SavedUse(reader.GetString(0), new SavedItem(SavedItemTypes.Query, reader.GetString(1), reader.GetString(2))));
+            return (IReadOnlyList<SavedUse>)uses;
         });
 
     // ---------- what the model source asks ----------

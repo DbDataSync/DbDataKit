@@ -62,6 +62,17 @@ public sealed partial class ViewsApi
     private PublishedView? Build(string kind, string owner, string name, string text, int version, out string? refusal, out IReadOnlyList<ConfigDiagnostic> diagnostics) =>
         published.Draft(kind, Target(owner, name), text, out refusal, out diagnostics, version);
 
+    /// <summary>
+    /// <see cref="Build"/> for a document opened or drawn as it was saved. A member a model no longer has since then is said by its model and name, whatever the checks say of the widget that used it.
+    /// </summary>
+    private PublishedView? BuildSaved(UserView view, string kind, out string? refusal)
+    {
+        var built = Build(kind, view.Owner, view.Name, view.Text, view.Version, out refusal, out _);
+        if (published.GoneMembers(kind, view.Name, view.Text) is not { } gone) return built;
+        refusal = gone;
+        return null;
+    }
+
     private static string V(int version) => version.ToString(CultureInfo.InvariantCulture);
 
     // ---- list ----
@@ -103,7 +114,7 @@ public sealed partial class ViewsApi
             var layouts = new JsonArray();
             JsonNode? document = null;
             string? problem = null;
-            if (Build(kind, view.Owner, view.Name, view.Text, view.Version, out problem, out _) is { } built)
+            if (BuildSaved(view, kind, out problem) is { } built)
             {
                 document = built.DocumentJson();
                 foreach (var layout in built.Document.Layouts)
@@ -200,7 +211,7 @@ public sealed partial class ViewsApi
             owner ??= Me(who);
             var view = options.UserViews!.Find(Viewer(who), owner, kind, name);
             if (view is null) return NotFound(who, ViewsAuditVerbs.MyRender, kind, owner, name, traceId);
-            if (Build(kind, view.Owner, view.Name, view.Text, view.Version, out var refusal, out _) is not { } built)
+            if (BuildSaved(view, kind, out var refusal) is not { } built)
                 return MyRefuse(who, ViewsAuditVerbs.MyRender, kind, Target(view.Owner, name), view.Version, 400, "invalid", $"The {kind} '{name}' of {view.Owner} cannot be drawn now: {refusal}", traceId);
             return await RenderViewAsync(who, kind, built, body, ViewsAuditVerbs.MyRender, clientAddress, traceId, cancellationToken, isPublished: false).ConfigureAwait(false);
         }

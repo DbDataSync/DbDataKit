@@ -1,4 +1,5 @@
 using DbDataKit.Testing.State;
+using DbDataKit.Lineage;
 using DbDataKit.State;
 
 namespace DbDataKit.Views.Hosting.Tests;
@@ -42,7 +43,7 @@ public sealed class UserViewStoreTests : IDisposable
         var rule = Assert.Single(UserViewsModule.Module.Retention);
         Assert.Equal(("user_view_version", "saved_at", 365d), (rule.Table, rule.TimeColumn, rule.DefaultDays));
         Assert.Equal(StateScopeKind.Group, UserViewsModule.Module.Scope);
-        Assert.Equal(("user_views", 1), (UserViewsModule.Module.Name, UserViewsModule.Module.Version));
+        Assert.Equal(("user_views", 2), (UserViewsModule.Module.Name, UserViewsModule.Module.Version));
     }
 
     [Theory, MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
@@ -229,5 +230,22 @@ public sealed class UserViewStoreTests : IDisposable
         Assert.Contains("does not load", Assert.Throws<InvalidOperationException>(() => store.Promote("alice", ViewDefinitions.Page, "broken")).Message);
         Assert.NotNull(store.Get("alice", ViewDefinitions.Page, "sales"));   // promoting leaves the document where it was
         Assert.Throws<UserViewConflictException>(() => store.Promote("wendy", ViewDefinitions.Page, "sales"));
+    }
+
+    [Theory, MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
+    public void A_save_records_the_members_its_widgets_use_and_a_delete_forgets_them(string engine)
+    {
+        var (store, database, _) = Open(engine);
+        const string text = "schema: page/1\nkind: dashboard\ntitle: t\nwidgets:\n  a:\n    type: metric\n    label: Revenue\n    encodings: {value: orders.net_revenue}\n    query: {model: finance}\nlayouts:\n  - name: desk\n    type: reflow\n    default: true\n    grid: {columns: 12, rows: 6}\n    tiles:\n      - {widget: a, x: 0, y: 0, w: 4, h: 2}\n";
+        store.Save("alice", ViewDefinitions.Page, "board", "t", text, "alice", null);
+
+        var use = Assert.Single(store.UsesOf(DefinitionKindNames.SemanticModel, "finance"));
+        Assert.Equal(("orders.net_revenue", "dashboard", "board", "alice"), (use.Member, use.Item.Type, use.Item.Name, use.Item.Owner));
+
+        store.Save("alice", ViewDefinitions.Page, "board", "t", text.Replace("net_revenue", "order_count"), "alice", 1);
+        Assert.Equal("orders.order_count", Assert.Single(store.UsesOf(DefinitionKindNames.SemanticModel, "Finance")).Member);
+
+        store.Delete("alice", ViewDefinitions.Page, "board");
+        Assert.Equal(0, Count(database, "user_view_use"));
     }
 }

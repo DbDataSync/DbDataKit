@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner, Link } from '@dbdatakit/shell'
+import { CompatibilityWarning, compatibilityHold, ErrorBanner, Link, type CompatibilityHold } from '@dbdatakit/shell'
 import { gatewayApi } from '../api'
 import { PruneBox } from './PruneBox'
 import { SlotBindingsBox } from './SlotBindingsBox'
@@ -185,32 +185,38 @@ export function ModelsPage() {
   const semanticDetail = useQuery({ queryKey: ['gateway', 'models', 'semantic', opened], queryFn: () => gatewayApi.models.semantic.read(opened!), enabled: opened !== null, refetchOnMount: 'always' })
   const entityDetail = useQuery({ queryKey: ['gateway', 'models', 'entity', openedEntity], queryFn: () => gatewayApi.models.entity.read(openedEntity!), enabled: openedEntity !== null, refetchOnMount: 'always' })
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['gateway', 'models'] })
-  const failed = (e: unknown) => setNotice({ text: e instanceof Error ? e.message : 'The Gateway did not answer.', bad: true })
+  // a change the compatibility check held: its warning, and how to send it again confirmed
+  const [held, setHeld] = useState<{ warning: CompatibilityHold; again: () => void } | null>(null)
+  const failed = (e: unknown, again?: () => void) => {
+    const warning = again ? compatibilityHold(e) : null
+    if (warning) { setNotice(null); setHeld({ warning, again: again! }) } else setNotice({ text: e instanceof Error ? e.message : 'The Gateway did not answer.', bad: true })
+  }
   const serve = useMutation({
-    mutationFn: (v: { name: string; version: number }) => gatewayApi.models.semantic.rollback(v.name, v.version),
-    onSuccess: (r) => { setNotice({ text: `${r.name} serves version ${r.version} now (it was ${r.from_version}).`, bad: false }); return refresh() },
-    onError: failed,
+    mutationFn: (v: { name: string; version: number; confirm?: boolean }) => gatewayApi.models.semantic.rollback(v.name, v.version, v.confirm),
+    onSuccess: (r) => { setHeld(null); setNotice({ text: `${r.name} serves version ${r.version} now (it was ${r.from_version}).`, bad: false }); return refresh() },
+    onError: (e, v) => failed(e, () => serve.mutate({ ...v, confirm: true })),
   })
   const retireSemantic = useMutation({
-    mutationFn: (name: string) => gatewayApi.models.semantic.remove(name),
-    onSuccess: (r) => { setConfirming(null); setOpened(null); setNotice({ text: `${r.name} is not served any more.`, bad: false }); return refresh() },
-    onError: (e) => { setConfirming(null); failed(e) },
+    mutationFn: (v: { name: string; confirm?: boolean }) => gatewayApi.models.semantic.remove(v.name, v.confirm),
+    onSuccess: (r) => { setHeld(null); setConfirming(null); setOpened(null); setNotice({ text: `${r.name} is not served any more.`, bad: false }); return refresh() },
+    onError: (e, v) => { setConfirming(null); failed(e, () => retireSemantic.mutate({ ...v, confirm: true })) },
   })
   const retireEntity = useMutation({
-    mutationFn: (name: string) => gatewayApi.models.entity.remove(name),
-    onSuccess: (r) => { setConfirmingEntity(null); setOpenedEntity(null); setNotice({ text: `${r.name} is not served any more.`, bad: false }); return refresh() },
-    onError: (e) => { setConfirmingEntity(null); failed(e) },
+    mutationFn: (v: { name: string; confirm?: boolean }) => gatewayApi.models.entity.remove(v.name, v.confirm),
+    onSuccess: (r) => { setHeld(null); setConfirmingEntity(null); setOpenedEntity(null); setNotice({ text: `${r.name} is not served any more.`, bad: false }); return refresh() },
+    onError: (e, v) => { setConfirmingEntity(null); failed(e, () => retireEntity.mutate({ ...v, confirm: true })) },
   })
   const busy = serve.isPending || retireSemantic.isPending || retireEntity.isPending
   return (
     <GatewayShell crumbs={[{ label: 'Models', heading: true }]}>
       <div className="pane" data-testid="models-page">
+        {held && <CompatibilityWarning held={held.warning} busy={busy} onConfirm={() => { const { again } = held; setHeld(null); again() }} />}
         <Section title="Semantic models" testId="models-semantic" note="Catalogs a Build project (or an administrator) published to this Gateway: what the group serves, which version, and who published it. Moving to an earlier version is instant; every version is kept until the model is retired.">
           <SemanticModelsView
             rows={semantic.data} loading={semantic.isLoading} listError={semantic.error} opened={opened} detail={opened ? semanticDetail.data : undefined} detailError={opened ? semanticDetail.error : null}
             confirming={confirming} busy={busy} notice={notice}
             onOpen={(n) => { setOpened(n); setNotice(null) }} onServe={(name, version) => serve.mutate({ name, version })}
-            onAskRemove={(n) => { setConfirming(n); setNotice(null) }} onRemove={(n) => retireSemantic.mutate(n)}
+            onAskRemove={(n) => { setConfirming(n); setNotice(null); setHeld(null) }} onRemove={(n) => retireSemantic.mutate({ name: n })}
           />
           {opened && semanticDetail.data && (
             <PruneBox key={`${opened}:${semanticDetail.data.versions.length}`} kind="semantic-model" name={opened.toLowerCase()} versions={semanticDetail.data.versions.map((v) => v.version)} served={semanticDetail.data.current_version}
@@ -222,7 +228,7 @@ export function ModelsPage() {
           <EntityModelsView
             rows={entity.data} loading={entity.isLoading} listError={entity.error} opened={openedEntity} detail={openedEntity ? entityDetail.data : undefined} detailError={openedEntity ? entityDetail.error : null}
             confirming={confirmingEntity} busy={busy}
-            onOpen={setOpenedEntity} onAskRemove={(n) => { setConfirmingEntity(n); setNotice(null) }} onRemove={(n) => retireEntity.mutate(n)}
+            onOpen={setOpenedEntity} onAskRemove={(n) => { setConfirmingEntity(n); setNotice(null); setHeld(null) }} onRemove={(n) => retireEntity.mutate({ name: n })}
           />
           {openedEntity && entityDetail.data && <SlotBindingsBox kind="entity-model" name={openedEntity} />}
         </Section>
