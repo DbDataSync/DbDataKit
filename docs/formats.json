@@ -906,7 +906,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "directory (an absolute folder for servers run as programs, each writing into its subfolder named for its service; optional), every_hours (above zero) and keep (at least 1), each with the default of state.housekeeping. Read by BackupSet (DbDataKit.State.Engines), strict: an unknown key, another schema, a relative folder or a number out of range fail naming the file. Written by the console (ConsoleBackupSet, the operations backup-set show and set, the Restore page's Backup set card) and copied into each Gateway's, Runner's and Workspace's configuration folder. Design: docs/backup-and-recovery.md#the-backup-set",
+      "note": "directory (an absolute folder for servers run as programs, each writing into its subfolder named for its service; optional), every_hours (1 to 720) and keep (1 to 100), each with the default of state.housekeeping. Read by BackupSet (DbDataKit.State.Engines), strict: an unknown key, another schema, a relative folder or a number out of range fail naming the file. Written by the console (ConsoleBackupSet, the operations backup-set show and set, the Restore page's Backup set card) and copied into each Gateway's, Runner's and Workspace's configuration folder. Design: docs/backup-and-recovery.md#the-backup-set",
       "example": "Shared/tests/DbDataKit.Recovery.Tests/examples/backup.yml",
       "version_source": { "file": "Shared/src/DbDataKit.State.Engines/Housekeeping/BackupSet.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.State.Engines/Housekeeping/BackupSet.cs", "sha256": null } ]
@@ -917,7 +917,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "JSON: service, files (each path relative to the volume with /, size and sha256) and left_out (the paths the server left out although the list keeps them). Written by RecoveryVolumeCopy (DbDataKit.Recovery) into each snapshot before the snapshot is verified and renamed, read when it is verified and restored; another schema fails naming the file. Holds the volume entries of RecoveryFiles backed up as Configuration, Secrets, Content or Copy of the volume, never a key. Design: docs/backup-and-recovery.md#the-backup-set",
+      "note": "JSON: service, files (each path relative to the volume with /, size and sha256) and left_out (the paths the server left out although the list keeps them, and each configuration file left out because it holds a secret's value written out, with ` (it holds a secret's value)` after its path). Written by RecoveryVolumeCopy (DbDataKit.Recovery) into each snapshot before the snapshot is verified and renamed, read when it is verified and restored; another schema fails naming the file, and a restore refuses a path that is rooted, has `..` or is not one the list copies for the manifest's service, which must be the service restored. Holds the volume entries of RecoveryFiles backed up as Configuration, Secrets, Content or Copy of the volume, never a key. Design: docs/backup-and-recovery.md#the-backup-set",
       "example": "Shared/tests/DbDataKit.Recovery.Tests/examples/volume.json",
       "version_source": { "file": "Shared/src/DbDataKit.Recovery/RecoveryVolumeCopy.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Recovery/RecoveryVolumeCopy.cs", "sha256": null } ]

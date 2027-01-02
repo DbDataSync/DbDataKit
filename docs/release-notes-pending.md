@@ -2772,4 +2772,11 @@ Each item below used to get a message of its own naming what replaced it. It now
   `backup-set set` (`backup.yml` of the console's configuration repository). A server run as a program writes into `<directory>/<service>` of that
   set, or where its own `state.housekeeping.backup_directory` says (`docs/backup-and-recovery.md`, "The backup set").
 - **New: the Monitoring page shows how old each server's newest snapshot is**, with a warning when it is more than twice its interval old or no folder
-  is set, and a failure when the last one failed.
+  is set, and a failure when the last one failed, with why.
+- **New: a server writes no snapshot when the disk of its backup folder would keep less than 1 GiB free** beside room for one more snapshot as large
+  as its newest; the Monitoring page says how much is free and how much is needed. What to do: free space there, lower `keep`, or move the folder.
+- **New: `every_hours` of the backup set is from 1 to 720 and `keep` from 1 to 100**, and a server run as a program refuses a set's folder inside its
+  own volume (its report says why). What to do: nothing, unless a value outside those was set.
+- **Changed: the console holds back a server whose `connection` holds a password written out** (a Gateway's `state.connection` with
+  `Password=hunter2`), as it already did for `password:` and `connection_string`, and no snapshot copies a configuration file that holds one
+  (`volume.json` names it). What to do: replace the value with a secret reference (`Password=secret:state-db`).

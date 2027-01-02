@@ -48,7 +48,7 @@ export function BackupSetCard() {
           <input className="input mono" style={{ minWidth: 320 }} value={directory} placeholder="/srv/dbdatakit-backups" disabled={!isAdmin} onChange={(e) => setDirectory(e.target.value)} data-testid="backup-set-directory" />
           <div className="hint">An absolute folder every such server reaches; empty for none.</div>
         </Field>
-        <Field label="Every (hours)"><input className="input" type="number" min={0.01} step="any" value={every} disabled={!isAdmin} onChange={(e) => setEvery(e.target.value)} data-testid="backup-set-every" /></Field>
+        <Field label="Every (hours)"><input className="input" type="number" step="any" value={every} disabled={!isAdmin} onChange={(e) => setEvery(e.target.value)} data-testid="backup-set-every" /></Field>
         <Field label="Snapshots kept"><input className="input" type="number" min={1} value={keep} disabled={!isAdmin} onChange={(e) => setKeep(e.target.value)} data-testid="backup-set-keep" /></Field>
       </div>
       <ErrorBanner error={shown.error ?? save.error} />
