@@ -23,6 +23,9 @@ public sealed class RunnerEnvironment(StateDatabase database, string package, st
     /// <summary>The connection the run's channel binds a slot of a package to (package, slot), or null when it binds none; null: the run knows no bindings, and every slot reads as unbound.</summary>
     public Func<string, string, string?>? SlotBindings { get; init; }
 
+    /// <summary>Starts a task of another package and waits for its end (package, task, inputs), for a run in this process; null: such a run starts no task.</summary>
+    public Func<string, string, IReadOnlyDictionary<string, string>, CancellationToken, Task<DbDataKit.Jobs.Api.StartedRun>>? TaskStarts { get; init; }
+
     /// <summary>The caps of step results (<c>step.max_result_bytes</c>) and streams.</summary>
     public StepOptions? Steps { get; init; }
 

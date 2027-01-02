@@ -46,7 +46,7 @@ public sealed class ConsoleMachineJoinTests : IDisposable
         {
             joins.Add((console, machine, token));
             Assert.Equal(authority.Fingerprint, thumbprint);
-            using var certificate = authority.Issue(request, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "h-1"), [machine], [], Now);
+            using var certificate = authority.Issue(request, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "h-1"), [machine], Now);
             return Task.FromResult(new HostJoinAnswer("console-test", "console", machine, [], new SuiteIssued(Convert.ToBase64String(certificate.RawData),
                 Convert.ToBase64String(authority.Issuing.RawData), Convert.ToBase64String(authority.Root.RawData), PublishedPolicy.Sign(authority, 1, Now, policy, [], null))));
         });
@@ -78,7 +78,7 @@ public sealed class ConsoleMachineJoinTests : IDisposable
         var policy = TrustPolicy.Read("schema: trust-policy/1\n", "trust-policy.yaml");
         await new ConsoleMachineJoin(settings, platform, ConsoleSigningKey.Generate, "console-1.example.com", (_, _, _, machine, _, request, _) =>
         {
-            using var certificate = authority.Issue(request, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "h-1"), [machine], [], Now);
+            using var certificate = authority.Issue(request, SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "h-1"), [machine], Now);
             return Task.FromResult(new HostJoinAnswer("console-test", "console", machine, [], new SuiteIssued(Convert.ToBase64String(certificate.RawData),
                 Convert.ToBase64String(authority.Issuing.RawData), Convert.ToBase64String(authority.Root.RawData), PublishedPolicy.Sign(authority, 1, Now, policy, [], null))));
         }).EnsureAsync("console-container", CancellationToken.None);
@@ -122,7 +122,7 @@ public sealed class ConsoleMachineJoinTests : IDisposable
             if (Refuse) return new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { Content = System.Net.Http.Json.JsonContent.Create(new { error = "the trust policy places no zone's OpenBao node on the machine" }) };
             var call = await System.Net.Http.Json.HttpContentJsonExtensions.ReadFromJsonAsync<TrustCall>(request.Content!, cancellationToken);
             var zone = Paths.Count == 1 ? "main" : "work";
-            using var issued = authority.Issue(Convert.FromBase64String(call!.Request!), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, zone, "console-1.example.com"), ["console-1.example.com"], [], Now);
+            using var issued = authority.Issue(Convert.FromBase64String(call!.Request!), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, zone, "console-1.example.com"), ["console-1.example.com"], Now);
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = System.Net.Http.Json.JsonContent.Create(new TrustAnswer(Convert.ToBase64String(issued.RawData), Convert.ToBase64String(authority.Issuing.RawData),

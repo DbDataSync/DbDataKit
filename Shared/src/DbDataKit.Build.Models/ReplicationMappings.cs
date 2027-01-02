@@ -86,6 +86,9 @@ public sealed class RecordedReplications(IReadOnlyList<ReplicationMapping> mappi
 
     public IReadOnlyList<ReplicationMapping> Mappings => mappings;
 
+    /// <summary>Why the file could not be read, or null when it was.</summary>
+    public string? Problem => problem;
+
     public ReplicationLookup Find(string project, string replication, string mapping)
     {
         if (problem is not null) return ReplicationLookup.Missing(problem);

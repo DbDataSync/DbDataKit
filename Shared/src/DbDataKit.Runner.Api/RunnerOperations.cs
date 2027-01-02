@@ -176,7 +176,9 @@ public sealed record RunnerRunListInput(
 /// <param name="Failure">Why it failed, when it did, in the classified words everyone may read.</param>
 /// <param name="Isolation">How it ran: suite, sandboxed or unsandboxed.</param>
 /// <param name="FailureId">The id of the failure's detail (the exceptions, the stack, a database's own message), which an administrator of the Runner reads with failure show; null when none was kept.</param>
-public sealed record RunnerRunLine(string Id, string? Package, string? PackageVersion, string? Channel, string Task, string Outcome, DateTimeOffset Started, DateTimeOffset? Finished, string? Failure, string? Isolation, string? FailureId = null);
+/// <param name="ParentRun">The id of the run that started this one and waited for it; null for a run a schedule, a trigger or a person started.</param>
+public sealed record RunnerRunLine(string Id, string? Package, string? PackageVersion, string? Channel, string Task, string Outcome, DateTimeOffset Started, DateTimeOffset? Finished, string? Failure, string? Isolation, string? FailureId = null,
+    string? ParentRun = null);
 
 /// <summary>The runs, newest first.</summary>
 public sealed record RunnerRunList(IReadOnlyList<RunnerRunLine> Runs);
@@ -800,7 +802,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
 
     private static RunnerRunLine Line(StoredRun run) => new(run.Id.ToString(), run.Package, run.PackageVersion, run.Channel,
         TaskRef.TryParse(run.Run.JobId, out var parsed) ? parsed.Task : run.Run.JobId, RunOutcomeNames.Of(run.Run.Outcome), run.Run.Started, run.Run.Finished,
-        run.Run.Failure?.Message, run.Isolation, run.Run.Failure?.Id);
+        run.Run.Failure?.Message, run.Isolation, run.Run.Failure?.Id, run.ParentRunId?.ToString());
 
     // the publishing API answers in the route's words; a refusal or a failure is the operation's, with the status the route gives
     private static JsonObject Answered(int status, JsonNode? body)

@@ -79,7 +79,9 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
     private WorkQueueStore _queue = null!;
     private ChangeWatermarkStore _watermarks = null!;
     private LogWriter _logs = null!;
-    private string _watermarkKey = "";
+    // the key of a mapping's position: its source and its target
+    private string KeyOf(string mapping) =>
+        MappingTargets.PositionKeys(_config.LoadReplicationTask(Replication), _config.LoadTableMapping(Replication, mapping), _config.LoadConnection, _ => DialectOf(_source))[0];
     private RunnerRig? _rig;
     private Guid _lastRunId;
     private string? _package;
@@ -175,7 +177,6 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         Assert.Equal(GenericDriverKinds.ChangeApply, PipelineResolution.Writer(_config.LoadReplicationTask(Replication), mapping: null).Kind);
 
         await SaveMappingAsync("main", _targetTable, verify);
-        _watermarkKey = WatermarkKey.Build(new SourceTableRef { ConnectionName = "src-conn", Database = _config.LoadConnection("src-conn").TableDatabase(), Schema = _source.Schema, Table = _sourceTable }, DialectOf(_source));
     }
 
     private async Task SaveMappingAsync(string name, string targetTable, bool verify = false)
@@ -295,20 +296,20 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
             throw new Xunit.Sdk.XunitException($"the drain on the runner ended {result.End.State} (exit {result.ExitCode}); log:\n{rig.LogText(result.RunId)}");
     }
 
-    private string? Position(RunMode mode, string mapping = "main") => mode == RunMode.Supervisor ? _watermarks.GetWatermark(Replication, mapping, _watermarkKey) : _rig!.Watermark(mapping, _watermarkKey)?.Position;
+    private string? Position(RunMode mode, string mapping = "main") => mode == RunMode.Supervisor ? _watermarks.GetWatermark(Replication, mapping, KeyOf(mapping)) : _rig!.Watermark(mapping, KeyOf(mapping))?.Position;
 
     /// <summary>The position the state lost: the supervisor's row is set back, the runner starts again with a state that holds the old position.</summary>
     private async Task LosePositionAsync(RunMode mode, string position)
     {
         if (mode == RunMode.Supervisor)
         {
-            foreach (var mapping in _mappings) _watermarks.SetWatermark(Replication, mapping, _watermarkKey, position);
+            foreach (var mapping in _mappings) _watermarks.SetWatermark(Replication, mapping, KeyOf(mapping), position);
             return;
         }
 
         _rig!.Dispose();
         _rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
-        foreach (var mapping in _mappings) _rig.SeedWatermark(mapping, _watermarkKey, position);
+        foreach (var mapping in _mappings) _rig.SeedWatermark(mapping, KeyOf(mapping), position);
     }
 
     [Fact]

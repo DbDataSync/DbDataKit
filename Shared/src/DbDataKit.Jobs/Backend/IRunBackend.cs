@@ -94,6 +94,9 @@ internal interface IRunBackend
     /// <summary>The connection the run's channel binds a slot of another package to (SlotBinding), or null when it binds none.</summary>
     Task<string?> SlotBindingAsync(string package, string slot, CancellationToken ct);
 
+    /// <summary>Starts a task of another package in the run's channel and waits for its end (StartTask).</summary>
+    Task<StartedRun> StartTaskAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, CancellationToken ct);
+
     // ---- engine work (EnqueueWork, ClaimWork, StartWork, FinishWork, ReleaseWork, IsCancelRequested, WorkState; plan 28c E11): the owner's queue, for the run's own owner only
     Task<Guid> EnqueueWorkAsync(string kind, string subject, string part, string resource, string lane, string? payload, CancellationToken ct);
 

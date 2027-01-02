@@ -633,3 +633,53 @@ public sealed class EvaluateAgent : RunnerJob<AgentInput, NoProgress, NoSlots>
         Console.WriteLine($"evaluation {result.Id}: score {result.Score:0.##}, {result.Passed} of {result.Total} passed, model {result.Model}");
     }
 }
+
+public sealed record StartsInput(string Package = "", string Task = "", string Mappings = "");
+
+/// <summary>Starts a pass of the named mappings of another package's task, waits for its end and prints it; a refusal is printed and fails the run.</summary>
+[RunnerTask("starts")]
+public sealed class Starts : RunnerJob<StartsInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct) => await StartPass.RunAsync(Run, Input.Package, Input.Task, Input.Mappings, ct);
+}
+
+/// <summary>The call both jobs that start a pass make, with the words the tests read.</summary>
+internal static class StartPass
+{
+    public static async Task RunAsync(IRun run, string package, string task, string mappings, CancellationToken ct)
+    {
+        var inputs = new Dictionary<string, string> { ["run_all"] = "true", ["mappings"] = mappings };
+        try
+        {
+            var ended = await run.StartTaskAsync(package, task, inputs, ct);
+            Console.WriteLine($"started {ended.RunId:D} ended {ended.Outcome}");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Console.WriteLine($"refused: {ex.Message}");
+            throw;
+        }
+    }
+}
+
+public sealed record PassInput(bool RunAll = false, IReadOnlyList<string>? Mappings = null);
+
+/// <summary>
+/// Stands in for a replication's task: prints the mappings of its pass. The mapping <c>slow</c> waits for the stop request; <c>chain</c> starts a pass of <c>orders</c> of its own package's task, as a run it started would.
+/// </summary>
+[RunnerTask("erp")]
+public sealed class Pass : RunnerJob<PassInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var mappings = Input.Mappings ?? [];
+        Console.WriteLine($"pass of {string.Join(",", mappings)}");
+        if (mappings.Contains("slow"))
+        {
+            Console.WriteLine("ready");
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+
+        if (mappings.Contains("chain")) await StartPass.RunAsync(Run, Run.Package, Run.Task, "[\"orders\"]", ct);
+    }
+}

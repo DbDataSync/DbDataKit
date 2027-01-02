@@ -112,7 +112,7 @@ public sealed class HostVaultSealKeyTests : IDisposable
     private (X509Certificate2 Certificate, ECDsa Key, string Id) Certificate(string id, params string[] machines)
     {
         var key = SuiteCredential.NewKey();
-        return (authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, id), machines, [], Now), key, id);
+        return (authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, id), machines, Now), key, id);
     }
 
     private async Task<(HostVaultSealKey Seal, HostVaultSecrets Secrets)> HostAsync((X509Certificate2 Certificate, ECDsa Key, string Id) host, List<IssuedCertificate> issued,

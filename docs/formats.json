@@ -128,7 +128,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "unchanged by FQ04; one entry per Sync file kind because each has its own version; open, so the optional `onMismatch` key and the optional `default` and `defaultNull` keys of a column mapping add no version",
+      "note": "unchanged by FQ04; one entry per Sync file kind because each has its own version; open, so the optional `onMismatch` key and the optional `default` and `defaultNull` keys of a column mapping add no version; the optional `name` of a target adds no version either",
       "version_source": { "file": "Shared/src/DbDataKit.Sync.Core/Config/ConfigSchema.cs", "pattern": "public const int MappingCurrent = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Sync.Core/Config/TableMappingConfig.cs", "sha256": null } ]
     },
@@ -894,11 +894,23 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "projects, each name to {kind, path}: the project's kind (a kind the server knows) and its folder in the repository ('.' for the root, then the only project). Read by WorkspaceLayout (DbDataKit.Authoring), strict: an unknown key, a name or folder that is not valid, a folder inside another project's, and another schema number fail naming the file and the line; a repository without the file is refused naming it. Written by the server when it makes a workspace, adds a project to one or removes one from it. Design: DbDataWorkspace/README.md#workspaces-and-projects",
+      "note": "projects, each name to {kind, path}: the project's kind (a kind the server knows) and its folder in the repository ('.' for the root, then the only project); releases, a list of the paths of the workspace's release files (release/1, the entry workspace-release), changed in place while open. Read by WorkspaceLayout (DbDataKit.Authoring), strict: an unknown key, a name or folder that is not valid, a folder inside another project's, and another schema number fail naming the file and the line, as do a release path that is not a file of the repository or is listed twice; a path with no file fails naming the file and the line when the releases are read (WorkspaceLayout.ReadReleases); a repository without the file is refused naming it. Written by the server when it makes a workspace, adds a project to one or removes one from it. Design: DbDataWorkspace/README.md#workspaces-and-projects",
       "example": "Shared/tests/DbDataKit.Authoring.Tests/examples/workspace.yaml",
       "name_keys": ["projects"],
       "version_source": { "file": "Shared/src/DbDataKit.Authoring/WorkspaceLayout.cs", "pattern": "public const string Format = \"workspace/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Authoring/WorkspaceLayout.cs", "sha256": null } ]
+    },
+    {
+      "id": "workspace-release",
+      "title": "A release file of a workspace (listed under releases: of the workspace file, schema: release/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "name; version (written by the cut, three numbers); includes, the names of the workspace's projects; targets, each name to {kind: gateway or runner}; parameters, each name to {kind: connection}; needs (written by the cut), each name to {kind, from (release@version or workspace/release@version), offer, reads: each column or member to its type}; offers (written by hand), each name to {kind, project, model, columns}. A need's and an offer's kind is build-model, sync-mapping, entity-model, semantic-model, integration-task or app (ReleaseKinds). Read by ReleaseFile (DbDataKit.Releases), strict: an unknown or repeated key, a name that is not valid, a project in includes the workspace file does not list, an offer of a project the release does not include and a kind outside its list fail naming the file and the line; two release files of one workspace with the same name fail naming both. The id release is the suite's own dbdatakit-release. Design: DbDataWorkspace/README.md#releases",
+      "example": "Shared/tests/DbDataKit.Releases.Tests/examples/sales.release.yaml",
+      "name_keys": ["targets", "parameters", "needs", "needs.*.reads", "offers"],
+      "version_source": { "file": "Shared/src/DbDataKit.Releases/ReleaseFile.cs", "pattern": "public const string Format = \"release/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Releases/ReleaseFile.cs", "sha256": null } ]
     }
   ]
 }

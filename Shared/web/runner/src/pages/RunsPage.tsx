@@ -13,7 +13,7 @@ import { RunRecordings } from './RunRecordings'
 
 function RunDetail({ run, onClose }: { run: RunRecord; onClose: () => void }) {
   const rows: [string, string][] = [
-    ['Run', run.id], ['Package', `${run.package}${run.package_version === null ? '' : ` v${run.package_version}`}`], ['Channel', run.channel], ['Task', run.task], ['Attempt', String(run.attempt)], ['Runs as', runIsolationText(run)],
+    ['Run', run.id], ['Package', `${run.package}${run.package_version === null ? '' : ` v${run.package_version}`}`], ['Channel', run.channel], ['Task', run.task], ['Attempt', String(run.attempt)], ['Started by run', run.parent_run ?? ''], ['Runs as', runIsolationText(run)],
     ['Outcome', outcomeText(run.outcome)], ['Started', when(run.started)], ['Finished', when(run.finished)], ['Took', took(run.started, run.finished)],
     ['Items processed', run.rows === null ? '' : String(run.rows)], ['First failed item', run.failed_item ?? ''],
   ]

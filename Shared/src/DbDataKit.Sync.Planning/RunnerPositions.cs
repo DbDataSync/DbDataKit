@@ -39,13 +39,9 @@ public sealed class RunnerPositions(ConfigRepository config, ChangeWatermarkStor
         foreach (var name in config.ListTableMappings(task.Name))
         {
             var mapping = config.LoadTableMapping(task.Name, name);
-            // a mapping of several sources keeps a position for each source table
-            foreach (var spec in mapping.Sources)
+            // a mapping of several sources keeps a position for each source table, and one of several targets for each pair of a source and a target
+            foreach (var key in MappingTargets.PositionKeys(task, mapping, config.LoadConnection, DialectOf))
             {
-                var source = EndpointResolution.ResolveSource(task, spec, config.LoadConnection);
-                var dialect = (drivers.Get(config.LoadConnection(source.ConnectionName).DriverType) as IDialectProvider)?.Dialect
-                    ?? throw new PositionHandOverException($"The driver of the connection '{source.ConnectionName}' names no SQL dialect.");
-                var key = WatermarkKey.Build(source, dialect);
                 if (!byKey.TryGetValue(DbDataKit.Sync.State.WatermarkCheckpoint.ItemKey(name, key), out var item)) continue;
                 if (item.Parts.TryGetValue("position", out var position) && position.Length > 0)
                 {
@@ -71,12 +67,8 @@ public sealed class RunnerPositions(ConfigRepository config, ChangeWatermarkStor
         foreach (var name in mappings)
         {
             var mapping = config.LoadTableMapping(task.Name, name);
-            foreach (var spec in mapping.Sources)
+            foreach (var key in MappingTargets.PositionKeys(task, mapping, config.LoadConnection, DialectOf))
             {
-                var source = EndpointResolution.ResolveSource(task, spec, config.LoadConnection);
-                var dialect = (drivers.Get(config.LoadConnection(source.ConnectionName).DriverType) as IDialectProvider)?.Dialect
-                    ?? throw new PositionHandOverException($"The driver of the connection '{source.ConnectionName}' names no SQL dialect.");
-                var key = WatermarkKey.Build(source, dialect);
                 var state = watermarks.GetReadState(task.Name, name, key);
                 if (state?.Hold == ReadHold.Loading)
                     throw new PositionHandOverException($"The mapping '{name}' is loading (its initial load is a batch of this API's queue); let it finish before the move. The owner is as it was.");
@@ -87,4 +79,8 @@ public sealed class RunnerPositions(ConfigRepository config, ChangeWatermarkStor
 
         return seeds;
     }
+
+    private Core.Sql.SqlDialect DialectOf(string connectionName) =>
+        (drivers.Get(config.LoadConnection(connectionName).DriverType) as IDialectProvider)?.Dialect
+            ?? throw new PositionHandOverException($"The driver of the connection '{connectionName}' names no SQL dialect.");
 }

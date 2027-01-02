@@ -34,4 +34,13 @@ public static class WatermarkKey
     public static string Build(SourceTableRef source, SqlDialect dialect) =>
         $"{source.ConnectionName}/{dialect.QuoteIdentifier(source.Database)}/" +
         $"{dialect.QualifyTable(source.Schema, source.Table)}";
+
+    /// <summary>
+    /// The key a position is kept under: the source's key (<see cref="Build"/>) and the target the pair writes, so each target of a mapping has a position of its own, with one
+    /// target or several. The target is named by its connection and its quoted schema and table, never by the target's <c>name</c>, which is a label a person may change:
+    /// adding, removing, renaming or reordering targets leaves every other target's key as it was.
+    /// Design: DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
+    /// </summary>
+    public static string ForPair(SourceTableRef source, TableRef target, SqlDialect dialect) =>
+        $"{Build(source, dialect)} -> {target.ConnectionName}/{dialect.QualifyTable(target.Schema, target.Table)}";
 }
