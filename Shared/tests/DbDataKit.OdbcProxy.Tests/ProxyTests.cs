@@ -137,11 +137,12 @@ public sealed class ProxyTests(ProxyFixture fixture) : IClassFixture<ProxyFixtur
     }
 
     [Fact]
-    public async Task The_console_reads_no_source_since_the_policy_lists_it_for_none()
+    public async Task The_console_reads_no_source_since_only_a_server_reads_one()
     {
         await using var connection = await Rig.ConnectAsync("sales", by: Rig.Console);
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => connection.QueryAsync(new DatabaseCommand("SELECT id FROM orders"), cancellationToken: Token));
         Assert.Equal(OdbcProxyRules.NotAllowed, refused.Failure.Code);
+        Assert.Contains("a console reads no source", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -157,7 +158,7 @@ public sealed class ProxyTests(ProxyFixture fixture) : IClassFixture<ProxyFixtur
     public async Task A_caller_whose_certificate_is_of_another_suite_does_not_get_past_the_handshake()
     {
         using var other = new DbDataKit.Trust.LocalSuiteIssuer();
-        using var credential = other.Peer(DbDataKit.Trust.SuiteName.Of("runner", ProxyRig.Group, "runner-1"), "127.0.0.1");
+        using var credential = other.Peer(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, "runner", ProxyRig.Group, "runner-1"), "127.0.0.1");
         using var calls = new RawCalls(Rig.Endpoint, RawCalls.Bare(credential.WithKey(), Rig.ProxyCertificate));
         var refused = await calls.QueryFailsAsync(new OdbcProxyQuery("sales", "SELECT 1"), RawCalls.Headers());
         // the handshake fails, so the call never reaches the proxy's checks: no rule is named, and how the client reports it depends on the platform's TLS

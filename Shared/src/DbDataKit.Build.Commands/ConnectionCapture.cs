@@ -46,7 +46,7 @@ internal static class ConnectionCapture
         {
             if (logins.TryGetValue(c.Name, out var known)) return known;
             var (login, missing) = LoginSettings.FromEnvironment(c, Login.Read, env);
-            return logins[c.Name] = login != null ? (login, null) : (null, $"its read login is not set ({LoginSettings.VariableName(c.Name, Login.Read)})");
+            return logins[c.Name] = login != null ? (login, null) : (null, c.OdbcProxy is null ? $"its read login is not set ({LoginSettings.VariableName(c.Name, Login.Read)})" : missing!.Found);
         }
 
         var byConnection = new Dictionary<string, List<DeclaredModel>>(StringComparer.Ordinal);

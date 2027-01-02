@@ -107,12 +107,12 @@ public sealed class ConsoleVaultAuditTests : IAsyncLifetime
         hostAnswer = new JsonObject
         {
             ["audit"] = System.Text.Json.JsonSerializer.SerializeToNode(new VaultAuditFound("main", "console.example.com",
-                [new VaultAuditEntry("2026-12-29T05:00:00Z", "dbdatakit:runner:eu:rn1", "runner rn1", "dbdatakit-read-runner-eu", "7", "read", "secret/data/connections/erp/login", true, null, "10.0.0.2")], false),
+                [new VaultAuditEntry("2026-12-29T05:00:00Z", "spiffe://suite.test/runner/eu/rn1", "runner rn1", "dbdatakit-read-runner-eu", "7", "read", "secret/data/connections/erp/login", true, null, "10.0.0.2")], false),
                 System.Text.Json.JsonSerializerOptions.Web),
         };
         var found = await SendAsync(HttpMethod.Post, "/api/vault-audit/search", ConsoleRole.Admin, new { certificate = "rn1", from = "2026-12-29T00:00:00Z" });
         Assert.True(found.Status == HttpStatusCode.OK, $"{found.Status}: {found.Body?.ToJsonString()}");
-        Assert.Equal("dbdatakit:runner:eu:rn1", (string?)found.Body!["entries"]![0]!["name"]);
+        Assert.Equal("spiffe://suite.test/runner/eu/rn1", (string?)found.Body!["entries"]![0]!["name"]);
         Assert.Equal(["vault-2.example.com"], found.Body["notSearched"]!.AsArray().Select(n => (string)n!));
         Assert.Equal("rn1", (string?)asked[^1]["certificate"]);
         Assert.StartsWith("2026-12-29T00:00:00", (string)asked[^1]["from"]!);

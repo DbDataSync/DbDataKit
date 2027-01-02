@@ -77,7 +77,7 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public string KeyFolder => Path.Combine(Folders, DbDataKit.Hosting.Startup.HostFolderNames.KeyFolder);
 
     /// <summary>
-    /// The host's suite trust: its certificate (<c>dbdatakit:host::&lt;id&gt;</c>), the suite's root and the published policy in <c>suite/</c> of
+    /// The host's suite trust: its certificate (<c>spiffe://&lt;trust domain&gt;/host/&lt;id&gt;</c>), the suite's root and the published policy in <c>suite/</c> of
     /// <see cref="KeyFolder"/>, its key in <c>suite/key.json</c>, wrapped under the master key (<see cref="HostSuiteKeys"/>). A host joins for it with
     /// <c>dbdatakit join</c> when the console runs on another machine, and by itself when the console runs on this one (<see cref="ConsoleMachineJoin"/>).
     /// Design: docs/host-service.md#joining-a-console-on-another-machine
@@ -358,5 +358,8 @@ public static class ServicePairs
 }
 
 /// <summary>The <c>signer</c> section of the host's settings.</summary>
-/// <param name="BackupDirectory">The absolute folder of the machine the host writes <c>signer-records-&lt;date&gt;.sealed</c> to each day.</param>
-public sealed record HostSignerSettings(string BackupDirectory);
+/// <param name="BackupDirectory">The absolute folder of the machine the host writes <c>signer-records-&lt;date&gt;.sealed</c> to each day; null when the
+/// section names none.</param>
+/// <param name="TrustDomain">The suite's trust domain (<c>suite.example.com</c>), which the signer writes into the root it makes at its first start;
+/// null for one the signer makes. A signer that holds its keys keeps the trust domain of its root, whatever this says.</param>
+public sealed record HostSignerSettings(string? BackupDirectory, string? TrustDomain = null);

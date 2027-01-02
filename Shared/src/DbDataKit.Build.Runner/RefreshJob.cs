@@ -1,5 +1,7 @@
 using System.Text.Json;
 using DbDataKit.Jobs.Api;
+using DbDataKit.Build.Execution;
+using DbDataKit.Connections.Api.Database;
 using DbDataKit.Runner;
 using DbDataKit.Jobs;
 using DbDataKit.Tracking.Build;
@@ -82,7 +84,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         using var journalState = TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking));
         // the checks of the models that loaded are evaluated after the loads, in this process, and recorded in the Runner's quality module under this run
         using var qualityResults = ModelQuality.UseRunner(Quality);
-        var invoked = await Task.Run(() => Invoke(call, Env, Run), ct).ConfigureAwait(false);
+        var invoked = await Task.Run(() => Invoke(call, Env, Run, slots: Slots), ct).ConfigureAwait(false);
         var (exit, document) = (invoked.Exit, invoked.Document);
         using var _ = document;
 
@@ -132,14 +134,16 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
 
     /// <summary>
     /// Runs the command in this process and keeps its JSON document; what it said is printed to the run's log as it would be on a terminal. A failure the command's guard catches is kept
-    /// with <paramref name="run"/> (for an administrator of the Runner), and its id is <c>Failure</c>; null when nothing was kept.
+    /// with <paramref name="run"/> (for an administrator of the Runner), and its id is <c>Failure</c>; null when nothing was kept. <paramref name="slots"/> opens the connections of the sources behind the ODBC proxy.
     /// </summary>
-    internal static (int Exit, JsonDocument Document, string? Failure) Invoke(BuildCall call, Func<string, string?> env, DbDataKit.Jobs.Api.IRun? run = null, bool keepMessages = true)
+    internal static (int Exit, JsonDocument Document, string? Failure) Invoke(BuildCall call, Func<string, string?> env, DbDataKit.Jobs.Api.IRun? run = null, bool keepMessages = true, Slots? slots = null)
     {
         string? failure = null;
         CommandGuard.FailureKeeper.Value = run is null ? null : (ex, where) => failure = run.KeepFailure(ex, where).Id;
         int exit;
         string output, error;
+        // a source behind the ODBC proxy is read through the connection the Runner opens for its slot
+        using var proxy = slots is null ? null : ProxySources.Use((slot, token) => slots.OpenAsync<IDatabaseConnection>(slot, token));
         try { (exit, output, error) = call.Run(env); }
         finally { CommandGuard.FailureKeeper.Value = null; }
         JsonDocument document;

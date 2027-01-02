@@ -66,10 +66,10 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         Trust.Changed += () => changed++;
         var registry = app.Services.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>();
         registry.Add(new DbDataKit.Web.Trust.JoinedServer("proxy-x32-1", "winsrv01-x32", "proxy-x32", new Uri("https://winsrv01.example.com:7885/"), "", [], DbDataKit.Web.Trust.ServerRole.Admin,
-            "windows", "token-1", "user-7", clock.GetUtcNow()) { Listeners = new Dictionary<string, string[]> { [JoinedProxy.FlightListenSetting] = ["https://0.0.0.0:7886"] } });
+            "windows", "token-1", "user-7", clock.GetUtcNow()) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain, Listeners = new Dictionary<string, string[]> { [JoinedProxy.FlightListenSetting] = ["https://0.0.0.0:7886"] } });
         // a Runner that joins is not a proxy: it is not published by its listing
         registry.Add(new DbDataKit.Web.Trust.JoinedServer("runner-1", "night", "runner", new Uri("https://night.example.com:7840/"), "", [], DbDataKit.Web.Trust.ServerRole.Admin,
-            "eu", "token-2", "user-7", clock.GetUtcNow()));
+            "eu", "token-2", "user-7", clock.GetUtcNow()) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain });
         Assert.Equal(1, changed);
 
         var policy = runnerFolder.KeepPolicy(await Trust.PublishAsync(null, Ct), "pushed");
@@ -135,7 +135,7 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
     {
         var registry = app.Services.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>();
         registry.Add(new DbDataKit.Web.Trust.JoinedServer("runner-1", "night", "runner", new Uri("https://night.example.com:7840/"), "", [], DbDataKit.Web.Trust.ServerRole.Admin,
-            "eu", "token-2", "user-7", clock.GetUtcNow()));
+            "eu", "token-2", "user-7", clock.GetUtcNow()) { TrustDomain = DbDataKit.Trust.LocalSuiteIssuer.TestDomain });
         var (runnerFolder, runner) = await JoinAsync(SuiteKinds.Runner, "eu", "runner-1");
         await JoinAsync(SuiteKinds.Gateway, "dmz", "gateway-9");
         File.WriteAllText(Trust.PolicyPath, "schema: trust-policy/1\ngroups:\n  runner/eu:\n    stale_days: 3\nzones:\n  - name: work\n    groups: [runner/eu]\n    secrets: [db/*]\n" +

@@ -18,7 +18,7 @@ public sealed record InstanceSummary(string Id, string Name, string Url, string?
     CertificateSummary? Certificate = null, IReadOnlyList<GroupInstanceStatus>? Instances = null);
 
 /// <summary>One suite certificate the console issued to a server (any instance of its group).</summary>
-/// <param name="Peer">The name the certificate carries: <c>dbdatakit:&lt;kind&gt;:&lt;group&gt;:&lt;instance&gt;</c>.</param>
+/// <param name="Peer">The name the certificate carries: <c>spiffe://&lt;trust domain&gt;/&lt;kind&gt;/&lt;group&gt;/&lt;instance&gt;</c> (no group segment for a kind that has none).</param>
 public sealed record IssuedCertificateSummary(string Peer, DateTimeOffset Issued, DateTimeOffset NotAfter, bool Revoked);
 
 /// <summary>A server's suite certificates, for the Servers page.</summary>

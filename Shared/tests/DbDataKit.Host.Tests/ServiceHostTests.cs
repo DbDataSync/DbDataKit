@@ -212,7 +212,7 @@ public sealed class ServiceHostTests : IDisposable
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var now = DateTimeOffset.UtcNow;
-        using var suiteRoot = DbDataKit.Trust.SuiteRoot.Create("console-test", now.AddDays(-1));
+        using var suiteRoot = DbDataKit.Trust.SuiteRoot.Create("console-test", now.AddDays(-1), DbDataKit.Trust.LocalSuiteIssuer.TestDomain);
         using var authority = suiteRoot.MakeAuthority(now.AddDays(-1));
         var platform = Platform();
         platform.Exec = (_, command) => command.Contains("invite")
@@ -228,7 +228,7 @@ public sealed class ServiceHostTests : IDisposable
             tries++;
             if (!forgotten)
                 throw new DbDataKit.Web.Trust.HostJoinException("The console did not issue this machine's certificate. The token is spent: forget the machine, then make a new command and run it.", refused: true);
-            using var certificate = authority.Issue(request, DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Host, null, "h-1"), [machine], [], now);
+            using var certificate = authority.Issue(request, DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Host, null, "h-1"), [machine], [], now);
             return Task.FromResult(new DbDataKit.Web.Trust.HostJoinAnswer("console-test", "console", machine, [], new DbDataKit.Trust.SuiteIssued(Convert.ToBase64String(certificate.RawData),
                 Convert.ToBase64String(authority.Issuing.RawData), Convert.ToBase64String(authority.Root.RawData),
                 DbDataKit.Trust.PublishedPolicy.Sign(authority, 1, now, DbDataKit.Trust.TrustPolicy.Read("schema: trust-policy/1\n", "trust-policy.yaml"), [], null))));

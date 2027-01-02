@@ -6,7 +6,8 @@ namespace DbDataKit.OdbcProxy;
 /// <summary>
 /// Who may read a source of the proxy: a trusted suite peer, known by the suite certificate its TLS handshake presents, whose kind and group the
 /// console's published policy lets read that source (a <c>read_source</c> rule). A caller with no certificate, one that does not chain to the suite's
-/// root, or a revoked one is refused before the policy is read; so is every caller while the proxy holds no policy or an expired one.
+/// root, or a revoked one is refused before the policy is read; so is every caller while the proxy holds no policy or an expired one, and a caller
+/// that is not a server (a console, a host, a vault node, a reconciler), whatever the policy says.
 /// <code>
 /// rules:
 ///   - caller: runner/eu
@@ -40,6 +41,8 @@ public sealed class OdbcProxyAccess(SuiteTrustFolder folder, TimeProvider? clock
         using var own = folder.Certificate();
         if (own is null || SuiteCertificates.NameOf(own) is not { } self) return OdbcProxyAccessResult.Refused(OdbcProxyRules.NotAllowed, "this proxy holds no suite certificate");
         var caller = new OdbcProxyCaller(peer.ToString(), peer.Kind, peer.Group, peer.Instance, source);
+        if (!SuiteKinds.IsServer(peer.Kind))
+            return new OdbcProxyAccessResult(caller, OdbcProxyRules.NotAllowed, $"a {peer.Kind} reads no source; only {string.Join(", ", SuiteKinds.Servers)} do");
         return policy.Policy.MayReadSource(peer, self, source)
             ? new OdbcProxyAccessResult(caller, null, null)
             : new OdbcProxyAccessResult(caller, OdbcProxyRules.NotAllowed,
@@ -48,7 +51,7 @@ public sealed class OdbcProxyAccess(SuiteTrustFolder folder, TimeProvider? clock
 }
 
 /// <summary>A caller the proxy knows by its suite certificate, and the source it asked for.</summary>
-/// <param name="Peer">Its suite name (<c>dbdatakit:runner:eu:runner-4f2a</c>), recorded with every read.</param>
+/// <param name="Peer">Its suite name (<c>spiffe://suite.example.com/runner/eu/runner-4f2a</c>), recorded with every read.</param>
 public sealed record OdbcProxyCaller(string Peer, string Kind, string? Group, string Instance, string Source);
 
 /// <summary>What <see cref="OdbcProxyAccess.Decide"/> answered: the caller, and when refused the rule and why (the message the caller is told).</summary>

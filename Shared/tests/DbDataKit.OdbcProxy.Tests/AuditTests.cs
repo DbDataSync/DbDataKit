@@ -41,6 +41,6 @@ public sealed class AuditTests
             records.All.Select(r => (r.Caller.Source, r.Call, r.OnBehalfOf, r.Outcome)).ToList());
         Assert.Equal([ProxyRig.Group, ProxyRig.Group, ProxyRig.Group, ProxyRig.OtherGroup], records.All.Select(r => r.Caller.Group));
         Assert.All(records.All, r => Assert.Equal("runner", r.Caller.Kind));
-        Assert.Equal($"dbdatakit:runner:{ProxyRig.Group}:runner-1", records.All[0].Caller.Peer);
+        Assert.Equal($"spiffe://{DbDataKit.Trust.LocalSuiteIssuer.TestDomain}/runner/{ProxyRig.Group}/runner-1", records.All[0].Caller.Peer);
     }
 }

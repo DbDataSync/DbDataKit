@@ -402,6 +402,6 @@ internal static class Programs
         var registry = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>(console.Services);
         var listed = await JoinByTokenTests.ListedAsync(registry, i => i.Url.Port == url.Port, process);
         return name is null ? listed : registry.Add(new DbDataKit.Web.Trust.JoinedServer(listed.InstanceId, name, listed.Kind, listed.Url, "", [], listed.Ceiling, listed.Group, "test", "test",
-            listed.JoinedAt ?? DateTimeOffset.UtcNow, listed.Generation));
+            listed.JoinedAt ?? DateTimeOffset.UtcNow, listed.Generation) { TrustDomain = listed.TrustDomain });
     }
 }

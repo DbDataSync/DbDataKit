@@ -49,7 +49,7 @@ public sealed class ConsoleInstanceCliTests : IAsyncLifetime
         Assert.True(listed.Out.Contains("fake-server 9.9.9  ready"), listed.Out);
         var row = Assert.Single((IEnumerable<Dictionary<string, object?>>)listed.Data["instances"]!);
         Assert.Equal(true, row["reachable"]);
-        Assert.Equal($"dbdatakit:workspace:main:{PairableServer.InstanceId}", row["peer"]);
+        Assert.Equal($"spiffe://{server.Trust.TrustDomain()}/workspace/{PairableServer.InstanceId}", row["peer"]);
 
         var offline = await Run("instance", "list", "--offline");
         Assert.DoesNotContain("ready", offline.Out);

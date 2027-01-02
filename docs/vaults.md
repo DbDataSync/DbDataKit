@@ -184,7 +184,7 @@ zone whose one node was taken off the machine, where nothing else holds its secr
 ### The node's certificate
 
 Each OpenBao node presents a suite certificate of the kind `vault`, which names its zone and its machine:
-`dbdatakit:vault:work:runner-2.example.com`. The zone's services check it before they sign in ([OpenBao](#openbao)), and the nodes check each
+`spiffe://suite.example.com/vault/work/runner-2.example.com`. The zone's services check it before they sign in ([OpenBao](#openbao)), and the nodes check each
 other's when they join.
 
 The host of the node's machine asks the console for it, with its own suite certificate:
@@ -201,7 +201,7 @@ running node, which reads it again with no restart.
 A refused request is in the host's log with the console's reason, and the host asks again after 10 minutes:
 
 ```
-warn: DbDataKit.Host.HostVaultCertificate[0] The host could not get a certificate for its vault node dbdatakit:vault:work:runner-2.example.com: The console at https://console.example.com:7802 refused: the trust policy places no zone's OpenBao node on the machine runner-2.example.com
+warn: DbDataKit.Host.HostVaultCertificate[0] The host could not get a certificate for its vault node spiffe://suite.example.com/vault/work/runner-2.example.com: The console at https://console.example.com:7802 refused: the trust policy places no zone's OpenBao node on the machine runner-2.example.com
 ```
 
 When the signer signs a policy that no longer places a node on a machine, it revokes that node's certificate, and forgetting a machine's host
@@ -264,10 +264,10 @@ the first look after its node answers:
 3. With the root token, which stays in the host's memory and is never written, an argument or an environment variable, it mounts the key-value
    engine (version 2) that holds the zone's secrets at `secret`, and turns on OpenBao's certificate sign-in (`auth/cert`) with two roles, each with a policy of the same name
    ([What a node may do when it signs in](#what-a-node-may-do-when-it-signs-in)):
-   - `dbdatakit-nodes`: a client certificate made with the suite's issuing key whose suite name is a node of the zone (`dbdatakit:vault:work:*`)
+   - `dbdatakit-nodes`: a client certificate made with the suite's issuing key whose suite name is a node of the zone (`spiffe://suite.example.com/vault/work/*`)
      signs in, for an hour at most.
    - `dbdatakit-reconciler`: a client certificate made with the suite's issuing key whose suite name is a reconciler of the zone
-     (`dbdatakit:reconciler:work:*`) signs in, for an hour at most.
+     (`spiffe://suite.example.com/reconciler/work/*`) signs in, for an hour at most.
 
    Each role names the issuing key the node's own certificate was made with, not the root, so a certificate made with an issuing key that was
    replaced signs in at no role ([When the suite's keys are replaced](#when-the-suites-keys-are-replaced)).
@@ -527,7 +527,7 @@ only these:
 | `sys/storage/raft/remove-peer` | `update` | to remove a node the signed policy no longer places |
 | `auth/token/revoke-self` | `update` | to end its sign-in when it is done |
 
-Its role takes a certificate whose suite name is of the kind `reconciler` with the zone as its group (`dbdatakit:reconciler:work:runner-1.example.com`),
+Its role takes a certificate whose suite name is of the kind `reconciler` with the zone as its group (`spiffe://suite.example.com/reconciler/work/runner-1.example.com`),
 never a node's certificate. The signer issues one to the host of each machine that holds a node of the zone, with the same checks as the node's
 certificate, and the host renews it as it does the node's ([The node's certificate](#the-nodes-certificate)); it is revoked with the node or the
 host. A revoked reconciler certificate signs in no more once the reconciler of another machine of the zone writes the revocation list that names it.
@@ -617,7 +617,7 @@ signed in with the zone's reconciler certificate:
 2. For each group that reads secrets it makes an ACL policy and a certificate role, both named `dbdatakit-read-<kind>-<group>`
    (`dbdatakit-read-gateway` for a rule on every group of a kind, only in a policy that names no zones). The policy grants `read` on each path in the engine `secret`, and nothing else;
    the role takes a client certificate made with the issuing key the part's key list names ([suite-trust.md](suite-trust.md#the-key-list)) whose
-   suite name is of that group (`dbdatakit:runner:eu:*`), for an hour at most,
+   suite name is of that group (`spiffe://suite.example.com/runner/eu/*`), for an hour at most,
    with no other policy, OpenBao's `default` included.
 3. It signs in under `dbdatakit-reconciler` and writes the sign-in's revocation list first (below). Then it writes each policy and role, removes
    each `dbdatakit-read-` policy and role the signed policy no longer names, records until when the rules stand, removes from the cluster each node
@@ -641,7 +641,8 @@ path "secret/data/connections/erp/*" {
 
 A secret's name in the policy is its path in the engine, and a trailing `*` takes every path that starts so. A path that holds anything but
 letters, digits, `.`, `_`, `-` and `/` (or a `..` part) is left out of the cluster's rules, and the host's log names it. A Runner of `us`, the
-console, or any group no rule names, finds no role that takes its certificate: its sign-in is refused, and the read fails naming the secret
+console, or any group no rule names, finds no role that takes its certificate (a rule reads secrets only for a Gateway, a Runner, a Workspace or
+an ODBC proxy; the host leaves out a rule of any other kind and names it in its log): its sign-in is refused, and the read fails naming the secret
 ([When a read fails](#when-a-read-fails)).
 
 The revocation list is an X.509 CRL that the host writes at `auth/cert/crls/dbdatakit` at every pass, with the serial of each revoked
@@ -691,7 +692,7 @@ it is not `cert`.
 
 Before it signs in, the service checks the node it reached with the suite's trust library: the node's certificate must chain to the suite's root,
 be on the console's published list of issued certificates, not be revoked, and be of the kind `vault` with the connection's zone as its group
-(`dbdatakit:vault:main:node-1`). A node of another zone, or a server with any other certificate, is not signed in to, and the read fails with words
+(`spiffe://suite.example.com/vault/main/node-1`). A node of another zone, or a server with any other certificate, is not signed in to, and the read fails with words
 that say so. The service's certificate is offered to that node only.
 
 A token got by signing in is kept in memory until shortly before its lease ends. When the vault refuses it earlier, the service signs in again once.
@@ -726,7 +727,7 @@ it never signs in to Azure itself.
 Every node records every request it answers after it is unsealed: which certificate read or changed which path, when, and whether it was allowed.
 The file is `/openbao/file/audit/audit.log` on the node's volume (`dbdatakit-vault`; on Windows, inside the keeper's VM). Secret values and tokens
 appear in it only as keyed hashes. A request signed in with a certificate carries the certificate's common name and the role that took it, so a
-Runner's read names `dbdatakit:runner:eu:rn1`.
+Runner's read names `spiffe://suite.example.com/runner/eu/rn1`.
 
 The node's configuration file declares the audit device, so no one can turn it off or add another through OpenBao's API, not even with a root
 token: `DELETE /v1/sys/audit/file` answers `cannot disable configuration-managed audit device`.
@@ -775,7 +776,7 @@ the network unencrypted. Whatever the console sets, each node keeps its own file
 ### Searching it
 
 The same screen searches the log by certificate and time (the operation `vault-audit search`, for an administrator). The certificate is part of
-its suite name or common name, such as `runner:eu`, `runner rn1` or `dbdatakit:runner:eu:rn1`; without a time, the last 24 hours are searched, and 200
+its suite name or common name, such as `runner/eu`, `runner rn1` or `spiffe://suite.example.com/runner/eu/rn1`; without a time, the last 24 hours are searched, and 200
 entries are answered, at most 500. Example: after a login leaked, an administrator searches `rn1` for the week and sees each path the Runner read.
 
 A search reads the log of the node on the console's own machine, which that machine's host searches. The console has no way to call another

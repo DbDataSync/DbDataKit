@@ -60,9 +60,9 @@ public sealed class SsasThroughProxyTests
             await suite.AdmitAsync(folder, name, ["127.0.0.1", "localhost"], []);
             return folder;
         }
-        var proxy = await Admit(SuiteName.Of(SuiteKinds.Proxy, "windows", "proxy-1"));
-        var gateway = await Admit(SuiteName.Of(SuiteKinds.Gateway, "main", "gateway-1"));
-        var other = await Admit(SuiteName.Of(SuiteKinds.Gateway, "other", "gateway-2"));
+        var proxy = await Admit(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Proxy, "windows", "proxy-1"));
+        var gateway = await Admit(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Gateway, "main", "gateway-1"));
+        var other = await Admit(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Gateway, "other", "gateway-2"));
         suite.Publish(proxy, gateway, other);
 
         var definition = new ConnectionDefinition { Name = "budget", Engine = SsasSource.Engine, Access = AccessMode.Readonly, ConnectionString = Ssas + ";Catalog=qis_budget" };

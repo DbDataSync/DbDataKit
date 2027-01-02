@@ -78,7 +78,7 @@ public sealed class TestSuiteConsole : IDisposable
     public async Task AdmitAsync(SuiteTrustFolder folder, string kind, string? group, string instance, ServerRole? ceiling = null, CancellationToken ct = default)
     {
         await OwnAsync(ct).ConfigureAwait(false);
-        await Issuer.AdmitAsync(folder, SuiteName.Of(kind, group, instance), ["127.0.0.1", "localhost"], ServerRoles.Names(ServerRoles.Close(ceiling ?? ServerRoles.All)), ct).ConfigureAwait(false);
+        await Issuer.AdmitAsync(folder, Issuer.Name(kind, group, instance), ["127.0.0.1", "localhost"], ServerRoles.Names(ServerRoles.Close(ceiling ?? ServerRoles.All)), ct).ConfigureAwait(false);
         lock (_admitted) _admitted.Add(folder);
         Publish();
     }
@@ -132,7 +132,7 @@ public sealed class TestSuiteConsole : IDisposable
     private async Task OwnAsync(CancellationToken ct)
     {
         lock (_admitted) if (_ownKept) return;
-        await Issuer.AdmitAsync(_own, SuiteName.Of(SuiteKinds.Console, null, InstanceId), ["127.0.0.1", "localhost"], [], ct).ConfigureAwait(false);
+        await Issuer.AdmitAsync(_own, Issuer.Name(SuiteKinds.Console, null, InstanceId), ["127.0.0.1", "localhost"], [], ct).ConfigureAwait(false);
         lock (_admitted) _ownKept = true;
     }
 

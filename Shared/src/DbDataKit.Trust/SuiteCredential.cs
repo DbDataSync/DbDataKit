@@ -25,7 +25,7 @@ public sealed class SuiteCredential : IDisposable
     public SuiteCredential(ECDsa key, X509Certificate2 certificate, X509Certificate2 issuing, X509Certificate2 root)
     {
         SuiteCertificates.RequireKey(certificate, key, "The suite certificate does not belong to this peer's key.");
-        Name = SuiteCertificates.NameOf(certificate) ?? throw new InvalidDataException("The suite certificate names no peer (no dbdatakit: URI).");
+        Name = SuiteCertificates.ReadName(certificate, out var problem) ?? throw new InvalidDataException($"The suite certificate is not used: {problem}.");
         _key = key;
         Certificate = X509CertificateLoader.LoadCertificate(certificate.RawData);
         Issuing = X509CertificateLoader.LoadCertificate(issuing.RawData);
