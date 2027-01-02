@@ -239,7 +239,9 @@ public sealed class SuiteSigner : IDisposable
         if (join.Proof is null || Base64Url.Decode(join.Proof) is not { } proof || !ConsoleSigningKey.Verify(Base64Url.Decode(verifier), JoinProof.Request(Authority.Fingerprint, join), proof))
             throw new SignerRefusedException("the join's proof does not verify with the token's key over this suite's root");
         if (join.Product != token.Product) throw new SignerRefusedException($"the token is for a {token.Product}, and the join is a {join.Product}'s");
-        var kind = SuiteKinds.ForProduct(token.Product) ?? throw new SignerRefusedException($"the token is for a {token.Product}, which joins by its host, not as a server");
+        var kind = SuiteKinds.ForProduct(token.Product);
+        if (!SuiteKinds.IsServer(kind))
+            throw new SignerRefusedException($"the token is for a {token.Product}, and a server's join issues only the kinds {string.Join(", ", SuiteKinds.Servers)}, not {kind ?? "no kind"}; a machine joins by its host's join");
         if (join.Group is { } asked && asked != token.Group) throw new SignerRefusedException($"the token is for {(token.Group is null ? "no group" : "group " + token.Group)}, and the server is in group {asked}");
         // a token that names no group lets the console place the server; a token that names one decides
         var expected = Expected(request.Name);
