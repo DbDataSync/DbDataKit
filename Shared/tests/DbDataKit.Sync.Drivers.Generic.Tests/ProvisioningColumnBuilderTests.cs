@@ -10,6 +10,25 @@ public sealed class ProvisioningColumnBuilderTests
     private static ColumnMapping Map(string source, string target) => new() { SourceColumn = source, TargetColumn = target };
 
     [Fact]
+    public void A_source_column_comes_first_not_null_and_leads_the_key()
+    {
+        var columns = new[]
+        {
+            new ProvisioningColumn("id", CanonicalType.Of(CanonicalKind.Int32), IsNullable: false, IsPrimaryKey: true, KeyOrdinal: 1),
+            new ProvisioningColumn("amount", CanonicalType.Of(CanonicalKind.Int32), IsNullable: true, IsPrimaryKey: false),
+        };
+
+        var with = ProvisioningColumnBuilder.WithSourceColumn(columns, new SourceColumnConfig { Name = "store_id", Type = "varchar(10)" });
+
+        Assert.Equal([("store_id", false, true, 1, "varchar(10)"), ("id", false, true, 2, null), ("amount", true, false, 0, null)],
+            with.Select(c => (c.Name, c.IsNullable, c.IsPrimaryKey, c.KeyOrdinal, c.TypeOverride)));
+        Assert.Equal(CanonicalType.String(SourceColumnConfig.DefaultLength), with[0].Type);
+        Assert.Same(columns, ProvisioningColumnBuilder.WithSourceColumn(columns, null));
+        // a table with no key gets none from the source column either
+        Assert.False(ProvisioningColumnBuilder.WithSourceColumn([columns[1]], new SourceColumnConfig { Name = "store_id" })[0].IsPrimaryKey);
+    }
+
+    [Fact]
     public void TranslatesEveryMappedColumnByItsSourceMetadata()
     {
         var sourceColumns = new[]

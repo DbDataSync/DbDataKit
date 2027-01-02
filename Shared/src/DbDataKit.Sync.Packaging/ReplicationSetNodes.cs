@@ -100,7 +100,7 @@ internal static class ReplicationSetNodes
                 columns.Add(new ProvisioningColumn(column.TargetColumn, CanonicalType.Unmappable, IsNullable: true, found is { IsPrimaryKey: true }, column.TargetType, KeyOrdinal: found?.KeyOrdinal ?? 0));
         }
 
-        var provisioned = HistorizedProvisioning.Extend(columns, PipelineResolution.Writer(task, mapping).Kind);
+        var provisioned = HistorizedProvisioning.Extend(ProvisioningColumnBuilder.WithSourceColumn(columns, mapping.SourceColumn), PipelineResolution.Writer(task, mapping).Kind);
         var written = new List<WrittenColumn>();
         foreach (var column in provisioned)
         {
