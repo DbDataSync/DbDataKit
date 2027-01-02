@@ -391,10 +391,10 @@ public sealed class RunExecutor(
         {
             var task = configRepository.LoadReplicationTask(item.TaskName);
             var mapping = configRepository.LoadTableMapping(item.TaskName, item.MappingName);
-            if (mapping.Sources.Count == 0 || mapping.Targets.Count != 1)
+            if (mapping.Sources.Count == 0 || mapping.Targets.Count == 0)
                 throw new ConfigValidationException(
                     $"Table mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and " +
-                    $"{mapping.Targets.Count} target(s); a mapping is run with one or more sources and one target.");
+                    $"{mapping.Targets.Count} target(s); a mapping is run with one or more sources and one or more targets.");
 
             long rowsRead;
             long rowsWritten;
@@ -641,6 +641,10 @@ public sealed class RunExecutor(
         if (mapping.Sources.Count != 1)
             throw new ConfigValidationException(
                 $"Table mapping '{mapping.Name}' reads {mapping.Sources.Count} source(s) into one table; a verification check compares a mapping of one source with its target.");
+        // a check's results are kept by mapping and check, one comparison each
+        if (mapping.Targets.Count != 1)
+            throw new ConfigValidationException(
+                $"Table mapping '{mapping.Name}' writes into {mapping.Targets.Count} targets; a verification check compares a mapping of one target with its source.");
 
         var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
         var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
@@ -725,56 +729,109 @@ public sealed class RunExecutor(
     }
 
     /// <summary>
-    /// A pass of the mapping. A mapping of one source with no source column is one pass of that source. A mapping with a source column runs a pass of each source in turn, each
-    /// from its own position (the position is kept per source table), each writing only the rows that carry its name; a source that fails does not stop the others, and the run
-    /// fails afterwards naming each source that failed.
-    /// Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
+    /// A pass of the mapping. A mapping of one source and one target with no source column is one pass of that source. A mapping with a source column runs a pass of each
+    /// source in turn, each from its own position (the position is kept per source table), each writing only the rows that carry its name. A mapping of several targets runs a
+    /// pass of each pair of a source and a target, each from the pair's own position. A source or a target that fails does not stop the others, and the run fails afterwards
+    /// naming each one that failed.
+    /// Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table, DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
     /// </summary>
     private async Task<(long RowsRead, long RowsWritten, RunTiming? Timing, WatermarkChange? Watermark)> RunMappingAsync(
         ReplicationTaskConfig task, TableMappingConfig mapping, WorkItem item, CancellationToken cancellationToken)
     {
-        if (mapping.SourceColumn is null && mapping.Sources.Count == 1)
+        var severalTargets = mapping.Targets.Count > 1;
+        if (!severalTargets && mapping.SourceColumn is null && mapping.Sources.Count == 1)
             return await RunSourceAsync(task, mapping, null, item, cancellationToken);
 
+        if (severalTargets && item.RunKind == RunKind.Primary)
+            RefuseConsumingReader(task, mapping, item);
+
+        var targets = MappingTargets.Of(task, mapping, configRepository.LoadConnection);
         long read = 0, written = 0;
-        var failed = new List<(string Source, Exception Error)>();
+        var failed = new List<(string Unit, Exception Error)>();
         foreach (var source in MappingSources.Of(task, mapping, configRepository.LoadConnection))
         {
-            var single = mapping.WithOnlySource(source.Spec);
-            try
+            for (var index = 0; index < targets.Count; index++)
             {
-                var (sourceRead, sourceWritten, _, _) = await RunSourceAsync(task, single, source.Name, item, cancellationToken);
-                read += sourceRead;
-                written += sourceWritten;
-            }
-            catch (Exception ex) when (ex is not (StateOwnerUnavailableException or OperationCanceledException or ConfigValidationException or SourceMismatchException))
-            {
-                // recovery: one source's failure is its own; the others' passes go on, and the run fails afterwards with every failure as an inner exception
-                Log(item.RunId, LogSeverity.Error, $"'{mapping.Name}': the source '{source.Name}' failed: {DriverFailures.Describe(ex)} The mapping's other sources go on.");
-                failed.Add((source.Name, ex));
-            }
-            finally
-            {
-                // what a pass learnt of the target (its column cache, once provisioning looked) is the whole mapping's
-                mapping.TargetColumns = single.TargetColumns;
+                var target = targets[index];
+                var single = mapping.WithOnlySource(source.Spec).WithOnlyTarget(target.Spec);
+                // the mapping's column cache is its first target's; a target past the first reads its own from its catalog
+                if (index > 0)
+                    single.TargetColumns = [];
+                var unit = new PassUnit(mapping.SourceColumn is null ? null : source.Name, severalTargets ? target.Name : null, index == 0);
+                var label = !severalTargets ? $"the source '{source.Name}'"
+                    : mapping.Sources.Count == 1 ? $"the target '{target.Name}'"
+                    : $"the source '{source.Name}' into the target '{target.Name}'";
+                try
+                {
+                    var (unitRead, unitWritten, _, _) = await RunSourceAsync(task, single, unit, item, cancellationToken);
+                    read += unitRead;
+                    written += unitWritten;
+                }
+                catch (Exception ex) when (ex is not (StateOwnerUnavailableException or OperationCanceledException or ConfigValidationException or SourceMismatchException))
+                {
+                    // recovery: one source's or one target's failure is its own; the other passes go on, and the run fails afterwards with every failure as an inner exception
+                    Log(item.RunId, LogSeverity.Error, $"'{mapping.Name}': {label} failed: {DriverFailures.Describe(ex)} " +
+                        (severalTargets ? "The mapping's other targets go on." : "The mapping's other sources go on."));
+                    failed.Add((label, ex));
+                }
+                finally
+                {
+                    // what a pass learnt of the first target (its column cache, once provisioning looked) is the whole mapping's
+                    if (index == 0)
+                        mapping.TargetColumns = single.TargetColumns;
+                }
             }
         }
 
         if (failed.Count > 0)
             throw new AggregateException(
-                $"Table mapping '{mapping.Name}': {failed.Count} of {mapping.Sources.Count} sources failed ({string.Join("; ", failed.Select(f => $"'{f.Source}': {DriverFailures.Describe(f.Error)}"))}); " +
-                $"the other sources wrote {written} row(s).",
+                $"Table mapping '{mapping.Name}': {failed.Count} of {mapping.Sources.Count * targets.Count} " + (severalTargets ? "pairs of a source and a target" : "sources") +
+                $" failed ({string.Join("; ", failed.Select(f => $"{f.Unit}: {DriverFailures.Describe(f.Error)}"))}); the others wrote {written} row(s).",
                 failed.Select(f => f.Error));
         return (read, written, null, null);
     }
 
     /// <summary>
-    /// A pass of the one source of <paramref name="mapping"/>. <paramref name="sourceName"/> is the source's name when the mapping declares a source column: every row read gets it in
-    /// that column, and a writer that replaces a scope replaces only the rows with that name.
+    /// One pass of a mapping that runs in parts: <see cref="SourceName"/> is the source's name when the mapping declares a source column, <see cref="TargetName"/> the
+    /// target's name when the mapping writes several targets (its position is then the pair's), and <see cref="FirstTarget"/> whether the target is the one whose columns
+    /// the mapping's cache holds.
+    /// </summary>
+    private sealed record PassUnit(string? SourceName, string? TargetName, bool FirstTarget);
+
+    /// <summary>
+    /// A mapping of several targets keeps a position for each target, so a change reader that discards what is behind a position (asked of the reader itself, so a driver
+    /// loaded at run time is asked too) would lose the changes the other targets have not read. Refused before anything is read, naming the mapping.
+    /// Design: DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
+    /// </summary>
+    private void RefuseConsumingReader(ReplicationTaskConfig task, TableMappingConfig mapping, WorkItem item)
+    {
+        var configured = PipelineResolution.Reader(task, mapping);
+        var readerKind = item.Kinds.ReaderKind ?? configured.Kind;
+        foreach (var spec in mapping.Sources)
+        {
+            var driver = driverRegistry.Get(configRepository.LoadConnection(EndpointResolution.SourceConnectionName(task, spec)).DriverType);
+            if (driverRegistry.FindReader(driver.DriverType, readerKind) is IPositionAcknowledging acknowledging && acknowledging.Consumes(configured.Options))
+                throw new ConfigValidationException(ConfigValidation.ConsumingReaderMessage(
+                    mapping.Name, mapping.Targets.Count, readerKind, ConfigValidation.ConsumingOption(readerKind, configured.Options)));
+        }
+    }
+
+    /// <summary>How a log line names the part of a mapping a pass runs: its source, or its source and target.</summary>
+    private static string PassLabel(ReplicationTaskConfig task, TableMappingConfig mapping, PassUnit? unit)
+    {
+        var source = unit?.SourceName ?? MappingSources.NameOf(task, mapping.Sources[0]);
+        return unit?.TargetName is { } target ? $"the source '{source}' into the target '{target}'" : $"the source '{source}'";
+    }
+
+    /// <summary>
+    /// A pass of the one source of <paramref name="mapping"/> into its one target. A pass of a mapping that runs in parts (<paramref name="unit"/>) loads a source with no
+    /// position in the pass itself; its source name, when it has one, goes in the source column of every row read, and a writer that replaces a scope replaces only the rows
+    /// with that name.
     /// </summary>
     private async Task<(long RowsRead, long RowsWritten, RunTiming? Timing, WatermarkChange? Watermark)> RunSourceAsync(
-        ReplicationTaskConfig task, TableMappingConfig mapping, string? sourceName, WorkItem item, CancellationToken cancellationToken)
+        ReplicationTaskConfig task, TableMappingConfig mapping, PassUnit? unit, WorkItem item, CancellationToken cancellationToken)
     {
+        var sourceName = unit?.SourceName;
         var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
         var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
 
@@ -803,7 +860,7 @@ public sealed class RunExecutor(
         var writerKind = item.Kinds.WriterKind ?? effectiveWriter.Kind;
 
         // Resolved from config alone, before any connection is opened — the driver registry lookup and
-        // WatermarkKey.Build need only the source's *configuration*, never a live connection. That is
+        // WatermarkKey.ForPair need only the source's *configuration*, never a live connection. That is
         // what lets an unsupported read intent (below) fail before a network connection is even spent
         // on a pass that was never going to run.
         var sourceConnectionConfig = configRepository.LoadConnection(source.ConnectionName);
@@ -837,7 +894,8 @@ public sealed class RunExecutor(
         // is asked for an InitialLoad — a reload's own definition — since it never consults the cursor
         // either way; it is not a live ReadIntent so much as the closest description of what a reload
         // pass does.
-        var watermarkKey = WatermarkKey.Build(source, ResolveDialect(sourceDriverForResolution));
+        // each target keeps a position of its own, with one target or several
+        var watermarkKey = WatermarkKey.ForPair(source, target, ResolveDialect(sourceDriverForResolution));
         var readState = item.RunKind == RunKind.Primary
             ? state.GetReadState(task.Name, mapping.Name, watermarkKey)
             : null;
@@ -924,7 +982,7 @@ public sealed class RunExecutor(
             // once they are written.
             // Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
             if (item.RunKind == RunKind.Primary && intent == ReadIntent.InitialLoad
-                && sourceName is not null && reader is IPositionCapturing sourceCapturing)
+                && unit is not null && reader is IPositionCapturing sourceCapturing)
             {
                 await ThrowIfTargetTableMissingAsync(task, sourceDriver, sourceConnection, source, target, mapping, cancellationToken);
                 sourceInitialLoad = await sourceCapturing.CapturePositionAsync(sourceConnection, source, effectiveReader.Options, cancellationToken);
@@ -933,10 +991,10 @@ public sealed class RunExecutor(
                     ?? throw new InvalidOperationException($"Source driver does not support reader kind '{loadReader.Kind}'.");
                 if (reader is IPositionCapturing)
                     throw new InvalidOperationException(
-                        $"Table mapping '{mapping.Name}' has its Bulk Load reader set to '{reader.Kind}', which reads changes and cannot load the source '{sourceName}' " +
+                        $"Table mapping '{mapping.Name}' has its Bulk Load reader set to '{reader.Kind}', which reads changes and cannot load {PassLabel(task, mapping, unit)} " +
                         "that has no position yet. Point the Bulk Load reader at a reader built for reloading a table (BatchReload, or this driver's own equivalent).");
                 Log(item.RunId, LogSeverity.Info,
-                    $"'{mapping.Name}': the source '{sourceName}' has no position; position captured ('{sourceInitialLoad.Position}'). Its rows are read with '{loadReader.Kind}' " +
+                    $"'{mapping.Name}': {PassLabel(task, mapping, unit)} has no position; position captured ('{sourceInitialLoad.Position}'). Its rows are read with '{loadReader.Kind}' " +
                     "in this pass, and the captured position becomes its watermark once they are written.");
                 effectiveReader = loadReader;
                 readerKind = loadReader.Kind;
@@ -1033,9 +1091,13 @@ public sealed class RunExecutor(
                 scriptHost, sourceConnectionConfig, task, mapping, columnMappings, sourceScriptDialect,
                 message => Log(item.RunId, LogSeverity.Info, $"[{mapping.Name}] {message}"));
 
+            // a target past the first of a mapping of several targets has no cache in the file: its columns are read from its catalog once in this run
+            if (unit is { FirstTarget: false } && mapping.TargetColumns.Count == 0)
+                mapping.TargetColumns = await OtherTargetColumnsAsync(task, mapping, targetDriver, targetConnection, target, cancellationToken);
+
             await EnsureTargetTableProvisionedAsync(
                 task, sourceDriver, sourceConnection, source, targetDriver, targetConnection, target,
-                mapping, item.RunId, cancellationToken);
+                mapping, item.RunId, cancellationToken, reportColumns: unit is not { FirstTarget: false });
 
             // Resolved once per pass, before the segment loop, for the same reason WithSegment builds a
             // copy rather than mutating: the configured options dictionary is shared config, and a run
@@ -1549,7 +1611,7 @@ public sealed class RunExecutor(
         ReplicationTaskConfig task,
         IDriver sourceDriver, DbConnection sourceConnection, SourceTableRef source,
         IDriver targetDriver, DbConnection targetConnection, TableRef target,
-        TableMappingConfig mapping, Guid runId, CancellationToken cancellationToken)
+        TableMappingConfig mapping, Guid runId, CancellationToken cancellationToken, bool reportColumns = true)
     {
         var mayCreate = ProvisioningResolution.CreateTargetTableIfMissing(task, mapping);
         var mayAlter = ProvisioningResolution.AlterTargetTableColumns(task, mapping);
@@ -1667,7 +1729,29 @@ public sealed class RunExecutor(
         }
 
         await CacheProvisionedTargetColumnsAsync(
-            task, targetDriver, targetConnection, target, mapping, runId, cancellationToken);
+            task, targetDriver, targetConnection, target, mapping, runId, cancellationToken, reportColumns);
+    }
+
+    /// <summary>The columns of each target past the first of a mapping of several targets, as its catalog gave them in this run, by replication, mapping and table.</summary>
+    private readonly ConcurrentDictionary<string, List<CachedColumn>> _otherTargetColumns = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The columns of a target past the first of a mapping of several targets: the mapping file caches its first target's, and another target, on another engine perhaps,
+    /// has types of its own. Read from the target's catalog once in a run; empty when the table is not there yet, which provisioning then creates or reports.
+    /// Design: DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
+    /// </summary>
+    private async Task<List<CachedColumn>> OtherTargetColumnsAsync(
+        ReplicationTaskConfig task, TableMappingConfig mapping, IDriver targetDriver, DbConnection targetConnection, TableRef target, CancellationToken cancellationToken)
+    {
+        var key = string.Join('\u0000', task.Name, mapping.Name, target.ConnectionName, target.Schema, target.Table);
+        if (_otherTargetColumns.TryGetValue(key, out var known))
+            return known;
+
+        var columns = await targetDriver.ListColumnsAsync(targetConnection, target.Database, target.Schema, target.Table, cancellationToken);
+        var cached = columns.Select(c => new CachedColumn(c.Name, c.NativeType, c.IsNullable, c.IsPrimaryKey, c.IsIdentity, c.KeyOrdinal)).ToList();
+        if (cached.Count > 0)
+            _otherTargetColumns[key] = cached;
+        return cached;
     }
 
     /// <summary>
@@ -1693,7 +1777,7 @@ public sealed class RunExecutor(
     /// </summary>
     private async Task CacheProvisionedTargetColumnsAsync(
         ReplicationTaskConfig task, IDriver targetDriver, DbConnection targetConnection, TableRef target,
-        TableMappingConfig mapping, Guid runId, CancellationToken cancellationToken)
+        TableMappingConfig mapping, Guid runId, CancellationToken cancellationToken, bool reportColumns = true)
     {
         IReadOnlyList<ColumnMetadata> columns;
         try
@@ -1727,7 +1811,9 @@ public sealed class RunExecutor(
         // Then the durable half, which is what fixes every pass after this one — those load the mapping
         // fresh and would otherwise find the same empty cache. Best-effort by design: see
         // IRunnerConfig.ReportProvisionedTargetColumns.
-        runnerConfig.ReportProvisionedTargetColumns(task.Name, mapping.Name, cached);
+        // (a target past the first of a mapping of several targets is not the one the file caches)
+        if (reportColumns)
+            runnerConfig.ReportProvisionedTargetColumns(task.Name, mapping.Name, cached);
 
         Log(runId, LogSeverity.Info,
             $"'{mapping.Name}': cached the provisioned target's {cached.Count} column(s) — " +

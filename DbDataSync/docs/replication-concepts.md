@@ -433,6 +433,68 @@ In the Workspace's sync project, the mapping's **Sources** card lists the source
 source** copies the last source's schema and table for the next database. The first source is edited in the source side above the card. The
 Runner's `preview` and `try-strategy` tasks read the first source; their `source` input names another one.
 
+## One source into several targets
+
+One source can be written into several target databases, such as a warehouse on SQL Server and a reporting database on PostgreSQL. The mapping
+lists each database as a target: a connection, the schema and the table, which each target may name its own way, and a name:
+
+```yaml
+name: orders
+sources:
+  - connectionName: shop
+    schema: pos
+    table: orders
+targets:
+  - connectionName: warehouse
+    schema: dbo
+    table: orders
+  - name: reporting
+    connectionName: reports
+    schema: public
+    table: orders
+columnMappings:
+  - { sourceColumn: id, targetColumn: id }
+  - { sourceColumn: amount, targetColumn: amount }
+```
+
+Each pair of a source and a target runs as its own unit:
+
+- A pass of the mapping runs each pair in turn: each source in the order listed, and for each source, each target in the order listed. A mapping
+  of several sources and several targets runs every pair, each source into each target.
+- Each pair keeps its own position, keyed by the source table and the target's connection, schema and table, in every mapping, with one target or
+  several. Adding, removing, renaming or reordering targets leaves every other target's position as it was. The key names the target's
+  table rather than its `name`, since the name is a label a person may change and the table is what the position describes. A pair with no position yet loads
+  in the pass itself, as a source of [a mapping of several sources](#many-sources-into-one-table) does: it captures the source's position, reads
+  the rows with the mapping's Bulk Load reader, writes them, and keeps the captured position. A target added to the mapping later loads the same
+  way on the next pass, while the other targets read their changes.
+- A target that fails does not stop the others: the run logs `the target 'reporting' failed`, the other targets' passes go on, and the run ends
+  failed once they are done. The next pass of the failed target picks up from its own position.
+- A change reader that leaves the changes for every reader, such as SQL Server change tracking, CDC, a watermark column or a PostgreSQL logical
+  slot that does not advance, feeds any number of targets. A reader that discards the changes behind a position once a pass has stored it would
+  lose the changes the other targets have not read yet, so a mapping of several targets is refused with one, naming the mapping: a PostgreSQL
+  logical slot with `advanceSlot: true`, and `TriggerAudit` with `pruneAcknowledged: true`. The refusal comes when the mapping is saved and
+  again when it runs, since the replication's reader may change after the mapping was saved.
+- The mapping's file caches its first target's columns (`targetColumns`). A pass of any other target reads that target's columns from its
+  catalog once in a run, so a target on another engine writes with its own types. Provisioning creates a target that is missing the same way for
+  every target, when the replication allows it, and the set's `provision` plans every target.
+- The mapping's reader, cache and writer run on every target, so each must be one every target's engine has, such as `StagingTable` and
+  `ChangeApply`.
+
+A target's name is the value of its `name`, and is how the run's log names it. A target with no `name` is named after its connection; when two
+targets have one name, such as two targets on one connection, the log adds each one's schema and table. Pointing a target at another table
+or connection makes it a new target, with no position: it loads on its next pass.
+
+What runs only for a mapping of one target:
+
+- A verification check compares one source with one target, so a run of checks on a mapping of several targets fails naming the mapping.
+- Reconcile-deletes are queued for a mapping of one source and one target.
+- The lag a change reader reports, and the skip of a pass whose source has no new changes, are for a mapping of one source and one target; a
+  mapping of several targets runs every pass.
+
+The Runner's `try-strategy` task, a column's inferred type and the mapping's Setup card use the first target. In the Workspace's sync project, the
+mapping's **Targets** card lists the targets past the first, with their names; the first target is edited in the target side above the card, and
+**Add a target** copies the last target's schema and table for the next database.
+
 ## A source that does not match
 
 Databases that hold the same table are not always at the same version: one shop may lack a column the others have, or the whole table. A source

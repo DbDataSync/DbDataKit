@@ -46,7 +46,11 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
     private SqlConnection _admin = null!;
     private ConfigRepository _config = null!;
     private SecretStore _secrets = null!;
-    private string _watermarkKey = null!;
+    // the key of the position of the replication's mapping "main": its source and its target
+    private string Key(string replication) =>
+        DbDataKit.Sync.Core.Config.MappingTargets.PositionKeys(_config.LoadReplicationTask(replication), _config.LoadTableMapping(replication, "main"), _config.LoadConnection, _ => MsSqlDialect.Instance)[0];
+
+    private string _watermarkKey => Key("runner-sync");
 
     public async ValueTask InitializeAsync()
     {
@@ -82,8 +86,6 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
             }, Author);
         await SaveReplicationAsync("old-sync", _oldTarget);
         await SaveReplicationAsync("runner-sync", _runnerTarget);
-        _watermarkKey = WatermarkKey.Build(
-            new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }, MsSqlDialect.Instance);
     }
 
     public async ValueTask DisposeAsync()
@@ -191,8 +193,8 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         if (startPosition is not null)
         {
-            watermarks.SetWatermark(replication, "main", _watermarkKey, startPosition);
-            watermarks.SetReadIntent(replication, "main", _watermarkKey, ReadIntent.Changes);
+            watermarks.SetWatermark(replication, "main", Key(replication), startPosition);
+            watermarks.SetReadIntent(replication, "main", Key(replication), ReadIntent.Changes);
         }
 
         // what the API's scheduler does at its tick: the planner decides what is due and queues it in Sync's own queue (the same library the drain on the runner calls)
@@ -204,7 +206,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         await executor.ExecuteWorkerAsync(replication, WorkerLanes.Uniform(1), CancellationToken.None);
         var rows = new DbDataKit.Scheduling.ModuleWorkQueueStore(stateDatabase, WorkQueueStore.Service).ListAll(replication);
         var primary = Assert.Single(rows, r => r.Kind == nameof(RunKind.Primary));
-        return (runs.GetRun(primary.RunId)!, watermarks.GetWatermark(replication, "main", _watermarkKey), rows);
+        return (runs.GetRun(primary.RunId)!, watermarks.GetWatermark(replication, "main", Key(replication)), rows);
     }
 
     /// <summary>A source that has no counter to state (the gate admits what it cannot compare), so a tick queues what the schedule says.</summary>
@@ -810,7 +812,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         var source = await PackageSourceAsync();
         using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
-        rig.SeedWatermark("main", _watermarkKey, start);
+        rig.SeedWatermark("main", Key("setup-sync"), start);
 
         var refused = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "setup-sync", chain: "0197f0e0-0000-7000-8000-00000000d0f1"));
 
@@ -819,7 +821,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         Assert.Equal(RunFailureKinds.TargetTableMissing, record.FailureKind);
         Assert.Contains(missing, record.Summary, StringComparison.Ordinal);
         Assert.Contains("Apply the replication's database setup", record.Summary, StringComparison.Ordinal);
-        Assert.Equal((start, 1L), (rig.Watermark("main", _watermarkKey)!.Value.Position, rig.Watermark("main", _watermarkKey)!.Value.Version));
+        Assert.Equal((start, 1L), (rig.Watermark("main", Key("setup-sync"))!.Value.Position, rig.Watermark("main", Key("setup-sync"))!.Value.Version));
 
         var drain = await rig.DrainRequestAsync(source, "setup-sync", chain: "0197f0e0-0000-7000-8000-00000000d0f2");
         var apply = drain with
@@ -847,7 +849,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         var source = await PackageSourceAsync();
         using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
-        Assert.Null(rig.Watermark("main", _watermarkKey));
+        Assert.Null(rig.Watermark("main", Key("first-sync")));
 
         var refused = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "first-sync", chain: "0197f0e0-0000-7000-8000-00000000d1f1"));
 
@@ -855,11 +857,11 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var record = PassRecordText.TryParse(Assert.Single(new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain")).Recent(PassRecordText.StepName)).ResultJson)!;
         Assert.Equal((nameof(RunKind.Primary), RunFailureKinds.TargetTableMissing), (record.Kind, record.FailureKind));
         Assert.Contains(missing, record.Summary, StringComparison.Ordinal);
-        Assert.Null(rig.Watermark("main", _watermarkKey));
+        Assert.Null(rig.Watermark("main", Key("first-sync")));
         Assert.DoesNotContain(rig.Work.ListAll(RunnerRig.WorkOwner), r => r.Kind == nameof(RunKind.BulkLoad));
         var progress = new DbDataKit.State.ProgressStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain"));
         Assert.Empty(progress.ItemKeys("batch"));
-        var held = progress.GetCheckpoint("watermark", WatermarkCheckpoint.ItemKey("main", _watermarkKey));
+        var held = progress.GetCheckpoint("watermark", WatermarkCheckpoint.ItemKey("main", Key("first-sync")));
         Assert.True(held is null || !held.Parts.TryGetValue("hold", out var hold) || hold.AsText != "Loading", "the mapping is not held as loading");
 
         var drain = await rig.DrainRequestAsync(source, "first-sync", chain: "0197f0e0-0000-7000-8000-00000000d1f2");
@@ -874,7 +876,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var again = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "first-sync", chain: "0197f0e0-0000-7000-8000-00000000d1f3", runAll: true));
         Assert.True(again.End.State == TaskEndState.Succeeded, Describe(rig, again));
         Assert.True(5 == (await TargetFingerprintAsync(missing)).Count, Describe(rig, again));
-        Assert.NotNull(rig.Watermark("main", _watermarkKey));
+        Assert.NotNull(rig.Watermark("main", Key("first-sync")));
     }
 
     [Fact]
@@ -909,7 +911,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         var source = await PackageSourceAsync();
         using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
-        rig.SeedWatermark("main", _watermarkKey, start);
+        rig.SeedWatermark("main", Key("provision-sync"), start);
         var request = await rig.DrainRequestAsync(source, "provision-sync");
         var before = Snapshot(request.PackageDirectory!);
 
@@ -973,7 +975,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         var source = await PackageSourceAsync();
         using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
-        rig.SeedWatermark("main", _watermarkKey, start);
+        rig.SeedWatermark("main", Key("runner-live"), start);
         var drain = rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-live"));
 
         // the first cycle plans the mapping (never queued: due; the source's counter is ahead of its position, so the gate admits it), claims it, runs it and finishes it; the drain stays up
@@ -997,7 +999,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         Assert.Equal(rows.Count, units.Count);
         Assert.All(units, u => Assert.Equal("completed", u.State));
         Assert.Equal(oldRun.RowsWritten + 10, units.Sum(u => u.Counts["rows"]));
-        Assert.NotEqual(oldWatermark, rig.Watermark("main", _watermarkKey)!.Value.Position);
+        Assert.NotEqual(oldWatermark, rig.Watermark("main", Key("runner-live"))!.Value.Position);
 
         // plan 28c E13: what the API shows of this drain is the run's own output. Each pass is a record (the row of Sync's run history: mapping, kind, rows, times, the drain it ran in), and the gate's checks of the source are steps
         // (what the lag of the mapping is measured against); both are read back as the runner's steps endpoint gives them, newest first, through the types the API reads them with.
@@ -1033,7 +1035,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
             TargetColumns = await CachedColumnsAsync(target),
         };
         _config.SaveTableMapping(replication, mappingConfig, Author);
-        return (source, target, WatermarkKey.Build(new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = source }, MsSqlDialect.Instance), start);
+        return (source, target, WatermarkKey.ForPair(new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = source }, new TableRef { ConnectionName = "tgt-conn", Database = _databaseName, Schema = "dbo", Table = target }, MsSqlDialect.Instance), start);
     }
 
     private Task InsertRowsIntoAsync(string table, int count) => ExecuteAsync(_admin, $"""
@@ -1057,7 +1059,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         var source = await PackageSourceAsync();
         using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
-        rig.SeedWatermark("main", _watermarkKey, start);
+        rig.SeedWatermark("main", Key("runner-multi"), start);
         foreach (var (added, name) in mappings.Zip(new[] { "m1", "m2", "m3" })) rig.SeedWatermark(name, added.Key, added.Start);
         using var cts = new CancellationTokenSource();
         var drain = rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-multi", degreeOfParallelism: 2), cts.Token);
@@ -1168,12 +1170,12 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         await InsertRowsAsync(100);
         var source = await PackageSourceAsync();
         using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
-        rig.SeedWatermark("main", _watermarkKey, start);
+        rig.SeedWatermark("main", Key(replication), start);
 
         var onTheRunner = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, replication));
         Assert.True(onTheRunner.End.State == TaskEndState.Succeeded && onTheRunner.ExitCode == 0, Describe(rig, onTheRunner));
         Assert.Equal(100, (await TargetFingerprintAsync(target)).Count);
-        var runnerPosition = rig.Watermark("main", _watermarkKey)!.Value.Position;
+        var runnerPosition = rig.Watermark("main", Key(replication))!.Value.Position;
         Assert.NotEqual(start, runnerPosition);
 
         // Sync's own state holds the position of the cutover; the rollback copies what the runner holds (or, in the control, does not)
@@ -1181,15 +1183,15 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         _directories.Add(stateDirectory);
         var local = new StateDatabase(Path.Combine(stateDirectory, "state.db"));
         var watermarks = new ChangeWatermarkStore(local);
-        watermarks.SetWatermark(replication, "main", _watermarkKey, start);
-        watermarks.SetReadIntent(replication, "main", _watermarkKey, ReadIntent.Changes);
+        watermarks.SetWatermark(replication, "main", Key(replication), start);
+        watermarks.SetReadIntent(replication, "main", Key(replication), ReadIntent.Changes);
         if (copyBack)
         {
             var drivers = new DriverRegistry();
             drivers.Register(new MsSqlDriver());
             var copied = new DbDataKit.Sync.Planning.RunnerPositions(_config, watermarks, drivers).CopyBack(_config.LoadReplicationTask(replication), RunnerWatermarks(rig));
             Assert.Equal(1, copied);
-            Assert.Equal(runnerPosition, watermarks.GetWatermark(replication, "main", _watermarkKey));
+            Assert.Equal(runnerPosition, watermarks.GetWatermark(replication, "main", Key(replication)));
         }
 
         // then the supervisor's worker, on Sync's own state, with changes that came after
@@ -1219,7 +1221,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var now = await CurrentVersionAsync();
         var source = await PackageSourceAsync();
         using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
-        rig.SeedWatermark("main", _watermarkKey, now);
+        rig.SeedWatermark("main", Key(replication), now);
         var drain = rig.Executor.RunAsync(await rig.DrainRequestAsync(source, replication));
 
         // on purpose: a drain that stays up shows only as no end over several of its 1 s passes, which no event says
@@ -1263,7 +1265,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var inputs = DbDataKit.Sync.State.DrainRequestText.Serialize(requests);
         var source = await PackageSourceAsync();
         using var rig = await RunnerRig.StartAsync(DbDataKit.State.StateEngineIds.Sqlite, Logins());
-        rig.SeedWatermark("main", _watermarkKey, now);
+        rig.SeedWatermark("main", Key(replication), now);
         var chain = "0197f0e0-0000-7000-8000-00000000e12c";
         var first = await rig.DrainRequestAsync(source, replication, chain: chain);
         first = first with { Inputs = new Dictionary<string, string>(first.Inputs) { ["requests"] = inputs } };

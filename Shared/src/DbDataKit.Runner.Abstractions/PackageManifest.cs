@@ -87,7 +87,11 @@ public sealed record TaskTrigger(
 }
 
 /// <summary>A value the task is started with, set per channel or per run.</summary>
-public sealed record TaskInput(string Name, ProgressType Type = ProgressType.Text, bool Required = false, string? Default = null, string? Description = null);
+/// <summary>
+/// An input of a task. <see cref="WaitForRunning"/> (the manifest's <c>wait_for_running</c>) is for a task that takes one run at a time: a run asked for with a value for this input
+/// waits on the queue for the task's running run to end, where a run without it is refused while one is queued or running.
+/// </summary>
+public sealed record TaskInput(string Name, ProgressType Type = ProgressType.Text, bool Required = false, string? Default = null, string? Description = null, bool WaitForRunning = false);
 
 /// <summary>
 /// A place in the task where a connection is plugged in. The package says what kind of connection it needs; a channel's binding says which one (plan 30). <see cref="Env"/> names how the runner puts the bound login into the
