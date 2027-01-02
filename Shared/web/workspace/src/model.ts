@@ -7,7 +7,7 @@ const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/
 export const isName = (name: string) => NAME.test(name)
 
 /** Why a name would be refused, in a sentence, or null when it is fine (the server says the same; this is for the form as you type). */
-export function nameProblem(name: string, what: 'workspace' | 'project'): string | null {
+export function nameProblem(name: string, what: 'draft' | 'project'): string | null {
   if (name === '') return `Give the ${what} a name.`
   if (name.length > 32) return 'At most 32 characters.'
   if (!isName(name)) return 'Lower-case letters, digits, "-" and "_", starting with a letter or digit.'
@@ -21,24 +21,24 @@ export const templatesOf = (kinds: readonly ProjectKindInfo[] | undefined, kind:
 export const templateToSend = (kinds: readonly ProjectKindInfo[] | undefined, kind: string, template: string): string | undefined => (templatesOf(kinds, kind).some((t) => t.name === template) ? template : undefined)
 
 /** What the create button of a form is: whether it may be pressed, and why not when it may not. */
-export function createState(input: { name: string; canWrite: boolean; busy: boolean; what: 'workspace' | 'project'; taken?: readonly string[] }): { enabled: boolean; why: string | null } {
-  if (!input.canWrite) return { enabled: false, why: input.what === 'project' ? 'Making a project needs the administrator role.' : 'Making a workspace needs the author or administrator role.' }
+export function createState(input: { name: string; canWrite: boolean; busy: boolean; what: 'draft' | 'project'; taken?: readonly string[] }): { enabled: boolean; why: string | null } {
+  if (!input.canWrite) return { enabled: false, why: input.what === 'project' ? 'Making a project needs the administrator role.' : 'Making a draft needs the author or administrator role.' }
   const problem = nameProblem(input.name, input.what)
   if (problem) return { enabled: false, why: input.name === '' ? null : problem }
   if (input.taken?.includes(input.name)) return { enabled: false, why: `There is a ${input.what} called "${input.name}" already.` }
   return { enabled: !input.busy, why: null }
 }
 
-/** Whether the person may abandon a workspace: only its owner, and only with the author role. */
+/** Whether the person may abandon a draft: only its owner, and only with the author role. */
 export function abandonState(input: { mine: boolean; canWrite: boolean }): { enabled: boolean; why: string | null } {
-  if (!input.mine) return { enabled: false, why: 'A workspace is abandoned by its owner.' }
-  if (!input.canWrite) return { enabled: false, why: 'Abandoning a workspace needs the author or administrator role.' }
+  if (!input.mine) return { enabled: false, why: 'A draft is abandoned by its owner.' }
+  if (!input.canWrite) return { enabled: false, why: 'Abandoning a draft needs the author or administrator role.' }
   return { enabled: true, why: null }
 }
 
 const WORDS: Record<string, string> = { created: 'made', committed: 'committed', pushed: 'pushed', merged: 'merged', abandoned: 'abandoned', updated: 'updated it from the project' }
 
-/** One line of a workspace's history: "Ada committed: Title the grid". */
+/** One line of a draft's history: "Ada committed: Title the grid". */
 export function describeEvent(event: WorkspaceEvent): string {
   const verb = WORDS[event.kind] ?? event.kind
   return event.detail ? `${event.actor} ${verb}: ${event.detail}` : `${event.actor} ${verb}`
@@ -78,30 +78,30 @@ export function languageOf(path: string): 'yaml' | 'csharp' | 'sql' | 'plaintext
   return 'plaintext'
 }
 
-/** Why a path would be refused as you type it (the server checks it again, and says its own words): inside the workspace, no `.git`, not a folder's name. */
+/** Why a path would be refused as you type it (the server checks it again, and says its own words): inside the draft, no `.git`, not a folder's name. */
 export function pathProblem(path: string): string | null {
   if (path === '') return null
   if (path.length > 240) return 'A path is at most 240 characters.'
   if (/[\\:]/.test(path)) return 'A path is written with "/" and has no drive or ":" in it.'
-  if (path.startsWith('/')) return 'A path is relative to the workspace: it does not start with "/".'
+  if (path.startsWith('/')) return 'A path is relative to the draft: it does not start with "/".'
   const parts = path.split('/')
   if (parts.some((p) => p === '')) return 'A path has no empty part.'
-  if (parts.some((p) => p === '.' || p === '..')) return 'A path stays inside the workspace: no "." or ".." parts.'
-  if (parts.some((p) => p.replace(/[ .]+$/, '').toLowerCase() === '.git')) return 'Git\'s own files (.git) are not files of the workspace.'
+  if (parts.some((p) => p === '.' || p === '..')) return 'A path stays inside the draft: no "." or ".." parts.'
+  if (parts.some((p) => p.replace(/[ .]+$/, '').toLowerCase() === '.git')) return 'Git\'s own files (.git) are not files of the draft.'
   if (parts.some((p) => /[ .]$/.test(p))) return 'A part of a path does not end with a space or a ".".'
   return null
 }
 
 /** What the file buttons are: Save needs a change, and the owner with the author role; the reason is shown when it is not that. */
 export function saveState(input: { mine: boolean; canWrite: boolean; dirty: boolean; busy: boolean }): { enabled: boolean; why: string | null } {
-  if (!input.mine) return { enabled: false, why: 'A workspace is edited by its owner.' }
+  if (!input.mine) return { enabled: false, why: 'A draft is edited by its owner.' }
   if (!input.canWrite) return { enabled: false, why: 'Editing needs the author or administrator role.' }
   return { enabled: input.dirty && !input.busy, why: null }
 }
 
 /** Commit: needs a message and something no commit has taken yet. */
 export function commitState(input: { mine: boolean; canWrite: boolean; message: string; uncommitted: boolean; busy: boolean }): { enabled: boolean; why: string | null } {
-  if (!input.mine) return { enabled: false, why: 'A workspace is committed by its owner.' }
+  if (!input.mine) return { enabled: false, why: 'A draft is committed by its owner.' }
   if (!input.canWrite) return { enabled: false, why: 'Committing needs the author or administrator role.' }
   if (!input.uncommitted) return { enabled: false, why: 'Nothing has changed since the last commit.' }
   return { enabled: input.message.trim() !== '' && !input.busy, why: null }
@@ -169,10 +169,10 @@ export const buildBusy = (status: string) => status === BUILD_STATUS.queued || s
 
 /** What the Build button is: the author role, a server that can build, and no build already going for this draft. */
 export function buildButton(input: { canWrite: boolean; ready: boolean; problems: readonly string[]; busy: boolean; closed?: boolean }): { enabled: boolean; why: string | null } {
-  if (input.closed) return { enabled: false, why: 'This workspace was merged, so it cannot be built again; its builds can still be previewed and published.' }
+  if (input.closed) return { enabled: false, why: 'This draft was merged, so it cannot be built again; its builds can still be previewed and published.' }
   if (!input.canWrite) return { enabled: false, why: 'Building needs the author or administrator role.' }
   if (!input.ready) return { enabled: false, why: input.problems[0] ?? 'This server cannot build yet.' }
-  if (input.busy) return { enabled: false, why: 'A build of this workspace is already going.' }
+  if (input.busy) return { enabled: false, why: 'A build of this draft is already going.' }
   return { enabled: true, why: null }
 }
 

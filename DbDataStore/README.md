@@ -6,8 +6,8 @@ The Store has no server of its own: the install is four services (console, Works
 | What | Where it is now |
 | --- | --- |
 | Authoring a model (form and YAML, the check as you type) | a `store` project of the Workspace (`StoreModelPanel.tsx`) |
-| Its tables: create, expand (dry run first), contract by an approved plan | the Deploy tab of the store workspace, as the Runner tasks `deploy` and `contract` of the model's package, run by the program `dbdatastore-runtime` |
-| Rows of an entity: validated writes, history, audit | the Gateway's store module (`GroupStoreApi`), edited on the Rows tab of the store workspace with the `@dbdatakit/store-ui` controls |
+| Its tables: create, expand (dry run first), contract by an approved plan | the Deploy tab of a draft of the store project, as the Runner tasks `deploy` and `contract` of the model's package, run by the program `dbdatastore-runtime` |
+| Rows of an entity: validated writes, history, audit | the Gateway's store module (`GroupStoreApi`), edited on the Rows tab of a draft of the store project with the `@dbdatakit/store-ui` controls |
 | Change requests | the Gateway's store module, decided on the console's Approvals page |
 | Publishing a model to a Gateway | the Workspace's publish of the store project (an `entity-model` definition) |
 

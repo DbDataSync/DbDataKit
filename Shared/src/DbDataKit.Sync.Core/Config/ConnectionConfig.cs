@@ -43,6 +43,15 @@ public static class DriverIds
 
     /// <summary>Every Arrow Flight SQL driver id — for the places that ask "is this one of ours" (the
     /// drivers list's built-in marker, the readiness check that every connection's driver resolves).</summary>
+    /// <summary>
+    /// An ODBC data source, source only, read through the ODBC proxy: the Runner opens it for a task, because the proxy runs the Windows-only or 32-bit driver, and the task reads it in
+    /// ANSI SQL. A connection of this driver is the file's <c>engine: odbc</c>; Sync reads no ODBC data source with a driver of its own machine.
+    /// </summary>
+    public const string Odbc = "Odbc";
+
+    /// <summary>The engine a connection of <paramref name="driverType"/> names in its file (<c>sqlserver</c> for <see cref="MsSql"/>, <c>flightsql</c> for every Flight SQL variant), which a bound connection's engine must be.</summary>
+    public static string EngineOf(string driverType) => SyncConnectionFile.EngineFor(driverType).Engine;
+
     public static readonly IReadOnlyList<string> ArrowFlightSqlVariants =
     [
         ArrowFlightSql, ArrowFlightSqlMsSql, ArrowFlightSqlPostgres,
@@ -104,6 +113,13 @@ public sealed class ConnectionConfig
     /// </para>
     /// </summary>
     public string? ConnectionString { get; set; }
+
+    /// <summary>
+    /// The ODBC proxy and the source on it, for an <see cref="DriverIds.Odbc"/> connection (<c>odbc_proxy:</c> in its file): the connection has no address or login of its own, because the proxy holds them,
+    /// and only a Runner task opens it (<see cref="Hosted"/>). Null for every other connection.
+    /// </summary>
+    [YamlDotNet.Serialization.YamlIgnore]
+    public DbDataKit.Connections.OdbcProxySpec? OdbcProxy { get; set; }
 
     /// <summary>Which database to work in. Allowed with either addressing mode: "how do I connect" and
     /// "which database" are separate questions, and <c>SqlDialect.UseDatabaseAsync</c> already answers
@@ -187,6 +203,30 @@ public sealed class ConnectionConfig
     public Dictionary<string, List<HookConfig>?> Hooks { get; set; } = new();
 
     /// <summary>
+    /// The connection a Runner's channel binds this one's slot to, as the shared connection code keeps it (its <c>connection/2</c> definition, secret references only). Null for a connection
+    /// read from Sync's own file. When it is set, this connection's address, timeouts and properties are the bound connection's, and its access, dialect and (<see cref="BoundTls"/>) TLS section are
+    /// read from here (<see cref="Sql.SharedConnection"/>); the file adds only Sync's own settings (scripts, hooks, segment order, test query). Never written to a file.
+    /// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore, YamlDotNet.Serialization.YamlIgnore]
+    public DbDataKit.Connections.ConnectionDefinition? Bound { get; set; }
+
+    /// <summary>
+    /// The bound connection's text writes a <c>tls</c> section, so its TLS is <see cref="Bound"/>'s. False when it writes none: a connection in Sync's own form says TLS in its properties
+    /// (<c>TrustServerCertificate</c>, <c>sslmode</c>), which are read as for a connection of Sync's own file.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore, YamlDotNet.Serialization.YamlIgnore]
+    public bool BoundTls { get; set; }
+
+    /// <summary>
+    /// Opens the connection the Runner opened for the task in its place, as the database connection API: a bound connection the Runner routes itself, such as an <c>odbc</c> connection with an
+    /// <c>odbc_proxy</c> section, which the Runner reads through the ODBC proxy with its own suite certificate. Null for every other connection. Never written to a file.
+    /// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore, YamlDotNet.Serialization.YamlIgnore]
+    public Func<CancellationToken, Task<DbDataKit.Connections.Api.Database.IDatabaseConnection>>? Hosted { get; set; }
+
+    /// <summary>
     /// The query a "Test Connection" run executes to show a small sample of live data, capped at 5
     /// columns and 20 rows for display. Null falls back to the driver's own default test query — an
     /// operator sets this only to override that default for this one connection (a real table to
@@ -208,6 +248,9 @@ public sealed class ConnectionInput
 
     /// <inheritdoc cref="ConnectionConfig.ConnectionString"/>
     public string? ConnectionString { get; set; }
+
+    /// <inheritdoc cref="ConnectionConfig.OdbcProxy"/>
+    public DbDataKit.Connections.OdbcProxySpec? OdbcProxy { get; set; }
 
     public string? Database { get; set; }
     public required AuthMode AuthMode { get; set; }

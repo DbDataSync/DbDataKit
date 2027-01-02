@@ -32,7 +32,8 @@ public sealed record DeployCreateInput(
     [property: Description("The package's slots bound to the Runner's connections in the channel, slot to connection.")] IReadOnlyDictionary<string, string>? Bind = null,
     [property: Description("For a Store project's build: the model whose package goes; needed when the build has more than one.")] string? Model = null,
     [property: Description("A note kept with the version, before the build it came from.")] string? Note = null,
-    [property: Description("Activate the version although its preflight found errors; the confirmation is kept in the Runner's record of the activation.")] bool ConfirmPreflight = false);
+    [property: Description("Activate the version although its preflight found errors; the confirmation is kept in the Runner's record of the activation.")] bool ConfirmPreflight = false,
+    [property: Description("Go ahead although the move removes or retypes a column another definition reads (the compatibility warning, 409 code compatibility); the console and the Runner keep the confirmation in their audit and the note of the move.")] bool ConfirmCompatibility = false);
 
 /// <summary>The input of <c>deploy handover</c>.</summary>
 public sealed record DeployHandoverInput(
@@ -85,7 +86,8 @@ public sealed record DeployBindingTestInput(
 /// <summary>The input of <c>deploy activate</c>.</summary>
 public sealed record DeployActivateInput(
     [property: Description("The deploy's id, as deploy list gives it.")] string Deploy,
-    [property: Description("Activate although the preflight found errors; the confirmation is kept in the Runner's record of the activation.")] bool Confirm = false);
+    [property: Description("Activate although the preflight found errors; the confirmation is kept in the Runner's record of the activation.")] bool Confirm = false,
+    [property: Description("Go ahead although the move removes or retypes a column another definition reads (the compatibility warning, 409 code compatibility); the console and the Runner keep the confirmation in their audit and the note of the move.")] bool ConfirmCompatibility = false);
 
 /// <summary>The input of <c>deploy contract</c>.</summary>
 public sealed record DeployContractInput(
@@ -289,7 +291,8 @@ public sealed class DeployOperations(ConsoleDeploys deploys, ConsoleDeployRuns r
         "Activates the version a deploy staged in production for its preflight, once the run has ended: with no error, or with confirm when it found errors", EffectClass.RepoFilesOnly,
         async (caller, input, ct) =>
         {
-            var done = await runs.ActivateAsync(input.Deploy, input.Confirm, Person(caller), ct);
+            DeployRunOutcome done;
+            using (ConsoleCompatibility.Confirming(input.ConfirmCompatibility)) done = await runs.ActivateAsync(input.Deploy, input.Confirm, Person(caller), ct);
             var body = done.Body;
             if (done.Status >= 400)
             {
@@ -325,8 +328,10 @@ public sealed class DeployOperations(ConsoleDeploys deploys, ConsoleDeployRuns r
         // a deploy to a Gateway is sent by the Builds tab's route, which runs it as before; this operation deploys to a Runner only
         if (await deploys.TargetProductAsync(input.Target, ct) == DeployProducts.Gateway)
             throw new OperationFailedException($"{input.Target} is a Gateway. This tool deploys a build to a Runner; a build goes to a Gateway from the Builds tab of its project.") { Reason = OperationFailures.BadRequest };
-        var done = await deploys.DeployAsync(new DeployBuildRequest(input.WorkspaceServer, input.Workspace, input.Project, input.Draft, input.Build, input.Target, input.Channel, input.Serve, input.ExpectedVersion, input.Bind, null, null,
-            input.Model, input.Note, input.ConfirmPreflight), Person(caller), ct);
+        DeployBuildOutcome done;
+        using (ConsoleCompatibility.Confirming(input.ConfirmCompatibility))
+            done = await deploys.DeployAsync(new DeployBuildRequest(input.WorkspaceServer, input.Workspace, input.Project, input.Draft, input.Build, input.Target, input.Channel, input.Serve, input.ExpectedVersion, input.Bind, null, null,
+                input.Model, input.Note, input.ConfirmPreflight), Person(caller), ct);
         var body = done.Body;
         if (done.Status >= 400)
         {

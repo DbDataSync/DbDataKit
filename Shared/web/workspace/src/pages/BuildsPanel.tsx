@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, ErrorBanner, useModule, useReleaseChannels } from '@dbdatakit/shell'
+import { ApiError, CompatibilityWarning, compatibilityHold, ErrorBanner, useModule, useReleaseChannels } from '@dbdatakit/shell'
 import { projectKey, workspaceApi, type BuildDetail, type BuildSummary, type PublishOptions } from '../api'
 import { deployApi, deployBody, deployLine, deployPlace, deployTargets, hostedServer, type ActivateAnswer, type DeployAnswer } from '../deploys'
 import { adoptionRequest, BUILD_STATUS, buildBusy, buildButton, buildWord, diagnosticLine, makeLabel, notIsolated, publishedLine } from '../model'
@@ -73,14 +73,14 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
   const deployTo = deployTargets(servers.data ?? [], kinds.data?.find((k) => k.name === kind))
   const deploysKey = ['console', 'deploys', server, project, id, buildId]
   const deploys = useQuery({ queryKey: deploysKey, queryFn: () => deployApi.deploys({ ...deployPlace(server!, project, id), build: buildId }), enabled: server !== null })
-  const publish = useMutation<DeployAnswer, Error, { target: string; note: string; options: PublishOptions }>({
-    mutationFn: (p) => deployApi.deploy(deployBody({ ...deployPlace(server!, project, id), build: buildId }, p.target, p.note, p.options)),
+  const publish = useMutation<DeployAnswer, Error, { target: string; note: string; options: PublishOptions; confirmCompatibility?: boolean }>({
+    mutationFn: (p) => deployApi.deploy({ ...deployBody({ ...deployPlace(server!, project, id), build: buildId }, p.target, p.note, p.options), ...(p.confirmCompatibility ? { confirmCompatibility: true } : {}) }),
     // every read of this draft's deploys is asked again, not only this build's: the replication pages say which version a Runner has from them
     onSettled: () => client.invalidateQueries({ queryKey: ['console', 'deploys', server, project, id] }),
   })
   // a version served in production waits for its preflight: the deploy's answer (taken, or refused with 409) says what it found, and Activate goes on from there
-  const activate = useMutation<ActivateAnswer, Error, { deploy: string; confirm: boolean }>({
-    mutationFn: (a) => deployApi.activate(a.deploy, a.confirm),
+  const activate = useMutation<ActivateAnswer, Error, { deploy: string; confirm: boolean; confirmCompatibility?: boolean }>({
+    mutationFn: (a) => deployApi.activate(a.deploy, a.confirm, a.confirmCompatibility),
     onSettled: () => client.invalidateQueries({ queryKey: ['console', 'deploys', server, project, id] }),
   })
   const preflight = preflightOfPublish(publish.isSuccess ? publish.data : null, publish.isError ? publish.error : null)
@@ -174,7 +174,9 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
                 </>
               )}
             {publish.isPending && <div className="hint" data-testid="wsp-publish-progress">Publishing: the console reads the build from this server and sends it, as you, to the Runner or Gateway, which checks it and stores the version...</div>}
-            {publish.isError && <PublishFailure error={publish.error} />}
+            {publish.isError && (compatibilityHold(publish.error) && publish.variables
+              ? <CompatibilityWarning held={compatibilityHold(publish.error)!} busy={publish.isPending} onConfirm={() => publish.mutate({ ...publish.variables!, confirmCompatibility: true })} />
+              : <PublishFailure error={publish.error} />)}
             {publish.isSuccess && (
               <div data-testid="wsp-published" data-version={publish.data.deployed.version ?? publish.data.deploy.version ?? ''}>
                 <div className="empty" data-testid="wsp-published-line">{publishedLine(publish.data.deployed)}</div>
@@ -185,7 +187,9 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
               <>
                 <PreflightCard preflight={shownPreflight.preflight} busy={activate.isPending} onActivate={canWrite ? (confirm) => activate.mutate({ deploy: shownPreflight.deploy, confirm }) : undefined} />
                 {activate.data && <div className="hint" data-testid="wsp-preflight-activated">{activate.data.message}</div>}
-                <ErrorBanner error={activate.error} />
+                {compatibilityHold(activate.error) && activate.variables
+                  ? <CompatibilityWarning held={compatibilityHold(activate.error)!} busy={activate.isPending} onConfirm={() => activate.mutate({ ...activate.variables!, confirmCompatibility: true })} />
+                  : <ErrorBanner error={activate.error} />}
               </>
             )}
           </>
@@ -213,7 +217,7 @@ export function preflightOfPublish(answer: DeployAnswer | null, error: unknown):
   return body?.deployed?.preflight && body.deploy?.id ? { deploy: body.deploy.id, preflight: body.deployed.preflight } : null
 }
 
-/** The builds of a draft: build it, follow the build, read what it said, preview it (read only) and publish it to a Gateway or a Runner (by what its kind makes). A merged workspace (`closed`) keeps its builds: they can still be previewed and published. */
+/** The builds of a draft: build it, follow the build, read what it said, preview it (read only) and publish it to a Gateway or a Runner (by what its kind makes). A merged draft (`closed`) keeps its builds: they can still be previewed and published. */
 export function BuildsPanel({ project, id, canWrite, closed = false }: { project: string; id: string; canWrite: boolean; closed?: boolean }) {
   const client = useQueryClient()
   // the build shown is in the address (`?build=<id>`, see `buildsPath`), so a link can open one build's publish panel
@@ -242,10 +246,10 @@ export function BuildsPanel({ project, id, canWrite, closed = false }: { project
       <div className="row" style={{ gap: 10, margin: '8px 0', alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-primary" disabled={!button.enabled} title={button.why ?? undefined} data-testid="wsp-build" onClick={() => ask.mutate()}>{makeLabel(kind)}</button>
         {button.why && (closed || !app || !readiness.data?.problems.length) && <span className="hint" data-testid="wsp-build-why">{button.why}</span>}
-        <span className="hint">{app ? 'Builds' : 'Checks and makes'} what is in this workspace now, committed or not.</span>
+        <span className="hint">{app ? 'Builds' : 'Checks and makes'} what is in this draft now, committed or not.</span>
       </div>
       <ErrorBanner error={ask.error ?? builds.error} />
-      {builds.data?.length === 0 && <div className="empty" data-testid="wsp-builds-none">{app ? 'This workspace has not been built.' : 'Nothing has been made from this workspace yet.'}</div>}
+      {builds.data?.length === 0 && <div className="empty" data-testid="wsp-builds-none">{app ? 'This draft has not been built.' : 'Nothing has been made from this draft yet.'}</div>}
       {(builds.data ?? []).map((b) => (
         <button key={b.id} type="button" className={`grid-row ${shown === b.id ? 'active' : ''}`} style={{ width: '100%', textAlign: 'left', gap: 14 }} data-testid="wsp-build-row" data-build={b.id} data-status={b.status} aria-current={shown === b.id} onClick={() => setSelected(b.id)}>
           <span className="mono">{buildWord(b.status)}</span>

@@ -125,7 +125,7 @@ that names `logs.yml`, where the console's log level and the days it keeps are s
 | `workspace.yaml`: its outbound list (`outbound`) and the `logs:` section | volume, a local copy of `servers/<instance id>/workspace.yaml` of the console's repository | the console, which sends the configuration folder after each change | the console's repository |
 | The secret store (`secrets/`): the password of its state login and of its certificate | volume | the Workspace; the host for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the Workspace | nothing |
-| `projects/`, `workspaces/`, `builds/`: each project is a git repository, each workspace a worktree of one | volume | the Workspace, as the people who author | the project's own git history; push it to a remote of your own |
+| `projects/`, `workspaces/`, `builds/`: each workspace is a git repository, each draft a worktree of one | volume | the Workspace, as the people who author | the project's own git history; push it to a remote of your own |
 | `logs.db`: the Workspace's log and the detail of each failure, kept for the days of the `logs:` section of `workspace.yaml` ([error-handling.md](error-handling.md#the-log-a-service-keeps)) | volume | the Workspace | nothing |
 | The state database: projects, workspaces and what happened to each, the outbound list, audit | its schemas | the Workspace | `state backup` |
 
@@ -511,7 +511,7 @@ What each server reports:
   the central repository, with the commit it holds) and the settings kept in its state.
 - **The Runner**: its certificate, the group's key, its `connections/` folder (its copy of its configuration folder in the central repository, with the commit it
   holds) and the settings kept in its state.
-- **The Workspace**: its certificate, its projects and workspaces as git repositories, and the settings kept in its state.
+- **The Workspace**: its certificate, its workspaces and drafts as git repositories, and the settings kept in its state.
 
 Every service also reports its key ring, its state login's password by reference, its settings file and, when the state is named by variables,
 `DBDATAKIT_STATE_<SERVICE>_*`. The report names files, folders, secrets and dates. It never holds a key, a password or a secret's value.

@@ -10,8 +10,11 @@ namespace DbDataKit.Sync.Core.Sql;
 /// <summary>What one engine's driver tells <see cref="SharedConnection"/> about its connection-string dialect.</summary>
 public sealed class SharedConnectionOptions
 {
-    /// <summary>The engine's composer from <c>DbDataKit.Connections.*</c>.</summary>
-    public required IConnectionStringComposer Composer { get; init; }
+    /// <summary>The engine's shared provider from <c>DbDataKit.Connections.*</c>: it composes the string and makes the connection.</summary>
+    public required IDbProvider Provider { get; init; }
+
+    /// <summary>The provider's composer.</summary>
+    public IConnectionStringComposer Composer => Provider.Composer;
 
     /// <summary>The database to use in host mode when the connection names none.</summary>
     public string? DefaultDatabase { get; init; }
@@ -39,13 +42,32 @@ public sealed class SharedConnectionOptions
 }
 
 /// <summary>
-/// Builds a Sync connection's string through the shared composers (plan 13, A08): the same TLS default, credential escaping and round-trip proof
-/// Proxy and Build get. Sync's own rules stay here: an operator's connection string is the base, its own connect timeout is kept, and the
-/// TLS keys it carries are honoured rather than overwritten.
+/// Opens a Sync connection through the shared connection code (<c>DbDataKit.Connections.*</c>): the engine's shared provider composes the string, with the same TLS default, credential escaping
+/// and round-trip proof every product gets, and makes the connection. Sync's own rules stay here: an operator's connection string is the base, its own connect timeout is kept, and the
+/// TLS keys it carries are honoured rather than overwritten. A connection a Runner's channel binds (<see cref="ConnectionConfig.Bound"/>) takes its TLS section, access and dialect from the
+/// bound connection's shared definition; its address, timeouts and properties are already this connection's fields.
+/// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
 /// </summary>
 public static class SharedConnection
 {
+    /// <summary>The unopened connection the engine's shared provider makes for <paramref name="connection"/>, stamped with its command timeout (<see cref="ConnectionTimeouts"/>).</summary>
+    public static DbConnection Create(ConnectionConfig connection, string? credential, SharedConnectionOptions options)
+    {
+        var definition = Definition(connection, options);
+        using var login = LoginFor(connection, credential, options);
+        return options.Provider.Create(new ConnectionContext { Definition = definition, Login = login }).WithCommandTimeout(connection);
+    }
+
+    /// <summary>The connection string the shared provider composes for <paramref name="connection"/>. A secret: never logged.</summary>
     public static string Compose(ConnectionConfig connection, string? credential, SharedConnectionOptions options)
+    {
+        var definition = Definition(connection, options);
+        using var login = LoginFor(connection, credential, options);
+        return options.Composer.Compose(new ConnectionContext { Definition = definition, Login = login });
+    }
+
+    /// <summary>The shared definition of <paramref name="connection"/>: its address, TLS, timeouts and properties as the shared composers read them.</summary>
+    public static ConnectionDefinition Definition(ConnectionConfig connection, SharedConnectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(options);
@@ -54,10 +76,13 @@ public static class SharedConnection
         var supplied = new DbConnectionStringBuilder();
         if (hasString) supplied.ConnectionString = connection.ConnectionString;
 
+        var bound = connection.Bound;
         var definition = new ConnectionDefinition
         {
             Name = connection.Name,
             Engine = options.Composer.Engine.Value,
+            Dialect = bound?.Dialect,
+            Access = bound?.Access ?? AccessMode.Readwrite,
             ConnectionString = hasString ? connection.ConnectionString : null,
             Address = new AddressSpec
             {
@@ -67,13 +92,18 @@ public static class SharedConnection
             },
         };
 
-        // TLS: what the operator wrote, in the string or in properties (properties win, as they always did).
-        var written = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var key in options.TlsKeys)
-            if (supplied.TryGetValue(key, out var v) && v is not null) written[Norm(key)] = Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "";
-        foreach (var (key, value) in connection.Properties)
-            if (IsTlsKey(options, key)) written[Norm(key)] = value;
-        options.ReadTls(written, definition.Tls);
+        // TLS: the bound connection's section when it writes one; else what the operator wrote, in the string or in properties (properties win, as they always did).
+        if (bound is not null && connection.BoundTls)
+            definition.Tls = new TlsSpec { Encrypt = bound.Tls.Encrypt, Verify = bound.Tls.Verify, CaFile = bound.Tls.CaFile, TrustServerCertificate = bound.Tls.TrustServerCertificate };
+        else
+        {
+            var written = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var key in options.TlsKeys)
+                if (supplied.TryGetValue(key, out var v) && v is not null) written[Norm(key)] = Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) ?? "";
+            foreach (var (key, value) in connection.Properties)
+                if (IsTlsKey(options, key)) written[Norm(key)] = value;
+            options.ReadTls(written, definition.Tls);
+        }
 
         // Timeouts: the setting wins; a connect timeout already in the operator's string is kept; otherwise the default.
         definition.Timeouts.CommandS = ConnectionTimeouts.ResolveCommandSeconds(connection);
@@ -97,11 +127,11 @@ public static class SharedConnection
             definition.Properties[key] = value;
         }
 
-        using var login = LoginFor(connection, credential, options);
-        return options.Composer.Compose(new ConnectionContext { Definition = definition, Login = login });
+        return definition;
     }
 
-    private static ResolvedLogin? LoginFor(ConnectionConfig connection, string? credential, SharedConnectionOptions options)
+    /// <summary>The login of <paramref name="connection"/> with its resolved <paramref name="credential"/>; null when DbDataSync supplies none. Dispose it to wipe the secret.</summary>
+    public static ResolvedLogin? LoginFor(ConnectionConfig connection, string? credential, SharedConnectionOptions options)
     {
         switch (connection.AuthMode)
         {

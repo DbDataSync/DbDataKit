@@ -113,7 +113,7 @@ public static class WorkspaceApi
     /// </summary>
     public static (string Branch, string? PullRequestUrl) PushDraft(IAuthoringProjects projects, AuthoringProject project, string worktree, string branch, OutboundGate? outbound)
     {
-        if (!project.IsRemote) throw new GitOperationException("This workspace has no git remote to push to; merge it inside the server instead.");
+        if (!project.IsRemote) throw new GitOperationException("This workspace has no git remote to push to; merge the draft inside the server instead.");
         GitWorkspaceOperations.Push(worktree, branch, projects.CredentialFor(project), outbound is null ? null : remote => outbound.CheckGitRemote("git.push", remote));
         return (branch, GitPullRequestLink.For(project.RemoteUrl, branch));
     }
@@ -267,7 +267,7 @@ public static class WorkspaceApi
         app.MapPost(DraftRoute + "/push", (string workspace, string draft, HttpContext context) =>
         {
             if (Resolve(workspace, null, draft, context, ServerRole.Author, true, out var hosted, out var found) is { } refused) return refused;
-            if (!hosted.IsRemote) return Results.Json(new { error = "This workspace has no git remote to push to; merge it inside the server instead." }, statusCode: StatusCodes.Status409Conflict);
+            if (!hosted.IsRemote) return Results.Json(new { error = "This workspace has no git remote to push to; merge the draft inside the server instead." }, statusCode: StatusCodes.Status409Conflict);
             try
             {
                 var (branch, link) = PushDraft(projects, hosted, workspaces.RootOf(found), found.Branch, options.Outbound);

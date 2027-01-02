@@ -18,14 +18,17 @@ Each kind is proven against a real system before it is called supported.
 - The console's Connections page has a form per kind for `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp` over the connection's text, and Test signs in and lists the connection's folder (`docs/integrations.md`, "The form of a connection").
 - The console keeps database connections, with a form per engine: the server and its one database (two databases on one server are two connections), a password as a secret reference, an `integrated` login's Kerberos account picked from the accounts the Runners and Gateways hold, and for an `odbc` connection the joined ODBC proxy and its source. Test runs on a Runner the person picks, through the Runner's operation `connection test`, and lists the databases a SQL Server login can open for the form to offer (`docs/integrations.md`, "A database connection").
 - SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
-- Every task of a Sync replication set on a Runner asks the Runner for each connection's slot and signs in with the address and the login of the
-  connection the channel binds, whatever it is named (`ChannelConnections` in `DbDataSync.TaskRunner`, `DbDataRunner/README.md`, "How a Sync set's
-  tasks open their connections"). Both sides open with the bound connection's one login, unlike "Logins follow the side" below; a source
-  the set only reads, left unbound in a channel, opens with the read login of production's binding. The driver, timeouts and properties currently come from Sync's own connection file in the package: the bound address
-  and login are laid over Sync's connection model by `ChannelBoundConnection` (`DbDataKit.Sync.Core`), which the move onto the shared connection
-  code replaces.
-- Build's Flight SQL login (`Shared/src/DbDataKit.Build.Execution/FlightSqlLogin.cs`) still runs `token_command` and reads `token_env`, which the
-  shared provider refuses (`Shared/src/DbDataKit.Connections.FlightSql/FlightSqlProvider.cs`); they go when the Runner opens Build's connections.
+- Every task of a Sync replication set on a Runner asks the Runner for each connection's slot and signs in with the connection the channel
+  binds, whatever it is named (`ChannelConnections` in `DbDataKit.Sync.Engine`, `DbDataRunner/README.md`, "How a Sync set's tasks open their
+  connections"): its definition as the Runner keeps it gives the engine, address, TLS, timeouts and properties, and Sync's own file adds only
+  Sync's settings. Both sides open with the bound connection's one login, unlike "Logins follow the side" below; a source the set only reads,
+  left unbound in a channel, opens with the read login of production's binding. A slot bound to an `odbc` connection with an `odbc_proxy`
+  section is opened by the Runner and read by the task through the database connection API (Sync's `Odbc` driver, a source only).
+- Build and Sync make every database connection with the shared providers (`DbDataKit.Connections.*`); `scripts/check_shared_connections.py`
+  fails on a Build or Sync source file that makes one with a client library of its own. Build still reads its logins from the environment
+  the Runner writes (`DBDATAKIT_BUILD_<SLOT>_READ|WRITE`) and cannot read a connection routed through the ODBC proxy (RELEASES-5).
+- Build's Flight SQL login carries its token in the login value the Runner resolves from its `vault:` reference; `token_env` and `token_command`
+  are refused, naming the option, by the shared `FlightSqlLoginValue` (`DbDataBuild/docs/operations.md`, "Flight SQL setup").
 
 ## Direction
 

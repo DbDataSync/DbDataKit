@@ -9,11 +9,11 @@ public enum MemoryKind
     /// <summary>What the agent remembers of a person: only that person sees it, lists it, edits it and deletes it.</summary>
     Person,
 
-    /// <summary>What the agent remembers of the work (a workspace or a work item): whoever opens the work sees it.</summary>
+    /// <summary>What the agent remembers of the work (a draft or a work item): whoever opens the work sees it.</summary>
     Work,
 }
 
-/// <summary>One memory. <see cref="Person"/> is who it is about (a person memory) or who wrote it (a work memory); <see cref="WorkRef"/> names the work (a workspace or work item), null for a person memory.</summary>
+/// <summary>One memory. <see cref="Person"/> is who it is about (a person memory) or who wrote it (a work memory); <see cref="WorkRef"/> names the work (a draft or work item), null for a person memory.</summary>
 public sealed record Memory(string Id, MemoryKind Kind, string Person, string? WorkRef, string? Agent, string Text, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 /// <summary>Where memories are kept (the <c>agents</c> module in a host; <see cref="InMemoryMemoryStore"/> in a test). It does no checking: <see cref="MemoryService"/> decides who may see and change what.</summary>
@@ -92,7 +92,7 @@ public sealed class MemoryService(IMemoryStore store, TimeProvider? time = null)
     public MemoryResult Remember(string person, MemoryKind kind, string? workRef, string? agent, string text, MemorySwitches switches)
     {
         if (!switches.Allows(kind)) return new(false, $"{(kind == MemoryKind.Person ? "Person" : "Work")} memories are turned off for this agent; nothing was written.");
-        if (kind == MemoryKind.Work && string.IsNullOrEmpty(workRef)) return new(false, "There is no workspace or work item in this conversation to remember something about.");
+        if (kind == MemoryKind.Work && string.IsNullOrEmpty(workRef)) return new(false, "There is no draft or work item in this conversation to remember something about.");
         if (Refusal(text) is { } refusal) return new(false, refusal);
         var now = _time.GetUtcNow();
         var memory = new Memory(Guid.NewGuid().ToString("N")[..12], kind, person, kind == MemoryKind.Work ? workRef : null, agent, text.Trim(), now, now);

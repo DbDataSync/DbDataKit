@@ -14,7 +14,7 @@ export function viewDocumentsOf(paths: readonly string[]): { kind: ViewKind; nam
   return found.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'dashboard' ? -1 : 1))
 }
 
-const READ_ONLY = 'Saving needs the author role and is the owner of the workspace\'s.'
+const READ_ONLY = 'Saving needs the author role and is the owner of the draft\'s.'
 
 /** The documents of the draft with their findings and the buttons that start a new one; hook-free so a test draws it. */
 export function ViewDocumentsView({ documents, findings, canWrite, onEdit, onNew }: { documents: readonly { kind: ViewKind; name: string; path: string }[]; findings: readonly CheckDiagnostic[] | null; canWrite: boolean; onEdit: (kind: ViewKind, name: string) => void; onNew: (kind: ViewKind) => void }) {

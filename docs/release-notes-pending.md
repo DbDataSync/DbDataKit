@@ -2677,3 +2677,30 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **New: a Runner's lineage has a `definitions` list.** For each version a channel serves, it holds every definition of the package (a Build model, a replication mapping, an entity model) with the tables it reads and writes, named as in the graph. `GET /api/v1/lineage` on a Runner, `GET /api/lineage` on the console and the operation `lineage show` send it, and the console's Lineage page lists it under the graph. What to do: nothing; a package published before without a `nodes` section in `lineage/design.json` adds no entry until it is built and published again.
 - **New: a Gateway's lineage has a `definitions` list too.** For each version of a semantic model, an app or a dashboard or report that a channel serves, it holds the definition with what it reads and writes: a semantic model the tables of its data sources, with the columns its members use; an app the semantic models and entity models its manifest lists; a page the semantic models it queries. The Workspace's build writes each as `lineage/design.json`, sent with the version (an app's is one of its package's files). What to do: nothing; a version published before adds no entry until it is built and published again.
 - **Changed: the `nodes` section of `lineage/design.json` refuses a read or a write that is neither a table, a node nor a definition's name (`semantic-model:sales`), naming it.** What to do: nothing for a file a build wrote.
+
+## Build and Sync open their connections with the shared connection code
+
+- **Changed: a Sync connection bound by a Runner's channel takes the bound connection's TLS, timeouts and properties.** A replication set's task
+  reads the bound connection's definition as the Runner keeps it: its `tls` section, when it writes one, decides encryption and certificate checks
+  (a connection in Sync's own form still says them in its properties), its `timeouts` replace the file's, and its `properties` go over the file's.
+  What to do: a bound connection whose server has a certificate the Runner does not trust needs `tls: { verify: false }` or its `ca_file` in the
+  console's connection, not in the Sync project's file.
+- **New: a Sync replication set reads a source through the ODBC proxy.** A connection file `engine: odbc`, `access: readonly` with an
+  `odbc_proxy` section (no address or login) loads as a source; in a Runner task the Runner opens it and the set reads it a whole table at a time
+  (`BatchReload`). Outside a Runner task it cannot be opened. Before, Sync refused such a file. What to do: nothing.
+- **Changed: Build opens a DuckDB or ODBC origin with the shared providers.** An ODBC origin's string gets the connection file's TLS settings over
+  it, as a SQL Server or PostgreSQL login does (a SQL Server or PostgreSQL ODBC driver's `Encrypt`, `TrustServerCertificate` or `sslmode` in the
+  login no longer decide by themselves), and the driver's read-only attribute is asked for on a read login. What to do: an ODBC origin whose server
+  has a certificate that is not trusted needs `tls: { verify: false }` in its connection file.
+- **Changed: a Flight SQL login no longer reads its token from an environment variable or a program.** `token_env` and `token_command` are gone
+  from the Flight SQL login grammar, for Build's origins and everywhere else; a login that has either fails, naming the option. What to do:
+  write the token in the login as `token=...` and keep the login in the vault (the Runner resolves its `vault:` reference); a token that
+  expires is renewed outside the suite and written to the vault.
+
+## A move that breaks a reader is held until it is confirmed
+
+- **New: a publish, activation, switch or rollback of a Runner package that removes or retypes a column another definition reads is held with a warning naming each reader.** The Runner answers 409, code `compatibility`, with the `findings`, and the same call with `confirm_compatibility: true` goes ahead; the Runner keeps the confirmation in its audit (`runner.package.compatibility`) and in the note of the move. A publish to stage is stored with a hold naming the readers, so it waits for an administrator's activation. Every activation runs the check again, so a staged version whose reader was published while it was staged does not activate by itself: it waits behind a hold naming the reader. A version that removes a column no definition reads moves with no warning.
+- **New: the console checks a move on a Runner against the Gateway groups linked with it** (their semantic models, apps, dashboards and reports), as the person who makes it, and keeps a confirmation in its audit (`compatibility.confirm`). The console's promotions and deploys, and the tools `deploy_create` and `deploy_activate`, take `confirmCompatibility` (`confirm_compatibility`). A Gateway group that does not answer is a line of the warning, not a refusal.
+- **New: the Runner's Packages screen shows a held move's readers** in its activation, switch, rollback and Promote dialogs, with **Go ahead anyway**, and shows the hold a staged version waits behind (`hold` of a channel's `staging`).
+- **New: `POST /api/v1/definitions/integration/{name}/compatibility` on a Runner** answers what a move would change in the package's nodes and which readers it breaks, without the move (a viewer's).
+- **Changed: a slot that no channel binds names its tables in its own package**, as `<engine>://@<slot>@<package>@<deployment>/...`, so two packages that leave a slot of one name unbound are no longer joined in the lineage. The Runner's `problems` still names the unbound slot.

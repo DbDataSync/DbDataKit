@@ -17,7 +17,7 @@ public static class GitWorktrees
         try
         {
             using var repo = new Repository(repositoryRoot);
-            if (repo.Head.Tip is not { } tip) throw new GitWorktreeException("The repository has no commit yet, so there is nothing to start a workspace from.");
+            if (repo.Head.Tip is not { } tip) throw new GitWorktreeException("The repository has no commit yet, so there is nothing to start a draft from.");
             if (repo.Branches[branch] is not null) throw new GitWorktreeException($"The branch '{branch}' already exists.");
             if (Directory.Exists(path) || File.Exists(path)) throw new GitWorktreeException($"'{path}' already exists.");
             var created = repo.CreateBranch(branch, tip);
@@ -35,7 +35,7 @@ public static class GitWorktrees
         }
         catch (LibGit2SharpException ex)
         {
-            throw new GitWorktreeException($"The workspace could not be made: {ex.Message}", ex);
+            throw new GitWorktreeException($"The draft could not be made: {ex.Message}", ex);
         }
     }
 
@@ -51,7 +51,7 @@ public static class GitWorktrees
         }
         catch (LibGit2SharpException ex)
         {
-            throw new GitWorktreeException($"The workspace could not be removed: {ex.Message}", ex);
+            throw new GitWorktreeException($"The draft could not be removed: {ex.Message}", ex);
         }
     }
 

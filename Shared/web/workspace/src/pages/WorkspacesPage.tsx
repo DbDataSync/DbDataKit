@@ -184,7 +184,7 @@ function WorkspaceCard({ group, canWrite }: { group: WorkspaceGroup; canWrite: b
     mutationFn: () => workspaceApi.createWorkspace(workspace.id, name),
     onSuccess: async () => { setName(''); await client.invalidateQueries({ queryKey: ['workspace'] }) },
   })
-  const state = createState({ name, canWrite, busy: create.isPending, what: 'workspace', taken: (drafts.data ?? []).filter((w) => w.mine).map((w) => w.name) })
+  const state = createState({ name, canWrite, busy: create.isPending, what: 'draft', taken: (drafts.data ?? []).filter((w) => w.mine).map((w) => w.name) })
   const followsRemote = !!workspace.remote
   return (
     <div className="card" data-testid="ws-card" data-workspace={workspace.id}>

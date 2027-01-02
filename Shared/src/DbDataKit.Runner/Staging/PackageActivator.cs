@@ -22,6 +22,13 @@ public sealed class ActivationOptions
     public string Service { get; init; } = "runner";
 
     public ILogger? Logger { get; init; }
+
+    /// <summary>
+    /// The compatibility check of an automatic activation: for the package, the channel and the staged version, the warning naming the readers it breaks, or null when it breaks none. A warning holds the version behind it
+    /// for a person's confirmation in place of activating it. Null: an automatic activation is not checked.
+    /// Design: docs/publishing.md#a-move-that-breaks-a-reader
+    /// </summary>
+    public Func<string, string, int, string?>? CompatibilityWarning { get; init; }
 }
 
 /// <summary>Who asks for an activation and on what terms.</summary>
@@ -70,7 +77,7 @@ public sealed record ActivationOutcome(ActivationState State, int? Version, IRea
 /// <param name="Actor">Who: a person, or <c>runner:&lt;instance&gt;</c> for an automatic activation.</param>
 /// <param name="Live">The ids of the live instances (the group, as the caller reads it).</param>
 /// <param name="ConfirmLosses">True when an administrator confirmed the losses the dry run listed.</param>
-/// <param name="Reason">An administrator's words for activating anyway.</param>
+/// <param name="Reason">An administrator's words kept in the note of the move: why an activation goes ahead anyway, or the compatibility warning the administrator confirmed.</param>
 /// <param name="ExpectedVersion">The version the channel has active, as the caller saw it; null does not check.</param>
 public sealed record ActivationRequest(ActivationMode Mode, string Actor, IReadOnlyCollection<string> Live, bool ConfirmLosses = false, string? Reason = null, int? ExpectedVersion = null);
 
@@ -145,6 +152,14 @@ public sealed class PackageActivator
             }
         }
 
+        // the readers are checked again once a version would serve by itself: one published while the version was staged holds it for a person's confirmation
+        if (request.Mode == ActivationMode.Automatic && _options.CompatibilityWarning?.Invoke(name, channel, staged) is { } warning)
+        {
+            var reason = warning + " An administrator's activation with confirm_compatibility: true serves it";
+            _publisher.HoldStaged(Kind, name, channel, staged, reason, request.Actor);
+            return new ActivationOutcome(ActivationState.Held, null, losses, [], $"Version {staged} of '{name}' waits for an administrator to activate it: {reason}.");
+        }
+
         var busy = await WaitForRunsAsync(name, channel, request.Actor, ct).ConfigureAwait(false);
         if (busy.Count > 0)
             return new ActivationOutcome(ActivationState.WaitingForRuns, null, losses, busy, $"Version {staged} of '{name}' waits for the runs in flight of {string.Join(", ", busy.Select(b => $"'{b}'"))}; it is tried again.");
@@ -205,7 +220,7 @@ public sealed class PackageActivator
             return new ActivationOutcome(ActivationState.WaitingForRuns, null, losses, busy, $"Switching '{name}' waits for the runs in flight of {string.Join(", ", busy.Select(b => $"'{b}'"))}.");
         try
         {
-            var switched = await Task.Run(() => _publisher.Switch(Kind, name, version, request.Actor, channel, request.ExpectedVersion, change => ApplyMigration(change, previous, next, plans, request.Actor), losses.Count > 0 ? $"confirmed losses: {string.Join("; ", losses)}" : null), ct).ConfigureAwait(false);
+            var switched = await Task.Run(() => _publisher.Switch(Kind, name, version, request.Actor, channel, request.ExpectedVersion, change => ApplyMigration(change, previous, next, plans, request.Actor), Note(request.Reason, losses.Count > 0 ? $"confirmed losses: {string.Join("; ", losses)}" : null)), ct).ConfigureAwait(false);
             return new ActivationOutcome(ActivationState.Activated, switched.Version, losses, [], $"Version {switched.Version} of '{name}' is active.");
         }
         finally
@@ -247,7 +262,7 @@ public sealed class PackageActivator
                     _projections.Replace(change.Connection, change.Transaction, name, channel, ProjectionDocuments.RowsOf(back, target.ToString(CultureInfo.InvariantCulture)));
                 }
                 else ApplyMigration(change, left, back, plans, request.Actor);
-            }, hasHistory ? "progress restored from the history of the migration" : null), ct).ConfigureAwait(false);
+            }, Note(request.Reason, hasHistory ? "progress restored from the history of the migration" : null)), ct).ConfigureAwait(false);
             return new ActivationOutcome(ActivationState.Activated, rolled.Version, losses, [], hasHistory ? $"Version {rolled.Version} of '{name}' is active again; {restored} value(s) of its progress were put back." : $"Version {rolled.Version} of '{name}' is active again.");
         }
         finally
@@ -255,6 +270,10 @@ public sealed class PackageActivator
             ReleaseHolds(name, channel, request.Actor);
         }
     }
+
+    // the note of a switch or a rollback: the administrator's words, then what the move itself says; null when neither says anything
+    private static string? Note(string? reason, string? said) =>
+        string.Join("; ", new[] { string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), said }.Where(n => n is not null)) is { Length: > 0 } note ? note : null;
 
     // ---- the transaction
 

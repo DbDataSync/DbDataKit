@@ -42,11 +42,14 @@ public class FlightSqlLoginValueTests
     }
 
     [Fact]
-    public void A_token_from_a_program_or_the_environment_is_read_but_the_provider_refuses_it()
+    public void A_token_from_a_program_or_the_environment_is_refused_naming_the_option()
     {
-        Assert.True(FlightSqlLoginValue.Parse("grpc://h:1;token_command={az account get-access-token}").TokenFromOutside);
-        Assert.True(FlightSqlLoginValue.Parse("grpc://h:1;token_env=T").TokenFromOutside);
-        Assert.False(FlightSqlLoginValue.Parse("grpc://h:1;token=t").TokenFromOutside);
+        foreach (var (value, option) in new[] { ("grpc://h:1;token_command={az account get-access-token}", "token_command"), ("grpc://h:1;token_env=T", "token_env") })
+        {
+            var ex = Assert.Throws<FlightSqlLoginValueException>(() => FlightSqlLoginValue.Parse(value));
+            Assert.Contains($"'{option}'", ex.Message);
+            Assert.DoesNotContain("get-access-token", ex.Message);
+        }
 
         var provider = new FlightSqlProvider();
         foreach (var value in new[] { "grpc://h:1;token_command=x", "grpc://h:1;token_env=T" })

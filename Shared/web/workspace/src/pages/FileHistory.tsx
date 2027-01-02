@@ -26,7 +26,7 @@ export function FileHistoryView({ commits, loading, chosen, earlier, loadingText
           <div style={{ marginTop: 8 }}>
             <div className="hint">{earlier === current ? 'The editor already has this text.' : 'On the left that commit\'s text, on the right the text in the editor.'}</div>
             <div data-testid="wsp-file-history-diff"><DiffViewer before={earlier} after={current} language={languageOf(path)} height={260} testId="wsp-file-history-diff-editor" /></div>
-            <button type="button" className="btn btn-primary" style={{ marginTop: 6 }} disabled={!canRestore || earlier === current} title={canRestore ? undefined : 'Only the owner of the workspace, with the author role, edits it.'} data-testid="wsp-file-history-restore" onClick={onRestore}>Put this text into the editor</button>
+            <button type="button" className="btn btn-primary" style={{ marginTop: 6 }} disabled={!canRestore || earlier === current} title={canRestore ? undefined : 'Only the owner of the draft, with the author role, edits it.'} data-testid="wsp-file-history-restore" onClick={onRestore}>Put this text into the editor</button>
           </div>
         )}
       </div>

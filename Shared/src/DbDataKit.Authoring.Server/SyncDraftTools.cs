@@ -61,7 +61,7 @@ public sealed partial class SyncProjectKind : ISyncDraftTools
     public Task<DraftToolResult> ProvisioningPlanAsync(string root, string replication, IReadOnlyDictionary<string, CachedProvisioningPlan.SourceSettings>? sources, CancellationToken cancellationToken)
     {
         var path = Path.Combine(root, CatalogCache.FileName);
-        if (!File.Exists(path)) return Task.FromResult(Refused(root, $"{CatalogCache.FileName} is not in the draft: refresh the catalog cache of the project first (the Catalog tab of the workspace)."));
+        if (!File.Exists(path)) return Task.FromResult(Refused(root, $"{CatalogCache.FileName} is not in the draft: refresh the catalog cache of the project first (the Catalog tab of the draft)."));
         var load = CatalogCache.Load(File.ReadAllText(path), CatalogCache.FileName);
         if (!load.Ok)
             return Task.FromResult(new DraftToolResult(false, [.. load.Diagnostics.Select(d => new ProjectDiagnostic("error", "DBD-WS-SYNC", $"{d.Code}: {d.Message}", CatalogCache.FileName, d.Line))], null));

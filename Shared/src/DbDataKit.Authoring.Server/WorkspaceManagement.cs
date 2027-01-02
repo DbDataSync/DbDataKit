@@ -73,7 +73,7 @@ public static class WorkspaceManagement
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log($"The record of '{change.Kind}' on workspace {change.Workspace.Project}/{change.Workspace.Id} could not be written: {ex.Message}");
+            log($"The record of '{change.Kind}' on draft {change.Workspace.Project}/{change.Workspace.Id} could not be written: {ex.Message}");
         }
     };
 

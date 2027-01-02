@@ -74,13 +74,13 @@ internal sealed class FlightSqlRowSource : IRowSource, IMetadataCatalog, IServer
     public static async Task<FlightSqlRowSource> ConnectAsync(string loginValue, CancellationToken ct)
     {
         var login = FlightSqlLogin.Parse(loginValue);
-        var token = await login.ResolveTokenAsync(ct);
+        var token = login.Token;
         var timeout = TimeSpan.FromSeconds(DefaultTimeoutSeconds);
         var settings = new FlightSqlSettings(
             login.Address, token != null ? FlightSqlAuthMethod.Bearer : login.User != null ? FlightSqlAuthMethod.Basic : FlightSqlAuthMethod.None,
             login.User, token ?? login.Password, login.TlsSkipVerify, Catalog: null, ConnectTimeout: timeout, CommandTimeout: timeout, FlightSqlParameterMode.Prepared,
             CaFile: login.Tls && !login.TlsSkipVerify ? login.CaFile : null, Headers: login.Headers.Select(h => new KeyValuePair<string, string>(h.Name, h.Value)).ToList());
-        var connection = new FlightSqlConnection(settings, value => throw new NotSupportedException("A copy's origin binds its values; it never writes them into the text."));
+        var connection = (FlightSqlConnection)FlightSqlProvider.Create(settings, value => throw new NotSupportedException("A copy's origin binds its values; it never writes them into the text."));
         try
         {
             try { await connection.OpenAsync(ct); }
