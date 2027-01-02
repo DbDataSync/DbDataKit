@@ -461,7 +461,7 @@ A server joins the console with a single-use token from `sudo dbdatakit console 
 ([install.md](install.md#joining-the-console)). After the join:
 
 - The console's `instances.yaml` holds the server's id, address, kind, group and ceiling. Its state holds the group's first instance.
-- The server's `trust/` folder holds the suite's root, its suite certificate (which carries its ceiling), the console's address and its links (`links.json`); the policy it
+- The server's `trust/` folder holds the suite's root, its suite certificate, the console's address and its links (`links.json`); the policy it
   fetches next names the suite's publisher keys, and each token the console sends carries its management key, signed by the suite's policy key
   ([suite-trust.md](suite-trust.md#the-consoles-management-key)). A token's own value is kept nowhere.
 

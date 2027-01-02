@@ -27,7 +27,7 @@ public sealed class HostSuiteKeysTests : IDisposable
     private async Task<string> KeepAsync(SuiteTrustFolder folder)
     {
         using var key = SuiteCredential.NewKey();
-        using var certificate = authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "h-1"), ["m1.example.com"], [], Now);
+        using var certificate = authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "h-1"), ["m1.example.com"], Now);
         await folder.KeepAsync(key, certificate, authority.Issuing, authority.Root, TestContext.Current.CancellationToken);
         return certificate.Thumbprint;
     }

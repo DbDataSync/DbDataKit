@@ -592,6 +592,27 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         return Task.FromResult(new SlotBindingReply { Bound = connection is not null, Connection = connection ?? "" });
     });
 
+    public override Task<StartTaskReply> StartTask(StartTaskRequest request, ServerCallContext context) => Guard(async () =>
+    {
+        var session = Started(context);
+        var own = session.Grant.Start.Task;
+        if (string.IsNullOrWhiteSpace(request.Package) || string.IsNullOrWhiteSpace(request.Task)) throw Refuse(StatusCode.InvalidArgument, "Name the package and the task to start.");
+        // author code in the sandbox reaches nothing but its hosted connections: it starts no run, whatever its package's files say
+        if (session.Grant.Hosted)
+            throw Refuse(StatusCode.PermissionDenied, $"{own} runs in the sandbox, where a run cannot start another task, so {request.Package}/{own.Channel}/{request.Task} was not started.");
+        var starter = session.Grant.Starter ?? throw Refuse(StatusCode.FailedPrecondition, $"This runner starts no task for {own}, so {request.Package}/{own.Channel}/{request.Task} was not started.");
+        void Note(string line) => session.Backend.Log("Information", line, null);
+        try
+        {
+            var ended = await starter.StartAsync(request.Package, request.Task, request.Inputs, Note, context.CancellationToken).ConfigureAwait(false);
+            return new StartTaskReply { RunId = ended.RunId.ToString("D"), Outcome = ended.Outcome, Succeeded = ended.Succeeded, Failure = ended.Failure ?? "" };
+        }
+        catch (TaskStartRefusedException ex)
+        {
+            throw Refuse(StatusCode.PermissionDenied, ex.Message);
+        }
+    });
+
     public override Task<ResolveConnectionReply> ResolveConnection(ResolveConnectionRequest request, ServerCallContext context) => Guard(async () =>
     {
         var session = Started(context);

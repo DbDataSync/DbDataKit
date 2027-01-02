@@ -33,7 +33,8 @@ the Workspace gives the link. A project without a remote is merged in the Worksp
 ## Workspaces and projects
 
 A **workspace** is a git repository the server hosts. A **project** is a folder in it with a kind, and the file `workspace.yaml` at the
-repository's root lists them (format `workspace/1`, read by `WorkspaceLayout` in `DbDataKit.Authoring`):
+repository's root lists them (format `workspace/1`, read by `WorkspaceLayout` in `DbDataKit.Authoring`), with the workspace's release files
+([Releases](#releases)):
 
 ```yaml
 schema: workspace/1
@@ -120,6 +121,79 @@ that way, and each project's page stays where its kind's tabs are.
 Example: Ada opens `ada-fix` of `sales` and lands on `/sales/<draft>`, which lists `models` and `portal`. She opens `models`, adds
 `models/NOTES.md`, goes back to the draft's page through **Commit and merge them together**, opens `portal` and edits `apps/portal/app.yaml`. On the
 draft's page the Changes tab lists `models/NOTES.md` under `models` and `apps/portal/app.yaml` under `portal`, and one commit takes both.
+
+## Releases
+
+A **release** is a set of a workspace's projects that is deployed as one, under one version number. Each release is a file in the workspace's
+repository (format `release/1`, read by `ReleaseFile` in `DbDataKit.Releases`), and the workspace file lists the release files under `releases:`:
+
+```yaml
+schema: workspace/1
+projects:
+  models: {kind: build, path: models}
+  masterdata: {kind: store, path: masterdata}
+  billing: {kind: app, path: apps/billing}
+  portal: {kind: app, path: apps/portal}
+releases:
+  - releases/sales.release.yaml
+```
+
+The release file says which projects the release includes, which service groups and connections a deployment of it must name, and what it lets other
+releases use:
+
+```yaml
+schema: release/1
+name: sales
+version: 2.3.0                  # written by the cut
+includes: [models, masterdata, billing, portal]
+targets:                        # the service groups a deployment names
+  public: {kind: gateway}
+  jobs: {kind: runner}
+parameters:                     # the connections a deployment names
+  warehouse: {kind: connection}
+  crm: {kind: connection}
+needs:                          # written by the cut
+  customers:
+    kind: build-model
+    from: reference-data/reference-data@2.2.0
+    offer: customers
+    reads: {id: BIGINT, name: VARCHAR, region: VARCHAR}
+offers:                         # written by hand
+  orders: {kind: build-model, project: models, model: sales.orders, columns: [id, customer_id, total, ordered_at]}
+```
+
+What each section holds:
+
+- `name`: the release's name, unique in the workspace: lower-case letters, digits and `-`, at most 40.
+- `version`: three numbers, such as `2.3.0`. A person does not write it: cutting the release writes it.
+- `includes`: the names of the workspace's projects in the release, at least one. Each must be a project of the workspace file.
+- `targets`: each service group a deployment must name, with its kind, `gateway` or `runner`.
+- `parameters`: each value a deployment must fill, with its kind. The one kind is `connection`. A table is not a parameter: a definition names
+  its tables by logical name, and the deployment gives their physical names.
+- `needs`: each definition or table the release reads and does not contain. Cutting the release writes this section. A need has its kind, the
+  columns or members the release reads with their types (`reads`), and, when the cut knows them, the cut release that offers it
+  (`from: release@version`, or `workspace/release@version` for another workspace) and that release's offer.
+- `offers`: each definition the release lets other releases use, written by hand: its kind, the included project that holds it, its name in that
+  project (`model`) and the columns it offers.
+
+A need's and an offer's kind is one of `build-model`, `sync-mapping`, `entity-model`, `semantic-model`, `integration-task` and `app`
+(`ReleaseKinds`). Names under `targets`, `parameters`, `needs` and `offers` are lower-case letters, digits, `-` and `_`, at most 64.
+
+Cutting a release writes `version` and `needs` into the release file in one commit and tags that commit. A release cut in another repository, such
+as the upstream repository a workspace follows, is a tag there: the workspace takes it as it is, or validates it. A validation that passes makes no
+commit. A validation that fails is fixed upstream, where the release is cut again.
+
+The reader is strict, and each problem names the file and the line:
+
+- An unknown key, a key written twice and a name listed twice fail: `sales.release.yaml:6: Key `jobs` appears more than once in this mapping.`
+- A project in `includes` that the workspace file does not list fails: `sales.release.yaml:3: 'ledger' is not a project of the workspace file;
+  it lists billing, masterdata, models, portal.`
+- A kind outside its list fails: `sales.release.yaml:5: 'table' is not a kind of parameter: one of connection.`
+- An offer of a project the release does not include fails, naming the offer and the project.
+- A path under `releases:` with no file fails naming the workspace file and its line: `workspace.yaml:6: the release file
+  'releases/gone.release.yaml' does not exist; add it, or take its line out of 'releases:'.` The workspace itself still reads: the server reads the
+  release files only when it works with releases (`WorkspaceLayout.ReadReleases`).
+- Two release files with the same `name` fail, naming both files.
 
 ## A project that follows a git remote
 
