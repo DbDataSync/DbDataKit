@@ -44,7 +44,7 @@ The Runs, Provisioning and Deploy tabs of a Workspace project run the newest dep
 
 ### A stable id for each channel
 
-Answered by the owner (RELEASES-P13): state tables carry a stable channel id and the files people edit carry the name; if renames cause more
+The owner decided that state tables carry a stable channel id and the files people edit carry the name; if renames cause more
 trouble, channel renames are disabled. The state part is built: the `definitions` module keys what a group serves by deployment, and a channel's
 id is in `definition_channel` with its name as a label (`docs/publishing.md`, "Deployments and the channel id"). What is left, a rename on the
 Channels page reaching every group and rewriting the console's own files in the same commit, is RELEASES-37.
