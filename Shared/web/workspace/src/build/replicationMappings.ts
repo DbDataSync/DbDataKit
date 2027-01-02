@@ -1,4 +1,5 @@
 import { parseYaml, removeAt, setAt } from '@dbdatakit/shell'
+import { PROJECT_KIND } from '../projectKinds'
 
 /**
  * A mapped model may name the replication mapping of a Sync project of its workspace that writes its table (`replication: <sync project>/<replication>/<mapping>`); the model then takes its name, columns and grain
@@ -15,7 +16,7 @@ export function syncProjectsOf(workspaceYaml: string): { name: string; path: str
   const projects = root?.projects
   if (typeof projects !== 'object' || projects === null || Array.isArray(projects)) return []
   return Object.entries(projects as Record<string, unknown>)
-    .filter(([, p]) => typeof p === 'object' && p !== null && (p as { kind?: unknown }).kind === 'sync' && typeof (p as { path?: unknown }).path === 'string')
+    .filter(([, p]) => typeof p === 'object' && p !== null && (p as { kind?: unknown }).kind === PROJECT_KIND.sync && typeof (p as { path?: unknown }).path === 'string')
     .map(([name, p]) => ({ name, path: (p as { path: string }).path }))
 }
 
