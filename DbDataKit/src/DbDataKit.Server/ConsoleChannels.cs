@@ -21,7 +21,7 @@ public sealed record ChannelsShowInput;
 /// <summary>The input of <c>channels set</c>.</summary>
 public sealed record ChannelsSetInput(
     [property: Description("Every channel of the install's lifecycle, in the order the screens list them; at least one is of kind production.")] IReadOnlyList<ChannelEntry> Channels,
-    [property: Description("True to save a list that leaves out a channel the list holds now (a rename leaves out the old name). Without it such a save is not made: the answer is a warning, code 'confirm', naming each channel and what stays stored under it.")] bool ConfirmLeaving = false);
+    [property: Description("True to save a list that leaves out a channel the list holds now. Without it such a save is not made: the answer is a warning, code 'confirm', naming each channel and what stays stored under it.")] bool ConfirmLeaving = false);
 
 /// <summary>The install's lifecycle as the console holds it.</summary>
 public sealed record ChannelsShown(
@@ -40,8 +40,9 @@ public sealed record ChannelsShown(
 /// naming it, and saving the Channels page writes the lifecycle and deletes it.
 /// </para>
 /// <para>
-/// A save that leaves out a channel of the list as it is now (a removal, or a rename, which is a removal and an addition) waits for the person's confirmation:
-/// what the Gateways and Runners hold under that name stays under it (<see cref="LeavingWarning"/>).
+/// A channel cannot be renamed: the knowledge and agents tables and a Gateway's app instances name a channel by its name. A save that leaves out a
+/// channel of the list as it is now and adds one the list does not hold is refused as a rename (<see cref="RenameRefusal"/>); a save that only adds, or only leaves out, goes on.
+/// A save that leaves out a channel waits for the person's confirmation: what the Gateways and Runners hold under that name stays under it (<see cref="LeavingWarning"/>).
 /// A save is refused, naming the group and the channel, when a Runner group serves a channel the new list leaves out (the <c>channels</c> of its
 /// <c>runner.yaml</c>): the group would stop at the next copy of its folder.
 /// </para>
@@ -88,8 +89,8 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
     /// <summary>
     /// Stores <paramref name="channels"/> as the install's lifecycle, deletes the retired <c>channels.yaml</c> when the repository holds it, writes the copy
     /// into each Gateway's and Runner's configuration folder, and commits them in the name of <paramref name="actor"/>. Throws
-    /// <see cref="ReleaseChannelListException"/> for a list that breaks a rule, and <see cref="OperationFailedException"/> when a Runner group serves a channel
-    /// the list leaves out, or (code <c>confirm</c>, with <see cref="LeavingWarning"/> as its message) when the list leaves out a channel of the list as it is
+    /// <see cref="ReleaseChannelListException"/> for a list that breaks a rule, and <see cref="OperationFailedException"/> when the list leaves out a channel and adds
+    /// another (code <c>rename</c>, with <see cref="RenameRefusal"/> as its message), when a Runner group serves a channel the list leaves out, or (code <c>confirm</c>, with <see cref="LeavingWarning"/> as its message) when the list leaves out a channel of the list as it is
     /// now and <paramref name="confirmLeaving"/> is false.
     /// </summary>
     public ReleaseChannelList Save(IReadOnlyList<ChannelEntry> channels, ConfigActor? actor = null, bool confirmLeaving = false)
@@ -99,6 +100,9 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
             (IReadOnlyList<string>?)[.. (c.MayRead ?? []).Select(r => r?.Trim() ?? "").Where(r => r.Length > 0)])), "The channels list");
         lock (_lock)
         {
+            var before = Held();
+            if (before is not null && RenameRefusal(before, list) is { } rename)
+                throw new OperationFailedException(rename) { Reason = OperationFailures.Conflict, Code = RenameCode };
             foreach (var runner in instances.All().Where(i => i.Kind == SuiteKinds.Runner))
             {
                 var groupFile = Path.Combine(config.Directory, ConsoleConfigRepository.ServersFolder.TrimEnd('/'), runner.InstanceId, DbDataKit.Runner.Api.RunnerGroupConfig.FileName);
@@ -108,7 +112,7 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
                     throw new OperationFailedException($"{served} Take the channel off the Runner group's channels first (its Server settings screen), then change the list.") { Reason = OperationFailures.Conflict, Code = "served" };
             }
             // after the refusals no confirmation can lift, so the person confirms only a save that can go on
-            if (!confirmLeaving && Held() is { } before && LeavingWarning(before, list) is { } leaving)
+            if (!confirmLeaving && before is not null && LeavingWarning(before, list) is { } leaving)
                 throw new OperationFailedException(leaving) { Reason = OperationFailures.Conflict, Code = ConfirmCode };
             var written = WriteOwn(list);
             written.AddRange(WriteCopies());
@@ -134,9 +138,31 @@ public sealed class ConsoleChannels(ConsoleConfigRepository config, ConsoleInsta
     /// <summary>The code of the warning a save that leaves out a channel answers: nothing is saved until the call is made again with the confirmation.</summary>
     public const string ConfirmCode = "confirm";
 
+    /// <summary>The code of the refusal of a save that leaves out a channel and adds another: a channel cannot be renamed.</summary>
+    public const string RenameCode = "rename";
+
+    /// <summary>
+    /// Why a save of <paramref name="after"/> is refused as a rename, or null when it only adds channels to <paramref name="before"/>, only leaves channels out, or neither:
+    /// the channels it leaves out and the ones it adds, and the three steps that put the new channel in the old one's place.
+    /// Design: docs/publishing.md#the-lifecycle
+    /// </summary>
+    public static string? RenameRefusal(ReleaseChannelList before, ReleaseChannelList after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        var leaving = before.Names.Where(n => !after.Contains(n)).ToList();
+        var adding = after.Names.Where(n => !before.Contains(n)).ToList();
+        if (leaving.Count == 0 || adding.Count == 0) return null;
+        static string Names(List<string> names) => string.Join(", ", names.Select(n => $"'{n}'"));
+        var (old, added) = (leaving[0], adding[0]);
+        return $"The list leaves out {Names(leaving)} and adds {Names(adding)} in one save. A channel can't be renamed. To put '{added}' in place of '{old}': "
+            + $"save the list with '{added}' added; save it again without '{old}'; then move each item left under '{old}' to '{added}' "
+            + "(Move under \"Left under channels off the list\" on this page, or channel-orphan move).";
+    }
+
     /// <summary>
     /// What a save of <paramref name="after"/> leaves behind, or null when it keeps every channel of <paramref name="before"/>: each channel it leaves out, and what
-    /// stays stored under that name on the Gateways and Runners. Nothing moves to a new name, so a rename leaves all of it under the old one.
+    /// stays stored under that name on the Gateways and Runners. Nothing moves to another channel.
     /// Design: docs/publishing.md#the-lifecycle
     /// </summary>
     public static string? LeavingWarning(ReleaseChannelList before, ReleaseChannelList after)
@@ -235,7 +261,7 @@ public sealed class ConsoleChannelOperations(ConsoleChannels? channels, ConsoleC
     };
 
     public Operation<ChannelsSetInput, ChannelsShown> Set => new("channels", "set",
-        "Stores the channels of the install's lifecycle (lifecycles/default.yaml) and sends it to every Gateway and Runner; a list that leaves out a channel waits for confirm_leaving (what is stored under that name stays there), and a list with no channel of kind production, a kind that is not development, test or production, a may_read that names a channel not on the list, or one that leaves out a channel a Runner group serves is refused naming the channel",
+        "Stores the channels of the install's lifecycle (lifecycles/default.yaml) and sends it to every Gateway and Runner; a channel can't be renamed, so a list that leaves out a channel and adds another is refused (add the new channel in one save, leave the old one out in the next, then channel-orphan move); a list that leaves out a channel waits for confirm_leaving (what is stored under that name stays there), and a list with no channel of kind production, a kind that is not development, test or production, a may_read that names a channel not on the list, or one that leaves out a channel a Runner group serves is refused naming the channel",
         EffectClass.RepoFilesOnly,
         (caller, input, _) =>
         {

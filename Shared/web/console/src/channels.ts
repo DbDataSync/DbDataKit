@@ -1,17 +1,20 @@
 import { ApiError, CHANNEL_KINDS, channelNameProblem, request, type ChannelKind, type ReleaseChannel, type ReleaseChannels } from '@dbdatakit/shell'
 import { DEFINITION_KIND } from '@dbdatakit/shell'
 
-/** One row of the Channels form, as typed: the channel's name, its kind and the channels whose data it may read. */
-export interface ChannelRow { name: string; kind: ChannelKind; mayRead: string[] }
+/**
+ * One row of the Channels form, as typed: the channel's name, its kind and the channels whose data it may read. `held` marks a channel of the list the console holds,
+ * whose name the form does not let the person change: a channel can't be renamed.
+ */
+export interface ChannelRow { name: string; kind: ChannelKind; mayRead: string[]; held?: boolean }
 
-/** The form's rows for the lifecycle the console holds. */
+/** The form's rows for the lifecycle the console holds; while the file does not read, the rows are a new install's list and every name can be changed. */
 export const channelRows = (list: ReleaseChannels | undefined): ChannelRow[] =>
-  (list?.channels ?? []).map((c) => ({ name: c.name, kind: c.kind, mayRead: [...c.may_read] }))
+  (list?.channels ?? []).map((c) => ({ name: c.name, kind: c.kind, mayRead: [...c.may_read], ...(list?.problem ? {} : { held: true }) }))
 
 /** The channels of kind production the rows name, in their order. */
 export const productionNames = (rows: ChannelRow[]): string[] => rows.filter((r) => r.kind === 'production' && r.name.trim() !== '').map((r) => r.name.trim())
 
-/** The rows with row `i` renamed to `name`, and every other row's `may_read` following the new name. */
+/** The rows with the name of row `i`, a channel not yet saved, typed as `name`, and every other row's `may_read` following the name. */
 export function renameChannel(rows: ChannelRow[], i: number, name: string): ChannelRow[] {
   const old = rows[i]?.name
   return rows.map((r, j) => (j === i ? { ...r, name } : { ...r, mayRead: r.mayRead.map((m) => (m === old && old !== '' ? name : m)) }))
@@ -44,6 +47,22 @@ export function channelsProblem(rows: ChannelRow[]): string | null {
     if (bad !== undefined) return `'${row.name.trim()}' may read '${bad}', which is not another channel of the list.`
   }
   return null
+}
+
+/**
+ * Why the rows cannot be saved as one change of the list the console holds, or null: a save that leaves out a channel and adds another is a rename, and the console
+ * refuses it (code `rename`) with the same steps. Nothing is refused while the console's file does not read. Design: docs/publishing.md#the-lifecycle
+ */
+export function renameProblem(list: ReleaseChannels | undefined, rows: ChannelRow[]): string | null {
+  if (!list || list.problem) return null
+  const before = list.channels.map((c) => c.name)
+  const after = rows.map((r) => r.name.trim())
+  const leaving = before.filter((n) => !after.includes(n))
+  const adding = after.filter((n) => n !== '' && !before.includes(n))
+  if (leaving.length === 0 || adding.length === 0) return null
+  const [old, added] = [leaving[0], adding[0]]
+  return `A channel can't be renamed. To put '${added}' in place of '${old}': save the list with '${added}' added; save it again without '${old}'; `
+    + `then move each item left under '${old}' to '${added}' with Move under "Left under channels off the list".`
 }
 
 /** The body of the save: each channel with its kind and the channels it may read. */

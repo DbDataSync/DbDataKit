@@ -14,8 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// What a rename of a channel leaves behind, found and moved from the console: a Runner holds a package version and a slot binding under <c>test</c>, a Gateway holds an app
-/// version and an app instance under it; the channels list renames <c>test</c> to <c>qa</c>, and the console's list of what is left under a channel off the list names each
+/// What a channel taken off the list leaves behind, found and moved from the console: a Runner holds a package version and a slot binding under <c>test</c>, a Gateway holds an app
+/// version and an app instance under it; the channels list gets <c>qa</c> in one save and leaves out <c>test</c> in the next, and the console's list of what is left under a channel off the list names each
 /// item with its server, and moves each to <c>qa</c> through the calls each server already takes, as the signed-in person; an unsigned app version is refused by the
 /// Gateway's signature rule and removed instead.
 /// Design: docs/publishing.md#what-is-left-under-a-channel-off-the-list
@@ -96,6 +96,10 @@ public sealed class ChannelOrphansOnServersTests : IAsyncLifetime
         throw new TimeoutException($"Waited 90 s for {what}.");
     }
 
+    // qa added beside test, then the list without test (a channel can't be renamed, so the two are separate saves)
+    private static readonly object WithQa = new { channels = new object[] { new { name = "prod", kind = "production" }, new { name = "test", kind = "test", may_read = new[] { "prod" } }, new { name = "qa", kind = "test", may_read = new[] { "prod" } }, new { name = "dev", kind = "development", may_read = new[] { "prod" } } } };
+    private static readonly object WithoutTest = new { channels = new object[] { new { name = "prod", kind = "production" }, new { name = "qa", kind = "test", may_read = new[] { "prod" } }, new { name = "dev", kind = "development", may_read = new[] { "prod" } } }, confirm_leaving = true };
+
     private static JsonObject Item(JsonNode list, string server, string what, string name) =>
         Assert.Single(list["items"]!.AsArray(), i => (string?)i!["server_name"] == server && (string?)i["what"] == what && (string?)i["name"] == name)!.AsObject();
 
@@ -129,8 +133,9 @@ public sealed class ChannelOrphansOnServersTests : IAsyncLifetime
         // the test package is not written for the sandbox: version 1 promoted into prod becomes the package's version 3 there, and may run outside the sandbox in prod, where the preflight runs
         Ok(await OnServer("Plant", HttpMethod.Put, "api/v1/run-without-sandbox", new JsonObject { ["package"] = "sample", ["channel"] = "prod", ["version"] = 3, ["confirm"] = true }), "allow version 3 outside the sandbox in prod");
 
-        var renamed = new { channels = new object[] { new { name = "prod", kind = "production" }, new { name = "qa", kind = "test", may_read = new[] { "prod" } }, new { name = "dev", kind = "development", may_read = new[] { "prod" } } }, confirm_leaving = true };
-        var (saved, savedBody) = await Send(HttpMethod.Put, "/api/channels", renamed);
+        var (added, addedBody) = await Send(HttpMethod.Put, "/api/channels", WithQa);
+        Assert.True(added == HttpStatusCode.OK, addedBody?.ToJsonString());
+        var (saved, savedBody) = await Send(HttpMethod.Put, "/api/channels", WithoutTest);
         Assert.True(saved == HttpStatusCode.OK, savedBody?.ToJsonString());
         var version = await WaitAsync(async () =>
         {
@@ -170,7 +175,7 @@ public sealed class ChannelOrphansOnServersTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_renamed_channel_leaves_a_version_a_binding_and_an_app_instance_which_the_list_names_and_moves_to_the_new_name()
+    public async Task A_channel_replaced_by_another_leaves_a_version_a_binding_and_an_app_instance_which_the_list_names_and_moves_to_the_new_channel()
     {
         // the Runner: the package's slot bound in test, and version 1 served there
         var plant = console.Services.GetRequiredService<ConsoleInstances>().Registry.All().Single(i => i.Name == "Plant");
@@ -202,9 +207,10 @@ public sealed class ChannelOrphansOnServersTests : IAsyncLifetime
         Assert.Empty(before!["items"]!.AsArray());
         Assert.Empty(before["not_read"]!.AsArray());
 
-        // the rename: test leaves the list, qa joins it; the save waits for the confirmation, and then everything stays under test
-        var renamed = new { channels = new object[] { new { name = "prod", kind = "production" }, new { name = "qa", kind = "test", may_read = new[] { "prod" } }, new { name = "dev", kind = "development", may_read = new[] { "prod" } } }, confirm_leaving = true };
-        var (saved, savedBody) = await Send(HttpMethod.Put, "/api/channels", renamed);
+        // qa joins the list, then test leaves it (a channel can't be renamed): once the person confirms, everything stays under test
+        var (added, addedBody) = await Send(HttpMethod.Put, "/api/channels", WithQa);
+        Assert.True(added == HttpStatusCode.OK, addedBody?.ToJsonString());
+        var (saved, savedBody) = await Send(HttpMethod.Put, "/api/channels", WithoutTest);
         Assert.True(saved == HttpStatusCode.OK, savedBody?.ToJsonString());
 
         var (_, left) = await Send(HttpMethod.Get, "/api/channels/orphans");

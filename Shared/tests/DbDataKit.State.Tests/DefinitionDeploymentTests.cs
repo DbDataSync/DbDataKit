@@ -3,7 +3,7 @@ namespace DbDataKit.State.Tests;
 
 /// <summary>
 /// The <c>definitions</c> module keyed by deployment, with a stable id for each channel, on every engine: named deployments on one group serve their own versions, a channel's own
-/// publishes go to its implicit deployment, a rename changes only the channel's label, and a database at the layout keyed by channel gets the module's notice.
+/// publishes go to its implicit deployment, and a database at the layout keyed by channel gets the module's notice.
 /// </summary>
 public sealed class DefinitionDeploymentTests : IDisposable
 {
@@ -84,39 +84,6 @@ public sealed class DefinitionDeploymentTests : IDisposable
         Assert.Equal(["prod"], new DefinitionStore(database).ChannelsOfKind("integration"));
         var changes = new DefinitionStore(database).Changes();
         Assert.Equal([("sales-eu", "prod"), (null, "prod")], changes.Select(e => (e.Deployment, e.Channel)));
-    }
-
-    [Theory]
-    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
-    public void Renaming_a_channel_changes_its_label_and_keeps_its_versions_and_events(string engine)
-    {
-        var (publisher, database) = Open(engine);
-        var deployments = new DefinitionDeployments(database);
-        publisher.Publish(Package("sales-dw 1.0.0", "test"));
-        publisher.Publish(Package("sales-dw 1.1.0", "test"));
-        publisher.Status.Report("runner-1", "integration", "sales-dw", "test", 2, InstanceStates.Active);
-        deployments.Register("sales-test", "test", "ana");
-        var id = deployments.Channels().Single().Id;
-
-        Assert.True(deployments.RenameChannel("test", "qa", "ana"));
-
-        Assert.Equal(new DefinitionChannel(id, "default", "qa"), deployments.Channels().Single());
-        Assert.Equal(new DefinitionHead("integration", "sales-dw", "qa", 2, 1, null), publisher.Head("integration", "sales-dw", "qa"));
-        Assert.Null(publisher.Head("integration", "sales-dw", "test"));
-        Assert.Equal(["qa", "qa"], publisher.EventsOf("integration", "sales-dw").Select(e => e.Channel));
-        Assert.Equal("qa", Assert.Single(publisher.Status.List("integration", "sales-dw", "qa")).Channel);
-        Assert.Equal("qa", deployments.Find("sales-test")!.Channel);
-
-        // a later publish under the new name goes on under the same channel
-        publisher.Publish(Package("sales-dw 1.2.0", "qa"));
-        Assert.Equal(3, publisher.EventsOf("integration", "sales-dw").Count);
-        Assert.Equal(id, deployments.Channels().Single().Id);
-
-        // nothing held under the old name: nothing to rename; a name another channel holds is refused, naming it
-        Assert.False(deployments.RenameChannel("test", "uat", "ana"));
-        publisher.Publish(Package("sales-dw 1.0.0", "dev"));
-        var refused = Assert.Throws<ChannelRenameRefusedException>(() => deployments.RenameChannel("dev", "qa", "ana"));
-        Assert.Contains("'qa'", refused.Message, StringComparison.Ordinal);
     }
 
     [Theory]
