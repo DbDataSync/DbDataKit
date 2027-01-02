@@ -1357,30 +1357,34 @@
                           "type": "object",
                           "additionalProperties": false,
                           "properties": {
-                            "title": {
+                            "object": {
                               "type": "string"
                             },
-                            "command_text": {
+                            "description": {
                               "type": "string"
                             },
-                            "rationale": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "text": {
+                              "type": "string"
+                            },
+                            "risk": {
+                              "type": "string"
+                            },
+                            "reasons": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             },
                             "scope": {
                               "type": "string"
                             }
                           },
                           "required": [
-                            "title",
-                            "command_text",
-                            "rationale",
+                            "object",
+                            "description",
+                            "text",
+                            "risk",
+                            "reasons",
                             "scope"
                           ]
                         }
@@ -1422,30 +1426,34 @@
                           "type": "object",
                           "additionalProperties": false,
                           "properties": {
-                            "title": {
+                            "object": {
                               "type": "string"
                             },
-                            "command_text": {
+                            "description": {
                               "type": "string"
                             },
-                            "rationale": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "text": {
+                              "type": "string"
+                            },
+                            "risk": {
+                              "type": "string"
+                            },
+                            "reasons": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             },
                             "scope": {
                               "type": "string"
                             }
                           },
                           "required": [
-                            "title",
-                            "command_text",
-                            "rationale",
+                            "object",
+                            "description",
+                            "text",
+                            "risk",
+                            "reasons",
                             "scope"
                           ]
                         }
@@ -1598,30 +1606,34 @@
                           "type": "object",
                           "additionalProperties": false,
                           "properties": {
-                            "title": {
+                            "object": {
                               "type": "string"
                             },
-                            "command_text": {
+                            "description": {
                               "type": "string"
                             },
-                            "rationale": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "text": {
+                              "type": "string"
+                            },
+                            "risk": {
+                              "type": "string"
+                            },
+                            "reasons": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             },
                             "scope": {
                               "type": "string"
                             }
                           },
                           "required": [
-                            "title",
-                            "command_text",
-                            "rationale",
+                            "object",
+                            "description",
+                            "text",
+                            "risk",
+                            "reasons",
                             "scope"
                           ]
                         }
@@ -1663,30 +1675,34 @@
                           "type": "object",
                           "additionalProperties": false,
                           "properties": {
-                            "title": {
+                            "object": {
                               "type": "string"
                             },
-                            "command_text": {
+                            "description": {
                               "type": "string"
                             },
-                            "rationale": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "text": {
+                              "type": "string"
+                            },
+                            "risk": {
+                              "type": "string"
+                            },
+                            "reasons": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
                             },
                             "scope": {
                               "type": "string"
                             }
                           },
                           "required": [
-                            "title",
-                            "command_text",
-                            "rationale",
+                            "object",
+                            "description",
+                            "text",
+                            "risk",
+                            "reasons",
                             "scope"
                           ]
                         }
