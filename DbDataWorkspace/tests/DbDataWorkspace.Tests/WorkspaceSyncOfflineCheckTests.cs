@@ -437,14 +437,14 @@ public sealed class WorkspaceSyncOfflineCheckTests
         Assert.True((bool)before["ok"]!, before.ToJsonString());
         Assert.Contains(before["diagnostics"]!.AsArray(), d => (string)d!["code"]! == SyncOfflineCheck.NoCache);
 
-        // the template's mapping reads source-db's dbo.Orders (line 8 of its file); the cache knows the connection but not the table
+        // the template's mapping reads source-db's dbo.Orders (line 7 of its file); the cache knows the connection but not the table
         var cache = "schema: catalog-cache/2\ngenerated_at: 2026-11-18T10:00:00Z\nconnections:\n  source-db:\n    engine: sqlserver\n    read: {server: runners-eu, product: runner, channel: dev, at: 2026-11-18T10:00:00Z}\n    databases:\n      - {name: App, schemas: [dbo]}\n    tables:\n      - database: App\n        schema: dbo\n        name: Customers\n        kind: table\n        columns:\n          - {name: id, type: int, nullable: false, key: true}\n";
         var write = await server.AsAda(HttpMethod.Put, url + "/files/catalog-cache.yaml", new JsonObject { ["content"] = cache }.ToJsonString());
         Assert.True(write.Response.IsSuccessStatusCode);
         var after = (await server.AsAda(HttpMethod.Get, url + "/check")).Body!;
         Assert.False((bool)after["ok"]!, after.ToJsonString());
         var table = after["diagnostics"]!.AsArray().Single(d => (string)d!["code"]! == SyncOfflineCheck.Table)!;
-        Assert.Equal(("error", MappingFile, 8), ((string)table["severity"]!, (string)table["file"]!, (int)table["line"]!));
+        Assert.Equal(("error", MappingFile, 7), ((string)table["severity"]!, (string)table["file"]!, (int)table["line"]!));
         Assert.Contains("App.dbo.Orders", (string)table["message"]!);
     }
 }
