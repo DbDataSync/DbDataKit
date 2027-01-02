@@ -137,6 +137,7 @@ const table: SchemaNode = {
     filter: { description: 'A condition on the source rows.', type: 'string' },
     query: { description: 'A query instead of a table (a source only).', type: 'string' },
     allowSubquery: { type: 'boolean' },
+    name: { description: 'A source\'s value in the source column, or the name a run gives a target; absent is the connection\'s name.', type: 'string' },
   },
 }
 
@@ -150,7 +151,7 @@ export const syncMappingSchema: SchemaNode = {
     schemaVersion: { description: 'The format version of the file.', enum: [1] },
     name: { type: 'string' },
     sources: { type: 'array', description: 'The source tables.', items: table, minItems: 1 },
-    targets: { type: 'array', description: 'The target tables.', items: table, minItems: 1 },
+    targets: { type: 'array', description: 'The target tables; with several, each is written from its own position.', items: table, minItems: 1 },
     columnMappings: {
       type: 'array',
       description: 'Columns that do not simply correspond by name.',

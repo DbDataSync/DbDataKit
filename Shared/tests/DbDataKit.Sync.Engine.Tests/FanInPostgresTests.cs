@@ -163,10 +163,10 @@ public sealed class FanInPostgresTests : IAsyncLifetime
     }
 
     private string? Position(string database, string table) =>
-        _watermarks.GetWatermark(Replication, Mapping, WatermarkKey.Build(new SourceTableRef
+        _watermarks.GetWatermark(Replication, Mapping, WatermarkKey.ForPair(new SourceTableRef
         {
             ConnectionName = database == East ? "pos_e01" : "pos_w01", Database = database, Schema = "pos", Table = table,
-        }, PostgresDialect.Instance));
+        }, new TableRef { ConnectionName = "warehouse", Database = "", Schema = "warehouse", Table = "orders" }, PostgresDialect.Instance));
 
     private Task<List<string>> CountsAsync() => RowsAsync("SELECT store_id || '|' || COUNT(*) FROM warehouse.orders GROUP BY store_id ORDER BY store_id");
 

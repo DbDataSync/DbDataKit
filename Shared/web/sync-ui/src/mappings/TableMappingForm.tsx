@@ -23,6 +23,7 @@ import { pendingSteps, ProvisioningCard } from './ProvisioningCard'
 import { RelationshipsCard } from './RelationshipsCard'
 import { SourceFilterCard } from './SourceFilterCard'
 import { SourcesCard, sourcesProblems } from './SourcesCard'
+import { TargetsCard, targetsProblems } from './TargetsCard'
 import { nextMappings, suggestColumnMappings } from './suggestMappings'
 import { MappingRowsPreview } from './MappingRowsPreview'
 import { NewestPreflight } from '../replication/NewestPreflight'
@@ -144,6 +145,7 @@ export function TableMappingForm({ model, name, tab, base, afterRemove }: { mode
   // a query's columns come from describing it, so a query may be saved before any of them is mapped
   const canSave = !!resolvedSource.connectionName && sourceStated && !!resolvedTarget.connectionName && !!target.table && (querySource || mapping.columnMappings.length > 0)
     && sourcesProblems(mapping.sources, mapping.sourceColumn, task?.endpoints.source?.connectionName ?? null).length === 0
+    && (mapping.targets.length < 2 || targetsProblems(mapping.targets, task?.endpoints.target?.connectionName ?? null).length === 0)
   const shownTab = tabOrDefault(tab)
   const planned = plan.data?.data?.mappings.find((m) => m.mapping === name)
   const inferredTypes = inferred.data
@@ -168,7 +170,7 @@ export function TableMappingForm({ model, name, tab, base, afterRemove }: { mode
           )}
           {draft.canEdit && (
             <button type="button" className="btn btn-primary" disabled={!view.dirty || !canSave || draft.saving} data-testid="save-mapping-button"
-              title={canSave ? undefined : 'A mapping needs a source table or query, a target table and, for a table, at least one mapped column; several sources need a source column and a name each.'}
+              title={canSave ? undefined : 'A mapping needs a source table or query, a target table and, for a table, at least one mapped column; several sources need a source column and a name each, and each target a connection and a table.'}
               onClick={() => void run(() => draft.saveOne(view.path))}>Save mapping</button>
           )}
         </div>
@@ -196,6 +198,9 @@ export function TableMappingForm({ model, name, tab, base, afterRemove }: { mode
       <SourcesCard sources={mapping.sources.length > 0 ? mapping.sources : [source]} sourceColumn={mapping.sourceColumn} connections={model.connections}
         inheritedConnection={task?.endpoints.source?.connectionName ?? null} onChange={(next) => set({ ...mapping, ...next })}
         onMismatch={mapping.onMismatch} onMismatchChange={(onMismatch) => set({ ...mapping, onMismatch })} editable={draft.canEdit} />
+
+      <TargetsCard targets={mapping.targets.length > 0 ? mapping.targets : [target]} connections={model.connections}
+        inheritedConnection={task?.endpoints.target?.connectionName ?? null} onChange={(targets) => set({ ...mapping, targets })} editable={draft.canEdit} />
 
       {/* a mapping that was never saved is in no published version, so there is nothing of it to read yet */}
       {!view.isNew && <MappingRowsPreview replication={model.replication} mapping={name} />}

@@ -43,7 +43,10 @@ public static class CachedProvisioningPlan
             TableMappingConfig mapping;
             try { mapping = repository.LoadTableMapping(task.Name, mappingName); }
             catch (Exception ex) when (ex is ConfigValidationException or FileNotFoundException) { mappings.Add(new(mappingName, null, null, null, null, ex.Message)); continue; }
-            mappings.Add(PlanMapping(repository, task, mapping, cache, sources));
+            if (mapping.Targets.Count < 2) { mappings.Add(PlanMapping(repository, task, mapping, cache, sources)); continue; }
+            // one plan for each target of a mapping of several targets, each made from the same source
+            foreach (var target in mapping.Targets)
+                mappings.Add(PlanMapping(repository, task, mapping.WithOnlyTarget(target), cache, sources));
         }
         return new(task.Name, cache.GeneratedAt, string.Join(", ", cache.Connections.Values.Select(c => c.Read?.Server).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)), mappings);
     }
