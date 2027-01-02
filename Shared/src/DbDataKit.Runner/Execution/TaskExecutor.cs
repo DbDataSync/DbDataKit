@@ -66,7 +66,7 @@ public sealed partial class TaskExecutor : ITaskRunner
         var runId = request.RunId ?? _database.NewId();
         var runs = new RunStore(_database, _options.Service);
         var clock = Stopwatch.StartNew();
-        runs.Start(request.Task.ToString(), runId, package: request.Task.Package, packageVersion: request.PackageVersion, channel: request.Task.Channel, attempt: request.Attempt);
+        runs.Start(request.Task.ToString(), runId, package: request.Task.Package, packageVersion: request.PackageVersion, channel: request.Task.Channel, attempt: request.Attempt, parentRunId: request.ParentRunId);
 
         // plan 22a GP28: a task start is counted by the task's name, and the run is one span with its count, duration and outcome (never the failure's text or a task's output)
         HostTelemetry.TaskStarted(RunnerProduct, request.Task.Task);
@@ -171,7 +171,8 @@ public sealed partial class TaskExecutor : ITaskRunner
                 credential = given;
                 injected = new Dictionary<string, string>(injected.Concat(given.Environment), StringComparer.Ordinal);
             }
-            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service, FailureLog = _options.Logger }, lifetime, runSlots ?? _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted));
+            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service, FailureLog = _options.Logger }, lifetime, runSlots ?? _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted,
+                Starter: hosted ? null : request.Starter));
 
             var spec = BuildSpec(request, scratch, token, log, injected);
             child = ChildProcessHost.Launch(spec);

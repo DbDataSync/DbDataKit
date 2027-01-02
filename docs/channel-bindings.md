@@ -177,6 +177,29 @@ A channel can be **emptied** (`DELETE /api/v1/bindings/<channel>/integration/<pa
 
 A run can ask which connection its own channel binds a slot of another package of its group to (`SlotBinding` of the runner protocol, `Run.SlotBindingAsync(package, slot)` in `DbDataKit.Jobs`). The answer is the connection's name, or that the slot is unbound, by the rule a run's own slots follow (a read slot the channel leaves unbound answers its production channel's binding). It carries no address and no login, and a run never asks about another channel. Build's `preflight` uses it to compare the slot a model reads a replication mapping's table through with the Sync package's target slot: `sales-dw`'s `warehouse` bound to `dw-test` and `erp-sync`'s `warehouse` bound to `dw-prod` is a warning naming both (`DbDataBuild/docs/models.md`, "Reading the table a replication mapping writes").
 
+### A run starts a task of another package
+
+A run can start a task of another package its Runner group serves in the run's own channel, and wait for that run's end (`StartTask` of the runner protocol, `Run.StartTaskAsync(package, task, inputs)` in `DbDataKit.Jobs`). The answer is the started run's id, its outcome as the run history names it (`succeeded`, `failed`, `stopped`), and the failure's words when it failed. Build's refresh uses it to run the replication mappings its models read before it builds them.
+
+What a run may start comes from its own published package, never from a list an administrator writes. A Build package's `rendered/replications.json` (`build-replications/1`) records each replication mapping its models read, with the Sync package and the replication. The Runner reads that file from the calling run's version and allows one kind of start: the replication's task (it has the replication's name) with the inputs `run_all: true` and `mappings`, a JSON array of mapping names that a model of the package reads. `ReplicationStarts.Inputs(["orders"])` in `DbDataKit.Build.Models` gives those inputs.
+
+For example, the model `fct_orders` of the package `sales-dw` reads the mapping `erp-sync/erp/orders`. A run of `sales-dw` in `prod` may start `erp-sync/prod/erp` with `mappings: ["orders"]`. The Runner refuses every other start, and the run's call fails with a sentence that names both tasks and the reason:
+
+- another task or replication: `sales-dw/prod/refresh may not start erp-sync/prod/provision: none of its models reads a mapping of the replication 'provision' of the package 'erp-sync' (rendered/replications.json).`
+- a mapping no model reads: `... none of its models reads the mapping 'invoices' of the replication 'erp'; they read 'orders'.`
+- another input, such as `requests`, or no `mappings`: the sentence names the input.
+- a package or task the channel does not serve: `... the package 'erp-sync' is not served in the channel 'prod'.`
+- a run in the sandbox: `... runs in the sandbox, where a run cannot start another task, so erp-sync/prod/erp was not started.` The Runner gives the call only to a run in a process of its own (the suite's engines, and author code an administrator allowed to run unsandboxed). A run of a version written for hosted connections cannot make it, in the sandbox or in its fallback process.
+
+How the started run runs:
+
+- It is a run of the started task like any other: it takes the task's queue, run lock, retries and labels, and its checkpoints move as a scheduled pass moves them. It is queued ahead of scheduled runs, as a run another server asked for is.
+- When a run of the task is already queued or going, the start waits for that run's end and then starts its own, so what the caller reads afterwards is at least as new as the moment it asked. A run that would wait for itself (its own task, or a task whose going run started it) is refused.
+- The started run records the run that started it. The Runner's run history and `run show` name it (`parent_run`), and the run's detail on the Runner's Runs page shows it as **Started by run**. The calling run's log says which run it started and how it ended.
+- While the caller waits, the started run may take the caller's run slot: the Runner that holds the caller claims the started run past its `MaxConcurrentRuns` when no slot is free, so a Runner with one run slot runs both. Another instance of the group may claim it first, with a slot of its own.
+- Cancelling the caller cancels the started run, and so does the caller's end, however it ends, while the started run is still going.
+- A start is a link of the same chain as a trigger: the started run is one deeper than the caller, and a start past the chain depth (`TriggerOptions.MaxChainDepth`, 16) is refused, naming the depth and the limit.
+
 ### An agent's model slot on a Runner
 
 An agent a package depends on is a definition of kind `agent` on the Runner, and its model slot is bound per channel like a package's slot:

@@ -2766,3 +2766,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A Build project reads a source behind the ODBC proxy
 
 - **New: a Build project's connection file takes an `odbc_proxy` section** (`engine: odbc`, `access: readonly`, no address or login). In a Runner task the Runner opens it and the task reads its rows and its catalog (tables, columns, primary keys) through it, with parameters written `@name`; outside a Runner task opening it fails naming the connection. Before, Build refused such a file. What to do: nothing.
+
+## A Build run can start the replication mappings its models read
+
+- **New: a run on a Runner can start a task of another package in its channel and wait for its end** (the runner protocol's `StartTask`, `Run.StartTaskAsync(package, task, inputs)` in `DbDataKit.Jobs`). A Build package may start the task of a replication whose mapping one of its models reads (`rendered/replications.json`), with `run_all: true` and `mappings` naming those mappings; the Runner refuses any other start, naming the package, the task and why, and refuses a run in the sandbox. The started run names the run that started it in the run history, in `run show` (`parent_run`) and on the Runner's Runs page (**Started by run**); cancelling the caller cancels it; a Runner with one run slot runs both; a chain of starts is bounded by the trigger chain depth (`docs/channel-bindings.md`, "A run starts a task of another package"). What to do: nothing.
+- **Changed: the state module `runs` adds the column `run.parent_run_id`.** The upgrade adds it; earlier runs have none.

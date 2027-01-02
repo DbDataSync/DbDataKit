@@ -23,6 +23,7 @@
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
     <ProjectReference Include="..\DbDataKit.Files\DbDataKit.Files.csproj" />   <!-- the cache's objects by hash and the views' hard links -->
+    <ProjectReference Include="..\DbDataKit.Build.Models\DbDataKit.Build.Models.csproj" />   <!-- a Build package's record of the replication mappings its models read, which says what a run of it may start -->
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 </Project>
