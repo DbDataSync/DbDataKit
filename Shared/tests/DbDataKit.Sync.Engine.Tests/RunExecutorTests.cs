@@ -144,10 +144,10 @@ public sealed class RunExecutorTests : IDisposable
     }
 
     [Fact]
-    public async Task ExecuteWorkerAsync_WhenTableMappingHasMultipleSources_FailsThatMappingsRunOnly()
+    public void SavingAMappingOfTwoSources_WithNoSourceColumn_IsRefusedNamingWhatToDeclare()
     {
         SaveTask("crm-sync");
-        _configRepository.SaveTableMapping("crm-sync", new TableMappingConfig
+        var mapping = new TableMappingConfig
         {
             Name = "orders",
             Sources =
@@ -156,16 +156,10 @@ public sealed class RunExecutorTests : IDisposable
                 new SourceTableSpec { ConnectionName = "src2", Database = "App", Table = "Orders" },
             ],
             Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
-        }, Author);
+        };
 
-        var runId = await EnqueueAndDrainAsync("crm-sync", "orders");
-
-        // The worker itself started and drained cleanly — per-item outcomes live in TaskRuns, not the
-        // overall exit code, once work is queue-driven rather than one shared run per invocation.
-        var run = _taskRunStore.GetRun(runId);
-        Assert.NotNull(run);
-        Assert.Equal(RunStatus.Failed, run!.Status);
-        Assert.Contains("1:1 mappings", run.ErrorSummary);
+        var refused = Assert.Throws<ConfigValidationException>(() => _configRepository.SaveTableMapping("crm-sync", mapping, Author));
+        Assert.Contains("reads 2 sources into one table and declares no sourceColumn", refused.Message);
     }
 
     [Fact]

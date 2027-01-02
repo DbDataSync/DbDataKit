@@ -426,7 +426,7 @@ public static class ConfigValidation
             if (mapping.Sources.Count > 1)
                 throw new ConfigValidationException(
                     $"Table mapping '{mapping.Name}' reads {mapping.Sources.Count} sources into one table and declares no sourceColumn. " +
-                    "Declare one, such as sourceColumn: {name: source_id, type: varchar(32)}: each row carries its source's name there, and it keeps each source's rows apart.");
+                    "Declare one, such as sourceColumn: {name: source_name, type: varchar(32)}: each row carries its source's name there, and it keeps each source's rows apart.");
             return;
         }
 

@@ -2694,3 +2694,7 @@ Each item below used to get a message of its own naming what replaced it. It now
   from the Flight SQL login grammar, for Build's origins and everywhere else; a login that has either fails, naming the option. What to do:
   write the token in the login as `token=...` and keep the login in the vault (the Runner resolves its `vault:` reference); a token that
   expires is renewed outside the suite and written to the vault.
+
+## A Sync mapping reads several sources into one table
+
+- **New: a Sync table mapping may list several sources and declare a `sourceColumn`.** Each source is a connection with its own schema and table, and an optional `name` (the connection's name when left out). Every row gets its source's name in the source column, which leads the target's key; a pass of one source replaces only that source's rows, and each source keeps its own position. The sync project's mapping page has a Sources card to add and name them, and the Runner's `preview` and `try-strategy` tasks take a `source` input. A mapping of several sources with no `sourceColumn`, or with `defaultSegmenting`, is refused when it is saved, naming the mapping, and a change reader whose first pass captures a position (SQL Server change tracking or CDC, a PostgreSQL logical slot) is refused with a source column. What to do: nothing for a mapping of one source (`DbDataSync/docs/replication-concepts.md`, "Many sources into one table").

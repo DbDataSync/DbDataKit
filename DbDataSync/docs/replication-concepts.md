@@ -369,6 +369,69 @@ An operator can also trigger a sweep on demand (`Runs → Reconcile deletes…`)
 pre-filled-from-default segment picker the Backfill form uses — no reader/staging/writer choice to make,
 since the pair is always fixed.
 
+## Many sources into one table
+
+One target table can be filled from several databases that hold the same table, such as one point-of-sale database per shop. The mapping lists each
+database as a source: a connection, the schema and the table, which each database may name its own way, and a name. It also declares a **source
+column**, which the target gets as its first column:
+
+```yaml
+name: orders
+sources:
+  - name: store_east
+    connectionName: pos_east
+    schema: pos
+    table: orders
+  - name: store_west
+    connectionName: pos_west
+    schema: pos
+    table: orders_w
+sourceColumn: { name: store_id, type: varchar(10) }
+targets:
+  - connectionName: warehouse
+    schema: warehouse
+    table: orders
+columnMappings:
+  - { sourceColumn: id, targetColumn: id }
+  - { sourceColumn: amount, targetColumn: amount }
+```
+
+How a run of such a mapping works:
+
+- Each pass of the mapping reads its sources in turn, in the order they are listed. Every row read from a source gets that source's name in the
+  source column: `store_east` for the rows of `pos_east`.
+- The source column leads the target's key, so the same `id` in two shops is two rows. Provisioning creates the target with the column first,
+  `NOT NULL`, with the declared type (a text of 128 characters when the type is left out).
+- A writer that replaces a scope, such as `DeleteInsert`, replaces only the rows with the source's name. A pass of `store_west` leaves every
+  `store_east` row as it is.
+- Each source keeps its own position, keyed by its connection, schema and table, so a watermark of one shop never skips the other's changes.
+- A source that fails does not stop the others: the run logs `the source 'store_west' failed`, the other sources' passes go on, and the run ends
+  failed once they are done. The next pass of the failed source picks up from its own position.
+
+A source's name is the value of its `name`. A source with no `name` is named after its connection. Each name is used once in the mapping.
+
+A mapping of one source may declare a source column too, so that a second source can be added later without a new key.
+
+What the configuration refuses when a mapping is saved, naming the mapping:
+
+- Several sources and no `sourceColumn`.
+- A `sourceColumn` with no `columnMappings`: the columns copied are listed, and the source column is added to them.
+- A mapped column with the source column's name.
+- A `defaultSegmenting` on a mapping with a source column, because a pass of one source already replaces that source's rows.
+- Two sources with the same name.
+
+What runs only for a mapping of one source:
+
+- A reader whose first pass captures a position and loads the whole mapping (SQL Server change tracking or CDC, a PostgreSQL logical slot) is
+  refused for a mapping with a source column, at preflight and when the pass starts. Use a reader that reads each source on its own, such as
+  `Watermark` or `BatchReload`.
+- A verification check compares one source with its target, so a run of checks on a mapping of several sources fails naming the mapping.
+- Reconcile-deletes are queued for a mapping of one source.
+
+In the Workspace's sync project, the mapping's **Sources** card lists the sources past the first, with their names, and the source column. **Add a
+source** copies the last source's schema and table for the next database. The first source is edited in the source side above the card. The
+Runner's `preview` and `try-strategy` tasks read the first source; their `source` input names another one.
+
 ## Verification
 
 A **Verification** run compares a mapping's source and target using one or more checks — `RowCount`,
