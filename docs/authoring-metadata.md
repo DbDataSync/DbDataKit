@@ -778,7 +778,7 @@ Example: `models/src/orders_stats.yml` is native with `connections: [warehouse]`
 
 ## A sync project
 
-**Discovery.** On a new replication's Overview the database pickers list the cache's databases of each connection; a connection with no cache shows
+**Discovery.** On a new replication's Overview each endpoint card shows its connection's database; a connection with no cache shows
 **Refresh catalog** with the channel picker, which runs `discover`. The Table Mappings overview lists the source's cached tables; **Create mappings**
 writes a mapping file per ticked table from the cache (columns, types, key; the target's types inferred by Sync's mapping column reader over the cache).
 **Refresh** on that overview reads the connection again, on a mapping's cached-metadata card one table, each showing the difference first. **Custom

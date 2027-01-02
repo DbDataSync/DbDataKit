@@ -3,6 +3,10 @@
 Each entry says what to do about it. Add to it in the pull request that makes the change, one entry per change, without rewriting other entries; a
 release moves the entries into its notes and empties this file.
 
+## A Sync table is in its connection's database
+
+- **Breaking: a replication's endpoints and mappings no longer take `database`.** A `task.yaml` or mapping file that has it is refused, naming the file and the mapping. The database is the one the connection names (`address.database`, the `Database=` of its `connection_string`, or `extensions.sync.database`), and a SQL Server connection a replication uses must name one. A channel that binds a connection to another database now moves every table of that connection. What to do: remove each `database` line. Where a mapping read another database of the same server, add a connection slot of its own for that database, use it for that side, and bind it in each channel. A lineage id with a typed database (`engine://@slot/<database>/schema.table`) is gone with it. A change-tracking or watermark position kept under an Oracle or DuckDB table's database name starts again.
+
 ## JDBC sources are off by default
 
 - **Changed: a build of Sync leaves out the JDBC driver and its IKVM runtime.** A `driver.yaml` based on `JdbcGenericDriver` does not load, and a run on a connection that uses it fails with "the JDBC driver is not in this build". This holds for local builds, the images and the release. What to do: if you use a JDBC source, build with `-p:SkipJdbc=false` or `DBDATAKIT_TEST_SKIP_JDBC=false`.

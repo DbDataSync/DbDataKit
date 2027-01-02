@@ -104,6 +104,47 @@ public sealed class ConfigRepositoryTests : IDisposable
         Assert.Equal("App", _repository.LoadConnection("orders-db").Database);
     }
 
+    [Theory]
+    [InlineData("table-mappings/lines.yaml", "sources:", "sources[0].database")]
+    [InlineData("task.yaml", "  source:", "endpoints.source.database")]
+    public void AFileThatNamesADatabase_IsRefused_NamingTheFileAndTheSetting(string file, string after, string key)
+    {
+        _repository.SaveReplicationTask(new ReplicationTaskConfig
+        {
+            Name = "orders",
+            Scheduling = new SchedulingConfig { Mode = ScheduleMode.Periodic },
+            ChangeProcessing = new ChangeProcessingConfig
+            {
+                Reader = new ReaderConfig { Kind = "BatchReload" },
+                Cache = new CacheConfig { Kind = "StagingTable" },
+                Writer = new WriterConfig { Kind = "DeleteInsert" },
+            },
+            Endpoints = new TaskEndpoints { Source = new EndpointRef { ConnectionName = "crm-db" }, Target = new EndpointRef { ConnectionName = "orders-db" } },
+        }, Author);
+        _repository.SaveTableMapping("orders", new TableMappingConfig
+        {
+            Name = "lines",
+            Sources = [new SourceTableSpec { Table = "Lines" }],
+            Targets = [new TableSpec { Table = "Lines" }],
+        }, Author);
+        var path = Path.Combine(_configRoot, "replications", "orders", file);
+        var lines = File.ReadAllText(path).ReplaceLineEndings("\n").Split('\n').ToList();
+        var at = lines.IndexOf(after) + 1;
+        Assert.True(at > 0, string.Join('\n', lines));
+        var item = lines[at].TrimStart().StartsWith("- ", StringComparison.Ordinal);
+        var indent = new string(' ', lines[at].Length - lines[at].TrimStart().Length + (item ? 2 : 0));
+        lines.Insert(at + 1, indent + "database: production");
+        File.WriteAllText(path, string.Join('\n', lines));
+
+        var ex = Assert.Throws<ConfigValidationException>(() => file == "task.yaml"
+            ? (object)_repository.LoadReplicationTask("orders")
+            : _repository.LoadTableMapping("orders", "lines"));
+
+        Assert.Contains(file == "task.yaml" ? "Replication 'orders'" : "Table mapping 'lines", ex.Message);
+        Assert.Contains($"`{key}` is no longer a setting", ex.Message);
+        Assert.Contains("connection of its own", ex.Message);
+    }
+
     private static void CopyTree(string from, string to)
     {
         foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
