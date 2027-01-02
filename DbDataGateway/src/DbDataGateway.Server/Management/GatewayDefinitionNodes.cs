@@ -51,17 +51,42 @@ public static class GatewayDefinitionNodes
     }
 
     /// <summary>
+    /// The project and version of each semantic model production serves with a node, by the model's name: the Gateway's graph names the model it serves by that project (<see cref="LineageIdentity.SemanticModel"/>), so the graph
+    /// and <c>definitions</c> give the model one id. A file that does not read gives no project here; <see cref="Resolve"/> says why.
+    /// </summary>
+    public static IReadOnlyDictionary<string, (int Version, string Project)> ServedProjects(IEnumerable<GatewayNodeFile> files)
+    {
+        var projects = new Dictionary<string, (int Version, string Project)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files.Where(f => f.Kind == DefinitionKindNames.SemanticModel && f.Channel == ReleaseChannelNames.Production))
+        {
+            try
+            {
+                var (_, nodes) = PackageLineage.ReadDocument(file.Text, $"{PackageLineage.Path} of the semantic model {file.Name} v{file.Version}");
+                if (nodes.FirstOrDefault(n => n.Key.Kind == DefinitionKindNames.SemanticModel) is { } node) projects[file.Name] = (file.Version, node.Key.Project);
+            }
+            catch (LineageGraphException)
+            {
+                // recovery: the model is named without a project, and Resolve reports the file that does not read
+            }
+        }
+        return projects;
+    }
+
+    /// <summary>
     /// The nodes <paramref name="files"/> describe as the Gateway group serves them: each slot is the data source of the same name (<see cref="ServingSlots.DataSourceOf"/>), named as the graph names that data source's tables
     /// (<see cref="GatewayLineageGraph.ConnectionOf"/>, with <paramref name="resolve"/> reading its connection string).
     /// </summary>
     public static IReadOnlyList<DependencyNode> Served(string group, IEnumerable<GatewayNodeFile> files, IReadOnlyDictionary<string, Configuration.DataSourceOptions> dataSources, Func<string, string, string> resolve, List<string> problems) =>
         Resolve(group, files, slot => ServingSlots.DataSourceOf(slot, dataSources.Keys) is { } source ? GatewayLineageGraph.ConnectionOf(dataSources, resolve, source) : null, problems);
 
+    /// <summary>The scope a table of a slot the group has no data source for is named in (<see cref="PackageLineage.UnboundSlotHost"/>): the definition, <c>&lt;kind&gt;.&lt;name&gt;</c>, such as <c>semantic-model.sales</c>.</summary>
+    public static string UnboundScope(string kind, string name) => $"{kind}.{name}";
+
     /// <summary>
     /// The nodes the files describe, named in <paramref name="group"/>'s implicit deployment of each file's channel. A table of a slot is named by the data source <paramref name="dataSourceOfSlot"/> gives for it (the one of the slot's
-    /// name, <see cref="ServingSlots.DataSourceOf"/>). What a node reads of the Gateway by definition name (<see cref="GatewayNodes.DefinitionReference"/>) is named by the node it is: a semantic model by the node of that name in the same
-    /// channel, or by the graph's serving node of the model when no version there carries one; an entity model by the node of its model package in production, where the Gateway serves entity models. A file that cannot be read is left out and said
-    /// in <paramref name="problems"/>.
+    /// name, <see cref="ServingSlots.DataSourceOf"/>). What a node reads of the Gateway by definition name (<see cref="GatewayNodes.DefinitionReference"/>) is named by the node it is: a semantic model by the model of that name in the same
+    /// channel, whose name is unique there (<see cref="LineageIdentity.SemanticModel"/>, with no project when its version carries no node); an entity model by the node of its model package in production, where the Gateway serves entity models.
+    /// A file that cannot be read is left out and said in <paramref name="problems"/>.
     /// </summary>
     public static IReadOnlyList<DependencyNode> Resolve(string group, IEnumerable<GatewayNodeFile> files, Func<string, ConnectionDefinition?> dataSourceOfSlot, List<string> problems)
     {
@@ -73,7 +98,7 @@ public static class GatewayDefinitionNodes
             {
                 var (graph, descriptions) = PackageLineage.ReadDocument(file.Text, $"{PackageLineage.Path} of {where}");
                 var slotProblems = new List<string>();
-                var (_, nodes) = PackageLineage.ResolveNodes(graph, descriptions, dataSourceOfSlot, slotProblems, LineageIdentity.ImplicitDeployment(group, file.Channel));
+                var (_, nodes) = PackageLineage.ResolveNodes(graph, descriptions, dataSourceOfSlot, slotProblems, LineageIdentity.ImplicitDeployment(group, file.Channel), UnboundScope(file.Kind, file.Name));
                 resolved.AddRange(nodes.Select(n => (file.Channel, n)));
                 problems.AddRange(slotProblems.Select(p => $"{where}: {p}"));
             }
@@ -91,7 +116,7 @@ public static class GatewayDefinitionNodes
             if (!GatewayNodes.TryDefinitionReference(reference, out var kind, out var name)) return reference;
             return kind switch
             {
-                DefinitionKindNames.SemanticModel => semanticModels.GetValueOrDefault((channel, name)) ?? LineageIdentity.SuiteObject(LineageIdentity.ImplicitDeployment(group), kind, name),
+                DefinitionKindNames.SemanticModel => semanticModels.GetValueOrDefault((channel, name)) ?? LineageIdentity.SemanticModel(group, channel, null, name),
                 DefinitionKindNames.EntityModel => LineageIdentity.SuiteObject(LineageIdentity.ImplicitDeployment(group, ReleaseChannelNames.Production), kind, ModelPackage.NameOf(name), name),
                 _ => reference,
             };

@@ -73,12 +73,15 @@ public sealed class GatewayDefinitionNodesTests : IDisposable
 
         // what the Workspace's builds write, published as the publish API stores it: the model's and the page's node among the version's files, the app's among the files of its package
         Publish(DefinitionKindNames.SemanticModel, "sales", "{}", GatewayNodes.SemanticModel("sales-dw", "sales", Catalog(), new Dictionary<string, string>(), d => d == "dw" ? EngineNames.Postgres : null));
-        Publish(DefinitionKindNames.Page, "orders_overview", "kind: dashboard", GatewayNodes.Page("sales-dw", "orders_overview", ["Sales"]));
-        var app = GatewayNodes.App("orders-app", "orders", ["sales"], ["territories"], ["territories"]);
+        // the dashboard's widgets use a measure and an attribute of the model, typed as the catalog of its project says
+        Publish(DefinitionKindNames.Page, "orders_overview", "kind: dashboard", GatewayNodes.Page("sales-dw", "orders_overview",
+            [new DefinitionRead(DefinitionKindNames.SemanticModel, "Sales", ["orders.total", "customers.region"], new Dictionary<string, string> { ["orders.total"] = "number", ["customers.region"] = "string" })]));
+        var app = GatewayNodes.App("orders-app", "orders",
+            [new DefinitionRead(DefinitionKindNames.SemanticModel, "sales", ["orders.total"]), new DefinitionRead(DefinitionKindNames.EntityModel, "territories", null)], ["territories"]);
         var package = new AppPackage(AppManifest, new Dictionary<string, byte[]> { ["index.html"] = "<html></html>"u8.ToArray(), [PackageLineage.Path] = Encoding.UTF8.GetBytes(GatewayNodes.Write(app)) });
         Publish(DefinitionKindNames.App, "orders", package.Serialize(), null);
-        // the dashboard is served in test too, where no version of the model carries a node: its read names the graph's node of the served model
-        Publish(DefinitionKindNames.Page, "orders_overview", "kind: dashboard", GatewayNodes.Page("sales-dw", "orders_overview", ["sales"]), "test");
+        // the dashboard is served in test too, where no version of the model carries a node: its read names the model of that name in test, which has no project
+        Publish(DefinitionKindNames.Page, "orders_overview", "kind: dashboard", GatewayNodes.Page("sales-dw", "orders_overview", [new DefinitionRead(DefinitionKindNames.SemanticModel, "sales", ["orders.total"])]), "test");
         // a version published before its build wrote a node has none
         Publish(DefinitionKindNames.Page, "old_page", "kind: report", null);
 
@@ -103,8 +106,16 @@ public sealed class GatewayDefinitionNodesTests : IDisposable
         var territories = "dbdatakit://gw1~prod/entity-model/model-territories/territories";
         Assert.Equal([territories, modelId], nodes["dbdatakit://gw1~prod/app/orders-app/orders"].Node.EntityModelReads.Select(r => r.Model).Order(StringComparer.Ordinal));
         Assert.Equal([territories], nodes["dbdatakit://gw1~prod/app/orders-app/orders"].Node.EntityModelWrites.Select(w => w.Model));
-        Assert.Equal([modelId], nodes["dbdatakit://gw1~prod/page/sales-dw/orders_overview"].Node.EntityModelReads.Select(r => r.Model));
-        Assert.Equal(["dbdatakit://gw1/semantic-model/sales"], nodes["dbdatakit://gw1~test/page/sales-dw/orders_overview"].Node.EntityModelReads.Select(r => r.Model));
+        var page = Assert.Single(nodes["dbdatakit://gw1~prod/page/sales-dw/orders_overview"].Node.EntityModelReads);
+        Assert.Equal(modelId, page.Model);
+        // the members the dashboard uses, with their types, so a need of the model can be the union of its readers' members
+        Assert.Equal(["customers.region", "orders.total"], page.Attributes);
+        Assert.Equal("number", page.Types!["orders.total"]);
+        Assert.Equal(["orders.total"], Assert.Single(nodes["dbdatakit://gw1~prod/app/orders-app/orders"].Node.EntityModelReads, r => r.Model == modelId).Attributes);
+        Assert.Equal(["dbdatakit://gw1~test/semantic-model/sales"], nodes["dbdatakit://gw1~test/page/sales-dw/orders_overview"].Node.EntityModelReads.Select(r => r.Model));
+
+        // the graph names the model production serves in the project its node gives, so its serving node is this node: one model, one id
+        Assert.Equal((1, "sales-dw"), GatewayDefinitionNodes.ServedProjects(GatewayDefinitionNodes.Files(state))["sales"]);
     }
 
     [Fact]
@@ -116,7 +127,8 @@ public sealed class GatewayDefinitionNodesTests : IDisposable
             [new GatewayNodeFile("prod", DefinitionKindNames.SemanticModel, "sales", 2, GatewayNodes.Write(node)), new GatewayNodeFile("prod", DefinitionKindNames.Page, "broken", 1, "{\"schema\": \"package-lineage/9\"}")],
             Sources, Resolve, problems);
 
-        Assert.All(Assert.Single(served).Node.Reads, r => Assert.StartsWith("postgres://@lake/", r.Table, StringComparison.Ordinal));
+        // the table is named in the definition's own scope, so it joins no table of another definition whose slot is unbound too
+        Assert.All(Assert.Single(served).Node.Reads, r => Assert.StartsWith("postgres://@lake@semantic-model.sales@gw1~prod/", r.Table, StringComparison.Ordinal));
         Assert.Contains(problems, p => p.Contains("the semantic-model sales v2 on prod", StringComparison.Ordinal) && p.Contains("`lake`", StringComparison.Ordinal));
         Assert.Contains(problems, p => p.StartsWith("The lineage of the page broken v1 on prod is left out", StringComparison.Ordinal) && p.Contains("package-lineage/9", StringComparison.Ordinal));
     }

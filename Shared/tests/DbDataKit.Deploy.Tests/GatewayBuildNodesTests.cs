@@ -22,7 +22,7 @@ public sealed class GatewayBuildNodesTests : IDisposable
           {"name": "order_id", "expression": {"dialects": [{"dialect": "ANSI_SQL", "expression": "order_id"}]}},
           {"name": "amount", "expression": {"dialects": [{"dialect": "ANSI_SQL", "expression": "amount"}]}},
           {"name": "margin", "expression": {"dialects": [{"dialect": "ANSI_SQL", "expression": "amount - cost"}]}}]}],
-         "measures": {"orders.total": {"agg": "sum", "of": {"table": "fct_orders", "column": "amount"}}}}
+         "measures": {"orders.total": {"type": "number", "agg": "sum", "of": {"table": "fct_orders", "column": "amount"}}}}
         """;
 
     private const string Dashboard = "schema: page/1\nkind: report\ntitle: Orders\nwidgets:\n  total:\n    type: metric\n    label: Total\n    encodings: {value: orders.total}\n    query: {model: sales}\nlayouts:\n  - name: print\n    type: flow\n    default: true\n    sections:\n      - title: Orders\n        blocks:\n          - {widget: total}\n";
@@ -86,9 +86,9 @@ public sealed class GatewayBuildNodesTests : IDisposable
         var model = Node("semantic-model", "sales");
         Assert.Equal("""{"postgres://@warehouse/mart.fct_orders":{"columns":["amount"]}}""", model["reads"]!.ToJsonString());
         Assert.Equal("{}", model["writes"]!.ToJsonString());
-        // the page reads the model by its definition name
+        // the page reads the model by its definition name, with the member its widget uses, typed as the project's catalog declares it
         var page = Node("page", "orders_overview");
-        Assert.Equal("""{"semantic-model:sales":{"attributes":[]}}""", page["reads"]!.ToJsonString());
+        Assert.Equal("""{"semantic-model:sales":{"attributes":["orders.total"],"types":{"orders.total":"number"}}}""", page["reads"]!.ToJsonString());
     }
 
     [Fact]
@@ -115,5 +115,79 @@ public sealed class GatewayBuildNodesTests : IDisposable
         Assert.Equal(["entity-model:notes", "entity-model:territories", "semantic-model:sales"], node.EntityModelReads.Select(r => r.Model).Order(StringComparer.Ordinal));
         // an entity it may only read is not written; one it proposes changes to is written through the model's web calls
         Assert.Equal(["entity-model:notes"], node.EntityModelWrites.Select(w => w.Model));
+        // its code may ask for any member of a model it lists, and its entities are granted whole, so no read lists members
+        Assert.All(node.EntityModelReads, r => Assert.Empty(r.Attributes));
+    }
+
+    private const string Mixed = """
+        schema: page/1
+        kind: report
+        title: Orders
+        widgets:
+          total:
+            type: metric
+            label: Total
+            encodings: {value: orders.total}
+            query: {model: sales, filters: [{attribute: customers.region, operator: equals, values: [West]}]}
+          budget:
+            type: table
+            encodings: {columns: [{field: customers.region}, {field: budget.amount}]}
+            query: {mode: explicit, semantic: {model: finance, request: {measures: [budget.amount], attributes: [customers.region]}}}
+          free:
+            type: table
+            encodings: {columns: [{field: region}]}
+            query: {mode: explicit, semantic: {model: ledger, sql: "select accounts.region as region from ledger"}}
+          accounts:
+            type: table
+            encodings: {columns: [{field: id}, {field: name}]}
+            query: {mode: explicit, store: {model: crm, entity: accounts, columns: [id, name], filter: {owner: ada}}}
+        layouts:
+          - name: print
+            type: flow
+            default: true
+            sections:
+              - title: Orders
+                blocks:
+                  - {widget: total}
+                  - {widget: budget}
+                  - {widget: free}
+                  - {widget: accounts}
+        """;
+
+    [Fact]
+    public void A_page_reads_the_members_its_widgets_ask_for_and_no_members_listed_where_a_widget_writes_semantic_sql()
+    {
+        Models();
+        var loaded = DbDataKit.Views.ViewsLoader.Load(Mixed, "mixed.yaml");
+        Assert.True(GatewayBuildNodes.WritePage(_folder, "sales-dw", "mixed", Mixed), string.Join("\n", loaded.Diagnostics.Select(d => d.ToString())));
+        var node = Assert.Single(PackageLineage.ReadDocument(File.ReadAllText(Path.Combine(_folder, GatewayBuildNodes.FileOf("page", "mixed"))), "mixed").Nodes);
+        var reads = node.EntityModelReads.ToDictionary(r => r.Model);
+
+        // a derived widget's encoded field and its filter's attribute; only the project's own model has types
+        Assert.Equal(["customers.region", "orders.total"], reads["semantic-model:sales"].Attributes);
+        Assert.Equal("number", reads["semantic-model:sales"].Types!["orders.total"]);
+        // a written request's measures and attributes
+        Assert.Equal(["budget.amount", "customers.region"], reads["semantic-model:finance"].Attributes);
+        Assert.Null(reads["semantic-model:finance"].Types);
+        // semantic SQL may read any member, so none is listed
+        Assert.Empty(reads["semantic-model:ledger"].Attributes);
+        // a Store read names the Store model with the entity's columns it outputs and filters on
+        Assert.Equal(["accounts.id", "accounts.name", "accounts.owner"], reads["entity-model:crm"].Attributes);
+    }
+
+    [Fact]
+    public void An_app_of_views_alone_reads_the_members_its_dashboards_use()
+    {
+        var manifest = DbDataKit.Apps.AppManifestLoader.Load("schemaVersion: 1\nname: orders\nversion: 1.0.0\nviews: [views/orders.yaml]\nsemantic: [sales, finance]\n").Manifest!;
+        Directory.CreateDirectory(Path.Combine(_folder, "views"));
+        File.WriteAllText(Path.Combine(_folder, "views", "orders.yaml"), Dashboard);
+
+        GatewayBuildNodes.WriteApp(_folder, "orders-app", manifest);
+
+        var node = Assert.Single(PackageLineage.ReadDocument(File.ReadAllText(Path.Combine(_folder, PackageLineage.Path)), "app").Nodes);
+        var reads = node.EntityModelReads.ToDictionary(r => r.Model);
+        Assert.Equal(["orders.total"], reads["semantic-model:sales"].Attributes);
+        // a model the manifest lists and no dashboard uses lists no members
+        Assert.Empty(reads["semantic-model:finance"].Attributes);
     }
 }

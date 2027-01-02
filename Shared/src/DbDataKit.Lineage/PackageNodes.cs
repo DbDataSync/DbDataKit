@@ -18,9 +18,10 @@ public sealed record TableRead(string Table, IReadOnlyList<string> Columns);
 
 /// <summary>
 /// A node a node reads by reference, with the attributes it reads (none when nothing says which): an entity model as <c>&lt;project&gt;/entity-model:&lt;name&gt;</c>, or, in a node published to a Gateway, a semantic model or an entity model of that
-/// Gateway by its definition name, <c>semantic-model:&lt;name&gt;</c> or <c>entity-model:&lt;name&gt;</c> (<see cref="GatewayNodes.DefinitionReference"/>).
+/// Gateway by its definition name, <c>semantic-model:&lt;name&gt;</c> or <c>entity-model:&lt;name&gt;</c> (<see cref="GatewayNodes.DefinitionReference"/>). A semantic model's members are named as its catalog names them
+/// (<c>orders.total</c>, <c>customers.region</c>); <paramref name="Types"/> gives the catalog's type of each member the build knows it for (<c>number</c>, <c>string</c>), and is null or leaves a member out when it does not.
 /// </summary>
-public sealed record EntityModelRead(string Model, IReadOnlyList<string> Attributes);
+public sealed record EntityModelRead(string Model, IReadOnlyList<string> Attributes, IReadOnlyDictionary<string, string>? Types = null);
 
 /// <summary>A column of a table a node writes, with its type as the target engine names it.</summary>
 public sealed record WrittenColumn(string Name, string Type);
@@ -59,7 +60,7 @@ public sealed record DependencyNode(string Id, PackageNode Node);
 
 /// <summary>
 /// The <c>nodes</c> section of <c>package-lineage/1</c> (<see cref="PackageLineage"/>): <c>{"project": "sales-dw", "nodes": {"build-model:fct_orders": {"reads": {...}, "writes": {...}, "reports": {...}}}}</c>. A read is
-/// <c>"&lt;table id&gt;": {"columns": [...]}</c> or <c>"&lt;project&gt;/entity-model:&lt;name&gt;": {"attributes": [...]}</c>; a write is <c>"&lt;table id&gt;": {"columns": {"name": "type"}, "key": [...]}</c> or
+/// <c>"&lt;table id&gt;": {"columns": [...]}</c> or <c>"&lt;project&gt;/entity-model:&lt;name&gt;": {"attributes": [...]}</c>, with <c>"types": {"member": "type"}</c> where the build knows them; a write is <c>"&lt;table id&gt;": {"columns": {"name": "type"}, "key": [...]}</c> or
 /// <c>"&lt;project&gt;/entity-model:&lt;name&gt;": {}</c>; a node published to a Gateway names what it reads of that Gateway as <c>"&lt;kind&gt;:&lt;name&gt;"</c>. Reading is strict: another shape is a <see cref="LineageGraphException"/> saying where.
 /// </summary>
 public static class PackageNodeJson
@@ -84,7 +85,12 @@ public static class PackageNodeJson
         foreach (var read in node.Reads.OrderBy(r => r.Table, StringComparer.Ordinal))
             reads[read.Table] = new JsonObject { ["columns"] = Texts(read.Columns) };
         foreach (var read in node.EntityModelReads.OrderBy(r => r.Model, StringComparer.Ordinal))
-            reads[read.Model] = new JsonObject { ["attributes"] = Texts(read.Attributes) };
+        {
+            var body = new JsonObject { ["attributes"] = Texts(read.Attributes) };
+            if (read.Types is { Count: > 0 } types)
+                body["types"] = new JsonObject(types.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => KeyValuePair.Create(t.Key, (JsonNode?)JsonValue.Create(t.Value))));
+            reads[read.Model] = body;
+        }
         var writes = new JsonObject();
         foreach (var write in node.Writes.OrderBy(w => w.Table, StringComparer.Ordinal))
             writes[write.Table] = new JsonObject
@@ -133,7 +139,7 @@ public static class PackageNodeJson
             if (read is not JsonObject r) throw new LineageGraphException($"{where}.reads.{id} is not an object.");
             if (!IsTable(id) && !IsReference(id)) throw new LineageGraphException($"{where}.reads has `{id}`, which is neither a table (`engine://...`), a node (`<project>/<kind>:<name>` or `dbdatakit://...`) nor a definition (`<kind>:<name>`).");
             if (IsTable(id)) reads.Add(new TableRead(id, List(r, "columns", $"{where}.reads.{id}")));
-            else entityReads.Add(new EntityModelRead(id, List(r, "attributes", $"{where}.reads.{id}")));
+            else entityReads.Add(new EntityModelRead(id, List(r, "attributes", $"{where}.reads.{id}"), Types(r, $"{where}.reads.{id}")));
         }
         var writes = new List<TableWrite>();
         var entityWrites = new List<EntityModelWrite>();
@@ -166,6 +172,17 @@ public static class PackageNodeJson
 
     private static JsonObject Section(JsonObject node, string key, string where) =>
         node[key] is null ? new JsonObject() : node[key] as JsonObject ?? throw new LineageGraphException($"{where}.{key} is not an object.");
+
+    // the type of each member a read names, when the build knew it: {"orders.total": "number"}; null when there is none
+    private static IReadOnlyDictionary<string, string>? Types(JsonObject o, string where)
+    {
+        if (o["types"] is null) return null;
+        if (o["types"] is not JsonObject types) throw new LineageGraphException($"{where}.types is not an object.");
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (member, type) in types)
+            result[member] = type is JsonValue t && t.TryGetValue<string>(out var s) ? s : throw new LineageGraphException($"{where}.types.{member} is not a type name.");
+        return result;
+    }
 
     private static IReadOnlyList<string> List(JsonObject o, string key, string where)
     {

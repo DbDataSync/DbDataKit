@@ -11,10 +11,16 @@ public sealed record CatalogTable(string Name, string SourceId, string Physical,
 public sealed record CatalogMember(string Name, string Kind, string Table, string Column, string? Aggregation);
 
 /// <summary>
+/// A definition of the Gateway a node published to it reads: its kind (<c>semantic-model</c>, <c>entity-model</c>) and name, the members it uses (a semantic model's <c>orders.total</c>, a Store model's <c>territory.name</c>), or
+/// null when the build cannot tell which, and the type of each member the build knows it for.
+/// </summary>
+public sealed record DefinitionRead(string Kind, string Name, IReadOnlyList<string>? Members, IReadOnlyDictionary<string, string>? Types = null);
+
+/// <summary>
 /// The nodes of the kinds a Workspace build publishes to a Gateway group (semantic models, apps, and pages, which are dashboards and reports): each is described as a node of the dependency graph in the <c>nodes</c> section of
 /// <c>package-lineage/1</c> (<see cref="PackageNodeJson"/>), which the published version carries as <see cref="PackageLineage.Path"/>.
-/// <para>A node published to a Gateway names what it reads of the same Gateway by the definition's kind and name (<see cref="DefinitionReference"/>), as the Gateway's registry names a dependency: an app lists a semantic model by its name only, and a
-/// semantic model's name is unique in the group whatever project published it. The Gateway names each such read by the node it serves under that kind and name.</para>
+/// <para>A node published to a Gateway names what it reads of the same Gateway by the definition's kind and name (<see cref="DefinitionReference"/>), as the Gateway's registry names a dependency. A page, an app or a semantic model reads the definitions of its own channel, where a
+/// semantic model's name is unique, so the Gateway names each such read exactly: by the node of that kind and name in the reader's channel.</para>
 /// Design: docs/lineage.md#nodes-of-what-a-gateway-serves
 /// </summary>
 public static partial class GatewayNodes
@@ -74,6 +80,23 @@ public static partial class GatewayNodes
                 if (m is JsonObject measure && measure["of"] is JsonObject of && Text(of["table"]) is { } table && Text(of["column"]) is { } column)
                     members.Add(new CatalogMember(name, "measure", table, column, Text(measure["agg"])));
         return members;
+    }
+
+    /// <summary>
+    /// The type of each measure and each attribute a compiled catalog declares, by the member's name (<c>orders.total</c>: <c>number</c>, <c>customers.region</c>: <c>string</c>), as the catalog's <c>type</c> gives it.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> MemberTypes(JsonObject catalog)
+    {
+        var types = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (catalog["dimensions"] is JsonObject dimensions)
+            foreach (var (dimension, node) in dimensions)
+                if (node?["attributes"] is JsonObject attributes)
+                    foreach (var (attribute, a) in attributes)
+                        if (Text(a?["type"]) is { } type) types[$"{dimension}.{attribute}"] = type;
+        if (catalog["measures"] is JsonObject measures)
+            foreach (var (name, m) in measures)
+                if (Text(m?["type"]) is { } type) types[name] = type;
+        return types;
     }
 
     /// <summary>The catalog source a source id belongs to (<c>sqlserver_sales.fact_returns</c> is of <c>sqlserver_sales</c>).</summary>
@@ -142,25 +165,43 @@ public static partial class GatewayNodes
         return new PackageNode(new PackageNodeKey(project, DefinitionKindNames.SemanticModel, name), reads, [], NodeReports.None);
     }
 
-    /// <summary>The node of a page (a dashboard or a report): <c>page:&lt;name&gt;</c> in <paramref name="project"/>, reading each semantic model its widgets query. It writes nothing and reports nothing.</summary>
-    public static PackageNode Page(string project, string name, IEnumerable<string> semanticModels) =>
-        new(new PackageNodeKey(project, DefinitionKindNames.Page, name), [], [], NodeReports.None,
-            ReadsEntityModels: [.. References(DefinitionKindNames.SemanticModel, semanticModels).Select(r => new EntityModelRead(r, []))]);
+    /// <summary>
+    /// The node of a page (a dashboard or a report): <c>page:&lt;name&gt;</c> in <paramref name="project"/>, reading each semantic model its widgets query and each Store model a <c>store</c> query reads, with the members they use.
+    /// It writes nothing and reports nothing.
+    /// </summary>
+    public static PackageNode Page(string project, string name, IEnumerable<DefinitionRead> reads) =>
+        new(new PackageNodeKey(project, DefinitionKindNames.Page, name), [], [], NodeReports.None, ReadsEntityModels: Reads(reads));
 
     /// <summary>
-    /// The node of an app: <c>app:&lt;name&gt;</c> in <paramref name="project"/>, reading each semantic model and each entity model its manifest lists, and writing each entity model it writes, or proposes changes to, through the model's web service calls.
+    /// The node of an app: <c>app:&lt;name&gt;</c> in <paramref name="project"/>, reading each semantic model and each entity model its manifest lists, with the members it uses where its build can tell, and writing each entity model it
+    /// writes, or proposes changes to, through the model's web service calls.
     /// </summary>
-    public static PackageNode App(string project, string name, IEnumerable<string> semanticModels, IEnumerable<string> entityModels, IEnumerable<string> writtenEntityModels) =>
-        new(new PackageNodeKey(project, DefinitionKindNames.App, name), [], [], NodeReports.None,
-            ReadsEntityModels: [.. References(DefinitionKindNames.SemanticModel, semanticModels).Concat(References(DefinitionKindNames.EntityModel, entityModels)).Select(r => new EntityModelRead(r, []))],
-            WritesEntityModels: [.. References(DefinitionKindNames.EntityModel, writtenEntityModels).Select(r => new EntityModelWrite(r))]);
+    public static PackageNode App(string project, string name, IEnumerable<DefinitionRead> reads, IEnumerable<string> writtenEntityModels) =>
+        new(new PackageNodeKey(project, DefinitionKindNames.App, name), [], [], NodeReports.None, ReadsEntityModels: Reads(reads),
+            WritesEntityModels: [.. writtenEntityModels.Select(n => Lowered(DefinitionKindNames.EntityModel, n)).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+                .Select(n => new EntityModelWrite(DefinitionReference(DefinitionKindNames.EntityModel, n)))]);
+
+    // one read per definition: the union of the members each use names, none listed when any use cannot tell which, and the types known for the members listed
+    private static List<EntityModelRead> Reads(IEnumerable<DefinitionRead> reads)
+    {
+        var result = new List<EntityModelRead>();
+        foreach (var group in reads.Select(r => r with { Name = Lowered(r.Kind, r.Name) }).Where(r => r.Name.Length > 0).GroupBy(r => (r.Kind, r.Name)).OrderBy(g => DefinitionReference(g.Key.Kind, g.Key.Name), StringComparer.Ordinal))
+        {
+            IReadOnlyList<string> members = group.Any(r => r.Members is null) ? [] : [.. group.SelectMany(r => r.Members!).Where(m => m.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+            var types = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var read in group)
+                foreach (var (member, type) in read.Types ?? new Dictionary<string, string>())
+                    if (members.Contains(member, StringComparer.Ordinal)) types[member] = type;
+            result.Add(new EntityModelRead(DefinitionReference(group.Key.Kind, group.Key.Name), members, types.Count > 0 ? types : null));
+        }
+        return result;
+    }
 
     /// <summary>The file a version carries for <paramref name="node"/>: a <c>package-lineage/1</c> document with no graph and the one node.</summary>
     public static string Write(PackageNode node) => PackageLineage.Write(LineageGraph.Empty, [node]);
 
     // a semantic model's and a page's definition name is lower case (its name, lowered when published); an entity model keeps the name its file gives it
-    private static IEnumerable<string> References(string kind, IEnumerable<string> names) =>
-        names.Select(n => kind == DefinitionKindNames.EntityModel ? n.Trim() : n.Trim().ToLowerInvariant()).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(n => DefinitionReference(kind, n));
+    private static string Lowered(string kind, string name) => kind == DefinitionKindNames.EntityModel ? name.Trim() : name.Trim().ToLowerInvariant();
 
     private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 

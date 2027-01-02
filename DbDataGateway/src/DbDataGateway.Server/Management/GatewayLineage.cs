@@ -23,7 +23,8 @@ namespace DbDataGateway.Server.Management;
 /// shows the tables something used or modelled, and says so (<c>tables: used or modelled</c>).</item>
 /// <item>The <b>run summary</b> of a table (G08): <c>reads</c>, <c>last_read</c> and the readers, as properties of its node, from <see cref="TableReadStore"/>; never a record per query (those belong to the Gateway's activity, under its own retention).
 /// The names of the readers are for an administrator; anyone else gets only how many (<c>reader_count</c>).</item>
-/// <item>The semantic models the Gateway serves (G11b): a <c>serving</c> node for each (<c>dbdatakit://&lt;group&gt;/semantic-model/&lt;name&gt;</c>), a <c>semantic_member</c> node for each measure and attribute, a <c>binds</c> edge from the column
+/// <item>The semantic models the Gateway serves (G11b): a <c>serving</c> node for each, the one node of the model in the channel it is served from and the project that published it
+/// (<c>dbdatakit://&lt;group&gt;~prod/semantic-model/&lt;project&gt;/&lt;name&gt;</c>, <see cref="LineageIdentity.SemanticModel"/>), a <c>semantic_member</c> node for each measure and attribute beside it, a <c>binds</c> edge from the column
 /// it reads to the member (derived from the catalog), and a <c>serves</c> edge from each member to the model. A column that is an expression and not a name has no column node: its table is bound to the member instead, with the expression as the detail.
 /// A derived measure binds nothing (it is made of other measures) and says so by having no edge into it.</item>
 /// </list>
@@ -45,9 +46,14 @@ public static class GatewayLineageGraph
     /// <param name="reads">What statements have read (<see cref="TableReadStore.Summaries"/>).</param>
     /// <param name="readers">Whether the names of the readers are told (an administrator's call).</param>
     /// <param name="group">The Gateway group's id: the implicit deployment of every node that belongs to no channel.</param>
+    /// <param name="projectOf">The project whose build published the served version of a semantic model (the <c>project</c> of its <c>lineage/design.json</c>), or null when the version carries no node.</param>
     public static LineageGraph Design(string group, IReadOnlyDictionary<string, DataSourceOptions> dataSources, IEnumerable<SemanticModel> models, Func<string, string, string> resolve,
-        IReadOnlyList<TableReadSummary> reads, bool readers, List<string>? notes = null, IEnumerable<ServedEntityModel>? entityModels = null, IEnumerable<GatewayConsumer>? consumers = null)
+        IReadOnlyList<TableReadSummary> reads, bool readers, List<string>? notes = null, IEnumerable<ServedEntityModel>? entityModels = null, IEnumerable<GatewayConsumer>? consumers = null,
+        Func<SemanticModel, string?>? projectOf = null)
     {
+        // the Gateway serves semantic models from production: each is in that channel's implicit deployment, as the node its version carries is
+        const string servedChannel = DbDataKit.Dialect.ReleaseChannelNames.Production;
+        var servedModels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var deployment = LineageIdentity.ImplicitDeployment(group);
         var nodes = new Dictionary<string, LineageNode>(StringComparer.Ordinal);
         var edges = new List<LineageEdge>();
@@ -114,10 +120,13 @@ public static class GatewayLineageGraph
 
         foreach (var model in models.OrderBy(m => m.Name, StringComparer.Ordinal))
         {
-            var served = LineageIdentity.SuiteObject(deployment, DefinitionKindNames.SemanticModel, model.Name);
-            nodes[served] = new LineageNode(served, NodeKind.Serving, model.Name, UnknownUpstream: false,
-                new Dictionary<string, string> { ["serving"] = DefinitionKindNames.SemanticModel, ["catalog"] = model.Name, ["version"] = model.Version?.ToString(CultureInfo.InvariantCulture) ?? "configured" });
-            Bind(model, served);
+            var project = projectOf?.Invoke(model);
+            var served = LineageIdentity.SemanticModel(group, servedChannel, project, model.Name);
+            var properties = new Dictionary<string, string> { ["serving"] = DefinitionKindNames.SemanticModel, ["catalog"] = model.Name, ["version"] = model.Version?.ToString(CultureInfo.InvariantCulture) ?? "configured" };
+            if (project is not null) properties["project"] = project;
+            nodes[served] = new LineageNode(served, NodeKind.Serving, model.Name, UnknownUpstream: false, properties);
+            servedModels[model.Name] = served;
+            Bind(model, project, served);
         }
         // the entity models the Gateway serves (a Store's): their tables under the identity the Store gives them, so the two servers' graphs meet
         var entityTables = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -140,7 +149,7 @@ public static class GatewayLineageGraph
             foreach (var reference in consumer.Reads)
             {
                 var (kind, name) = reference.Split(':', 2) is [var k, var n] ? (k, n) : ("", reference);
-                if (kind == DefinitionKindNames.SemanticModel && nodes.ContainsKey(LineageIdentity.SuiteObject(deployment, DefinitionKindNames.SemanticModel, name))) sources.Add(LineageIdentity.SuiteObject(deployment, DefinitionKindNames.SemanticModel, name));
+                if (kind == DefinitionKindNames.SemanticModel && servedModels.TryGetValue(name, out var model)) sources.Add(model);
                 else if (kind == DefinitionKindNames.EntityModel && entityTables.TryGetValue(name, out var tables)) sources.AddRange(tables);
             }
             if (sources.Count == 0) continue;           // what it reads is not in this graph: nothing to draw, and no consumer node without a flow into it
@@ -149,7 +158,7 @@ public static class GatewayLineageGraph
         }
         return new LineageGraph(nodes.Values, edges);
 
-        void Bind(SemanticModel model, string served)
+        void Bind(SemanticModel model, string? project, string served)
         {
             var json = model.Catalog.Source;
             // the tables of the catalog by name: the serving source, the physical table and the columns' own names for each column
@@ -167,7 +176,7 @@ public static class GatewayLineageGraph
             {
                 if (!tables.TryGetValue(table, out var t)) return;
                 var datasetId = Dataset(t.Source, t.Schema, t.Table);
-                var memberId = LineageIdentity.SuiteObject(deployment, LineageIdentity.SemanticMemberKind, model.Name, member);
+                var memberId = LineageIdentity.SemanticMember(group, servedChannel, project, model.Name, member);
                 nodes[memberId] = new LineageNode(memberId, NodeKind.SemanticMember, $"{model.Name}: {member}", UnknownUpstream: false,
                     new Dictionary<string, string> { ["catalog"] = model.Name, ["member"] = member, ["member_kind"] = kind });
                 var ds = nodes[datasetId];
@@ -268,10 +277,11 @@ public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerabl
         if (!caller.Holds(ServerRole.Viewer) && !caller.Holds(ServerRole.Publisher)) return ManagementResult.Problem(403, "This call needs the viewer or publisher role.");
         try
         {
-            var graph = Build(caller.Holds(ServerRole.Admin), out var notes);
+            var files = Files();
+            var graph = Build(caller.Holds(ServerRole.Admin), files, out var notes);
             var body = LineageJson.Write(graph);
             body["runs"] = LineageJson.WriteRuns(GatewayLineageGraph.Runs(graph));
-            var definitions = Definitions(notes);
+            var definitions = Definitions(files, notes);
             if (definitions.Count > 0) body["definitions"] = LineageJson.WriteDefinitions(definitions);
             if (notes.Count > 0) body["problems"] = new JsonArray([.. notes.Select(n => (JsonNode)JsonValue.Create(n)!)]);
             return ManagementResult.Ok(body);
@@ -280,19 +290,26 @@ public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerabl
     }
 
     /// <summary>The graph, for the command line's and the console's use alike.</summary>
-    public LineageGraph Build(bool readers, out List<string> notes)
+    public LineageGraph Build(bool readers, out List<string> notes) => Build(readers, Files(), out notes);
+
+    // the graph with each served semantic model named in the project its version's node gives
+    private LineageGraph Build(bool readers, IReadOnlyList<GatewayNodeFile> files, out List<string> notes)
     {
         recorder.Flush();
         notes = [];
-        return GatewayLineageGraph.Design(group, options().DataSources, models(), resolve, reads.Summaries(), readers, notes, entityModels(), consumers());
+        var projects = GatewayDefinitionNodes.ServedProjects(files);
+        return GatewayLineageGraph.Design(group, options().DataSources, models(), resolve, reads.Summaries(), readers, notes, entityModels(), consumers(),
+            model => model.Version is { } version && projects.TryGetValue(model.Name, out var served) && served.Version == version ? served.Project : null);
     }
 
     /// <summary>
     /// The nodes of the semantic models, pages and apps each channel serves, from the <c>lineage/design.json</c> their active versions carry (<see cref="GatewayDefinitionNodes"/>), with each slot named by the data source of the same name.
     /// What cannot be read is said in <paramref name="notes"/>.
     /// </summary>
-    public IReadOnlyList<DependencyNode> Definitions(List<string> notes)
-    {
-        return nodeFiles is null ? [] : GatewayDefinitionNodes.Served(group, nodeFiles(), options().DataSources, resolve, notes);
-    }
+    public IReadOnlyList<DependencyNode> Definitions(List<string> notes) => Definitions(Files(), notes);
+
+    private IReadOnlyList<DependencyNode> Definitions(IReadOnlyList<GatewayNodeFile> files, List<string> notes) =>
+        files.Count == 0 ? [] : GatewayDefinitionNodes.Served(group, files, options().DataSources, resolve, notes);
+
+    private IReadOnlyList<GatewayNodeFile> Files() => nodeFiles is null ? [] : [.. nodeFiles()];
 }

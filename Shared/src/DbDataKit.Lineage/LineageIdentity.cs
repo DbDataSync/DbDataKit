@@ -89,6 +89,31 @@ public static class LineageIdentity
     /// <summary>The kind of a semantic member's node (a measure or an attribute of a semantic model), as Build's design lineage and the Gateway's graph name it.</summary>
     public const string SemanticMemberKind = "semantic";
 
+    /// <summary>
+    /// The one node of a semantic model a Gateway group serves in a channel: <c>dbdatakit://&lt;group&gt;~&lt;channel&gt;/semantic-model/&lt;project&gt;/&lt;name&gt;</c>, the project being the one whose build published the version
+    /// (the <c>project</c> of the version's <c>lineage/design.json</c>). A version that carries no node (a model set up in the Gateway's configuration, or published without a build's node) has no project:
+    /// <c>dbdatakit://&lt;group&gt;~&lt;channel&gt;/semantic-model/&lt;name&gt;</c>. The Gateway's graph and its <c>definitions</c> both name the model by it.
+    /// Design: docs/lineage.md#nodes-of-what-a-gateway-serves
+    /// </summary>
+    public static string SemanticModel(string group, string channel, string? project, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        var deployment = ImplicitDeployment(group, channel);
+        return string.IsNullOrWhiteSpace(project) ? SuiteObject(deployment, DbDataKit.State.DefinitionKindNames.SemanticModel, name) : SuiteObject(deployment, DbDataKit.State.DefinitionKindNames.SemanticModel, project, name);
+    }
+
+    /// <summary>
+    /// A measure or an attribute of a semantic model a Gateway group serves, beside the model's node (<see cref="SemanticModel"/>): <c>dbdatakit://&lt;group&gt;~&lt;channel&gt;/semantic/&lt;project&gt;/&lt;model&gt;/&lt;member&gt;</c>,
+    /// the id Build's design lineage gives the member in a Runner's channel, with the Gateway group in place of the Runner's; without a project, <c>.../semantic/&lt;model&gt;/&lt;member&gt;</c>.
+    /// </summary>
+    public static string SemanticMember(string group, string channel, string? project, string model, string member)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(channel);
+        ArgumentException.ThrowIfNullOrWhiteSpace(model);
+        var deployment = ImplicitDeployment(group, channel);
+        return string.IsNullOrWhiteSpace(project) ? SuiteObject(deployment, SemanticMemberKind, model, member) : SuiteObject(deployment, SemanticMemberKind, project, $"{model}/{member}");
+    }
+
     /// <summary>What separates the group and the channel of an implicit deployment.</summary>
     public const char ChannelSeparator = '~';
 
