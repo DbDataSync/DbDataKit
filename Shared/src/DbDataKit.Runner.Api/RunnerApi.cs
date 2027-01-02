@@ -612,6 +612,8 @@ public static class RunnerApi
             ["isolation"] = run.Isolation,
             ["isolation_label"] = run.Isolation is null ? null : RunIsolation.Label(run.Isolation),
             ["isolation_note"] = run.IsolationNote,
+            // the run that started this one and waited for it; null for a run a schedule, a trigger or a person started
+            ["parent_run"] = run.ParentRunId?.ToString(),
         };
     }
 

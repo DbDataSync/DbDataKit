@@ -49,7 +49,8 @@ public sealed partial record HostVaultRules(IReadOnlyDictionary<string, string> 
     /// secrets grants its caller's group a read of those paths in <paramref name="mount"/> (a trailing <c>*</c> takes every path that starts so), and a
     /// role takes the group's certificates made with the issuing key of the part's key list (<see cref="IssuingPem"/>). A path that is not letters,
     /// digits, <c>. _ - /</c> with an optional trailing <c>*</c> is left out and named in <paramref name="skipped"/>, so no text of the policy reaches the
-    /// cluster's rules unchecked; so is a revoked serial that is not hexadecimal. A role takes the names of the suite's trust domain
+    /// cluster's rules unchecked; so is a revoked serial that is not hexadecimal, and a rule whose caller is not a server
+    /// (<see cref="SuiteKinds.Servers"/>), so a console, a host, a vault node or a reconciler never gets a read role. A role takes the names of the suite's trust domain
     /// <paramref name="domain"/> only.
     /// </summary>
     public static HostVaultRules From(PublishedPolicy part, string domain, string zone, string mount, out IReadOnlyList<string> skipped)
@@ -63,6 +64,11 @@ public sealed partial record HostVaultRules(IReadOnlyDictionary<string, string> 
         foreach (var rule in part.Policy.Rules)
         {
             if (rule.ReadSecrets is not { } secrets) continue;
+            if (!SuiteKinds.IsServer(rule.Caller.Kind))
+            {
+                left.Add($"the rule of {rule.Caller}: a {rule.Caller.Kind} reads no secrets, only {string.Join(", ", SuiteKinds.Servers)} do");
+                continue;
+            }
             var name = NameOf(rule.Caller);
             groups[name] = rule.Caller;
             var kept = paths.TryGetValue(name, out var set) ? set : paths[name] = new SortedSet<string>(StringComparer.Ordinal);
@@ -349,7 +355,7 @@ public sealed partial class HostVaultReconciler(HostVaultSecrets secrets, Func<S
     private async Task<HostVaultRulesApplied> WriteAsync(HostVaultNodeSettings node, SuiteCredential credential, PublishedPolicy policy, HttpClient http, string token, CancellationToken cancel)
     {
         var rules = HostVaultRules.From(policy, credential.Name.Domain, node.Zone, DbDataKit.Connections.VaultSpec.DefaultMount, out var skipped);
-        foreach (var path in skipped) log.LogWarning("The OpenBao rules of the zone {Zone} leave out {Path}: a secret's path is letters, digits, . _ - and /, with a trailing * at most, and a serial is hexadecimal.", node.Zone, path);
+        foreach (var item in skipped) log.LogWarning("The OpenBao rules of the zone {Zone} leave out {Item}: a secret's path is letters, digits, . _ - and /, with a trailing * at most, a serial is hexadecimal, and only a server's rule reads secrets.", node.Zone, item);
         var mount = TrustZoneVault.CertificateMount;
         // the revocation list first, so a peer the policy revoked is refused before any rule changes; written every pass, so a list another
         // writer changed is put back

@@ -51,6 +51,13 @@ public interface IRun
     /// </summary>
     Task<string?> SlotBindingAsync(string package, string slot, CancellationToken ct);
 
+    /// <summary>
+    /// Starts the task <paramref name="task"/> of the package <paramref name="package"/> in the run's own channel and Runner group, with <paramref name="inputs"/> as text (a list is the text of its JSON array), and
+    /// returns when that run has ended. The runner allows only the starts the run's published package derives from what it depends on (a Build package: the replication mappings its models read), refuses any other naming
+    /// the package and the task, and refuses a run in the sandbox. While this run waits, the started run may take its run slot; cancelling this run cancels the started one.
+    /// </summary>
+    Task<StartedRun> StartTaskAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, CancellationToken ct);
+
     /// <summary>Says in the run's log what a dry run would have sent or written (nothing is written by this call but the log line); a job calls it where it skips a write because <see cref="DryRun"/> is true.</summary>
     void WouldDo(string what);
 
@@ -90,3 +97,6 @@ public interface IRun
     /// </summary>
     Task SaveProgressAsync(CancellationToken ct);
 }
+
+/// <summary>How a run another run started ended: the run's id (the last attempt's, when it was retried), its outcome as the run history names it (<c>succeeded</c>, <c>failed</c>, <c>stopped</c> and the others), whether it succeeded, and the failure's words when it did not.</summary>
+public sealed record StartedRun(Guid RunId, string Outcome, bool Succeeded, string? Failure);

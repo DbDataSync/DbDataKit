@@ -22698,6 +22698,13 @@
                       "null"
                     ],
                     "default": null
+                  },
+                  "parent_run": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
@@ -22814,6 +22821,13 @@
                   ]
                 },
                 "failure_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "parent_run": {
                   "type": [
                     "string",
                     "null"

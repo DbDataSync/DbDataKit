@@ -79,7 +79,7 @@ channel, the Runner's task socket).
 ### Roles
 
 Servers a console manages use one set of five roles, carried in the console token: **Viewer, Operator, Author, Approver, Admin** (`ServerRole`). A
-joined server's **ceiling**, carried in its suite certificate, caps what a token may claim; a token that claims more is refused, not trimmed. Admin holds the four other
+joined server's **ceiling**, which the signed trust policy lists for it by name, caps what a token may claim; a token that claims more is refused, not trimmed. Admin holds the four other
 roles, so a ceiling of Admin lets a token claim any of them. Author does not approve, and Approver does not author. A person's roles on a server
 are the identity home's assignments and group mappings for that server; the console's break-glass administrators hold Admin on every server,
 within the ceiling. Example: Vic holds Viewer on the console and no assignment on the Runner `runner-eu`, so the Runner's screens refuse him until an

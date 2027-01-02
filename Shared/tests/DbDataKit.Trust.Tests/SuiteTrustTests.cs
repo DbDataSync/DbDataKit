@@ -36,7 +36,7 @@ public sealed class SuiteTrustTests : IDisposable
     {
         var key = SuiteCredential.NewKey();
         var authority = by ?? _authority;
-        using var certificate = authority.Issue(SuiteCredential.Request(key), name, ["srv-1.example.com", "10.0.0.5"], ["admin"], at ?? Now);
+        using var certificate = authority.Issue(SuiteCredential.Request(key), name, ["srv-1.example.com", "10.0.0.5"], at ?? Now);
         return new SuiteCredential(key, certificate, authority.Issuing, authority.Root);
     }
 
@@ -77,13 +77,14 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_certificate_names_its_member_its_addresses_its_ceiling_and_both_uses_and_lasts_30_days_from_a_backdated_start()
+    public void A_certificate_names_its_member_and_its_addresses_alone_and_both_uses_and_lasts_30_days_from_a_backdated_start()
     {
         using var runner = Issue(SuiteName.Of(LocalSuiteIssuer.TestDomain, "runner", "eu", "runner-4f2a"));
         Assert.Equal("spiffe://suite.test/runner/eu/runner-4f2a", runner.Name.ToString());
         Assert.True(SuiteCertificates.ForClientAndServer(runner.Certificate));
         Assert.Equal(["srv-1.example.com", "10.0.0.5"], SuiteCertificates.AddressesOf(runner.Certificate));
-        Assert.Equal(["admin"], runner.Ceiling);
+        // its name is its one URI: a certificate with a second one names no peer
+        Assert.Equal(runner.Name, SuiteCertificates.NameOf(runner.Certificate));
         Assert.Equal((Now - SuiteClock.Tolerance).UtcDateTime, runner.Certificate.NotBefore.ToUniversalTime());
         Assert.Equal(Now.AddDays(30).UtcDateTime, runner.Certificate.NotAfter.ToUniversalTime());
         Assert.False(runner.RenewalDue(Now.AddDays(19)));
@@ -205,12 +206,12 @@ public sealed class SuiteTrustTests : IDisposable
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest("CN=x", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSigningRequest();
-        Assert.Contains("ECDSA P-256", Assert.Throws<SuiteIssueException>(() => _authority.Issue(request, SuiteName.Of(LocalSuiteIssuer.TestDomain, "host", null, "h1"), [], [], Now)).Message);
+        Assert.Contains("ECDSA P-256", Assert.Throws<SuiteIssueException>(() => _authority.Issue(request, SuiteName.Of(LocalSuiteIssuer.TestDomain, "host", null, "h1"), [], Now)).Message);
 
         using var key = SuiteCredential.NewKey();
         var tampered = SuiteCredential.Request(key);
         tampered[^1] ^= 0x55;
-        Assert.Throws<SuiteIssueException>(() => _authority.Issue(tampered, SuiteName.Of(LocalSuiteIssuer.TestDomain, "host", null, "h1"), [], [], Now));
+        Assert.Throws<SuiteIssueException>(() => _authority.Issue(tampered, SuiteName.Of(LocalSuiteIssuer.TestDomain, "host", null, "h1"), [], Now));
         Assert.NotNull(SuiteAuthority.RequestProblem(Convert.ToBase64String(tampered)));
         Assert.Null(SuiteAuthority.RequestProblem(Convert.ToBase64String(SuiteCredential.Request(key))));
     }
@@ -338,6 +339,33 @@ public sealed class SuiteTrustTests : IDisposable
         var refused = Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read(text, "repo/trust-policy.yaml"));
         Assert.Contains("'repo/trust-policy.yaml'", refused.Message);
         Assert.Contains(expected, refused.Message);
+    }
+
+    [Theory]
+    [InlineData("console")]
+    [InlineData("host")]
+    [InlineData("vault")]
+    [InlineData("reconciler")]
+    public void Only_a_server_reads_secrets_and_sources(string kind)
+    {
+        var caller = SuiteKinds.Grouped(kind) ? kind + "/main" : kind;
+        var secret = Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read($"schema: trust-policy/1\nrules:\n  - caller: runner\n    call: gateway\n  - caller: {caller}\n    read_secrets: ['*']\n", "repo/trust-policy.yaml"));
+        Assert.Contains("'repo/trust-policy.yaml'", secret.Message);
+        Assert.Contains($"line 5: a {kind} reads no secret", secret.Message);
+        var source = Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read($"schema: trust-policy/1\nrules:\n  - caller: {caller}\n    read_source: erp\n", "repo/trust-policy.yaml"));
+        Assert.Contains($"line 3: a {kind} reads no source", source.Message);
+
+        // a published policy that carries such a rule grants nothing by it
+        var carried = new TrustPolicy([new TrustRule(new PeerSelector(kind, null), ReadSource: "erp"), new TrustRule(new PeerSelector(kind, null), ReadSecrets: ["*"])]);
+        var peer = SuiteName.Of(LocalSuiteIssuer.TestDomain, kind, SuiteKinds.Grouped(kind) ? "main" : null, "i-1");
+        var proxy = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Proxy, "windows", "p");
+        Assert.False(carried.MayReadSource(peer, proxy, "erp"));
+        Assert.False(carried.MayReadSecret(peer, "db/orders"));
+
+        var runner = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: runner\n    read_secrets: ['*']\n  - caller: runner\n    read_source: erp\n", "repo/trust-policy.yaml");
+        var runnerName = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "r1");
+        Assert.True(runner.MayReadSecret(runnerName, "db/orders"));
+        Assert.True(runner.MayReadSource(runnerName, proxy, "erp"));
     }
 
     [Fact]
@@ -754,7 +782,7 @@ public sealed class SuiteTrustTests : IDisposable
         var clock = ClockAt(Now);
         var trust = new SuiteTrustFolder(folder, keys, clock);
         var key = SuiteCredential.NewKey();
-        using (var first = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, "runner", "eu", "r1"), ["srv-1"], ["admin"], Now))
+        using (var first = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, "runner", "eu", "r1"), ["srv-1"], Now))
             await trust.KeepAsync(key, first, _authority.Issuing, _authority.Root);
         var console = new FakeConsole(_authority, clock);
 
@@ -780,7 +808,6 @@ public sealed class SuiteTrustTests : IDisposable
         using var renewed = await trust.CredentialAsync();
         Assert.Equal(Now.AddDays(50).UtcDateTime, renewed!.Certificate.NotAfter.ToUniversalTime());
         Assert.Equal(["srv-1"], SuiteCertificates.AddressesOf(renewed.Certificate));
-        Assert.Equal(["admin"], renewed.Ceiling);
         Assert.NotEqual(key.ExportSubjectPublicKeyInfo(), renewed.Certificate.GetECDsaPublicKey()!.ExportSubjectPublicKeyInfo());
 
         // once the console revoked it, the renewal is refused and the peer keeps what it has
@@ -812,7 +839,7 @@ public sealed class SuiteTrustTests : IDisposable
         var clock = ClockAt(Now);
         var trust = new SuiteTrustFolder(folder, new MemoryKeys(), clock);
         var key = SuiteCredential.NewKey();
-        using (var first = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, "runner", "eu", "r1"), ["srv-1"], ["admin"], Now))
+        using (var first = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, "runner", "eu", "r1"), ["srv-1"], Now))
             await trust.KeepAsync(key, first, _authority.Issuing, _authority.Root);
         var console = new FakeConsole(_authority, clock);
         var keeper = new SuiteTrustKeeper(trust, () => new Uri("https://console:7802"), c => { console.Caller = X509CertificateLoader.LoadCertificate(c.Certificate.RawData); return console.Shared(); }, clock);
@@ -841,7 +868,7 @@ public sealed class SuiteTrustTests : IDisposable
         var clock = ClockAt(Now);
         var trust = new SuiteTrustFolder(NewFolder(), new MemoryKeys(), clock);
         var key = SuiteCredential.NewKey();
-        using (var host = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "srv-1"), ["srv-1"], ["admin"], Now))
+        using (var host = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "srv-1"), ["srv-1"], Now))
             await trust.KeepAsync(key, host, _authority.Issuing, _authority.Root);
         trust.KeepPolicy(PublishedPolicy.Sign(_authority, 5, Now, TrustPolicy.Empty, [], null, part: PolicyParts.Hosts), "from the console");
         using var reconciler = Issue(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, TrustPolicy.DefaultZone, "srv-1"));
@@ -920,7 +947,7 @@ public sealed class SuiteTrustTests : IDisposable
             if (!check.Ok) return new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = JsonContent.Create(new { error = check.Problem }) };
             var policy = PublishedPolicy.Sign(authority, 1, now, TrustPolicy.Empty, Revoked, null);
             if (path == TrustPaths.Policy) return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new TrustAnswer(null, null, null, policy)) };
-            using var issued = authority.Issue(Convert.FromBase64String(call.Request!), check.Peer!, SuiteCertificates.AddressesOf(Caller!), SuiteCertificates.CeilingOf(Caller!), now);
+            using var issued = authority.Issue(Convert.FromBase64String(call.Request!), check.Peer!, SuiteCertificates.AddressesOf(Caller!), now);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(new TrustAnswer(Convert.ToBase64String(issued.RawData), Convert.ToBase64String(authority.Issuing.RawData), Convert.ToBase64String(authority.Root.RawData), policy)),

@@ -48,6 +48,15 @@ public sealed record TaskRunRequest
     /// <summary>Who asked for the run by hand (plan 28c E21), as the run records it; null for a run nobody asked for. The executor puts it in the process's environment (<see cref="DbDataKit.Runner.Protocol.RunnerProtocolNames.RequestedByVariable"/>), so a task that writes under a person's name reads it.</summary>
     public string? RequestedBy { get; init; }
 
+    /// <summary>The run that started this one with <c>StartTask</c>, which the run's record names; null for a run a schedule, a trigger or a person started.</summary>
+    public Guid? ParentRunId { get; init; }
+
+    /// <summary>
+    /// Starts a task of another package for this run (<c>StartTask</c>); null: the run cannot make the call. The executor gives it to a run in a process of its own and never to a run in the sandbox.
+    /// Design: docs/channel-bindings.md#a-run-starts-a-task-of-another-package
+    /// </summary>
+    public DbDataKit.Runner.Protocol.Server.ITaskStarter? Starter { get; init; }
+
     /// <summary>The task's inputs as text; DbDataKit.Jobs binds them to the job's input record.</summary>
     public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
 

@@ -311,7 +311,7 @@ public sealed partial class RunnerScheduler : IDisposable
     /// <summary>Puts one item of the task on the queue, or returns null when an earlier one is queued or running and the task does not allow overlap.</summary>
     private Guid? TryEnqueue(Served task, string trigger, IReadOnlyDictionary<string, string>? inputs, string? requestedBy,
         string? part = null, int triggerDepth = 0, string? triggerSource = null, Action<System.Data.Common.DbConnection, System.Data.Common.DbTransaction, Guid>? alsoWrite = null, bool pinned = false,
-        Guid? runId = null, int priority = 0)
+        Guid? runId = null, int priority = 0, Guid? parentRun = null)
     {
         var payload = new WorkPayload
         {
@@ -324,6 +324,7 @@ public sealed partial class RunnerScheduler : IDisposable
             TriggerDepth = triggerDepth,
             TriggerSource = triggerSource,
             Pinned = pinned ? true : null,
+            ParentRun = parentRun,
         };
         var concurrency = task.Limits.Concurrency;
         try
@@ -363,12 +364,13 @@ public sealed partial class RunnerScheduler : IDisposable
             if (_queue.ListInFlight(owner).Count == 0) _pinnedOwners.TryRemove(new KeyValuePair<string, long>(owner, stamp));
         var claimed = 0;
         var progress = true;
-        while (progress && _running.Count < _options.MaxConcurrentRuns && !_stop.IsCancellationRequested)
+        // a run started on the slot a waiting run lent it takes no slot of its own
+        while (progress && Occupied() < _options.MaxConcurrentRuns && !_stop.IsCancellationRequested)
         {
             progress = false;
             foreach (var owner in owners)
             {
-                if (_running.Count >= _options.MaxConcurrentRuns) break;
+                if (Occupied() >= _options.MaxConcurrentRuns) break;
                 if (_queue.TryClaimNext(owner, _options.WorkerId, excludeSubjects: skip[owner]) is not { } item) continue;
                 Start(item);
                 claimed++;
@@ -379,9 +381,9 @@ public sealed partial class RunnerScheduler : IDisposable
         return claimed;
     }
 
-    private void Start(WorkItem item)
+    private void Start(WorkItem item, bool borrowed = false)
     {
-        var running = new Running();
+        var running = new Running { RunId = item.RunId, Borrowed = borrowed };
         // this loop's own lease ran out and its own tick took the item back while the earlier attempt still runs here: the earlier attempt is a lost one, whoever holds the item now
         if (_running.TryGetValue(item.Id, out var earlier))
         {
@@ -416,6 +418,12 @@ public sealed partial class RunnerScheduler : IDisposable
         public volatile bool LeaseLost;
         public volatile Action? Cancel;
         public volatile bool CancelRequested;
+
+        /// <summary>The run id of the attempt going (a restarted item takes a new one).</summary>
+        public Guid RunId { get; set; }
+
+        /// <summary>Started on the slot a run waiting for it lent it, so it takes no run slot of its own.</summary>
+        public bool Borrowed { get; init; }
     }
 
     // ---- one item
@@ -470,6 +478,7 @@ public sealed partial class RunnerScheduler : IDisposable
             }
 
             item = item with { RunId = fresh };
+            running.RunId = fresh;
         }
 
         PackageVersionContent? content;
@@ -667,6 +676,8 @@ public sealed partial class RunnerScheduler : IDisposable
                     Chain = payload.Chain,
                     Attempt = payload.Attempt,
                     RequestedBy = payload.RequestedBy,
+                    ParentRunId = payload.ParentRun,
+                    Starter = StarterFor(item.RunId, taskRef, payload, materialized.Directory),
                     Inputs = WithDefaults(task.Inputs, payload.Inputs),
                     ConnectionHandles = handles,
                     ReadLoginOnlySlots = readLoginOnly,
@@ -722,6 +733,7 @@ public sealed partial class RunnerScheduler : IDisposable
         {
             if (beat is not null) await StopBeating(beat, beatCts).ConfigureAwait(false);
             ReleaseRunLock(lockTaken, owner, taskRef, item.RunId);
+            CancelStartedBy(item.RunId);
         }
     }
 
@@ -783,7 +795,7 @@ public sealed partial class RunnerScheduler : IDisposable
     {
         var failure = new TaskFailure(temporary ? TaskFailureKind.Temporary : TaskFailureKind.Permanent, message);
         var end = new TaskEnd(TaskEndState.Failed, Failure: failure);
-        _runs.Start(taskRef.ToString(), item.RunId, package: taskRef.Package, packageVersion: version, channel: taskRef.Channel, attempt: payload.Attempt);
+        _runs.Start(taskRef.ToString(), item.RunId, package: taskRef.Package, packageVersion: version, channel: taskRef.Channel, attempt: payload.Attempt, parentRunId: payload.ParentRun);
         _runs.Log(item.RunId, "Error", message);
         _runs.Finish(item.RunId, RunOutcome.Failed, failure: failure.ToRunFailure());
         Report(taskRef.ToString(), message);

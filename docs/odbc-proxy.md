@@ -66,8 +66,9 @@ rules:
 ```
 
 With that rule, a Runner of the group `eu` reads `sales` through the proxies of the group `windows`. A Runner of another group, or a read of `hr`,
-is refused, and the refusal names the source and the caller's group. The console manages the proxy but reads no source through it: the policy
-lets no rule name the console.
+is refused, and the refusal names the source and the caller's group. Only a Gateway, a Runner, a Workspace or another proxy reads a source. The
+console manages the proxy but reads no source through it: the policy refuses a `read_source` rule that names the console, a host, a vault node or
+a reconciler, and the proxy refuses their reads whatever its copy of the policy says (`a console reads no source`).
 
 The proxy decides by the copy of the policy it holds. When that copy is older than the policy's staleness ceiling, the proxy refuses every read
 until it fetches a newer one.
