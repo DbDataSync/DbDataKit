@@ -350,7 +350,11 @@ public class MappingCopyConformanceTests
         }, shop, warehouse);
 
         using var project = new MappingProject(new Dictionary<string, Engine> { [EngineNames.SqlServer] = warehouse, [EngineNames.Postgres] = reports });
-        project.Write("dbdatabuild.yml", "defaults: {connections: [sqlserver]}\ntracking: { connection: sqlserver }\nrefresh:\n  plans:\n    hourly: { on_failure: continue }\n");
+        // one string profile for both engines, as the template of two engines says it (SQL Server's; the PostgreSQL connection overrides trailing spaces)
+        project.Write("dbdatabuild.yml", "defaults: {connections: [sqlserver]}\ntracking: { connection: sqlserver }\nrefresh:\n  plans:\n    hourly: { on_failure: continue }\n"
+            + "string_semantics:\n  case: sensitive\n  trailing_space: ignored\n  collations:\n    default: { duckdb: NFC, sqlserver: Latin1_General_100_CS_AS, postgres: C }\n");
+        project.Write("connections/sqlserver.yaml", "schema: connection/1\nname: sqlserver\nengine: sqlserver\n");
+        project.Write("connections/postgres.yaml", "schema: connection/1\nname: postgres\nengine: postgres\nextensions:\n  build:\n    string_semantics: { trailing_space: significant }\n");
         project.Refer(sync, "orders", "dst", "orders", Orders, ["id"], ["warehouse", "reports"], EngineNames.SqlServer, EngineNames.Postgres);
         project.Write("models/dst/totals.yml", "name: dst.totals\nkind: full\nconnections=: [sqlserver, postgres]\nrefresh: { hourly: default }\ncolumns:\n"
             + "  - {name: n, type: BIGINT, nullable: false}\n  - {name: amount, type: \"DECIMAL(38, 2)\"}\n");
