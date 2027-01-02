@@ -43,6 +43,7 @@
     <DbDataKitReference Include="Build.State" />
     <DbDataKitReference Include="Build.Execution" />
     <ProjectReference Include="..\..\src\DbDataBuild.Cli\DbDataBuild.Cli.csproj" />
+    <Compile Include="..\DbDataBuild.Tests.Unit\FakeProxy.cs" Link="FakeProxy.cs" />   <!-- the ODBC proxy of a test, over a DuckDB file -->
     <DbDataKitReference Include="Build.Runner" />   <!-- the Runner tasks of a Build project, which the runtime package's program runs -->
     <DbDataKitReference Include="Runner.Client" />   <!-- the publishing client the publish and operation tests send packages to a runner with -->
     <DbDataKitReference Include="Testing.Suite" />   <!-- the test console that admits a runner and calls it as the console does -->

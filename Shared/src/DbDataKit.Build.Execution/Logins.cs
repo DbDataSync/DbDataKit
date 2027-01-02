@@ -2,6 +2,7 @@ using DbDataKit.Odbc.Metadata;
 using System.Data.Common;
 using DbDataKit.Build.Core;
 using DbDataKit.Connections;
+using DbDataKit.Connections.Api.Database;
 using DbDataKit.Build.Models;
 using Microsoft.Data.SqlClient;
 using Npgsql;
@@ -41,6 +42,12 @@ public sealed class LoginSettings
     internal static TlsSpec? DefaultTls { get; set; }
     internal string ConnectionString { get; }
 
+    /// <summary>Opens the connection a Runner task was given for a source behind the ODBC proxy; null for a login read from the environment.</summary>
+    private Func<string, CancellationToken, Task<IDatabaseConnection>>? Proxy { get; init; }
+
+    /// <summary>What <see cref="Variable"/> says of a login that is not a variable: the connection is the Runner's.</summary>
+    private const string ProxyVariable = "the Runner's connection";
+
     private LoginSettings(string connection, string engine, Login login, string variable, string connectionString)
     {
         Connection = connection; Engine = engine; Login = login; Variable = variable; ConnectionString = connectionString;
@@ -72,10 +79,27 @@ public sealed class LoginSettings
         if (connection.ReadOnly && login == Login.Write)
             return (null, new Diagnostic(DiagnosticCatalog.ReadOnlyConnectionNotWritable, new($"connection:{connection.Name}", 0, 0),
                 $"The connection `{connection.Name}` is `readonly` ({connection.Kind.Describe()}): it has no write login and the tool never writes there."));
+        var kind = connection.Kind;
+        var profile = dialect ?? connection.Profile ?? DialectProfiles.BuiltIn.GetValueOrDefault(kind.Dialect) ?? DialectProfiles.Ansi;
+        if (connection.OdbcProxy is not null) return ThroughProxy(connection, login, env, profile);
         var (settings, error) = FromEnvironment(connection.Name, connection.Engine, login, env);
         if (settings == null) return (null, error);
-        var kind = connection.Kind;
-        return (settings.With(kind.ReadOnly, dialect ?? connection.Profile ?? DialectProfiles.BuiltIn.GetValueOrDefault(kind.Dialect) ?? DialectProfiles.Ansi, connection.Tls), null);
+        return (settings.With(kind.ReadOnly, profile, connection.Tls), null);
+    }
+
+    /// <summary>
+    /// A source behind the ODBC proxy is read in a Runner task only. The channel may bind its slot to a connection with a login of its own instead (a sandbox with a local ODBC driver): the variable the Runner
+    /// wrote is then used as for any connection; otherwise the task asks the Runner for the slot. Parameters go to the Runner's connection as `@name`.
+    /// </summary>
+    private static (LoginSettings? Settings, Diagnostic? Error) ThroughProxy(ConnectionConfig connection, Login login, Func<string, string?>? env, DialectProfile profile)
+    {
+        if (ProxySources.Opener is not { } open)
+            return (null, new Diagnostic(DiagnosticCatalog.LoginNotConfigured, new($"connection:{connection.Name}", 0, 0),
+                $"The connection `{connection.Name}` is read through the ODBC proxy, which holds the source's address and login, so it is opened only in a Runner task: publish the project and run the task there."));
+        var (own, _) = FromEnvironment(connection.Name, connection.Engine, login, env);
+        if (own != null) return (own.With(true, profile, connection.Tls), null);
+        var settings = new LoginSettings(connection.Name, connection.Engine, login, ProxyVariable, "") { ReadOnly = true, Dialect = profile with { Parameters = ParameterStyle.NamedAt }, Proxy = open };
+        return (settings, null);
     }
 
     private static readonly HashSet<string> AddressKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -104,7 +128,7 @@ public sealed class LoginSettings
         FromEnvironment(connection, connection, login, env);
 
     /// <summary>For the command header (DESIGN.md 9.1): which variable and which user, never the password or the rest of the string.</summary>
-    public string Describe() => $"{(Engine == EngineNames.DuckDb ? "DuckDB file, read-only" : Engine == EngineNames.Odbc ? $"ODBC, {User ?? "the driver's own credentials"}" : Engine == EngineNames.FlightSql ? FlightSqlDescription() : User ?? "integrated/default")} ({Variable})";
+    public string Describe() => Proxy != null ? $"ODBC through the ODBC proxy ({Variable})" : $"{(Engine == EngineNames.DuckDb ? "DuckDB file, read-only" : Engine == EngineNames.Odbc ? $"ODBC, {User ?? "the driver's own credentials"}" : Engine == EngineNames.FlightSql ? FlightSqlDescription() : User ?? "integrated/default")} ({Variable})";
 
     /// <summary>Where the login goes, when it is a network address that is safe to show (`host:port` of a Flight SQL login); null otherwise, and when the value cannot be read.</summary>
     public string? Target
@@ -144,6 +168,13 @@ public sealed class LoginSettings
     /// <summary>Opens the read side of this login as a row source. Internal on purpose: the way to it is <see cref="ReadSession"/>.</summary>
     internal async Task<IRowSource> OpenRowSourceAsync(CancellationToken ct)
     {
+        if (Proxy is { } open)
+        {
+            var hosted = new DatabaseApiDbConnection(token => open(Connection, token), EngineNames.Odbc);
+            try { await hosted.OpenAsync(ct); }
+            catch { await hosted.DisposeAsync(); throw; }
+            return new ProxyRowSource(hosted, Dialect);
+        }
         if (Engine == EngineNames.FlightSql)
         {
             if (Login == Login.Write) throw new InvalidOperationException("A Flight SQL connection is only read.");

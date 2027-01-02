@@ -138,7 +138,7 @@ internal static class ProjectUpdateCommand
                 continue;
             }
             var (login, missing) = LoginSettings.FromEnvironment(connection, Login.Read, env);
-            if (login == null) { rows.Add(Skipped(connection, $"its read login is not set ({LoginSettings.VariableName(connection.Name, Login.Read)}), so its server was not asked; the committed dialect, if any, is kept")); continue; }
+            if (login == null) { rows.Add(Skipped(connection, connection.OdbcProxy is null ? $"its read login is not set ({LoginSettings.VariableName(connection.Name, Login.Read)}), so its server was not asked; the committed dialect, if any, is kept" : missing!.Found)); continue; }
             ServerFacts? facts;
             try
             {
