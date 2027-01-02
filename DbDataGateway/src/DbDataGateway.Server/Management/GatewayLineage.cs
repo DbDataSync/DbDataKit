@@ -35,6 +35,12 @@ public sealed record GatewayConsumer(string Kind, string Name, IReadOnlyList<str
 
 public static class GatewayLineageGraph
 {
+    /// <summary>
+    /// The channel the Gateway serves its semantic models from: the one a publish that names no channel goes to, whose current version <c>PublishedSemanticModels</c> serves. A served model and its members are in that channel's
+    /// implicit deployment, as the node its version carries is.
+    /// </summary>
+    public const string SemanticModelChannel = DefinitionStore.Production;
+
     /// <summary>The kind of a consumer that is an app instance.</summary>
     public const string AppConsumerKind = DefinitionKindNames.App;
 
@@ -51,8 +57,7 @@ public static class GatewayLineageGraph
         IReadOnlyList<TableReadSummary> reads, bool readers, List<string>? notes = null, IEnumerable<ServedEntityModel>? entityModels = null, IEnumerable<GatewayConsumer>? consumers = null,
         Func<SemanticModel, string?>? projectOf = null)
     {
-        // the Gateway serves semantic models from production: each is in that channel's implicit deployment, as the node its version carries is
-        const string servedChannel = DbDataKit.Dialect.ReleaseChannelNames.Production;
+        const string servedChannel = SemanticModelChannel;
         var servedModels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var deployment = LineageIdentity.ImplicitDeployment(group);
         var nodes = new Dictionary<string, LineageNode>(StringComparer.Ordinal);
@@ -297,7 +302,7 @@ public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerabl
     {
         recorder.Flush();
         notes = [];
-        var projects = GatewayDefinitionNodes.ServedProjects(files);
+        var projects = GatewayDefinitionNodes.ServedProjects(files, GatewayLineageGraph.SemanticModelChannel);
         return GatewayLineageGraph.Design(group, options().DataSources, models(), resolve, reads.Summaries(), readers, notes, entityModels(), consumers(),
             model => model.Version is { } version && projects.TryGetValue(model.Name, out var served) && served.Version == version ? served.Project : null);
     }

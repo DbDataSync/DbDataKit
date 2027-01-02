@@ -115,7 +115,7 @@ public sealed class GatewayDefinitionNodesTests : IDisposable
         Assert.Equal(["dbdatakit://gw1~test/semantic-model/sales"], nodes["dbdatakit://gw1~test/page/sales-dw/orders_overview"].Node.EntityModelReads.Select(r => r.Model));
 
         // the graph names the model production serves in the project its node gives, so its serving node is this node: one model, one id
-        Assert.Equal((1, "sales-dw"), GatewayDefinitionNodes.ServedProjects(GatewayDefinitionNodes.Files(state))["sales"]);
+        Assert.Equal((1, "sales-dw"), GatewayDefinitionNodes.ServedProjects(GatewayDefinitionNodes.Files(state), DefinitionStore.Production)["sales"]);
     }
 
     [Fact]

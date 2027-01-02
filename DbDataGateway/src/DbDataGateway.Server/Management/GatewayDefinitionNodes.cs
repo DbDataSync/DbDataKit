@@ -51,13 +51,13 @@ public static class GatewayDefinitionNodes
     }
 
     /// <summary>
-    /// The project and version of each semantic model production serves with a node, by the model's name: the Gateway's graph names the model it serves by that project (<see cref="LineageIdentity.SemanticModel"/>), so the graph
-    /// and <c>definitions</c> give the model one id. A file that does not read gives no project here; <see cref="Resolve"/> says why.
+    /// The project and version of each semantic model <paramref name="channel"/> serves with a node, by the model's name: the Gateway's graph names the model it serves by that project (<see cref="LineageIdentity.SemanticModel"/>), so
+    /// the graph and <c>definitions</c> give the model one id. A file that does not read gives no project here; <see cref="Resolve"/> says why.
     /// </summary>
-    public static IReadOnlyDictionary<string, (int Version, string Project)> ServedProjects(IEnumerable<GatewayNodeFile> files)
+    public static IReadOnlyDictionary<string, (int Version, string Project)> ServedProjects(IEnumerable<GatewayNodeFile> files, string channel)
     {
         var projects = new Dictionary<string, (int Version, string Project)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in files.Where(f => f.Kind == DefinitionKindNames.SemanticModel && f.Channel == ReleaseChannelNames.Production))
+        foreach (var file in files.Where(f => f.Kind == DefinitionKindNames.SemanticModel && string.Equals(f.Channel, channel, StringComparison.Ordinal)))
         {
             try
             {
