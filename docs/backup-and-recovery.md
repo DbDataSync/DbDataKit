@@ -72,15 +72,36 @@ A snapshot is renamed from `state-<time>.partial` to `state-<time>` only after b
 Secrets, Content or Copy of the volume. It never holds a key: the key ring (`secrets/keys/`) and the signer's records are left out, so a snapshot
 alone does not open the secret store it holds. The secret store is copied as stored, encrypted; its keys are backed up as keys (above). A Workspace
 leaves out each project that follows a git remote (`projects/<id>/` and its `workspaces/<id>/`), since the remote holds it; `volume.json` names
-what was left out. A repository's objects are copied after its references, so every reference copied names an object the copy holds. The files of
-the machine (`host.yaml`, the settings files in the data folders) are not in the set: copy them with the host's folder.
+what was left out. A repository's objects are copied after its references, so every reference copied names an object the copy holds.
+
+No snapshot holds a password in clear. A configuration file (YAML) that holds a secret's value written out, such as `password: hunter2` or a
+connection string with `Password=hunter2` under `connection` or `connection_string`, is left out of the copy, and `volume.json` names it with
+`(it holds a secret's value)`. Replace the value with a secret reference (`secret:`, `env:`, `file:` or `dpapi:`) and the next snapshot copies the
+file. The console's copy holds `servers/` and the repository's history `.git/`, which include each Gateway's `server.yaml`; the console never takes
+a file with a secret's value into its repository ([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)), so what those hold
+is a reference. Example: Ana writes the Gateway's state password into its `server.yaml` as
+`connection: "Host=db;Username=gateway;Password=hunter2"`; the console's Servers card holds that Gateway back naming `server.yaml` and
+`connection: Password`, and the file reaches neither the repository nor any snapshot until the password is `secret:state-db`.
+
+The copy follows no link: a link in the volume is skipped, and each file is opened and then checked to be the file at its path, so a link put in a
+file's place while the copy runs fails the snapshot, naming the file.
+
+**The machine's files stay out of the set.** `host.yaml` and the settings files in the host's folders (for example
+`/etc/dbdatakit/runner/server.yaml`) are not in the snapshots, because a settings file can hold a password in clear and a snapshot must not; copy them
+with the host's folder. The console's `instances.yaml` and `state-connections.json` are in its volume copy, with references to their passwords. Where
+each per-machine value lives, and so how these files are backed up, follows CONFIG's open design "Bootstrap and per-machine values". The host's keys
+never go beside the set: the set holds each service's encrypted store, and the master key beside it would open every one
+([docs/host-service.md](host-service.md#planned-changes)).
 
 **Where a server writes.** The first of these that names a folder:
 
 1. Under the host service: the folder the host mounts at `/backup` in the service's container, `/etc/dbdatakit/backups/<service>` on the machine
    (the variable `DBDATAKIT_BACKUP` tells the service). The host makes it for the service's account, closed to other accounts. A server under the
-   host therefore writes a snapshot every day and keeps seven, until the set says otherwise.
-2. The set's folder, for a server run as a program: `<directory>/<service>`.
+   host therefore writes a snapshot every day and keeps seven, until the set says otherwise, so a fresh install has a restore point from its first
+   day with nothing set. The snapshots are on the same machine: on a console with a large Workspace (projects with no git remote) that is seven
+   copies of those projects on its disk. Put `/etc/dbdatakit/backups` on another disk, or copy it off the machine (below).
+2. The set's folder, for a server run as a program: `<directory>/<service>`. A folder inside the server's own volume is refused, since the
+   snapshots would be lost with the volume they bring back: the server writes none, and its report and the Monitoring page say why.
 3. The server's own `state.housekeeping.backup_directory`, for a server with no console.
 
 How often and how many are kept come from the set, or else from the server's own `backup_every_hours` and `backup_keep`.
@@ -94,6 +115,8 @@ every_hours: 24
 keep: 7
 ```
 
+`every_hours` is from 1 to 720 (30 days) and `keep` from 1 to 100; a file with another value is refused, naming the key.
+
 An administrator sets it on the Restore page's State tab, or with the operations `backup-set show` and `backup-set set`. The console copies the file
 into each Gateway's, Runner's and Workspace's configuration folder (`servers/<instance id>/backup.yml`), which reaches each server with the rest of its
 folder; a server that joins later gets it at the next pass. A file that does not read is refused when it is saved, named on the card when it was
@@ -101,10 +124,18 @@ changed by hand, and not copied: each server keeps the set it last received.
 
 **Seeing it.** Each server's recovery report gives the folder, the interval, the count and its last snapshot; the Restore page's State tab shows
 them, and the Monitoring page shows how old each server's newest snapshot is, with a warning when it is more than twice its interval old or no folder
-is set, and a failure when the last one failed.
+is set, and a failure when the last one failed, with why.
+
+**Free space.** A server writes no snapshot when the disk of its backup folder would keep less than 1 GiB free beside room for one more snapshot as
+large as its newest. The run fails before anything is written, and the Monitoring page's row says how much is free and how much is needed, for
+example `The last snapshot failed: No snapshot was written: the disk of the backup folder has 800 MiB free, and a snapshot needs 1.4 GiB`. Free
+space there, lower `keep`, or move the folder to another disk; the next run tries again at its interval.
 
 **Restoring a server from it.** With the service stopped, `state restore --from <its subfolder>` takes the newest snapshot's state. The volume copy
-goes back by copying `volume/` over the service's volume; each file is checked against `volume.json` first.
+goes back by copying `volume/` over the service's volume. The restore in the suite's code trusts nothing in `volume.json`: it checks each file
+against it first, and refuses the whole copy, writing nothing, when `volume.json` names another service than the one restored, a path that is
+rooted or has `..`, or a path a copy of that service's volume never holds (the key ring, say), or when a link is on the way of a file in the
+snapshot or in the volume.
 
 **Copy it off the machine.** Each machine's part of the set is in `/etc/dbdatakit/backups`: keep it on another disk, or copy it to another place.
 

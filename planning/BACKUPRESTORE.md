@@ -82,27 +82,7 @@ machines whose keys it holds. A full practice recovery into a spare install is a
 
 ## Proposed decisions
 
-### BACKUPRESTORE-P2: snapshots on by default under the host service, on the same machine (awaiting the owner)
-
-A person installs the suite with the host service and sets nothing about backups. Today each server writes a snapshot of its state and a copy of
-its volume every day into `/etc/dbdatakit/backups/<service>` and keeps seven. On a console with a large Workspace (projects with no git remote), that
-is seven copies of those projects on the same disk.
-
-- **A (built, recommended):** on by default, daily, seven kept, on the machine. A fresh install has a restore point from its first day; Monitoring
-  warns when one is missing or old. The docs tell the administrator to keep the folder on another disk or copy it off the machine.
-- **B:** off until the administrator sets the set on the Restore page. No disk is used unasked, but an install that never sets it has no restore
-  point, and Monitoring shows a warning for every server from the first day.
-
-### BACKUPRESTORE-P3: the machine's files stay out of the backup set (awaiting the owner)
-
-A machine is lost. The administrator has each server's snapshots from the set, but `host.yaml` and the settings files in the host's folders (for
-example `/etc/dbdatakit/runner/server.yaml`) are not in them; `instances.yaml` and `state-connections.json` are, in the console's volume copy.
-
-- **A (built, recommended):** leave them out until CONFIG's open design "Bootstrap and per-machine values" says where per-machine values live. A
-  settings file can hold a password in clear today, and a snapshot must not; the host's backup command (docs/host-service.md, "Planned changes")
-  copies them beside the set.
-- **B:** copy them into each snapshot as they are. One folder then restores a machine, but a password in clear in a settings file is copied into
-  every snapshot and every copy of it.
+None open.
 
 ## Shared areas touched
 
