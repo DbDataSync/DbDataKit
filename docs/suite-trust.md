@@ -134,8 +134,8 @@ The signer holds the suite's keys and decides by its own rules what it issues an
 not allow, and the console passes the refusal on:
 
 - **A server's certificate**: only for a join token the console recorded with the signer when it made the token, still waiting, and only when the
-  join is signed with that token over the suite's root. The certificate names the token's kind, group and ceiling, and the signer marks the token
-  spent, so a token joins once.
+  join is signed with that token over the suite's root. The certificate names the token's kind and group, the signer keeps the token's ceiling
+  on the certificate's row ([A peer's role ceiling](#a-peers-role-ceiling)), and it marks the token spent, so a token joins once.
 - **A machine's host certificate**: the same, for a machine's token, signed by the host service's join. The certificate names the machine the token
   names, and the signer issues none for a machine that holds a host's certificate already ([A machine's name](#a-machines-name)).
 - **A renewal**: only of a certificate the signer issued and did not revoke, with the proof signed with the peer's current key (see "Renewal"), and
@@ -247,10 +247,11 @@ trust domain whatever `host.yaml` says later. A signer in the console's process 
 The certificate also carries:
 
 - the trusted suite peer's DNS names and addresses, so its listeners can serve it;
-- client and server use, so the trusted suite peer presents the same certificate when it calls and when it is called;
-- the role ceiling of the join token it joined with, as a second URI: `dbdatakit-ceiling:admin,operator`. A certificate carries exactly one
-  name and at most one ceiling; a certificate with any other URI, of any scheme, is refused. SPIFFE's own rule is one URI in all, so the suite's
-  certificates are not strict X.509 SVIDs while the ceiling is carried this way.
+- client and server use, so the trusted suite peer presents the same certificate when it calls and when it is called.
+
+Its name is its one URI, as SPIFFE's X.509 rule asks: a certificate with a second URI, of any scheme, is refused. A certificate of an earlier
+release that carried the role ceiling as a second URI (`dbdatakit-ceiling:admin`) is refused the same way, and its peer joins again. The role
+ceiling is in the signed policy ([A peer's role ceiling](#a-peers-role-ceiling)).
 
 Every fact the certificate carries is a standard field: the policy key's certificate is marked by the URI `dbdatakit-policy:key`, not by a key use of
 its own. A private object id under the UUID arc has a number wider than 32 bits, which Windows cannot read, and a certificate holding one cannot be
@@ -259,8 +260,29 @@ used there.
 Its start is backdated by five minutes, the one clock tolerance every check uses, so a trusted suite peer whose clock is a little behind accepts a certificate
 issued a moment ago.
 
-What a certificate says comes from the join token the console made and recorded with the signer: its kind, group, ceiling and names. A trusted suite
+What a certificate says comes from the join token the console made and recorded with the signer: its kind, group and names. A trusted suite
 peer cannot ask for another kind or group.
+
+### A peer's role ceiling
+
+A server's role ceiling is the most the console may grant a person there: a token of the console that claims more is refused. The person who makes
+the join token chooses it (the Add a server screen's roles, `setup invite runner --role operator`), the console records it with the signer with the
+token, and the signer keeps it on the row of the certificate the join issues. Each renewal keeps it, and a new join of the same name replaces it
+with the new token's.
+
+The signer writes the ceilings into every policy it signs, from its own records, under `ceilings`, keyed by each peer's full name:
+
+```json
+"ceilings": { "spiffe://suite.example.com/runner/eu/runner-1": ["viewer", "operator"] }
+```
+
+A group's part lists only its own peers' ceilings. A server reads its ceiling from the signed policy it holds, by the name its certificate carries,
+so a renewed certificate has its ceiling at once. A server whose policy lists no ceiling for its name, or that holds no policy or one that does not
+read, takes no token of the console.
+
+The console cannot set or raise a ceiling: `ceilings` in `trust-policy.yaml` fails when the policy is read, naming the line
+(`line 4: the key 'ceilings' is not the policy's to set: the signer writes each peer's role ceiling from the join token it recorded, and a new join
+changes it`). To change a server's ceiling, make a new join token with the roles you want and join the server again.
 
 ## Joining
 
@@ -673,7 +695,7 @@ certificate and decides by the one it is given:
 
 - **The console** calls with its certificate and a token for each call. The token names the person who acts and their roles, and carries the
   console's management key; the service checks the management key against the suite's root, then the token with it, and grants at most the role
-  ceiling its own certificate holds ([The console's management key](#the-consoles-management-key)). A token is taken only from a connection that
+  ceiling its signed policy lists for it ([A peer's role ceiling](#a-peers-role-ceiling)). A token is taken only from a connection that
   presented the console's certificate, so a token copied from the console cannot be used from anywhere else.
 - **Another trusted suite peer** calls with its certificate and no token, and only in an area the policy gives its kind and group. A call the
   policy does not allow is answered `403` with the reason, which the caller's link health shows:

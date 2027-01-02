@@ -61,6 +61,7 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
 {
     private readonly SuiteRoot _root;
     private readonly List<IssuedCertificate> _issued = [];
+    private readonly Dictionary<string, IReadOnlyList<string>> _ceilings = new(StringComparer.Ordinal);
     private readonly TimeProvider _clock;
     private readonly List<SuiteAuthority> _replaced = [];
     private long _sequence;
@@ -113,12 +114,12 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
 
     public Task CancelTokenAsync(string verifier, CancellationToken ct) => Task.CompletedTask;
 
-    /// <summary>Issues for the claim's name, addresses and ceiling; this issuer keeps no tokens, so the join's evidence is not looked at.</summary>
+    /// <summary>Issues for the claim's name and addresses, and lists its ceiling in the policies it publishes; this issuer keeps no tokens, so the join's evidence is not looked at.</summary>
     public Task<SuiteIssued> IssueAsync(SuiteJoinClaim claim, CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
-        using var certificate = Authority.Issue(claim.Request, claim.Name, claim.Addresses, claim.Ceiling, now);
-        lock (_issued) _issued.Add(IssuedCertificate.Of(certificate, claim.Name));
+        using var certificate = Authority.Issue(claim.Request, claim.Name, claim.Addresses, now);
+        Record(certificate, claim.Name, claim.Ceiling);
         var policy = Policy();
         return Task.FromResult(new SuiteIssued(Convert.ToBase64String(certificate.RawData), Convert.ToBase64String(Authority.Issuing.RawData),
             Convert.ToBase64String(Authority.Root.RawData), policy));
@@ -150,10 +151,29 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     /// <summary>The ODBC proxies the policies it publishes list, as a console lists the proxies that joined it.</summary>
     public IReadOnlyList<JoinedProxy> Proxies { get; set; } = [];
 
-    /// <summary>A newly signed policy: <see cref="Rules"/>, <see cref="Publishers"/>, the revocations, every certificate issued so far and <see cref="Proxies"/>, under the next number.</summary>
+    /// <summary>
+    /// A newly signed policy: <see cref="Rules"/>, <see cref="Publishers"/>, the revocations, every certificate issued so far with the ceiling each
+    /// peer was issued with, and <see cref="Proxies"/>, under the next number.
+    /// </summary>
     public string Policy()
     {
-        lock (_issued) return PublishedPolicy.Sign(Authority, ++_sequence, _clock.GetUtcNow(), Rules, [.. Revoked], Publishers, [.. _issued], Proxies);
+        lock (_issued) return PublishedPolicy.Sign(Authority, ++_sequence, _clock.GetUtcNow(), Rules, [.. Revoked], Publishers, [.. _issued], Proxies, ceilings: _ceilings);
+    }
+
+    /// <summary>The role ceiling of <paramref name="name"/> in the policies this issuer publishes from now on, as a new join would set it.</summary>
+    public void SetCeiling(SuiteName name, IReadOnlyList<string> ceiling)
+    {
+        lock (_issued)
+            if (ceiling.Count > 0) _ceilings[name.ToString()] = [.. ceiling];
+            else _ceilings.Remove(name.ToString());
+    }
+
+    // lists a certificate issued here, and the ceiling its name has in the policies published after it: a new issue of a name replaces its ceiling
+    private void Record(X509Certificate2 certificate, SuiteName name, IReadOnlyList<string> ceiling)
+    {
+        if (PublishedPolicy.CeilingProblem(ceiling) is { } problem) throw new ArgumentException(problem + ".", nameof(ceiling));
+        lock (_issued) _issued.Add(IssuedCertificate.Of(certificate, name));
+        SetCeiling(name, ceiling);
     }
 
     /// <summary>
@@ -166,8 +186,8 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     public SuiteCredential Peer(SuiteName name, IReadOnlyList<string> addresses, IReadOnlyList<string> ceiling)
     {
         var key = SuiteCredential.NewKey();
-        using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, ceiling, _clock.GetUtcNow());
-        lock (_issued) _issued.Add(IssuedCertificate.Of(certificate, name));
+        using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, _clock.GetUtcNow());
+        Record(certificate, name, ceiling);
         return new SuiteCredential(key, certificate, Authority.Issuing, Authority.Root);
     }
 
@@ -180,8 +200,8 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
         var key = SuiteCredential.NewKey();
         try
         {
-            using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, ceiling, _clock.GetUtcNow());
-            lock (_issued) _issued.Add(IssuedCertificate.Of(certificate, name));
+            using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, _clock.GetUtcNow());
+            Record(certificate, name, ceiling);
             await folder.KeepAsync(key, certificate, Authority.Issuing, Authority.Root, ct).ConfigureAwait(false);
         }
         finally { key.Dispose(); }

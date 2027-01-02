@@ -260,6 +260,9 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     public int StaleDaysOf(PeerSelector group) => GroupStaleDays.TryGetValue(group.ToString(), out var days) ? days : StaleDays;
 
     private static readonly string[] Keys = ["schema", "stale_days", "groups", "zones", "rules"];
+
+    /// <summary>The key a signed policy lists the peers' role ceilings under, which a policy's text may not hold (<see cref="PublishedPolicy.Ceilings"/>).</summary>
+    public const string CeilingsKey = "ceilings";
     private static readonly string[] GroupKeys = ["stale_days"];
     private static readonly string[] RuleKeys = ["caller", "call", "areas", "read_source", "proxy", "read_secrets"];
     private static readonly string[] ZoneKeys = ["name", "groups", "secrets", "copy_to", "vault"];
@@ -303,6 +306,9 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
         var schema = (map.Get("schema") as YamlScalar)?.Value;
         if (schema != Schema)
             throw new TrustPolicyException(schema is null ? $"The trust policy '{file}' has no 'schema'; this program reads {Schema}." : $"The trust policy '{file}' is {schema}; this program reads {Schema}.");
+        // the peers' role ceilings are the signer's to write, from the join tokens it recorded, never the console's policy text
+        if (map.GetEntry(CeilingsKey) is { } ceilings)
+            throw Problem(file, ceilings.Key.Line, $"the key '{CeilingsKey}' is not the policy's to set: the signer writes each peer's role ceiling from the join token it recorded, and a new join changes it");
         if (map.Entries.FirstOrDefault(e => !Keys.Contains(e.Key.Value)) is { } unknown)
             throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of {Schema} ({string.Join(", ", Keys)})");
         var staleDays = DefaultStaleDays;

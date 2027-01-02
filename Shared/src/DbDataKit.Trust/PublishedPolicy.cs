@@ -84,6 +84,22 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
     public SuiteKeyList? Keys { get; init; }
 
     /// <summary>
+    /// The role ceiling of each peer, by its full name (<c>spiffe://suite.example.com/gateway/main/gateway-1</c>): the most the console may grant a person
+    /// on that peer. The signer writes them from its own records, the ceiling of the join token each peer's certificate was issued for, so the console
+    /// cannot raise one by editing its policy text; a renewed certificate keeps its name, so its ceiling holds at once. A part lists only its own peers'.
+    /// Design: docs/suite-trust.md#a-peers-role-ceiling
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Ceilings { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>The role names of <paramref name="name"/>'s ceiling; empty when the policy names none, so no token of the console is taken.</summary>
+    public IReadOnlyList<string> CeilingOf(SuiteName name) => Ceilings.TryGetValue(name.ToString(), out var roles) ? roles : [];
+
+    /// <summary>Null when <paramref name="roles"/> are role names (letters, digits, <c>-</c> and <c>_</c>); otherwise why not.</summary>
+    public static string? CeilingProblem(IReadOnlyList<string> roles) =>
+        roles.FirstOrDefault(r => r.Length == 0 || !r.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) is { } bad
+            ? $"'{bad}' is not a role name: a role name is letters, digits, '-' and '_'" : null;
+
+    /// <summary>
     /// The peers this policy is the part for (<see cref="PolicyParts.KeyOf(SuiteName)"/>: <c>runner/eu</c>, <c>host</c>); null for the whole policy, which only
     /// the console holds. A peer takes only the whole policy or its own part.
     /// </summary>
@@ -106,7 +122,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
 
     private sealed record Body(string? Schema, long Sequence, DateTimeOffset Issued, DateTimeOffset NextUpdate, string? Authority, int StaleDays, TrustZone[]? Zones, TrustRule[]? Rules,
         RevokedCertificate[]? Revoked, IssuedCertificate[]? Certificates, PolicyPublisher[]? Publishers, string[]? Issuing, JoinedProxy[]? Proxies = null,
-        Dictionary<string, int>? GroupStaleDays = null, string? For = null);
+        Dictionary<string, int>? GroupStaleDays = null, string? For = null, Dictionary<string, string[]>? Ceilings = null);
 
     private sealed record Signed(string? Policy, string? Signature, string? Signer, string? Keys = null);
 
@@ -125,15 +141,18 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
 
     /// <summary>
     /// The policy signed by <paramref name="authority"/>'s policy key, with the authority's key list beside it, as the console sends it and a peer keeps
-    /// it. <paramref name="part"/> names the peers a part is for (<see cref="PolicyParts"/>); null for the whole policy. Throws
+    /// it. <paramref name="part"/> names the peers a part is for (<see cref="PolicyParts"/>); null for the whole policy. <paramref name="ceilings"/> are
+    /// the peers' role ceilings by name (<see cref="Ceilings"/>). Throws
     /// <see cref="InvalidOperationException"/> for an authority that holds no key list, whose policy no peer takes.
     /// </summary>
     public static string Sign(SuiteAuthority authority, long sequence, DateTimeOffset issued, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked,
-        IReadOnlyList<PolicyPublisher>? publishers, IReadOnlyList<IssuedCertificate>? certificates = null, IReadOnlyList<JoinedProxy>? proxies = null, string? part = null)
+        IReadOnlyList<PolicyPublisher>? publishers, IReadOnlyList<IssuedCertificate>? certificates = null, IReadOnlyList<JoinedProxy>? proxies = null, string? part = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? ceilings = null)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(new Body(Schema, sequence, issued, issued + UpdateEvery, authority.Fingerprint, policy.StaleDays, [.. policy.Zones], [.. policy.Rules],
             [.. revoked], [.. certificates ?? []], [.. publishers ?? []], [Convert.ToBase64String(authority.Issuing.RawData)], [.. proxies ?? []],
-            policy.GroupStaleDays.Count > 0 ? new Dictionary<string, int>(policy.GroupStaleDays) : null, part), Json);
+            policy.GroupStaleDays.Count > 0 ? new Dictionary<string, int>(policy.GroupStaleDays) : null, part,
+            ceilings is { Count: > 0 } ? ceilings.OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Value.ToArray(), StringComparer.Ordinal) : null), Json);
         var keys = authority.KeyList ?? throw new InvalidOperationException("The suite's keys have no key list signed by the root, so no peer would take a policy they sign.");
         return JsonSerializer.Serialize(new Signed(Convert.ToBase64String(body), Convert.ToBase64String(authority.SignPolicy(body)), Convert.ToBase64String(authority.Policy.RawData), keys), Json);
     }
@@ -208,6 +227,9 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
             Keys = keys,
             Proxies = [.. (read.Proxies ?? []).Where(p => p is { Name.Length: > 0, Instance.Length: > 0, Group.Length: > 0, Address.Scheme: "https" })],
             For = read.For,
+            // an entry whose roles are not role names grants nothing: the peer it names reads an empty ceiling and takes no token of the console
+            Ceilings = (read.Ceilings ?? []).Where(c => c.Value is { } roles && CeilingProblem(roles) is null)
+                .ToDictionary(c => c.Key, c => (IReadOnlyList<string>)c.Value, StringComparer.Ordinal),
         };
     }
 

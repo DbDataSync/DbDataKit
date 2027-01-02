@@ -59,4 +59,33 @@ public sealed class TestSuiteConsoleTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(otherKeySigned.Issuer().Issue(request))).StatusCode);
         await app.StopAsync(ct);
     }
+
+    [Fact]
+    public async Task A_server_s_ceiling_is_the_one_its_signed_policy_lists_by_its_name_and_none_takes_no_token()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var console = new TestSuiteConsole();
+        var folder = new SuiteTrustFolder(SuiteTrustFolder.In(_directory), new FileSuiteKeys(Path.Combine(_directory, "key.pem")));
+        await console.AdmitAsync(folder, SuiteKinds.Runner, "main", "runner-1", ServerRole.Operator, ct);
+        var validator = new ConsoleTokenValidator("runner-1", new PolicyConsoles(folder), new MemoryReplayCache());
+        TokenFailure Check(ServerRole roles) => validator.Validate(console.Token("runner-1", "ada", roles)).Failure;
+
+        // the join's ceiling, as the policy lists it: up to operator
+        Assert.Equal(TokenFailure.None, Check(ServerRole.Operator));
+        Assert.Equal(TokenFailure.AboveCeiling, Check(ServerRole.Admin));
+
+        // a policy that lists no ceiling for the server's name: no token is taken, whatever the certificate
+        console.Issuer.SetCeiling(console.Issuer.Name(SuiteKinds.Runner, "main", "runner-1"), []);
+        console.Issuer.Publish(folder);
+        Assert.Equal(TokenFailure.AboveCeiling, Check(ServerRole.Viewer));
+
+        // a ceiling the signer lists after a new join holds at once, with the certificate unchanged
+        console.Issuer.SetCeiling(console.Issuer.Name(SuiteKinds.Runner, "main", "runner-1"), ["admin"]);
+        console.Issuer.Publish(folder);
+        Assert.Equal(TokenFailure.None, Check(ServerRole.Admin));
+
+        // no policy at all: no token
+        File.Delete(folder.PolicyPath);
+        Assert.Equal(TokenFailure.AboveCeiling, Check(ServerRole.Viewer));
+    }
 }
