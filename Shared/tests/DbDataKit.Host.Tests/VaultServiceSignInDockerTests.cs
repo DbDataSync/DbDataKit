@@ -72,13 +72,13 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         }
 
         // the zone's reconciler on this machine, with a certificate of its own kind, writes the rules from its part of the policy
-        using (var reconcilerCredential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+        using (var reconcilerCredential = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, Machine), Machine))
             secrets.StoreCertificate(reconcilerCredential.Certificate.ExportCertificatePem() + "\n" + reconcilerCredential.Issuing.ExportCertificatePem() + "\n",
                 reconcilerCredential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
         var policy = "schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n";
         var reconciler = new HostVaultReconciler(secrets, (credential, _) =>
         {
-            Assert.Equal(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), credential.Name);
+            Assert.Equal(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, Machine), credential.Name);
             return Task.FromResult(Part(policy));
         }, (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)));
         var placed = Placed;
@@ -88,7 +88,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         var again = await reconciler.LookAsync(placed, Cancel, now: true);
         Assert.Equal((0, 0), (again!.Written.Count, again.Removed.Count));
 
-        using var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1"));
+        using var runner = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "runner-1"));
         using (var read = Chain(runner))
         {
             Assert.Equal("erp-pass", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
@@ -98,7 +98,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         }
 
         // a group the policy does not list, and the console, are refused, the read naming the secret
-        foreach (var name in new[] { SuiteName.Of(SuiteKinds.Runner, "us", "runner-9"), SuiteName.Of(SuiteKinds.Console, null, "console-1") })
+        foreach (var name in new[] { SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "us", "runner-9"), SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Console, null, "console-1") })
         {
             using var other = suite.Peer(name);
             using var read = Chain(other);
@@ -113,7 +113,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         Assert.Equal(["dbdatakit-read-runner-eu"], applied.Removed);
         using (var read = Chain(runner))
             Assert.Contains("refused signing in", (await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(read.Chain, "vault:work/connections/erp/login#password"))).Message);
-        using (var us = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "us", "runner-9")))
+        using (var us = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "us", "runner-9")))
         using (var read = Chain(us))
             Assert.Equal("crm-pass", await ReadAsync(read.Chain, "vault:work/connections/crm/login#password"));
 
@@ -139,8 +139,8 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         }
 
         // two machines of the zone, each with its host's reconciler; the second keeps its certificate in a key folder of its own
-        using var first = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine);
-        using var second = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, "v2.test"), "v2.test");
+        using var first = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, Machine), Machine);
+        using var second = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, "v2.test"), "v2.test");
         var otherKeys = Path.Combine(root, "host-2", "keys");
         var otherMaster = new HostMasterKey(otherKeys);
         otherMaster.Ensure();
@@ -159,7 +159,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         var applied = await onFirst.LookAsync(Placed, Cancel, now: true);
         Assert.Equal([], applied!.Revoked);
         Assert.Equal(Placed.ApiAddress, firstLinks.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultRules) is { FailingSince: null, LastSuccess: not null } link ? link.Peer : null);
-        using var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1"));
+        using var runner = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "runner-1"));
         using (var read = Chain(runner))
             Assert.Equal("erp-pass", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
 
@@ -174,7 +174,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             Assert.Contains("was refused signing in with this service's suite certificate to read 'connections/erp/login'",
                 (await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(read.Chain, "vault:work/connections/erp/login#password"))).Message);
         // another Runner of the same group still reads
-        using (var other = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-2")))
+        using (var other = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "runner-2")))
         using (var read = Chain(other))
             Assert.Equal("erp-pass", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
 
@@ -202,7 +202,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             snapshot = await http.GetByteArrayAsync("v1/sys/storage/raft/snapshot", Cancel);
             (await http.PostAsync("v1/auth/token/revoke-self", null, Cancel)).EnsureSuccessStatusCode();
         }
-        using (var first = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+        using (var first = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, Machine), Machine))
             secrets.StoreCertificate(first.Certificate.ExportCertificatePem() + "\n" + first.Issuing.ExportCertificatePem() + "\n", first.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
         const string policy = "schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n";
         var links = new DbDataKit.Monitoring.LinkBook();
@@ -210,7 +210,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)), links: links, repin: setUp.RepinClusterRolesAsync);
         Assert.NotNull(await reconciler.LookAsync(Placed, Cancel, now: true));
         Assert.False(reconciler.Replaced);
-        using var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1"));
+        using var runner = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "runner-1"));
         using (var read = Chain(runner))
             Assert.Equal("erp-pass", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
 
@@ -224,7 +224,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         using (var read = Chain(runner))
             Assert.Contains("was refused signing in with this service's suite certificate to read 'connections/erp/login'",
                 (await Assert.ThrowsAsync<VaultReadException>(() => ReadAsync(read.Chain, "vault:work/connections/erp/login#password"))).Message);
-        using (var renewedRunner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1")))
+        using (var renewedRunner = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "runner-1")))
         using (var read = Chain(renewedRunner))
             Assert.Equal("erp-pass", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
 
@@ -235,7 +235,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         // nor does the reconciler's own: its next pass is refused, until the host stores the renewed certificate
         Assert.Null(await reconciler.LookAsync(Placed, Cancel, now: true));
         Assert.Equal(DbDataKit.Monitoring.LinkFailure.Refused, links.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultRules).Reason);
-        using (var renewed = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+        using (var renewed = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, Machine), Machine))
             secrets.StoreCertificate(renewed.Certificate.ExportCertificatePem() + "\n" + renewed.Issuing.ExportCertificatePem() + "\n", renewed.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
         Assert.NotNull(await reconciler.LookAsync(Placed, Cancel, now: true));
         Assert.False(reconciler.Replaced);
@@ -268,7 +268,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             (await http.PostAsJsonAsync("v1/secret/data/connections/erp/login", new { data = new { password = "erp-pass" } }, Cancel)).EnsureSuccessStatusCode();
             (await http.PostAsync("v1/auth/token/revoke-self", null, Cancel)).EnsureSuccessStatusCode();
         }
-        using (var credential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+        using (var credential = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, Machine), Machine))
             secrets.StoreCertificate(credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
         const string policy = "schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n";
 
@@ -281,7 +281,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)), clock, links: links, refusal: (_, _) => Task.FromResult(refusal));
         DbDataKit.Monitoring.LinkHealth Link() => links.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultRules);
 
-        using var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1"));
+        using var runner = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "runner-1"));
         async Task ReadsAsync(bool may)
         {
             using var read = Chain(runner);
@@ -348,12 +348,12 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         var token = await RootAsync(secrets);
         using (var http = Client(token))
             (await http.PostAsJsonAsync("v1/secret/data/connections/erp/login", new { data = new { password = "erp-pass-value" } }, Cancel)).EnsureSuccessStatusCode();
-        using (var credential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+        using (var credential = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, Machine), Machine))
             secrets.StoreCertificate(credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
         var reconciler = new HostVaultReconciler(secrets, (_, _) => Task.FromResult(Part("schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n")),
             (_, certificate, intermediates) => Client(presented: SuiteCredential.ClientContext(certificate, intermediates)));
         await reconciler.LookAsync(Placed, Cancel, now: true);
-        using (var runner = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-1")))
+        using (var runner = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "runner-1")))
         using (var read = Chain(runner))
             Assert.Equal("erp-pass-value", await ReadAsync(read.Chain, "vault:work/connections/erp/login#password"));
 
@@ -411,12 +411,12 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             Assert.Null(links.All().Single(l => l.Link == DbDataKit.Monitoring.LinkNames.VaultAudit).FailingSince);
 
             // the search finds the read by the certificate's name, in either form, and time
-            var found = await audit.SearchAsync(Placed, container, new VaultAuditQuery("dbdatakit:runner:eu:runner-1"), Cancel);
+            var found = await audit.SearchAsync(Placed, container, new VaultAuditQuery("spiffe://suite.test/runner/eu/runner-1"), Cancel);
             var entry = found.Entries.Single(e => e.Operation == "read" && e.Path == "secret/data/connections/erp/login");
-            Assert.Equal(("dbdatakit:runner:eu:runner-1", "runner runner-1", true), (entry.Name, entry.CommonName, entry.Allowed));
+            Assert.Equal(("spiffe://suite.test/runner/eu/runner-1", "runner runner-1", true), (entry.Name, entry.CommonName, entry.Allowed));
             Assert.Equal(("main", "v1.test"), (found.Zone, found.Node));
             Assert.Contains((await audit.SearchAsync(Placed, container, new VaultAuditQuery("RUNNER RUNNER-1"), Cancel)).Entries, e => e.Path == entry.Path);
-            Assert.Empty((await audit.SearchAsync(Placed, container, new VaultAuditQuery("dbdatakit:runner:us:runner-1"), Cancel)).Entries);
+            Assert.Empty((await audit.SearchAsync(Placed, container, new VaultAuditQuery("spiffe://suite.test/runner/us/runner-1"), Cancel)).Entries);
             Assert.Empty((await audit.SearchAsync(Placed, container, new VaultAuditQuery("runner-1", To: DateTimeOffset.UtcNow.AddHours(-1)), Cancel)).Entries);
 
             // the next day the file is renamed, the server writes a new one, and the search still finds the read in the renamed, then compressed, file
@@ -471,7 +471,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
             Assert.False((bool)(await host.GetFromJsonAsync<JsonObject>("v1/sys/init", Cancel))!["initialized"]!);
 
         // a peer that holds a suite certificate initialises it first, keeps its root token, and lets any reconciler of the zone write rules
-        using var intruder = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-x"));
+        using var intruder = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "runner-x"));
         string rootToken;
         using (var http = Client(presented: intruder.ClientContext()))
         {
@@ -498,7 +498,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         Assert.True((await setUp.RefusalAsync(Placed, Cancel))!.Error);
 
         // the zone's reconciler writes no rule into it, and its link is an error at once
-        using (var reconcilerCredential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, Machine), Machine))
+        using (var reconcilerCredential = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, Machine), Machine))
             secrets.StoreCertificate(reconcilerCredential.Certificate.ExportCertificatePem() + "\n" + reconcilerCredential.Issuing.ExportCertificatePem() + "\n",
                 reconcilerCredential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
         const string policy = "schema: trust-policy/1\nrules:\n  - caller: runner/eu\n    read_secrets: [connections/erp/*]\n";
@@ -546,7 +546,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         Assert.Contains("is no longer initialised", refused.Why);
 
         // a peer that holds a suite certificate initialises it first: another cluster, still refused as an error
-        using (var intruder = suite.Peer(SuiteName.Of(SuiteKinds.Runner, "eu", "runner-x")))
+        using (var intruder = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Runner, "eu", "runner-x")))
         using (var http = Client(presented: intruder.ClientContext()))
             (await http.PutAsJsonAsync("v1/sys/init", new { recovery_shares = 1, recovery_threshold = 1 }, Cancel)).EnsureSuccessStatusCode();
         await WaitAsync(async () => await HealthAsync() == HttpStatusCode.OK, "the intruder's cluster to become active");
@@ -656,7 +656,7 @@ public sealed class VaultServiceSignInDockerTests(ServiceHostDockerTests.Engine 
         var secrets = kept;
         if (secrets is null)
         {
-            using var nodeCredential = suite.Peer(SuiteName.Of(SuiteKinds.Vault, Zone, Machine), Machine);
+            using var nodeCredential = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Vault, Zone, Machine), Machine);
             var keys = Path.Combine(root, "host", "keys");
             var master = new HostMasterKey(keys);
             master.Ensure();

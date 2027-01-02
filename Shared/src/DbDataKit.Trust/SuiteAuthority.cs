@@ -55,9 +55,7 @@ public sealed class SuiteRoot : IDisposable
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest(new X500DistinguishedName("CN=" + Named($"DbDataKit suite root {KeyTag(key)} {consoleId}")), key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 1, true));
-        var names = new SubjectAlternativeNameBuilder();
-        names.AddUri(new Uri(SuiteTrustDomain.Uri(trustDomain)));
-        request.CertificateExtensions.Add(names.Build());
+        request.CertificateExtensions.Add(SuiteCertificates.AlternativeNames([SuiteTrustDomain.Uri(trustDomain)], new SubjectAlternativeNameBuilder()));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
         using var self = request.CreateSelfSigned(now - SuiteClock.Tolerance, now.Add(Lifetime));
@@ -282,12 +280,11 @@ public sealed class SuiteAuthority : IDisposable
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(asked.PublicKey, false));
         request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Issuing, includeKeyIdentifier: true, includeIssuerAndSerial: false));
         var names = new SubjectAlternativeNameBuilder();
-        names.AddUri(new Uri(name.ToString()));
-        if (SuiteCertificates.CeilingUri(ceiling) is { } roles) names.AddUri(roles);
         foreach (var address in addresses.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase))
             if (IPAddress.TryParse(address.Trim('[', ']'), out var ip)) names.AddIpAddress(ip);
             else names.AddDnsName(address);
-        request.CertificateExtensions.Add(names.Build());
+        string[] uris = SuiteCertificates.CeilingUri(ceiling) is { } roles ? [name.ToString(), roles.OriginalString] : [name.ToString()];
+        request.CertificateExtensions.Add(SuiteCertificates.AlternativeNames(uris, names));
 
         var end = now.Add(SuiteCredential.Lifetime);
         if (end > Issuing.NotAfter) end = Issuing.NotAfter;
@@ -394,6 +391,23 @@ public static class SuiteCertificates
             if (role.Length == 0 || !role.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
                 throw new ArgumentException($"'{role}' is not a role name: a role name is letters, digits, '-' and '_'.", nameof(roles));
         return new Uri(CeilingScheme + ":" + string.Join(',', roles));
+    }
+
+    /// <summary>
+    /// The subject alternative names <paramref name="uris"/>, written byte for byte as given, followed by the DNS and IP names of
+    /// <paramref name="others"/>. A URI is not passed through <see cref="System.Uri"/>, which rewrites it (<c>spiffe://suite.example.com</c> would
+    /// carry a trailing <c>/</c>), so the URI in the certificate is the suite name's text exactly and a peer compares it as a string.
+    /// </summary>
+    internal static X509Extension AlternativeNames(IReadOnlyList<string> uris, SubjectAlternativeNameBuilder others)
+    {
+        var rest = new AsnReader(others.Build().RawData, AsnEncodingRules.DER).ReadSequence();
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            foreach (var uri in uris) writer.WriteCharacterString(UniversalTagNumber.IA5String, uri, new Asn1Tag(TagClass.ContextSpecific, 6));
+            while (rest.HasData) writer.WriteEncodedValue(rest.ReadEncodedValue().Span);
+        }
+        return new X509Extension(SubjectAlternativeName, writer.Encode(), false);
     }
 
     /// <summary>Whether the certificate may be used for both ends of a TLS connection.</summary>

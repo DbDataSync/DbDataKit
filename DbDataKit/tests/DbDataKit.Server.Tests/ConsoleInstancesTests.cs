@@ -81,7 +81,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
         Assert.True((bool)summary["reachable"]!, summary.ToJsonString());
         Assert.True((bool)summary["ready"]!);
         var issued = Assert.Single(summary["certificate"]!["issued"]!.AsArray())!;
-        Assert.Equal($"dbdatakit:workspace:main:{PairableServer.InstanceId}", (string)issued["peer"]!);
+        Assert.Equal($"spiffe://suite.test/workspace/main/{PairableServer.InstanceId}", (string)issued["peer"]!);
         Assert.False((bool)issued["revoked"]!);
         Assert.Null(summary["certificate"]!["warning"]);
     }
@@ -94,7 +94,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
         app.Services.GetRequiredService<InstanceRegistry>().Add(new JoinedServer(PairableServer.InstanceId, "Unknown", "workspace", server.Url, "", [], ServerRole.Viewer, "main", "test", "test", DateTimeOffset.UtcNow));
         var row = Assert.Single(JsonNode.Parse(await http.GetStringAsync("/api/instances", admin))!.AsArray())!;
         Assert.False((bool)row["reachable"]!);
-        Assert.Contains("is not a suite certificate of dbdatakit:workspace:main:fake-instance-1", (string)row["problem"]!);
+        Assert.Contains("is not a suite certificate of spiffe://suite.test/workspace/main/fake-instance-1", (string)row["problem"]!);
 
         // a server joins with a join token; the console takes no pairing code
         var pair = await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = server.Url.AbsoluteUri, code = "AAAAA-BBBBB-CCCCC-DDDDD" }));

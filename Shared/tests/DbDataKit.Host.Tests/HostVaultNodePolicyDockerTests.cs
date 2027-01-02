@@ -133,7 +133,7 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
         using (var http = Client(hosts[0], authority, token: reconcilerToken))
         {
             (await http.PutAsJsonAsync("v1/sys/policies/acl/runner-eu", new { policy = """path "secret/data/db/*" { capabilities = ["read"] }""" }, Cancel)).EnsureSuccessStatusCode();
-            (await http.PostAsJsonAsync($"v1/auth/{vault}/certs/runner-eu", new { certificate = authority.ExportCertificatePem(), allowed_uri_sans = "dbdatakit:runner:eu:*", token_policies = "runner-eu" }, Cancel))
+            (await http.PostAsJsonAsync($"v1/auth/{vault}/certs/runner-eu", new { certificate = authority.ExportCertificatePem(), allowed_uri_sans = "spiffe://suite.test/runner/eu/*", token_policies = "runner-eu" }, Cancel))
                 .EnsureSuccessStatusCode();
             using (var listed = new HttpRequestMessage(new HttpMethod("LIST"), "v1/sys/policies/acl"))
             using (var answer = await http.SendAsync(listed, Cancel))
@@ -178,7 +178,7 @@ public sealed class HostVaultNodePolicyDockerTests(ServiceHostDockerTests.Engine
     {
         var prefix = $"dbdatakit-test-{run}-{machine.Split('.')[0]}";
         prefixes.Add(prefix);
-        var (nodePem, keyPem) = Certificate(authority, machine, DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString());
+        var (nodePem, keyPem) = Certificate(authority, machine, DbDataKit.Trust.SuiteName.Of(LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString());
         var settings = new HostSettings(DockerApi.DockerSocket, Path.Combine(root, machine), [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
         {
             Prefix = prefix,

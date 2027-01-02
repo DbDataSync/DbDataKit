@@ -591,7 +591,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         }
         else
         {
-            using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, zone, machine), machine);
+            using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of(LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, zone, machine), machine);
             (nodePem, keyPem) = (credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem());
         }
         var settings = new HostSettings(DockerApi.DockerSocket, Path.Combine(root, machine), [new HostedService(SuiteServices.Runner, "unused@sha256:" + new string('0', 64), [])])
@@ -734,7 +734,7 @@ public sealed class HostVaultClusterDockerTests(ServiceHostDockerTests.Engine en
         var request = new CertificateRequest($"CN={machine}", key, HashAlgorithmName.SHA256);
         var names = new SubjectAlternativeNameBuilder();
         names.AddDnsName(machine);
-        names.AddUri(new Uri(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString()));
+        names.AddUri(new Uri(DbDataKit.Trust.SuiteName.Of(LocalSuiteIssuer.TestDomain, DbDataKit.Trust.SuiteKinds.Vault, zone, machine).ToString()));
         request.CertificateExtensions.Add(names.Build());
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1"), new Oid("1.3.6.1.5.5.7.3.2")], false));
         using var node = request.Create(authority, DateTimeOffset.UtcNow.AddMinutes(-5), authority.NotAfter.AddHours(-1), RandomNumberGenerator.GetBytes(8));

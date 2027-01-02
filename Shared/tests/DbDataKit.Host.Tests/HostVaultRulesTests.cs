@@ -53,14 +53,14 @@ public sealed class HostVaultRulesTests : IDisposable
         Assert.DoesNotContain("connections/web", runner);
         Assert.DoesNotContain("connections/erp", rules.Policies["dbdatakit-read-gateway-main"]);
         var role = rules.Roles["dbdatakit-read-runner-eu"];
-        Assert.Equal("dbdatakit:runner:eu:*", (string?)role["allowed_uri_sans"]);
+        Assert.Equal("spiffe://suite.test/runner/eu/*", (string?)role["allowed_uri_sans"]);
         // the role takes certificates made with the issuing key the key list names, not every one the root signed
         var issuing = suite.Authority.Issuing.ExportCertificatePem() + "\n";
         Assert.Equal(issuing, (string?)role["certificate"]);
         // the cluster's own roles are written with the same issuing key, the reconciler's last
         Assert.Equal([TrustZoneVault.NodesRole, TrustZoneVault.ReconcilerRole], rules.ClusterRoles.Keys.Order(StringComparer.Ordinal));
         Assert.All(rules.ClusterRoles.Values, r => Assert.Equal(issuing, (string?)r["certificate"]));
-        Assert.Equal("dbdatakit:reconciler:work:*", (string?)rules.ClusterRoles[TrustZoneVault.ReconcilerRole]["allowed_uri_sans"]);
+        Assert.Equal("spiffe://suite.test/reconciler/work/*", (string?)rules.ClusterRoles[TrustZoneVault.ReconcilerRole]["allowed_uri_sans"]);
         Assert.Equal("dbdatakit-read-runner-eu", (string?)role["token_policies"]);
         Assert.True((bool?)role["token_no_default_policy"]);
         Assert.Equal(HostVaultSetUp.SignInTtl, (string?)role["token_max_ttl"]);
@@ -89,15 +89,15 @@ public sealed class HostVaultRulesTests : IDisposable
         var until = DateTimeOffset.UtcNow.AddDays(10);
         var revoked = new List<RevokedCertificate>
         {
-            new("0a1b2c", "dbdatakit:runner:eu:runner-1", until),
-            new("FF00", "dbdatakit:reconciler:work:srv-2", until),
-            new("not-hex", "dbdatakit:runner:eu:runner-2", until),
+            new("0a1b2c", "spiffe://suite.test/runner/eu/runner-1", until),
+            new("FF00", "spiffe://suite.test/reconciler/work/srv-2", until),
+            new("not-hex", "spiffe://suite.test/runner/eu/runner-2", until),
             // another zone's reconciler is not in this zone's part
-            new("ABCD", "dbdatakit:reconciler:dmz:dmz-1", until),
+            new("ABCD", "spiffe://suite.test/reconciler/dmz/dmz-1", until),
         };
         var rules = HostVaultRules.From(Part(Zones, revoked: revoked), "work", "secret", out var skipped);
         Assert.Equal(["0A1B2C", "FF00"], rules.Revoked);
-        Assert.Equal(["the revoked serial not-hex (of dbdatakit:runner:eu:runner-2)"], skipped);
+        Assert.Equal(["the revoked serial not-hex (of spiffe://suite.test/runner/eu/runner-2)"], skipped);
 
         var pem = rules.RevocationList(7, DateTimeOffset.UtcNow);
         Assert.StartsWith("-----BEGIN X509 CRL-----", pem);

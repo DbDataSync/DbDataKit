@@ -113,7 +113,7 @@ public sealed class HostVaultRepinTests : IDisposable
     {
         if (OperatingSystem.IsWindows()) Assert.Skip("the host service runs on Linux");
         var secrets = Secrets();
-        using (var credential = suite.Peer(SuiteName.Of(SuiteKinds.Reconciler, Zone, First.Node), First.Node))
+        using (var credential = suite.Peer(SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Reconciler, Zone, First.Node), First.Node))
             secrets.StoreCertificate(credential.Certificate.ExportCertificatePem() + "\n" + credential.Issuing.ExportCertificatePem() + "\n", credential.KeyPem(), suite.RootPem, SuiteKinds.Reconciler);
         string serial, name;
         using (var held = secrets.ReconcilerCredential()!) (serial, name) = (held.Certificate.SerialNumber, held.Name.ToString());
