@@ -27,12 +27,7 @@ public sealed record SignerTokenRow(string Verifier, string Product, string? Gro
 /// <param name="HostKey">For a host's certificate, the host service's own base64url Ed25519 key its join named; null otherwise.</param>
 /// <param name="Machine">For a host's certificate, the machine it names, as the join token named it; null otherwise.</param>
 public sealed record SignerCertificateRow(string Serial, string Fingerprint, string Name, string Instance, DateTimeOffset NotAfter, DateTimeOffset IssuedAt,
-    DateTimeOffset? RevokedAt = null, string? HostKey = null, string? Machine = null)
-{
-    /// <summary>The role names of the console's ceiling on the peer, from the join token it joined with; a renewal keeps them, and every policy names them
-    /// for <see cref="Name"/>. Null for a peer with no roles.</summary>
-    public string[]? Ceiling { get; init; }
-}
+    DateTimeOffset? RevokedAt = null, string? HostKey = null, string? Machine = null);
 
 /// <summary>A zone's seal key the signer made and gave to the host of its cluster's first node; the signer keeps only that it did, never the key.</summary>
 /// <param name="Zone">The zone.</param>

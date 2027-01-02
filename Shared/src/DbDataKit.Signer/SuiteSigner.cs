@@ -29,7 +29,7 @@ public sealed record SignerStatus(string Root, bool RootHeld, long Sequence, Dat
 /// protocol <c>signer/1</c>) by its own rules, never by the console's word:
 /// <list type="bullet">
 /// <item>it issues a certificate at a join only for a token it recorded when the console made it, still waiting, and checks the join's proof itself
-/// with the token's key; the certificate's kind and group are the token's, and every policy names the token's ceiling for the certificate's name;</item>
+/// with the token's key; the certificate's kind, group and ceiling are the token's;</item>
 /// <item>a host's certificate names the machine its token names: a join that states another machine is refused, and so is a join for a machine
 /// that holds a host's certificate that has not ended and is not revoked;</item>
 /// <item>it renews a certificate only against a request signed with that certificate's key, and only one it issued and did not revoke; every request
@@ -230,7 +230,7 @@ public sealed class SuiteSigner : IDisposable
     }
 
     // a server's join: the token must be one this signer recorded and still waiting, the proof must verify with its key over the suite's root, and the
-    // certificate names the token's kind and group and the instance and address the proof covers, and the policy names the token's ceiling for it
+    // certificate names the token's kind and group, the instance and address the proof covers, and the token's ceiling
     private async Task<SignerAnswer> JoinAsync(SignerRequest request, CancellationToken ct)
     {
         var join = request.ServerJoin ?? throw new SignerRefusedException("the join carries no join request");
@@ -352,8 +352,7 @@ public sealed class SuiteSigner : IDisposable
         // a host's certificate recorded before the signer kept its machine takes the one machine the certificate names, so the renewed certificate
         // counts as that machine's at its next join
         var machine = row.Machine ?? (name.Kind == SuiteKinds.Host && addresses.Count == 1 && MachineName.Is(addresses[0]) ? addresses[0] : null);
-        // the renewed certificate keeps the ceiling the join gave the peer, which the policy names by the peer's name
-        return Issued(await IssueAsync(request.Request, name, addresses, row.Ceiling ?? [], row.HostKey, ct, machine: machine));
+        return Issued(await IssueAsync(request.Request, name, addresses, SuiteCertificates.CeilingOf(caller), row.HostKey, ct, machine: machine));
     }
 
     // a vault node's certificate, or the certificate of the zone's reconciler on the node's machine: the caller is a host whose certificate the signer
@@ -535,7 +534,7 @@ public sealed class SuiteSigner : IDisposable
         if (SuiteAuthority.RequestProblem(request) is { } problem) throw new SignerRefusedException(problem);
         var now = _clock.GetUtcNow();
         X509Certificate2 certificate;
-        try { certificate = Authority.Issue(Convert.FromBase64String(request!), name, addresses, now); }
+        try { certificate = Authority.Issue(Convert.FromBase64String(request!), name, addresses, ceiling, now); }
         catch (Exception ex) when (ex is SuiteIssueException or ArgumentException) { throw new SignerRefusedException(ex.Message, ex); }
         try
         {
@@ -554,7 +553,7 @@ public sealed class SuiteSigner : IDisposable
                     book.Tokens[index] = waiting with { SpentAt = now };
                 }
                 book.Certificates.Add(new SignerCertificateRow(certificate.SerialNumber, CertificateFingerprint.Of(certificate), name.ToString(), name.Instance,
-                    new DateTimeOffset(certificate.NotAfter.ToUniversalTime()), now, null, hostKey, machine) { Ceiling = ceiling.Count > 0 ? [.. ceiling] : null });
+                    new DateTimeOffset(certificate.NotAfter.ToUniversalTime()), now, null, hostKey, machine));
                 return 0;
             }, ct);
         }
@@ -633,12 +632,10 @@ public sealed class SuiteSigner : IDisposable
             book.Seals.RemoveAll(s => policy.ZonesOrDefault.FirstOrDefault(z => z.Name == s.Zone)?.Keeps is not { RunBySuite: true });
             var revoked = Revoked(book, now);
             var issued = IssuedList(book, now);
-            var ceilings = Ceilings(book, now);
             var proxies = Proxies(book, request.Proxies, now);
             var publishers = Publisher.Named;
             var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
                 new { zones = policy.Zones, rules = policy.Rules, stale = policy.StaleDays, groups = policy.GroupStaleDays, revoked = revoked.Select(r => r.Serial), issued = issued.Select(i => i.Fingerprint),
-                    ceilings = ceilings.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key} {string.Join(',', c.Value)}"),
                     publishers, issuing = CertificateFingerprint.Of(Authority.Issuing), proxies }, SignerProtocol.Json)))).ToLowerInvariant();
             var sequence = row?.Sequence ?? 0;
             var restoredAt = row?.RestoredAt;
@@ -659,11 +656,11 @@ public sealed class SuiteSigner : IDisposable
             foreach (var key in (request.Parts ?? []).Distinct(StringComparer.Ordinal))
             {
                 PolicyPart part;
-                try { part = PolicyParts.For(key, policy, revoked, issued, proxies, ceilings); }
+                try { part = PolicyParts.For(key, policy, revoked, issued, proxies); }
                 catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
-                parts[key] = PublishedPolicy.Sign(Authority, sequence, now, part.Policy, part.Revoked, publishers, part.Certificates, part.Proxies, key, part.Ceilings);
+                parts[key] = PublishedPolicy.Sign(Authority, sequence, now, part.Policy, part.Revoked, publishers, part.Certificates, part.Proxies, key);
             }
-            return (sequence, restoredAt, PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, publishers, issued, proxies, ceilings: ceilings), widened, parts);
+            return (sequence, restoredAt, PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, publishers, issued, proxies), widened, parts);
         }, ct);
         return SignerAnswer.Ok() with
         {
@@ -728,16 +725,6 @@ public sealed class SuiteSigner : IDisposable
     private static List<RevokedCertificate> Revoked(SignerBook book, DateTimeOffset now) =>
         [.. book.Certificates.Where(c => c.RevokedAt is not null && c.NotAfter > now - SuiteClock.Tolerance).OrderBy(c => c.Serial, StringComparer.Ordinal)
             .Select(c => new RevokedCertificate(c.Serial, c.Name, c.NotAfter))];
-
-    // the role ceiling of each peer that holds a current certificate, by its name, from the join token it joined with: the signer's own records, so the
-    // console cannot raise one; a renewal carries the ceiling on, so the name has it at once
-    private static Dictionary<string, IReadOnlyList<string>> Ceilings(SignerBook book, DateTimeOffset now)
-    {
-        var ceilings = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        foreach (var c in book.Certificates.Where(c => c.RevokedAt is null && c.NotAfter > now - SuiteClock.Tolerance && c.Ceiling is { Length: > 0 }).OrderBy(c => c.IssuedAt))
-            ceilings[c.Name] = c.Ceiling!;
-        return ceilings;
-    }
 
     private static List<IssuedCertificate> IssuedList(SignerBook book, DateTimeOffset now) =>
         [.. book.Certificates.Where(c => c.RevokedAt is null && c.NotAfter > now - SuiteClock.Tolerance).OrderBy(c => c.Serial, StringComparer.Ordinal)
@@ -889,7 +876,7 @@ public sealed class SuiteSigner : IDisposable
     }
 
     /// <summary>
-    /// The part <paramref name="key"/> (<see cref="PolicyParts.KeyOf"/>) of the last policy the signer signed, signed again with the same number and
+    /// The part <paramref name="key"/> (<see cref="PolicyParts.KeyOf(SuiteName)"/>) of the last policy the signer signed, signed again with the same number and
     /// issued now: a command on the signer's machine, for a peer that cannot reach the console, whose host imports the file
     /// (<c>dbdatakit policy import</c>). Throws <see cref="SignerRefusedException"/> before the signer signed a policy, or for a key that is no part.
     /// Design: docs/suite-trust.md#a-peer-that-cannot-reach-the-console
@@ -906,9 +893,9 @@ public sealed class SuiteSigner : IDisposable
             try { policy = row.Text is null ? TrustPolicy.Empty : TrustPolicy.Read(row.Text, TrustPolicy.FileName); }
             catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
             PolicyPart part;
-            try { part = PolicyParts.For(key, policy, Revoked(book, now), IssuedList(book, now), row.Proxies ?? [], Ceilings(book, now)); }
+            try { part = PolicyParts.For(key, policy, Revoked(book, now), IssuedList(book, now), row.Proxies ?? []); }
             catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
-            return PublishedPolicy.Sign(Authority, row.Sequence, now, part.Policy, part.Revoked, Publisher.Named, part.Certificates, part.Proxies, key, part.Ceilings);
+            return PublishedPolicy.Sign(Authority, row.Sequence, now, part.Policy, part.Revoked, Publisher.Named, part.Certificates, part.Proxies, key);
         }, ct);
     }
 

@@ -120,7 +120,7 @@ public sealed class SuiteTrustException(string message, bool refused, Exception?
 /// <param name="links">The peer's link health, which hears of each call to the console.</param>
 /// <param name="fetchAfter">How old the policy held may be before a pass fetches a newer one; <see cref="FetchAfter"/> when null. A host fetches at
 /// each pass, so a zone's vault node it is given starts within <see cref="Interval"/>.</param>
-/// <param name="imported">The peer's part of the policy imported on its machine from a file (<see cref="PolicyParts.KeyOf"/> in, the signed text
+/// <param name="imported">The peer's part of the policy imported on its machine from a file (<see cref="PolicyParts.KeyOf(SuiteName)"/> in, the signed text
 /// out, null for none): a peer that cannot reach the console takes it when it is newer than the one it holds. Null for a peer with no such source.</param>
 public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console, Func<SuiteCredential, HttpMessageHandler>? handler = null, TimeProvider? clock = null,
     DbDataKit.Monitoring.LinkBook? links = null, TimeSpan? fetchAfter = null, Func<string, CancellationToken, Task<string?>>? imported = null)

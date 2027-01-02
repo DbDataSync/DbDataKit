@@ -469,7 +469,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
     /// </summary>
     private async Task<HttpClient> ClientForAsync(RegisteredInstance instance, RelayCall kind = RelayCall.Call, CancellationToken ct = default)
     {
-        var key = $"{kind}:{instance.Peer}";
+        var key = $"{kind}:{instance.Describe()}";
         if (_clients.TryGetValue(key, out var held) && DateTimeOffset.UtcNow - held.Made < ClientAge) return held.Client;
         HttpMessageHandler handler;
         try { handler = await instances.HandlerAsync(instance, ct: ct); }

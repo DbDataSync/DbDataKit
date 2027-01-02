@@ -60,6 +60,9 @@ public sealed class SuiteCredential : IDisposable
     public static byte[] Request(ECDsa key) =>
         new CertificateRequest(new X500DistinguishedName("CN=dbdatakit peer"), key, HashAlgorithmName.SHA256).CreateSigningRequest();
 
+    /// <summary>The role names of the ceiling the join gave this peer, which its certificate carries.</summary>
+    public IReadOnlyList<string> Ceiling => SuiteCertificates.CeilingOf(Certificate);
+
     /// <summary>When the certificate is due for renewal: two thirds of the way through its life.</summary>
     public DateTimeOffset RenewalAt => RenewalAtOf(Certificate);
 

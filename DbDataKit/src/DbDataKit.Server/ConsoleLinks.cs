@@ -200,9 +200,8 @@ public static class ConsoleLinks
 
     private static bool Allows(TrustPolicy policy, string runner, string gateway)
     {
-        var r = SuiteName.Of(SuiteKinds.Runner, runner, "x");
-        var g = SuiteName.Of(SuiteKinds.Gateway, gateway, "x");
-        return RunnerCalls.All(a => policy.MayCall(r, g, a)) && GatewayCalls.All(a => policy.MayCall(g, r, a));
+        return RunnerCalls.All(a => policy.MayCall(SuiteKinds.Runner, runner, SuiteKinds.Gateway, gateway, a))
+            && GatewayCalls.All(a => policy.MayCall(SuiteKinds.Gateway, gateway, SuiteKinds.Runner, runner, a));
     }
 
     private static RegisteredInstance? FindGroup(IReadOnlyList<RegisteredInstance> all, string kind, string group) =>
@@ -344,8 +343,7 @@ public static class ConsoleLinks
         var path = Path.Combine(directory, TrustPolicy.FileName);
         var text = File.Exists(path) ? File.ReadAllText(path) : $"schema: {TrustPolicy.Schema}\n";
         var policy = PolicyIn(directory);
-        var (c, s) = (SuiteName.Of(caller.Kind, caller.Group, "x"), SuiteName.Of(service.Kind, service.Group, "x"));
-        if (areas.All(a => policy.MayCall(c, s, a))) return null;
+        if (areas.All(a => policy.MayCall(caller.Kind, caller.Group, service.Kind, service.Group, a))) return null;
         var rule = $"{{ caller: {caller}, call: {service}, areas: [{string.Join(", ", areas)}] }}";
         text = policy.Rules.Count == 0 && !text.Split('\n').Any(l => l.StartsWith("rules:", StringComparison.Ordinal))
             ? text.TrimEnd('\n') + $"\nrules:\n  - {rule}\n"

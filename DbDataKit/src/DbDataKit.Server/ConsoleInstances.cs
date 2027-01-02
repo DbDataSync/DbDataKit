@@ -172,7 +172,7 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
             // a certificate that is not the server's: say so in words rather than with the socket's, which name neither
             var refused = ex is HttpRequestException { InnerException: System.Security.Authentication.AuthenticationException };
             return (new InstanceStatus(instance, false, null, null, null, null,
-                refused ? $"its certificate is not a suite certificate of {instance.Peer} that this console issued; join it again with a token if it was reinstalled" : "did not answer"),
+                refused ? $"its certificate is not a suite certificate of {instance.Describe()} that this console issued; join it again with a token if it was reinstalled" : "did not answer"),
                 refused);
         }
     }
