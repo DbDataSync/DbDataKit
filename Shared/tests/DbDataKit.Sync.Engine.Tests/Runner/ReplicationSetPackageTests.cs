@@ -138,6 +138,32 @@ public sealed class ReplicationSetPackageTests : IDisposable
     }
 
     [Fact]
+    public void A_mapping_of_two_sources_is_one_node_that_reads_each_source_and_writes_the_source_column_first_in_the_key()
+    {
+        OnlyOrders();
+        _config.SaveConnection(new ConnectionInput { Name = "shop-west", DriverType = DriverIds.MsSql, Host = "west", Database = "Pos", AuthMode = AuthMode.SqlAuth, UserId = "u", Password = "west-secret-pw" }, Author);
+        var fanIn = Orders("t1", "orders");
+        // each source database names its table its own way
+        fanIn.Sources = [new SourceTableSpec { Name = "east", ConnectionName = "crm-src", Schema = "dbo", Table = "Orders" }, new SourceTableSpec { Name = "west", ConnectionName = "shop-west", Schema = "pos", Table = "OrdersW" }];
+        fanIn.SourceColumn = new SourceColumnConfig { Name = "store_id", Type = "varchar(10)" };
+        fanIn.ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "order_id" }, new ColumnMapping { SourceColumn = "Name", TargetColumn = "order_name" }];
+        Mapping("orders", "t1", fanIn);
+        Mapping("orders", "t2", Orders("t2", "orders_copy"));
+
+        var (graph, nodes) = Lineage();
+
+        var node = nodes.Single(n => n.Key.Name == "orders/t1");
+        Assert.Equal("sales/sync-mapping:orders/t1", node.Key.Reference);
+        Assert.Equal(["sqlserver://@crm_src/dbo.Orders", "sqlserver://@shop_west/pos.OrdersW"], node.Reads.Select(r => r.Table).Order(StringComparer.Ordinal));
+        Assert.All(node.Reads, r => Assert.Equal(["Id", "Name"], r.Columns));
+        var write = Assert.Single(node.Writes);
+        Assert.Equal([("store_id", "varchar(10)"), ("order_id", "bigint"), ("order_name", "varchar(50)")], write.Columns.Select(c => (c.Name, c.Type)));
+        Assert.Equal(["store_id", "order_id"], write.Key);
+        foreach (var read in node.Reads)
+            Assert.Contains(graph.Edges, e => e.From == read.Table && e.To == write.Table && e.Node == node.Key.Reference);
+    }
+
+    [Fact]
     public void A_joined_table_is_read_by_the_node_and_a_table_id_names_no_database_until_its_slot_is_bound()
     {
         OnlyOrders();
@@ -267,7 +293,7 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.Equal(provision.Connections.Select(c => c.Name), validate.Connections.Select(c => c.Name));
         Assert.Empty(validate.StepList);
         Assert.Equal(["library", "connection", "repo_dir"], validate.Inputs.Select(i => i.Name));
-        Assert.Equal(["replication", "mapping", "rows", "repo_dir", "mapping_text"], built.Manifest.Tasks.Single(t => t.Name == PreviewTasks.Preview).Inputs.Select(i => i.Name));
+        Assert.Equal(["replication", "mapping", "rows", "repo_dir", "mapping_text", "source"], built.Manifest.Tasks.Single(t => t.Name == PreviewTasks.Preview).Inputs.Select(i => i.Name));
 
         // the trial: by hand and never scheduled, one attempt, not overlapping itself (it writes), over every connection of the set, with the limit as a required input
         var trial = built.Manifest.Tasks.Single(t => t.Name == ReplicationSetPackage.TrialTask);
@@ -278,7 +304,7 @@ public sealed class ReplicationSetPackageTests : IDisposable
         Assert.Equal(provision.Connections.Select(c => c.Name), trial.Connections.Select(c => c.Name));
         Assert.Equal(["replication", "rows", "mapping", "repo_dir"], trial.Inputs.Select(i => i.Name));
         Assert.True(trial.Inputs.Single(i => i.Name == "rows").Required);
-        Assert.Equal(["replication", "mapping", "strategy", "name", "column", "repo_dir", "mapping_text"], built.Manifest.Tasks.Single(t => t.Name == PreviewTasks.TryStrategy).Inputs.Select(i => i.Name));
+        Assert.Equal(["replication", "mapping", "strategy", "name", "column", "repo_dir", "mapping_text", "source"], built.Manifest.Tasks.Single(t => t.Name == PreviewTasks.TryStrategy).Inputs.Select(i => i.Name));
 
         var load = PackageManifestReader.Load(built.ManifestText, "package.yaml");
         Assert.True(load.Ok, string.Join("\n", load.Diagnostics));

@@ -598,7 +598,7 @@ public static class SyncOfflineCheck
         {
             if (ColumnsOf(target) is not { } columns) return null;
             var result = columns.Select(c => new CachedColumn(c.Name, c.NativeType, c.IsNullable, c.IsPrimaryKey, c.IsIdentity, c.KeyOrdinal)).ToList();
-            foreach (var name in mapping.ColumnMappings.Select(m => m.TargetColumn).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var name in MappingSources.Written(mapping).Select(m => m.TargetColumn).Distinct(StringComparer.OrdinalIgnoreCase))
                 if (!result.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)))
                     result.Add(new CachedColumn(name, "", isNullable: true, isPrimaryKey: false, isIdentity: false));
             return result;
@@ -614,7 +614,7 @@ public static class SyncOfflineCheck
                 .ToList();
             if (mapped.Count == 0) return null;
             var (built, _) = ProvisioningColumnBuilder.Build(sourceInfo?.Dialect ?? SyncSql.AnsiDialect.Instance, sourceColumns, mapped);
-            return [.. built.Select(c => new CachedColumn(c.Name, c.TypeOverride ?? "", c.IsNullable, c.IsPrimaryKey, isIdentity: false, c.KeyOrdinal))];
+            return [.. ProvisioningColumnBuilder.WithSourceColumn(built, mapping.SourceColumn).Select(c => new CachedColumn(c.Name, c.TypeOverride ?? "", c.IsNullable, c.IsPrimaryKey, isIdentity: false, c.KeyOrdinal))];
         }
     }
 

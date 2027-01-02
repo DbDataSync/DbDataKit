@@ -145,8 +145,9 @@ public static class SyncDesigner
         {
             throw new SyncDesignerRefusal($"The mapping does not read: {ex.Message}", 400, ex);
         }
-        if (config.Sources.Count != 1 || config.Targets.Count != 1)
-            throw new SyncDesignerRefusal($"Table mapping '{config.Name}' has {config.Sources.Count} source(s) and {config.Targets.Count} target(s): types and a key are inferred for a mapping of one source and one target.", 400);
+        if (config.Sources.Count == 0 || config.Targets.Count != 1)
+            throw new SyncDesignerRefusal($"Table mapping '{config.Name}' has {config.Sources.Count} source(s) and {config.Targets.Count} target(s): types and a key are inferred for a mapping of one or more sources and one target.", 400);
+        // a mapping of several sources is inferred from its first source: every source has the columns it copies
 
         SourceTableRef source;
         TableRef target;

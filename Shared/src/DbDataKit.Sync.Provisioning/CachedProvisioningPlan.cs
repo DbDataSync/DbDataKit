@@ -50,8 +50,9 @@ public static class CachedProvisioningPlan
 
     private static MappingPlan PlanMapping(ConfigRepository repository, ReplicationTaskConfig task, TableMappingConfig mapping, CatalogCacheFile cache, IReadOnlyDictionary<string, SourceSettings>? sources)
     {
-        if (mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
-            return new(mapping.Name, null, null, null, null, $"The mapping has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s): provisioning only plans 1:1 mappings.");
+        if (mapping.Sources.Count == 0 || mapping.Targets.Count != 1)
+            return new(mapping.Name, null, null, null, null, $"The mapping has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s): provisioning plans a mapping of one or more sources and one target.");
+        // a mapping of several sources is planned from its first source, whose columns make the target (each source shares them)
         var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], repository.LoadConnection);
         var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], repository.LoadConnection);
         var from = new Endpoint(source.ConnectionName, $"{source.Schema}.{source.Table}");
@@ -130,7 +131,7 @@ public static class CachedProvisioningPlan
         if (sourceColumns.Count == 0)
             return Unknown(ProvisioningActions.CreateTargetTable, "The mapping has no cache of its source columns (sourceColumns), so the columns to create are not known: refresh the mapping's columns first.");
         var (columns, warnings) = ProvisioningColumnBuilder.Build(sourceDialect, sourceColumns.WithKey(mapping.PrimaryKey), mapping.ColumnMappings);
-        var provisioned = HistorizedProvisioning.Extend(columns, PipelineResolution.Writer(task, mapping).Kind);
+        var provisioned = HistorizedProvisioning.Extend(ProvisioningColumnBuilder.WithSourceColumn(columns, mapping.SourceColumn), PipelineResolution.Writer(task, mapping).Kind);
 
         var table = cached.Tables.FirstOrDefault(t => string.Equals(t.Schema, target.Schema, StringComparison.OrdinalIgnoreCase) && string.Equals(t.Name, target.Table, StringComparison.OrdinalIgnoreCase));
         ProvisioningPlan plan;

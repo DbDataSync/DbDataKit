@@ -50,6 +50,13 @@ public class TableSpec
 [RemovedKey("database", DatabaseRemoved.Advice)]
 public sealed class SourceTableSpec : TableSpec
 {
+    /// <summary>
+    /// What this source is called in the rows it writes, when the mapping reads several sources into one table: the value of the mapping's
+    /// <see cref="TableMappingConfig.SourceColumn"/> in every row this source writes, such as <c>store_017</c>. Null means the source's connection name.
+    /// Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
+    /// </summary>
+    public string? Name { get; set; }
+
     /// <summary>Raw SQL predicate narrowing which rows this reader considers. Never string-concatenated
     /// into generated statements without going through the driver's identifier/parameter validation.</summary>
     public string? Filter { get; set; }
@@ -218,9 +225,24 @@ public sealed class RelationshipConfig
 }
 
 /// <summary>
-/// Persisted as config/replications/&lt;replication&gt;/table-mappings/&lt;name&gt;.yaml. Sources/Targets
-/// are lists, so a mapping can be based on source or target tables, or both;
-/// v1 usage is expected to be 1 source : 1 target, but the shape doesn't foreclose fan-in/fan-out later.
+/// The column of the target that says which source each row came from, for a mapping that reads several sources into one table. It is part of the
+/// target's key, and each source's pass writes, and replaces, only the rows that carry its name.
+/// Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
+/// </summary>
+public sealed class SourceColumnConfig
+{
+    /// <summary>The length of the text column made when <see cref="Type"/> is not stated: long enough for any source name, short enough for a key.</summary>
+    public const int DefaultLength = 128;
+
+    public string Name { get; set; } = "";
+
+    /// <summary>The column's type in the target's own dialect, such as <c>varchar(10)</c>; null makes it a text column of <see cref="DefaultLength"/> characters.</summary>
+    public string? Type { get; set; }
+}
+
+/// <summary>
+/// Persisted as config/replications/&lt;replication&gt;/table-mappings/&lt;name&gt;.yaml. A mapping reads one or more sources into one target table;
+/// with several, <see cref="SourceColumn"/> keeps each source's rows apart (see <see cref="MappingSources"/>).
 /// </summary>
 public sealed class TableMappingConfig
 {
@@ -231,6 +253,17 @@ public sealed class TableMappingConfig
     public required List<SourceTableSpec> Sources { get; set; }
     public required List<TableSpec> Targets { get; set; }
     public List<ColumnMapping> ColumnMappings { get; set; } = new();
+
+    /// <summary>A copy of this mapping that reads <paramref name="source"/> alone: what one source's pass, preview or plan works on. Every other setting is shared with this mapping, not copied.</summary>
+    public TableMappingConfig WithOnlySource(SourceTableSpec source)
+    {
+        var copy = (TableMappingConfig)MemberwiseClone();
+        copy.Sources = [source];
+        return copy;
+    }
+
+    /// <summary>The target column that holds each row's source name, and joins the target's key; required when the mapping has several sources. Null for a mapping of one source that does not keep its name.</summary>
+    public SourceColumnConfig? SourceColumn { get; set; }
 
     /// <summary>
     /// Named joins from this mapping's own primary source table to a foreign table, for a

@@ -32,22 +32,25 @@ public sealed class StrategyTrial(ConfigRepository config, IConnectionFactory co
     /// <paramref name="column"/> of the mapping's source. The mapping is the one of <paramref name="mappingText"/> when it is given (the draft's file, unsaved edits included), else the one the version has. Throws
     /// <see cref="PreviewException"/> naming what is wrong.
     /// </summary>
-    public async Task<StrategyTrialAnswer> TryAsync(string replication, string mappingName, string strategyJson, string strategyName, string? column, CancellationToken ct, string? mappingText = null)
+    public async Task<StrategyTrialAnswer> TryAsync(string replication, string mappingName, string strategyJson, string strategyName, string? column, CancellationToken ct, string? mappingText = null, string? sourceName = null)
     {
         var (task, mapping) = MappingPreview.Load(config, replication, mappingName, mappingText);
-        if (mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
-            throw new PreviewException($"The mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s); a strategy divides a mapping of one source and one target.");
+        if (mapping.Targets.Count != 1)
+            throw new PreviewException($"The mapping '{mapping.Name}' has {mapping.Targets.Count} target(s); a strategy divides a mapping of one target.");
         var strategy = Strategy(task, strategyJson, strategyName);
         column = string.IsNullOrWhiteSpace(column) ? null : column.Trim();
 
+        // a mapping of several sources is divided as one of them is: the one named, else the first
         SourceTableRef source;
         TableRef target;
         try
         {
-            source = EndpointResolution.ResolveSource(task, mapping.Sources[0], config.LoadConnection);
+            var picked = MappingSources.Pick(task, mapping, sourceName, config.LoadConnection);
+            source = picked.At;
+            mapping = mapping.WithOnlySource(picked.Spec);
             target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], config.LoadConnection);
         }
-        catch (InvalidOperationException ex) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
+        catch (Exception ex) when (ex is InvalidOperationException or ConfigValidationException) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
 
         IReadOnlyList<SegmentCandidate> proposed;
         try
