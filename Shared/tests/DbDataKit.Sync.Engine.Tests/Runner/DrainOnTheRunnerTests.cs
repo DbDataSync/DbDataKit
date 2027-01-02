@@ -1205,7 +1205,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
     /// <summary>The runner's pause, as the runner's own scheduler sets it: what a drain that is up reads (<c>WorkState.paused</c>).</summary>
     private static void PauseOnTheRunner(RunnerRig rig) =>
-        new DbDataKit.Scheduling.ModuleJobPauseStore(rig.Database, "runner").Set($"{RunnerRig.Package}/{RunnerRig.Channel}", "drain", "test", DateTimeOffset.UtcNow);
+        new DbDataKit.Scheduling.ModuleJobPauseStore(rig.Database, "runner").Set(DbDataKit.Runner.TaskDeployments.SchedulerOwner(RunnerRig.Package, DbDataKit.Runner.TaskDeployments.KeyOfChannel(rig.Database, RunnerRig.Channel)), "drain", "test", DateTimeOffset.UtcNow);
 
     /// <summary>
     /// Plan 28c E12c: a continuous replication is really the runner's: its drain stays up between passes, takes a request of the API that comes while it is up (an item of kind <c>Request</c> in the task's queue, what the runner's
