@@ -12,7 +12,7 @@
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />   <!-- the secret slots a data source document names -->
     <ProjectReference Include="..\DbDataKit.DataModel\DbDataKit.DataModel.csproj" />   <!-- a Store model, read to name its entity model -->
-    <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />   <!-- the Gateways' lineage graphs and ContractGuard -->
+    <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />   <!-- the Gateways' lineage and the compatibility check -->
     <ProjectReference Include="..\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />   <!-- package.yaml -->
     <ProjectReference Include="..\DbDataKit.Runner.Client\DbDataKit.Runner.Client.csproj" />   <!-- the Runner's publish, run and binding calls -->
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />

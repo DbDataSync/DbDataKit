@@ -447,7 +447,7 @@ A refusal carries what came before it in its details:
 | `deployed` | `deploy_create` | what the Runner answered when the version was staged but not activated (a preflight that found errors, or one that could not start) |
 | `adopt` | `deploy_create` | the data source a target asks to adopt |
 | `activation`, `message`, `active`, `preflight`, `deploy` | `deploy_activate` | what became of the activation, the preflight it was checked against, and the deploy |
-| `consumers_refused`, `hash` | `deploy_contract` | the published consumers that read what the plan drops, and the plan's hash |
+| `code`, `findings`, `not_checked`, `confirm`, `consumers`, `hash` | `deploy_contract` | the compatibility check's hold: the nodes that read what the plan drops, the servers not asked, the confirmation each needs (in `allowConsumer`), and the plan's hash |
 
 Example: Ana's agent calls `deploy_create` to serve `orders` in `prod`. The call waits in Ana's inbox. When she approves it, the console stages the
 version, runs its preflight, and the preflight finds an error. The agent reads "The preflight of version 4 found 1 error, so it was not activated in

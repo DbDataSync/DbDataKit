@@ -91,18 +91,18 @@ describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
     expect(operationProblem('apply_plan', { connection: 'sqlserver', plan: 'p1' })).toContain('the plan\'s text')
     expect(operationProblem('seeds', { connection: 'sqlserver' })).toBeNull()
   })
-  it('applies a plan after a dry run of the same plan, whatever consumers are allowed since, and shows the consumers that refused it with Allow', () => {
+  it('applies a plan after a dry run of the same plan, whatever readers are confirmed since, and shows the readers that hold it with Confirm', () => {
     const inputs = { connection: 'sqlserver', plan: 'p1', plan_text: 'ALTER TABLE t DROP COLUMN c' }
     expect(dryRunKey('apply_plan', { ...inputs, allow_consumers: 'sales@test' })).toBe(dryRunKey('apply_plan', inputs))
     expect(dryRunKey('seeds', { connection: 'a', x: 'y' })).not.toBe(dryRunKey('seeds', { connection: 'a' }))
     expect(withAllowed({ allow_consumers: 'a@prod, b@test' }, 'b@test').allow_consumers).toBe('a@prod,b@test')
-    expect(withAllowed({}, 'gateway:Edge').allow_consumers).toBe('gateway:Edge')
-    const refused = [{ allow: 'sales@test', change: 'drop the column c of t', gateways: ['Edge gateway'], name: 'sales', kind: 'dashboard', channel: 'test' }, { allow: 'gateway:Gone', change: 'drop the column c of t', gateways: ['Gone'] }]
-    expect(refusedConsumerLine(refused[0]!)).toContain('the dashboard \'sales\' in channel test, published on Edge gateway')
-    expect(refusedConsumerLine(refused[1]!)).toContain('Gone did not say who reads')
+    expect(withAllowed({}, 'server:Edge').allow_consumers).toBe('server:Edge')
+    const refused = [{ allow: 'sales@test', change: 'drop the column c of t', gateways: ['Edge gateway'], name: 'sales', kind: 'dashboard', channel: 'test' }, { allow: 'server:Gone', change: 'it could not be reached', gateways: ['Gone'] }]
+    expect(refusedConsumerLine(refused[0]!)).toContain('the dashboard \'sales\' in channel test, served by Edge gateway')
+    expect(refusedConsumerLine(refused[1]!)).toContain('Gone did not give the nodes it serves')
     const html = renderToStaticMarkup(<OperationRow task="apply_plan" connections={['sqlserver']} busy={false} refused={refused} onRun={() => {}} />)
-    expect([...html.matchAll(/data-testid="wsp-runs-consumer" data-allow="([^"]+)"/g)].map((m) => m[1])).toEqual(['sales@test', 'gateway:Gone'])
-    expect(html).toContain('Allow sales@test')
+    expect([...html.matchAll(/data-testid="wsp-runs-consumer" data-allow="([^"]+)"/g)].map((m) => m[1])).toEqual(['sales@test', 'server:Gone'])
+    expect(html).toContain('Confirm sales@test')
   })
   it('applies sample data and seeds only with the statements their dry run with the same inputs reported', () => {
     const row = (read: { task: string; inputs: string; statements: string } | null, task: 'seeds' | 'sample_data' = 'seeds') =>

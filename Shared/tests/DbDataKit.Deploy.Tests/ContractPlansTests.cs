@@ -46,15 +46,18 @@ public sealed class ContractPlansTests
     }
 
     [Fact]
-    public void A_gateway_that_could_not_be_asked_refuses_the_step_until_a_person_allows_it()
+    public void A_gateway_that_could_not_be_asked_holds_the_step_until_a_person_confirms_it()
     {
-        var plan = new ContractPlan([new ContractedColumn("drop the column 'fax' of 'customer'", "col:crm.customer.fax", null)], "crm");
+        var plan = new ContractPlan([new ContractedColumn("drop the column 'fax' of 'customer'", "ds:crm.customer#fax", null)], "crm");
+        var findings = CompatibilityCheck.Check(ContractPlans.Changes(plan), []);
 
-        var refused = ContractPlans.CheckConsumers(plan, [], [("edge", "it answered 500")], []);
-        var allowed = ContractPlans.CheckConsumers(plan, [], [("edge", "it answered 500")], ["gateway:edge"]);
+        var held = CompatibilityCheck.Hold("The contract", findings, [("edge", "it answered 500")], [], ContractPlans.AllowField);
+        var confirmed = CompatibilityCheck.Hold("The contract", findings, [("edge", "it answered 500")], ["server:edge"], ContractPlans.AllowField);
 
-        Assert.NotEmpty(refused.Refusals);
-        Assert.Empty(allowed.Refusals);
-        Assert.Equal(["gateway:edge"], allowed.AllowancesUsed);
+        Assert.True(held.Held);
+        Assert.Contains("allow server:edge", held.Warning);
+        Assert.False(confirmed.Held);
+        Assert.Equal(["server:edge"], confirmed.ConfirmationsUsed);
+        Assert.Equal(new ColumnChange("ds:crm.customer", "fax", ColumnChanges.Removed), Assert.Single(ContractPlans.Changes(plan)));
     }
 }
