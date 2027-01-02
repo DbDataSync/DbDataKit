@@ -49,7 +49,11 @@ public sealed class BackupSetTests : IDisposable
     [InlineData("schema: backup-set/2\ndirectory: /srv\n", "backup-set/2")]
     [InlineData("schema: backup-set/1\ndirectory: backups\n", "absolute")]
     [InlineData("schema: backup-set/1\nevery_hours: 0\n", "every_hours")]
+    [InlineData("schema: backup-set/1\nevery_hours: 0.5\n", "every_hours")]
+    [InlineData("schema: backup-set/1\nevery_hours: 1e300\n", "every_hours")]
+    [InlineData("schema: backup-set/1\nevery_hours: NaN\n", "every_hours")]
     [InlineData("schema: backup-set/1\nkeep: 0\n", "keep")]
+    [InlineData("schema: backup-set/1\nkeep: 101\n", "keep")]
     [InlineData("schema: backup-set/1\nfolder: /srv\n", "folder")]
     public void A_set_that_does_not_read_is_refused_naming_the_file(string text, string named)
     {
@@ -130,7 +134,7 @@ public sealed class BackupSetTests : IDisposable
         Assert.Equal(["connections/"], copy.LeftOut);
 
         File.WriteAllText(Path.Combine(volume, "runner.yaml"), "lost");
-        Assert.Equal(1, RecoveryVolumeCopy.Restore(snapshot, volume));
+        Assert.Equal(1, RecoveryVolumeCopy.Restore(snapshot, volume, "runner"));
         Assert.Equal("group: g1", File.ReadAllText(Path.Combine(volume, "runner.yaml")));
     }
 
@@ -150,5 +154,141 @@ public sealed class BackupSetTests : IDisposable
         Assert.Contains("copied 2 files", line, StringComparison.Ordinal);
         Assert.True(File.Exists(Path.Combine(snapshot, RecoveryVolumeCopy.ManifestName)));
         Assert.Equal(Path.Combine(set, "runner"), backup.Plan().Folder);
+    }
+
+    [Fact]
+    public void A_set_folder_inside_the_servers_own_volume_is_refused_with_the_reason()
+    {
+        var volume = Path.Combine(_folder, "volume");
+        var set = new BackupSet(volume, TimeSpan.FromHours(6), 3);
+
+        var plan = BackupPlan.For("runner", _folder, null, set, _ => null, volume);
+
+        Assert.Null(plan.Folder);
+        Assert.Contains("inside its own volume", plan.Problem, StringComparison.Ordinal);
+        Assert.Equal(Path.GetFullPath(Path.Combine(_folder, "elsewhere", "runner")), BackupPlan.For("runner", _folder, null, set with { Directory = Path.Combine(_folder, "elsewhere") }, _ => null, volume).Folder);
+        // under the host the mount is its own folder, never the volume
+        Assert.Equal(Path.GetFullPath("/backup"), BackupPlan.For("runner", _folder, null, set, n => n == BackupPlan.FolderVariable ? "/backup" : null, volume).Folder);
+    }
+
+    [Fact]
+    public void A_configuration_file_with_a_secrets_value_written_out_is_left_out_of_the_copy_and_named()
+    {
+        var volume = Path.Combine(_folder, "volume");
+        Write("volume/servers/g1/server.yaml", "state:\n  engine: postgres\n  connection: \"Host=db;Username=gateway;Password=hunter2\"\n");
+        Write("volume/servers/g2/server.yaml", "state:\n  engine: postgres\n  connection: \"Host=db;Username=gateway;Password=secret:state-db\"\n");
+        Write("volume/connections/crm.yaml", "password: hunter2\n");
+        var snapshot = Path.Combine(_folder, "snapshot");
+
+        var copy = RecoveryVolumeCopy.Write("console", volume, snapshot);
+
+        Assert.Equal(["servers/g2/server.yaml"], copy.Files.Select(f => f.Path));
+        Assert.Equal(["connections/crm.yaml" + RecoveryVolumeCopy.SecretValueNote, "servers/g1/server.yaml" + RecoveryVolumeCopy.SecretValueNote], copy.LeftOut.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain("hunter2", string.Concat(Directory.EnumerateFiles(snapshot, "*", SearchOption.AllDirectories).Select(File.ReadAllText)), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/etc/passwd")]
+    [InlineData("../outside.yaml")]
+    [InlineData("connections/../../outside.yaml")]
+    [InlineData("connections\\..\\x.yaml")]
+    public void A_manifest_that_names_a_path_outside_the_volume_is_refused(string path)
+    {
+        var snapshot = Path.Combine(_folder, "snapshot");
+        Directory.CreateDirectory(snapshot);
+        File.WriteAllText(Path.Combine(snapshot, RecoveryVolumeCopy.ManifestName),
+            $$"""{"schema": "volume-copy/1", "service": "runner", "files": [{"path": {{System.Text.Json.JsonSerializer.Serialize(path)}}, "size": 1, "sha256": "00"}], "left_out": []}""");
+
+        var e = Assert.Throws<VolumeCopyException>(() => RecoveryVolumeCopy.Restore(snapshot, Path.Combine(_folder, "volume"), "runner"));
+        Assert.Contains("not a path inside the volume", e.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_folder, "outside.yaml")));
+    }
+
+    [Fact]
+    public void A_restore_refuses_the_copy_of_another_service_and_a_path_the_list_does_not_copy()
+    {
+        var volume = Path.Combine(_folder, "volume");
+        Write("volume/runner.yaml", "group: g1");
+        var snapshot = Path.Combine(_folder, "snapshot");
+        RecoveryVolumeCopy.Write("runner", volume, snapshot);
+
+        var other = Assert.Throws<VolumeCopyException>(() => RecoveryVolumeCopy.Restore(snapshot, volume, "workspace"));
+        Assert.Contains("not the workspace's", other.Message, StringComparison.Ordinal);
+
+        // a manifest rewritten to put a key ring file back: it checks against its own hash, and the list never copies it
+        Write("snapshot/volume/secrets/keys/active", "planted");
+        var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(snapshot, RecoveryVolumeCopy.ManifestName)))!.AsObject();
+        manifest["files"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject { ["path"] = "secrets/keys/active", ["size"] = 7, ["sha256"] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("planted"u8)) });
+        File.WriteAllText(Path.Combine(snapshot, RecoveryVolumeCopy.ManifestName), manifest.ToJsonString());
+        var key = Assert.Throws<VolumeCopyException>(() => RecoveryVolumeCopy.Restore(snapshot, volume, "runner"));
+        Assert.Contains("secrets/keys/active", key.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(volume, "secrets", "keys", "active")));
+    }
+
+    [Fact]
+    public void A_restore_follows_no_link_in_the_snapshot_or_in_the_volume()
+    {
+        if (OperatingSystem.IsWindows()) return;   // links need a privilege there; the services run on Linux
+        var volume = Path.Combine(_folder, "volume");
+        Write("volume/runner.yaml", "group: g1");
+        var snapshot = Path.Combine(_folder, "snapshot");
+        RecoveryVolumeCopy.Write("runner", volume, snapshot);
+        var outside = Write("outside.txt", "not the runner's");
+
+        // the volume's file is a link to a file outside it: the restore writes nothing through it
+        File.Delete(Path.Combine(volume, "runner.yaml"));
+        File.CreateSymbolicLink(Path.Combine(volume, "runner.yaml"), outside);
+        var target = Assert.Throws<VolumeCopyException>(() => RecoveryVolumeCopy.Restore(snapshot, volume, "runner"));
+        Assert.Contains("is a link", target.Message, StringComparison.Ordinal);
+        Assert.Equal("not the runner's", File.ReadAllText(outside));
+
+        // the snapshot's file is a link to a file outside it, with the same content: refused as well
+        File.Delete(Path.Combine(volume, "runner.yaml"));
+        var copied = Path.Combine(snapshot, RecoveryVolumeCopy.Folder, "runner.yaml");
+        File.WriteAllText(outside, "group: g1");
+        File.Delete(copied);
+        File.CreateSymbolicLink(copied, outside);
+        var source = Assert.Throws<VolumeCopyException>(() => RecoveryVolumeCopy.Restore(snapshot, volume, "runner"));
+        Assert.Contains("link", source.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(volume, "runner.yaml")));
+    }
+
+    [Fact]
+    public void The_copy_skips_links_in_the_volume()
+    {
+        if (OperatingSystem.IsWindows()) return;   // links need a privilege there; the services run on Linux
+        var volume = Path.Combine(_folder, "volume");
+        Write("volume/runner.yaml", "group: g1");
+        Directory.CreateDirectory(Path.Combine(volume, "connections"));
+        var outside = Write("outside.yaml", "password-free but not the runner's");
+        File.CreateSymbolicLink(Path.Combine(volume, "connections", "crm.yaml"), outside);
+        Directory.CreateSymbolicLink(Path.Combine(volume, "projects"), _folder);
+
+        var copy = RecoveryVolumeCopy.Write("runner", volume, Path.Combine(_folder, "snapshot"));
+
+        Assert.Equal(["runner.yaml"], copy.Files.Select(f => f.Path));
+    }
+
+    [Fact]
+    public void A_file_swapped_for_a_link_after_the_walk_fails_the_copy()
+    {
+        if (OperatingSystem.IsWindows()) return;   // links need a privilege there; the services run on Linux
+        var volume = Path.Combine(_folder, "volume");
+        var sales = Write("volume/connections/sales.yaml", "driver: postgres");
+        Write("volume/runner.yaml", "group: g1");
+        var outside = Write("outside.yaml", "not the runner's");
+        // the walk asks the service about each path in order: by the time it reaches runner.yaml, connections/sales.yaml was listed as a file
+        bool LeaveOut(string path)
+        {
+            if (path != "runner.yaml") return false;
+            File.Delete(sales);
+            File.CreateSymbolicLink(sales, outside);
+            return false;
+        }
+
+        var e = Assert.Throws<VolumeCopyException>(() => RecoveryVolumeCopy.Write("runner", volume, Path.Combine(_folder, "snapshot"), LeaveOut));
+
+        Assert.Contains("sales.yaml", e.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_folder, "snapshot", RecoveryVolumeCopy.Folder, "connections", "sales.yaml")));
     }
 }

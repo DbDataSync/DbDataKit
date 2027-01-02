@@ -346,27 +346,12 @@ public sealed class ConsoleConfigDistribution(ConsoleConfigRepository config, Co
         foreach (var (path, node) in (read["files"] as JsonObject ?? []).OrderBy(f => f.Key, StringComparer.Ordinal))
         {
             if (!path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)) continue;
-            if ((CredentialKeyDetector.FindInYaml((string?)node) is [var found, ..] ? found : InConnectionString((string?)node)) is var (key, line) && line > 0)
+            if (CredentialKeyDetector.FindLiteralInYaml((string?)node) is { } found)
                 return new ConfigBlock(ConfigBlock.SecretKind, [path], (string?)read["held"]?["commit"], null,
-                    $"{instance.Name} holds a secret's value in {path} at line {line} ({key}). Nothing is taken from it or sent to it until the value is a secret reference " +
+                    $"{instance.Name} holds a secret's value in {path} at line {found.Line} ({found.Key}). Nothing is taken from it or sent to it until the value is a secret reference " +
                     "(secret:, env:, file: or dpapi:) or a person keeps the console's version.");
         }
         return null;
-    }
-
-    // a credential key written out inside a connection string, such as Pwd=... in an ODBC proxy's source: named as the string's key and the credential's key
-    private static (string Key, int Line) InConnectionString(string? text)
-    {
-        var lines = (text ?? "").Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var match = System.Text.RegularExpressions.Regex.Match(lines[i], @"^\s*(?<key>connection_string|connectionString)\s*:\s*(?<value>.+?)\s*$");
-            if (!match.Success) continue;
-            var value = match.Groups["value"].Value;
-            if (value.Length >= 2 && (value[0] == '\'' || value[0] == '"') && value[^1] == value[0]) value = value[1..^1].Replace("''", "'", StringComparison.Ordinal);
-            if (CredentialKeyDetector.FindInConnectionString(value) is [var finding, ..]) return ($"{match.Groups["key"].Value}: {finding.Key}", i + 1);
-        }
-        return ("", 0);
     }
 
     /// <summary>The address a server's own commits carry: its instance id, never a mailbox.</summary>

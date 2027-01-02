@@ -75,6 +75,31 @@ public sealed class StateBackupJobTests : IDisposable
     }
 
     [Fact]
+    public async Task A_backup_is_refused_before_it_writes_when_the_disk_would_keep_less_than_the_floor_free()
+    {
+        var (_, database, _, _) = Seed(EngineNames.Sqlite);
+        var clock = new Clock(DateTimeOffset.Parse("2026-11-11T08:00:00Z"));
+        var first = await new StateBackupJob(database, Modules, Scope, new StateBackupSettings(BackupFolder()) { FreeSpace = _ => long.MaxValue }, clock).RunAsync(CancellationToken.None);
+        var newest = new DirectoryInfo(first.Directory).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        clock.Advance(TimeSpan.FromHours(24));
+
+        var short1 = new StateBackupJob(database, Modules, Scope, new StateBackupSettings(BackupFolder()) { FreeSpace = _ => newest + StateBackupJob.FreeSpaceFloor - 1 }, clock);
+        var e = await Assert.ThrowsAsync<StateBackupSpaceException>(() => short1.RunAsync(CancellationToken.None));
+
+        Assert.Contains("No snapshot was written", e.Message, StringComparison.Ordinal);
+        Assert.Contains("free", e.Message, StringComparison.Ordinal);
+        Assert.Equal([first.Directory], StateBackupJob.List(BackupFolder()));
+        Assert.Empty(Directory.GetDirectories(BackupFolder(), "*.partial"));
+
+        // exactly the floor beside the newest snapshot is enough; a disk that cannot say is not refused
+        clock.Advance(TimeSpan.FromHours(24));
+        await new StateBackupJob(database, Modules, Scope, new StateBackupSettings(BackupFolder()) { FreeSpace = _ => newest + StateBackupJob.FreeSpaceFloor }, clock).RunAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromHours(24));
+        await new StateBackupJob(database, Modules, Scope, new StateBackupSettings(BackupFolder()) { FreeSpace = _ => null }, clock).RunAsync(CancellationToken.None);
+        Assert.Equal(3, StateBackupJob.List(BackupFolder()).Count);
+    }
+
+    [Fact]
     public async Task A_backup_that_fails_leaves_no_partial_folder_and_prunes_nothing()
     {
         var (_, database, _, _) = Seed(EngineNames.Sqlite);

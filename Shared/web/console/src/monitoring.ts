@@ -104,7 +104,8 @@ export function linkRow(server: InstanceSummary, link: PeerLink): MonitorRow {
 
 /**
  * A server's snapshot in the suite's backup set, as its report says (`GET /api/recovery`, the console's and every server's): how old the newest
- * snapshot is, a warning when it is more than twice its interval old or no folder is set, and a failure when the last one failed. A server that has
+ * snapshot is, a warning when it is more than twice its interval old or no folder is set (with the reason when the server refused the set's folder),
+ * and a failure when the last one failed, with why (not enough free space, say). A server that has
  * written none yet is fine: its first is written a few minutes after it starts.
  */
 export function backupRow(server: RecoveryServer, now: Date): MonitorRow | null {
@@ -115,9 +116,9 @@ export function backupRow(server: RecoveryServer, now: Date): MonitorRow | null 
   const age = last === null ? '' : `The newest snapshot is ${duration(now.getTime() - last)} old`
   const every = state.backup.every_hours ?? 24
   const [rowState, detail]: [MonitorRow['state'], string] =
-    found === 'none' ? ['warning', 'It writes no snapshot: no backup folder is set (the Restore page, State)']
+    found === 'none' ? ['warning', state.problem ?? 'It writes no snapshot: no backup folder is set (the Restore page, State)']
       : found === 'never' ? ['ok', 'No snapshot yet: the first is written a few minutes after the server starts']
-        : found === 'failed' ? ['failed', `The last snapshot ${state.backup.last_outcome}. ${age}`]
+        : found === 'failed' ? ['failed', `The last snapshot ${state.backup.last_outcome}${state.backup.last_failure ? `: ${state.backup.last_failure}` : '.'} ${age}`]
           : found === 'old' ? ['warning', `${age}, more than twice its interval of ${every} h`]
             : ['ok', `${age}; one every ${every} h`]
   return { key: `${server.id}/backup`, server: server.id, serverName: server.name, product: productOf(server.product), kind: 'backup', subject: 'Backup', state: rowState, detail, held: false, target: null }

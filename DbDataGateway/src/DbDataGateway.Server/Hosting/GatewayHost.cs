@@ -494,8 +494,7 @@ public static class GatewayHost
         builder.Services.AddHostedService<DbDataGateway.Server.State.GatewayStateStartup>();
         // its own state's retention and snapshot, in this process (plan 35 I1): state.housekeeping
         // and its part of the suite's backup set: the console's backup.yml in its copy of its configuration folder, the state with the part of its volume a restore needs
-        builder.Services.AddSingleton(sp => new DbDataKit.Recovery.ServerBackup("gateway", dataDirectory, dataDirectory, options.State.ToSettings().Housekeeping,
-            GatewayConfigFile.DirectoryIn(ResolveHostDirectory(options)), log: sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping")));
+        builder.Services.AddSingleton(sp => BackupOf(options, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping")));
         builder.Services.AddHostedService(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.Modules,
             DbDataGateway.Server.State.GatewayState.ScopeOf(), DbDataGateway.Server.State.GatewayState.ServiceId, options.State.ToSettings(), dataDirectory,
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Housekeeping"), sp.GetRequiredService<DbDataKit.Recovery.ServerBackup>().Plan,
@@ -561,10 +560,27 @@ public static class GatewayHost
     /// and the startup logs. <c>dataDirectory</c> in the settings, else <c>DBDATAKIT_DATA_GATEWAY</c>, or the folder gateway under <c>DBDATAKIT_DATA</c>,
     /// else the machine folder (%ProgramData%\DbDataKit\gateway, /var/lib/dbdatakit/gateway).
     /// </summary>
-    public static string ResolveHostDirectory(GatewayOptions options)
+    public static string ResolveHostDirectory(GatewayOptions options, Func<string, string?>? environment = null)
     {
         if (!string.IsNullOrWhiteSpace(options.DataDirectory)) return Path.GetFullPath(options.DataDirectory);
-        return Path.GetFullPath(DbDataKit.State.SuiteEnvironment.ResolveServiceFolder("gateway"));
+        return Path.GetFullPath(DbDataKit.State.SuiteEnvironment.ResolveServiceFolder("gateway", environment));
+    }
+
+    /// <summary>
+    /// The Gateway's part of the suite's backup set: each snapshot copies the Gateway's volume (<see cref="VolumeOf"/> its data folder: <c>/volume</c>
+    /// in its image), reads the console's <c>backup.yml</c> from its configuration folder in the data folder, and reads a relative
+    /// <c>backup_directory</c> of its own settings from the volume, as its recovery report does.
+    /// Design: docs/backup-and-recovery.md#the-backup-set
+    /// </summary>
+    /// <param name="options">The Gateway's settings.</param>
+    /// <param name="log">Where a set that does not read is told.</param>
+    /// <param name="environment">Reads an environment variable; null reads the process's.</param>
+    public static DbDataKit.Recovery.ServerBackup BackupOf(GatewayOptions options, ILogger? log = null, Func<string, string?>? environment = null)
+    {
+        var dataFolder = ResolveHostDirectory(options, environment);
+        var volume = VolumeOf(dataFolder, environment);
+        return new DbDataKit.Recovery.ServerBackup("gateway", volume, volume, options.State.ToSettings().Housekeeping, GatewayConfigFile.DirectoryIn(dataFolder), log: log,
+            environment: environment);
     }
 
     /// <summary>The volume folder of a data folder: <c>DBDATAKIT_VOLUME_GATEWAY</c>, else the data folder itself.</summary>

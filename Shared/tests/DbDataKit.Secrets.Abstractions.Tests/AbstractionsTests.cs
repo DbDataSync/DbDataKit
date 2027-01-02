@@ -194,4 +194,19 @@ public class CredentialKeyDetectorTests
         Assert.Equal([("certificatePassword", 2), ("signingKey", 5)], found);
         Assert.Empty(CredentialKeyDetector.FindInYaml(null));
     }
+
+    [Theory]
+    [InlineData("state:\n  engine: postgres\n  connection: \"Host=db;Username=gateway;Password=hunter2\"\n", "connection: Password", 3)]
+    [InlineData("sources:\n  - connection_string: 'Driver={x};Pwd=hunter2'\n", "connection_string: Pwd", 2)]
+    [InlineData("password: hunter2\n", "password", 1)]
+    public void A_yaml_file_with_a_secrets_value_written_out_is_found_by_its_key_and_line(string text, string key, int line) =>
+        Assert.Equal((key, line), CredentialKeyDetector.FindLiteralInYaml(text));
+
+    [Theory]
+    [InlineData("state:\n  connection: \"Host=db;Username=gateway;Password=secret:state-db\"\n")]
+    [InlineData("state:\n  connection: \"Server=db;Authentication=SqlPassword;Password=env:DB_PASSWORD\"\n")]
+    [InlineData("state:\n  engine: postgres\n")]
+    [InlineData(null)]
+    public void A_yaml_file_whose_secrets_are_references_holds_no_secrets_value(string? text) =>
+        Assert.Null(CredentialKeyDetector.FindLiteralInYaml(text));
 }

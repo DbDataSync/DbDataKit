@@ -41,8 +41,8 @@ public sealed class ServerBackup(string service, string directory, string volume
         }
     }
 
-    /// <summary>Where the server's snapshots go, how often and how many stay, now.</summary>
-    public BackupPlan Plan() => BackupPlan.For(service, directory, local, Set(), environment);
+    /// <summary>Where the server's snapshots go, how often and how many stay, now; a set's folder inside the server's volume is refused (<see cref="BackupPlan.Problem"/>).</summary>
+    public BackupPlan Plan() => BackupPlan.For(service, directory, local, Set(), environment, volume);
 
     /// <summary>Copies the part of the volume a restore needs into <paramref name="snapshot"/>; answers the line the run records.</summary>
     public Task<string?> CopyVolumeAsync(string snapshot, CancellationToken ct) =>

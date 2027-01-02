@@ -222,6 +222,16 @@ describe('the age of each server\'s snapshot in the backup set', () => {
     expect(backupRow(runner({}, null, null, null), now)!.detail).toContain('no backup folder is set')
   })
 
+  it('says why the last snapshot was refused, and why a server writes none although the set names a folder', () => {
+    const refused = runner({}, '2027-01-02T09:00:00Z', 'failed')
+    refused.report!.state!.backup.last_failure = 'No snapshot was written: the disk of the backup folder has 200 MiB free, and a snapshot needs 1.2 GiB'
+    expect(backupRow(refused, now)!.detail).toContain('the disk of the backup folder has 200 MiB free')
+    const inside = runner({}, null, null, null)
+    inside.report!.state!.problem = "The backup set's folder '/srv/data' puts this server's snapshots inside its own volume"
+    const row = backupRow(inside, now)!
+    expect([row.state, row.detail]).toEqual(['warning', "The backup set's folder '/srv/data' puts this server's snapshots inside its own volume"])
+  })
+
   it('shows nothing for a server that reported no state', () => {
     expect(backupRow(runner(null, null), now)).toBeNull()
   })

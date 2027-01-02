@@ -126,6 +126,33 @@ public static partial class CredentialKeyDetector
         return findings;
     }
 
+    /// <summary>
+    /// The first secret's value written out in a YAML settings or configuration file, named by its key and line (never the value), or null when there
+    /// is none: a credential key with a literal value (<see cref="FindInYaml"/>), or a connection string under <c>connection</c>,
+    /// <c>connection_string</c> or <c>connectionString</c> whose credential key (<c>Password=</c>, <c>Pwd=</c>) holds a literal value, named as
+    /// <c>connection: Password</c>. A value that is a secret reference is not one. This is the rule by which a secret's value never enters the console's
+    /// configuration repository nor a backup.
+    /// </summary>
+    public static (string Key, int Line)? FindLiteralInYaml(string? text)
+    {
+        if (FindInYaml(text) is [var found, ..]) return found;
+        var lines = (text ?? "").Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            foreach (Match match in YamlConnectionRegex().Matches(lines[i]))
+            {
+                var value = match.Groups["value"].Value.Trim();
+                if (value.Length >= 2 && (value[0] == '\'' || value[0] == '"') && value[^1] == value[0]) value = value[1..^1].Replace("''", "'", StringComparison.Ordinal);
+                if (FindInConnectionString(value).FirstOrDefault(f => f.Kind != CredentialFindingKind.PasswordAuthenticationMode) is { } finding)
+                    return ($"{match.Groups["key"].Value}: {finding.Key}", i + 1);
+            }
+        }
+        return null;
+    }
+
+    [GeneratedRegex(@"(?:^|[\s{,-])(?<key>connection|connection_string|connectionString)\s*:\s+(?![{\[])(?<value>'(?:[^']|'')*'|""[^""]*""|[^,}#\r\n]*)")]
+    private static partial Regex YamlConnectionRegex();
+
     [GeneratedRegex(@"(?:^|[\s{,-])(?<key>[A-Za-z_][\w-]*)\s*:\s+(?![{\[])(?<value>'[^']*'|""[^""]*""|[^,}#\r\n]*)")]
     private static partial Regex YamlPairRegex();
 

@@ -37,6 +37,15 @@ public sealed record BackupSet(string? Directory, TimeSpan Every, int Keep)
 
     private static readonly string[] Keys = ["schema", "directory", "every_hours", "keep"];
 
+    /// <summary>The shortest interval the set takes: a snapshot each hour.</summary>
+    public const double MinEveryHours = 1;
+
+    /// <summary>The longest interval the set takes: a snapshot each 30 days.</summary>
+    public const double MaxEveryHours = 30 * 24;
+
+    /// <summary>The most snapshots the set keeps of each server.</summary>
+    public const int MaxKeep = 100;
+
     /// <summary>A service's subfolder of the set: its short name, the same as its host folder (<c>console</c>, <c>gateway</c>, <c>runner</c>, <c>workspace</c>).</summary>
     public static string SubfolderOf(string service)
     {
@@ -75,14 +84,14 @@ public sealed record BackupSet(string? Directory, TimeSpan Every, int Keep)
         }
         if (Scalar(map, "every_hours", source) is { } hoursText)
         {
-            if (!double.TryParse(hoursText, NumberStyles.Float, CultureInfo.InvariantCulture, out var hours) || hours <= 0 || double.IsInfinity(hours))
-                throw new BackupSetException($"{source}: `every_hours` is '{hoursText}'; write a number of hours above zero.");
+            if (!double.TryParse(hoursText, NumberStyles.Float, CultureInfo.InvariantCulture, out var hours) || !(hours >= MinEveryHours && hours <= MaxEveryHours))
+                throw new BackupSetException($"{source}: `every_hours` is '{hoursText}'; write a number of hours from {MinEveryHours.ToString(CultureInfo.InvariantCulture)} to {MaxEveryHours.ToString(CultureInfo.InvariantCulture)}.");
             set = set with { Every = TimeSpan.FromHours(hours) };
         }
         if (Scalar(map, "keep", source) is { } keepText)
         {
-            if (!int.TryParse(keepText, NumberStyles.None, CultureInfo.InvariantCulture, out var keep) || keep < 1)
-                throw new BackupSetException($"{source}: `keep` is '{keepText}'; write a whole number of at least 1.");
+            if (!int.TryParse(keepText, NumberStyles.None, CultureInfo.InvariantCulture, out var keep) || keep < 1 || keep > MaxKeep)
+                throw new BackupSetException($"{source}: `keep` is '{keepText}'; write a whole number from 1 to {MaxKeep.ToString(CultureInfo.InvariantCulture)}.");
             set = set with { Keep = keep };
         }
         return set;
@@ -120,13 +129,16 @@ public sealed class BackupSetException(string message) : InvalidOperationExcepti
 /// <item>none: no snapshot is written.</item>
 /// </list>
 /// How often and how many come from the console's set when the server holds one, else from its own <c>state.housekeeping</c>.
+/// A set's folder that lies inside the server's own volume is refused for that server: a snapshot there is lost with the volume it is meant to bring
+/// back. The server then writes none, and its report says why (<see cref="Problem"/>).
 /// Design: docs/backup-and-recovery.md#the-backup-set
 /// </summary>
 /// <param name="Folder">The full path of the folder snapshots go to; null when none is written.</param>
 /// <param name="Every">How often a snapshot is written.</param>
 /// <param name="Keep">How many snapshots stay.</param>
 /// <param name="From">Where the folder came from, in words, for the server's report.</param>
-public sealed record BackupPlan(string? Folder, TimeSpan Every, int Keep, string From)
+/// <param name="Problem">Why no snapshot is written although the set names a folder, for the server's report; null when nothing is wrong.</param>
+public sealed record BackupPlan(string? Folder, TimeSpan Every, int Keep, string From, string? Problem = null)
 {
     /// <summary>The variable the host service sets in each service's container: the folder it mounts there, the service's part of the set.</summary>
     public const string FolderVariable = DbDataKit.Hosting.Startup.BackupSetNames.FolderVariable;
@@ -145,15 +157,32 @@ public sealed record BackupPlan(string? Folder, TimeSpan Every, int Keep, string
     /// <param name="local">The server's own <c>state.housekeeping</c>.</param>
     /// <param name="set">The console's set as the server holds it; null when it holds none.</param>
     /// <param name="environment">Reads an environment variable; null reads the process's.</param>
-    public static BackupPlan For(string service, string directory, StateHousekeepingSettings? local, BackupSet? set, Func<string, string?>? environment = null)
+    /// <param name="volume">The server's volume: a set's folder inside it is refused. Null: not checked.</param>
+    public static BackupPlan For(string service, string directory, StateHousekeepingSettings? local, BackupSet? set, Func<string, string?>? environment = null, string? volume = null)
     {
         local ??= StateHousekeepingSettings.Defaults;
         environment ??= Environment.GetEnvironmentVariable;
         var every = set?.Every ?? local.BackupEvery;
         var keep = set?.Keep ?? local.BackupKeep;
         if (environment(FolderVariable) is { } mounted && !string.IsNullOrWhiteSpace(mounted)) return new(Path.GetFullPath(mounted), every, keep, FromHost);
-        if (set?.Directory is { Length: > 0 } root) return new(Path.GetFullPath(Path.Combine(root, BackupSet.SubfolderOf(service))), every, keep, FromConsole);
+        if (set?.Directory is { Length: > 0 } root)
+        {
+            var folder = Path.GetFullPath(Path.Combine(root, BackupSet.SubfolderOf(service)));
+            if (volume is not null && Inside(folder, Path.GetFullPath(volume)))
+                return new(null, every, keep, FromConsole,
+                    $"The backup set's folder '{root}' puts this server's snapshots in '{folder}', inside its own volume '{Path.GetFullPath(volume)}', where they would be lost with it; no snapshot is written. Set the set's folder on another disk.");
+            return new(folder, every, keep, FromConsole);
+        }
         if (local.BackupDirectoryIn(directory) is { } own) return new(own, every, keep, FromSettings);
         return new(null, every, keep, FromNothing);
+    }
+
+    // whether `folder` is `parent` or under it
+    private static bool Inside(string folder, string parent)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var p = Path.TrimEndingDirectorySeparator(parent);
+        var f = Path.TrimEndingDirectorySeparator(folder);
+        return f.Equals(p, comparison) || f.StartsWith(p + Path.DirectorySeparatorChar, comparison);
     }
 }
