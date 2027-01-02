@@ -822,7 +822,6 @@ public static class ConsoleCli
             if (parsed.Has("vault-node"))
             {
                 var (written, said) = trust.NameDefaultVaultNode(machine);
-                if (written) new ConsoleConfigRepository(directory).Commit([trust.PolicyPath], $"Name {machine} as the machine of the vault node of zone {DbDataKit.Trust.TrustPolicy.DefaultZone}");
                 await context.Out.WriteLineAsync(said);
                 context.Data["vault_node"] = written;
             }
