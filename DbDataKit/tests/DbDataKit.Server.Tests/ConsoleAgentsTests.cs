@@ -238,10 +238,12 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
     [Fact]
     public async Task A_person_who_can_no_longer_sign_in_when_their_step_is_approved_runs_nothing()
     {
+        Directory.CreateDirectory(Path.Combine(directory, "agents", "lister"));
+        File.WriteAllText(Path.Combine(directory, "agents", "lister", "agent.yml"), "agent: 1\nname: lister\naudience: back-end\nmodel: { slot: default }\ntools:\n  - command: user list\n    prompting: ask\n");
         var user = TestPeople.Create(app.Services, "Ben", ConsoleRole.Admin);
         var session = TestPeople.Session(app.Services, user);
-        models.Client = new ScriptedChatClient(ScriptStep.Call("thing_show", new { args = new[] { "widget" } }), ScriptStep.Say("done"));
-        var (_, conversation) = await Call(HttpMethod.Post, "/api/agents/conversations", session, new StartConversationBody("helper"));
+        models.Client = new ScriptedChatClient(ScriptStep.Call("user_list", new { }), ScriptStep.Say("done"));
+        var (_, conversation) = await Call(HttpMethod.Post, "/api/agents/conversations", session, new StartConversationBody("lister"));
         var id = (string)conversation!["id"]!;
         await Call(HttpMethod.Post, $"/api/agents/conversations/{id}/messages", session, new SendMessageBody("look"));
         JsonNode? pending = null;
@@ -252,9 +254,10 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         Assert.True(agents.Answer(Guid.Parse((string)pending!["id"]!), true, user.Id, null, anyPerson: false));   // their session is gone, so the answer is given without one
         await agents.WhenIdle(id);
 
-        var kinds = (await Get($"/api/agents/conversations/{id}", admin)).Body!["audit"]!.AsArray().Select(a => (string)a!["kind"]!).ToList();
-        Assert.Contains("approval-approved", kinds);
-        Assert.DoesNotContain("tool-called", kinds);
+        var audit = (await Get($"/api/agents/conversations/{id}", admin)).Body!["audit"]!.AsArray();
+        Assert.Contains(audit, a => (string)a!["kind"]! == "approval-approved");
+        var told = string.Join("\n", models.Client.Requests[^1].SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(c => c.Result?.ToString()));
+        Assert.Contains("'user list' needs the role 'admin'", told);
     }
 
     [Fact]

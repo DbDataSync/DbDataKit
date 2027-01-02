@@ -2724,3 +2724,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## The console no longer offers Build's commands to an agent
 
 - **Removed: the Agents screen's "The build helper" card and the choice of a Build server, project and draft in a chat, with the routes `GET /api/agents/build-targets` and `POST /api/agents/build-helper/install`; `POST /api/agents/conversations` takes `agent` and `title` only.** They called a Build server, which no longer exists, so none of them worked. An agent made from one before (`agents/build-helper/`) names tools that do not exist and is reported by `agent check`. What to do: delete `agents/build-helper/`, `skills/dbdatabuild/` and `build-surface.json` from the console's directory if they are there, or edit the agent to name the Workspace's operations.
+
+## An approved agent step runs with the roles held when it is approved
+
+- **Changed: a step of the console's built-in agent that waited for approval is checked against the person's roles again once they answer.** It ran with the roles held when the step was asked, so a role taken away, or an account switched off, while the step waited had no effect on it. What to do: nothing.
