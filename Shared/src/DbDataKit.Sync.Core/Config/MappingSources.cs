@@ -12,7 +12,7 @@ public static class MappingSources
     /// <summary>One source of a mapping: its configured side, where it resolves, and its name.</summary>
     public sealed record Source(SourceTableSpec Spec, SourceTableRef At, string Name);
 
-    /// <summary>The name <paramref name="spec"/> writes into the source column: its own <see cref="SourceTableSpec.Name"/>, else the connection it resolves to.</summary>
+    /// <summary>The name <paramref name="spec"/> writes into the source column: its own <see cref="TableSpec.Name"/>, else the connection it resolves to.</summary>
     public static string NameOf(ReplicationTaskConfig task, SourceTableSpec spec) =>
         string.IsNullOrWhiteSpace(spec.Name) ? EndpointResolution.ResolveSource(task, spec).ConnectionName : spec.Name;
 

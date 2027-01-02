@@ -246,24 +246,23 @@ public sealed class ReplicationPlanner(
     /// dialect) is not this filter's failure to report — the mapping goes through
     /// unheld, exactly as it always would have before this filter existed, and whatever is actually
     /// wrong with it surfaces from the pass itself. A mapping of several sources keeps a hold per source
-    /// and is held only while every source is: a pass goes on for the sources that are not, and a held
-    /// source fails in it on its own.</summary>
+    /// (and one of several targets a hold per pair of a source and a target), and is held only while every
+    /// one is: a pass goes on for the ones that are not, and a held one fails in it on its own.</summary>
     private ReadHold ResolveHold(ReplicationTaskConfig task, string mappingName)
     {
         try
         {
             var mapping = configRepository.LoadTableMapping(task.Name, mappingName);
-            var holds = new List<ReadHold>();
             foreach (var spec in mapping.Sources)
             {
-                var source = EndpointResolution.ResolveSource(task, spec);
-                var connection = configRepository.LoadConnection(source.ConnectionName);
-                if (driverRegistry.Get(connection.DriverType) is not IDialectProvider dialectProvider)
+                var connection = configRepository.LoadConnection(EndpointResolution.ResolveSource(task, spec).ConnectionName);
+                if (driverRegistry.Get(connection.DriverType) is not IDialectProvider)
                     return ReadHold.None;
-
-                var watermarkKey = WatermarkKey.Build(source, dialectProvider.Dialect);
-                holds.Add(state.GetReadState(task.Name, mappingName, watermarkKey)?.Hold ?? ReadHold.None);
             }
+
+            var holds = MappingTargets.PositionKeys(task, mapping, name => ((IDialectProvider)driverRegistry.Get(configRepository.LoadConnection(name).DriverType)).Dialect)
+                .Select(key => state.GetReadState(task.Name, mappingName, key)?.Hold ?? ReadHold.None)
+                .ToList();
 
             return holds.Count > 0 && holds.All(h => h != ReadHold.None) ? holds[0] : ReadHold.None;
         }

@@ -151,6 +151,9 @@ public sealed class PgLogicalSlotReader(SqlDialect dialect) : IChangeReader, IPo
             target);
     }
 
+    /// <summary>A slot that advances gives up the WAL behind it.</summary>
+    public bool Consumes(IReadOnlyDictionary<string, string> options) => Advances(options);
+
     public async Task AcknowledgeAsync(
         DbConnection sourceConnection,
         SourceTableRef source,

@@ -35,12 +35,12 @@ public sealed class StrategyTrial(ConfigRepository config, IConnectionFactory co
     public async Task<StrategyTrialAnswer> TryAsync(string replication, string mappingName, string strategyJson, string strategyName, string? column, CancellationToken ct, string? mappingText = null, string? sourceName = null)
     {
         var (task, mapping) = MappingPreview.Load(config, replication, mappingName, mappingText);
-        if (mapping.Targets.Count != 1)
-            throw new PreviewException($"The mapping '{mapping.Name}' has {mapping.Targets.Count} target(s); a strategy divides a mapping of one target.");
+        if (mapping.Targets.Count == 0)
+            throw new PreviewException($"The mapping '{mapping.Name}' has no target; a strategy divides a mapping of a source and a target.");
         var strategy = Strategy(task, strategyJson, strategyName);
         column = string.IsNullOrWhiteSpace(column) ? null : column.Trim();
 
-        // a mapping of several sources is divided as one of them is: the one named, else the first
+        // a mapping of several sources is divided as one of them is: the one named, else the first; a strategy that reads the target reads the first target
         SourceTableRef source;
         TableRef target;
         try

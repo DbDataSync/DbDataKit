@@ -32,8 +32,8 @@ public sealed class ChangeSourceResolver(ConfigRepository configRepository, Driv
     /// The mapping's reader kind, and its source group where it has one.
     /// <para>
     /// A null <c>Source</c> means this mapping is none of a gate's or a lag report's business — a
-    /// reader kind with no database-wide counter, or a mapping with more than one source, which has
-    /// no single position to speak of. The reader kind comes back either way, because "this mechanism
+    /// reader kind with no database-wide counter, or a mapping with more than one source or more than
+    /// one target, which has no single position to speak of. The reader kind comes back either way, because "this mechanism
     /// reports no lag" is an answer a report has to be able to give by name rather than as a blank.
     /// </para>
     /// <para>
@@ -46,7 +46,7 @@ public sealed class ChangeSourceResolver(ConfigRepository configRepository, Driv
     {
         var mapping = configRepository.LoadTableMapping(task.Name, mappingName);
         var readerKind = PipelineResolution.ReaderKind(null, task, mapping);
-        if (!ChangeCounters.IsGated(readerKind) || mapping.Sources.Count != 1)
+        if (!ChangeCounters.IsGated(readerKind) || mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
             return (readerKind, null);
 
         var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);

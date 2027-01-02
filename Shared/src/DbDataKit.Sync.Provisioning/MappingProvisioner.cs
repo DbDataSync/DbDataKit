@@ -254,20 +254,20 @@ public class MappingProvisioner(
         {
             TableMappingConfig mapping;
             IReadOnlyList<SourceTableRef> sources;
-            TableRef target;
+            IReadOnlyList<TableRef> targets;
             try
             {
                 mapping = configRepository.LoadTableMapping(replicationName, mappingName);
-                if (mapping.Sources.Count == 0 || mapping.Targets.Count != 1)
+                if (mapping.Sources.Count == 0 || mapping.Targets.Count == 0)
                 {
                     builder.Exclude(mappingName, null,
                         $"Has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s) — " +
-                        "provisioning plans a mapping of one or more sources and one target.");
+                        "provisioning plans a mapping of one or more sources and one or more targets.");
                     continue;
                 }
 
                 sources = [.. mapping.Sources.Select(s => EndpointResolution.ResolveSource(task, s))];
-                target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+                targets = [.. MappingTargets.Of(task, mapping).Select(t => t.At)];
             }
             catch (ConfigValidationException ex)
             {
@@ -289,23 +289,27 @@ public class MappingProvisioner(
                 var (sourceConnection, sourceDriver) =
                     await cache.GetAsync(source.ConnectionName, source.Database, cancellationToken);
 
-                var (targetConnection, targetDriver) =
-                    await cache.GetAsync(target.ConnectionName, target.Database, cancellationToken);
-                var targetPlan = await PlanTargetAsync(
-                    task, mapping, source, target, sourceConnection, sourceDriver, targetConnection, targetDriver,
-                    cancellationToken);
+                // each target of a mapping of several targets is made alike, from the same source
+                foreach (var target in targets)
+                {
+                    var (targetConnection, targetDriver) =
+                        await cache.GetAsync(target.ConnectionName, target.Database, cancellationToken);
+                    var targetPlan = await PlanTargetAsync(
+                        task, mapping, source, target, sourceConnection, sourceDriver, targetConnection, targetDriver,
+                        cancellationToken);
 
-                // Whether RunExecutor would run this exact statement unattended on the pass after this
-                // one — the two target auto-flags, resolved for this mapping specifically (the
-                // per-mapping override applies here exactly as it does to a live run).
-                var automatic =
-                    (targetPlan.Action == ProvisioningActions.CreateTargetTable
-                        && ProvisioningResolution.CreateTargetTableIfMissing(task, mapping))
-                    || (targetPlan.Action == ProvisioningActions.AlterTargetTable
-                        && ProvisioningResolution.AlterTargetTableColumns(task, mapping));
-                builder.Absorb(
-                    targetPlan, target.ConnectionName, target.Database, ProvisioningEndpointSide.Target,
-                    mappingName, automatic);
+                    // Whether RunExecutor would run this exact statement unattended on the pass after this
+                    // one — the two target auto-flags, resolved for this mapping specifically (the
+                    // per-mapping override applies here exactly as it does to a live run).
+                    var automatic =
+                        (targetPlan.Action == ProvisioningActions.CreateTargetTable
+                            && ProvisioningResolution.CreateTargetTableIfMissing(task, mapping))
+                        || (targetPlan.Action == ProvisioningActions.AlterTargetTable
+                            && ProvisioningResolution.AlterTargetTableColumns(task, mapping));
+                    builder.Absorb(
+                        targetPlan, target.ConnectionName, target.Database, ProvisioningEndpointSide.Target,
+                        mappingName, automatic);
+                }
             }
             catch (Exception ex) when (ex is InvalidOperationException or ConfigValidationException)
             {
@@ -646,12 +650,13 @@ public class MappingProvisioner(
     {
         var task = configRepository.LoadReplicationTask(replicationName);
         var mapping = configRepository.LoadTableMapping(replicationName, mappingName);
-        if (mapping.Sources.Count == 0 || mapping.Targets.Count != 1)
+        if (mapping.Sources.Count == 0 || mapping.Targets.Count == 0)
             throw new ConfigValidationException(
                 $"Table mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and " +
-                $"{mapping.Targets.Count} target(s) — provisioning plans a mapping of one or more sources and one target.");
+                $"{mapping.Targets.Count} target(s) — provisioning plans a mapping of one or more sources and one or more targets.");
 
-        // a mapping of several sources is planned from its first source: the target's shape is the same for every source (the replication-wide plan adds each source's own side)
+        // a mapping of several sources is planned from its first source: the target's shape is the same for every source (the replication-wide plan adds each source's own side);
+        // a mapping of several targets is planned into its first target here, and the replication-wide plan plans every target
         var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
         var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
         return (task, mapping, source, target);

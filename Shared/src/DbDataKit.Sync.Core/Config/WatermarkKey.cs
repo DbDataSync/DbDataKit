@@ -34,4 +34,12 @@ public static class WatermarkKey
     public static string Build(SourceTableRef source, SqlDialect dialect) =>
         $"{source.ConnectionName}/{dialect.QuoteIdentifier(source.Database)}/" +
         $"{dialect.QualifyTable(source.Schema, source.Table)}";
+
+    /// <summary>
+    /// The key of one pair's position in a mapping of several targets: the source's key and the target it writes, so each target keeps a position of its own. A mapping of
+    /// one target keeps the source's key alone. The target's connection name is left bare and its schema and table are quoted, as the source's are.
+    /// Design: DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
+    /// </summary>
+    public static string ForTarget(string sourceKey, TableRef target, SqlDialect dialect) =>
+        $"{sourceKey} -> {target.ConnectionName}/{dialect.QualifyTable(target.Schema, target.Table)}";
 }
