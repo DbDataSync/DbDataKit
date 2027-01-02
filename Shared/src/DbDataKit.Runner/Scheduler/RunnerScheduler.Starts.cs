@@ -11,7 +11,7 @@ namespace DbDataKit.Runner.Scheduler;
 
 /// <summary>
 /// A run that starts a task of another package and waits for it (<c>StartTask</c> of the runner protocol). The start is checked against the calling run's own published files, queued as an item of the started task in the
-/// same channel (so it takes the task's queue, lock, retries and labels like any run), and recorded with the run that started it. While the calling run waits, the started run may take its run slot: a loop that holds the
+/// same deployment (so it takes the task's queue, lock, retries and labels like any run), and recorded with the run that started it. While the calling run waits, the started run may take its run slot: a loop that holds the
 /// waiting run claims the started item past <see cref="RunnerSchedulerOptions.MaxConcurrentRuns"/>, so a group of one slot runs both. Cancelling the calling run cancels the started one.
 /// Design: docs/channel-bindings.md#a-run-starts-a-task-of-another-package
 /// </summary>
@@ -39,15 +39,16 @@ public sealed partial class RunnerScheduler
     private async Task<StartedRun> StartForAsync(Guid callerRun, TaskRef caller, WorkPayload payload, string packageDirectory, string package, string task, IReadOnlyDictionary<string, string> inputs,
         Action<string> note, CancellationToken ct)
     {
-        var target = new TaskRef(package, caller.Channel, task);
+        var target = new TaskRef(package, caller.Channel, task) { Deployment = caller.Deployment };
+        var deployment = TaskDeployments.FindKeyOf(_database, caller);
         string Refused(string why) => $"{caller} may not start {target}: {why}.";
 
         // what the package may start is what its own published files say its models read; nothing a run sends widens it
         if (ReplicationStarts.Refusal(RecordedReplications.Read(packageDirectory), package, task, inputs) is { } refusal) throw new TaskStartRefusedException(Refused(refusal));
         if (_options.Packages is not null && !_options.Packages.Contains(package))
             throw new TaskStartRefusedException(Refused($"the package '{package}' is not served by this Runner group"));
-        if (_projections.Get(package, caller.Channel, task) is null)
-            throw new TaskStartRefusedException(Refused(_projections.ListByChannel(caller.Channel).Any(r => r.Package == package)
+        if (_projections.Get(package, deployment, task) is null)
+            throw new TaskStartRefusedException(Refused(_projections.ListByDeployment(deployment).Any(r => r.Package == package)
                 ? $"the version of '{package}' served in '{caller.Channel}' has no task '{task}'"
                 : $"the package '{package}' is not served in the channel '{caller.Channel}'"));
         Served served;
@@ -130,8 +131,9 @@ public sealed partial class RunnerScheduler
     {
         if (_stop.IsCancellationRequested || Draining || SuspendHeartbeats) return;
         if (!_running.Values.Any(r => r.RunId == lender && !r.Done.Task.IsCompleted)) return;
-        if (!TaskRef.TryParse(WorkPayload.TryParse(item.PayloadJson, out _)?.Task, out var task) || task is null) return;
-        if (_projections.Get(task.Package, task.Channel, task.Task) is not { } row || !RoutingCheck.Serves(row.RequiredLabels, MyLabels())) return;
+        if (WorkPayload.TryParse(item.PayloadJson, out _) is not { } payload) return;
+        var task = TaskOfItem(item, payload);
+        if (_projections.Get(task.Package, TaskDeployments.FindKeyOf(_database, task), task.Task) is not { } row || !RoutingCheck.Serves(row.RequiredLabels, MyLabels())) return;
         if (_holds.IsHeld(DefinitionVersionSource.Kind, task.Package, task.Channel)) return;
         if (_queue.TryClaimNext(item.Owner, _options.WorkerId, runId: item.RunId) is { } claimed) Start(claimed, borrowed: true);
     }

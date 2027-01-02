@@ -68,5 +68,43 @@ public static class TaskDeployments
         return new TaskRef(package, found.Channel, task) { Deployment = found.Implicit ? null : found.Name };
     }
 
+    /// <summary>
+    /// Names the deployment kept under <paramref name="deployment"/> for a message: <c>channel 'prod'</c> for a channel's implicit deployment, <c>deployment 'sales-eu'</c> for a
+    /// named one, and the key itself when the group no longer has it.
+    /// </summary>
+    public static string Describe(StateDatabase database, string deployment)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        if (!HasDeployments(database)) return $"channel '{deployment}'";
+        return new DefinitionDeployments(database).OfKey(deployment) switch
+        {
+            { Implicit: true } found => $"channel '{found.Channel}'",
+            { } found => $"deployment '{found.Name}'",
+            null => $"deployment '{deployment}'",
+        };
+    }
+
+    /// <summary>The runs of <paramref name="task"/> that <paramref name="service"/> recorded: by its package, its deployment's key and its name, whatever its channel was called when each ran.</summary>
+    public static RunQuery RunsOf(StateDatabase database, TaskRef task, string service, int limit = 100) =>
+        new(service, Limit: limit, Package: task.Package, Deployment: FindKeyOf(database, task), Task: task.Task);
+
+    /// <summary>Records that a run of <paramref name="task"/> began, under its deployment's key, with the channel's name as it is now and the task's reference as the job.</summary>
+    public static Guid StartRun(this RunStore runs, StateDatabase database, TaskRef task, Guid? runId, string? packageVersion = null, int? attempt = null, Guid? parentRunId = null,
+        System.Data.Common.DbConnection? connection = null, System.Data.Common.DbTransaction? transaction = null)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+        return runs.Start(task.ToString(), runId, connection: connection, transaction: transaction, package: task.Package, packageVersion: packageVersion, channel: task.Channel, attempt: attempt,
+            parentRunId: parentRunId, deployment: KeyOf(database, task), task: task.Task);
+    }
+
+    /// <summary>
+    /// The owner the Runner's scheduler keeps a task's queued runs, its schedule's state and its pause under: <c>&lt;package&gt;/&lt;deployment key&gt;</c>, with the task as the
+    /// subject or job.
+    /// </summary>
+    public static string SchedulerOwner(string package, string deployment) => $"{package}/{deployment}";
+
+    /// <summary>The owner of the items a run of <paramref name="task"/> claims from its own queue (the queue <c>runner.work</c>): <c>&lt;package&gt;/&lt;deployment key&gt;/&lt;task&gt;</c>.</summary>
+    public static string WorkOwner(StateDatabase database, TaskRef task) => $"{SchedulerOwner(task.Package, KeyOf(database, task))}/{task.Task}";
+
     private static bool HasDeployments(StateDatabase database) => database.Layout.Has(DefinitionsModule.Name);
 }

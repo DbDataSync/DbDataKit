@@ -206,7 +206,7 @@ public sealed class RuntimeTests
         var runner = new FakeRunner(h.Database);
         var scheduler = h.NewScheduler(runner, worker: "loop-a");
 
-        void Enqueue() => h.Queue.Enqueue($"{SchedulerHarness.Package}/{Channel}", RunnerScheduler.Kind, "refresh",
+        void Enqueue() => h.Queue.Enqueue(h.Owner(), RunnerScheduler.Kind, "refresh",
             payloadJson: new WorkPayload { Task = new TaskRef(SchedulerHarness.Package, Channel, "refresh").ToString(), Version = "1", Chain = Guid.NewGuid().ToString("D") }.ToJson());
 
         Enqueue();
@@ -347,7 +347,7 @@ public sealed class RuntimeTests
         h.Activate(Defined("2.x", SchedulerHarness.Package), "1");
         var runner = new FakeRunner(h.Database);
 
-        void Enqueue() => h.Queue.Enqueue($"{SchedulerHarness.Package}/{Channel}", RunnerScheduler.Kind, "refresh",
+        void Enqueue() => h.Queue.Enqueue(h.Owner(), RunnerScheduler.Kind, "refresh",
             payloadJson: new WorkPayload { Task = new TaskRef(SchedulerHarness.Package, Channel, "refresh").ToString(), Version = "1", Chain = Guid.NewGuid().ToString("D") }.ToJson());
 
         Enqueue();

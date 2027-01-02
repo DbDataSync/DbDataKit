@@ -97,6 +97,23 @@ changes one row and leaves every version, serving pointer and event where it was
   already holds under the same lifecycle is refused, naming both, because two ids cannot share a name. The console does not send renames to the
   groups yet: a rename on the Channels page is a removal and an addition
   ([What is left under a channel off the list](#what-is-left-under-a-channel-off-the-list)).
+- **What a Runner keeps by deployment.** A Runner keeps a task's records under its deployment's key: the deployment's name for a named
+  deployment, `channel:<channel id>` for a channel's implicit one (`TaskDeployments` in `DbDataKit.Runner.Abstractions`). That covers the task
+  projection the scheduler reads, the trigger cursors, the queued runs, a schedule's position and a pause (their owner is
+  `<package>/<deployment key>`), the items a run claims from its own queue, the progress (checkpoints, state values, idempotency keys, inboxes,
+  dead letters, step and unit results) and the task lineage. A run record carries the deployment key and the task, and keeps the channel's name
+  at the time it ran as a label, so a task's run history is read by deployment and a run list filtered by channel reads the name. The run that
+  started a run (`parent_run_id`) stays on the run record. A Runner serves, for each channel in its `runner.yaml`, the channel's implicit
+  deployment and every named deployment registered in it: with `sales-eu` and `sales-us` in `prod`, the task `refresh` of one package runs in
+  both, each with its own checkpoint, run history and pause. Renaming a channel keeps all of it, because the key holds the channel's id. The
+  routes that name a task by its channel (`/api/v1/tasks/{package}/{channel}/{task}/...`) read and write the channel's implicit deployment. A
+  stand-alone run with no `definitions` module (a Sync or Build command line, the job simulator) keeps its progress under the channel's name.
+- **A Runner kept by channel name.** A Runner's progress, task projection, trigger cursors and task lineage from a release that kept them by
+  channel name are not converted. The modules `runner_progress` and `runner` drop those tables and start empty, and the Runner logs a warning at
+  start naming each module: every task starts with no checkpoint (check its first run, or set or rewind the checkpoint on the task's page), no
+  task is scheduled until its version is activated again, and each trigger starts from the runs that end after that. Runs queued, schedules'
+  positions and pauses kept under the old owner `<package>/<channel>` are no longer read: pause a task again where it should stay paused. The run
+  history stays; a run recorded before has no deployment and shows in the channel's run list but not in a task's history.
 - **Storage keys.** A Gateway's app instances and an app's stored values keep their own keys (`~` and the key), and an approval of trusted code
   belongs to no deployment; those pass through as they are, with no channel id.
 - **A group kept by channel name.** A group's state from a release that kept the definitions module by channel name is not converted. The

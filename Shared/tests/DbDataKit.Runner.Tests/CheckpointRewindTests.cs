@@ -31,7 +31,7 @@ public sealed class CheckpointRewindTests : IDisposable
     {
         var database = _engines.Create(engine).Open([SchedulingModule.Module, RunnerModule.Module, RunsModule.Module, DefinitionsModule.Module, ProgressModule.Module, AuditModule.Module], StateScope.Standalone);
         var task = new TaskRef("pkg", "prod", "orders");
-        var store = new ProgressStore(database, new ProgressKey("pkg", "prod", "orders"));
+        var store = new ProgressStore(database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(database, new DbDataKit.Runner.TaskRef("pkg", "prod", "orders")));
         Assert.True(store.Advance("orders", Parts(10), 0, actor: "run"));
         Assert.True(store.Advance("orders", Parts(20), 1, actor: "run"));
         Assert.True(store.Advance("orders", Parts(30), 2, actor: "run"));

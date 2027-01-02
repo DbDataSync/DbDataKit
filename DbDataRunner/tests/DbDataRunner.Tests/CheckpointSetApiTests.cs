@@ -22,7 +22,7 @@ public sealed class CheckpointSetApiTests
         await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
-        var progress = new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok"));
+        var progress = new ProgressStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok")));
         Assert.True(progress.Advance("watermark", new Dictionary<string, ProgressValue>
         {
             ["position"] = ProgressValue.OfText("0x9F"), ["hold"] = ProgressValue.OfText("Loading"), ["pending_position"] = ProgressValue.OfText("0xAA"),
@@ -48,7 +48,7 @@ public sealed class CheckpointSetApiTests
         await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
-        var progress = new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok"));
+        var progress = new ProgressStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok")));
         Assert.True(progress.Advance("watermark", new Dictionary<string, ProgressValue> { ["hold"] = ProgressValue.OfText("None") }, 0, itemKey: "k1"));
         var set = new { hold = new { type = "text", value = "Paused" } };
 
@@ -84,7 +84,7 @@ public sealed class CheckpointSetApiTests
         await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
-        new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok")).Advance("watermark", new Dictionary<string, ProgressValue> { ["position"] = ProgressValue.OfText("17") }, 0, itemKey: "k1");
+        new ProgressStore(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok"))).Advance("watermark", new Dictionary<string, ProgressValue> { ["position"] = ProgressValue.OfText("17") }, 0, itemKey: "k1");
         var directory = Directory.CreateTempSubdirectory("dbdr-set-client-").FullName;
         try
         {

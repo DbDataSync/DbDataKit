@@ -146,10 +146,11 @@ public sealed record RunLogEntry(Guid RunId, DateTimeOffset At, string Level, st
 
 /// <summary>Which runs to read, newest first; every field narrows.</summary>
 /// <param name="StartedBefore">Page by passing the <c>Started</c> of the last run seen.</param>
+/// <param name="Channel">The channel the runs ran in, by its name when each ran: a channel's implicit deployment and the named deployments in it.</param>
 /// <param name="Deployment">The key of the deployment the runs ran in (<see cref="StoredRun.Deployment"/>).</param>
 /// <param name="Task">The task of the package the runs ran (<see cref="StoredRun.Task"/>).</param>
 public sealed record RunQuery(string? Service = null, string? JobId = null, RunOutcome? Outcome = null, DateTimeOffset? StartedSince = null, DateTimeOffset? StartedBefore = null, int Limit = 100, string? Package = null,
-    string? Deployment = null, string? Task = null);
+    string? Channel = null, string? Deployment = null, string? Task = null);
 
 /// <summary>
 /// Writes and reads runs and their logs for one service (<paramref name="service"/> is recorded on every run it starts). A service that records a run in the same transaction as another
@@ -276,9 +277,12 @@ public sealed class RunStore(StateDatabase database, string service)
     /// The runs of a job of this service that ended at or after <paramref name="since"/>, oldest end first (up to <paramref name="limit"/>): what a trigger that follows the job reads. Ties on the end time are ordered by id
     /// (the text of the id, so the order is the same on every engine).
     /// </summary>
-    public IReadOnlyList<StoredRun> FinishedSince(string jobId, DateTimeOffset since, int limit = 200)
+    public IReadOnlyList<StoredRun> FinishedSince(string jobId, DateTimeOffset since, int limit = 200) => FinishedSince(new RunQuery(service, jobId), since, limit);
+
+    /// <summary>The runs the query names (a runner's task by its package, deployment and task) that ended at or after <paramref name="since"/>, in the same order.</summary>
+    public IReadOnlyList<StoredRun> FinishedSince(RunQuery query, DateTimeOffset since, int limit = 200)
     {
-        var runs = Read(new RunQuery(service, jobId, Limit: 1000), "finished_at IS NOT NULL AND finished_at >= $finished_since", c => c.Bind(database, "finished_since", since));
+        var runs = Read(query with { Limit = 1000 }, "finished_at IS NOT NULL AND finished_at >= $finished_since", c => c.Bind(database, "finished_since", since));
         return [.. runs.OrderBy(r => r.Run.Finished).ThenBy(r => r.Id.ToString("N"), StringComparer.Ordinal).Take(Math.Clamp(limit, 1, 1000))];
     }
 
@@ -366,6 +370,7 @@ public sealed class RunStore(StateDatabase database, string service)
             if (query.StartedSince is not null) where.Append(" AND started_at >= $since");
             if (query.StartedBefore is not null) where.Append(" AND started_at < $before");
             if (query.Package is not null) where.Append(" AND package = $package");
+            if (query.Channel is not null) where.Append(" AND channel = $channel");
             if (query.Deployment is not null) where.Append(" AND deployment = $deployment");
             if (query.Task is not null) where.Append(" AND task = $task");
 
@@ -378,6 +383,7 @@ public sealed class RunStore(StateDatabase database, string service)
             if (query.StartedSince is { } since) cmd.Bind(database, "since", since);
             if (query.StartedBefore is { } before) cmd.Bind(database, "before", before);
             if (query.Package is { } package) cmd.Bind(database, "package", package);
+            if (query.Channel is { } channel) cmd.Bind(database, "channel", channel);
             if (query.Deployment is { } deployment) cmd.Bind(database, "deployment", deployment);
             if (query.Task is { } task) cmd.Bind(database, "task", task);
             cmd.Bind(database, "limit", (long)Math.Clamp(query.Limit, 1, 1000));

@@ -14,7 +14,6 @@ public sealed class GroupRoutingTests
 {
     public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
-    private static string Owner => $"{Package}/{Channel}";
 
     private static Task Started(FakeRunner runner, int count) => Until(() => runner.Requests.Count >= count, $"{count} runs to have started");
 
@@ -70,7 +69,7 @@ public sealed class GroupRoutingTests
         Assert.Equal(1, runnerA.Cancelled);                                // the local task was cancelled
         var told = Assert.Single(a.Status().Problems, p => p.Message.Contains("lost the lease", StringComparison.Ordinal));
         Assert.Contains("another runner took the item", told.Message);
-        Assert.Empty(h.Queue.ListInFlight(Owner));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
         Assert.Single(h.Runs.Read(new RunQuery(Service, "pkg/prod/job", Outcome: RunOutcome.Succeeded)));   // only B's run succeeded
         Assert.Equal(RunOutcome.Interrupted, h.Runs.Get(runnerA.Requests.Single().RunId!.Value)!.Run.Outcome);
     }
@@ -92,7 +91,7 @@ public sealed class GroupRoutingTests
         await Tick(scheduler);
 
         Assert.Empty(runner.Requests);                                      // queued, not claimed
-        var waiting = Assert.Single(h.Queue.ListInFlight(Owner));
+        var waiting = Assert.Single(h.Queue.ListInFlight(h.Owner()));
         Assert.Equal(WorkItemStatus.Pending, waiting.Item.Status);
         var status = Assert.Single(scheduler.Status().Tasks);
         Assert.Equal(1, status.Queued);
@@ -106,7 +105,7 @@ public sealed class GroupRoutingTests
 
         var request = Assert.Single(runner.Requests);
         Assert.Equal("render", request.Task.Task);
-        Assert.Empty(h.Queue.ListInFlight(Owner));
+        Assert.Empty(h.Queue.ListInFlight(h.Owner()));
         Assert.Null(Assert.Single(scheduler.Status().Tasks).WaitingReason);
     }
 
@@ -127,7 +126,7 @@ public sealed class GroupRoutingTests
         await a.TickAsync();                                                // queues both, claims "plain" only (the item "render" is not its)
         await a.WhenIdleAsync();
         Assert.Equal(["plain"], runnerA.Requests.Select(r => r.Task.Task));
-        Assert.Contains("render", h.Queue.ListInFlight(Owner).Select(w => w.Item.Subject));
+        Assert.Contains("render", h.Queue.ListInFlight(h.Owner()).Select(w => w.Item.Subject));
         Assert.Null(Assert.Single(a.Status().Tasks, t => t.Task.Task == "render").WaitingReason);   // a live runner has the label
 
         await Tick(b);

@@ -70,7 +70,7 @@ public sealed class SetCatalogOnTheRunnerTests : IDisposable
         var discover = Request(drain, SetCatalogSteps.Discover, new() { ["connection"] = "lite", ["schemas"] = "", ["pattern"] = "", ["table"] = "", ["repo_dir"] = "repo" });
         var read = await rig.Executor.RunAsync(discover);
         Assert.True(read.End.State == TaskEndState.Succeeded && read.ExitCode == 0, Describe(rig, read));
-        var step = Assert.Single(new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, SetCatalogSteps.Discover)).List(discover.Chain));
+        var step = Assert.Single(new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, SetCatalogSteps.Discover))).List(discover.Chain));
         Assert.Equal((SetCatalogSteps.Discover, read.RunId.ToString("D")), (step.Name, step.Key));
         JsonObject answer;
         using (var payload = new DbDataKit.State.PayloadStore(rig.Database).OpenRead(step.ResultPayload!.Value))
@@ -83,7 +83,7 @@ public sealed class SetCatalogOnTheRunnerTests : IDisposable
         var describe = Request(drain, SetCatalogSteps.Describe, new() { ["connection"] = "lite", ["sql"] = "SELECT id, name FROM items", ["repo_dir"] = "repo" });
         var described = await rig.Executor.RunAsync(describe);
         Assert.True(described.End.State == TaskEndState.Succeeded && described.ExitCode == 0, Describe(rig, described));
-        var value = Assert.Single(new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, SetCatalogSteps.Describe)).List(describe.Chain));
+        var value = Assert.Single(new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, SetCatalogSteps.Describe))).List(describe.Chain));
         Assert.Equal(described.RunId.ToString("D"), value.Key);
         var result = JsonNode.Parse(value.ResultJson!)!;
         Assert.Equal(["id", "name"], result["columns"]!.AsArray().Select(c => (string)c!["name"]!));
@@ -113,7 +113,7 @@ public sealed class SetCatalogOnTheRunnerTests : IDisposable
 
         Assert.True(read.End.State == TaskEndState.Succeeded && read.ExitCode == 0, Describe(rig, read));
         Assert.Equal([(ConnectionSlots.NameOf("lite"), "lite-test")], slots.Asked);
-        var step = Assert.Single(new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, SetCatalogSteps.Discover)).List(discover.Chain));
+        var step = Assert.Single(new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, SetCatalogSteps.Discover))).List(discover.Chain));
         using var payload = new DbDataKit.State.PayloadStore(rig.Database).OpenRead(step.ResultPayload!.Value);
         Assert.Equal(["items", "notes"], JsonNode.Parse(payload)!["tables"]!.AsArray().Select(t => (string)t!["name"]!).Order());
     }

@@ -43,7 +43,7 @@ public sealed class StagingServerTests
 
     private static string ManifestText(params PackageTask[] tasks) => PackageManifestWriter.Write(SamplePackage.Manifest(tasks));
 
-    private static ProgressStore Store(RunnerHarness h) => new(h.State, new ProgressKey("sample", Dev, "tally"));
+    private static ProgressStore Store(RunnerHarness h) => new(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", Dev, "tally")));
 
     private static void Seed(RunnerHarness h)
     {
@@ -93,7 +93,7 @@ public sealed class StagingServerTests
     private static IReadOnlyList<AuditRecord> Audited(RunnerHarness h, string verb, string outcome) =>
         [.. h.Audit.Read(new AuditQuery(Verb: verb, Limit: 200)).Where(r => r.Entry.Outcome == outcome)];
 
-    private static string ProjectionVersion(RunnerHarness h) => string.Join(",", new TaskProjections(h.State).ListByChannel(Dev, "sample").Select(t => t.Version).Distinct());
+    private static string ProjectionVersion(RunnerHarness h) => string.Join(",", new TaskProjections(h.State).ListByDeployment(TaskDeployments.FindKeyOfChannel(h.State, Dev), "sample").Select(t => t.Version).Distinct());
 
     private static JsonNode? Detail(AuditRecord record) => JsonNode.Parse(record.Entry.Detail!);
 
@@ -180,7 +180,7 @@ public sealed class StagingServerTests
         Assert.Equal("stage", (string)body!["mode"]!);                                  // no mode named: the kind's default
         await h.TicksAsync(due: DateTimeOffset.UtcNow.AddSeconds(1.5));
         Assert.Empty(await h.RunsAsync("?package=fresh"));                             // due every second, never scheduled
-        Assert.Empty(new TaskProjections(h.State).ListByChannel(Dev, "fresh"));
+        Assert.Empty(new TaskProjections(h.State).ListByDeployment(TaskDeployments.FindKeyOfChannel(h.State, Dev), "fresh"));
         var (_, described) = await h.GetAsync("/api/v1/definitions/integration/fresh");
         Assert.Equal(1, (int)Channel(described!)!["staged"]!);
         Assert.Null(Channel(described!)!["active"]);

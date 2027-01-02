@@ -33,7 +33,7 @@ internal sealed class FakeRunner(StateDatabase database, string service = "runne
     {
         var runs = new RunStore(database, service);
         var runId = request.RunId ?? database.NewId();
-        runs.Start(request.Task.ToString(), runId, package: request.Task.Package, packageVersion: request.PackageVersion, channel: request.Task.Channel, attempt: request.Attempt);
+        runs.StartRun(database, request.Task, runId, request.PackageVersion, request.Attempt);
         Requests.Enqueue(request);
         var now = Interlocked.Increment(ref Active);
         int seen;
@@ -100,6 +100,9 @@ internal sealed class SchedulerHarness : IDisposable
 
     public ModuleJobStateStore Jobs => new(Database, Service);
 
+    /// <summary>The owner the scheduler keeps a package's items, schedule state and pauses under in the channel's implicit deployment.</summary>
+    public string Owner(string package = Package, string channel = Channel) => TaskDeployments.SchedulerOwner(package, TaskDeployments.KeyOfChannel(Database, channel));
+
     /// <summary>A second connection to the same database, on the same clock (a second loop instance).</summary>
     public StateDatabase OpenDatabase() => _location.Open([SchedulingModule.Module, RunnerModule.Module, RunsModule.Module, DefinitionsModule.Module], StateScope.Standalone, time: Clock);
 
@@ -113,11 +116,11 @@ internal sealed class SchedulerHarness : IDisposable
     public void Activate(PackageManifest manifest, string version, string channel = Channel, StateDatabase? database = null)
     {
         Versions.Add(manifest.Name, version, manifest);
-        new TaskProjections(database ?? Database).Replace(manifest.Name, channel, ProjectionDocuments.RowsOf(manifest, version));
+        new TaskProjections(database ?? Database).Replace(manifest.Name, TaskDeployments.KeyOfChannel(database ?? Database, channel), ProjectionDocuments.RowsOf(manifest, version));
     }
 
     /// <summary>Marks a task's scheduled times as handled up to now, so its first tick is not the "never ran" one.</summary>
-    public void SeedHandled(string task, string package = Package, string channel = Channel) => Jobs.SaveHandled($"{package}/{channel}", task, Clock.GetUtcNow());
+    public void SeedHandled(string task, string package = Package, string channel = Channel) => Jobs.SaveHandled(Owner(package, channel), task, Clock.GetUtcNow());
 
     private readonly List<RunnerScheduler> _made = [];
 
@@ -148,10 +151,10 @@ internal sealed class SchedulerHarness : IDisposable
     {
         var lines = new List<string>();
         var reading = System.Diagnostics.Stopwatch.StartNew();
-        try { lines.AddRange(Queue.ListInFlight($"{Package}/{Channel}").Select(i => $"in flight: item {i.Item.Id} {i.Item.Subject} {i.Item.Status}, lease until {i.LeaseExpiresAt:O}")); }
+        try { lines.AddRange(Queue.ListInFlight(Owner()).Select(i => $"in flight: item {i.Item.Id} {i.Item.Subject} {i.Item.Status}, lease until {i.LeaseExpiresAt:O}")); }
         catch (Exception ex) { lines.Add($"the queue could not be read: {ex.GetType().Name}: {ex.Message}"); }
         // the newest items in any status, with their run ids: an item that ended while the wait gave up, or that ran under another run id, shows here
-        try { lines.AddRange(Queue.ListAll($"{Package}/{Channel}").TakeLast(3).Select(i => $"latest: item {i.Id} {i.Subject} {i.Status}, run {i.RunId}")); }
+        try { lines.AddRange(Queue.ListAll(Owner()).TakeLast(3).Select(i => $"latest: item {i.Id} {i.Subject} {i.Status}, run {i.RunId}")); }
         catch (Exception ex) { lines.Add($"the queue's items could not be read: {ex.GetType().Name}: {ex.Message}"); }
         lines.Add($"(the queue took {reading.ElapsedMilliseconds} ms to read)");
         RunnerScheduler[] made;

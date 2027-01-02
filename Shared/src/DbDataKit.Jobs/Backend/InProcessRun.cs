@@ -1,4 +1,5 @@
 using DbDataKit.Jobs.Api;
+using DbDataKit.Runner;
 using DbDataKit.State;
 using DbDataKit.State.Tracking;
 
@@ -24,7 +25,7 @@ internal sealed class InProcessRun : IRunBackend
         _env = env;
         _database = env.Database;
         Identity = identity;
-        var key = new ProgressKey(identity.Task.Package, identity.Task.Channel, identity.Task.Task);
+        var key = TaskDeployments.ProgressKeyOf(_database, identity.Task);
         _progress = new ProgressStore(_database, key);
         _steps = new StepStore(_database, key, env.Steps);
         _units = new UnitStore(_database, key);
@@ -42,7 +43,7 @@ internal sealed class InProcessRun : IRunBackend
     {
         // a runner's executor records the run (with its package version) before the task starts; a run that nobody recorded is recorded here
         if (_runs.Get(Identity.RunId) is null)
-            _runs.Start(Identity.Task.ToString(), Identity.RunId, package: Identity.Task.Package, channel: Identity.Task.Channel, attempt: Identity.Attempt);
+            _runs.StartRun(_database, Identity.Task, Identity.RunId, attempt: Identity.Attempt);
         return Task.CompletedTask;
     }
 

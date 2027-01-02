@@ -71,6 +71,12 @@ public sealed record DefinitionChange(DbConnection Connection, DbTransaction Tra
 {
     /// <summary>The named deployment the pointer moved in; null for a channel's own.</summary>
     public string? Deployment { get; init; }
+
+    /// <summary>
+    /// The key the deployment is kept under: a named deployment's name, or <c>channel:&lt;channel id&gt;</c> for a channel's implicit deployment. What another module keeps by
+    /// deployment in the same transaction (a Runner's task projection and progress) uses it.
+    /// </summary>
+    public required string DeploymentKey { get; init; }
 }
 
 /// <summary>
@@ -304,7 +310,7 @@ public sealed partial class DefinitionPublisher
         var after = new Pointer(version, head is { Active: > 0 } ? head.Active : null, head?.Staged == version ? null : head?.Staged, head?.StagedAt, head?.StagedBy);
         if (!Save(c.Connection, c.Transaction, kind, name, place, after, head is not null, activeChanged: true, by, c.Now, head is null ? null : new Guard(head.Active, null, false)))
             throw new DefinitionConflictException($"The {kind} '{name}' was changed by someone else while this call switched it; read it again.", expectedVersion ?? 0, head?.Active ?? 0);
-        inTransaction?.Invoke(new DefinitionChange(c.Connection, c.Transaction, kind, name, place.Channel, head is { Active: > 0 } ? head.Active : null, version) { Deployment = place.Deployment });
+        inTransaction?.Invoke(new DefinitionChange(c.Connection, c.Transaction, kind, name, place.Channel, head is { Active: > 0 } ? head.Active : null, version) { Deployment = place.Deployment, DeploymentKey = place.Key });
         Log(c.Connection, c.Transaction, "switch", kind, name, place, version, by, c.Now, note);
         return wanted;
     }
@@ -352,7 +358,7 @@ public sealed partial class DefinitionPublisher
         var after = new Pointer(target, head.Active > 0 ? head.Active : null, head.Staged, head.StagedAt, head.StagedBy);
         if (!Save(c.Connection, c.Transaction, kind, name, place, after, true, activeChanged: true, by, c.Now, new Guard(head.Active, null, false)))
             throw new DefinitionConflictException($"The {kind} '{name}' was changed by someone else while this call rolled it back; read it again.", expectedVersion ?? 0, head.Active);
-        inTransaction?.Invoke(new DefinitionChange(c.Connection, c.Transaction, kind, name, place.Channel, head.Active > 0 ? head.Active : null, target) { Deployment = place.Deployment });
+        inTransaction?.Invoke(new DefinitionChange(c.Connection, c.Transaction, kind, name, place.Channel, head.Active > 0 ? head.Active : null, target) { Deployment = place.Deployment, DeploymentKey = place.Key });
         Log(c.Connection, c.Transaction, "rollback", kind, name, place, target, by, c.Now, note);
         return wanted;
     }
@@ -781,7 +787,7 @@ public sealed partial class DefinitionPublisher
         if (_kinds is not null) CheckCanBeActive(connection, transaction, kind, name, place, version, version.DependsOn);
         var after = new Pointer(staged, head!.Active > 0 ? head.Active : null, null, null, null);
         if (!Save(connection, transaction, kind, name, place, after, true, activeChanged: true, by, now, new Guard(head.Active, staged, true))) return null;
-        inTransaction?.Invoke(new DefinitionChange(connection, transaction, kind, name, place.Channel, head.Active > 0 ? head.Active : null, staged) { Deployment = place.Deployment });
+        inTransaction?.Invoke(new DefinitionChange(connection, transaction, kind, name, place.Channel, head.Active > 0 ? head.Active : null, staged) { Deployment = place.Deployment, DeploymentKey = place.Key });
         Log(connection, transaction, action, kind, name, place, staged, by, now, note);
         RemoveHold(connection, transaction, kind, name, place);
         return version;

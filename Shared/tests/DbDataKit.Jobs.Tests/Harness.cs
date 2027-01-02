@@ -47,11 +47,11 @@ public sealed class Harness : IDisposable
 
     public RunStore Runs => new(Database, "runner");
 
-    public ProgressStore ProgressOf(string task) => new(Database, new ProgressKey(Package, Channel, task));
+    public ProgressStore ProgressOf(string task) => new(Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(Database, new DbDataKit.Runner.TaskRef(Package, Channel, task)));
 
-    public StepStore StepsOf(string task, StepOptions? options = null) => new(Database, new ProgressKey(Package, Channel, task), options);
+    public StepStore StepsOf(string task, StepOptions? options = null) => new(Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(Database, new DbDataKit.Runner.TaskRef(Package, Channel, task)), options);
 
-    public UnitStore UnitsOf(string task) => new(Database, new ProgressKey(Package, Channel, task));
+    public UnitStore UnitsOf(string task) => new(Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(Database, new DbDataKit.Runner.TaskRef(Package, Channel, task)));
 
     public RunnerEnvironment Environment(RunnerHooks? hooks = null, int? maxParallelism = null, StepOptions? steps = null) =>
         new(Database, Package, Channel)

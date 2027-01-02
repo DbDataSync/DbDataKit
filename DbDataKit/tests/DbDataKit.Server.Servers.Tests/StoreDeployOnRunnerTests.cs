@@ -158,7 +158,7 @@ public sealed class StoreDeployOnRunnerTests
 
             var contractJob = $"{package}/{Channel}/{ModelDeployPackage.ContractTask}";
             // the deploy's statements, as its newest dry run reported them: what the person reads and approves
-            string DeployStatements() => (string)JsonNode.Parse(new StepStore(state, new ProgressKey(package, Channel, ModelDeployPackage.DeployTask)).Recent("deploy-report", 1, null, null).Single().ResultJson!)!["statementText"]!;
+            string DeployStatements() => (string)JsonNode.Parse(new StepStore(state, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(state, new DbDataKit.Runner.TaskRef(package, Channel, ModelDeployPackage.DeployTask))).Recent("deploy-report", 1, null, null).Single().ResultJson!)!["statementText"]!;
             // a dry run, then the deploy of the statements it reported, approved on the console
             async Task<RunOutcome> DeployAsync()
             {
@@ -193,7 +193,7 @@ public sealed class StoreDeployOnRunnerTests
 
             string Logs(string? which = null) => string.Join("\n", runs.Read(new RunQuery(RunnerNames.EngineService, which ?? job)).Take(1).SelectMany(r => runs.Logs(r.Id, limit: 80)).Select(l => $"[{l.Level}] {l.Message}"));
             // the newest report of the contract task, as the Runner's steps route serves it
-            JsonNode ContractReport() => JsonNode.Parse(new StepStore(state, new ProgressKey(package, Channel, ModelDeployPackage.ContractTask)).Recent("contract-report", 1, null, null).Single().ResultJson!)!;
+            JsonNode ContractReport() => JsonNode.Parse(new StepStore(state, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(state, new DbDataKit.Runner.TaskRef(package, Channel, ModelDeployPackage.ContractTask))).Recent("contract-report", 1, null, null).Single().ResultJson!)!;
 
             // the runner's command line does not start a task that creates tables: it starts only from the console, after a person approved its statements
             var (exit, refused) = await RealProcess.RunToEndAsync(runner, "tasks", "run", job, "--repo", runnerDirectory);
@@ -230,7 +230,7 @@ public sealed class StoreDeployOnRunnerTests
             // the preflight, read only: the deploy's dry run says nothing is missing and nothing stands in its way; the contract's plan is told, to be approved on its own
             var preflightJob = $"{package}/{Channel}/{DbDataKit.Runner.Preflight.TaskName}";
             Assert.True(await RunAsync(preflightJob) == RunOutcome.Succeeded, Logs(preflightJob));
-            var parts = new StepStore(state, new ProgressKey(package, Channel, DbDataKit.Runner.Preflight.TaskName)).Recent(DbDataKit.Runner.Preflight.StepName, 10, null, null).Select(st => JsonNode.Parse(st.ResultJson!)!).ToList();
+            var parts = new StepStore(state, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(state, new DbDataKit.Runner.TaskRef(package, Channel, DbDataKit.Runner.Preflight.TaskName))).Recent(DbDataKit.Runner.Preflight.StepName, 10, null, null).Select(st => JsonNode.Parse(st.ResultJson!)!).ToList();
             Assert.Equal(["contract sales", "deploy sales"], parts.Select(p => (string?)p["part"]).Order(StringComparer.Ordinal));
             var findings = DbDataKit.Runner.Preflight.Findings(parts);
             Assert.DoesNotContain(findings, f => f.Severity == DbDataKit.Runner.Preflight.Error);

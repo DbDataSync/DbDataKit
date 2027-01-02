@@ -498,8 +498,11 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
                 outcome = RunOutcomeNames.TryParse(text, out var parsed) ? parsed
                     : throw new OperationFailedException(RunOutcomeNames.NotAnOutcome(text));
             if (input.Limit is < 1 or > 500) throw new OperationFailedException("limit is a whole number from 1 to 500.");
-            var job = input.Task is null ? null : $"{input.Package}/{input.Channel}/{input.Task}";
-            var runs = new RunStore(state, RunnerNames.EngineService).Read(new RunQuery(RunnerNames.EngineService, job, outcome, Limit: input.Limit ?? 50, Package: input.Package, Channel: input.Channel));
+            // a task's history is by its deployment, whatever its channel was called when each run ran; without a task, by the channel's name at the time
+            var filter = input.Task is null
+                ? new RunQuery(RunnerNames.EngineService, Package: input.Package, Channel: input.Channel)
+                : TaskDeployments.RunsOf(state, new TaskRef(input.Package!, input.Channel!, input.Task), RunnerNames.EngineService);
+            var runs = new RunStore(state, RunnerNames.EngineService).Read(filter with { Outcome = outcome, Limit = input.Limit ?? 50 });
             return Task.FromResult(new RunnerRunList([.. runs.Select(Line)]));
         })
     {

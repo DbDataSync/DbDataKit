@@ -183,7 +183,7 @@ public sealed class DeploymentLineageTests
         var (graph, problems) = RunnerDeploymentLineage.BuildWithProblems(rig.Database, Id, Group, Lease);
 
         var problem = Assert.Single(problems);
-        Assert.StartsWith($"The task lineage record of task '{Name}/pull' on channel 'prod' (reads) holds the lineage id `suite://old-group/task/pull`", problem);
+        Assert.StartsWith($"The task lineage record of task '{Name}/pull' in channel 'prod' (reads) holds the lineage id `suite://old-group/task/pull`", problem);
         Assert.All(graph.Nodes.Where(n => n.Kind is NodeKind.Deployment or NodeKind.Job), n => Assert.StartsWith($"dbdatakit://{Id}/", n.Id));
         Assert.Contains(graph.Nodes, n => n.Id == $"dbdatakit://{Id}/task/{Name}/pull");
     }

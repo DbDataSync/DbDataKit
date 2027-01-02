@@ -75,8 +75,8 @@ public sealed class TaskStartTests : IDisposable
         var caller = Manifest(ExecutorHarness.Package, Def("starts"));
         var sync = Manifest(Sync, Def("erp"), Def("ok"));
         var versions = new InMemoryVersionSource().Add(ExecutorHarness.Package, "1.0.0", caller, files).Add(Sync, "1.0.0", sync, files);
-        new TaskProjections(h.Database).Replace(ExecutorHarness.Package, ExecutorHarness.Channel, ProjectionDocuments.RowsOf(caller, "1.0.0"));
-        new TaskProjections(h.Database).Replace(Sync, ExecutorHarness.Channel, ProjectionDocuments.RowsOf(sync, "1.0.0"));
+        new TaskProjections(h.Database).Replace(ExecutorHarness.Package, TaskDeployments.KeyOfChannel(h.Database, ExecutorHarness.Channel), ProjectionDocuments.RowsOf(caller, "1.0.0"));
+        new TaskProjections(h.Database).Replace(Sync, TaskDeployments.KeyOfChannel(h.Database, ExecutorHarness.Channel), ProjectionDocuments.RowsOf(sync, "1.0.0"));
         return new RunnerScheduler(h.Database, h.Executor, new ArtifactCache(Path.Combine(_root, "cache"), source), versions, new RunnerSchedulerOptions
         {
             Channels = [ExecutorHarness.Channel],

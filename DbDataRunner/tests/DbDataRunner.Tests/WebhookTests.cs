@@ -22,7 +22,7 @@ public sealed class WebhookTests
 
     private static Dictionary<string, string> Signed(byte[] body, string secret = RunnerHarness.WebhookSecret) => new() { ["X-Signature"] = Sign(body, secret) };
 
-    private static ProgressStore Inbox(RunnerHarness h) => new(h.State, new ProgressKey("sample", "dev", "ok"));
+    private static ProgressStore Inbox(RunnerHarness h) => new(h.State, TaskDeployments.ProgressKeyOf(h.State, new TaskRef("sample", "dev", "ok")));
 
     [Fact]
     public async Task A_signed_webhook_is_stored_queues_the_task_and_is_audited_without_its_body()

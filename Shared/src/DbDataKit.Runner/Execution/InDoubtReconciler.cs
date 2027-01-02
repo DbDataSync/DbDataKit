@@ -19,7 +19,7 @@ public sealed class InDoubtReconciler(StateDatabase database)
         ArgumentException.ThrowIfNullOrEmpty(chain);
         if (attempt <= 1) return [];
 
-        var steps = new StepStore(database, new ProgressKey(task.Package, task.Channel, task.Task));
+        var steps = new StepStore(database, TaskDeployments.ProgressKeyOf(database, task));
         var dead = steps.List(chain).Where(s => s.State == StepState.Started && s.Attempt < attempt).Select(s => s.Attempt).Distinct().Order().ToList();
         if (dead.Count == 0) return [];
 

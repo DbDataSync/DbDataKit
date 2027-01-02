@@ -283,7 +283,7 @@ public sealed class RunSimulator<TJob> : IDisposable
             crashed = true;
             // what the runner does about a process that vanished (plan 28a R06): the run is Interrupted, and the steps still started are in doubt
             new RunStore(Database, _environment.Service).Finish(runId, RunOutcome.Interrupted);
-            new StepStore(Database, new ProgressKey(_environment.Package, _environment.Channel, TaskName)).MarkInDoubt(_chain, number);
+            new StepStore(Database, Key).MarkInDoubt(_chain, number);
         }
 
         Progress progress = await JobRunner.ReadProgressAsync(typeof(TJob), _environment, CancellationToken.None).ConfigureAwait(false);
@@ -348,7 +348,7 @@ public sealed class RunSimulator<TJob> : IDisposable
     }
 
     /// <summary>The records the job refused with <c>RejectAsync</c> (the task's dead letters): list them, read a body, replay the open ones once, discard one (plan 27a IX14).</summary>
-    public RefusedRecords Refused() => new(Database, new ProgressKey(_environment.Package, _environment.Channel, TaskName));
+    public RefusedRecords Refused() => new(Database, Key);
 
     /// <summary>The units of one kind in the chain as stored now: how many ran, failed, were skipped or are left started, and which keys.</summary>
     public UnitsSummary Units(IUnitDefinition unit)
@@ -386,6 +386,7 @@ public sealed class RunSimulator<TJob> : IDisposable
         }
     }
 
+    /// <summary>The task's progress key: this database has no deployments, so the channel's name is the key, as in a stand-alone run.</summary>
     private ProgressKey Key => new(_environment.Package, _environment.Channel, TaskName);
 
     private SimulatedAttempt Attempt(int attempt) =>

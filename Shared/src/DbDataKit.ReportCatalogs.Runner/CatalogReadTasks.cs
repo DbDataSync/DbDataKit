@@ -46,7 +46,7 @@ public sealed class CatalogReadTasks(Func<IReadOnlyList<CatalogSource>> sources,
         var runs = new RunStore(state, service);
         var runId = request.RunId ?? state.NewId();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        runs.Start(request.Task.ToString(), runId, package: request.Task.Package, packageVersion: request.PackageVersion, channel: request.Task.Channel, attempt: request.Attempt);
+        runs.StartRun(state, request.Task, runId, request.PackageVersion, request.Attempt);
         TaskEnd end;
         try
         {

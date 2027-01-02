@@ -52,7 +52,7 @@ public sealed class StagingTests
 
         public ModuleWorkQueueStore Queue => new(Database, "runner");
 
-        public ProgressStore Store(string task = "orders") => new(Database, new ProgressKey(Name, Prod, task));
+        public ProgressStore Store(string task = "orders") => new(Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(Database, new DbDataKit.Runner.TaskRef(Name, Prod, task)));
 
         /// <summary>An instance of the group (live: its heartbeat is now) and the staging follower of it.</summary>
         public (Guid Id, StagingFollower Follower) Instance(Func<PackageManifest, string?>? contracts = null, Func<DefinitionVersion, string?>? gate = null)
@@ -247,7 +247,7 @@ public sealed class StagingTests
         Assert.Equal(42m, after.Parts["at"].AsDecimal);                         // what the next run reads
         Assert.DoesNotContain("legacy", after.Parts.Keys);
         Assert.Null(rig.Store().GetState("cursor"));
-        Assert.Equal(two.ToString(), new TaskProjections(rig.Database).Get(Name, Prod, "orders")!.Version);
+        Assert.Equal(two.ToString(), new TaskProjections(rig.Database).Get(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod), "orders")!.Version);
         Assert.Contains("confirmed losses", rig.Publisher.EventsOf(PackageActivator.Kind, Name).First(e => e.Action == "activate").Note);
     }
 
@@ -301,7 +301,7 @@ public sealed class StagingTests
         Assert.Null(rig.Publisher.Head(PackageActivator.Kind, Name, Prod)!.Staged);
         Assert.Equal(42m, rig.Store().GetCheckpoint("orders")!.Parts["at"].AsDecimal);
         Assert.Equal("legacy", rig.Store().GetCheckpoint("orders")!.Parts.Keys.Single(k => k == "legacy"));
-        Assert.Equal(v2.ToString(), new TaskProjections(rig.Database).Get(Name, Prod, "orders")!.Version);
+        Assert.Equal(v2.ToString(), new TaskProjections(rig.Database).Get(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod), "orders")!.Version);
 
         // the next look reports both as active
         await one.PassAsync();
@@ -465,7 +465,7 @@ public sealed class StagingTests
         Seed(rig.Store());
         var oneManifest = Package(Version1);
         rig.Publish(oneManifest, PublishMode.Serve);
-        new TaskProjections(rig.Database).Replace(Name, Prod, ProjectionDocuments.RowsOf(oneManifest, "1"));
+        new TaskProjections(rig.Database).Replace(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod), ProjectionDocuments.RowsOf(oneManifest, "1"));
         var two = rig.Publish(Package(Version2Keeps), PublishMode.Stage);
         var (_, item) = StartRun(rig);
 
@@ -477,7 +477,7 @@ public sealed class StagingTests
         Assert.False(passing.IsCompleted);
         Assert.Equal(1, rig.Publisher.Head(PackageActivator.Kind, Name, Prod)!.Active);
         Assert.Equal(ProgressType.Int, rig.Store().GetCheckpoint("orders")!.Parts["at"].Type);
-        Assert.Equal("1", new TaskProjections(rig.Database).Get(Name, Prod, "orders")!.Version);
+        Assert.Equal("1", new TaskProjections(rig.Database).Get(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod), "orders")!.Version);
 
         Assert.True(rig.Queue.TryFinish(item, "loop-a", WorkItemStatus.Done));
         var result = await passing;
@@ -503,7 +503,7 @@ public sealed class StagingTests
         using var rig = new Rig(engine);
         var manifest = new PackageManifest(Name, null, new PackageLaunch(LaunchKind.Assembly, Assembly: "x.dll"), Built,
             [new PackageTask("orders", new TaskEntry("T"), Schedule.Interval(TimeSpan.FromHours(1)), [], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], [])]);
-        new TaskProjections(rig.Database).Replace(Name, Prod, ProjectionDocuments.RowsOf(manifest, "1"));
+        new TaskProjections(rig.Database).Replace(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod), ProjectionDocuments.RowsOf(manifest, "1"));
         var runner = new FakeRunner(rig.Database);
         var scheduler = new RunnerScheduler(rig.Database, runner, rig.Cache, new InMemoryVersionSource().Add(Name, "1", manifest), new RunnerSchedulerOptions { Channels = [Prod], WorkerId = "loop-a", Jitter = () => 0.5 });
         new ModuleJobStateStore(rig.Database, "runner").SaveHandled($"{Name}/{Prod}", "orders", rig.Clock.GetUtcNow());
@@ -608,7 +608,7 @@ public sealed class StagingTests
         var (id, follower) = rig.Instance();
         Seed(rig.Store());
         rig.Publish(Package(Version1), PublishMode.Serve);
-        new TaskProjections(rig.Database).Replace(Name, Prod, ProjectionDocuments.RowsOf(Package(Version1), "1"));
+        new TaskProjections(rig.Database).Replace(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod), ProjectionDocuments.RowsOf(Package(Version1), "1"));
         var two = rig.Publish(Package(Version2Loses), PublishMode.Stage);
         await follower.PassAsync();
         var live = new[] { id.ToString("D") };
@@ -616,7 +616,7 @@ public sealed class StagingTests
         Assert.True(activated.Activated);
         Assert.DoesNotContain("legacy", rig.Store().GetCheckpoint("orders")!.Parts.Keys);
         Assert.Null(rig.Store().GetState("cursor"));
-        Assert.Equal(two.ToString(), new TaskProjections(rig.Database).Get(Name, Prod, "orders")!.Version);
+        Assert.Equal(two.ToString(), new TaskProjections(rig.Database).Get(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod), "orders")!.Version);
 
         var back = await rig.Activator.RollbackAsync(Name, Prod, new ActivationRequest(ActivationMode.Administrator, "ada", live));
 
@@ -628,6 +628,6 @@ public sealed class StagingTests
         Assert.Equal(42L, restored.Parts["at"].AsInt);
         Assert.Equal("keep me", restored.Parts["legacy"].AsText);                // the value the version dropped is back
         Assert.Equal(7L, rig.Store().GetState("cursor")!.AsInt);
-        Assert.Equal("1", new TaskProjections(rig.Database).Get(Name, Prod, "orders")!.Version);
+        Assert.Equal("1", new TaskProjections(rig.Database).Get(Name, TaskDeployments.KeyOfChannel(rig.Database, Prod), "orders")!.Version);
     }
 }

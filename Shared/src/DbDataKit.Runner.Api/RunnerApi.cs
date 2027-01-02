@@ -48,7 +48,7 @@ public static class RunnerApi
             if (!ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
             if (Deny(context, ServerRole.Operator) is { } denied) return denied;
             if (!PackageManifestValidator.NameRule.IsMatch(name)) return Results.BadRequest(new { error = $"'{name}' is not a checkpoint name." });
-            var store = new ProgressStore(state, new ProgressKey(package, channel, task));
+            var store = new ProgressStore(state, TaskDeployments.FindProgressKeyOf(state, reference!));
             var items = new JsonArray();
             foreach (var key in store.ItemKeys(name))
             {
@@ -67,7 +67,7 @@ public static class RunnerApi
         {
             if (!ParseTask(package, channel, task, out var reference, out var bad)) return bad!;
             if (Deny(context, ServerRole.Operator) is { } denied) return denied;
-            var store = new ProgressStore(state, new ProgressKey(package, channel, task));
+            var store = new ProgressStore(state, TaskDeployments.FindProgressKeyOf(state, reference!));
             var checkpoints = new JsonArray();
             foreach (var name in store.CheckpointNames())
             {
@@ -95,7 +95,7 @@ public static class RunnerApi
             if (Text(context.Request.Query["limit"]) is { } limitText && (!int.TryParse(limitText, NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit is < 1 or > 1000))
                 return Results.BadRequest(new { error = "limit is a whole number from 1 to 1000." });
             var key = Text(context.Request.Query["key"]) ?? "";
-            var changes = new ProgressStore(state, new ProgressKey(package, channel, task)).History(name, key, limit);
+            var changes = new ProgressStore(state, TaskDeployments.FindProgressKeyOf(state, reference!)).History(name, key, limit);
             return Results.Json(new JsonObject
             {
                 ["task"] = reference!.ToString(), ["name"] = name, ["key"] = key,
@@ -129,7 +129,7 @@ public static class RunnerApi
                         return Results.Json(new { error = $"The checkpoint '{name}' of {reference} moved while it was being rewound, or that change is not one of its own. Read its history again." }, statusCode: StatusCodes.Status409Conflict);
                 }
                 catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
-                var now = new ProgressStore(state, new ProgressKey(package, channel, task)).GetCheckpoint(name, key);
+                var now = new ProgressStore(state, TaskDeployments.FindProgressKeyOf(state, reference!)).GetCheckpoint(name, key);
                 return Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["name"] = name, ["key"] = key, ["version"] = now?.Version });
             });
         });
@@ -188,7 +188,7 @@ public static class RunnerApi
                         return Results.Json(new { error = $"The checkpoint '{name}' of {reference} moved while it was being changed (a run advanced it). Read it again." }, statusCode: StatusCodes.Status409Conflict);
                 }
                 catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
-                var now = new ProgressStore(state, new ProgressKey(package, channel, task)).GetCheckpoint(name, key);
+                var now = new ProgressStore(state, TaskDeployments.FindProgressKeyOf(state, reference!)).GetCheckpoint(name, key);
                 return Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["name"] = name, ["key"] = key, ["version"] = now?.Version });
             });
         });
@@ -208,7 +208,7 @@ public static class RunnerApi
             string? Field(string name) => body[name] is JsonValue v && v.TryGetValue<string>(out var t) ? t : null;
             if (string.IsNullOrWhiteSpace(Field("kind")) || string.IsNullOrWhiteSpace(Field("subject"))) return Results.BadRequest(new { error = "A work item has a kind and a subject." });
             var queue = new DbDataKit.Scheduling.ModuleWorkQueueStore(state, "runner.work");
-            var runId = queue.Enqueue($"{package}/{channel}/{task}", Field("kind")!, Field("subject")!, Field("part") ?? "", Field("resource") ?? "", Field("lane") ?? "", Field("payload"));
+            var runId = queue.Enqueue(TaskDeployments.WorkOwner(state, reference!), Field("kind")!, Field("subject")!, Field("part") ?? "", Field("resource") ?? "", Field("lane") ?? "", Field("payload"));
             return Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["run_id"] = runId.ToString() }, statusCode: StatusCodes.Status202Accepted);
         });
 
@@ -239,8 +239,11 @@ public static class RunnerApi
                 before = at;
             }
 
-            var job = task is null ? null : $"{package}/{channel}/{task}";
-            var runs = new RunStore(state, RunnerNames.EngineService).Read(new RunQuery(RunnerNames.EngineService, job, outcome, StartedBefore: before, Limit: limit, Package: package, Channel: channel));
+            // a task's history is by its deployment, whatever its channel was called when each run ran; without a task, by the channel's name at the time
+            var filter = task is null
+                ? new RunQuery(RunnerNames.EngineService, Package: package, Channel: channel)
+                : TaskDeployments.RunsOf(state, new TaskRef(package!, channel!, task), RunnerNames.EngineService);
+            var runs = new RunStore(state, RunnerNames.EngineService).Read(filter with { Outcome = outcome, StartedBefore = before, Limit = limit });
             return Results.Json(new JsonObject { ["runs"] = new JsonArray(runs.Select(r => (JsonNode)Run(r)).ToArray()) });
         });
 
@@ -329,7 +332,7 @@ public static class RunnerApi
                 before = at;
             }
 
-            var steps = new StepStore(state, new ProgressKey(package, channel, task)).Recent(name, limit, before, Text(query["key"]));
+            var steps = new StepStore(state, TaskDeployments.FindProgressKeyOf(state, reference!)).Recent(name, limit, before, Text(query["key"]));
             return Results.Json(new JsonObject
             {
                 ["task"] = reference!.ToString(),
@@ -350,7 +353,7 @@ public static class RunnerApi
             if (Deny(context, ServerRole.Viewer) is { } denied) return denied;
             if (!PackageManifestValidator.NameRule.IsMatch(name)) return Results.BadRequest(new { error = $"'{name}' is not a step name." });
             var gone = Results.NotFound(new { error = $"There is no result {id} of the step {name} of {package}/{channel}/{task} (the retention may have removed it)." });
-            if (!new StepStore(state, new ProgressKey(package, channel, task)).IsResultPayload(name, id)) return gone;
+            if (!new StepStore(state, TaskDeployments.FindProgressKeyOf(state, new TaskRef(package, channel, task))).IsResultPayload(name, id)) return gone;
             PayloadReader reader;
             try { reader = new PayloadStore(state).OpenRead(id); }
             catch (FileNotFoundException) { return gone; }

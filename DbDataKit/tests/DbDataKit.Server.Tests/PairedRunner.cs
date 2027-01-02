@@ -123,8 +123,8 @@ internal sealed class InProcessTasks(StateDatabase state, Func<TaskRunRequest, I
         Requests.Enqueue(request);
         var runs = new RunStore(state, RunnerNames.EngineService);
         var runId = request.RunId ?? state.NewId();
-        runs.Start(request.Task.ToString(), runId, package: request.Task.Package, packageVersion: request.PackageVersion, channel: request.Task.Channel, attempt: request.Attempt);
-        var store = new StepStore(state, new ProgressKey(request.Task.Package, request.Task.Channel, request.Task.Task));
+        runs.StartRun(state, request.Task, runId, request.PackageVersion, request.Attempt);
+        var store = new StepStore(state, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(state, request.Task));
         var i = 0;
         foreach (var (step, result) in steps(request))
         {

@@ -6,8 +6,8 @@ using DbDataKit.State;
 namespace DbDataKit.Runner.Protocol.Server;
 
 /// <summary>
-/// The durable queue of an engine's own items for one run (plan 28c E11), on the <c>scheduling</c> module under its own service name beside the runner's queue of task runs. The owner is the run's package, channel and
-/// task, taken from the run's identity and never from a request, so every call is for the owner the run's token names; an item named by id or by run id that belongs to another owner is refused
+/// The durable queue of an engine's own items for one run (plan 28c E11), on the <c>scheduling</c> module under its own service name beside the runner's queue of task runs. The owner is the run's package, the key of its
+/// deployment (<see cref="TaskDeployments"/>) and its task, taken from the run's identity and never from a request, so every call is for the owner the run's token names; an item named by id or by run id that belongs to another owner is refused
 /// (<see cref="WorkNotOwnedException"/>). An item is claimed by this run's worker name (the run id), so only this run can start, finish or release it, and what the run holds is renewed by its heartbeat and given back when it ends.
 /// </summary>
 internal sealed class RunWork(StateDatabase database, RunIdentity identity, TimeSpan? lease = null)
@@ -25,9 +25,9 @@ internal sealed class RunWork(StateDatabase database, RunIdentity identity, Time
     /// <summary>Whether this run has used the queue at all (what the heartbeat and the end need to look at).</summary>
     public bool Used => Volatile.Read(ref _used) != 0;
 
-    public static string OwnerOf(TaskRef task) => $"{task.Package}/{task.Channel}/{task.Task}";
+    private readonly string _deployment = TaskDeployments.KeyOf(database, identity.Task);
 
-    public string Owner { get; } = OwnerOf(identity.Task);
+    public string Owner => $"{TaskDeployments.SchedulerOwner(identity.Task.Package, _deployment)}/{identity.Task.Task}";
 
     /// <summary>The name the run's claims are made under: one run, one claimer.</summary>
     public string Worker { get; } = "run:" + identity.RunId.ToString("D");
@@ -91,7 +91,7 @@ internal sealed class RunWork(StateDatabase database, RunIdentity identity, Time
         var result = new Dictionary<string, IReadOnlyDictionary<string, WorkSubject>>(StringComparer.Ordinal);
         foreach (var kind in kinds.Distinct(StringComparer.Ordinal))
             result[kind] = _queue.SubjectsOf(Owner, kind).ToDictionary(s => s.Key, s => new WorkSubject(s.Value.LastEnqueued, s.Value.InFlight), StringComparer.Ordinal);
-        return new WorkSnapshot(_queue.HasOutstandingWork(Owner), result, _pauses.IsPaused($"{identity.Task.Package}/{identity.Task.Channel}", identity.Task.Task));
+        return new WorkSnapshot(_queue.HasOutstandingWork(Owner), result, _pauses.IsPaused(TaskDeployments.SchedulerOwner(identity.Task.Package, _deployment), identity.Task.Task));
     }
 
     /// <summary>The run is alive: every claim it holds lasts another lease.</summary>

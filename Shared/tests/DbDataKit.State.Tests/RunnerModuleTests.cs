@@ -180,7 +180,7 @@ public sealed class RunnerModuleTests : IDisposable
         projections.Replace("orders", "preview", [Row("sync", "2.0.0-rc1")]);
         projections.Replace("customers", "prod", [Row("sync")]);
 
-        Assert.Equal([("customers", "sync"), ("orders", "report"), ("orders", "sync")], projections.ListByChannel("prod").Select(p => (p.Package, p.Task)));
+        Assert.Equal([("customers", "sync"), ("orders", "report"), ("orders", "sync")], projections.ListByDeployment("prod").Select(p => (p.Package, p.Task)));
         var read = projections.Get("orders", "prod", "sync")!;
         Assert.Equal(("1.0.0", "{\"cron\":\"0 2 * * *\"}", "[{\"after\":\"x\"}]", "{\"timeout\":\"1h\"}", "hash-sync", Start), (read.Version, read.Schedule, read.Triggers, read.Limits, read.ProgressHash, read.RebuiltAt));
         Assert.Equal(["gpu", "outside"], read.RequiredLabels);                  // the text goes back exactly as given
@@ -188,7 +188,7 @@ public sealed class RunnerModuleTests : IDisposable
         _clock.Advance(TimeSpan.FromMinutes(5));
         projections.Replace("orders", "prod", [Row("sync", "1.1.0", schedule: null), Row("cleanup", "1.1.0")]);
 
-        Assert.Equal([("orders", "cleanup", "1.1.0"), ("orders", "sync", "1.1.0")], projections.ListByChannel("prod", "orders").Select(p => (p.Package, p.Task, p.Version)));
+        Assert.Equal([("orders", "cleanup", "1.1.0"), ("orders", "sync", "1.1.0")], projections.ListByDeployment("prod", "orders").Select(p => (p.Package, p.Task, p.Version)));
         Assert.Null(projections.Get("orders", "prod", "sync")!.Schedule);
         Assert.Null(projections.Get("orders", "prod", "report"));                // no longer in the manifest
         Assert.Equal(Start.AddMinutes(5), projections.Get("orders", "prod", "cleanup")!.RebuiltAt);
@@ -196,8 +196,8 @@ public sealed class RunnerModuleTests : IDisposable
         Assert.Equal("2.0.0-rc1", projections.Get("orders", "preview", "sync")!.Version);   // another channel untouched
 
         projections.Replace("orders", "prod", []);
-        Assert.Empty(projections.ListByChannel("prod", "orders"));
-        Assert.Single(projections.ListByChannel("prod"));
+        Assert.Empty(projections.ListByDeployment("prod", "orders"));
+        Assert.Single(projections.ListByDeployment("prod"));
     }
 
     [Theory]
@@ -210,7 +210,7 @@ public sealed class RunnerModuleTests : IDisposable
         // the same task twice breaks the key on the second insert, after the old rows were deleted and the first new one written
         Assert.ThrowsAny<Exception>(() => projections.Replace("orders", "prod", [Row("sync", "9.9.9"), Row("sync", "9.9.9")]));
 
-        Assert.Equal([("report", "1.0.0"), ("sync", "1.0.0")], projections.ListByChannel("prod", "orders").Select(p => (p.Task, p.Version)));
+        Assert.Equal([("report", "1.0.0"), ("sync", "1.0.0")], projections.ListByDeployment("prod", "orders").Select(p => (p.Task, p.Version)));
     }
 
     [Theory]
@@ -257,7 +257,7 @@ public sealed class RunnerModuleTests : IDisposable
         Assert.Empty(instances.Capabilities(old));
         Assert.NotNull(instances.Get(live));
         Assert.Single(instances.Labels(live));
-        Assert.Single(new TaskProjections(database).ListByChannel("prod"));
+        Assert.Single(new TaskProjections(database).ListByDeployment("prod"));
     }
 
     // ---------- the runs columns (migration 2 of the runs module) ----------

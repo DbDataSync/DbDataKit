@@ -318,8 +318,8 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         Assert.Equal((RunnerRig.Package, "1.0.0", RunnerRig.Channel), (run.Package, run.PackageVersion, run.Channel));
 
         // the queue holds what the supervisor path's holds: one primary pass of the mapping, finished, in the same lane with the same payload; and the pass is a unit of the run with the counts of the old run
-        Assert.Equal(Shapes(oldRows), Shapes(rig.Work.ListAll(RunnerRig.WorkOwner)));
-        var unit = Assert.Single(new DbDataKit.State.UnitStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain")).List(RunnerRig.Chain));
+        Assert.Equal(Shapes(oldRows), Shapes(rig.Work.ListAll(rig.WorkOwner)));
+        var unit = Assert.Single(new DbDataKit.State.UnitStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain"))).List(RunnerRig.Chain));
         Assert.Equal(("mapping", "completed"), (unit.Name, unit.State));
         Assert.StartsWith("main#", unit.Key, StringComparison.Ordinal);
         Assert.Equal((oldRun.RowsRead, oldRun.RowsWritten), (unit.Counts["rows_read"], unit.Counts["rows"]));
@@ -382,10 +382,10 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         Assert.NotEqual(TaskEndState.Succeeded, failed.End.State);
         Assert.StartsWith("main#", failed.End.FirstFailedItem, StringComparison.Ordinal);      // the unit of the pass: the mapping and the claim
-        Assert.Equal("Failed", Assert.Single(rig.Work.ListAll(RunnerRig.WorkOwner)).Status.ToString());
+        Assert.Equal("Failed", Assert.Single(rig.Work.ListAll(rig.WorkOwner)).Status.ToString());
         Assert.NotEqual(RunOutcome.Succeeded, rig.Run(failed.RunId).Run.Outcome);
         // the failed pass is a record of the run, with what the engine classified (the run's own failure says only Permanent), before it failed the run (plan 28c E13)
-        var record = PassRecordText.TryParse(Assert.Single(new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain")).Recent(PassRecordText.StepName)).ResultJson)!;
+        var record = PassRecordText.TryParse(Assert.Single(new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain"))).Recent(PassRecordText.StepName)).ResultJson)!;
         Assert.Equal(("Failed", "main", failed.RunId), (record.Status, record.Mapping, record.DrainRunId));
         Assert.False(string.IsNullOrEmpty(record.Summary));
         Assert.StartsWith("main#", failed.End.FirstFailedItem, StringComparison.Ordinal);
@@ -436,9 +436,9 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var position = rig.Watermark("main", _watermarkKey);
         Assert.NotNull(position);
         Assert.True(long.Parse(position!.Value.Position, CultureInfo.InvariantCulture) >= long.Parse(before, CultureInfo.InvariantCulture), $"position {position.Value.Position}, before {before}");
-        var bulk = Assert.Single(rig.Work.ListAll(RunnerRig.WorkOwner), r => r.Kind == nameof(RunKind.BulkLoad));
+        var bulk = Assert.Single(rig.Work.ListAll(rig.WorkOwner), r => r.Kind == nameof(RunKind.BulkLoad));
         Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, bulk.Status);
-        var progress = new DbDataKit.State.ProgressStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain"));
+        var progress = new DbDataKit.State.ProgressStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain")));
         var batchId = Assert.Single(progress.ItemKeys("batch"));
         var batch = progress.GetCheckpoint("batch", batchId)!;
         Assert.Equal((1L, 0L, 3L), (batch.Parts["succeeded"].AsInt, batch.Parts.TryGetValue("failed", out var failed) ? failed.AsInt : 0, batch.Parts["rows_written"].AsInt));
@@ -565,7 +565,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
             Assert.Equal(0, (await TargetFingerprintAsync(_runnerTarget)).Count);
             Assert.Equal(production, rig.DrainCheckpoints());
-            var steps = new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, "test", TrialTasks.Name)).List(request.Chain);
+            var steps = new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, "test", TrialTasks.Name))).List(request.Chain);
             var record = System.Text.Json.JsonSerializer.Deserialize<TrialRecord>(steps.Single(s => s.Name == TrialSteps.Trial.Name).ResultJson!, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
             Assert.Equal(("runner-sync", 120), (record.Replication, record.Rows));
             Assert.Equal([("main", nameof(RunStatus.Succeeded), 120L)], record.Mappings.Select(m => (m.Mapping, m.Status, m.RowsWritten)));
@@ -677,7 +677,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         Assert.Equal(0, (await TargetFingerprintAsync(provisioned)).Count);   // the table is there, and empty: provisioning moves no data
         Assert.Equal(before, Snapshot(request.PackageDirectory!));
 
-        var steps = new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, ReplicationSetPackage.ProvisionTask)).List(RunnerRig.Chain);
+        var steps = new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, ReplicationSetPackage.ProvisionTask))).List(RunnerRig.Chain);
         var web = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         var applied = System.Text.Json.JsonSerializer.Deserialize<ProvisionReport>(Assert.Single(steps, s => s.Name == "provision-applied").ResultJson!, web)!;
         Assert.NotEmpty(applied.Steps);
@@ -704,7 +704,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         IReadOnlyList<PreflightFinding> Findings(string part, string chain = RunnerRig.Chain)
         {
-            var documents = new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, ReplicationSetPackage.PreflightTask)).List(chain)
+            var documents = new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, ReplicationSetPackage.PreflightTask))).List(chain)
                 .Where(s => s.Name == Preflight.StepName).Select(s => System.Text.Json.Nodes.JsonNode.Parse(s.ResultJson!)).Where(d => (string?)d!["part"] == part).ToList();
             return Preflight.Findings(documents.TakeLast(1));
         }
@@ -757,7 +757,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         Assert.Equal(("runner-sync", "main", "src-conn"), ((string)answer["replication"]!, (string)answer["mapping"]!, (string)answer["connection"]!));
 
         // kept nowhere: no step of the run, no line of its log, and the target is as it was
-        Assert.Empty(new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, PreviewTasks.Preview)).List(request.Chain));
+        Assert.Empty(new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, PreviewTasks.Preview))).List(request.Chain));
         Assert.DoesNotContain("row-", rig.LogText(result.RunId), StringComparison.Ordinal);
         Assert.Equal(target, await TargetFingerprintAsync(_runnerTarget));
         Assert.False(rig.Host.Answers.TryTake(result.RunId, out _));
@@ -817,7 +817,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var refused = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "setup-sync", chain: "0197f0e0-0000-7000-8000-00000000d0f1"));
 
         Assert.NotEqual(TaskEndState.Succeeded, refused.End.State);
-        var record = PassRecordText.TryParse(Assert.Single(new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain")).Recent(PassRecordText.StepName)).ResultJson)!;
+        var record = PassRecordText.TryParse(Assert.Single(new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain"))).Recent(PassRecordText.StepName)).ResultJson)!;
         Assert.Equal(RunFailureKinds.TargetTableMissing, record.FailureKind);
         Assert.Contains(missing, record.Summary, StringComparison.Ordinal);
         Assert.Contains("Apply the replication's database setup", record.Summary, StringComparison.Ordinal);
@@ -854,12 +854,12 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var refused = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "first-sync", chain: "0197f0e0-0000-7000-8000-00000000d1f1"));
 
         Assert.NotEqual(TaskEndState.Succeeded, refused.End.State);
-        var record = PassRecordText.TryParse(Assert.Single(new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain")).Recent(PassRecordText.StepName)).ResultJson)!;
+        var record = PassRecordText.TryParse(Assert.Single(new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain"))).Recent(PassRecordText.StepName)).ResultJson)!;
         Assert.Equal((nameof(RunKind.Primary), RunFailureKinds.TargetTableMissing), (record.Kind, record.FailureKind));
         Assert.Contains(missing, record.Summary, StringComparison.Ordinal);
         Assert.Null(rig.Watermark("main", Key("first-sync")));
-        Assert.DoesNotContain(rig.Work.ListAll(RunnerRig.WorkOwner), r => r.Kind == nameof(RunKind.BulkLoad));
-        var progress = new DbDataKit.State.ProgressStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain"));
+        Assert.DoesNotContain(rig.Work.ListAll(rig.WorkOwner), r => r.Kind == nameof(RunKind.BulkLoad));
+        var progress = new DbDataKit.State.ProgressStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain")));
         Assert.Empty(progress.ItemKeys("batch"));
         var held = progress.GetCheckpoint("watermark", WatermarkCheckpoint.ItemKey("main", Key("first-sync")));
         Assert.True(held is null || !held.Parts.TryGetValue("hold", out var hold) || hold.AsText != "Loading", "the mapping is not held as loading");
@@ -893,7 +893,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var result = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-sync", requests: requests));
 
         Assert.True(result.End.State == TaskEndState.Succeeded, Describe(rig, result));
-        var loads = rig.Work.ListAll(RunnerRig.WorkOwner).Where(r => r.Kind == nameof(RunKind.BulkLoad)).ToList();
+        var loads = rig.Work.ListAll(rig.WorkOwner).Where(r => r.Kind == nameof(RunKind.BulkLoad)).ToList();
         Assert.True(loads.Count >= 2, $"the range was divided: {loads.Count} segment(s)");
         Assert.All(loads, r => Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, r.Status));
         Assert.Equal(9, (await TargetFingerprintAsync(_runnerTarget)).Count);
@@ -925,7 +925,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         Assert.DoesNotContain(before.Keys, k => k.Contains(".git", StringComparison.Ordinal) || k.EndsWith("secrets", StringComparison.Ordinal) || k.EndsWith(".gitignore", StringComparison.Ordinal));
 
         // the report is a step of the run: its result carries the columns the target was created with
-        var steps = new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain")).List(RunnerRig.Chain);
+        var steps = new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain"))).List(RunnerRig.Chain);
         var step = Assert.Single(steps, s => s.Name == "provisioned-columns");
         Assert.Equal(DbDataKit.State.StepState.Completed, step.State);
         var report = System.Text.Json.JsonSerializer.Deserialize<ProvisionedColumnsReport>(step.ResultJson!, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
@@ -979,7 +979,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var drain = rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-live"));
 
         // the first cycle plans the mapping (never queued: due; the source's counter is ahead of its position, so the gate admits it), claims it, runs it and finishes it; the drain stays up
-        await UntilAsync(() => rig.Work.ListAll(RunnerRig.WorkOwner).Count(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Done) == 1, "the first pass to be done", drain);
+        await UntilAsync(() => rig.Work.ListAll(rig.WorkOwner).Count(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Done) == 1, "the first pass to be done", drain);
         Assert.False(drain.IsCompleted, "a continuous drain stays up between passes");
 
         // rows that arrive while it is up are read by the next due pass (one second later, through the gate: the counter has moved)
@@ -989,12 +989,12 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         Assert.True(result.End.State == TaskEndState.Succeeded && result.ExitCode == 0, Describe(rig, result));
         Assert.True(result.Duration >= TimeSpan.FromSeconds(3), $"the drain ended after {result.Duration}, before the idle timeout of 3 s");
         Assert.Equal(50, (await TargetFingerprintAsync(_runnerTarget)).Count);
-        var rows = rig.Work.ListAll(RunnerRig.WorkOwner);
+        var rows = rig.Work.ListAll(rig.WorkOwner);
         Assert.All(rows, r => Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, r.Status));
         Assert.True(rows.Count >= 2, $"{rows.Count} pass(es) were queued; the rows inserted while the drain was up need a second");
         // the first pass is the one the supervisor path queued and ran: same keys, lane and payload, same rows
         Assert.Equal(Shapes(oldRows).Single(), Shapes([rows[0]]).Single());
-        var units = new DbDataKit.State.UnitStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain")).List(RunnerRig.Chain).OrderBy(u => u.StartedAt).ToList();
+        var units = new DbDataKit.State.UnitStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain"))).List(RunnerRig.Chain).OrderBy(u => u.StartedAt).ToList();
         Assert.Equal(oldRun.RowsWritten, units[0].Counts["rows"]);
         Assert.Equal(rows.Count, units.Count);
         Assert.All(units, u => Assert.Equal("completed", u.State));
@@ -1003,7 +1003,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         // plan 28c E13: what the API shows of this drain is the run's own output. Each pass is a record (the row of Sync's run history: mapping, kind, rows, times, the drain it ran in), and the gate's checks of the source are steps
         // (what the lag of the mapping is measured against); both are read back as the runner's steps endpoint gives them, newest first, through the types the API reads them with.
-        var steps = new DbDataKit.State.StepStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain"));
+        var steps = new DbDataKit.State.StepStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain")));
         var passes = steps.Recent(PassRecordText.StepName).Select(step => PassRecordText.TryParse(step.ResultJson) ?? throw new InvalidOperationException(step.ResultJson)).ToList();
         Assert.Equal(rows.Count, passes.Count);
         Assert.All(passes, p => Assert.Equal(("Succeeded", "Primary", "main", "runner-live", result.RunId), (p.Status, p.Kind, p.Mapping, p.Replication, p.DrainRunId)));
@@ -1065,14 +1065,14 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var drain = rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-multi", degreeOfParallelism: 2), cts.Token);
 
         // two passes are running (two slots); the runner is asked to stop now
-        await UntilAsync(() => rig.Work.ListAll(RunnerRig.WorkOwner).Count(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Running) == 2, "two passes to be running", drain);
+        await UntilAsync(() => rig.Work.ListAll(rig.WorkOwner).Count(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Running) == 2, "two passes to be running", drain);
         await cts.CancelAsync();
         var stopped = await drain;
 
         output.WriteLine($"stopped: {stopped.End.State}, exit {stopped.ExitCode}, killed {stopped.KilledByExecutor}; {rig.LogText(stopped.RunId)}");
         Assert.NotEqual(TaskEndState.Succeeded, stopped.End.State);
         Assert.False(stopped.KilledByExecutor, "the passes in flight finish within the grace period; the process is not killed");
-        var rows = rig.Work.ListAll(RunnerRig.WorkOwner);
+        var rows = rig.Work.ListAll(rig.WorkOwner);
         Assert.DoesNotContain(rows, r => r.Status is DbDataKit.Scheduling.WorkItemStatus.Claimed or DbDataKit.Scheduling.WorkItemStatus.Running);
         Assert.Equal(2, rows.Count(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Done));      // the two that were in flight ran to their end
         Assert.Equal(2, rows.Count(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Pending));   // and nothing more was claimed: the rest is waiting, not failed
@@ -1082,7 +1082,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         var rest = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-multi", degreeOfParallelism: 2, chain: "0197f0e0-0000-7000-8000-00000000d0e6"));
 
         Assert.True(rest.End.State == TaskEndState.Succeeded && rest.ExitCode == 0, Describe(rig, rest));
-        Assert.All(rig.Work.ListAll(RunnerRig.WorkOwner), r => Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, r.Status));
+        Assert.All(rig.Work.ListAll(rig.WorkOwner), r => Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, r.Status));
         foreach (var added in mappings)
             Assert.Equal(300_000, (await TargetFingerprintAsync(added.Target)).Count);
     }
@@ -1098,20 +1098,20 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         using var cts = new CancellationTokenSource();
         var drain = rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-sync", cancellationGrace: TimeSpan.FromSeconds(1)), cts.Token);
 
-        await UntilAsync(() => rig.Work.ListAll(RunnerRig.WorkOwner).Any(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Running), "the pass to be running", drain);
+        await UntilAsync(() => rig.Work.ListAll(rig.WorkOwner).Any(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Running), "the pass to be running", drain);
         await cts.CancelAsync();
         var killed = await drain;
 
         // the pass did not end within the grace period of one second: the task ended the run itself and its process went (or the runner killed it), and the claim the process held went back with the run
         Assert.NotEqual(TaskEndState.Succeeded, killed.End.State);
-        var held = Assert.Single(rig.Work.ListAll(RunnerRig.WorkOwner));
+        var held = Assert.Single(rig.Work.ListAll(rig.WorkOwner));
         Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Pending, held.Status);
         Assert.Equal(start, rig.Watermark("main", _watermarkKey)!.Value.Position);      // the position is still the one before the pass: its commit was never made
 
         var again = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-sync", chain: "0197f0e0-0000-7000-8000-00000000d0e7"));
 
         Assert.True(again.End.State == TaskEndState.Succeeded && again.ExitCode == 0, Describe(rig, again));
-        Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, Assert.Single(rig.Work.ListAll(RunnerRig.WorkOwner)).Status);
+        Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, Assert.Single(rig.Work.ListAll(rig.WorkOwner)).Status);
         Assert.Equal(1_000_000, (await TargetFingerprintAsync(_runnerTarget)).Count);
     }
 
@@ -1127,13 +1127,13 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         rig.SeedWatermark("main", _watermarkKey, now);
         var full = new FullSegment();
         var shape = WorkQueueStore.Describe("runner-sync", RunKind.BulkLoad, "main", full.Describe(), SegmentSerializer.Serialize(full), WorkItemKinds.FromConfig);
-        rig.Work.Enqueue(RunnerRig.WorkOwner, shape.Kind, shape.Subject, shape.Part, shape.Resource, shape.Lane, shape.Payload);
+        rig.Work.Enqueue(rig.WorkOwner, shape.Kind, shape.Subject, shape.Part, shape.Resource, shape.Lane, shape.Payload);
 
         var result = await rig.Executor.RunAsync(await rig.DrainRequestAsync(source, "runner-sync"));
 
         Assert.True(result.End.State == TaskEndState.Succeeded && result.ExitCode == 0, Describe(rig, result));
         Assert.Equal(1_000_000, (await TargetFingerprintAsync(_runnerTarget)).Count);
-        var rows = rig.Work.ListAll(RunnerRig.WorkOwner);
+        var rows = rig.Work.ListAll(rig.WorkOwner);
         // the planner queued no scheduled pass: the cron fired, but the mapping's position is the source's counter (nothing was written since), so the gate left it out, as it does on the API's scheduler
         var bulk = Assert.Single(rows);
         Assert.Equal(("BulkLoad", DbDataKit.Scheduling.WorkItemStatus.Done), (bulk.Kind, bulk.Status));
@@ -1147,7 +1147,7 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
     /// <summary>The drain's checkpoint <c>watermark</c> as the runner's endpoint gives it (<c>GET .../checkpoints/watermark</c>): one item per source table, the parts as text.</summary>
     private static IReadOnlyList<DbDataKit.Sync.Planning.CheckpointItem> RunnerWatermarks(RunnerRig rig)
     {
-        var progress = new DbDataKit.State.ProgressStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain"));
+        var progress = new DbDataKit.State.ProgressStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain")));
         return [.. progress.ItemKeys("watermark").Select(key => new DbDataKit.Sync.Planning.CheckpointItem(key, progress.GetCheckpoint("watermark", key)!.Parts.ToDictionary(
             p => p.Key, p => p.Value.Value is DateTimeOffset at ? at.UtcDateTime.ToString("O") : Convert.ToString(p.Value.Value, CultureInfo.InvariantCulture)!)))];
     }
@@ -1231,10 +1231,10 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         // the API's request arrives while the drain is up: a reload of the mapping as one Full segment
         var full = new FullSegment();
         var request = new DbDataKit.Sync.State.DrainRequest(nameof(RunKind.BulkLoad), "main", full.Describe(), SegmentSerializer.Serialize(full), BatchId: "b-up", BatchSegments: 1, Id: "r-up");
-        rig.Work.Enqueue(RunnerRig.WorkOwner, DbDataKit.Sync.State.DrainRequestText.ItemKind, "main", "r-up", "", "", DbDataKit.Sync.State.DrainRequestText.SerializeOne(request));
-        await UntilAsync(() => rig.Work.ListAll(RunnerRig.WorkOwner).Any(r => r.Kind == nameof(RunKind.BulkLoad) && r.Status == DbDataKit.Scheduling.WorkItemStatus.Done), "the reload to be done", drain);
+        rig.Work.Enqueue(rig.WorkOwner, DbDataKit.Sync.State.DrainRequestText.ItemKind, "main", "r-up", "", "", DbDataKit.Sync.State.DrainRequestText.SerializeOne(request));
+        await UntilAsync(() => rig.Work.ListAll(rig.WorkOwner).Any(r => r.Kind == nameof(RunKind.BulkLoad) && r.Status == DbDataKit.Scheduling.WorkItemStatus.Done), "the reload to be done", drain);
         Assert.Equal(20, (await TargetFingerprintAsync(_runnerTarget)).Count);
-        Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, rig.Work.ListAll(RunnerRig.WorkOwner).Single(r => r.Kind == DbDataKit.Sync.State.DrainRequestText.ItemKind).Status);
+        Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, rig.Work.ListAll(rig.WorkOwner).Single(r => r.Kind == DbDataKit.Sync.State.DrainRequestText.ItemKind).Status);
         Assert.False(drain.IsCompleted, "the drain is still up after the request");
 
         PauseOnTheRunner(rig);
@@ -1272,14 +1272,14 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
         using var cts = new CancellationTokenSource();
         var drain = rig.Executor.RunAsync(first, cts.Token);
 
-        await UntilAsync(() => rig.Work.ListAll(RunnerRig.WorkOwner).Count(r => r.Kind == nameof(RunKind.BulkLoad) && r.Status == DbDataKit.Scheduling.WorkItemStatus.Done) >= 12, "twelve segments to be done", drain);
+        await UntilAsync(() => rig.Work.ListAll(rig.WorkOwner).Count(r => r.Kind == nameof(RunKind.BulkLoad) && r.Status == DbDataKit.Scheduling.WorkItemStatus.Done) >= 12, "twelve segments to be done", drain);
         await cts.CancelAsync();
         var stopped = await drain;
         Assert.NotEqual(TaskEndState.Succeeded, stopped.End.State);
-        var done = rig.Work.ListAll(RunnerRig.WorkOwner).Count(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Done);
+        var done = rig.Work.ListAll(rig.WorkOwner).Count(r => r.Status == DbDataKit.Scheduling.WorkItemStatus.Done);
         output.WriteLine($"stopped with {done} of 20 segments done");
         Assert.InRange(done, 12, 19);
-        Assert.Equal(20, rig.Work.ListAll(RunnerRig.WorkOwner).Count);
+        Assert.Equal(20, rig.Work.ListAll(rig.WorkOwner).Count);
 
         // the retry: the next attempt of the chain, the same input
         var retry = await rig.DrainRequestAsync(source, replication, chain: chain);
@@ -1288,12 +1288,12 @@ public sealed class DrainOnTheRunnerTests(ITestOutputHelper output) : IAsyncLife
 
         Assert.True(resumed.End.State == TaskEndState.Succeeded && resumed.ExitCode == 0, Describe(rig, resumed));
         Assert.Equal(2, rig.Run(resumed.RunId).Attempt);
-        var rows = rig.Work.ListAll(RunnerRig.WorkOwner);
+        var rows = rig.Work.ListAll(rig.WorkOwner);
         Assert.Equal(20, rows.Count);                                                    // not queued a second time
         Assert.All(rows, r => Assert.Equal(DbDataKit.Scheduling.WorkItemStatus.Done, r.Status));
         Assert.Equal(20_000, (await TargetFingerprintAsync(_runnerTarget)).Count);
         Assert.Contains("was applied already", rig.LogText(resumed.RunId));
-        var progress = new DbDataKit.State.ProgressStore(rig.Database, new DbDataKit.State.ProgressKey(RunnerRig.Package, RunnerRig.Channel, "drain"));
+        var progress = new DbDataKit.State.ProgressStore(rig.Database, DbDataKit.Runner.TaskDeployments.ProgressKeyOf(rig.Database, new DbDataKit.Runner.TaskRef(RunnerRig.Package, RunnerRig.Channel, "drain")));
         var batch = progress.GetCheckpoint("batch", "b20")!;
         Assert.Equal(20L, batch.Parts["succeeded"].AsInt);
         Assert.Equal(20_000L, batch.Parts["rows_written"].AsInt);
