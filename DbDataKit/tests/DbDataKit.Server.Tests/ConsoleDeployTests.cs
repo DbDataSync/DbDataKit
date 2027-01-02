@@ -874,8 +874,9 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
             [new(Table("sales.orders"), Table("staging.orders"), DbDataKit.Lineage.EdgeKind.Replicates, DbDataKit.Lineage.Granularity.Table, DbDataKit.Lineage.Confidence.Derived, Node: key.Reference)]);
         File.WriteAllBytes(Path.Combine(folder, "files", "lineage", "design.json"), DbDataKit.Lineage.PackageLineage.Bytes(DbDataKit.Lineage.PackageLineage.Write(graph, [node])));
         File.WriteAllText(Path.Combine(folder, "package.yaml"), "schema: package/1\nname: erp-copy\nlaunch: { kind: assembly, assembly: bin/Copy.dll }\nbuilt_against: { dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: load\n    entry: { type: Copy.Load }\n    triggers:\n      - manual: true\n    connections:\n      - { name: wh, kind: postgres }\n");
-        DbDataKit.Runner.Api.RunnerPackageInstaller.Install(runner.State, Path.Combine(folder, "package.yaml"), Path.Combine(folder, "files"), "dev", "test");
+        // the slot is bound before the version is installed: a write slot in a channel other than production never inherits its binding
         runner.Publishing.Bind("erp-copy", "dev", new Dictionary<string, string> { ["wh"] = "wh" }, null, new DbDataKit.Runner.RunnerActor("test", "test", "command"));
+        DbDataKit.Runner.Api.RunnerPackageInstaller.Install(runner.State, Path.Combine(folder, "package.yaml"), Path.Combine(folder, "files"), "dev", "test");
     }
 
     [Fact]
