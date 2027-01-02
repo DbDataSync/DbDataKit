@@ -2,6 +2,7 @@ using System.Data.Common;
 using DbDataKit.Dialect;
 using DbDataKit.Schema;
 using DbDataKit.Schema.Ddl;
+using DbDataKit.Schema.Planning;
 
 namespace DbDataKit.DataModel.Storage;
 
@@ -29,7 +30,7 @@ public static class DraftStorage
     ];
 
     /// <summary>The statements that make the draft table: with the model's instance column when its instances share their tables.</summary>
-    public static IReadOnlyList<StorageStatement> Plan(string engine, string schema, bool shared)
+    public static IReadOnlyList<StructureStep> Plan(string engine, string schema, bool shared)
     {
         var ddl = DdlFor(engine);
         var dialect = DialectCatalog.For(new EngineId(engine));
@@ -42,8 +43,8 @@ public static class DraftStorage
         string[] key = shared ? [ModelStorage.InstanceColumn, "draft_id", "seq"] : ["draft_id", "seq"];
         return
         [
-            new($"{schema}.{Table}", $"create table {schema}.{Table}", ddl.CreateTable(schema, Table, native)),
-            new($"{schema}.{Table}", $"primary key of {schema}.{Table}", ddl.AddPrimaryKey(schema, Table, "pk__draft", key)),
+            ModelStorage.Created($"{schema}.{Table}", $"create table {schema}.{Table}", ddl.CreateTable(schema, Table, native), "a new table"),
+            ModelStorage.Created($"{schema}.{Table}", $"primary key of {schema}.{Table}", ddl.AddPrimaryKey(schema, Table, "pk__draft", key), "a key of a new table"),
         ];
     }
 

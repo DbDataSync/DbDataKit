@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
 using DbDataKit.DataModel.Storage;
+using DbDataKit.Schema.Planning;
 using DbDataKit.Schema.Tests;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
@@ -76,6 +79,7 @@ public sealed class ModelMigrationTests
         Assert.Contains(plan.Notes, n => n.Contains("territory.region") && n.Contains("added as nullable"));
         Assert.Contains(plan.Notes, n => n.Contains("territory.note") && n.Contains("left in place"));
         Assert.DoesNotContain(plan.Statements, s => s.Text.Contains("DROP", StringComparison.OrdinalIgnoreCase));
+        Assert.All(plan.Statements, s => Assert.Equal(RiskClass.Safe, s.Risk));
 
         await ModelStorage.ApplyExpandAsync(engines.Connection, plan);
 
@@ -136,12 +140,15 @@ public sealed class ModelMigrationTests
         var plan = ModelStorage.PlanContract(Model(V2), engine, "sales__acme", live);
 
         Assert.Empty(plan.Blocked);
-        Assert.Equal(["drop column territory.note", "make territory.region required"], plan.Steps.Select(s => s.Description));
-        Assert.Contains("DROP COLUMN", plan.Steps[0].Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(["drop column territory.note", "make territory.region required"], plan.Steps.Select(s => s.Step.Description));
+        Assert.Contains("DROP COLUMN", plan.Steps[0].Step.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal([RiskClass.Destructive, RiskClass.Risky], plan.Steps.Select(s => s.Step.Risk));
+        Assert.Contains(plan.Steps[1].NullCheck!, Assert.Single(plan.Steps[1].Step.Reasons));
         Assert.Null(plan.Steps[0].NullCheck);
         Assert.Contains("IS NULL", plan.Steps[1].NullCheck);   // a column that becomes required is only made so when no row lacks a value
         Assert.Contains(plan.Notes, n => n.Contains("legacy") && n.Contains("left in place"));   // a table the model does not have is not dropped
-        Assert.Equal(64, plan.Hash.Length);
+        // the hash covers the schema and the text of each step and nothing else, so a plan approved earlier still matches
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("sales__acme\n" + string.Join("\n", plan.Steps.Select(s => s.Step.Text))))).ToLowerInvariant(), plan.Hash);
         Assert.Equal(plan.Hash, ModelStorage.PlanContract(Model(V2), engine, "sales__acme", live).Hash);
         Assert.NotEqual(plan.Hash, ModelStorage.PlanContract(Model(V2), engine, "sales__acme", live.Where(c => c.Column != "note").ToArray()).Hash);   // another plan, another hash
         Assert.True(ModelStorage.PlanContract(Model(V1), engine, "sales__acme", live.Where(c => c.Table == "territory" && c.Column is not "region").ToArray()).Nothing);
@@ -166,7 +173,7 @@ public sealed class ModelMigrationTests
         // acme takes the expand step (region is added as nullable), then asks for the contract
         await ModelStorage.ApplyExpandAsync(engines.Connection, ModelStorage.PlanExpand(v2, engine, "sales__acme", await ModelStorage.ReadLiveAsync(engines.Connection, "sales__acme")));
         var plan = ModelStorage.PlanContract(v2, engine, "sales__acme", await ModelStorage.ReadLiveAsync(engines.Connection, "sales__acme"));
-        Assert.Equal(["drop column territory.note", "make territory.region required"], plan.Steps.Select(s => s.Description));
+        Assert.Equal(["drop column territory.note", "make territory.region required"], plan.Steps.Select(s => s.Step.Description));
 
         // only the plan that was read: another hash is refused and nothing changes
         var wrong = await Assert.ThrowsAsync<StorageException>(() => ModelStorage.ApplyContractAsync(engines.Connection, plan, new string('0', 64)));

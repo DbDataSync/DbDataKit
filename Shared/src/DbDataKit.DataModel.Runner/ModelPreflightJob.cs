@@ -84,7 +84,7 @@ public sealed class ModelPreflightJob : RunnerJob<ModelPreflightInput, NoProgres
         {
             var plan = ModelStorage.PlanContract(model, engine, schema, live);
             var contract = new ModelContractReport(model.Name, schema, engine, plan.Hash, true, false,
-                [.. plan.Steps.Select(s => new ModelContractStep(s.Object, s.Description, s.Text, s.NullCheck is not null))], [.. plan.Blocked], [.. plan.Notes], []);
+                [.. plan.Steps.Select(s => new ModelContractStep(s.Step.Object, s.Step.Description, s.Step.Text, s.NullCheck is not null))], [.. plan.Blocked], [.. plan.Notes], []);
             var contracted = Preflight.Document($"contract {schema}", ModelPreflight.ContractFindings(contract), JsonSerializer.SerializeToNode(contract));
             await Step(ModelPreflightSteps.Findings, contracted).Repeatable().RunAsync(_ => Task.FromResult(contracted), ct).ConfigureAwait(false);
         }
