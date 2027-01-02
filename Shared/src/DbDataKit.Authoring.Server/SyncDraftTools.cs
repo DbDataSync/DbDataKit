@@ -28,7 +28,7 @@ public interface ISyncDraftTools
 
 public sealed partial class SyncProjectKind : ISyncDraftTools
 {
-    /// <summary>The answers' JSON: the names a screen reads (<c>command_text</c>, <c>source_plan</c>), and enums as words.</summary>
+    /// <summary>The answers' JSON: the names a screen reads (<c>source_plan</c>, a step's <c>text</c>), and enums as words.</summary>
     private static readonly JsonSerializerOptions AnswerJson = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,

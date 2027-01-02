@@ -67,7 +67,8 @@ public static class PostgresProvisioner
                 .Select(c => $"{PostgresDialect.Instance.QuoteIdentifier(c.Name)} {c.NativeType} NOT NULL")
                 .ToList();
 
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                PostgresDialect.Instance.QualifyTable(table.Schema, shadowTable),
                 $"Create the shadow table {PostgresDialect.Instance.QualifyTable(table.Schema, shadowTable)}",
                 PostgresTriggerAudit.CreateShadowTable(table.Schema, table.Table, definitions),
                 "Holds one row per write to the source table, keyed by the source's primary key. It " +
@@ -76,7 +77,8 @@ public static class PostgresProvisioner
         }
 
         if (keyColumns.Count > 0 && !state.TriggerExists)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                PostgresDialect.Instance.QualifyTable(table.Schema, table.Table),
                 $"Create the change trigger on {PostgresDialect.Instance.QualifyTable(table.Schema, table.Table)}",
                 PostgresTriggerAudit.CreateFunctionAndTrigger(table.Schema, table.Table, keyColumns),
                 "Postgres has no inline trigger body, so this is a plpgsql function and a trigger that " +
@@ -87,7 +89,8 @@ public static class PostgresProvisioner
         // A trigger of the text that recorded only the new key of an update: replacing the function is
         // enough (the trigger names it), and the shadow table and the stored position stay.
         if (keyColumns.Count > 0 && state.TriggerExists && state.TriggerOutdated)
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                PostgresDialect.Instance.QualifyTable(table.Schema, table.Table),
                 $"Replace the change function of {PostgresDialect.Instance.QualifyTable(table.Schema, table.Table)}",
                 PostgresTriggerAudit.CreateFunction(table.Schema, table.Table, keyColumns),
                 "The installed function records only the new key of an UPDATE, so a primary key update at the " +
@@ -212,7 +215,8 @@ public static class PostgresProvisioner
         var steps = new List<ProvisioningStep>();
         if (existing is null)
         {
-            steps.Add(new ProvisioningStep(
+            steps.Add(ProvisioningStep.OnSource(
+                slot,
                 $"Create the logical replication slot '{slot}'",
                 PgLogicalSlotStatement.RenderCreateSlot(slot),
                 "The slot is what makes the source keep write-ahead log this replication has not read " +

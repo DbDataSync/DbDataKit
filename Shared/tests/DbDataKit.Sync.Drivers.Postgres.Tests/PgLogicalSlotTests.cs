@@ -372,12 +372,12 @@ public sealed class PgLogicalSlotTests(PostgresTestDatabase db) : IClassFixture<
 
         Assert.Equal(ProvisioningState.Missing, before.State);
         var step = Assert.Single(before.Steps);
-        Assert.Equal(PgLogicalSlotStatement.RenderCreateSlot(_slot), step.CommandText);
+        Assert.Equal(PgLogicalSlotStatement.RenderCreateSlot(_slot), step.Step.Text);
         Assert.Equal(ProvisioningStepScope.Database, step.Scope);
         // The preview says what the operator is taking on, including that nothing drops it for them.
-        Assert.Contains("fill the source's disk", step.Rationale);
+        Assert.Contains("fill the source's disk", string.Join(" ", step.Step.Reasons));
 
-        await ExecuteAsync(step.CommandText);
+        await ExecuteAsync(step.Step.Text);
 
         var after = await PostgresProvisioner.PlanAsync(_source, Request(_table), CancellationToken.None);
         Assert.Equal(ProvisioningState.Satisfied, after.State);
@@ -393,9 +393,9 @@ public sealed class PgLogicalSlotTests(PostgresTestDatabase db) : IClassFixture<
         var options = new Dictionary<string, string> { [PgLogicalSlotReader.SlotNameOption] = named };
 
         var plan = await PostgresProvisioner.PlanAsync(_source, Request(_table, options), CancellationToken.None);
-        Assert.Equal(PgLogicalSlotStatement.RenderCreateSlot(named), Assert.Single(plan.Steps).CommandText);
+        Assert.Equal(PgLogicalSlotStatement.RenderCreateSlot(named), Assert.Single(plan.Steps).Step.Text);
 
-        await ExecuteAsync(Assert.Single(plan.Steps).CommandText);
+        await ExecuteAsync(Assert.Single(plan.Steps).Step.Text);
         await ExecuteAsync($"INSERT INTO public.\"{_table}\" VALUES (1, 'Alice', NULL, NULL);");
 
         var result = await _reader.ReadChangesAsync(

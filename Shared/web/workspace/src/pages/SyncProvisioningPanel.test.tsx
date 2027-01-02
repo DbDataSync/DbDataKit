@@ -11,7 +11,7 @@ const plan: ProvisioningPlan = {
     {
       mapping: 'orders', source: { connection: 'source-db', table: 'dbo.Orders' }, target: { connection: 'target-db', table: 'public.orders' },
       source_plan: { action: 'enableSourceChangeCapture', state: 'unknown', steps: [], warnings: ['needs the source\'s own settings'] },
-      target_plan: { action: 'createTargetTable', state: 'missing', steps: [{ title: 'Create the table', command_text: 'CREATE TABLE "public"."orders" ("id" bigint)', rationale: 'it is not there', scope: 'table' }], warnings: [] },
+      target_plan: { action: 'createTargetTable', state: 'missing', steps: [{ object: '"public"."orders"', description: 'Create the table', text: 'CREATE TABLE "public"."orders" ("id" bigint)', risk: 'safe', reasons: ['it is not there'], scope: 'table' }], warnings: [] },
       excluded: null,
     },
     { mapping: 'many', source: null, target: null, source_plan: null, target_plan: null, excluded: 'The mapping has 2 source(s) and 1 target(s): provisioning only plans 1:1 mappings.' },
@@ -39,6 +39,13 @@ describe('the provisioning plan of a Sync draft', () => {
     expect(html).toContain('CREATE TABLE &quot;public&quot;.&quot;orders&quot; (&quot;id&quot; bigint)')
     expect(html).toContain('needs the source&#x27;s own settings')
     expect(html).toContain('Not planned: The mapping has 2 source(s)')
+  })
+  it("shows each step's risk and its reasons", () => {
+    const risky = { ...plan.mappings[0]!, source_plan: { action: 'enableSourceChangeCapture', state: 'missing' as const, warnings: [], steps: [{ object: 'dbo.Orders', description: 'Enable Change Tracking on [dbo].[Orders]', text: 'ALTER TABLE [dbo].[Orders] ENABLE CHANGE_TRACKING', risk: 'risky' as const, reasons: ['a change on the source database', 'nothing reads the column mask'], scope: 'table' }] } }
+    const html = renderToStaticMarkup(<ProvisioningPlanView answer={{ ok: true, diagnostics: [], data: { ...plan, mappings: [risky] } }} />)
+    expect(html).toMatch(/data-testid="wsp-prov-risk">risky</)
+    expect(html).toMatch(/data-testid="wsp-prov-risk">safe</)
+    expect(html).toContain('(a change on the source database; nothing reads the column mask)')
   })
   it('shows the programs findings when it did not answer, and no plan', () => {
     const html = renderToStaticMarkup(<ProvisioningPlanView answer={{ ok: false, diagnostics: [{ severity: 'error', code: 'DBD-WS-SYNC-FAILED', message: 'catalog-cache.yaml is not in .', file: null, line: null }], data: null }} />)

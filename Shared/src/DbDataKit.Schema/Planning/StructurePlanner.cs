@@ -14,7 +14,17 @@ public sealed record ObjectBase(string Object, ObjectState State, string? LiveSh
 /// <param name="HashAfter">For DDL on tables: the shape hash the object must have afterwards. Null when it cannot be predicted.</param>
 /// <param name="ShapeSource">For a recorded shape: `adopted` or `out_of_band`.</param>
 /// <param name="Expect">For an index step: what the catalog must report afterwards, `index:&lt;name&gt;=&lt;canonical definition&gt;`.</param>
-public sealed record StructureStep(bool IsTrack, string Object, string Description, string Text, RiskClass Risk, IReadOnlyList<string> Reasons, string? HashAfter = null, string? ShapeSource = null, string? Expect = null);
+public sealed record StructureStep(bool IsTrack, string Object, string Description, string Text, RiskClass Risk, IReadOnlyList<string> Reasons, string? HashAfter = null, string? ShapeSource = null, string? Expect = null)
+{
+    /// <summary>A statement that only adds (a schema, a table, a nullable column, a key of a new table): nothing that holds data changes.</summary>
+    public static StructureStep Safe(string obj, string description, string text, params IEnumerable<string> reasons) => new(false, obj, description, text, RiskClass.Safe, [.. reasons]);
+
+    /// <summary>A statement that changes something that holds data or that others rely on (a column's type, a required column, a setting or trigger on a source database): it can fail or slow what runs there.</summary>
+    public static StructureStep Risky(string obj, string description, string text, params IEnumerable<string> reasons) => new(false, obj, description, text, RiskClass.Risky, [.. reasons]);
+
+    /// <summary>A statement that removes data (a dropped column or table): what it held is lost.</summary>
+    public static StructureStep Destructive(string obj, string description, string text, params IEnumerable<string> reasons) => new(false, obj, description, text, RiskClass.Destructive, [.. reasons]);
+}
 
 public enum StructureProblemKind { AdoptionDeclined, ObjectChangedOutsideTool, AnswerValueMismatch, IndexNotSupported, IndexNameIsConstraint }
 

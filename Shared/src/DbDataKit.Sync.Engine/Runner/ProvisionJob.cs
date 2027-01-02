@@ -124,7 +124,7 @@ public static class ProvisionRun
             if (dryRun)
             {
                 var steps = await provisioner.PlanApplyAsync(input.Replication, input.Mapping, input.Action, ct).ConfigureAwait(false);
-                return new Result(Planned(input, [.. steps.Select(s => new ProvisionStatement(s.Title, s.CommandText))]), null);
+                return new Result(Planned(input, [.. steps.Select(s => new ProvisionStatement(s.Step.Description, s.Step.Text))]), null);
             }
             var result = await provisioner.ApplyAsync(input.Replication, input.Mapping, input.Action, ct, Approve).ConfigureAwait(false);
             return new Result(null, new ProvisionReport(input.Replication, input.Mapping, [.. result.Steps.Select(s => new ProvisionStepReport(s.Title, s.Succeeded, s.Error))]));
@@ -136,7 +136,7 @@ public static class ProvisionRun
         if (dryRun)
         {
             var steps = await provisioner.PlanReplicationApplyAsync(input.Replication, ids, ct).ConfigureAwait(false);
-            return new Result(Planned(input, [.. steps.Select(s => new ProvisionStatement(s.Title, s.CommandText))]), null);
+            return new Result(Planned(input, [.. steps.Select(s => new ProvisionStatement(s.Step.Description, s.Step.Text))]), null);
         }
         var applied = await provisioner.ApplyReplicationPlanAsync(input.Replication, ids, ct, Approve).ConfigureAwait(false);
         return new Result(null, new ProvisionReport(input.Replication, "", [.. applied.Steps.Select(s => new ProvisionStepReport(s.Title, s.Outcome is ProvisioningStepOutcome.Applied or ProvisioningStepOutcome.NoLongerNeeded, s.Error, s.Id, s.Outcome.ToString()))]));

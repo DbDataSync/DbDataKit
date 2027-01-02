@@ -71,7 +71,7 @@ function fakeServer(files: Record<string, string>, options: { planOthers?: boole
     const others = options.planOthers ? Object.keys(seen).filter((p) => seen[p] !== null && p.startsWith(folder) && p !== `${folder}dbo.orders.yaml`).sort().map((p) => p.slice(folder.length, -'.yaml'.length)) : []
     if (rest === 'provisioning-plan') return reply({ ok: true, diagnostics: [], data: { replication: 'orders', cache_generated_at: null, cache_server: null, mappings: ['dbo.orders', ...others].map((name) => ({
       mapping: name, source: null, target: { connection: 'dw', table: name }, excluded: null, source_plan: null,
-      target_plan: { action: 'createTargetTable', state: 'missing', steps: [{ title: 'Create the table', command_text: `CREATE TABLE ${name} (id integer)`, rationale: null, scope: 'table' }], warnings: [] },
+      target_plan: { action: 'createTargetTable', state: 'missing', steps: [{ object: 'dbo.t', description: 'Create the table', text: `CREATE TABLE ${name} (id integer)`, risk: 'safe', reasons: [], scope: 'table' }], warnings: [] },
     })) } })
     return reply({ error: 'no' }, 404)
   })

@@ -76,7 +76,7 @@ public sealed class MappingKeyTests
             AnsiDialect.Instance, source.WithKey(["Id"]), [Map("Id"), Map("Name")]);
 
         var plan = CreateTargetTablePlanner.Plan(AnsiDialect.Instance, new TableRef { ConnectionName = "c", Database = "db", Schema = "dbo", Table = "T" }, columns);
-        var sql = plan.Steps.Single().CommandText;
+        var sql = plan.Steps.Single().Step.Text;
 
         Assert.Matches("\"Id\" \\w+ NOT NULL", sql);
         Assert.Contains("PRIMARY KEY (\"Id\")", sql);
