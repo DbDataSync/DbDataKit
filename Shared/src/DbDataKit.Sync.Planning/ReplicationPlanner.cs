@@ -255,12 +255,12 @@ public sealed class ReplicationPlanner(
             var mapping = configRepository.LoadTableMapping(task.Name, mappingName);
             foreach (var spec in mapping.Sources)
             {
-                var connection = configRepository.LoadConnection(EndpointResolution.ResolveSource(task, spec).ConnectionName);
+                var connection = configRepository.LoadConnection(EndpointResolution.SourceConnectionName(task, spec));
                 if (driverRegistry.Get(connection.DriverType) is not IDialectProvider)
                     return ReadHold.None;
             }
 
-            var holds = MappingTargets.PositionKeys(task, mapping, name => ((IDialectProvider)driverRegistry.Get(configRepository.LoadConnection(name).DriverType)).Dialect)
+            var holds = MappingTargets.PositionKeys(task, mapping, configRepository.LoadConnection, name => ((IDialectProvider)driverRegistry.Get(configRepository.LoadConnection(name).DriverType)).Dialect)
                 .Select(key => state.GetReadState(task.Name, mappingName, key)?.Hold ?? ReadHold.None)
                 .ToList();
 

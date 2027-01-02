@@ -646,8 +646,8 @@ public sealed class RunExecutor(
             throw new ConfigValidationException(
                 $"Table mapping '{mapping.Name}' writes into {mapping.Targets.Count} targets; a verification check compares a mapping of one target with its source.");
 
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
+        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
 
         DbConnection? sourceConnection = null;
         DbConnection? targetConnection = null;
@@ -745,10 +745,10 @@ public sealed class RunExecutor(
         if (severalTargets && item.RunKind == RunKind.Primary)
             RefuseConsumingReader(task, mapping, item);
 
-        var targets = MappingTargets.Of(task, mapping);
+        var targets = MappingTargets.Of(task, mapping, configRepository.LoadConnection);
         long read = 0, written = 0;
         var failed = new List<(string Unit, Exception Error)>();
-        foreach (var source in MappingSources.Of(task, mapping))
+        foreach (var source in MappingSources.Of(task, mapping, configRepository.LoadConnection))
         {
             for (var index = 0; index < targets.Count; index++)
             {
@@ -807,9 +807,9 @@ public sealed class RunExecutor(
     {
         var configured = PipelineResolution.Reader(task, mapping);
         var readerKind = item.Kinds.ReaderKind ?? configured.Kind;
-        foreach (var source in MappingSources.Of(task, mapping))
+        foreach (var spec in mapping.Sources)
         {
-            var driver = driverRegistry.Get(configRepository.LoadConnection(source.At.ConnectionName).DriverType);
+            var driver = driverRegistry.Get(configRepository.LoadConnection(EndpointResolution.SourceConnectionName(task, spec)).DriverType);
             if (driverRegistry.FindReader(driver.DriverType, readerKind) is IPositionAcknowledging acknowledging && acknowledging.Consumes(configured.Options))
                 throw new ConfigValidationException(ConfigValidation.ConsumingReaderMessage(
                     mapping.Name, mapping.Targets.Count, readerKind, ConfigValidation.ConsumingOption(readerKind, configured.Options)));
@@ -832,8 +832,8 @@ public sealed class RunExecutor(
         ReplicationTaskConfig task, TableMappingConfig mapping, PassUnit? unit, WorkItem item, CancellationToken cancellationToken)
     {
         var sourceName = unit?.SourceName;
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
-        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
+        var target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], configRepository.LoadConnection);
 
         // Two levels of override, resolved in order. First the mapping's own stage config, if it
         // has one — Kind *and* Options together, since reading one stage's Kind from the mapping
@@ -2126,7 +2126,7 @@ public sealed class RunExecutor(
 
     /// <summary>Built from the script host this executor already has, rather than injected: a worker
     /// that never meets a custom segment never runs anything through it.</summary>
-    private CustomSegmentExpansion CustomSegments => field ??= new(new SegmentingStrategyRunner(scriptHost));
+    private CustomSegmentExpansion CustomSegments => field ??= new(new SegmentingStrategyRunner(scriptHost), configRepository.LoadConnection);
 
     /// <summary>Injects the work item's segment into a per-iteration copy of one role's options under
     /// the well-known key. All three roles get it: the reader needs it to scope what it reads, and a

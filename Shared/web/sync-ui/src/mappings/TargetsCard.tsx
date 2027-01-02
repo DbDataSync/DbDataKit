@@ -18,7 +18,7 @@ export function targetsProblems(targets: TableSpec[], inheritedConnection: strin
 /** The mapping with one more target, a copy of the last one's schema and table to edit (the next database usually names its table alike). */
 export function withTargetAdded(targets: TableSpec[]): TableSpec[] {
   const last = targets[targets.length - 1]
-  return [...targets, { connectionName: null, database: null, schema: last?.schema ?? '', table: last?.table ?? '', name: '' }]
+  return [...targets, { connectionName: null, schema: last?.schema ?? '', table: last?.table ?? '', name: '' }]
 }
 
 /**

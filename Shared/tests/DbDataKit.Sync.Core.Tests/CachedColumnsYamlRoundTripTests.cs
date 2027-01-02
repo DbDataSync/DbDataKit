@@ -49,8 +49,8 @@ public sealed class CachedColumnsYamlRoundTripTests : IDisposable
         _config.SaveTableMapping("r", new TableMappingConfig
         {
             Name = "m",
-            Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "T" }],
-            Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "T" }],
+            Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "T" }],
+            Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "T" }],
             SourceColumns = source,
             TargetColumns = target,
             ColumnsCapturedUtc = capturedUtc,
@@ -64,8 +64,8 @@ public sealed class CachedColumnsYamlRoundTripTests : IDisposable
         _config.SaveTableMapping("r", new TableMappingConfig
         {
             Name = "keyed",
-            Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "T" }],
-            Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "T" }],
+            Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "T" }],
+            Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "T" }],
             ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" }],
             PrimaryKey = ["Id"],
         }, Author);
@@ -145,12 +145,10 @@ public sealed class CachedColumnsYamlRoundTripTests : IDisposable
             name: old
             sources:
             - connectionName: s
-              database: d
               schema: dbo
               table: T
             targets:
             - connectionName: t
-              database: d
               schema: dbo
               table: T
             columnMappings:

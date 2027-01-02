@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { TargetsCard, targetNameOf, targetsProblems, withTargetAdded } from './TargetsCard'
 import type { TableSpec } from '../types'
 
-const warehouse: TableSpec = { connectionName: 'warehouse', database: null, schema: 'dbo', table: 'orders' }
-const reporting: TableSpec = { connectionName: 'reports', database: null, schema: 'public', table: 'sales', name: 'reporting' }
+const warehouse: TableSpec = { connectionName: 'warehouse', schema: 'dbo', table: 'orders' }
+const reporting: TableSpec = { connectionName: 'reports', schema: 'public', table: 'sales', name: 'reporting' }
 
 function render(targets: TableSpec[]): string {
   return renderToStaticMarkup(

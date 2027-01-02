@@ -45,10 +45,10 @@ public sealed class StrategyTrial(ConfigRepository config, IConnectionFactory co
         TableRef target;
         try
         {
-            var picked = MappingSources.Pick(task, mapping, sourceName);
+            var picked = MappingSources.Pick(task, mapping, sourceName, config.LoadConnection);
             source = picked.At;
             mapping = mapping.WithOnlySource(picked.Spec);
-            target = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+            target = EndpointResolution.ResolveTarget(task, mapping.Targets[0], config.LoadConnection);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ConfigValidationException) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
 

@@ -43,14 +43,17 @@ public sealed class SeveralTargetsTests : IDisposable
     private static TableMappingConfig FanOut() => new()
     {
         Name = "orders",
-        Sources = [new SourceTableSpec { ConnectionName = "shop", Database = "shop", Schema = "pos", Table = "orders" }],
+        Sources = [new SourceTableSpec { ConnectionName = "shop", Schema = "pos", Table = "orders" }],
         Targets =
         [
-            new TableSpec { ConnectionName = "warehouse", Database = "dw", Schema = "dbo", Table = "orders" },
-            new TableSpec { Name = "reporting", ConnectionName = "reports", Database = "rep", Schema = "public", Table = "orders" },
+            new TableSpec { ConnectionName = "warehouse", Schema = "dbo", Table = "orders" },
+            new TableSpec { Name = "reporting", ConnectionName = "reports", Schema = "public", Table = "orders" },
         ],
         ColumnMappings = [new ColumnMapping { SourceColumn = "id", TargetColumn = "id" }, new ColumnMapping { SourceColumn = "amount", TargetColumn = "amount" }],
     };
+
+    // the connections as a run opens them: each names a database of its own name
+    private static ConnectionConfig Connection(string name) => new() { Name = name, DriverType = DriverIds.Postgres, Database = name };
 
     private Exception? Save(TableMappingConfig mapping) => Record.Exception(() => _config.SaveTableMapping("shop", mapping, Author));
 
@@ -63,20 +66,20 @@ public sealed class SeveralTargetsTests : IDisposable
 
         var loaded = _config.LoadTableMapping("shop", "orders");
         Assert.Equal([null, "reporting"], loaded.Targets.Select(t => t.Name));
-        Assert.Equal(["warehouse", "reporting"], MappingTargets.Of(_task, loaded).Select(t => t.Name));
-        Assert.Equal([("shop", "warehouse"), ("shop", "reporting")], MappingTargets.Pairs(_task, loaded).Select(p => (p.Source.Name, p.Target.Name)));
+        Assert.Equal(["warehouse", "reporting"], MappingTargets.Of(_task, loaded, Connection).Select(t => t.Name));
+        Assert.Equal([("shop", "warehouse"), ("shop", "reporting")], MappingTargets.Pairs(_task, loaded, Connection).Select(p => (p.Source.Name, p.Target.Name)));
     }
 
     [Fact]
     public void Each_pair_keeps_its_position_under_its_own_key_and_a_mapping_of_one_target_keeps_the_sources_key()
     {
         var mapping = FanOut();
-        var keys = MappingTargets.PositionKeys(_task, mapping, _ => PostgresDialect.Instance);
-        var sourceKey = WatermarkKey.Build(MappingSources.Of(_task, mapping)[0].At, PostgresDialect.Instance);
+        var keys = MappingTargets.PositionKeys(_task, mapping, Connection, _ => PostgresDialect.Instance);
+        var sourceKey = WatermarkKey.Build(MappingSources.Of(_task, mapping, Connection)[0].At, PostgresDialect.Instance);
         Assert.Equal([$"{sourceKey} -> warehouse/\"dbo\".\"orders\"", $"{sourceKey} -> reports/\"public\".\"orders\""], keys);
 
         mapping.Targets.RemoveAt(1);
-        Assert.Equal([sourceKey], MappingTargets.PositionKeys(_task, mapping, _ => PostgresDialect.Instance));
+        Assert.Equal([sourceKey], MappingTargets.PositionKeys(_task, mapping, Connection, _ => PostgresDialect.Instance));
     }
 
     [Fact]
@@ -86,7 +89,7 @@ public sealed class SeveralTargetsTests : IDisposable
         mapping.Targets[1].Name = null;
         mapping.Targets[1].ConnectionName = "warehouse";
         Assert.Null(Save(mapping));
-        Assert.Equal(["warehouse (dbo.orders)", "warehouse (public.orders)"], MappingTargets.Of(_task, mapping).Select(t => t.Name));
+        Assert.Equal(["warehouse (dbo.orders)", "warehouse (public.orders)"], MappingTargets.Of(_task, mapping, Connection).Select(t => t.Name));
     }
 
     [Theory]

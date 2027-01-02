@@ -138,10 +138,10 @@ public sealed class FanInDuckDbTests : IDisposable
             Name = "orders",
             Sources =
             [
-                new SourceTableSpec { Name = "store_east", ConnectionName = "east", Database = "east", Schema = "main", Table = "orders" },
-                new SourceTableSpec { Name = "store_west", ConnectionName = "west", Database = "west", Schema = "main", Table = "pos_orders" },
+                new SourceTableSpec { Name = "store_east", ConnectionName = "east", Schema = "main", Table = "orders" },
+                new SourceTableSpec { Name = "store_west", ConnectionName = "west", Schema = "main", Table = "pos_orders" },
             ],
-            Targets = [new TableSpec { ConnectionName = "warehouse", Database = "warehouse", Schema = "main", Table = "orders" }],
+            Targets = [new TableSpec { ConnectionName = "warehouse", Schema = "main", Table = "orders" }],
             SourceColumn = new SourceColumnConfig { Name = "store_id", Type = "VARCHAR(10)" },
             ColumnMappings =
             [

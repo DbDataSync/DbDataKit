@@ -111,13 +111,15 @@ describe('the sync Designer in the Workspace frame', () => {
   })
   afterEach(() => { if (root) act(() => root.unmount()); host?.remove(); vi.unstubAllGlobals() })
 
-  it('opens a sync draft on its first replication\'s Overview, with the endpoints and the schedule from the files and the databases from the catalog cache', async () => {
+  it('opens a sync draft on its first replication\'s Overview, with the endpoints and the schedule from the files and each database from its connection', async () => {
     await render(<WorkspaceModule />, '/plant/plant/ws-p')
     expect(where).toBe('/plant/plant/ws-p/designer/replications/orders')
     expect(q('[data-testid="sd-replication"]')?.dataset.name).toBe('orders')
     expect((q('[data-testid="task-source-connection-select"]') as HTMLSelectElement).value).toBe('erp')
-    expect((q('[data-testid="task-source-database-select"]') as HTMLSelectElement).value).toBe('sales')
-    expect(all('[data-testid="task-target-database-select"] option').map((o) => o.textContent)).toEqual(['Select…', 'warehouse'])
+    // the database is the connection's, shown and never picked
+    expect(q('[data-testid="task-source-database"]')?.textContent).toBe('sales')
+    expect(q('[data-testid="task-target-database"]')?.textContent).toBe('warehouse')
+    expect(q('[data-testid$="-database-select"]')).toBeNull()
     expect(q('[data-testid="task-source-read"]')?.textContent).toContain('read from runners-eu (runner) in dev')
     expect((q('[data-testid="schedule-frequency-input"]') as HTMLInputElement).value).toBe('60')
     expect(q('[data-testid="enabled-toggle"]')?.getAttribute('aria-pressed')).toBe('true')
@@ -217,7 +219,7 @@ describe('the sync Designer in the Workspace frame', () => {
     expect((q('[data-testid="target-connection-select"]') as HTMLSelectElement).value).toBe('dw')
     await click('[data-testid="save-mapping-button"]')
     const saved = yamlOf(server.files['config/replications/orders/table-mappings/dbo.customers.yaml'])
-    expect(saved.targets).toEqual([{ schema: 'dbo', table: 'customers', connectionName: 'dw', database: 'warehouse' }])
+    expect(saved.targets).toEqual([{ schema: 'dbo', table: 'customers', connectionName: 'dw' }])
     expect(saved.sources).toEqual([{ schema: 'dbo', table: 'customers' }])
   })
 

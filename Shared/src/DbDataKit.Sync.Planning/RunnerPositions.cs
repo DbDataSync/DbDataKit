@@ -40,7 +40,7 @@ public sealed class RunnerPositions(ConfigRepository config, ChangeWatermarkStor
         {
             var mapping = config.LoadTableMapping(task.Name, name);
             // a mapping of several sources keeps a position for each source table, and one of several targets for each pair of a source and a target
-            foreach (var key in MappingTargets.PositionKeys(task, mapping, DialectOf))
+            foreach (var key in MappingTargets.PositionKeys(task, mapping, config.LoadConnection, DialectOf))
             {
                 if (!byKey.TryGetValue(DbDataKit.Sync.State.WatermarkCheckpoint.ItemKey(name, key), out var item)) continue;
                 if (item.Parts.TryGetValue("position", out var position) && position.Length > 0)
@@ -67,7 +67,7 @@ public sealed class RunnerPositions(ConfigRepository config, ChangeWatermarkStor
         foreach (var name in mappings)
         {
             var mapping = config.LoadTableMapping(task.Name, name);
-            foreach (var key in MappingTargets.PositionKeys(task, mapping, DialectOf))
+            foreach (var key in MappingTargets.PositionKeys(task, mapping, config.LoadConnection, DialectOf))
             {
                 var state = watermarks.GetReadState(task.Name, name, key);
                 if (state?.Hold == ReadHold.Loading)

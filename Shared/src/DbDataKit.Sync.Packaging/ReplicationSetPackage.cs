@@ -193,8 +193,8 @@ public static class ReplicationSetPackage
 
                 try
                 {
-                    var sources = mapping.Sources.Select(source => EndpointResolution.ResolveSource(task, source).ConnectionName).ToList();
-                    var targets = mapping.Targets.Select(target => EndpointResolution.ResolveTarget(task, target).ConnectionName).ToList();
+                    var sources = mapping.Sources.Select(source => EndpointResolution.SourceConnectionName(task, source)).ToList();
+                    var targets = mapping.Targets.Select(target => EndpointResolution.TargetConnectionName(task, target)).ToList();
                     used.UnionWith(sources);
                     used.UnionWith(targets);
                     written.UnionWith(targets);

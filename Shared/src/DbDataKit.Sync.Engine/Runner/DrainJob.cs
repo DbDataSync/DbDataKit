@@ -207,7 +207,7 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
         var checkpoints = new Checkpoints(this);
         var queue = new JobsDrainQueue(Work);
         RunExecutor? made = null;
-        var segments = new EngineSegments(new SegmentExpander(new CustomSegmentExpansion(new SegmentingStrategyRunner(engine.Scripts))), (name, token) => made!.OpenPlanningConnectionWithDriverAsync(name, token));
+        var segments = new EngineSegments(new SegmentExpander(new CustomSegmentExpansion(new SegmentingStrategyRunner(engine.Scripts), config.LoadConnection), config.LoadConnection), config.LoadConnection, (name, token) => made!.OpenPlanningConnectionWithDriverAsync(name, token));
         var outputs = new RunOutputs(this);
         var bulkLoads = new DrainBulkLoads(config, queue, checkpoints, segments, Run.Log);
         var state = new ProtocolRunnerState(checkpoints, Run.Log, queue, bulkLoads, outputs);
@@ -521,13 +521,13 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
     }
 
     /// <summary><see cref="SegmentExpander"/> over the engine's own way of opening a connection.</summary>
-    private sealed class EngineSegments(SegmentExpander expander, OpenSegmentConnection open) : IDrainSegments
+    private sealed class EngineSegments(SegmentExpander expander, Func<string, ConnectionConfig> connectionOf, OpenSegmentConnection open) : IDrainSegments
     {
         public Task<IReadOnlyList<BatchReloadSegment>> ExpandAsync(ReplicationTaskConfig task, TableMappingConfig mapping, IReadOnlyList<BatchReloadSegment> requested, string? readerKind, CancellationToken cancellationToken) =>
             expander.ExpandAsync(task, mapping, requested, readerKind, open, cancellationToken);
 
         public Task<(long? Rows, string? Caveat)> EstimateAsync(ReplicationTaskConfig task, TableMappingConfig mapping, CancellationToken cancellationToken) =>
-            SegmentExpander.EstimateRowsAsync(task, mapping, open, cancellationToken);
+            SegmentExpander.EstimateRowsAsync(task, mapping, connectionOf, open, cancellationToken);
     }
 
     /// <summary>The one config write a pass can make, its provisioning report, is a step of the run (ED9): the result is stored with the run, the definition is not touched.</summary>

@@ -49,7 +49,7 @@ public sealed class ChangeSourceResolver(ConfigRepository configRepository, Driv
         if (!ChangeCounters.IsGated(readerKind) || mapping.Sources.Count != 1 || mapping.Targets.Count != 1)
             return (readerKind, null);
 
-        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0]);
+        var source = EndpointResolution.ResolveSource(task, mapping.Sources[0], configRepository.LoadConnection);
 
         // The dialect from the connection's configured driver rather than from an open connection —
         // the same read ResyncService uses, and for the same reason: the key of a

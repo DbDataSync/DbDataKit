@@ -73,8 +73,8 @@ internal static class ChannelConnections
         ArgumentNullException.ThrowIfNull(task);
         foreach (var mapping in mappings)
         {
-            foreach (var source in mapping.Sources) yield return EndpointResolution.ResolveSource(task, source).ConnectionName;
-            foreach (var target in mapping.Targets) yield return EndpointResolution.ResolveTarget(task, target).ConnectionName;
+            foreach (var source in mapping.Sources) yield return EndpointResolution.SourceConnectionName(task, source);
+            foreach (var target in mapping.Targets) yield return EndpointResolution.TargetConnectionName(task, target);
         }
     }
 
@@ -184,7 +184,8 @@ internal static class ChannelConnections
         bound.Host = string.IsNullOrWhiteSpace(grant.Host) ? null : grant.Host;
         bound.Port = grant.Port;
         bound.ConnectionString = string.IsNullOrWhiteSpace(grant.Host) ? grant.ConnectionString : null;
-        bound.Database = string.IsNullOrWhiteSpace(grant.Database) ? defined.Database : grant.Database;
+        // a bound connection that names its database itself, in its connection string, keeps it: the definition's must never stand in for it
+        bound.Database = !string.IsNullOrWhiteSpace(grant.Database) ? grant.Database : bound.ConnectionString is null ? defined.Database : null;
         bound.AuthMode = auth;
         bound.UserId = auth == AuthMode.SqlAuth ? grant.User : null;
         bound.CredentialSecretRef = auth == AuthMode.SqlAuth ? SecretRefs.ForConnection(name) : null;

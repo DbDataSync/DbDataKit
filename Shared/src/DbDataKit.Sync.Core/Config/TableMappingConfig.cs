@@ -1,18 +1,13 @@
 namespace DbDataKit.Sync.Core.Config;
 
 /// <summary>
-/// Where a replication reads from or writes to: a connection and a database. Owned by the replication
-/// and inherited by every one of its table mappings (see <see cref="TableSpec"/>).
+/// Where a replication reads from or writes to: a connection. Owned by the replication
+/// and inherited by every one of its table mappings (see <see cref="TableSpec"/>). The database is the connection's.
 /// </summary>
+[RemovedKey("database", DatabaseRemoved.Advice)]
 public sealed class EndpointRef
 {
     public string? ConnectionName { get; set; }
-
-    /// <summary>Null means "not set here, a mapping's own <see cref="TableSpec.Database"/> or an
-    /// explicit <c>""</c> decides." <c>""</c> here is itself a real, deliberate answer — see
-    /// <see cref="TableSpec.Database"/>'s own doc comment — inherited by every mapping that doesn't
-    /// override it.</summary>
-    public string? Database { get; set; }
 }
 
 /// <summary>The source and target endpoints every table mapping in a replication inherits.</summary>
@@ -23,36 +18,17 @@ public sealed class TaskEndpoints
 }
 
 /// <summary>
-/// One side of a table mapping, as configured. <see cref="ConnectionName"/> and
-/// <see cref="Database"/> are null to inherit the replication's endpoint, and set to override it —
-/// each independently, so a mapping can point at a different database on the same connection without
-/// restating the connection.
-/// <para>
-/// Nullable-flat rather than a nested optional endpoint object because it makes every config written
-/// before endpoints existed read back correctly with no migration: those carry both fields on every
-/// mapping, which is exactly what "this mapping overrides" means.
-/// </para>
+/// One side of a table mapping, as configured. <see cref="ConnectionName"/> is null to inherit the replication's endpoint, and set to override it.
+/// A table is always in its connection's database, so a table in another database of the same server is reached through a connection of its own.
 /// <para>
 /// This is the *configured* shape. Drivers receive <see cref="TableRef"/>, which is the resolved one —
 /// see <see cref="EndpointResolution"/>.
 /// </para>
 /// </summary>
+[RemovedKey("database", DatabaseRemoved.Advice)]
 public class TableSpec
 {
     public string? ConnectionName { get; set; }
-
-    /// <summary>
-    /// Null means "not set here, inherit the replication's endpoint (or its own explicit answer)."
-    /// An explicit <c>""</c> is different from null — it means "this mapping deliberately has no
-    /// separate database to name," and <see cref="EndpointResolution"/> honours it rather than treating
-    /// it as unset: a JDBC connection whose URL already fixes one database for its whole lifetime, or
-    /// any engine whose dialect has no real notion of switching (Oracle, DuckDB — see their own
-    /// <c>SqlDialect.UseDatabaseAsync</c> overrides), never needs a value here, and forcing one would be
-    /// naming a fact that isn't true rather than describing the connection. A resolved <see
-    /// cref="TableRef.Database"/> of <c>""</c> makes every <c>UseDatabaseAsync</c> call a no-op —
-    /// nothing is ever asked to switch, so nothing depends on whether the driver could.
-    /// </summary>
-    public string? Database { get; set; }
 
     public string Schema { get; set; } = "dbo";
 
@@ -60,8 +36,7 @@ public class TableSpec
     /// The table this side names — required for a target (there is no query alternative for a write
     /// destination: see <see cref="ConfigValidation.ValidateSources"/>), and mutually exclusive with
     /// <see cref="SourceTableSpec.Query"/> for a source. **Not <c>required</c>, and deliberately not
-    /// nullable either** — a query-shaped source leaves this <c>""</c>, matching <see
-    /// cref="TableSpec.Database"/>'s own "an explicit blank is a real, resolved answer" convention, so
+    /// nullable either** — a query-shaped source leaves this <c>""</c>, so
     /// every existing consumer (a driver's <c>QualifyTable</c>/<c>ListColumnsAsync</c>, every reader that
     /// hasn't been taught about query-shaped sources) keeps compiling against a plain <c>string</c>
     /// exactly as before — a source narrows what's *valid*, not widening the type every
@@ -79,6 +54,7 @@ public class TableSpec
     public string? Name { get; set; }
 }
 
+[RemovedKey("database", DatabaseRemoved.Advice)]
 public sealed class SourceTableSpec : TableSpec
 {
     /// <summary>Raw SQL predicate narrowing which rows this reader considers. Never string-concatenated
@@ -116,10 +92,8 @@ public class TableRef
 {
     public required string ConnectionName { get; set; }
 
-    /// <summary><c>required</c> — always assigned — but <c>""</c> is a real, resolved value, not a
-    /// missing one: see <see cref="TableSpec.Database"/>'s own doc comment. Every
-    /// <c>SqlDialect.UseDatabaseAsync</c> override treats an empty database as "nothing to switch to,"
-    /// so this never reaches a driver as an actual request.</summary>
+    /// <summary>The database of the connection (<see cref="ConnectionConfig.TableDatabase"/>), never one a mapping chose. <c>""</c> where the engine has no database a table is qualified with;
+    /// every <c>SqlDialect.UseDatabaseAsync</c> override treats an empty database as "nothing to switch to".</summary>
     public required string Database { get; set; }
 
     public string Schema { get; set; } = "dbo";
@@ -681,4 +655,10 @@ public sealed class RenameStep
     /// stop the rename being planned. What it buys is a history an operator can read.
     /// </summary>
     public bool Applied { get; set; }
+}
+
+/// <summary>What a file that still names a database is told.</summary>
+internal static class DatabaseRemoved
+{
+    public const string Advice = "A table is always in its connection's database: remove this line, and reach a table in another database through a connection of its own, bound in each channel.";
 }

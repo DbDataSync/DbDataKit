@@ -120,11 +120,11 @@ public sealed class FanOutDuckDbTests : IDisposable
         _config.SaveTableMapping("shop", new TableMappingConfig
         {
             Name = "orders",
-            Sources = [new SourceTableSpec { ConnectionName = "shop", Database = "shop", Schema = "main", Table = "orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "shop", Schema = "main", Table = "orders" }],
             Targets =
             [
-                new TableSpec { ConnectionName = "warehouse", Database = "warehouse", Schema = "main", Table = "orders" },
-                new TableSpec { Name = "reporting", ConnectionName = "reports", Database = "reporting", Schema = "main", Table = "sales" },
+                new TableSpec { ConnectionName = "warehouse", Schema = "main", Table = "orders" },
+                new TableSpec { Name = "reporting", ConnectionName = "reports", Schema = "main", Table = "sales" },
             ],
             ColumnMappings =
             [

@@ -88,11 +88,11 @@ public sealed class FanOutPostgresTests : IAsyncLifetime
         _config.SaveTableMapping(Replication, new TableMappingConfig
         {
             Name = Mapping,
-            Sources = [new SourceTableSpec { ConnectionName = "shop", Database = Shop, Schema = "pos", Table = "orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "shop", Schema = "pos", Table = "orders" }],
             Targets =
             [
-                new TableSpec { ConnectionName = "warehouse", Database = Warehouse, Schema = "warehouse", Table = "orders" },
-                new TableSpec { Name = "reporting", ConnectionName = "reports", Database = Reporting, Schema = "public", Table = "orders" },
+                new TableSpec { ConnectionName = "warehouse", Schema = "warehouse", Table = "orders" },
+                new TableSpec { Name = "reporting", ConnectionName = "reports", Schema = "public", Table = "orders" },
             ],
             ColumnMappings = [new ColumnMapping { SourceColumn = "id", TargetColumn = "id" }, new ColumnMapping { SourceColumn = "amount", TargetColumn = "amount" }],
             SourceColumns = [.. sourceColumns.Select(c => new CachedColumn(c.Name, c.NativeType, c.IsNullable, c.IsPrimaryKey, c.IsIdentity))],

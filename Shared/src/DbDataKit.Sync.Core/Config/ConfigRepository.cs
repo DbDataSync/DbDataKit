@@ -36,8 +36,8 @@ public sealed class ConfigRepository
 
     /// <summary>
     /// <see cref="ReadOnly(string, SecretStore)"/> with the connections of <paramref name="bound"/> as a Runner's channel binds them: each loads as given (a copy), with the bound connection's
-    /// address, login, timeouts and properties and its shared definition (<see cref="ConnectionConfig.Bound"/>), and a replication's endpoints and a mapping's sides on it follow the bound
-    /// database (<see cref="FollowsBinding"/>). A connection not named keeps its file. The files are not changed.
+    /// address, login, timeouts and properties and its shared definition (<see cref="ConnectionConfig.Bound"/>), and every table on it is in the bound connection's
+    /// database. A connection not named keeps its file. The files are not changed.
     /// Design: DbDataRunner/README.md#how-a-sync-sets-tasks-open-their-connections
     /// </summary>
     public static ConfigRepository ReadOnly(string configRoot, SecretStore secrets, IReadOnlyDictionary<string, ConnectionConfig> bound) => new(configRoot, secrets, bound);
@@ -155,23 +155,6 @@ public sealed class ConfigRepository
 
         return SyncConnectionFile.Read(text, path, name);
     }
-
-    /// <summary>The database an endpoint on <paramref name="connection"/> uses where the channel binds the connection (<see cref="FollowsBinding"/>); the endpoint's own when the connection is not bound.</summary>
-    private string? BoundDatabase(string? connection, string? database) =>
-        _bound is not null && !string.IsNullOrWhiteSpace(connection) && _bound.TryGetValue(connection, out var bound)
-            ? FollowsBinding(database, LoadDefinedConnection(connection).Database, bound.Database)
-            : database;
-
-    /// <summary>
-    /// The database an endpoint uses on a connection a channel binds: the bound connection's (<paramref name="boundDatabase"/>) when the endpoint names the database of the definition's connection and the
-    /// bound connection names another; else the endpoint's own. So a mapping that writes <c>dw</c> on a connection whose database is <c>dw</c> writes <c>dw_test</c> when the slot is bound to a connection
-    /// whose database is <c>dw_test</c>, and an endpoint that names another database of the same server keeps it.
-    /// </summary>
-    public static string? FollowsBinding(string? endpointDatabase, string? definitionDatabase, string? boundDatabase) =>
-        !string.IsNullOrWhiteSpace(endpointDatabase) && !string.IsNullOrWhiteSpace(definitionDatabase) && !string.IsNullOrWhiteSpace(boundDatabase)
-            && string.Equals(endpointDatabase, definitionDatabase, StringComparison.OrdinalIgnoreCase)
-            ? boundDatabase
-            : endpointDatabase;
 
     /// <summary>
     /// Every connection, or one <see cref="ConfigFileException"/> naming each file that cannot be read (plan 13, E01: a repository holding connections in the form of earlier releases fails as a whole, with every such file named, not at the first).
@@ -405,9 +388,6 @@ public sealed class ConfigRepository
 
         var task = PipelineResolution.ApplyDefaults(StrictConfigFile.Load(text, path, YamlConfigSerializer.Deserialize<ReplicationTaskConfig>));
         task.Checks = ReplicationChecks.Read(text, path);
-        if (_bound is not null)
-            foreach (var endpoint in new[] { task.Endpoints.Source, task.Endpoints.Target })
-                if (endpoint is not null) endpoint.Database = BoundDatabase(endpoint.ConnectionName, endpoint.Database);
         return task;
     }
 
@@ -517,23 +497,7 @@ public sealed class ConfigRepository
             ?? throw new FileNotFoundException(
                 $"Table mapping '{mappingName}' was not found on replication '{replicationName}'.", path);
 
-        var mapping = StrictConfigFile.Load(text, path, YamlConfigSerializer.Deserialize<TableMappingConfig>);
-        return _bound is null ? mapping : FollowBinding(LoadReplicationTask(replicationName), mapping);
-    }
-
-    /// <summary>
-    /// <paramref name="mapping"/> of <paramref name="task"/> with each side that names its database itself following the binding of its own connection, or of the replication's endpoint it inherits the
-    /// connection from (<see cref="FollowsBinding"/>); unchanged where no connection is bound. A mapping read from a draft's text goes through it as a mapping of the version does.
-    /// </summary>
-    public TableMappingConfig FollowBinding(ReplicationTaskConfig task, TableMappingConfig mapping)
-    {
-        ArgumentNullException.ThrowIfNull(task);
-        ArgumentNullException.ThrowIfNull(mapping);
-        if (_bound is null) return mapping;
-        var endpoints = task.Endpoints;
-        foreach (var source in mapping.Sources) source.Database = BoundDatabase(string.IsNullOrWhiteSpace(source.ConnectionName) ? endpoints.Source?.ConnectionName : source.ConnectionName, source.Database);
-        foreach (var target in mapping.Targets) target.Database = BoundDatabase(string.IsNullOrWhiteSpace(target.ConnectionName) ? endpoints.Target?.ConnectionName : target.ConnectionName, target.Database);
-        return mapping;
+        return StrictConfigFile.Load(text, path, YamlConfigSerializer.Deserialize<TableMappingConfig>);
     }
 
     public void DeleteTableMapping(string replicationName, string mappingName, GitAuthor author)
@@ -573,7 +537,7 @@ public sealed class ConfigRepository
     /// </summary>
     private void ValidateTableMapping(ReplicationTaskConfig task, TableMappingConfig mapping)
     {
-        // A mapping that resolves to no connection or database cannot run. Catch it here rather than
+        // A mapping that resolves to no connection cannot run. Catch it here rather than
         // at the first run, where it surfaces as a failed run instead of a rejected edit.
         ConfigValidation.ValidateSources(mapping);
         ConfigValidation.ValidatePrimaryKey(mapping);
@@ -600,8 +564,9 @@ public sealed class ConfigRepository
             foreach (var target in mapping.Targets)
                 ConfigValidation.ValidateHistorizedTarget(
                     primaryWriter.Kind,
-                    EndpointResolution.ResolveSource(task, source),
-                    EndpointResolution.ResolveTarget(task, target),
+                    // a connection is in one database, so the connection, schema and table name the table
+                    new SourceTableRef { ConnectionName = EndpointResolution.SourceConnectionName(task, source), Database = "", Schema = source.Schema, Table = source.Table },
+                    new TableRef { ConnectionName = EndpointResolution.TargetConnectionName(task, target), Database = "", Schema = target.Schema, Table = target.Table },
                     mapping.Name);
 
         ConfigValidation.ValidateKeyReconcilePairing(
@@ -677,6 +642,7 @@ public sealed class ConfigRepository
                 $"The config at commit '{sha}' has no {taskPath}, so replication '{replicationName}' " +
                 "cannot be rebuilt from it.");
 
+        StrictConfigFile.RefuseRemovedKeys<ReplicationTaskConfig>(taskYaml, Path.Combine(ConfigPaths.ReplicationDir(_configRoot, replicationName), "task.yaml"));
         var task = PipelineResolution.ApplyDefaults(YamlConfigSerializer.Deserialize<ReplicationTaskConfig>(taskYaml));
         if (!string.Equals(task.Name, replicationName, StringComparison.Ordinal))
             throw new ConfigValidationException(
@@ -690,7 +656,11 @@ public sealed class ConfigRepository
         var mappings = restored
             .Where(f => f.Key.StartsWith(mappingPrefix, StringComparison.Ordinal)
                         && f.Key.EndsWith(".yaml", StringComparison.Ordinal))
-            .Select(f => YamlConfigSerializer.Deserialize<TableMappingConfig>(f.Value))
+            .Select(f =>
+            {
+                StrictConfigFile.RefuseRemovedKeys<TableMappingConfig>(f.Value, Path.Combine(Git.RepositoryRoot, f.Key));
+                return YamlConfigSerializer.Deserialize<TableMappingConfig>(f.Value);
+            })
             .ToList();
 
         foreach (var mapping in mappings)
@@ -757,9 +727,9 @@ public sealed class ConfigRepository
         foreach (var mapping in mappings)
         {
             foreach (var source in mapping.Sources)
-                referenced.Add(EndpointResolution.ResolveSource(task, source).ConnectionName);
+                referenced.Add(EndpointResolution.SourceConnectionName(task, source));
             foreach (var target in mapping.Targets)
-                referenced.Add(EndpointResolution.ResolveTarget(task, target).ConnectionName);
+                referenced.Add(EndpointResolution.TargetConnectionName(task, target));
         }
 
         return [.. referenced

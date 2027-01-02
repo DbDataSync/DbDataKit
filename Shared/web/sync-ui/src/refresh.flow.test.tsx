@@ -139,7 +139,7 @@ describe('the Designer\'s Refresh buttons, through the console\'s catalog read',
     await click(`[data-testid="${panel}"] [data-testid="wsp-refresh-accept"]`)
   }
 
-  it('offers Refresh catalog on an endpoint card whose connection has no cache; accepted, the database picker is filled and the cache is an unsaved edit', async () => {
+  it('offers Refresh catalog on an endpoint card whose connection has no cache; accepted, the database is shown from the connection and the cache is an unsaved edit', async () => {
     await render('/plant/plant/ws-p/designer/replications/orders')
     expect(q('[data-testid="task-source-refresh-catalog"]')).toBeNull()
     await choose('[data-testid="task-source-connection-select"]', 'crm')
@@ -147,7 +147,7 @@ describe('the Designer\'s Refresh buttons, through the console\'s catalog read',
     await click('[data-testid="task-source-refresh-catalog"]')
     await readAndAccept('task-source-refresh', '1 table added')
     expect(server.reads).toEqual([{ runner: 'r-1', channel: 'dev', connection: 'crm' }])
-    expect(all('[data-testid="task-source-database-select"] option').map((o) => o.textContent)).toEqual(['Select…', 'crm_db'])
+    expect(q('[data-testid="task-source-database"]')?.textContent).toBe('crm_db')
     expect(q('[data-testid="task-source-refresh"]')).toBeNull()
     expect(q('[data-testid="task-source-read"]')?.textContent).toContain(`read from runners-eu (runner) in dev at ${READ_AT}`)
     expect(unsaved()).toBe('dirty')
@@ -173,7 +173,7 @@ describe('the Designer\'s Refresh buttons, through the console\'s catalog read',
     expect(server.reads).toHaveLength(2)
     expect(q('[data-testid="task-source-refresh"] [data-testid="wsp-refresh-summary"]')?.textContent).toBe('1 table added')
     await click('[data-testid="task-source-refresh"] [data-testid="wsp-refresh-accept"]')
-    expect(all('[data-testid="task-source-database-select"] option').map((o) => o.textContent)).toEqual(['Select…', 'main'])
+    expect(q('[data-testid="task-source-no-cache"]')).toBeNull()
   })
 
   it('on a Runner whose only channel is prod, offers Build and stage for prod with the production warning, and stages there', async () => {

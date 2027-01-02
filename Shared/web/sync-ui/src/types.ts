@@ -32,7 +32,6 @@ export interface ChangeProcessingConfig {
 /** Where a replication reads from or writes to; every table mapping takes it unless it sets its own. */
 export interface EndpointRef {
   connectionName: string | null
-  database: string | null
 }
 
 export interface TaskEndpoints {
@@ -182,10 +181,9 @@ export interface ScriptView {
   enabled: boolean
 }
 
-/** One side of a table mapping as written: a null connection or database takes the replication's endpoint, each on its own. */
+/** One side of a table mapping as written: a null connection takes the replication's endpoint. */
 export interface TableSpec {
   connectionName: string | null
-  database: string | null
   schema: string
   table: string
   /** A source's value in the mapping's source column, or the name a run gives a target; absent is the connection's name. */

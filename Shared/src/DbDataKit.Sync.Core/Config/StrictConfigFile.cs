@@ -17,6 +17,14 @@ public sealed class ConfigFileException(string file, IReadOnlyList<ConfigDiagnos
 [AttributeUsage(AttributeTargets.Property)]
 internal sealed class ChecksSectionAttribute : Attribute;
 
+/// <summary>A key a file kind had before: a file that still has it is refused with <paramref name="advice"/> in place of the unknown-key message.</summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+internal sealed class RemovedKeyAttribute(string key, string advice) : Attribute
+{
+    public string Key { get; } = key;
+    public string Advice { get; } = advice;
+}
+
 /// <summary>
 /// The check a configuration file passes before it is bound to its type: read with the shared strict reader (syntax, repeated keys, no anchors or tags), then every mapping compared with the
 /// properties of the type it will bind to, so an unknown key is an error with its path instead of being dropped. Plan 13, A01.
@@ -35,6 +43,16 @@ internal static class StrictConfigFile
             Walk(root, typeof(T), "", file, diagnostics);
         }
         if (diagnostics.Count > 0) throw new ConfigFileException(file, diagnostics);
+    }
+
+    /// <summary>Refuses a text that has a key <typeparamref name="T"/>'s file kind had before, for a reader that ignores what it does not know (a restore from history).</summary>
+    public static void RefuseRemovedKeys<T>(string text, string file)
+    {
+        var diagnostics = new List<ConfigDiagnostic>();
+        var root = StrictYamlReader.Read(text, file, diagnostics);
+        var removed = new List<ConfigDiagnostic>();
+        if (root is not null) Walk(root, typeof(T), "", file, diagnostics, removed);
+        if (removed.Count > 0) throw new ConfigFileException(file, removed);
     }
 
     private static void CheckSchemaVersion(YamlNode root, Type type, string file, List<ConfigDiagnostic> diagnostics)
@@ -79,7 +97,7 @@ internal static class StrictConfigFile
     public static void CheckNode<T>(YamlNode node, string path, string file, List<ConfigDiagnostic> diagnostics) =>
         Walk(node, typeof(T), path, file, diagnostics);
 
-    private static void Walk(YamlNode node, Type type, string path, string file, List<ConfigDiagnostic> diagnostics)
+    private static void Walk(YamlNode node, Type type, string path, string file, List<ConfigDiagnostic> diagnostics, List<ConfigDiagnostic>? removedKeys = null)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
         if (type == typeof(string) || type.IsPrimitive || type.IsEnum || type.IsAbstract || type.IsInterface || type == typeof(object)) return;
@@ -87,14 +105,14 @@ internal static class StrictConfigFile
         if (TryDictionaryValue(type, out var valueType))
         {
             if (node is YamlMapping dict)
-                foreach (var e in dict.Entries) Walk(e.Value, valueType, Join(path, e.Key.Value), file, diagnostics);
+                foreach (var e in dict.Entries) Walk(e.Value, valueType, Join(path, e.Key.Value), file, diagnostics, removedKeys);
             return;
         }
         if (type != typeof(string) && typeof(IEnumerable).IsAssignableFrom(type))
         {
             var itemType = type.IsArray ? type.GetElementType()! : type.IsGenericType ? type.GetGenericArguments()[0] : typeof(object);
             if (node is YamlSequence seq)
-                for (var i = 0; i < seq.Items.Count; i++) Walk(seq.Items[i], itemType, $"{path}[{i}]", file, diagnostics);
+                for (var i = 0; i < seq.Items.Count; i++) Walk(seq.Items[i], itemType, $"{path}[{i}]", file, diagnostics, removedKeys);
             return;
         }
         if (node is not YamlMapping map || !type.IsClass) return;
@@ -108,6 +126,14 @@ internal static class StrictConfigFile
             var keyPath = Join(path, entry.Key.Value);
             if (!properties.TryGetValue(entry.Key.Value, out var property))
             {
+                if (type.GetCustomAttributes<RemovedKeyAttribute>(inherit: false).FirstOrDefault(r => r.Key == entry.Key.Value) is { } removed)
+                {
+                    var refusal = DefaultDiagnosticCatalog.Instance.Create(SharedCodes.UnknownKey, file, entry.Key.Line, entry.Key.Column,
+                        $"{FileSubject(type, file)}: `{keyPath}` is no longer a setting. {removed.Advice}", keyPath: keyPath);
+                    diagnostics.Add(refusal);
+                    removedKeys?.Add(refusal);
+                    continue;
+                }
                 var near = DidYouMean.Closest(entry.Key.Value, properties.Keys);
                 diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(SharedCodes.UnknownKey, file, entry.Key.Line, entry.Key.Column,
                     $"`{keyPath}` is not a setting here.{(near is null ? "" : $" Did you mean `{Join(path, near)}`?")}", keyPath: keyPath));
@@ -116,9 +142,13 @@ internal static class StrictConfigFile
             if (property.GetCustomAttribute<ChecksSectionAttribute>() is not null)
                 DbDataKit.Quality.CheckSection.Read(entry.Value, file, diagnostics);
             else
-                Walk(entry.Value, property.PropertyType, keyPath, file, diagnostics);
+                Walk(entry.Value, property.PropertyType, keyPath, file, diagnostics, removedKeys);
         }
     }
+
+    // what the file is about, for a message: the mapping the file is, or the replication its task.yaml belongs to
+    private static string FileSubject(Type type, string file) =>
+        type == typeof(EndpointRef) ? $"Replication '{Path.GetFileName(Path.GetDirectoryName(file))}'" : $"Table mapping '{Path.GetFileNameWithoutExtension(file)}'";
 
     private static string Join(string path, string key) => path.Length == 0 ? key : $"{path}.{key}";
 

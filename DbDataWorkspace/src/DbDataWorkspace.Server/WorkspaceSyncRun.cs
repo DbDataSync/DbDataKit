@@ -83,7 +83,7 @@ public static class WorkspaceSyncRun
             {
                 mapping = draft.LoadTableMapping(replication, name);
                 if (mapping.Targets.Count != 1) { Failed($"{name}: a run on sample rows writes one target table, and the mapping names {mapping.Targets.Count}."); continue; }
-                to = EndpointResolution.ResolveTarget(task, mapping.Targets[0]);
+                to = EndpointResolution.ResolveTarget(task, mapping.Targets[0], draft.LoadConnection);
             }
             catch (Exception ex) when (ex is FileNotFoundException or ConfigValidationException or InvalidDataException or YamlDotNet.Core.YamlException)
             {
@@ -287,8 +287,8 @@ public static class WorkspaceSyncRun
                     config.SaveTableMapping(Replication, new TableMappingConfig
                     {
                         Name = plan.Mapping,
-                        Sources = [new SourceTableSpec { ConnectionName = Source, Database = "", Schema = plan.Source.Schema, Table = plan.Source.Table, Filter = plan.Filter }],
-                        Targets = [new TableSpec { ConnectionName = Target, Database = "", Schema = plan.Target.Schema, Table = plan.Target.Table }],
+                        Sources = [new SourceTableSpec { ConnectionName = Source, Schema = plan.Source.Schema, Table = plan.Source.Table, Filter = plan.Filter }],
+                        Targets = [new TableSpec { ConnectionName = Target, Schema = plan.Target.Schema, Table = plan.Target.Table }],
                         ColumnMappings = plan.Columns,
                         SourceColumns = Cached(sourceColumns),
                         TargetColumns = Cached(targetColumns),
