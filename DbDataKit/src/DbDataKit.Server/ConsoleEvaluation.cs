@@ -109,7 +109,7 @@ public sealed class ConsoleEvaluation(ConsoleAgents agents, TimeProvider? time =
             var fixtures = new EvaluationFixtures(evaluation);
             // the run's memories: none at the start, and forgotten with this run, so no case depends on another
             var memories = new EvaluationMemories(time);
-            var (row, problem) = await agents.StartAsync(agent, EvaluationMemories.Person, "Evaluation", $"Evaluation: {evaluation.Name}", null, cancellation,
+            var (row, problem) = await agents.StartAsync(agent, EvaluationMemories.Person, "Evaluation", $"Evaluation: {evaluation.Name}", cancellation,
                 (call, outcome) => { lock (calls) calls.Add(new RecordedToolCall(call.Tool, call.Arguments.ToJsonString(), outcome.Text, outcome.IsError)); }, answer: fixtures.Answer, memories: memories).ConfigureAwait(false);
             if (row is null) throw new InvalidOperationException(problem);
             var (accepted, why) = agents.Send(row.Id, EvaluationMemories.Person, evaluation.Task);

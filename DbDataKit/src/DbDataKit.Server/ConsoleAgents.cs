@@ -105,19 +105,15 @@ public sealed class ConsoleAgents
     private readonly ApprovalDesk _desk;
     private readonly ConcurrentDictionary<string, Live> _live = new(StringComparer.Ordinal);
     private readonly TimeProvider _time;
-    private readonly IBuildRelay? _relay;
     private readonly IUserAccounts? _users;
     private readonly IHostRoles? _roles;
     private readonly ConsoleConfigRepository? _config;
-    private IReadOnlyList<BuildCommand>? _surface;
-    private readonly object _surfaceLock = new();
 
     private sealed class Live(AgentSession session, string agent) { public AgentSession Session { get; } = session; public string Agent { get; } = agent; public Task? Running { get; set; } public CancellationTokenSource? Cancel { get; set; } }
 
-    public ConsoleAgents(ConsoleSettings settings, StateDatabase database, IAgentModels models, IAgentOperations operations, ConsoleKnowledge knowledge, TimeProvider? time = null, IBuildRelay? relay = null, IUserAccounts? users = null, IHostRoles? roles = null, ConsoleConfigRepository? config = null)
+    public ConsoleAgents(ConsoleSettings settings, StateDatabase database, IAgentModels models, IAgentOperations operations, ConsoleKnowledge knowledge, TimeProvider? time = null, IUserAccounts? users = null, IHostRoles? roles = null, ConsoleConfigRepository? config = null)
     {
         _config = config;
-        _relay = relay;
         _users = users;
         _roles = roles;
         _directory = settings.Volume;
@@ -210,66 +206,7 @@ public sealed class ConsoleAgents
         // the operations an agent calls as its person, as the console knows them now (a server's, as it listed them last)
         var tools = new Dictionary<string, Traits>(StringComparer.Ordinal);
         foreach (var operation in _operations.Known()) tools.TryAdd(operation.ToolName, operation.Traits);
-        foreach (var command in BuildSurface().Where(c => c.OfferedToAgents)) tools.TryAdd(command.Tool, command.Traits);   // Build's commands, as the last Build server asked said them
         return catalog with { Tools = tools };
-    }
-
-    // ---- Build's commands (plan 27a AG14): learned from a Build server, kept in the console's folder so a definition is checked without one ----
-
-    private string SurfaceFile => Path.Combine(_directory, "build-surface.json");
-
-    /// <summary>The commands the last Build server asked offered (what <c>agent check</c> and the screens know of Build's tools).</summary>
-    public IReadOnlyList<BuildCommand> BuildSurface()
-    {
-        lock (_surfaceLock)
-        {
-            if (_surface is not null) return _surface;
-            try { _surface = File.Exists(SurfaceFile) ? BuildCommand.Parse(JsonNode.Parse(File.ReadAllText(SurfaceFile))) : []; }
-            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { _surface = []; }
-            return _surface;
-        }
-    }
-
-    private void LearnSurface(IReadOnlyList<BuildCommand> commands)
-    {
-        lock (_surfaceLock)
-        {
-            _surface = commands;
-            try
-            {
-                Directory.CreateDirectory(_directory);
-                File.WriteAllText(SurfaceFile, new JsonObject { ["commands"] = new JsonArray(commands.Select(c => (JsonNode)new JsonObject { ["tool"] = c.Tool, ["name"] = c.Name, ["purpose"] = c.Purpose, ["impact"] = c.Impact, ["write_flag"] = c.WriteFlag, ["allowed"] = true, ["input_schema"] = c.InputSchema.DeepClone() }).ToArray()) }.ToJsonString());
-            }
-            catch (IOException) { /* the memory copy still serves */ }
-        }
-    }
-
-    private RelayPerson? PersonNow(string id) => _users?.Get(id) is { Enabled: true } user ? new RelayPerson(user.Id, user.DisplayName) : null;
-
-    /// <summary>
-    /// Makes (or brings up to date) the first agent, <c>build-helper</c>, from what a Build server offers an agent: its definition with every command it may be offered, its instructions, and the skill of that server's version of
-    /// Build's agent kit. The person is whoever asked; the server is asked as them.
-    /// </summary>
-    public async Task<(bool Done, string? Problem)> InstallBuildHelperAsync(BuildTarget target, string person, CancellationToken cancellation)
-    {
-        if (_relay is null || PersonNow(person) is not { } who) return (false, "This console cannot reach a Build server.");
-        var (commands, problem) = await BuildAgentTools.ListAsync(_relay, target, who, cancellation);
-        if (problem is not null) return (false, problem);
-        var (status, skill) = await _relay.CallAsync(target.Server, who, HttpMethod.Get, "/api/v1/skill", null, cancellation);
-        if (status != 200 || (string?)skill?["content"] is not { } text) return (false, $"The Build server did not give its skill ({status}); it may be an older version without one.");
-        LearnSurface(commands);
-        var folder = Path.Combine(AgentsFolder, BuildAgentTools.HelperName);
-        foreach (var (relative, content) in BuildAgentTools.HelperFiles(commands))
-        {
-            var file = Path.Combine(folder, relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, content);
-        }
-        var skillFile = Path.Combine(SkillsFolder, BuildAgentTools.SkillName, "SKILL.md");
-        Directory.CreateDirectory(Path.GetDirectoryName(skillFile)!);
-        File.WriteAllText(skillFile, text);
-        _store.RecordAudit(null, null, "agent-installed", person, BuildAgentTools.HelperName, KnowledgeItemLoader.HashOf(text)[..12], "console", null, null, $"from {target.Server}/{target.Project}");
-        return (true, null);
     }
 
     private List<(Skill Skill, string Original)> Skills()
@@ -290,10 +227,7 @@ public sealed class ConsoleAgents
     public IReadOnlyList<AgentTool> ToolsFor(AgentDefinition definition)
     {
         var wanted = definition.Tools.Select(t => t.ToolName).ToHashSet(StringComparer.Ordinal);
-        var consoleTools = OperationTools.Described(_operations.Known().Where(o => wanted.Contains(o.ToolName))).ToList();
-        // Build's tools are described from what a Build server said (they run only in a conversation, as the person)
-        consoleTools.AddRange(BuildAgentTools.Described(BuildSurface()).Where(t => wanted.Contains(t.Name) && consoleTools.All(c => c.Name != t.Name)));
-        return consoleTools;
+        return [.. OperationTools.Described(_operations.Known().Where(o => wanted.Contains(o.ToolName)))];
     }
 
     /// <summary>The agent's file with the reports a screen shows. Null when there is no such agent.</summary>
@@ -473,20 +407,10 @@ public sealed class ConsoleAgents
     /// Starts a conversation of an agent as a person. <paramref name="answer"/>, for an evaluation, answers the agent's operations instead of running them (the case's fixtures): the operations are then
     /// the ones the console knows now, and no server is asked for its list. <paramref name="memories"/>, for an evaluation, are the run's own memories in place of the console's.
     /// </summary>
-    public async Task<(ConversationRow? Conversation, string? Problem)> StartAsync(string agentName, string person, string personName, string? title, BuildTarget? build = null, CancellationToken cancellation = default, Action<ToolCall, ToolOutcome>? observe = null,
+    public async Task<(ConversationRow? Conversation, string? Problem)> StartAsync(string agentName, string person, string personName, string? title, CancellationToken cancellation = default, Action<ToolCall, ToolOutcome>? observe = null,
         Func<AgentTool, AgentTool>? answer = null, EvaluationMemories? memories = null)
     {
         if (PolicyProblem() is { } unreadable) return (null, unreadable);
-        // an agent that works on a Build project asks the server for what it may use, as the person, before its definition is read (a tool it names is checked against that list)
-        IReadOnlyList<BuildCommand> live = [];
-        if (build is not null)
-        {
-            if (_relay is null || PersonNow(person) is not { } who) return (null, "This console cannot reach a Build server as you.");
-            var (commands, problem) = await BuildAgentTools.ListAsync(_relay, build, who, cancellation);
-            if (problem is not null) return (null, problem);
-            live = commands;
-            LearnSurface(commands);
-        }
         var detail = Read(agentName, withReports: false);
         if (detail is null) return (null, $"There is no agent named '{agentName}'.");
         var loaded = AgentDefinitionLoader.Load(detail.Yaml, detail.File);
@@ -506,8 +430,6 @@ public sealed class ConsoleAgents
         var policy = Policy(out _);
         var wanted = definition.Tools.Select(t => t.ToolName).ToHashSet(StringComparer.Ordinal);
         var named = operations.Where(o => wanted.Contains(o.ToolName)).ToList();
-        var buildWanted = wanted.Where(w => named.All(o => o.ToolName != w)).ToHashSet(StringComparer.Ordinal);
-        if (buildWanted.Count > 0 && build is null) return (null, $"The agent '{agentName}' works on a Build project: say which server, project and draft.");
         // each call runs as the person as they are then (one who is not a user here, such as an evaluation's run, or who can no longer sign in, holds no role, so every operation is refused), through the model provider that answered the turn that asked for it, with the definition's prompting beside the install policy's
         AgentSession? running = null;
         var agentSettings = definition.Tools.Where(t => t.Prompting is not null).ToDictionary(t => t.ToolName, t => t.Prompting!.Value, StringComparer.Ordinal);
@@ -521,7 +443,6 @@ public sealed class ConsoleAgents
             return _operations.CallerOn(operation, caller with { Via = provider });
         }
         var tools = OperationTools.From(named, pipeline, CallerFor, OperationTools.Approver(_desk.ApproverFor(id), context, new StateConversationLog(_store, person, agentName, version, "console")), new OperationSession()).ToList();
-        if (build is not null && _relay is not null) tools.AddRange(BuildAgentTools.Tools(_relay, build, live, buildWanted, () => PersonNow(person)));
         // an evaluation's case answers the agent's operations: nothing runs on the console or a server
         if (answer is not null) tools = [.. tools.Select(answer)];
         var skills = new SkillCatalog(Skills().Where(s => definition.Skills.Contains(s.Skill.Name, StringComparer.Ordinal)).Select(s => s.Skill));
@@ -529,10 +450,10 @@ public sealed class ConsoleAgents
         if (definition.Skills.Count > 0) tools.Add(skills.Tool(context, log));
         // memories (AG19): the tools only when a kind is on, and what is remembered is read again every turn, so a forgotten one is not given again
         var switches = MemorySwitches.For(definition.Memory, policy);
-        var workRef = build?.Workspace is { } ws ? $"{build.Server}/{build.Project}/{ws}" : null;
         // an evaluation's run remembers only within itself: it starts with no memories and what it wrote goes when the run ends
         var memoryService = memories?.Service ?? Memories;
-        tools.AddRange(memories is null ? Memories.Tools(context, switches, workRef) : memories.Tools(context, switches, workRef));
+        // a console conversation has no draft open, so it remembers about the person only
+        tools.AddRange(memories is null ? Memories.Tools(context, switches, null) : memories.Tools(context, switches, null));
         var memoryRoom = Math.Max(200, model.WindowTokens / 20);
         // a view in an answer (AG22) is checked against the view schemas before it is shown
         if (definition.Output.Count > 0)
@@ -557,7 +478,7 @@ public sealed class ConsoleAgents
             Model = model.Model,
             Ledger = new StateUsageLedger(_store),
             AfterCall = (call, outcome) => { tracker.Observe(call, outcome); observe?.Invoke(call, outcome); },
-            Inputs = _ => new ContextInputs(Knowledge.PolicyItems(), instructions, BoundKnowledgeProvider.Bind(definition, sources, tracker.Current, Knowledge.Catalog), memoryService.Inputs(person, workRef, switches, memoryRoom), BoundKnowledgeProvider.AlwaysGiven(definition, sources), skills.Offers),
+            Inputs = _ => new ContextInputs(Knowledge.PolicyItems(), instructions, BoundKnowledgeProvider.Bind(definition, sources, tracker.Current, Knowledge.Catalog), memoryService.Inputs(person, null, switches, memoryRoom), BoundKnowledgeProvider.AlwaysGiven(definition, sources), skills.Offers),
         });
         _live[id] = new Live(session, agentName);
         return (_store.Find(id), null);

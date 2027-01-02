@@ -92,7 +92,7 @@ DbDataHost/src/DbDataHost/HostProgram.cs: 25
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 2
 DbDataKit/src/DbDataKit.Server/ConfigHistoryController.cs: 4
-DbDataKit/src/DbDataKit.Server/ConsoleAgents.cs: 3
+DbDataKit/src/DbDataKit.Server/ConsoleAgents.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleAuditTrail.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleBindingCompare.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleBindings.cs: 1
