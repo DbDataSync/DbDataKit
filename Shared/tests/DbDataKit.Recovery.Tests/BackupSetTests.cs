@@ -165,7 +165,7 @@ public sealed class BackupSetTests : IDisposable
         var plan = BackupPlan.For("runner", _folder, null, set, _ => null, volume);
 
         Assert.Null(plan.Folder);
-        Assert.Contains("inside its own volume", plan.Problem, StringComparison.Ordinal);
+        Assert.Contains("inside the server's own volume", plan.Problem, StringComparison.Ordinal);
         Assert.Equal(Path.GetFullPath(Path.Combine(_folder, "elsewhere", "runner")), BackupPlan.For("runner", _folder, null, set with { Directory = Path.Combine(_folder, "elsewhere") }, _ => null, volume).Folder);
         // under the host the mount is its own folder, never the volume
         Assert.Equal(Path.GetFullPath("/backup"), BackupPlan.For("runner", _folder, null, set, n => n == BackupPlan.FolderVariable ? "/backup" : null, volume).Folder);

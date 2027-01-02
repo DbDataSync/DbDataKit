@@ -170,7 +170,7 @@ public sealed record BackupPlan(string? Folder, TimeSpan Every, int Keep, string
             var folder = Path.GetFullPath(Path.Combine(root, BackupSet.SubfolderOf(service)));
             if (volume is not null && Inside(folder, Path.GetFullPath(volume)))
                 return new(null, every, keep, FromConsole,
-                    $"The backup set's folder '{root}' puts this server's snapshots in '{folder}', inside its own volume '{Path.GetFullPath(volume)}', where they would be lost with it; no snapshot is written. Set the set's folder on another disk.");
+                    $"The backup set's folder '{root}' puts this server's snapshots in its subfolder '{BackupSet.SubfolderOf(service)}', inside the server's own volume, where they would be lost with it; no snapshot is written. Set the set's folder on another disk.");
             return new(folder, every, keep, FromConsole);
         }
         if (local.BackupDirectoryIn(directory) is { } own) return new(own, every, keep, FromSettings);
