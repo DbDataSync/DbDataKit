@@ -40,6 +40,9 @@ public sealed class HostVaultRepinTests : IDisposable
         master.Ensure();
         var secrets = new HostVaultSecrets(keys, master);
         if (recovery) secrets.StoreRecovery(Zone, RandomNumberGenerator.GetBytes(32), configured: true, reported: true);
+        // the node's own certificate, whose name gives the trust domain the roles are written in
+        using var held = suite.Peer(suite.Name(SuiteKinds.Vault, Zone, First.Node), First.Node);
+        secrets.StoreCertificate(held.Certificate.ExportCertificatePem() + "\n" + held.Issuing.ExportCertificatePem() + "\n", held.KeyPem(), suite.RootPem);
         return secrets;
     }
 
