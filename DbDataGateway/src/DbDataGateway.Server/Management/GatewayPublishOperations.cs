@@ -21,7 +21,8 @@ public sealed record GatewaySemanticModelPublishInput(
     [property: Description("The model's catalog, in YAML.")] string Catalog,
     [property: Description("Each source of the catalog and the data source of this Gateway it reads, such as {\"sales\": \"warehouse\"}.")] IReadOnlyDictionary<string, string> Sources,
     [property: Description("The version semantic-model definition gave, so a change made since is refused; leave out to create the model.")] int? ExpectedVersion = null,
-    [property: Description("For an Analysis Services source: the source and the secret reference of its connection.")] IReadOnlyDictionary<string, string>? Ssas = null);
+    [property: Description("For an Analysis Services source: the source and the secret reference of its connection.")] IReadOnlyDictionary<string, string>? Ssas = null,
+    [property: Description("Go ahead although the change removes or retypes a member that a published definition or something a person saved uses (the compatibility warning, 409 code compatibility); the Gateway keeps the confirmation in its audit.")] bool ConfirmCompatibility = false);
 
 /// <summary>A semantic model published on this Gateway: its current version, how many it has, who manages it, and what this instance serves of it.</summary>
 public sealed record GatewaySemanticModelLine(string Name, int? CurrentVersion, int Versions, string? ManagedBy, bool Served, int? ServedVersion, int? FailedVersion, string? Failure);
@@ -41,7 +42,18 @@ public sealed record GatewaySemanticModelDefinition(string Name, int? CurrentVer
 /// <summary>A model published: its version, whether it is new or unchanged, the data sources it adopted, and warnings about its access rules.</summary>
 public sealed record GatewaySemanticModelPublished(string Name, int Version, bool Created, bool Unchanged, IReadOnlyList<string> Adopted, IReadOnlyList<string> Warnings);
 
-/// <summary>The input of <c>semantic-model rollback</c> and <c>app rollback</c>.</summary>
+/// <summary>The input of <c>semantic-model rollback</c>.</summary>
+public sealed record GatewaySemanticModelRollbackInput(
+    [property: Description("The name.")] string Name,
+    [property: Description("The version to serve again; the one before the current when left out.")] int? To = null,
+    [property: Description("Go ahead although the change removes or retypes a member that a published definition or something a person saved uses (the compatibility warning, 409 code compatibility); the Gateway keeps the confirmation in its audit.")] bool ConfirmCompatibility = false);
+
+/// <summary>The input of <c>semantic-model remove</c>.</summary>
+public sealed record GatewaySemanticModelRemoveInput(
+    [property: Description("The name, as the list gives it.")] string Name,
+    [property: Description("Go ahead although the change removes or retypes a member that a published definition or something a person saved uses (the compatibility warning, 409 code compatibility); the Gateway keeps the confirmation in its audit.")] bool ConfirmCompatibility = false);
+
+/// <summary>The input of <c>app rollback</c>.</summary>
 public sealed record GatewayRollbackInput(
     [property: Description("The name.")] string Name,
     [property: Description("The version to serve again; the one before the current when left out.")] int? To = null);
@@ -181,21 +193,24 @@ public sealed class GatewayPublishOperations(GatewayManagementRequest management
         {
             var request = new JsonObject { ["catalog"] = input.Catalog, ["sources"] = Map(input.Sources), ["expected_version"] = input.ExpectedVersion };
             if (input.Ssas is { Count: > 0 } ssas) request["ssas"] = Map(ssas);
+            if (input.ConfirmCompatibility) request[GatewayModelMoves.Confirm] = true;
             var body = await CallAsync("PUT", $"semantic-models/{Escaped(input.Name)}", request, caller, ct);
             return new GatewaySemanticModelPublished(Text(body, "name") ?? input.Name, Number(body, "version") ?? 0, Flag(body, "created"), Flag(body, "unchanged"), Texts(body, "adopted"), Texts(body, "warnings"));
         })
     { Needs = Admin, TargetInput = ["name"], Traits = Changes, Text = p => p.Unchanged ? $"{p.Name} is unchanged at version {p.Version}." : $"{p.Name} is published as version {p.Version}." };
 
-    public Operation<GatewayRollbackInput, GatewayRolledBack> SemanticModelRollback => new("semantic-model", "rollback", "Serves an earlier version of a published semantic model again", EffectClass.RepoFilesOnly,
+    public Operation<GatewaySemanticModelRollbackInput, GatewayRolledBack> SemanticModelRollback => new("semantic-model", "rollback", "Serves an earlier version of a published semantic model again", EffectClass.RepoFilesOnly,
         async (caller, input, ct) =>
         {
-            var body = await CallAsync("POST", $"semantic-models/{Escaped(input.Name)}/rollback", input.To is { } to ? new JsonObject { ["to_version"] = to } : new JsonObject(), caller, ct);
+            var request = input.To is { } to ? new JsonObject { ["to_version"] = to } : new JsonObject();
+            if (input.ConfirmCompatibility) request[GatewayModelMoves.Confirm] = true;
+            var body = await CallAsync("POST", $"semantic-models/{Escaped(input.Name)}/rollback", request, caller, ct);
             return new GatewayRolledBack(Text(body, "name") ?? input.Name, Number(body, "version"), Number(body, "from_version"));
         })
     { Needs = Admin, TargetInput = ["name"], Traits = Changes };
 
-    public Operation<GatewayNameInput, GatewayRemoved> SemanticModelRemove => new("semantic-model", "remove", "Stops serving a published semantic model", EffectClass.RepoFilesOnly,
-        async (caller, input, ct) => Removed(input.Name, await CallAsync("DELETE", $"semantic-models/{Escaped(input.Name)}", null, caller, ct)))
+    public Operation<GatewaySemanticModelRemoveInput, GatewayRemoved> SemanticModelRemove => new("semantic-model", "remove", "Stops serving a published semantic model", EffectClass.RepoFilesOnly,
+        async (caller, input, ct) => Removed(input.Name, await CallAsync("DELETE", $"semantic-models/{Escaped(input.Name)}{(input.ConfirmCompatibility ? "?" + GatewayModelMoves.Confirm + "=true" : "")}", null, caller, ct)))
     { Needs = Admin, TargetInput = ["name"], Traits = Changes | Traits.Deletes };
 
     // ---- apps ----

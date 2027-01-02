@@ -4,10 +4,11 @@ namespace DbDataKit.State;
 /// The <c>user_views</c> module (plan 32 DBR12): the dashboards and reports **people make for themselves** in the serving layer, kept per group so that every instance of a group shares them (the same scope as the
 /// published definitions they sit beside, plan 29a Q16). Nothing here is a published definition: no registry, no channel, no approval; a person's document is theirs until they share it, and it is resolved as whoever opens it.
 /// <para>
-/// <b>Three tables.</b> <c>user_view</c> holds the <b>current</b> version of each document, keyed by its owner, kind and name (unique), with the text as saved, its title and who changed it last.
+/// <b>Four tables.</b> <c>user_view</c> holds the <b>current</b> version of each document, keyed by its owner, kind and name (unique), with the text as saved, its title and who changed it last.
 /// <c>user_view_version</c> holds the versions that were <b>replaced</b> (so an edit can be undone and the history only grows): it is history, so it has a retention rule (a replaced version is kept for
 /// <see cref="HistoryDays"/> days, then removed by the shared retention job; an administrator can lengthen or shorten it with the retention settings, and a document's current version is never removed because it is not in this table).
 /// <c>user_view_share</c> says who else may open a document: <c>user:alice</c>, <c>group:sales</c> (a role of the caller) or <c>*</c> (anyone who can sign in); a share goes with the document and has no retention of its own.
+/// <c>user_view_use</c> says which members of which models the current version uses, for the compatibility check of a change to a model.
 /// </para>
 /// <para>Migrations are appended, never edited; a program that reads a database whose <c>user_views</c> version is newer than its own refuses it by the state module version check.</para>
 /// </summary>
@@ -59,6 +60,18 @@ public static class UserViewsModule
             PRIMARY KEY (view_id, grantee)
         );
         CREATE INDEX {index:user_view_share_by_grantee} ON {table:user_view_share}(grantee);
+        """,
+        """
+        -- The members of each model the current version of a document uses, so that a change to a model can count who it breaks. model_kind is semantic-model or entity-model; member is a semantic model's measure
+        -- or attribute, or an entity model's entity.column, and empty when the document may use any member. Written with each save, removed with the document.
+        CREATE TABLE {table:user_view_use} (
+            view_id     {{uuid}} NOT NULL,
+            model_kind  {{key}} NOT NULL,
+            model       {{key}} NOT NULL,
+            member      {{key}} NOT NULL,
+            PRIMARY KEY (view_id, model_kind, model, member)
+        );
+        CREATE INDEX {index:user_view_use_by_model} ON {table:user_view_use}(model_kind, model);
         """,
     ];
 

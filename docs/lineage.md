@@ -218,6 +218,19 @@ Where each move is checked:
 
 The Runner's Packages screen shows a held move's findings in the activation, switch and rollback dialogs and the Promote dialog, with **Go ahead anyway**, which sends the move again confirmed; a staged version shows the hold it waits behind.
 
+### Models a Gateway serves
+
+A change to a semantic model or an entity model that a Gateway serves in `prod` is checked member by member (`GatewayModelMoves`, `MemberCompatibility`). A member is a semantic model's measure or attribute, or an entity model's `entity.column`. It counts when the new version drops it or gives it another type, and something uses it:
+
+- **A published definition** (a page, an app or a semantic model) whose node names the member, or names no members, is a finding in `findings`, as for a column.
+- **A dashboard, report or query a person saved** is counted per member. `saved_readers` has one entry for each member, with the count of each type, the list of the items and a sentence such as "'revenue' is used by 40 saved user dashboards and 3 saved queries, and the change removes it from the semantic model 'finance': ...". The sentence names the first 20 items and counts the rest. Only an administrator is told who owns each item.
+
+The checked calls are a publish that serves, an activation, a switch, a rollback and a retirement, through the management API, the definitions API, the operations and the console. The Gateway answers 409, code `compatibility`, and changes nothing. Sent again with `confirm_compatibility: true` (`?confirm_compatibility=true` on a `DELETE`, `confirmCompatibility` in the input of `semantic-model publish`, `rollback` and `remove`), the change goes ahead and the confirmation is kept in the Gateway's audit (`management.compatibility_confirm`). A console deploy or promotion that was confirmed confirms these calls too. The Models page shows the warning with **Go ahead anyway**. A publish to stage is not checked; activating the staged version is.
+
+The Gateway records the members when an item is saved: a dashboard's or report's are those its widgets use (`ViewDefinitions.Uses`), a query's are its attributes, measures, filter names and the attributes its parameters are for. An item whose members cannot be read from its text, such as a widget of semantic SQL, counts for every member of its model. An item saved before the Gateway recorded members is counted once it is saved again. Saved items are in no release, so they add nothing to a release's `needs`.
+
+An item whose member is gone says so when it is opened. A dashboard or report answers with the `problem` "'revenue' of the semantic model 'finance' is gone.", which is also the refusal when it is drawn. A saved query opens with its text and the same `problem`.
+
 
 ## Where it lives
 

@@ -90,11 +90,21 @@ public sealed class GatewayUserQueries(SavedQueryStore store, SemanticModels mod
     private ManagementResult Open(DbDataKit.Serving.ServingCaller who, string owner, string model, string name, string? ownerOf)
     {
         if (ownerOf is null || string.Equals(SavedQueryOwner.Normalize(ownerOf), owner, StringComparison.OrdinalIgnoreCase))
-            return store.Get(owner, model, name) is { } own ? Ok(Describe(own, owner)) : Problem(404, $"You have no saved query '{name}' on {model}.");
+            return store.Get(owner, model, name) is { } own ? Ok(WithProblem(Describe(own, owner), model, own.Query)) : Problem(404, $"You have no saved query '{name}' on {model}.");
         // another person's, only when it is shared with this caller
         var shared = store.List(who, model).FirstOrDefault(s => s.Name == name && string.Equals(s.Owner, SavedQueryOwner.Normalize(ownerOf), StringComparison.OrdinalIgnoreCase));
         if (shared is null) return Problem(404, $"{ownerOf} has shared no saved query '{name}' on {model} with you.");
-        return Ok(new JsonObject { ["model"] = model, ["name"] = name, ["owner"] = shared.Owner, ["owner_name"] = shared.OwnerName, ["own"] = false, ["description"] = shared.Query.Description, ["sql"] = shared.Query.Sql, ["request"] = shared.Query.Request?.DeepClone(), ["parameters"] = shared.Query.Parameters.DeepClone() });
+        return Ok(WithProblem(new JsonObject { ["model"] = model, ["name"] = name, ["owner"] = shared.Owner, ["owner_name"] = shared.OwnerName, ["own"] = false, ["description"] = shared.Query.Description, ["sql"] = shared.Query.Sql, ["request"] = shared.Query.Request?.DeepClone(), ["parameters"] = shared.Query.Parameters.DeepClone() }, model, shared.Query));
+    }
+
+    // a query whose model no longer has a member it asks for is opened with `problem` saying which, so its owner can mend it
+    private JsonObject WithProblem(JsonObject answer, string model, SavedQueryDef query)
+    {
+        if (models.Find(model) is not { } found || SavedQueryMembers.Of(found.Name, query) is not { } members) return answer;
+        var doc = found.Catalog.Doc;
+        var gone = members.Where(m => !doc.Attributes.ContainsKey(m) && !doc.Measures.ContainsKey(m)).Select(m => $"'{m}' of the semantic model '{found.Name}' is gone.").ToList();
+        if (gone.Count > 0) answer["problem"] = string.Join(" ", gone);
+        return answer;
     }
 
     private ManagementResult Save(string owner, string ownerName, string model, string name, string? body, ManagementCaller caller)

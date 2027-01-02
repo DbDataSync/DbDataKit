@@ -21,17 +21,21 @@ export interface CompatibilityFinding {
   text: string
 }
 
-/** What a held move answered: the warning in words, each reader it breaks, and what could not be checked (a Gateway group that did not answer). */
-export interface CompatibilityHold { message: string; findings: CompatibilityFinding[]; notChecked: string[] }
+/**
+ * What a held move answered: the warning in words, each reader it breaks, the saved dashboards, reports and queries it breaks (counted per member, in words; a Gateway answers them for a change to a model it serves), and
+ * what could not be checked (a Gateway group that did not answer).
+ */
+export interface CompatibilityHold { message: string; findings: CompatibilityFinding[]; saved: string[]; notChecked: string[] }
 
 /** The warning of a move the compatibility check held, or null for any other failure. */
 export function compatibilityHold(failure: unknown): CompatibilityHold | null {
   if (!(failure instanceof ApiError) || typeof failure.body !== 'object' || failure.body === null) return null
-  const body = failure.body as { code?: unknown; error?: unknown; findings?: unknown; not_checked?: unknown }
+  const body = failure.body as { code?: unknown; error?: unknown; findings?: unknown; not_checked?: unknown; saved_readers?: unknown }
   if (body.code !== COMPATIBILITY_CODE) return null
   return {
     message: typeof body.error === 'string' ? body.error : failure.message,
     findings: Array.isArray(body.findings) ? (body.findings as CompatibilityFinding[]) : [],
+    saved: Array.isArray(body.saved_readers) ? body.saved_readers.map((s) => (s as { text?: unknown })?.text).filter((t): t is string => typeof t === 'string') : [],
     notChecked: Array.isArray(body.not_checked) ? body.not_checked.filter((n): n is string => typeof n === 'string') : [],
   }
 }

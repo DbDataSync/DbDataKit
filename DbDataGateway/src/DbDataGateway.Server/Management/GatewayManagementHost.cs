@@ -380,7 +380,10 @@ public static class GatewayManagementHost
                             GatewayAppsModule.HomeOutsideGroup(current, app.Services.GetRequiredService<GatewayHostNames>().Current()) is not null);
                 }),
             kerberos: kerberosAccounts,
-            copy: copy, reload: provider.ReloadNow, group: groupCopy);
+            copy: copy, reload: provider.ReloadNow, group: groupCopy)
+        {
+            ModelMoves = new GatewayModelMoves(state, new DbDataKit.Views.UserViewStore(state), app.Services.GetRequiredService<DbDataGateway.Server.State.SavedQueryStore>(), instanceId, audit),
+        };
         checks = management;
         var followLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Configuration");
         string? lastProblem = null;
