@@ -171,7 +171,7 @@ public sealed class ChangeApplyReplicationTests : IAsyncLifetime
             mapping.TargetColumns = [.. targetColumns.Select(x => new CachedColumn(x.Name, x.NativeType, x.IsNullable, x.IsPrimaryKey, x.IsIdentity))];
         }
         _config.SaveTableMapping("ca-sync", mapping, Author);
-        _watermarkKey = WatermarkKey.Build(new SourceTableRef { ConnectionName = "src-conn", Database = _sourceDatabase, Schema = "dbo", Table = _sourceTable }, MsSqlDialect.Instance);
+        _watermarkKey = MappingTargets.PositionKeys(_config.LoadReplicationTask("ca-sync"), mapping, _config.LoadConnection, _ => MsSqlDialect.Instance)[0];
     }
 
     private async Task<string> VersionAsync()

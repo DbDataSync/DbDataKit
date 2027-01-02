@@ -124,15 +124,16 @@ public sealed class SetPreflight(ConfigRepository config, IConnectionFactory con
             return;
         }
 
-        if (mapping.Sources.Count == 0 || mapping.Targets.Count != 1)
+        if (mapping.Sources.Count == 0 || mapping.Targets.Count == 0)
         {
-            found.Add(new(Preflight.Info, $"The mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s); a mapping of one or more sources and one target is checked."));
+            found.Add(new(Preflight.Info, $"The mapping '{mapping.Name}' has {mapping.Sources.Count} source(s) and {mapping.Targets.Count} target(s); a mapping of one or more sources and one or more targets is checked."));
             return;
         }
 
-        // each source is checked against the target on its own, as each source's pass runs on its own
+        // each source is checked against each target on its own, as each pair's pass runs on its own
         foreach (var each in mapping.Sources)
-            await MappingSourceAsync(task, mapping.WithOnlySource(each), found, targets, ct).ConfigureAwait(false);
+            foreach (var target in mapping.Targets)
+                await MappingSourceAsync(task, mapping.WithOnlySource(each).WithOnlyTarget(target), found, targets, ct).ConfigureAwait(false);
     }
 
     private async Task MappingSourceAsync(ReplicationTaskConfig task, TableMappingConfig mapping, List<PreflightFinding> found, List<TableRef> targets, CancellationToken ct)

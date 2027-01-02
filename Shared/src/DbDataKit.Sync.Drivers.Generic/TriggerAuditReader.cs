@@ -180,6 +180,9 @@ public sealed class TriggerAuditReader(
                 dialect.QualifyTable(source.Schema, source.Table), mappingName ?? source.Table));
     }
 
+    /// <summary>A pruned audit table deletes the rows behind the position.</summary>
+    public bool Consumes(IReadOnlyDictionary<string, string> options) => Prunes(options);
+
     public async Task AcknowledgeAsync(
         DbConnection sourceConnection,
         SourceTableRef source,
