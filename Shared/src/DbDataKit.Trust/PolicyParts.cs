@@ -69,12 +69,12 @@ public static class PolicyParts
         {
             var zones = policy.Zones.Select(z => z with { Groups = [], Secrets = [], CopyTo = [] }).ToList();
             bool Kept(string kind) => kind is SuiteKinds.Console or SuiteKinds.Host or SuiteKinds.Vault;
-            return new PolicyPart(new TrustPolicy([]) { Zones = zones, StaleDays = policy.StaleDays },
+            return new PolicyPart(new TrustPolicy([]) { Zones = zones, DefaultVault = policy.DefaultVault, StaleDays = policy.StaleDays },
                 [.. revoked.Where(r => SuiteName.Parse(r.Name) is { } n && Kept(n.Kind))], [.. certificates.Where(c => Kept(c.Kind))], []);
         }
         var self = PeerSelector.Parse(key, out var problem) ?? throw new ArgumentException($"'{key}' is not a part of the policy: {problem}.", nameof(key));
         if (self.Kind == SuiteKinds.Reconciler) return ForZone(self, policy, revoked, certificates);
-        var own = new TrustPolicy(policy.Rules) { Zones = policy.Zones, StaleDays = policy.StaleDaysOf(self) };
+        var own = new TrustPolicy(policy.Rules) { Zones = policy.Zones, DefaultVault = policy.DefaultVault, StaleDays = policy.StaleDaysOf(self) };
         if (policy.Zones.Count == 0) return new PolicyPart(own, revoked, certificates, proxies);
 
         var mine = policy.Zones.Where(z => z.Has(self)).ToList();
@@ -109,7 +109,7 @@ public static class PolicyParts
         // the revoked certificates of the groups that may sign in to the zone's vault too: the reconciler writes them into the vault's own revocation list
         var readers = (zone?.Groups ?? []).Concat(rules.Select(r => r.Caller)).ToList();
         bool Reads(string kind, string? group) => readers.Any(g => Names(g, new PeerSelector(kind, group)));
-        return new PolicyPart(new TrustPolicy(rules) { Zones = zones, StaleDays = policy.StaleDays },
+        return new PolicyPart(new TrustPolicy(rules) { Zones = zones, DefaultVault = policy.Zones.Count == 0 ? policy.DefaultVault : null, StaleDays = policy.StaleDays },
             [.. revoked.Where(r => SuiteName.Parse(r.Name) is { } n && (Kept(n.Kind, n.Group) || Reads(n.Kind, n.Group)))], [.. certificates.Where(c => Kept(c.Kind, c.Group))], []);
     }
 

@@ -44,15 +44,19 @@ public sealed class TrustZonesApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_policy_with_no_zones_has_one_with_its_node_on_the_consoles_machine()
+    public async Task A_policy_with_no_zones_has_one_whose_node_is_the_machine_setup_names()
     {
         var zone = Assert.Single((await ZonesAsync())["zones"]!.AsArray())!;
         Assert.Equal("main", (string?)zone["name"]);
         Assert.Equal("openbao", (string?)zone["provider"]);
-        var node = Assert.Single(zone["nodes"]!.AsArray())!;
+        Assert.Empty(zone["nodes"]!.AsArray());
+
+        Assert.True(app.Services.GetRequiredService<ConsoleSuiteTrust>().NameDefaultVaultNode("console.example.com").Written);
+        var node = Assert.Single((await ZonesAsync())["zones"]!.AsArray()[0]!["nodes"]!.AsArray())!;
         Assert.Equal("console.example.com", (string?)node["machine"]);
         Assert.True((bool)node["consoleMachine"]!);
-        Assert.True((bool)node["joined"]!);
+        // no host has joined under that name yet
+        Assert.False((bool)node["joined"]!);
     }
 
     [Fact]
@@ -76,7 +80,7 @@ public sealed class TrustZonesApiTests : IAsyncLifetime
         Assert.Equal(["work", "cloud"], zones.Select(z => (string?)z!["name"]));
         var nodes = zones[0]!["nodes"]!.AsArray();
         Assert.Equal(["console.example.com", "runner-2.example.com", "runner-3.example.com"], nodes.Select(n => (string?)n!["machine"]));
-        Assert.Equal([true, false, false], nodes.Select(n => (bool)n!["joined"]!));
+        Assert.Equal([false, false, false], nodes.Select(n => (bool)n!["joined"]!));
         Assert.Equal([true, false, false], nodes.Select(n => (bool)n!["consoleMachine"]!));
         Assert.Equal("azure-key-vault", (string?)zones[1]!["provider"]);
         Assert.Empty(zones[1]!["nodes"]!.AsArray());

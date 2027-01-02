@@ -47,5 +47,14 @@ describe('the trust policy screen', () => {
     expect(html.match(/trust-zone-node-not-joined/g)).toHaveLength(1)
     expect(html).toContain('runner-2.example.com<span data-tone="warn" data-testid="trust-zone-node-not-joined"> has not joined the console')
     expect(html).toContain('the vault&#x27;s own servers')
+    expect(html).not.toContain('trust-zone-no-node')
+  })
+
+  it('warns of an OpenBao zone whose policy names no machine, where no node runs', () => {
+    const html = renderToStaticMarkup(TrustZonesView({
+      zones: { problem: null, zones: [{ name: 'main', groups: [], secrets: ['*'], copyTo: [], provider: 'openbao', nodes: [] }] },
+    }))
+    expect(html).toContain('data-testid="trust-zone-no-node"')
+    expect(html).toContain('no machine named, so no node runs')
   })
 })

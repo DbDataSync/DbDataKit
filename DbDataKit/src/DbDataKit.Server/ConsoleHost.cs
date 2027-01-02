@@ -177,7 +177,7 @@ public static class ConsoleHost
             sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
             sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), registry: sp.GetRequiredService<InstanceRegistry>())
-        { OwnHost = ConsoleSuiteTrust.OwnHostFromEnvironment(), Links = sp.GetRequiredService<DbDataKit.Monitoring.LinkBook>() });
+        { Links = sp.GetRequiredService<DbDataKit.Monitoring.LinkBook>() });
         // the console's links, kept in its volume: the last time each server had the policy shows on Monitoring after a restart too
         builder.Services.AddSingleton(sp => new DbDataKit.Monitoring.LinkBook(sp.GetService<TimeProvider>(), Path.Combine(settings.Volume, DbDataKit.Monitoring.LinkBook.FileName)));
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
