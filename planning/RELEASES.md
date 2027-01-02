@@ -357,13 +357,14 @@ stops allowing a channel to be renamed (owner).
 | R10 | agreed | Built. The file that describes a new version of the suite's software is `dbdatakit-release/1`, and the release's image list and trust file are `dbdatakit-release-images/3` and `dbdatakit-release-trust/1`, so `release/1` is free for a release of a workspace. |
 | R11 | agreed | A release cut in another repository, such as the upstream repository a workspace follows, was cut there as a tag. The workspace accepts that release as it is, or validates it. A validation that passes makes no commit. A validation that fails is fixed upstream, where the release is cut again. |
 
-#### References to another workspace (all proposed)
+#### References to another workspace
 
-A release can use a release from another workspace. No published web address is needed. A reference names a released version, never a git branch.
+A release can use a release from another workspace on the same Workspace server. No published web address is needed. A reference names a
+released version, never a git branch.
 
-- The workspace file's `references:` lists each other workspace: by its name when it is on the same Workspace server (the person needs the right to
-  read it), or by its git address and a `vault:` secret reference for the login when it is hosted elsewhere. A workspace on a different Workspace
-  server that has no git remote cannot be referenced.
+- The workspace file's `references:` lists each other workspace by its name; the person needs the right to read it.
+- A workspace hosted elsewhere (by its git address and a `vault:` login) is not referenced yet. It is designed once the service that reads its
+  login is chosen, since the Workspace service handles no secret (an open point under "Open points from the reviews").
 - Cutting a release tags its git commit `release/<name>/<version>`, and pushes the tag when the workspace has a git remote. The
   workspace that refers to it keeps a lock file with the commit and content hash it first found, and fails if the tag has moved since.
 - To check a need, only the offers recorded at the tag are read. To include the other workspace's definitions of any kind in a release, its source at the tag is
@@ -1036,6 +1037,9 @@ Requirements D12, A4, A5, N5 and P10, and:
 
 Each point is open. Where a point says what to do, that is a review's suggestion and is not agreed.
 
+References to a workspace hosted elsewhere:
+- Which service reads the `vault:` login of a workspace on another server, and how a reference to it works, is to be designed.
+
 Switching apart before phase 7:
 - Until phase 7, the service groups a deployment names each take a new revision on their own, for a moment serving different revisions. A
   deployment may name any number of groups. The approval view may show a simple warning that they switch apart; it is not required,
@@ -1168,16 +1172,6 @@ started these foundational tasks of phases 1 and 2, phase 3's tasks and the task
 | RELEASES-48 | Today's console releases and promotions stop moving what deployments serve (requirement R9), and the implicit deployments go for those kinds: Runner packages, and the Gateway's data sources, semantic models, dashboards, reports and entity models. Publishing or promoting one of them to a channel outside a deployment is refused, naming the deployment screen. This removes the adapter of RELEASES-37 for those kinds. Agents, skills, actions and apps keep the implicit deployment until their own rows exist, and the last of those rows removes what is left of it. Agents, skills, actions and apps keep being promoted and approved by console releases (`docs/publishing.md`, "Promotion between groups") until their own rows exist; the Releases screen, `ReleaseOperations`, `dbdatakit-console release list\|show`, `ReleasesController`, the state module `releases` (`ReleaseStore`), `POST /api/promotions` (`PromotionsController`, `ConsolePromotions`), the story `releases.spec.ts`, the Release rows of `docs/ui-editors.md` and AGENTTOOLS' release operations offer only those kinds, and are deleted by the row that moves the last of them. The docs that describe promotion describe upgrading the next stage's deployment for the other kinds. Why not now: until deployments serve on both kinds of group (RELEASES-39, RELEASES-40), promotion is the only way a version reaches `prod`. | RELEASES-39, RELEASES-40, RELEASES-41 | M | a console test upgrades `sales-test` and then `sales-eu` to the same release version; promoting a Runner package to a channel is refused naming the deployment screen; promoting an action still works |
 
 ## Proposed decisions
-
-### RELEASES-P10: References to another workspace start with workspaces on the same Workspace server (awaiting the owner)
-
-`sales` uses the Build model `customers` of the workspace `reference-data`, released as 2.2.0 on the same Workspace server. Everything under
-"References to another workspace" is proposed, and which service reads the `vault:` login of a workspace hosted elsewhere is open, while the
-Workspace service handles no secret. Phase 5's lineage through references waits for this answer.
-
-- Option A (recommended): accept the proposal now for a workspace on the same Workspace server (by name, with the person's right to read it, a
-  tag per release and a lock file), and design a workspace hosted elsewhere when the service that reads its login is chosen.
-- Option B: design both now.
 
 ### RELEASES-P18: The development deployment comes in phase 6 (awaiting the owner)
 
