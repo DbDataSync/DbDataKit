@@ -1117,7 +1117,7 @@ started these foundational tasks of phases 1 and 2, and phase 3's tasks (the key
 
 ## Proposed decisions
 
-### RELEASES-P1: A change reader that captures a position is refused for a mapping of several sources (awaiting the owner)
+### RELEASES-P2: A change reader that captures a position is refused for a mapping of several sources (awaiting the owner)
 
 Ana's replication `pos` reads with SQL Server change tracking. She adds a second shop to its mapping `orders`: two sources, `store_east` and
 `store_west`, and `sourceColumn: {name: store_id}`. The first pass of a change-tracking reader captures a position and loads the whole mapping
