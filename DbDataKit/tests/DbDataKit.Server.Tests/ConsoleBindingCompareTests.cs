@@ -184,7 +184,13 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, unnamed.Status);
         Assert.Contains("'try'", (string)unnamed.Body!["error"]!);
 
-        // the list leaves out test and dev of a new install's list: the save waits for the confirmation, naming them and what stays under their names
+        // leaving out test and dev and adding live-eu, live-us and test-us in one save is a rename, which is refused; the channels are added first
+        var renaming = await Call(HttpMethod.Put, "/api/channels", _admin, live);
+        Assert.Equal((HttpStatusCode.Conflict, ConsoleChannels.RenameCode), (renaming.Status, (string?)renaming.Body!["code"]));
+        var added = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = live.channels.Concat([new { name = "test", kind = "test" }, new { name = "dev", kind = "development" }]).ToArray() });
+        Assert.True(added.Status == HttpStatusCode.OK, added.Body?.ToJsonString());
+
+        // the list leaves out test and dev: the save waits for the confirmation, naming them and what stays under their names
         var leaving = await Call(HttpMethod.Put, "/api/channels", _admin, live);
         Assert.Equal((HttpStatusCode.Conflict, ConsoleChannels.ConfirmCode), (leaving.Status, (string?)leaving.Body!["code"]));
         Assert.Contains("The list leaves out 'test', 'dev'.", (string)leaving.Body!["error"]!);
@@ -220,6 +226,33 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         Assert.Equal((HttpStatusCode.Conflict, "served"), (served.Status, (string?)served.Body!["code"]));
         Assert.Contains("test-us", (string)served.Body!["error"]!);
         Assert.Equal(file, File.ReadAllText(DbDataKit.Connections.Bindings.LifecycleFile.PathIn(config.Directory)));
+    }
+
+    [Fact]
+    public async Task A_save_that_renames_a_channel_is_refused_with_the_steps_and_an_addition_and_a_removal_in_separate_saves_go_on()
+    {
+        var config = _app.Services.GetRequiredService<ConsoleConfigRepository>();
+        var file = DbDataKit.Connections.Bindings.LifecycleFile.PathIn(config.Directory);
+        object Channel(string name, string kind) => new { name, kind, may_read = name == "prod" ? Array.Empty<string>() : new[] { "prod" } };
+        var started = File.ReadAllText(file);
+
+        // test renamed qa on the page: test leaves the list and qa joins it in the same save
+        var renamed = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new[] { Channel("prod", "production"), Channel("qa", "test"), Channel("dev", "development") }, confirm_leaving = true });
+        Assert.Equal((HttpStatusCode.Conflict, ConsoleChannels.RenameCode), (renamed.Status, (string?)renamed.Body!["code"]));
+        Assert.Equal("The list leaves out 'test' and adds 'qa' in one save. A channel can't be renamed. To put 'qa' in place of 'test': save the list with 'qa' added; "
+            + "save it again without 'test'; then move each item left under 'test' to 'qa' (Move under \"Left under channels off the list\" on this page, or channel-orphan move).",
+            (string?)renamed.Body!["error"]);
+        Assert.Equal(started, File.ReadAllText(file));
+
+        // the same change in two saves: qa is added, then test is left out once the person confirms
+        var added = await Call(HttpMethod.Put, "/api/channels", _admin, new { channels = new[] { Channel("prod", "production"), Channel("test", "test"), Channel("qa", "test"), Channel("dev", "development") } });
+        Assert.True(added.Status == HttpStatusCode.OK, added.Body?.ToJsonString());
+        var removing = new { channels = new[] { Channel("prod", "production"), Channel("qa", "test"), Channel("dev", "development") } };
+        var leaving = await Call(HttpMethod.Put, "/api/channels", _admin, removing);
+        Assert.Equal((HttpStatusCode.Conflict, ConsoleChannels.ConfirmCode), (leaving.Status, (string?)leaving.Body!["code"]));
+        var removed = await Call(HttpMethod.Put, "/api/channels", _admin, new { removing.channels, confirm_leaving = true });
+        Assert.True(removed.Status == HttpStatusCode.OK, removed.Body?.ToJsonString());
+        Assert.Equal(["prod", "qa", "dev"], removed.Body!["channels"]!.AsArray().Select(c => (string)c!["name"]!).ToArray());
     }
 
     [Fact]
