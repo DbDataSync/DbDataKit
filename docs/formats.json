@@ -888,6 +888,28 @@
       "name_keys": ["projects"],
       "version_source": { "file": "Shared/src/DbDataKit.Authoring/WorkspaceLayout.cs", "pattern": "public const string Format = \"workspace/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Authoring/WorkspaceLayout.cs", "sha256": null } ]
+    },
+    {
+      "id": "backup-set",
+      "title": "The suite's backup set (backup.yml at the root of the console's configuration repository, copied to servers/<instance id>/backup.yml, schema: backup-set/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "directory (an absolute folder for servers run as programs, each writing into its subfolder named for its service; optional), every_hours (above zero) and keep (at least 1), each with the default of state.housekeeping. Read by BackupSet (DbDataKit.State.Engines), strict: an unknown key, another schema, a relative folder or a number out of range fail naming the file. Written by the console (ConsoleBackupSet, the operations backup-set show and set, the Restore page's Backup set card) and copied into each Gateway's, Runner's and Workspace's configuration folder. Design: docs/backup-and-recovery.md#the-backup-set",
+      "example": "Shared/tests/DbDataKit.Recovery.Tests/examples/backup.yml",
+      "version_source": { "file": "Shared/src/DbDataKit.State.Engines/Housekeeping/BackupSet.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.State.Engines/Housekeeping/BackupSet.cs", "sha256": null } ]
+    },
+    {
+      "id": "volume-copy",
+      "title": "The copy of a server's volume in a snapshot of the backup set (volume.json beside volume/ in state-<time>/, schema: volume-copy/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "JSON: service, files (each path relative to the volume with /, size and sha256) and left_out (the paths the server left out although the list keeps them). Written by RecoveryVolumeCopy (DbDataKit.Recovery) into each snapshot before the snapshot is verified and renamed, read when it is verified and restored; another schema fails naming the file. Holds the volume entries of RecoveryFiles backed up as Configuration, Secrets, Content or Copy of the volume, never a key. Design: docs/backup-and-recovery.md#the-backup-set",
+      "example": "Shared/tests/DbDataKit.Recovery.Tests/examples/volume.json",
+      "version_source": { "file": "Shared/src/DbDataKit.Recovery/RecoveryVolumeCopy.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Recovery/RecoveryVolumeCopy.cs", "sha256": null } ]
     }
   ]
 }

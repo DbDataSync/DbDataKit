@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { certificateRow, groupLinkRow, linkRow, serverRow, unlinkedRow, duration, loadRows, NOTICE_WINDOW_MS, gatewayRow, runnerGoneRow, runnerTaskRow, sortRows } from './monitoring'
+import { backupRow, certificateRow, groupLinkRow, linkRow, serverRow, unlinkedRow, duration, loadRows, NOTICE_WINDOW_MS, gatewayRow, runnerGoneRow, runnerTaskRow, sortRows } from './monitoring'
 import type { InstanceSummary } from './api'
+import type { RecoveryServer } from './recovery'
 import { PRODUCT } from '@dbdatakit/shell'
 
 const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, joinedAt: null })
@@ -197,5 +198,31 @@ describe('a group with no partner', () => {
       expect(asked).toContain('/api/instances/links')
       expect(rows.filter((r) => r.key === 'g1/partner').map((r) => r.detail)).toEqual([warning])
     } finally { globalThis.fetch = real }
+  })
+})
+
+describe('the age of each server\'s snapshot in the backup set', () => {
+  const now = new Date('2027-01-02T12:00:00Z')
+  const runner = (backup: Partial<RecoveryServer['report'] & object> | null, last: string | null, outcome: string | null = 'succeeded', directory: string | null = '/backup') => ({
+    id: 'r1', name: 'runner-1', product: 'dbdatakit-runner', reachable: true, stale: false, problem: null,
+    report: backup === null ? null : { state: { backup: { directory, machine_path: null, every_hours: 24, keep: 7, last, last_outcome: outcome } } },
+  }) as unknown as RecoveryServer
+
+  it('shows how old the newest snapshot is', () => {
+    const row = backupRow(runner({}, '2027-01-02T09:00:00Z'), now)!
+    expect(row.kind).toBe('backup')
+    expect(row.state).toBe('ok')
+    expect(row.detail).toContain(`The newest snapshot is ${duration(3 * 3600_000)} old`)
+  })
+
+  it('warns when the snapshot is more than twice its interval old, or none was written, and fails when the last one failed', () => {
+    expect(backupRow(runner({}, '2026-12-30T12:00:00Z'), now)!.state).toBe('warning')
+    expect(backupRow(runner({}, null), now)!.detail).toBe('No snapshot yet')
+    expect(backupRow(runner({}, '2027-01-02T09:00:00Z', 'failed'), now)!.state).toBe('failed')
+    expect(backupRow(runner({}, null, null, null), now)!.detail).toContain('no backup folder is set')
+  })
+
+  it('shows nothing for a server that reported no state', () => {
+    expect(backupRow(runner(null, null), now)).toBeNull()
   })
 })

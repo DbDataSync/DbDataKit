@@ -165,6 +165,20 @@ public sealed class HostEndpointsTests : IDisposable
         Assert.NotEqual(spec.Fingerprint, (spec with { Machine = "db-02" }).Fingerprint);
     }
 
+    [Fact]
+    public void A_container_with_a_backup_folder_gets_it_read_write_at_backup_and_the_variable_that_names_it()
+    {
+        var spec = new ServiceContainerSpec("runner", "dbdatakit-runner", "sha256:1", "10103:10103", "/etc/dbdatakit/runner", "dbdatakit-runner", ["dbdatakit-runner"], [], "dbdatakit") { Machine = "db-01" };
+
+        var with = DockerServiceContainers.Body(spec with { BackupFolder = "/etc/dbdatakit/backups/runner" });
+
+        Assert.Equal(["/etc/dbdatakit/runner:/data:rw,Z", "dbdatakit-runner:/volume:rw", "/etc/dbdatakit/backups/runner:/backup:rw,Z"],
+            with["HostConfig"]!["Binds"]!.AsArray().Select(b => b!.GetValue<string>()));
+        Assert.Equal(["DBDATAKIT_HOST_MACHINE=db-01", "DBDATAKIT_BACKUP=/backup"], with["Env"]!.AsArray().Select(b => b!.GetValue<string>()));
+        // a container made before the backup folder existed is replaced, so it gets the mount
+        Assert.NotEqual(spec.Fingerprint, (spec with { BackupFolder = "/etc/dbdatakit/backups/runner" }).Fingerprint);
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         var until = DateTime.UtcNow.AddSeconds(10);
