@@ -45,18 +45,18 @@ public class TableSpec
     /// a reader that doesn't know what to do with one.
     /// </summary>
     public string Table { get; set; } = "";
+
+    /// <summary>
+    /// What this side is called; null means its connection's name. A source's name is the value of the mapping's <see cref="TableMappingConfig.SourceColumn"/> in every
+    /// row it writes, such as <c>store_017</c>. A target's name is how a run's log and its failures name that target when the mapping writes into several.
+    /// Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table, DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
+    /// </summary>
+    public string? Name { get; set; }
 }
 
 [RemovedKey("database", DatabaseRemoved.Advice)]
 public sealed class SourceTableSpec : TableSpec
 {
-    /// <summary>
-    /// What this source is called in the rows it writes, when the mapping reads several sources into one table: the value of the mapping's
-    /// <see cref="TableMappingConfig.SourceColumn"/> in every row this source writes, such as <c>store_017</c>. Null means the source's connection name.
-    /// Design: DbDataSync/docs/replication-concepts.md#many-sources-into-one-table
-    /// </summary>
-    public string? Name { get; set; }
-
     /// <summary>Raw SQL predicate narrowing which rows this reader considers. Never string-concatenated
     /// into generated statements without going through the driver's identifier/parameter validation.</summary>
     public string? Filter { get; set; }
@@ -276,6 +276,14 @@ public sealed class TableMappingConfig
     {
         var copy = (TableMappingConfig)MemberwiseClone();
         copy.Sources = [source];
+        return copy;
+    }
+
+    /// <summary>A copy of this mapping that writes only <paramref name="target"/>: what one pair of a mapping of several targets runs as.</summary>
+    public TableMappingConfig WithOnlyTarget(TableSpec target)
+    {
+        var copy = (TableMappingConfig)MemberwiseClone();
+        copy.Targets = [target];
         return copy;
     }
 

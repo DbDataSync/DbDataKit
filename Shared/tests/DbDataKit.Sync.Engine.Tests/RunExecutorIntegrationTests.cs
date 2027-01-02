@@ -301,7 +301,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     /// <summary>The position of the mapping <c>main</c> of the default replication as the mode keeps it: Sync's own state, or the runner's checkpoint.</summary>
     private string? PositionFor(RunMode mode, string table) => mode == RunMode.Supervisor
         ? WatermarkFor(table)
-        : _rig?.Watermark("main", WatermarkKey.Build(new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = table }, MsSqlDialect.Instance))?.Position;
+        : _rig?.Watermark("main", KeyOf("e2e-sync", "main", table))?.Position;
 
     /// <summary>
     /// A mapping whose reader captures its own position (<c>IPositionCapturing</c> — Change
@@ -320,9 +320,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
-            var state = _watermarkStore.GetReadState(taskName, mappingName, WatermarkKey.Build(
-                new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = sourceTable },
-                MsSqlDialect.Instance));
+            var state = _watermarkStore.GetReadState(taskName, mappingName, KeyOf(taskName, mappingName, sourceTable));
             if (state is null || state.Hold != ReadHold.Loading)
                 return;
             await Task.Delay(100);
@@ -446,8 +444,7 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
         Assert.Empty(_taskRunStore.GetRunHistory("e2e-sync", status: RunStatus.Failed));
         Assert.Single(_batchStore.GetHistory("e2e-sync").Batches);
         Assert.Empty(await GetTargetRowsAsync());
-        var read = _watermarkStore.GetReadState("e2e-sync", "main", WatermarkKey.Build(
-            new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = _sourceTable }, MsSqlDialect.Instance));
+        var read = _watermarkStore.GetReadState("e2e-sync", "main", KeyOf("e2e-sync", "main", _sourceTable));
         Assert.True(read is null || read.Hold != ReadHold.Loading, "the lost request must not leave the mapping held");
 
         var last = await new SyncRunHistory(_taskRunStore).LastRunAsync("e2e-sync");
@@ -653,9 +650,15 @@ public sealed class RunExecutorIntegrationTests : IAsyncLifetime, IDisposable
     private string WatermarkFor(string table) => WatermarkFor("e2e-sync", "main", table)!;
 
     private string? WatermarkFor(string taskName, string mappingName, string table) =>
-        _watermarkStore.GetWatermark(taskName, mappingName, WatermarkKey.Build(
-            new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = table },
-            MsSqlDialect.Instance));
+        _watermarkStore.GetWatermark(taskName, mappingName, KeyOf(taskName, mappingName, table));
+
+    // the key of the position of a mapping's pair that reads the source table: the source and the mapping's target
+    private string KeyOf(string taskName, string mappingName, string sourceTable)
+    {
+        var source = WatermarkKey.Build(new SourceTableRef { ConnectionName = "src-conn", Database = _databaseName, Schema = "dbo", Table = sourceTable }, MsSqlDialect.Instance);
+        return MappingTargets.PositionKeys(_configRepository.LoadReplicationTask(taskName), _configRepository.LoadTableMapping(taskName, mappingName), _configRepository.LoadConnection, _ => MsSqlDialect.Instance)
+            .Single(key => key.StartsWith(source + " -> ", StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// The invariant the whole run model rests on: a watermark records "everything up to here is at

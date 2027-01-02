@@ -186,6 +186,8 @@ export interface TableSpec {
   connectionName: string | null
   schema: string
   table: string
+  /** A source's value in the mapping's source column, or the name a run gives a target; absent is the connection's name. */
+  name?: string | null
   [key: string]: unknown
 }
 
@@ -195,8 +197,6 @@ export interface SourceTableSpec extends TableSpec {
   query: string | null
   /** Whether the query may be wrapped as a subquery (segmenting, relationships and column transforms need it); absent is yes. */
   allowSubquery?: boolean
-  /** The value the mapping's source column holds for this source's rows; absent is the connection's name. */
-  name?: string | null
 }
 
 /** The target column of a mapping with several sources: it holds each row's source name and leads the target's key. */
@@ -261,6 +261,7 @@ export interface TableMappingConfig {
   sourceColumn?: SourceColumnConfig | null
   /** What a source whose table does not match does; absent is `fail`. */
   onMismatch?: SourceMismatch | null
+  /** The target tables; with several, each pair of a source and a target runs from its own position. */
   targets: TableSpec[]
   columnMappings: ColumnMapping[]
   relationships: RelationshipConfig[]

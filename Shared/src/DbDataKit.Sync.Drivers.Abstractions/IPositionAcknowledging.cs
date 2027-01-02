@@ -25,6 +25,14 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// </summary>
 public interface IPositionAcknowledging
 {
+    /// <summary>
+    /// Whether acknowledging with <paramref name="options"/> discards the changes behind the position, so that nothing else can read them afterwards (a logical slot that
+    /// advances, an audit table that is pruned). A mapping of several targets keeps a position for each target, so such a reader would lose changes for the targets
+    /// that have not read them yet, and the mapping is refused.
+    /// Design: DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
+    /// </summary>
+    bool Consumes(IReadOnlyDictionary<string, string> options);
+
     Task AcknowledgeAsync(
         DbConnection sourceConnection,
         SourceTableRef source,

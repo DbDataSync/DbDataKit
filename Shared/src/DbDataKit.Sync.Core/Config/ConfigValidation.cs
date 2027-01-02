@@ -454,6 +454,42 @@ public static class ConfigValidation
     }
 
     /// <summary>
+    /// The built-in readers that discard the changes behind a position once a pass has stored it, each with the option that turns that on: a PostgreSQL logical slot that
+    /// advances, and a trigger's audit table that is pruned. Plain strings for the reason <see cref="ValidateKeyReconcilePairing"/> gives; <c>RunExecutor</c> asks the reader
+    /// itself (<c>IPositionAcknowledging.Consumes</c>), which also catches a driver loaded at run time.
+    /// </summary>
+    private static readonly Dictionary<string, string> ConsumingReaderOptions = new(StringComparer.Ordinal)
+    {
+        ["PgLogicalSlot"] = "advanceSlot",
+        ["TriggerAudit"] = "pruneAcknowledged",
+    };
+
+    /// <summary>The option that makes the built-in reader <paramref name="readerKind"/> discard the changes behind each stored position, when it is on in <paramref name="options"/>; null otherwise.</summary>
+    public static string? ConsumingOption(string readerKind, IReadOnlyDictionary<string, string> options) =>
+        ConsumingReaderOptions.TryGetValue(readerKind, out var option) && options.TryGetValue(option, out var value) && bool.TryParse(value, out var on) && on ? option : null;
+
+    /// <summary>
+    /// A mapping of several targets reads with a change reader that does not discard changes as a pair reads them. Each pair keeps its own position, so a reader that discards
+    /// what is behind one pair's position loses the changes the other targets have not read yet.
+    /// Design: DbDataSync/docs/replication-concepts.md#one-source-into-several-targets
+    /// </summary>
+    public static void ValidateTargets(TableMappingConfig mapping, string readerKind, IReadOnlyDictionary<string, string> readerOptions)
+    {
+        if (mapping.Targets.Count < 2)
+            return;
+
+        if (ConsumingOption(readerKind, readerOptions) is { } option)
+            throw new ConfigValidationException(ConsumingReaderMessage(mapping.Name, mapping.Targets.Count, readerKind, option));
+    }
+
+    /// <summary>The one wording for a reader that discards changes in a mapping of several targets, at save and at run time.</summary>
+    public static string ConsumingReaderMessage(string mappingName, int targets, string readerKind, string? option) =>
+        $"Table mapping '{mappingName}' writes into {targets} targets and reads changes with '{readerKind}'" + (option is null ? "" : $" with {option} on") +
+        ", which discards the changes behind the position of the target that read them, so the other targets would lose them. " +
+        (option is null ? "Use a reader that leaves the changes for every target, " : $"Turn {option} off, ") +
+        "or give each target a mapping of its own.";
+
+    /// <summary>
     /// A mapping's <see cref="TableMappingConfig.OnMismatch"/> and its columns' defaults: a default is on a column of the source's own table that is not part of the key (a source that lacks a
     /// key column cannot be matched on it), and the two target columns fed from one source column have the same default.
     /// </summary>
