@@ -196,6 +196,9 @@ internal sealed class InProcessRun : IRunBackend
         _env.TaskStarts is { } starts ? starts(package, task, inputs, ct)
             : throw new InvalidOperationException($"A run in this process (DbDataKit.Jobs in process) starts no task: give the environment's {nameof(RunnerEnvironment.TaskStarts)}, or run the job through a runner.");
 
+    public Task<string?> StartRefusalAsync(string package, string task, IReadOnlyDictionary<string, string> inputs, CancellationToken ct) =>
+        Task.FromResult(_env.TaskStarts is null ? $"A run in this process (DbDataKit.Jobs in process) starts no task, so {package}/{task} would not be started." : _env.TaskStartRefusals?.Invoke(package, task, inputs));
+
     // ---- engine work: the queue is the runner's (the scheduling module and the claim bound to a run's token live in the protocol host), so an in-process run has none
 
     private static NotSupportedException NoWork() => new("An engine's work queue is the runner's: a run in this process (DbDataKit.Jobs in process) has none. Run the job through a runner, or take the queue's calls out of the test.");

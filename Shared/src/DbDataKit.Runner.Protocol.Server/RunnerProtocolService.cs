@@ -613,6 +613,19 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         }
     });
 
+    public override Task<CheckStartReply> CheckStart(StartTaskRequest request, ServerCallContext context) => Guard(() =>
+    {
+        var session = Started(context);
+        var own = session.Grant.Start.Task;
+        if (string.IsNullOrWhiteSpace(request.Package) || string.IsNullOrWhiteSpace(request.Task)) throw Refuse(StatusCode.InvalidArgument, "Name the package and the task to start.");
+        // the same answers StartTask gives, in the same words, and nothing is queued
+        var refusal = session.Grant.Hosted
+            ? $"{own} runs in the sandbox, where a run cannot start another task, so {request.Package}/{own.Channel}/{request.Task} would not be started."
+            : session.Grant.Starter is not { } starter ? $"This runner starts no task for {own}, so {request.Package}/{own.Channel}/{request.Task} would not be started."
+            : starter.Refusal(request.Package, request.Task, request.Inputs);
+        return Task.FromResult(new CheckStartReply { Allowed = refusal is null, Refusal = refusal ?? "" });
+    });
+
     public override Task<ResolveConnectionReply> ResolveConnection(ResolveConnectionRequest request, ServerCallContext context) => Guard(async () =>
     {
         var session = Started(context);

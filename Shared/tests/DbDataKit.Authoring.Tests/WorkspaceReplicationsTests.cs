@@ -39,6 +39,11 @@ public sealed class WorkspaceReplicationsTests : IDisposable
         Assert.Equal(["id"], target.Columns.Select(c => c.Name));
         Assert.False(target.Columns[0].Nullable);
         Assert.Equal(["id"], target.Key);
+        Assert.False(target.Continuous);                                    // the template's replication is periodic, so a refresh runs its mapping
+
+        var task = Path.Combine(_root, "sync/erp/config/replications/orders/task.yaml");
+        File.WriteAllText(task, File.ReadAllText(task).Replace("mode: Periodic", "mode: Continuous", StringComparison.Ordinal));
+        Assert.True(WorkspaceReplications.Find(_root, "erp-sync", "orders", "orders").Target!.Continuous);
     }
 
     [Theory]

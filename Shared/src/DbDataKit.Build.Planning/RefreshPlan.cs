@@ -110,9 +110,27 @@ public sealed record ModelFacts(string Name, string Kind, IReadOnlyList<string> 
     public ProjectModel ToProjectModel() => new(Name, Kind, Connections, new ObjectInfo(null, null, Tags, Properties.ToDictionary(p => p.Key, p => new PropertyValue(p.Type, p.Value), StringComparer.Ordinal)), DefinitionFile, QueryFile);
 }
 
-public sealed record LoadsFile(string Connection, string ProjectHash, IReadOnlyList<LoadPlanEntry> Loads, IReadOnlyList<RefreshExclusion> Excluded, IReadOnlyList<LoadDependency>? Dependencies = null, IReadOnlyList<ModelFacts>? Models = null)
+/// <summary>
+/// A run of one replication mapping that a refresh makes before the loads that read the table it writes: the mapped model that names the mapping (<see cref="Model"/>, the table), the mapping as the package's record
+/// (<c>rendered/replications.json</c>) names it, and the models of the loads file that read the table, directly or through views and models not loaded on the connection. Only a mapping of a scheduled replication has
+/// one; a continuous replication keeps its table current by itself.
+/// Design: DbDataBuild/DESIGN.md#107-mapping-runs-in-a-refresh
+/// </summary>
+/// <param name="Package">The Sync package the mapping is published in; its task named <paramref name="Replication"/> runs it.</param>
+public sealed record RefreshReplication(string Model, string Reference, string Package, string Replication, string Mapping, IReadOnlyList<string> ReadBy)
+{
+    /// <summary>How a person reads the step in a refresh's output: <c>mapping erp-sync/erp/orders</c>.</summary>
+    public string Display => $"mapping {Reference}";
+}
+
+/// <param name="Replications">The mapping runs of the connection's refreshes (<see cref="RefreshReplication"/>), in the order of their models; empty when no loaded model reads a scheduled mapping's table.</param>
+public sealed record LoadsFile(string Connection, string ProjectHash, IReadOnlyList<LoadPlanEntry> Loads, IReadOnlyList<RefreshExclusion> Excluded, IReadOnlyList<LoadDependency>? Dependencies = null, IReadOnlyList<ModelFacts>? Models = null,
+    IReadOnlyList<RefreshReplication>? Replications = null)
 {
     public LoadPlanEntry? Find(string model, string load) => Loads.FirstOrDefault(l => l.Model == model && l.Load == load);
+
+    /// <summary>The mapping runs, none when the file has none.</summary>
+    public IReadOnlyList<RefreshReplication> MappingRuns => Replications ?? [];
 }
 
 /// <summary>A value for one input of a load, given by a membership.</summary>
@@ -336,6 +354,7 @@ public static class LoadsDocument
         sb.Append("  loads: ").AppendLineLf(f.Loads.Count.ToString(CultureInfo.InvariantCulture));
         if (f.Dependencies != null) sb.Append("  dependencies: ").AppendLineLf(f.Dependencies.Count.ToString(CultureInfo.InvariantCulture));
         if (f.Models != null) sb.Append("  models: ").AppendLineLf(f.Models.Count.ToString(CultureInfo.InvariantCulture));
+        if (f.MappingRuns.Count > 0) sb.Append("  replications: ").AppendLineLf(f.MappingRuns.Count.ToString(CultureInfo.InvariantCulture));
         if (f.Loads.Count > 0) sb.AppendLineLf("loads:");
         foreach (var l in f.Loads)
         {
@@ -372,6 +391,20 @@ public static class LoadsDocument
                 }
             }
         }
+        if (f.MappingRuns.Count > 0)
+        {
+            sb.AppendLineLf("replications:");
+            foreach (var r in f.MappingRuns)
+            {
+                sb.Append("  - model: ").AppendLineLf(Q(r.Model));
+                sb.Append("    reference: ").AppendLineLf(Q(r.Reference));
+                sb.Append("    package: ").AppendLineLf(Q(r.Package));
+                sb.Append("    replication: ").AppendLineLf(Q(r.Replication));
+                sb.Append("    mapping: ").AppendLineLf(Q(r.Mapping));
+                sb.AppendLineLf("    read_by:");
+                foreach (var reader in r.ReadBy) sb.Append("      - ").AppendLineLf(Q(reader));
+            }
+        }
         if (f.Excluded.Count > 0) sb.AppendLineLf("excluded:");
         foreach (var x in f.Excluded)
         {
@@ -381,8 +414,8 @@ public static class LoadsDocument
         return sb.ToString();
     }
 
-    private static readonly string[] TopKeys = ["loads_file", "loads", "dependencies", "models", "excluded"];
-    private static readonly string[] HeaderKeys = ["hash", "connection", "project_hash", "loads", "dependencies", "models"];
+    private static readonly string[] TopKeys = ["loads_file", "loads", "dependencies", "models", "replications", "excluded"];
+    private static readonly string[] HeaderKeys = ["hash", "connection", "project_hash", "loads", "dependencies", "models", "replications"];
     private static readonly string[] EntryKeys = ["hash", "model", "load", "strategy", "default", "file", "file_hash", "resolver_file", "resolver_hash", "definition_hash", "shape_hash", "on_null", "initial", "max_runtime", "inputs", "before", "after", "copy"];
     private static readonly string[] HookKeys = ["name", "event", "file", "file_hash", "effect", "risk"];
 
@@ -485,7 +518,25 @@ public static class LoadsDocument
         }
         else if (top.Get("models") is { } strayModels) r.Bad(strayModels, "`models:` is listed but the header does not carry them.");
 
-        var result = new LoadsFile(r.Req(header, "connection"), r.Req(header, "project_hash"), loads, excluded, dependencies, facts);
+        // the mapping runs: the header counts them when there are any, and each names the models of this file that read its table
+        var replications = new List<RefreshReplication>();
+        if (header.Get("replications") != null)
+        {
+            var loadedModels = loads.Select(l => l.Model).ToHashSet(StringComparer.Ordinal);
+            foreach (var m in r.Maps(top, "replications", "replication"))
+            {
+                r.Keys(m, ["model", "reference", "package", "replication", "mapping", "read_by"], "a replication");
+                var readBy = (m.Get("read_by") as YamlSequence)?.Items.OfType<YamlScalar>().Select(x => x.Value).ToList() ?? [];
+                if (readBy.Count == 0) r.Bad(m, "A replication lists the models that read its table (`read_by`).");
+                foreach (var reader in readBy.Where(x => !loadedModels.Contains(x))) r.Bad(m, $"The replication's reader `{reader}` is a model the file does not load.");
+                replications.Add(new(r.Req(m, "model"), r.Req(m, "reference"), r.Req(m, "package"), r.Req(m, "replication"), r.Req(m, "mapping"), readBy));
+            }
+            if (int.TryParse(r.S(header, "replications"), NumberStyles.None, CultureInfo.InvariantCulture, out var replicationCount) ? replicationCount != replications.Count || replicationCount == 0 : true)
+                r.Bad(header, "The count of `replications` in the header is not the number of replications listed.");
+        }
+        else if (top.Get("replications") is { } strayReplications) r.Bad(strayReplications, "`replications:` is listed but the header does not carry them.");
+
+        var result = new LoadsFile(r.Req(header, "connection"), r.Req(header, "project_hash"), loads, excluded, dependencies, facts, replications);
         if (diags.Count > before) return null;
         var storedHash = r.S(header, "hash");
         if (storedHash == null) { r.Bad(header, "The loads file has no content hash."); return null; }

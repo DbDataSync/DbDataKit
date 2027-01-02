@@ -16,8 +16,9 @@ namespace DbDataKit.Authoring.Server;
 /// <param name="Table">The table the mapping writes.</param>
 /// <param name="Columns">The table's columns, as a run of the mapping would create them.</param>
 /// <param name="Key">The table's key, in order.</param>
+/// <param name="Continuous">True when the replication is scheduled <c>Continuous</c> (its own run keeps the table current), false when it is <c>Periodic</c>.</param>
 public sealed record WorkspaceMappingTarget(string Project, string Package, string Replication, string Mapping, IReadOnlyList<string> Slots, string Engine, string Schema, string Table,
-    IReadOnlyList<MappingTargetColumn> Columns, IReadOnlyList<string> Key);
+    IReadOnlyList<MappingTargetColumn> Columns, IReadOnlyList<string> Key, bool Continuous = false);
 
 /// <summary>
 /// The replication mappings a Build model refers to (<c>replication: &lt;sync project&gt;/&lt;replication&gt;/&lt;mapping&gt;</c>), found in the same draft as the Build project: the workspace file at the root of the
@@ -87,6 +88,6 @@ public static class WorkspaceReplications
         if (first.Columns.Count == 0)
             return (null, $"The mapping `{reference}` has no cached columns: run the Sync project's describe of its source and refresh the mapping's column cache, then check again.");
         return (new WorkspaceMappingTarget(project, PackageArtifacts.NameOf(project), replication, mapping, [.. targets.Select(t => t.Slot).Distinct(StringComparer.Ordinal)], first.Engine, first.Schema, first.Table,
-            first.Columns, first.Key), null);
+            first.Columns, first.Key, task.Scheduling.Mode == ScheduleMode.Continuous), null);
     }
 }

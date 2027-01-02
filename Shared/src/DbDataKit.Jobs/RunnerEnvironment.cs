@@ -26,6 +26,9 @@ public sealed class RunnerEnvironment(StateDatabase database, string package, st
     /// <summary>Starts a task of another package and waits for its end (package, task, inputs), for a run in this process; null: such a run starts no task.</summary>
     public Func<string, string, IReadOnlyDictionary<string, string>, CancellationToken, Task<DbDataKit.Jobs.Api.StartedRun>>? TaskStarts { get; init; }
 
+    /// <summary>Why <see cref="TaskStarts"/> would refuse a start (package, task, inputs), or null when it would make it; null: every start is allowed.</summary>
+    public Func<string, string, IReadOnlyDictionary<string, string>, string?>? TaskStartRefusals { get; init; }
+
     /// <summary>The caps of step results (<c>step.max_result_bytes</c>) and streams.</summary>
     public StepOptions? Steps { get; init; }
 
