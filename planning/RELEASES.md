@@ -1123,17 +1123,4 @@ started these foundational tasks of phases 1 and 2, and phase 3's tasks (the key
 
 ## Proposed decisions
 
-### RELEASES-P2: A source with no position loads in the pass itself, without a Bulk Load batch (awaiting the owner)
-
-Ana's replication `pos` reads with SQL Server change tracking and its mapping `orders` has two shops, `store_east` and `store_west`, with
-`sourceColumn: {name: store_id}`. For a mapping of one source, the first pass captures a position and queues a Bulk Load batch of the whole
-mapping; the mapping is held as loading until the batch ends, and the Bulk Load tab shows the batch. That batch and the position waiting on it
-are kept per mapping, for one source. So for a mapping with a source column, a source with no position loads in the Primary pass itself: the
-pass captures its position, reads its rows with the Bulk Load reader (`BatchReload` by default), writes them, and keeps the captured position
-as that source's watermark. When Ana adds a third shop later, the next pass loads it this way while the two others read their changes
-(`DbDataSync/docs/replication-concepts.md`, "Many sources into one table").
-
-- Option A (recommended, built): the load in the pass, as above. It needs no change to the batch records and works for every reader. Its cost
-  is that a large first load runs as one pass, with no segments and no progress on the Bulk Load tab.
-- Option B: a Bulk Load batch per source. `DrainBulkLoads` and the batch record hold a position per source, the mapping is held only for the
-  source that is loading, and the Bulk Load tab shows each source's batch. About a task of size M more.
+None.
