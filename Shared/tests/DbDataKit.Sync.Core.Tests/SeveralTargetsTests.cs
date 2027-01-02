@@ -53,7 +53,7 @@ public sealed class SeveralTargetsTests : IDisposable
     };
 
     // the connections as a run opens them: each names a database of its own name
-    private static ConnectionConfig Connection(string name) => new() { Name = name, DriverType = DriverIds.Postgres, Database = name };
+    private static ConnectionConfig Connection(string name) => new() { Name = name, DriverType = DriverIds.Postgres, Database = name, AuthMode = AuthMode.SqlAuth };
 
     private Exception? Save(TableMappingConfig mapping) => Record.Exception(() => _config.SaveTableMapping("shop", mapping, Author));
 
