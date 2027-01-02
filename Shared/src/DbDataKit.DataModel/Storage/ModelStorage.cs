@@ -4,18 +4,16 @@ using System.Text;
 using DbDataKit.Dialect;
 using DbDataKit.Schema;
 using DbDataKit.Schema.Ddl;
+using DbDataKit.Schema.Planning;
 
 namespace DbDataKit.DataModel.Storage;
-
-/// <summary>One statement of a storage plan: what it makes and the text to run.</summary>
-public sealed record StorageStatement(string Object, string Description, string Text);
 
 /// <summary>
 /// What it takes to store a model on an engine: a schema named like the model, a table for each entity, a primary key, unique constraints and the foreign keys the model's references imply. <see cref="Tables"/> are
 /// the qualified names (<c>sales_territories.territory</c>); <see cref="Notes"/> say where the engine's type is not the model's exactly, and which references are left to the write rules.
 /// </summary>
 /// <summary>The statements that store a model, and <paramref name="TableColumns"/>: the columns each table has in the plan, by table name (the entities and the audit table), in the engine's own types: what a migration compares the live tables with.</summary>
-public sealed record StoragePlan(string Engine, string Schema, IReadOnlyList<StorageStatement> Statements, IReadOnlyList<string> Tables, IReadOnlyList<string> Notes, IReadOnlyDictionary<string, IReadOnlyList<DbDataKit.Schema.Ddl.NativeColumn>>? TableColumns = null);
+public sealed record StoragePlan(string Engine, string Schema, IReadOnlyList<StructureStep> Statements, IReadOnlyList<string> Tables, IReadOnlyList<string> Notes, IReadOnlyDictionary<string, IReadOnlyList<DbDataKit.Schema.Ddl.NativeColumn>>? TableColumns = null);
 
 /// <summary>A column of a table as the catalog reports it.</summary>
 public sealed record LiveColumn(string Table, string Column, bool Nullable);
@@ -24,13 +22,21 @@ public sealed record LiveColumn(string Table, string Column, bool Nullable);
 /// What it takes to bring an instance's tables up to the model without removing or changing anything (plan 26, Z13; "expand" of expand-then-contract): the statements, the things that need a planned change of their own
 /// (<see cref="Blocked"/>), and what was noticed. Nothing is dropped, narrowed or retyped here.
 /// </summary>
-public sealed record ExpandPlan(string Schema, IReadOnlyList<StorageStatement> Statements, IReadOnlyList<string> Blocked, IReadOnlyList<string> Notes)
+public sealed record ExpandPlan(string Schema, IReadOnlyList<StructureStep> Statements, IReadOnlyList<string> Blocked, IReadOnlyList<string> Notes)
 {
     public bool UpToDate => Statements.Count == 0 && Blocked.Count == 0;
 }
 
-/// <summary>One step of the contract of an instance's tables: <paramref name="Description"/> (<c>drop column territory.note</c>, <c>make territory.region required</c>), the text to run, and for a column that becomes required the count of rows that have no value (<paramref name="NullCheck"/>), which must be zero.</summary>
-public sealed record ContractStep(string Object, string Description, string Text, string? NullCheck = null, string? Table = null, string? DroppedColumn = null);
+/// <summary>
+/// One step of the contract of an instance's tables: <paramref name="Step"/> is what it does (<c>drop column territory.note</c>, <c>make territory.region required</c>), the text to run and its risk. A column that becomes required has the count of rows that have no value (<paramref name="NullCheck"/>),
+/// which must be zero; a column that is dropped is named in <paramref name="Table"/> and <paramref name="DroppedColumn"/>.
+/// </summary>
+public sealed record ContractStep(StructureStep Step, string? NullCheck = null, string? Table = null, string? DroppedColumn = null)
+{
+    public string Object => Step.Object;
+    public string Description => Step.Description;
+    public string Text => Step.Text;
+}
 
 /// <summary>
 /// What the contract step of expand-then-contract does to an instance's tables (plan 26 Z13b; plan 21 decision 4): the columns the model no longer has are dropped, the columns it requires and the table keeps nullable are made required.
@@ -98,13 +104,13 @@ public static class ModelStorage
         schema ??= model.Name;
         var shared = model.Instances == InstanceMode.Column;
         string[] Keyed(IEnumerable<string> names) => shared ? [InstanceColumn, .. names] : [.. names];
-        var statements = new List<StorageStatement>();
+        var statements = new List<StructureStep>();
         var notes = new List<string>();
         var tableColumns = new Dictionary<string, IReadOnlyList<NativeColumn>>();
         var declarations = new Dictionary<(string Entity, string Attribute), string>();
 
-        statements.Add(new(schema, $"create schema {schema}", ddl.CreateSchema(schema)));
-        var constraints = new List<StorageStatement>();
+        statements.Add(Created(schema, $"create schema {schema}", ddl.CreateSchema(schema), "a new schema"));
+        var constraints = new List<StructureStep>();
         foreach (var entity in model.Entities)
         {
             if (entity.Key.Count == 0) throw new StorageException($"Entity `{entity.Name}` has no key, and a table of the store has one.");
@@ -131,20 +137,20 @@ public static class ModelStorage
                 columns.Add(new NativeColumn(ValidToColumn, instant, null, true, new ColumnShape(ValidToColumn, instantType, null, null, null, true, null)));
             }
             tableColumns[entity.Name] = columns;
-            statements.Add(new($"{schema}.{entity.Name}", $"create table {schema}.{entity.Name}", ddl.CreateTable(schema, entity.Name, columns)));
+            statements.Add(Created($"{schema}.{entity.Name}", $"create table {schema}.{entity.Name}", ddl.CreateTable(schema, entity.Name, columns), NewTable));
             if (dated)
             {
                 // each version is a row, so the key alone is not the primary key: the key and when the version starts are; one version of a key is open at a time, and a unique value is unique among the open ones
-                constraints.Add(new($"{schema}.{entity.Name}", $"primary key of {schema}.{entity.Name}", ddl.AddPrimaryKey(schema, entity.Name, Name("pk", entity.Name), Keyed([.. entity.Key, ValidFromColumn]))));
-                constraints.Add(new($"{schema}.{entity.Name}", $"one open version of each key of {schema}.{entity.Name}", ddl.CreateUniqueIndexWhere(schema, entity.Name, Name("ux", entity.Name, "open"), Keyed(entity.Key), $"{dialect.Quote(ValidToColumn)} IS NULL")));
+                constraints.Add(Created($"{schema}.{entity.Name}", $"primary key of {schema}.{entity.Name}", ddl.AddPrimaryKey(schema, entity.Name, Name("pk", entity.Name), Keyed([.. entity.Key, ValidFromColumn])), OfNewTable));
+                constraints.Add(Created($"{schema}.{entity.Name}", $"one open version of each key of {schema}.{entity.Name}", ddl.CreateUniqueIndexWhere(schema, entity.Name, Name("ux", entity.Name, "open"), Keyed(entity.Key), $"{dialect.Quote(ValidToColumn)} IS NULL"), OfNewTable));
                 foreach (var unique in entity.Attributes.Where(a => a.Unique && !(entity.Key is [var only] && only == a.Name)))
-                    constraints.Add(new($"{schema}.{entity.Name}", $"unique {unique.Name} among the open versions of {schema}.{entity.Name}", ddl.CreateUniqueIndexWhere(schema, entity.Name, Name("ux", entity.Name, unique.Name), Keyed([unique.Name]), $"{dialect.Quote(ValidToColumn)} IS NULL")));
+                    constraints.Add(Created($"{schema}.{entity.Name}", $"unique {unique.Name} among the open versions of {schema}.{entity.Name}", ddl.CreateUniqueIndexWhere(schema, entity.Name, Name("ux", entity.Name, unique.Name), Keyed([unique.Name]), $"{dialect.Quote(ValidToColumn)} IS NULL"), OfNewTable));
             }
             else
             {
-                constraints.Add(new($"{schema}.{entity.Name}", $"primary key of {schema}.{entity.Name}", ddl.AddPrimaryKey(schema, entity.Name, Name("pk", entity.Name), Keyed(entity.Key))));
+                constraints.Add(Created($"{schema}.{entity.Name}", $"primary key of {schema}.{entity.Name}", ddl.AddPrimaryKey(schema, entity.Name, Name("pk", entity.Name), Keyed(entity.Key)), OfNewTable));
                 foreach (var unique in entity.Attributes.Where(a => a.Unique && !(entity.Key is [var only] && only == a.Name)))
-                    constraints.Add(new($"{schema}.{entity.Name}", $"unique {unique.Name} of {schema}.{entity.Name}", ddl.AddUnique(schema, entity.Name, Name("uq", entity.Name, unique.Name), Keyed([unique.Name]))));
+                    constraints.Add(Created($"{schema}.{entity.Name}", $"unique {unique.Name} of {schema}.{entity.Name}", ddl.AddUnique(schema, entity.Name, Name("uq", entity.Name, unique.Name), Keyed([unique.Name])), OfNewTable));
             }
         }
 
@@ -155,9 +161,9 @@ public static class ModelStorage
             return new NativeColumn(c.Name, declaration, null, c.Nullable, new ColumnShape(c.Name, declaration.Split('(')[0], c.Type.Kind == CanonicalKind.String ? c.Type.Length ?? -1 : null, null, null, c.Nullable, null));
         }).ToList();
         tableColumns[AuditTable] = auditColumns;
-        statements.Add(new($"{schema}.{AuditTable}", $"create table {schema}.{AuditTable}", ddl.CreateTable(schema, AuditTable, auditColumns)));
-        constraints.Add(new($"{schema}.{AuditTable}", $"primary key of {schema}.{AuditTable}", ddl.AddPrimaryKey(schema, AuditTable, "pk__audit", ["audit_id"])));
-        constraints.Add(new($"{schema}.{AuditTable}", $"index of {schema}.{AuditTable}", ddl.CreateIndex(schema, AuditTable, new IndexSpec("ix__audit_entity_at", false, Keyed(["entity", "at"]), []))));
+        statements.Add(Created($"{schema}.{AuditTable}", $"create table {schema}.{AuditTable}", ddl.CreateTable(schema, AuditTable, auditColumns), NewTable));
+        constraints.Add(Created($"{schema}.{AuditTable}", $"primary key of {schema}.{AuditTable}", ddl.AddPrimaryKey(schema, AuditTable, "pk__audit", ["audit_id"]), OfNewTable));
+        constraints.Add(Created($"{schema}.{AuditTable}", $"index of {schema}.{AuditTable}", ddl.CreateIndex(schema, AuditTable, new IndexSpec("ix__audit_entity_at", false, Keyed(["entity", "at"]), [])), OfNewTable));
 
         foreach (var entity in model.Entities)
             foreach (var attribute in entity.Attributes.Where(a => a.References is not null))
@@ -182,12 +188,18 @@ public static class ModelStorage
                 var targetAttribute = reference.Attribute ?? target.Key[0];
                 if (declarations[(entity.Name, attribute.Name)] != declarations[(target.Name, targetAttribute)])
                     throw new StorageException($"`{entity.Name}.{attribute.Name}` is `{attribute.Type}` and points at `{target.Name}.{targetAttribute}`, which is `{target.Attribute(targetAttribute)!.Type}`: a reference needs the same type at both ends.");
-                constraints.Add(new($"{schema}.{entity.Name}", $"foreign key {attribute.Name} of {schema}.{entity.Name}",
-                    ddl.AddForeignKey(schema, entity.Name, Name("fk", entity.Name, attribute.Name), [attribute.Name], schema, target.Name, [targetAttribute])));
+                constraints.Add(Created($"{schema}.{entity.Name}", $"foreign key {attribute.Name} of {schema}.{entity.Name}",
+                    ddl.AddForeignKey(schema, entity.Name, Name("fk", entity.Name, attribute.Name), [attribute.Name], schema, target.Name, [targetAttribute]), OfNewTable));
             }
         statements.AddRange(constraints);
         return new StoragePlan(engine, schema, statements, [.. model.Entities.Select(e => $"{schema}.{e.Name}"), $"{schema}.{AuditTable}"], notes, tableColumns);
     }
+
+    private const string NewTable = "a new table";
+    private const string OfNewTable = "a key, constraint or index of a new table";
+
+    /// <summary>A step that only adds something: safe, because nothing that holds data changes.</summary>
+    internal static StructureStep Created(string obj, string description, string text, string reason) => new(false, obj, description, text, RiskClass.Safe, [reason]);
 
     private static NativeColumn InstanceNative(ISqlDialect dialect)
     {
@@ -236,7 +248,7 @@ public static class ModelStorage
         schema ??= model.Name;
         var full = Plan(model, engine, schema);
         var ddl = DdlFor(engine);
-        var statements = new List<StorageStatement>();
+        var statements = new List<StructureStep>();
         var blocked = new List<string>();
         var notes = new List<string>();
         var liveTables = live.GroupBy(c => c.Table, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(c => c.Column).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
@@ -258,7 +270,7 @@ public static class ModelStorage
                     blocked.Add($"`{table}` has no `{column.Name}`, which is part of how the model now keeps its rows (history or instances). That changes the keys of a table that holds rows: it is a planned change of its own, not an addition.");
                     continue;
                 }
-                statements.Add(new($"{schema}.{table}", $"add column {table}.{column.Name}", ddl.AddColumn(schema, table, column with { Nullable = true })));
+                statements.Add(Created($"{schema}.{table}", $"add column {table}.{column.Name}", ddl.AddColumn(schema, table, column with { Nullable = true }), "a nullable column, so the rows that exist stay as they are"));
                 if (!column.Nullable) notes.Add($"`{table}.{column.Name}` is required in the model; it is added as nullable because rows may exist. The writer requires it from now on; a later change makes the column NOT NULL once every row has a value.");
             }
             var wanted = columns.Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
@@ -293,11 +305,14 @@ public static class ModelStorage
             foreach (var extra in have.Keys.Where(c => !wanted.ContainsKey(c)).Order(StringComparer.Ordinal))
             {
                 if (structural.Contains(extra)) { blocked.Add($"`{table}.{extra}` is how the table keeps its rows (history or instances) and the model does not use it now. That changes the keys of a table that holds rows: a planned change of its own, not a contract step."); continue; }
-                steps.Add(new($"{schema}.{table}", $"drop column {table}.{extra}", ddl.DropColumn(schema, table, extra), Table: table, DroppedColumn: extra));
+                steps.Add(new(new StructureStep(false, $"{schema}.{table}", $"drop column {table}.{extra}", ddl.DropColumn(schema, table, extra), RiskClass.Destructive, ["the model no longer has the column; its values are lost"]),
+                    Table: table, DroppedColumn: extra));
             }
             foreach (var column in columns.Where(c => !c.Nullable && have.TryGetValue(c.Name, out var nullable) && nullable && !structural.Contains(c.Name)))
-                steps.Add(new($"{schema}.{table}", $"make {table}.{column.Name} required", ddl.AlterColumn(schema, table, column),
-                    $"SELECT COUNT(*) FROM {ddl.Qualified(schema, table)} WHERE {ddl.Quote(column.Name)} IS NULL"));
+            {
+                var nullCheck = $"SELECT COUNT(*) FROM {ddl.Qualified(schema, table)} WHERE {ddl.Quote(column.Name)} IS NULL";
+                steps.Add(new(new StructureStep(false, $"{schema}.{table}", $"make {table}.{column.Name} required", ddl.AlterColumn(schema, table, column), RiskClass.Risky, [$"every row must have a value, and this check must count none: {nullCheck}"]), nullCheck));
+            }
         }
         foreach (var table in liveTables.Keys.Where(t => !full.TableColumns!.ContainsKey(t) && t != DraftStorage.Table).Order(StringComparer.Ordinal))
             notes.Add($"`{table}` is in the schema and not in the model; it is left in place.");
