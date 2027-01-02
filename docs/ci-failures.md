@@ -80,4 +80,4 @@ asks:
 
 | First seen | Job | Likely cause | Who fixes it | Fix |
 | --- | --- | --- | --- | --- |
-| 2027-01-01 | `build-conformance / conformance-full` on `test` ([run 53204950482](https://github.com/DbDataSync/DbDataKit/actions/runs/53204950482/job/164760383822)) | testenv pulled a Docker Hub image through `mirror.gcr.io`, which answered `Quota exceeded for quota metric 'Read requests to external upstream hosts per organization per host'`; a pull has no retry or fallback to Docker Hub | a worker (ci-mirror-quota) | testenv retries a mirror pull refused for quota and then pulls that image from `docker.io` |
+| 2027-01-01 | `build-conformance / conformance-full` on `test` ([run 53204950482](https://github.com/DbDataSync/DbDataKit/actions/runs/53204950482/job/164760383822)) | testenv pulled a Docker Hub image through `mirror.gcr.io`, which answered `Quota exceeded for quota metric 'Read requests to external upstream hosts per organization per host'`; a pull has no retry or fallback to Docker Hub | `backup/ci-mirror-quota` | none yet |

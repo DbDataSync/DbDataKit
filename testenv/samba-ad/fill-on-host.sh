@@ -9,6 +9,7 @@ root="$(cd "$here/../.." && pwd)"
 base="${DBDATAKIT_TEST_SAMBA_AD_BASE:-${DBDATAKIT_TEST_DOCKER_HUB:-mirror.gcr.io}/library/ubuntu:24.04}"
 dir="$root/.apt-archives/samba-ad"
 packages="$(sed -n 's/^ARG APT_PACKAGES="\(.*\)"$/\1/p' "$here/Dockerfile")"
+base="$("$here/../images.sh" "$base")"
 here_release="$(. /etc/os-release && printf '%s-%s-%s' "$ID" "${VERSION_CODENAME:-$VERSION_ID}" "$(dpkg --print-architecture)")"
 image_release="$(docker run --rm "$base" sh -c '. /etc/os-release && printf "%s-%s-%s" "$ID" "${VERSION_CODENAME:-$VERSION_ID}" "$(dpkg --print-architecture)"')"
 [ "$here_release" = "$image_release" ] || { echo "fill-on-host: this machine is $here_release, the image's base is $image_release" >&2; exit 1; }
