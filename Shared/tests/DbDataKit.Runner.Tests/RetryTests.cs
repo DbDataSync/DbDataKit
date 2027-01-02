@@ -124,7 +124,7 @@ public sealed class RetryTests
         Assert.Equal([1, 2, 3], requests.Select(r => r.Attempt));
         Assert.Single(requests.Select(r => r.Chain).Distinct());            // one chain: steps and units are reused
         Assert.Equal(3, requests.Select(r => r.RunId).Distinct().Count());  // a run record of its own each
-        var runs = h.Runs.Read(new RunQuery(Service, "pkg/prod/flaky")).OrderBy(r => r.Attempt).ToList();
+        var runs = h.Runs.Read(new RunQuery(Service, Package: "pkg", Channel: "prod", Task: "flaky")).OrderBy(r => r.Attempt).ToList();
         Assert.Equal([1, 2, 3], runs.Select(r => r.Attempt));
         Assert.Equal([RunOutcome.Failed, RunOutcome.Failed, RunOutcome.Succeeded], runs.Select(r => r.Run.Outcome));
         Assert.Empty(h.Queue.ListInFlight(h.Owner()));
@@ -161,7 +161,7 @@ public sealed class RetryTests
         await Tick(scheduler);
 
         Assert.Single(runner.Requests);
-        Assert.Equal(RunOutcome.Stopped, h.Runs.LastRun("pkg/prod/flaky")!.Run.Outcome);
+        Assert.Equal(RunOutcome.Stopped, h.LastRun("flaky")!.Run.Outcome);
         Assert.Empty(h.Queue.ListInFlight(h.Owner()));
     }
 

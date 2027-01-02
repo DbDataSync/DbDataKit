@@ -96,7 +96,7 @@ public sealed class TaskStartTests : IDisposable
 
     private static string Text(ExecutorHarness h, Guid run) => string.Join("\n", h.Log(run).Select(l => l.Message));
 
-    private static StoredRun OnlyRunOf(ExecutorHarness h, string task) => Assert.Single(h.Runs.Read(new RunQuery("runner", $"{Sync}/{ExecutorHarness.Channel}/{task}")));
+    private static StoredRun OnlyRunOf(ExecutorHarness h, string task) => Assert.Single(h.Runs.Read(new RunQuery("runner", Package: $"{Sync}", Channel: $"{ExecutorHarness.Channel}", Task: $"{task}")));
 
     [Theory, MemberData(nameof(Engines))]
     public async Task A_run_starts_the_replication_task_its_package_reads_a_mapping_of_and_gets_its_outcome_and_the_started_run_names_it(string engine)

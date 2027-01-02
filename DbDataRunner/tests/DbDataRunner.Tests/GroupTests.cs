@@ -84,9 +84,9 @@ public sealed class GroupTests
         // the first runner goes silent (a stopped process, a cut network): its task goes on, the lease is not renewed
         one.Engine.SuspendHeartbeats = true;
         var runs = new RunStore(two.State, RunnerState.EngineService);
-        await two.WaitAsync(() => System.Threading.Tasks.Task.FromResult(runs.Read(new RunQuery(RunnerState.EngineService, "sample/dev/waits", Package: "sample", Channel: "dev")).Any(r => r.Attempt == 2 && r.Run.Outcome == RunOutcome.Running) ? "taken" : null),
+        await two.WaitAsync(() => System.Threading.Tasks.Task.FromResult(runs.Read(new RunQuery(RunnerState.EngineService, Package: "sample", Channel: "dev", Task: "waits")).Any(r => r.Attempt == 2 && r.Run.Outcome == RunOutcome.Running) ? "taken" : null),
             "the second runner to take the item once the lease ran out", 60);
-        var taken = runs.Read(new RunQuery(RunnerState.EngineService, "sample/dev/waits", Package: "sample", Channel: "dev")).Single(r => r.Attempt == 2);
+        var taken = runs.Read(new RunQuery(RunnerState.EngineService, Package: "sample", Channel: "dev", Task: "waits")).Single(r => r.Attempt == 2);
         Assert.Equal(RunOutcome.Interrupted, runs.Get(firstRun)!.Run.Outcome);       // the dead run is marked, the same chain goes on
         await two.WaitAsync(async () => (await two.GetAsync("/api/v1/instances")).Body!["instances"]!.AsArray().Count == 1 ? "alone" : null, "the silent runner to lapse from the group view", 20);   // it is no longer live
 

@@ -136,10 +136,10 @@ public static class RunnerDeploymentLineage
             {
                 if (!int.TryParse(stored.PackageVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var version)) continue;
                 var runId = DeploymentIds.Run(groupInstance, stored.Id.ToString());
-                nodes[runId] = new LineageNode(runId, NodeKind.Job, stored.Run.JobId, false, new Dictionary<string, string>(StringComparer.Ordinal)
+                nodes[runId] = new LineageNode(runId, NodeKind.Job, stored.Label, false, new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     [DeploymentProperties.Type] = DeploymentTypes.Run, [DeploymentProperties.Name] = name, [DeploymentProperties.Version] = version.ToString(CultureInfo.InvariantCulture),
-                    [DeploymentProperties.Channel] = stored.Channel ?? "", [DeploymentProperties.Outcome] = stored.Run.Outcome.ToString(), [DeploymentProperties.StartedAt] = Time(stored.Run.Started), [DeploymentProperties.Task] = stored.Run.JobId,
+                    [DeploymentProperties.Channel] = stored.Channel ?? "", [DeploymentProperties.Outcome] = stored.Run.Outcome.ToString(), [DeploymentProperties.StartedAt] = Time(stored.Run.Started), [DeploymentProperties.Task] = stored.Label,
                 });
                 edges.Add(new LineageEdge(VersionNode(version), runId, EdgeKind.Runs, Granularity.Table, Confidence.Observed, stored.Channel));
             }

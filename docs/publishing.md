@@ -102,7 +102,13 @@ changes one row and leaves every version, serving pointer and event where it was
   projection the scheduler reads, the trigger cursors, the queued runs, a schedule's position and a pause (their owner is
   `<package>/<deployment key>`), the items a run claims from its own queue, the progress (checkpoints, state values, idempotency keys, inboxes,
   dead letters, step and unit results) and the task lineage. A run record carries the deployment key and the task, and keeps the channel's name
-  at the time it ran as a label, so a task's run history is read by deployment and a run list filtered by channel reads the name. The run that
+  at the time it ran as a label, so a task's run history is read by deployment and a run list filtered by channel reads the name. The run's job
+  id is `<package>/<deployment key>/<task>` (`TaskJobs.JobId`), so whatever groups runs by job (a failed-run alert, a job's health) keeps the
+  two deployments apart: with `sales-eu` and `sales-us` in `prod`, a failed `refresh` in each raises two alerts, `failed:sales/sales-eu/refresh`
+  and `failed:sales/sales-us/refresh`, and a good run in one recovers only its own. Where a person reads the job (an alert's message, `runs list`,
+  the deployment lineage) it is `sales/prod/refresh in deployment sales-eu`, or `sales/prod/refresh` in the channel's own deployment
+  (`StoredRun.Label`); the run API and `runs list --json` name a named deployment in `deployment` (null in the channel's own), and the Runner's
+  Runs page shows it beside the channel. The run that
   started a run (`parent_run_id`) stays on the run record. A Runner serves, for each channel in its `runner.yaml`, the channel's implicit
   deployment and every named deployment registered in it: with `sales-eu` and `sales-us` in `prod`, the task `refresh` of one package runs in
   both, each with its own checkpoint, run history and pause. Renaming a channel keeps all of it, because the key holds the channel's id. The
@@ -113,7 +119,9 @@ changes one row and leaves every version, serving pointer and event where it was
   start naming each module: every task starts with no checkpoint (check its first run, or set or rewind the checkpoint on the task's page), no
   task is scheduled until its version is activated again, and each trigger starts from the runs that end after that. Runs queued, schedules'
   positions and pauses kept under the old owner `<package>/<channel>` are no longer read: pause a task again where it should stay paused. The run
-  history stays; a run recorded before has no deployment and shows in the channel's run list but not in a task's history.
+  history stays; a run recorded before has no deployment and shows in the channel's run list but not in a task's history. Its job id is the old
+  `<package>/<channel>/<task>`, which the Runner no longer writes, so the failed-run alerts do not read it: an alert raised for such a run is told
+  as recovered once, and the task's next failed run raises it again under its deployment.
 - **Storage keys.** A Gateway's app instances and an app's stored values keep their own keys (`~` and the key), and an approval of trusted code
   belongs to no deployment; those pass through as they are, with no channel id.
 - **A group kept by channel name.** A group's state from a release that kept the definitions module by channel name is not converted. The

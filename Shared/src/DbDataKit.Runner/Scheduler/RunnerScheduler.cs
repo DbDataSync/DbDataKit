@@ -253,7 +253,8 @@ public sealed partial class RunnerScheduler : IDisposable
         var problems = new Dictionary<string, SchedulerProblem>(StringComparer.Ordinal);
         foreach (var place in Rows())
         {
-            var subject = $"{place.Row.Package}/{place.Channel}/{place.Row.Task}";
+            // one problem per row: the rows of two named deployments of a channel name the same task
+            var subject = TaskJobs.Label(place.Row.Package, place.Channel, place.Row.Task, place.Deployment);
             if (Parse(place) is { } task) served.Add(task);
             else
             {
