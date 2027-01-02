@@ -42,7 +42,7 @@ public sealed class RunnerPositions(ConfigRepository config, ChangeWatermarkStor
             // a mapping of several sources keeps a position for each source table
             foreach (var spec in mapping.Sources)
             {
-                var source = EndpointResolution.ResolveSource(task, spec);
+                var source = EndpointResolution.ResolveSource(task, spec, config.LoadConnection);
                 var dialect = (drivers.Get(config.LoadConnection(source.ConnectionName).DriverType) as IDialectProvider)?.Dialect
                     ?? throw new PositionHandOverException($"The driver of the connection '{source.ConnectionName}' names no SQL dialect.");
                 var key = WatermarkKey.Build(source, dialect);
@@ -73,7 +73,7 @@ public sealed class RunnerPositions(ConfigRepository config, ChangeWatermarkStor
             var mapping = config.LoadTableMapping(task.Name, name);
             foreach (var spec in mapping.Sources)
             {
-                var source = EndpointResolution.ResolveSource(task, spec);
+                var source = EndpointResolution.ResolveSource(task, spec, config.LoadConnection);
                 var dialect = (drivers.Get(config.LoadConnection(source.ConnectionName).DriverType) as IDialectProvider)?.Dialect
                     ?? throw new PositionHandOverException($"The driver of the connection '{source.ConnectionName}' names no SQL dialect.");
                 var key = WatermarkKey.Build(source, dialect);

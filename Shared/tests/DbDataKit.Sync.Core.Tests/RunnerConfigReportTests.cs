@@ -53,8 +53,8 @@ public sealed class RunnerConfigReportTests : IDisposable
         _config.SaveTableMapping("r", new TableMappingConfig
         {
             Name = "m",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Schema = "dbo", Table = "Orders" }],
-            Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Schema = "dbo", Table = "Orders" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Schema = "dbo", Table = "Orders" }],
+            Targets = [new TableSpec { ConnectionName = "tgt", Schema = "dbo", Table = "Orders" }],
             ColumnMappings = [new ColumnMapping { SourceColumn = "Id", TargetColumn = "Id" }],
             Notes = notes,
         }, Author);

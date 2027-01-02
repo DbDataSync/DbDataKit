@@ -105,10 +105,8 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
             endpoints:
               source:
                 connectionName: src
-                database: {h.SourceDatabase}
               target:
                 connectionName: tgt
-                database: {h.TargetDatabase}
 
             """);
         // the version is built from a mapping without a filter

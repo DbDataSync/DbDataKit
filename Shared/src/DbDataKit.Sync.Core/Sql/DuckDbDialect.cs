@@ -48,11 +48,8 @@ public sealed class DuckDbDialect : SqlDialect
     /// so a mismatch against the one the connection string opened proves nothing.
     /// </para>
     /// <para>
-    /// The second is that a query-first source has no database to name in the first place — the rows
-    /// come from whatever the query's scanners reach. Config still requires the field
-    /// (<c>EndpointResolution.Resolve</c> rejects a mapping whose source database is blank), so it
-    /// carries a label rather than a fact, and rejecting a working configuration over the wording of
-    /// a label would be this dialect enforcing a rule nothing above it means.
+    /// The second is that a DuckDB table is not qualified by a database: the connection is a file, and <c>TableRef.Database</c> is empty
+    /// (<c>ConnectionConfig.TableDatabase</c>).
     /// </para>
     /// </summary>
     public override Task UseDatabaseAsync(

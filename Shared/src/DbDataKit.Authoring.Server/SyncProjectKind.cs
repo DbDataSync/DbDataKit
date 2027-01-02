@@ -54,8 +54,8 @@ public sealed partial class SyncProjectKind(SyncPackageSettings? settings = null
             "bulkLoad:", "  reader:", "    kind: BatchReload", "    options: {}", "endpoints: {}", "scripts: {}", "hooks: {}", "provisioning: {}",
             "reconcile:", "  afterChange:", "    mode: none", "  deleteGuard:", "    mode: ratio", "    maxRatio: 0.5", "segmentingStrategies: []", "");
         var mapping = string.Join("\n",
-            "schemaVersion: 1", "name: orders", "sources:", "- allowSubquery: true", "  connectionName: source-db", "  database: App", "  schema: dbo", "  table: Orders",
-            "targets:", "- connectionName: target-db", "  database: dw", "  schema: public", "  table: orders",
+            "schemaVersion: 1", "name: orders", "sources:", "- allowSubquery: true", "  connectionName: source-db", "  schema: dbo", "  table: Orders",
+            "targets:", "- connectionName: target-db", "  schema: public", "  table: orders",
             "columnMappings: []", "relationships: []", "scripts: {}", "hooks: {}", "provisioning: {}", "verification: []", "defaultSegmenting: []", "primaryKey: []",
             "sourceColumns:", "- name: id", "  nativeType: bigint", "  isPrimaryKey: true", "  keyOrdinal: 1", "targetColumns:", "- name: id", "  nativeType: bigint", "  isPrimaryKey: true", "  keyOrdinal: 1", "relationshipColumns: {}", "");
         var readme = $"# {title ?? id}\n\nA replication set of Sync. `config/replications/<name>/task.yaml` is a replication, `table-mappings/` its mappings (with the cache of the columns they read and write), `config/connections/` the connections by reference:\n"

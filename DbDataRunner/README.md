@@ -346,10 +346,9 @@ file names: the bound connection's engine, address, timeouts and properties (ove
 one; a bound connection in Sync's own form says TLS in its properties, which are read as the file's are. The file adds only what is Sync's own: the
 driver, scripts, hooks, segment order and test query. A timeout the bound connection leaves out is Sync's default (30 seconds to connect, 30 minutes
 for a command), not the shorter one of a query. The shared providers (`DbDataKit.Connections.*`) compose the connection string and make the
-connection, as they do for every Sync connection, and the engine keeps the password in the process's memory for the run. A table mapping names its
-database itself, so an endpoint whose database is the database of the definition's connection follows the binding: a mapping that writes `dw` on a
-connection whose database is `dw` writes `dw_test` when the slot is bound to a connection whose database is `dw_test`. An endpoint that names another
-database of the same server keeps it.
+connection, as they do for every Sync connection, and the engine keeps the password in the process's memory for the run. A table is always in its connection's
+database, so a channel that binds a connection to `dw_test` moves every table of that connection to `dw_test`, and no mapping can name its way back to
+`dw`. A connection bound by a `connection_string` is in the database the string names.
 
 A slot bound to a connection of another engine, one with no host and no connection string, or one that signs in any other way than a user and password, integrated sign-in or none (a token, for example) fails the run,
 naming the connection, the slot and the bound connection. A connection that no enabled replication uses has no slot, so `discover`, `describe` and

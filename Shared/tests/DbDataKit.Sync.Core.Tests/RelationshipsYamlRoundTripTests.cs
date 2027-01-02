@@ -51,8 +51,8 @@ public sealed class RelationshipsYamlRoundTripTests : IDisposable
     private static TableMappingConfig BaseMapping(string name = "m") => new()
     {
         Name = name,
-        Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "Orders" }],
-        Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "Orders" }],
+        Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "Orders" }],
+        Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "Orders" }],
     };
 
     [Fact]
@@ -175,12 +175,10 @@ public sealed class RelationshipsYamlRoundTripTests : IDisposable
             name: old
             sources:
             - connectionName: s
-              database: d
               schema: dbo
               table: Orders
             targets:
             - connectionName: t
-              database: d
               schema: dbo
               table: Orders
             columnMappings:

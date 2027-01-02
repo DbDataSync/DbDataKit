@@ -53,8 +53,8 @@ public sealed class NotesYamlRoundTripTests : IDisposable
     {
         Name = "m",
         Notes = notes,
-        Sources = [new SourceTableSpec { ConnectionName = "s", Database = "d", Schema = "dbo", Table = "T" }],
-        Targets = [new TableSpec { ConnectionName = "t", Database = "d", Schema = "dbo", Table = "T" }],
+        Sources = [new SourceTableSpec { ConnectionName = "s", Schema = "dbo", Table = "T" }],
+        Targets = [new TableSpec { ConnectionName = "t", Schema = "dbo", Table = "T" }],
     }, Author);
 
     [Fact]

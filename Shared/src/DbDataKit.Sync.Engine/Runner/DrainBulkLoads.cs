@@ -154,7 +154,7 @@ internal sealed class DrainBulkLoads(ConfigRepository config, IDrainQueue queue,
     {
         try
         {
-            return mapping.Targets.Count == 0 ? null : config.LoadConnection(EndpointResolution.ResolveTarget(task, mapping.Targets[0]).ConnectionName);
+            return mapping.Targets.Count == 0 ? null : config.LoadConnection(EndpointResolution.TargetConnectionName(task, mapping.Targets[0]));
         }
         catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException)
         {

@@ -35,7 +35,14 @@ function newer(path: string, raw: Raw, current: number): string | null {
 }
 
 const endpoint = (v: unknown): EndpointRef | null =>
-  (isMap(v) ? { ...v, connectionName: strOrNull(v.connectionName), database: strOrNull(v.database) } : null)
+  (isMap(v) ? { ...v, connectionName: strOrNull(v.connectionName) } : null)
+
+/** Why a file that still names a database is not shown: Sync refuses it, and a screen that saved it back would keep the line. */
+function namesDatabase(path: string, places: unknown[]): string | null {
+  return places.some((p) => isMap(p) && 'database' in p)
+    ? `${path} names a database. A table is always in its connection's database: open it in Files and remove the line; reach a table in another database through a connection of its own.`
+    : null
+}
 
 /** A replication's `task.yaml` as the screens edit it: Sync's defaults filled in where the file says nothing (enabled, 4 at once). */
 export function readTask(path: string, name: string, text: string): Read<ReplicationTaskConfig> {
@@ -48,6 +55,8 @@ export function readTask(path: string, name: string, text: string): Read<Replica
   const cp = isMap(raw.changeProcessing) ? raw.changeProcessing : {}
   const stage = (v: unknown) => (isMap(v) ? { ...v, kind: str(v.kind), options: options(v.options) } : { kind: '', options: {} })
   const endpoints = isMap(raw.endpoints) ? raw.endpoints : {}
+  const removed = namesDatabase(path, [endpoints.source, endpoints.target])
+  if (removed) return { value: null, problem: removed }
   return {
     value: {
       ...raw,
@@ -74,7 +83,7 @@ export function readTask(path: string, name: string, text: string): Read<Replica
   }
 }
 
-const tableSpec = (v: Raw): TableSpec => ({ ...v, connectionName: strOrNull(v.connectionName), database: strOrNull(v.database), schema: str(v.schema), table: str(v.table) })
+const tableSpec = (v: Raw): TableSpec => ({ ...v, connectionName: strOrNull(v.connectionName), schema: str(v.schema), table: str(v.table) })
 const sourceSpec = (v: Raw): SourceTableSpec => ({ ...tableSpec(v), filter: strOrNull(v.filter), query: typeof v.query === 'string' ? v.query : null })
 const maps = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isMap) : [])
 
@@ -85,6 +94,8 @@ export function readMapping(path: string, text: string): Read<TableMappingConfig
   const raw = read.value
   const too = newer(path, raw, SYNC_MAPPING_CURRENT)
   if (too) return { value: null, problem: too }
+  const removed = namesDatabase(path, [...maps(raw.sources), ...maps(raw.targets)])
+  if (removed) return { value: null, problem: removed }
   const fallback = /([^/]+)\.ya?ml$/i.exec(path)?.[1] ?? ''
   return {
     value: {
@@ -112,7 +123,8 @@ export function readConnection(path: string, text: string): Read<ConnectionView>
   const address = isMap(raw.address) ? raw.address : {}
   const sync = isMap(raw.extensions) && isMap(raw.extensions.sync) ? raw.extensions.sync : {}
   const scripts = isMap(sync.scripts) ? (sync.scripts as ConnectionView['scripts']) : {}
-  return { value: { name: str(raw.name, fallback), path, engine: str(raw.engine), database: strOrNull(address.database), scripts }, problem: null }
+  // a connection with no address (a connection string, or an ODBC proxy) names its database among Sync's own settings
+  return { value: { name: str(raw.name, fallback), path, engine: str(raw.engine), database: strOrNull(address.database ?? sync.database), scripts }, problem: null }
 }
 
 /** The manifests of the set's scripts (`config/scripts/<name>.yaml`), from the draft's paths. */

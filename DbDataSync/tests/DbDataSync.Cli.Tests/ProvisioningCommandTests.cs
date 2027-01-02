@@ -43,8 +43,8 @@ public sealed class ProvisioningCommandTests : IDisposable
         _config.SaveTableMapping(name, new TableMappingConfig
         {
             Name = "t1",
-            Sources = [new SourceTableSpec { ConnectionName = "src", Database = "App", Schema = "dbo", Table = "T1" }],
-            Targets = [new TableSpec { ConnectionName = "dwh", Database = "dw", Schema = "public", Table = "t1" }],
+            Sources = [new SourceTableSpec { ConnectionName = "src", Schema = "dbo", Table = "T1" }],
+            Targets = [new TableSpec { ConnectionName = "dwh", Schema = "public", Table = "t1" }],
             ColumnMappings = [new ColumnMapping { SourceColumn = "id", TargetColumn = "id" }, new ColumnMapping { SourceColumn = "name", TargetColumn = "name" }],
             PrimaryKey = ["id"],
             SourceColumns = [new CachedColumn("id", "bigint", false, true, false, 1), new CachedColumn("name", "nvarchar(50)", true, false, false)],

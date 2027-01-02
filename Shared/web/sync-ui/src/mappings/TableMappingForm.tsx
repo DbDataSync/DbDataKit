@@ -7,7 +7,7 @@ import { ScriptBindingsCard } from '../components/ScriptBindings'
 import { columnsOf, findTable, tablesIn, useCacheConnection, useColumns, useTables } from '../metadata'
 import { mappingPath, newMappingText } from '../model'
 import { ReconcileConfigCard, reconcileOf } from '../replication/ReconcileConfigCard'
-import { resolveSide } from '../resolveEndpoint'
+import { databaseOf, resolveSide } from '../resolveEndpoint'
 import { tableExists } from '../tableExists'
 import type { ColumnMapping, ColumnMetadata, ReconcileConfig, SourceTableSpec, TableMappingConfig, TableSpec } from '../types'
 import type { SyncDraft } from '../useSyncDraft'
@@ -28,11 +28,11 @@ import { MappingRowsPreview } from './MappingRowsPreview'
 import { NewestPreflight } from '../replication/NewestPreflight'
 import { QueryColumnsCard } from './QueryColumnsCard'
 
-const emptySource: SourceTableSpec = { connectionName: null, database: null, schema: '', table: '', filter: null, query: null }
-const emptyTarget: TableSpec = { connectionName: null, database: null, schema: '', table: '' }
+const emptySource: SourceTableSpec = { connectionName: null, schema: '', table: '', filter: null, query: null }
+const emptyTarget: TableSpec = { connectionName: null, schema: '', table: '' }
 
-/** Whether two specs name the same table: all four parts, since the same `dbo.Orders` on another database is another table. */
-const samePlace = (a: TableSpec, b: TableSpec) => a.connectionName === b.connectionName && a.database === b.database && a.schema === b.schema && a.table === b.table
+/** Whether two specs name the same table: all three parts, since the same `dbo.Orders` of another connection is another table. */
+const samePlace = (a: TableSpec, b: TableSpec) => a.connectionName === b.connectionName && a.schema === b.schema && a.table === b.table
 
 /** The pipeline overrides a mapping states, each null where it takes the replication's stage. */
 const overridesOf = (m: TableMappingConfig): PipelineOverrides => ({
@@ -67,8 +67,8 @@ export function TableMappingForm({ model, name, tab, base, afterRemove }: { mode
   const source = mapping?.sources[0] ?? emptySource
   const target = mapping?.targets[0] ?? emptyTarget
   const querySource = source.query !== null
-  const resolvedSource = resolveSide(task?.endpoints.source ?? null, source)
-  const resolvedTarget = resolveSide(task?.endpoints.target ?? null, target)
+  const resolvedSource = resolveSide(task?.endpoints.source ?? null, source, model.connections)
+  const resolvedTarget = resolveSide(task?.endpoints.target ?? null, target, model.connections)
   const sourceCache = useCacheConnection(resolvedSource.connectionName || undefined).data
   const targetCache = useCacheConnection(resolvedTarget.connectionName || undefined).data
   const targetTables = useTables(resolvedTarget.connectionName || undefined, resolvedTarget.database || undefined).data
@@ -101,8 +101,8 @@ export function TableMappingForm({ model, name, tab, base, afterRemove }: { mode
   /** A side changed: record its columns when its table moved, and follow the suggestion of the column mappings while they are untouched. */
   const setSides = (nextSource: SourceTableSpec, nextTarget: TableSpec) => {
     const next: TableMappingConfig = { ...mapping, sources: [nextSource, ...mapping.sources.slice(1)], targets: [nextTarget, ...mapping.targets.slice(1)] }
-    const rs = resolveSide(task?.endpoints.source ?? null, nextSource)
-    const rt = resolveSide(task?.endpoints.target ?? null, nextTarget)
+    const rs = resolveSide(task?.endpoints.source ?? null, nextSource, model.connections)
+    const rt = resolveSide(task?.endpoints.target ?? null, nextTarget, model.connections)
     const sCols = cachedColumns(sourceCache, rs)
     const tCols = cachedColumns(targetCache, rt)
     if (!samePlace(source, nextSource)) next.sourceColumns = sCols
@@ -344,7 +344,7 @@ export function NewMappingForm({ model, pathOf, cancelPath }: { model: SyncDraft
   const navigate = useNavigate()
   const source = model.task.value?.endpoints.source ?? null
   const cache = useCacheConnection(source?.connectionName ?? undefined)
-  const tables = cache.data ? tablesIn(cache.data, source?.database ?? undefined) : []
+  const tables = cache.data ? tablesIn(cache.data, databaseOf(model.connections, source?.connectionName ?? '') || undefined) : []
   const [name, setName] = useState('')
   const [touched, setTouched] = useState(false)
   const [picked, setPicked] = useState(-1)
