@@ -110,7 +110,7 @@ public sealed class DefinitionStoreTests : IDisposable
         Assert.Equal(["crm"], other.CurrentOfKind("app").Select(d => d.Name));
     }
 
-    /// <summary>Plan 21 CH06: a question about every channel (the contract guard) lists the channels a kind is served in, production first.</summary>
+    /// <summary>A question about every channel (the compatibility check) lists the channels a kind is served in, production first.</summary>
     [Fact]
     public void The_channels_a_kind_is_served_in_are_listed_production_first_and_a_retired_one_is_gone()
     {

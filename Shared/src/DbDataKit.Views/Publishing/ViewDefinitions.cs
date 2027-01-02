@@ -88,9 +88,16 @@ public static partial class ViewDefinitions
         return root is YamlMapping { } map && map.Get(ViewsFormat.HeaderKey) is YamlScalar s ? ViewsFormat.NumberOf(s.Value) : null;
     }
 
-    /// <summary>The models a document's widgets query, in document order, once each.</summary>
+    /// <summary>The semantic models a document's widgets query, in document order, once each; the Store model of a <c>store</c> query is not one (<see cref="EntityModels"/>).</summary>
     public static IReadOnlyList<string> Models(ViewDocument document) =>
-        [.. document.Widgets.Select(w => w.Query?.Model).Where(m => m is not null).Select(m => m!).Distinct(StringComparer.OrdinalIgnoreCase)];
+        [.. document.Widgets.Where(w => w.Query?.Form != StoreForm).Select(w => w.Query?.Model).Where(m => m is not null).Select(m => m!).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>The Store models a document's <c>store</c> queries read, in document order, once each.</summary>
+    public static IReadOnlyList<string> EntityModels(ViewDocument document) =>
+        [.. document.Widgets.Where(w => w.Query?.Form == StoreForm).Select(w => w.Query?.Model).Where(m => m is not null).Select(m => m!).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    // the form of a query that reads a Store model
+    private const string StoreForm = "store";
 
     /// <summary>
     /// What a document's widgets read of each model, for its node of the dependency graph: each semantic model with the members its widgets ask for (the encoded fields, a group's levels, the attributes and measures its filters
@@ -138,7 +145,7 @@ public static partial class ViewDefinitions
                 case "semantic_sql":
                     Add(ModelKind, model.ToLowerInvariant(), null);
                     break;
-                case "store":
+                case StoreForm:
                 {
                     var store = query.Raw["store"];
                     var entity = Text(store?["entity"]);
@@ -175,14 +182,15 @@ public static partial class ViewDefinitions
     }
 
     /// <summary>
-    /// The <c>depends_on</c> of a document: <c>semantic-model:name@version</c> for each model its widgets query, at the version <paramref name="versionOf"/> gives (the one a channel serves, say). A model it has
-    /// no version for is written without one, which the validator refuses naming it. A document that does not load has no dependencies.
+    /// The <c>depends_on</c> of a document: <c>semantic-model:name@version</c> for each semantic model its widgets query, at the version <paramref name="versionOf"/> gives (the one a channel serves, say), and
+    /// <c>entity-model:name</c> for each Store model a <c>store</c> query reads. A semantic model it has no version for is written without one, which the validator refuses naming it. A document that does not load has no dependencies.
     /// </summary>
     public static IReadOnlyList<string> DependsOn(string kind, string name, string manifest, Func<string, int?> versionOf)
     {
         var loaded = ViewsLoader.Load(manifest, FileName(kind, name, manifest));
         if (loaded.Document is not { } document) return [];
-        return [.. Models(document).Select(m => versionOf(m) is { } v ? $"{ModelKind}:{m.ToLowerInvariant()}@{v}" : $"{ModelKind}:{m.ToLowerInvariant()}")];
+        return [.. Models(document).Select(m => versionOf(m) is { } v ? $"{ModelKind}:{m.ToLowerInvariant()}@{v}" : $"{ModelKind}:{m.ToLowerInvariant()}"),
+            .. EntityModels(document).Select(m => $"{DefinitionKindNames.EntityModel}:{m}")];
     }
 
     /// <summary>The model versions a version's <c>depends_on</c> pins, by lower-case name; an entry with no version is returned as 0.</summary>

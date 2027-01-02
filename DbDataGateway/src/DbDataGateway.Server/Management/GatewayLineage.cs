@@ -156,7 +156,8 @@ public static class GatewayLineageGraph
             var sources = new List<string>();
             foreach (var reference in consumer.Reads)
             {
-                var (kind, name) = reference.Split(':', 2) is [var k, var n] ? (k, n) : ("", reference);
+                // a dependency is written kind:name@version; the version does not change which node it is
+                var (kind, name) = reference.Split(':', 2) is [var k, var n] ? (k, n.Split('@')[0]) : ("", reference);
                 if (kind == DefinitionKindNames.SemanticModel && servedModels.TryGetValue(name, out var model)) sources.Add(model);
                 else if (kind == DefinitionKindNames.EntityModel && entityTables.TryGetValue(name, out var tables)) sources.AddRange(tables);
             }

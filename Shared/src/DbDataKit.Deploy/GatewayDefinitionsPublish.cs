@@ -148,8 +148,8 @@ public sealed partial class GatewayDefinitionsPublish(IDefinitionsLink link, str
             {
                 var text = File.ReadAllText(file);
                 var definition = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
-                var models = DbDataKit.Views.ViewDefinitions.DependsOn(kind, definition, text, _ => 0);
-                foreach (var model in models.Select(d => d.Split(':', 2)[1].Split('@')[0]).Where(m => !versions.ContainsKey(m)))
+                var models = DbDataKit.Views.ViewDefinitions.PinnedModels(DbDataKit.Views.ViewDefinitions.DependsOn(kind, definition, text, _ => 0)).Keys;
+                foreach (var model in models.Where(m => !versions.ContainsKey(m)))
                     versions[model] = (await ServedAsync(ModelKind, model, $"reading the model {model} the {kind} {definition} queries"))?.Active;
                 var dependsOn = DbDataKit.Views.ViewDefinitions.DependsOn(kind, definition, text, m => versions.GetValueOrDefault(m.ToLowerInvariant()));
                 var held = await ServedAsync(kind, definition, $"reading the {kind} {definition}");

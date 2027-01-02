@@ -39,7 +39,7 @@ function reportOf<T>(run: StagedRun): T | null {
 /** Whether a contract plan may be approved: it has steps and nothing blocks it. */
 export const canContract = (r: ContractReport | null): boolean => !!r && r.dryRun && r.steps.length > 0 && r.blocked.length === 0
 
-/** The allowances a person typed (comma or space separated): `<name>@<channel>` or `gateway:<name>`. */
+/** The allowances a person typed (comma or space separated): a node id, `<name>@<channel>`, a name, or `server:<name>`. */
 export const allowancesOf = (text: string): string[] => text.split(/[\s,]+/).map((a) => a.trim()).filter(Boolean)
 
 /** The models of a draft: the names of `models/<name>.yaml`, in order. */
