@@ -259,6 +259,9 @@ public sealed class ConsoleRelay(ConsoleInstances instances, IConsoleKeys keys, 
             if (guarded.Status != 0) return new((System.Net.HttpStatusCode)guarded.Status) { Content = System.Net.Http.Json.JsonContent.Create(guarded.Answer) };
             if (guarded.Body is { } sent) content = new StringContent(sent, System.Text.Encoding.UTF8, "application/json");
         }
+        if (product == ServerProducts.Gateway && method != HttpMethod.Get
+            && ConsoleCompatibility.ConfirmedGatewayBody(path, content is null ? null : await content.ReadAsStringAsync(ct)) is { } confirmedBody)
+            content = new StringContent(confirmedBody, System.Text.Encoding.UTF8, "application/json");
 
         var upload = method == HttpMethod.Put && path.StartsWith("api/v1/artifacts/", StringComparison.Ordinal);
         using var request = new HttpRequestMessage(method, new Uri(instance.Url, path));

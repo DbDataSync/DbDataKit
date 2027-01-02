@@ -2724,3 +2724,14 @@ Each item below used to get a message of its own naming what replaced it. It now
   never changes. What to do: add `signer.trust_domain` before setting the install up again if you want a name of your own.
 - **Changed: a Runner or a Gateway that joins with no group is in the group `main`**, the group its settings already default to, and the console
   lists it there. What to do: nothing.
+
+## A change to a served model that breaks what people saved is held until it is confirmed
+
+- **New: a Gateway holds a publish, activation, switch, rollback or retirement of a semantic or entity model that drops or retypes a member something uses.** It answers 409, code `compatibility`, with the published definitions that use it (`findings`) and the saved dashboards, reports and queries counted per member (`saved_readers`). The same call with `confirm_compatibility: true` goes ahead. What to do: a script that publishes or removes a model sends the confirmation when it means to break its readers.
+- **New: opening a saved dashboard, report or query says which member its model no longer has.**
+- **Changed: what was saved before this version is counted only after it is saved again.**
+
+## A Sync source that does not match its mapping
+
+- **New: a Sync table mapping takes `onMismatch` (`fail`, the default, or `skip`), and a column mapping takes `default` or `defaultNull`.** A source does not match when its table is not there or lacks a mapped column that has no default; `fail` stops the run naming the source and the column, and `skip` leaves that source out with a warning. A default fills a column for a source that lacks it. The set's preflight reports the same, and the mapping's page in the Workspace edits the keys (`DbDataSync/docs/replication-concepts.md`, "A source that does not match").
+- **Changed: a run reads a source's column list before it reads the source, and a mapped column that is not there ends the run with that message, not with the database's error.** What to do: nothing; to keep such a mapping running, give the column a default or set `onMismatch: skip`.

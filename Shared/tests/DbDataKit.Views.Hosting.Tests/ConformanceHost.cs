@@ -85,7 +85,7 @@ internal sealed class ConformanceHost : IServingQueries, IDisposable
 
     private sealed class Answer(RecordBatch batch, ServingProvenance provenance) : IServingAnswer
     {
-        public Schema Schema => batch.Schema;
+        public Apache.Arrow.Schema Schema => batch.Schema;
 
         public ServingProvenance Provenance { get; } = provenance;
 

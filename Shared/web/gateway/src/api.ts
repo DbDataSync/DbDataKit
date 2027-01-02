@@ -55,13 +55,13 @@ export const gatewayApi = {
       /** What the catalog says, for anyone who may query the model (viewer role; plan 14a SL12). */
       catalog: (name: string) => request<SemanticCatalogView>(`${v1}/semantic-models/${enc(name)}/catalog`),
       /** Serves an earlier version again (every version is kept); no version means the one before the current. */
-      rollback: (name: string, to?: number) => request<{ name: string; version: number; from_version: number }>(`${v1}/semantic-models/${enc(name)}/rollback`, { method: 'POST', body: JSON.stringify(to === undefined ? {} : { to_version: to }) }),
-      remove: (name: string) => request<{ name: string; removed: boolean }>(`${v1}/semantic-models/${enc(name)}`, { method: 'DELETE' }),
+      rollback: (name: string, to?: number, confirm?: boolean) => request<{ name: string; version: number; from_version: number }>(`${v1}/semantic-models/${enc(name)}/rollback`, { method: 'POST', body: JSON.stringify({ ...(to === undefined ? {} : { to_version: to }), ...(confirm ? { confirm_compatibility: true } : {}) }) }),
+      remove: (name: string, confirm?: boolean) => request<{ name: string; removed: boolean }>(`${v1}/semantic-models/${enc(name)}${confirm ? '?confirm_compatibility=true' : ''}`, { method: 'DELETE' }),
     },
     entity: {
       list: () => request<{ models: EntityModelRow[] }>(`${v1}/entity-models`).then((r) => r.models),
       read: (name: string) => request<EntityModelDetail>(`${v1}/entity-models/${enc(name)}`),
-      remove: (name: string) => request<{ name: string; removed?: boolean }>(`${v1}/entity-models/${enc(name)}`, { method: 'DELETE' }),
+      remove: (name: string, confirm?: boolean) => request<{ name: string; removed?: boolean }>(`${v1}/entity-models/${enc(name)}${confirm ? '?confirm_compatibility=true' : ''}`, { method: 'DELETE' }),
     },
   },
   /** A person's statements on the models (plan 14a SL14, SL15, SL23, SL24): run one as the person (the explorer's call: one function, so the REST listener of SL31 can replace it), the record of what they ran, replay one. */
