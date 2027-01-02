@@ -43,13 +43,15 @@ public sealed class WorkspaceReplicationReferenceTests : IDisposable
         Assert.Equal(["id"], model["columns"]!.AsArray().Select(c => (string)c!["name"]!));
         Assert.Equal("mapped", (string?)model["kind"]);
 
+        var compiled = engine.Compile(build, CancellationToken.None);                // the package holds the compiled plans, as a publish from the Workspace does
+        Assert.True(compiled.Exit == 0, compiled.Document);
         var package = Path.Combine(_root, "package");
         var packaged = engine.PackageForRunner(build, package, "dw", CancellationToken.None);
         Assert.True(packaged.Exit == 0, packaged.Document);
         var recorded = RecordedReplications.Parse(File.ReadAllText(Path.Combine(package, "files", RecordedReplications.Path)));
         var reference = Assert.Single(recorded.Mappings);
         Assert.Equal(("erp-sync/orders/orders", "erp-sync", "orders", "orders", "public", "orders"), (reference.Reference, reference.Package, reference.Replication, reference.Mapping, reference.Schema, reference.Table));
-        Assert.Equal(["target-db"], reference.TargetSlots);
+        Assert.Equal(["target_db"], reference.TargetSlots);
         Assert.Equal(["id"], reference.Columns.Select(c => c.Name));
 
         Write("dw/models/public/orders.yml", $"replication: erp-sync/orders/lines\nconnections: [{connection}]\n");

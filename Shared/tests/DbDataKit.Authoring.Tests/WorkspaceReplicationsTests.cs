@@ -35,7 +35,7 @@ public sealed class WorkspaceReplicationsTests : IDisposable
         var (target, problem) = WorkspaceReplications.Find(_root, "erp-sync", "orders", "orders");
         Assert.Null(problem);
         Assert.Equal(("erp-sync", "erp-sync", "public", "orders", "postgres"), (target!.Project, target.Package, target.Schema, target.Table, target.Engine));
-        Assert.Equal(["target-db"], target.Slots);
+        Assert.Equal(["target_db"], target.Slots);                          // the slot the connection target-db becomes
         Assert.Equal(["id"], target.Columns.Select(c => c.Name));
         Assert.False(target.Columns[0].Nullable);
         Assert.Equal(["id"], target.Key);
