@@ -34,7 +34,7 @@ internal static class InspectCommand
         {
             var (login, missing) = LoginSettings.FromEnvironment(connection, kind, env);
             var variable = LoginSettings.VariableName(connection.Name, kind);
-            if (login == null) { probes.Add(new(kind.ToString().ToLowerInvariant(), variable, false, null, null, null, null, null)); continue; }
+            if (login == null) { probes.Add(new(kind.ToString().ToLowerInvariant(), variable, false, null, null, null, connection.OdbcProxy is null ? null : missing?.Found, null)); continue; }
             Probe probe;
             try { probe = Task.Run(() => ProbeAsync(login, connection.Engine)).GetAwaiter().GetResult(); }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -47,6 +47,7 @@ internal static class InspectCommand
         foreach (var p in probes)
         {
             if (!p.Set && p.Kind == "write" && connection.ReadOnly) output.WriteLine($"  {p.Kind + " login",-13} none: the connection is readonly, so no write login is read");
+            else if (!p.Set && p.Problem != null) output.WriteLine($"  {p.Kind + " login",-13} none: {p.Problem}");
             else if (!p.Set) output.WriteLine($"  {p.Kind + " login",-13} {p.Variable}: not set{(p.Kind == "write" ? " (only a deploy, a refresh and the commands that record need it)" : "")}");
             else if (p.Connects == true)
                 output.WriteLine($"  {p.Kind + " login",-13} {p.Variable}: {p.User ?? "default user"} connects; {p.Server}{(p.CanCreateInDatabase is { } c ? (c ? "; may create tables in the database" : "; may NOT create tables in the database") : "")}");
@@ -100,7 +101,7 @@ internal static class InspectCommand
                 {
                     await using var read = await ReadSession.OpenAsync(readLogin!);
                     // a Flight SQL server answers with its metadata calls when it has them (then `information_schema`); an ODBC source whose dialect says `catalog: odbc`, with the driver's own catalog functions
-                    if (connection.Engine == EngineNames.FlightSql || (connection.Engine == EngineNames.Odbc && readLogin.Dialect.Catalog == CatalogStyle.Odbc)) return (await SourceCatalogReader.SchemasAsync(read, connection.Engine)).ToHashSet(StringComparer.Ordinal);
+                    if (connection.Engine == EngineNames.FlightSql || (connection.Engine == EngineNames.Odbc && read.CatalogFromSource)) return (await SourceCatalogReader.SchemasAsync(read, connection.Engine)).ToHashSet(StringComparer.Ordinal);
                     var rows = await read.QueryAsync(connection.Engine is EngineNames.Postgres or EngineNames.DuckDb or EngineNames.Odbc ? "SELECT schema_name FROM information_schema.schemata" : "SELECT name FROM sys.schemas");
                     return rows.Select(r => (string)r[0]!).ToHashSet(StringComparer.Ordinal);
                 }).GetAwaiter().GetResult();

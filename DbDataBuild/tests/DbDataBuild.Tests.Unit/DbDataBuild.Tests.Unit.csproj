@@ -35,7 +35,9 @@
     <ProjectReference Include="..\..\src\DbDataBuild.Tui\DbDataBuild.Tui.csproj" />
     <DbDataKitReference Include="Build.Models" />
     <ProjectReference Include="..\..\src\DbDataBuild.Cli\DbDataBuild.Cli.csproj" />
+    <ProjectReference Include="..\..\..\Shared\src\DbDataKit.Connectors\DbDataKit.Connectors.csproj" />   <!-- the fake Runner and proxy of a test open a DuckDB file through the connection API -->
     <DbDataKitReference Include="Build.Runner" />   <!-- the Runner tasks of a Build project -->
+    <DbDataKitReference Include="Jobs.Testing" />   <!-- runs a Build task in this process, with a function as its Runner -->
     <DbDataKitReference Include="Serving.Notify" />   <!-- the Gateway lineage client the contract guard tests hand the guard -->
     <DbDataKitReference Include="Build.Sql" />
     <DbDataKitReference Include="Build.Targets.DuckDb" />

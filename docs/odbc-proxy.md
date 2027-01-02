@@ -133,9 +133,10 @@ odbc_proxy:
   The hint says to remove the key and write `proxy: <name>`.
 - A Runner's task reads the connection as it reads any database (`IDatabaseConnection`), through its hosted connection. The Runner names the run to
   the proxy (`run:<id>`, which the proxy writes into its audit), and refuses a write before it leaves the Runner.
-- Sync, Build, the Store and the Gateway's data sources do not read or write through a proxy. They refuse the connection when they load it:
+- A Sync replication set and a Build project read such a source in a Runner task, where the Runner opens it
+  ([DbDataRunner](../DbDataRunner/README.md#how-a-build-projects-tasks-open-a-source-behind-the-odbc-proxy)). It is only a source there.
+- The Store and the Gateway's data sources do not read or write through a proxy. They refuse the connection when they load it:
   ``The connection 'sales-access' (file 'sales-access.yaml') is reached through an ODBC proxy (`odbc_proxy`), and this program accepts the database group only: it does not read from or write to a proxy source.``
-  A Sync replication whose source or target is such a connection does not start for that reason.
 
 ### How the Runner finds the proxy
 
