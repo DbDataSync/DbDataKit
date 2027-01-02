@@ -830,7 +830,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, wrong.Status);
         Assert.Contains("did not read a plan with the hash deadbeef", (string?)wrong.Body!["error"]);
 
-        // a server the console manages that does not answer may be a Gateway whose consumers read the column: the step is refused naming it, until the person allows it
+        // a server the console manages that does not answer may be a Gateway whose nodes read the column: the step is held naming it, until the person confirms it
         TestJoins.Listed(console.Services.GetRequiredService<ConsoleInstances>().Registry, new Uri("https://127.0.0.1:1"), "gateway-gone", "Gateway gone", DbDataKit.Trust.SuiteKinds.Gateway, ServerRole.Admin);
         // statements the plan did not report
         var other = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11", ["statements"] = "DROP TABLE territory" });
@@ -839,10 +839,10 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         var blocked = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11", ["statements"] = ContractStatements });
         Assert.Equal(HttpStatusCode.Conflict, blocked.Status);
         Assert.Contains("'Gateway gone'", (string?)blocked.Body!["error"]);
-        Assert.Contains("gateway:Gateway gone", (string?)blocked.Body["error"]);
+        Assert.Equal(("compatibility", "server:Gateway gone"), ((string?)blocked.Body["code"], (string?)Assert.Single(blocked.Body["confirm"]!.AsArray())));
         Assert.DoesNotContain(tasks.Requests, r => r.Task.Task == "contract" && !string.IsNullOrEmpty(r.Inputs.GetValueOrDefault("approve")));
 
-        var contracted = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11", ["statements"] = ContractStatements, ["allowConsumer"] = new JsonArray("gateway:Gateway gone") });
+        var contracted = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11", ["statements"] = ContractStatements, ["allowConsumer"] = new JsonArray("server:Gateway gone") });
         Assert.True(contracted.Status == HttpStatusCode.Accepted, contracted.Body?.ToJsonString());
         Assert.Equal(1, (int)contracted.Body!["checked"]!);
         var ran = await RunThroughConsoleAsync(deploy, (string)contracted.Body["run"]!["run_id"]!, "contract-report");
@@ -852,22 +852,49 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         // the runner gave the task the digest of the statements the person approved, which the console signed
         Assert.Equal(DbDataKit.Runner.RunnerProtocol.StatementsDigest(ContractStatements), asked.Inputs[DbDataKit.Runner.RunnerProtocol.ApprovedStatementsInput]);
         var allowances = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: ConsoleDeployRuns.AllowConsumerVerb));
-        Assert.Contains(allowances, a => a.Entry.ActorId == personId && a.Entry.Detail!.Contains("gateway:Gateway gone"));
+        Assert.Contains(allowances, a => a.Entry.ActorId == personId && a.Entry.Detail!.Contains("server:Gateway gone"));
+    }
+
+    /// <summary>
+    /// The Sync package <c>erp-copy</c> installed on the runner in <c>dev</c>, whose mapping <c>erp/orders</c> reads <c>region</c> of <c>sales.orders</c> through its slot <c>wh</c>, bound to the runner's connection <c>wh</c> (PostgreSQL on
+    /// <c>pg01</c>, database <c>dwh</c>), so the runner's lineage names the table <see cref="WarehouseOrders"/>.
+    /// </summary>
+    private void InstallReaderOfOrders()
+    {
+        runner.Catalog["wh"] = new DbDataKit.Connections.ConnectionDefinition { Name = "wh", Engine = EngineNames.Postgres, Address = new DbDataKit.Connections.AddressSpec { Host = "pg01", Database = "dwh" } };
+        var folder = Directory.CreateDirectory(Path.Combine(directory, "erp-copy")).FullName;
+        Directory.CreateDirectory(Path.Combine(folder, "files", "bin"));
+        Directory.CreateDirectory(Path.Combine(folder, "files", "lineage"));
+        File.WriteAllText(Path.Combine(folder, "files", "bin", "Copy.dll"), "a stand-in");
+        string Table(string table) => DbDataKit.Lineage.LineageIdentity.Dataset(DbDataKit.Lineage.PackageLineage.SlotConnection("wh", EngineNames.Postgres), table.Split('.')[0], table.Split('.')[1]).ToString();
+        var key = new DbDataKit.Lineage.PackageNodeKey("erp-copy", "sync-mapping", "erp/orders");
+        var node = new DbDataKit.Lineage.PackageNode(key, [new DbDataKit.Lineage.TableRead(Table("sales.orders"), ["order_id", "region"])],
+            [new DbDataKit.Lineage.TableWrite(Table("staging.orders"), [new DbDataKit.Lineage.WrittenColumn("order_id", "bigint"), new DbDataKit.Lineage.WrittenColumn("region", "text")], ["order_id"])], DbDataKit.Lineage.NodeReports.None);
+        var graph = new DbDataKit.Lineage.LineageGraph([new(Table("sales.orders"), DbDataKit.Lineage.NodeKind.Dataset, "sales.orders"), new(Table("staging.orders"), DbDataKit.Lineage.NodeKind.Dataset, "staging.orders")],
+            [new(Table("sales.orders"), Table("staging.orders"), DbDataKit.Lineage.EdgeKind.Replicates, DbDataKit.Lineage.Granularity.Table, DbDataKit.Lineage.Confidence.Derived, Node: key.Reference)]);
+        File.WriteAllBytes(Path.Combine(folder, "files", "lineage", "design.json"), DbDataKit.Lineage.PackageLineage.Bytes(DbDataKit.Lineage.PackageLineage.Write(graph, [node])));
+        File.WriteAllText(Path.Combine(folder, "package.yaml"), "schema: package/1\nname: erp-copy\nlaunch: { kind: assembly, assembly: bin/Copy.dll }\nbuilt_against: { dotnet: \"10.0\", jobs: \"1\", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: load\n    entry: { type: Copy.Load }\n    triggers:\n      - manual: true\n    connections:\n      - { name: wh, kind: postgres }\n");
+        DbDataKit.Runner.Api.RunnerPackageInstaller.Install(runner.State, Path.Combine(folder, "package.yaml"), Path.Combine(folder, "files"), "dev", "test");
+        runner.Publishing.Bind("erp-copy", "dev", new Dictionary<string, string> { ["wh"] = "wh" }, null, new DbDataKit.Runner.RunnerActor("test", "test", "command"));
     }
 
     [Fact]
-    public async Task A_plan_that_drops_a_column_a_linked_gateway_serves_is_refused_before_it_is_queued_naming_the_consumer_and_runs_once_allowed_by_name()
+    public async Task A_plan_that_drops_a_column_other_nodes_read_is_held_before_it_is_queued_naming_each_and_runs_once_confirmed()
     {
-        // a Gateway of the Runner's group's partner group, whose graph shows the dashboard 'sales' in channel 'test' reading the column the plan drops
-        var consumer = new DbDataKit.Lineage.LineageNode("dbdatakit://gateway-1~test/dashboard/sales", DbDataKit.Lineage.NodeKind.Consumer, "sales", false, new Dictionary<string, string> { ["consumer"] = "dashboard", ["channel"] = "test" });
-        var graph = new DbDataKit.Lineage.LineageGraph(
-            [new(WarehouseOrders, DbDataKit.Lineage.NodeKind.Dataset, "sales.orders"), new(WarehouseOrders + "#region", DbDataKit.Lineage.NodeKind.Column, "region"), new("dbdatakit://gateway-1/semantic/sales", DbDataKit.Lineage.NodeKind.Serving, "sales"), consumer],
-            [new(WarehouseOrders + "#region", "dbdatakit://gateway-1/semantic/sales", DbDataKit.Lineage.EdgeKind.Binds, DbDataKit.Lineage.Granularity.Column, DbDataKit.Lineage.Confidence.Derived),
-                new("dbdatakit://gateway-1/semantic/sales", consumer.Id, DbDataKit.Lineage.EdgeKind.Reads, DbDataKit.Lineage.Granularity.Table, DbDataKit.Lineage.Confidence.Declared)]);
+        // a Gateway of the Runner's group's partner group serves the semantic model 'sales' in 'test', which reads the column the plan drops, and the page 'overview' that reads the model
+        const string Model = "dbdatakit://gateway-1~test/semantic-model/sales-dw/sales";
+        const string Page = "dbdatakit://gateway-1~test/page/sales-dw/overview";
+        var definitions = DbDataKit.Lineage.LineageJson.WriteDefinitions(
+        [
+            new(Model, new DbDataKit.Lineage.PackageNode(new("sales-dw", "semantic-model", "sales"), [new DbDataKit.Lineage.TableRead(WarehouseOrders, ["region"])], [], DbDataKit.Lineage.NodeReports.None)),
+            new(Page, new DbDataKit.Lineage.PackageNode(new("sales-dw", "page", "overview"), [], [], DbDataKit.Lineage.NodeReports.None, [new DbDataKit.Lineage.EntityModelRead(Model, ["orders.region"])])),
+        ]);
         await using var gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1",
-            map: server => server.MapGet("/api/v1/lineage", () => Microsoft.AspNetCore.Http.Results.Json(DbDataKit.Lineage.LineageJson.Write(graph))));
+            map: server => server.MapGet("/api/v1/lineage", () => Microsoft.AspNetCore.Http.Results.Json(new JsonObject { ["definitions"] = definitions.DeepClone() })));
         var joined = await gateway.JoinAsync(console, ServerRole.Viewer, "Edge gateway");
         console.Services.GetRequiredService<ConsoleGroupLinks>().LinkJoined(joined);
+        // and the Runner's own group serves a Sync mapping that reads it
+        InstallReaderOfOrders();
 
         var (draft, build) = await BuildAsync("warehouse", "build", new Dictionary<string, string> { ["apply-plan"] = "" });
         var staged = await DeployAsync("warehouse", draft, build, new JsonObject { ["channel"] = "dev", ["bind"] = new JsonObject { ["source"] = "wh" } });
@@ -897,23 +924,39 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, other.Status);
         Assert.Contains("not a dry run that read the plan you approved", (string?)other.Body!["error"]);
 
-        // the approved apply is refused before it is queued, naming the consumer and its Gateway, with the allowance that lets it go on
+        // the approved apply is held before it is queued, naming each reader, its project and the server that serves it, with the confirmation that lets it go on
         var refused = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "apply_plan", ["inputs"] = Inputs(), ["statements"] = PlanText, ["checkedRun"] = checkedRun });
         Assert.True(refused.Status == HttpStatusCode.Conflict, refused.Body?.ToJsonString());
-        Assert.Contains("the dashboard 'sales' published in channel 'test' on 'Edge gateway'", (string?)refused.Body!["error"]);
-        var named = Assert.Single(refused.Body["consumers"]!.AsArray())!;
-        Assert.Equal(("sales@test", "sales", "dashboard", "test", "Edge gateway"), ((string?)named["allow"], (string?)named["name"], (string?)named["kind"], (string?)named["channel"], (string?)named["gateways"]![0]));
+        Assert.Equal("compatibility", (string?)refused.Body!["code"]);
+        var error = (string?)refused.Body["error"];
+        Assert.Contains("the sync-mapping 'erp/orders' of 'erp-copy'", error);
+        Assert.Contains("reads 'region' of 'dwh.sales.orders'", error);
+        Assert.Contains("the semantic-model 'sales' of 'sales-dw'", error);
+        Assert.Contains($"the page 'overview' of 'sales-dw' ({Page}) reads the semantic-model 'sales'", error);
+        var findings = DbDataKit.Lineage.CompatibilityJson.Read(refused.Body["findings"]);
+        var copy = Assert.Single(findings, f => f.Project == "erp-copy");
+        Assert.Equal(("sync-mapping", "dev"), (copy.Kind, copy.Channel));
+        var named = refused.Body["consumers"]!.AsArray().Single(c => (string?)c!["allow"] == Page)!;
+        Assert.Equal(("overview", "page", "test", "Edge gateway"), ((string?)named["name"], (string?)named["kind"], (string?)named["channel"], (string?)named["gateways"]![0]));
+        Assert.Equal("Runner one", (string?)refused.Body["consumers"]!.AsArray().Single(c => (string?)c!["allow"] == copy.Reader)!["gateways"]![0]);
+        var confirm = string.Join(",", refused.Body["confirm"]!.AsArray().Select(c => (string?)c));
+        Assert.Equal(3, refused.Body["confirm"]!.AsArray().Count);
         Assert.DoesNotContain(tasks.Requests, r => r.Task.Task == "apply_plan" && !r.Inputs.ContainsKey(DbDataKit.Runner.RunnerProtocol.DryRunInput));
         var audit = console.Services.GetRequiredService<AuditLog>();
-        Assert.Contains(audit.Read(new AuditQuery(Verb: ConsoleDeployRuns.RunVerb)), a => a.Entry.Outcome == AuditEvent.Refused && a.Entry.Detail!.Contains("sales"));
+        Assert.Contains(audit.Read(new AuditQuery(Verb: ConsoleDeployRuns.RunVerb)), a => a.Entry.Outcome == AuditEvent.Refused && a.Entry.Detail!.Contains("erp-copy"));
 
-        // allowed by name, it runs, and the allowance is audited under the person
-        var ran = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "apply_plan", ["inputs"] = Inputs("sales@test"), ["statements"] = PlanText, ["checkedRun"] = checkedRun });
+        // confirming two of the three keeps it held on the third
+        var partly = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "apply_plan", ["inputs"] = Inputs($"{Model},{Page}"), ["statements"] = PlanText, ["checkedRun"] = checkedRun });
+        Assert.Equal(HttpStatusCode.Conflict, partly.Status);
+        Assert.Equal(copy.Reader, (string?)Assert.Single(partly.Body!["confirm"]!.AsArray()));
+
+        // confirmed, it runs, and each confirmation is audited under the person
+        var ran = await As(HttpMethod.Post, $"/api/deploys/{deploy}/runs", new JsonObject { ["task"] = "apply_plan", ["inputs"] = Inputs(confirm), ["statements"] = PlanText, ["checkedRun"] = checkedRun });
         Assert.True(ran.Status == HttpStatusCode.Accepted, ran.Body?.ToJsonString());
         await RunThroughConsoleAsync(deploy, (string)ran.Body!["run"]!["run_id"]!, DbDataKit.Lineage.ApplyPlanContract.ResultStep);
         var asked = tasks.Requests.Single(r => r.Task.Task == "apply_plan" && !r.Inputs.ContainsKey(DbDataKit.Runner.RunnerProtocol.DryRunInput));
-        Assert.Equal("sales@test", asked.Inputs[DbDataKit.Lineage.ApplyPlanContract.AllowInput]);
-        Assert.Contains(audit.Read(new AuditQuery(Verb: ConsoleDeployRuns.AllowConsumerVerb)), a => a.Entry.ActorId == personId && a.Entry.Detail!.Contains("sales@test"));
+        Assert.Equal(confirm, asked.Inputs[DbDataKit.Lineage.ApplyPlanContract.AllowInput]);
+        Assert.Contains(audit.Read(new AuditQuery(Verb: ConsoleDeployRuns.AllowConsumerVerb)), a => a.Entry.ActorId == personId && a.Entry.Detail!.Contains(copy.Reader));
     }
 
     [Fact]

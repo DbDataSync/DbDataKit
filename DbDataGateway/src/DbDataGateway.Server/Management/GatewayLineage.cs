@@ -30,7 +30,7 @@ namespace DbDataGateway.Server.Management;
 /// </list>
 /// A data source whose connection string cannot be read (a secret that is not there, an address that holds no server or database) is named by itself, so two of them never become one node and nothing joins wrongly; it is said in <paramref name="notes"/>.
 /// </summary>
-/// <summary>A dashboard, a report or an app instance as the lineage's consumer (plan 18, G12): what it reads, as the registry writes a dependency (<c>semantic-model:sales</c>, <c>entity-model:territories</c>), and the channel it is published in (plan 21 CH06: one node per channel, with the property <c>channel</c>; a dashboard's or report's node is in the implicit deployment of its channel, <c>dbdatakit://&lt;group&gt;~&lt;channel&gt;/&lt;kind&gt;/&lt;name&gt;</c>, and an app instance's, whose name is unique in the group, in the group's).</summary>
+/// <summary>A dashboard, a report or an app instance as the lineage's consumer (plan 18, G12): what it reads, as the registry writes a dependency (<c>semantic-model:sales</c>, <c>entity-model:territories</c>), and the channel it is published in (one node per channel, with the property <c>channel</c>; a dashboard's or report's node is in the implicit deployment of its channel, <c>dbdatakit://&lt;group&gt;~&lt;channel&gt;/&lt;kind&gt;/&lt;name&gt;</c>, and an app instance's, whose name is unique in the group, in the group's).</summary>
 public sealed record GatewayConsumer(string Kind, string Name, IReadOnlyList<string> Reads, string Channel = DbDataKit.Dialect.ReleaseChannelNames.Production);
 
 public static class GatewayLineageGraph
@@ -43,6 +43,9 @@ public static class GatewayLineageGraph
 
     /// <summary>The kind of a consumer that is an app instance.</summary>
     public const string AppConsumerKind = DefinitionKindNames.App;
+
+    /// <summary>The property of a consumer's node that names the channel it is published in.</summary>
+    public const string ChannelProperty = "channel";
 
     private static readonly Regex Plain = new(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
@@ -158,7 +161,7 @@ public static class GatewayLineageGraph
                 else if (kind == DefinitionKindNames.EntityModel && entityTables.TryGetValue(name, out var tables)) sources.AddRange(tables);
             }
             if (sources.Count == 0) continue;           // what it reads is not in this graph: nothing to draw, and no consumer node without a flow into it
-            nodes[id] = new LineageNode(id, NodeKind.Consumer, consumer.Name, UnknownUpstream: false, new Dictionary<string, string> { ["consumer"] = consumer.Kind, [ContractGuard.ChannelProperty] = consumer.Channel });
+            nodes[id] = new LineageNode(id, NodeKind.Consumer, consumer.Name, UnknownUpstream: false, new Dictionary<string, string> { ["consumer"] = consumer.Kind, [ChannelProperty] = consumer.Channel });
             foreach (var source in sources.Distinct()) edges.Add(new LineageEdge(source, id, EdgeKind.Reads, Granularity.Table, Confidence.Declared));
         }
         return new LineageGraph(nodes.Values, edges);

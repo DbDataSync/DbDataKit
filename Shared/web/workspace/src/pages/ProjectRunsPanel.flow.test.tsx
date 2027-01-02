@@ -18,7 +18,7 @@ const STATEMENTS = { served: 'CREATE TABLE ref.country (code varchar(2))', stage
 function fakeConsole() {
   /** The version each run started, in order, with whether it was refused for statements that are not that version's. */
   const started: { task: string; version: 'served' | 'staged'; dryRun: boolean; refused: boolean }[] = []
-  /** Each apply of a plan with statements, with the dry run it named and the consumers it allowed. */
+  /** Each apply of a plan with statements, with the dry run it named and the readers it confirmed. */
   const applies: { checkedRun?: string; allowed?: string }[] = []
   let deploy = 'd-ops'
   const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
@@ -37,9 +37,9 @@ function fakeConsole() {
       const refused = body.statements !== undefined && body.task !== 'apply_plan' && body.statements !== STATEMENTS[version]
       if (body.task === 'apply_plan' && body.statements !== undefined) {
         applies.push({ checkedRun: body.checkedRun, allowed: body.inputs?.allow_consumers })
-        // the console asks the linked Gateways: the plan drops a column the dashboard 'sales' in channel test reads, until it is allowed by name
+        // the console asks the compatibility check: the plan drops a column the dashboard 'sales' in channel test reads, held until it is confirmed
         if (!(body.inputs?.allow_consumers ?? '').split(',').includes('sales@test'))
-          return reply({ error: 'Cannot drop the column \'region\' of \'sales.orders\'.', consumers: [{ allow: 'sales@test', change: 'drop the column \'region\' of \'sales.orders\'', gateways: ['Edge gateway'], name: 'sales', kind: 'dashboard', channel: 'test' }] }, 409)
+          return reply({ error: 'The plan would break what other definitions read.', code: 'compatibility', consumers: [{ allow: 'sales@test', change: 'drop the column \'region\' of \'sales.orders\'', gateways: ['Edge gateway'], name: 'sales', kind: 'dashboard', channel: 'test' }] }, 409)
       }
       started.push({ task: body.task, version, dryRun: !!body.dryRun, refused })
       return reply({ run: { run_id: `run-${started.length}`, task: body.task, package: 'p-ops', channel: 'prod', version: '3', target: 'runners-eu', runner: 'runners-eu', on_behalf_of: 'ana', warning: null } })
@@ -118,7 +118,7 @@ describe('a Build operation while the channel serves another version than the de
     expect(server.started.map((s) => `${s.task} ${s.version}${s.dryRun ? ' dry' : ''}`)).toEqual(['apply_plan staged dry', 'apply_plan staged', 'ack staged'])
   })
 
-  it('applies a plan only after its dry run, shows the consumer a linked Gateway refused it for, and allows it by name', async () => {
+  it('applies a plan only after its dry run, shows the reader it is held for, and confirms it', async () => {
     await mount()
     await type('apply_plan', 'wsp-runs-operation-plan', 'p1')
     await type('apply_plan', 'wsp-runs-operation-plan_text', 'ALTER TABLE sales.orders DROP COLUMN region')
@@ -128,7 +128,7 @@ describe('a Build operation while the channel serves another version than the de
     await click('apply_plan', 'wsp-runs-operation-dry-run')
     await click('apply_plan', 'wsp-runs-operation-approve')
     await click('apply_plan', 'wsp-runs-operation-run')
-    // refused before it was queued: the consumer and its Gateway are named, with Allow
+    // held before it was queued: the reader and its Gateway are named, with Confirm
     const consumer = line('apply_plan').querySelector('[data-testid="wsp-runs-consumer"]') as HTMLElement
     expect(consumer.getAttribute('data-allow')).toBe('sales@test')
     expect(consumer.textContent).toContain('the dashboard \'sales\' in channel test, published on Edge gateway')
