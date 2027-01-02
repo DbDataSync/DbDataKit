@@ -1,3 +1,4 @@
+using DbDataKit.Lineage;
 using DbDataKit.Releases;
 
 namespace DbDataKit.Releases.Tests;
@@ -25,7 +26,7 @@ public sealed class ReleaseFileTests
         Assert.Equal([new ReleaseTarget("public", "gateway"), new ReleaseTarget("jobs", "runner")], release.Targets);
         Assert.Equal([new ReleaseParameter("warehouse", "connection"), new ReleaseParameter("crm", "connection")], release.Parameters);
         var customers = release.Needs[0];
-        Assert.Equal(("customers", "build-model", "customers"), (customers.Name, customers.Kind, customers.Offer));
+        Assert.Equal(("customers", NodeKinds.BuildModel, "customers"), (customers.Name, customers.Kind, customers.Offer));
         Assert.Equal(new ReleaseReference("reference-data", "reference-data", new ReleaseVersion(2, 2, 0)), customers.From);
         Assert.Equal([new ReleaseNeedRead("id", "BIGINT"), new ReleaseNeedRead("name", "VARCHAR"), new ReleaseNeedRead("region", "VARCHAR")], customers.Reads);
         var finance = release.Needs[1];
@@ -34,7 +35,7 @@ public sealed class ReleaseFileTests
         Assert.Equal(["portal/app:portal"], finance.AnyMemberReaders);
         Assert.Empty(customers.AnyMemberReaders);
         var orders = Assert.Single(release.Offers);
-        Assert.Equal(("orders", "build-model", "models", "sales.orders"), (orders.Name, orders.Kind, orders.Project, orders.Model));
+        Assert.Equal(("orders", NodeKinds.BuildModel, "models", "sales.orders"), (orders.Name, orders.Kind, orders.Project, orders.Model));
         Assert.Equal(["id", "customer_id", "total", "ordered_at"], orders.Columns);
     }
 

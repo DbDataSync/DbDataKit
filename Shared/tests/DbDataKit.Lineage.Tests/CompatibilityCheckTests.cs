@@ -13,17 +13,17 @@ public class CompatibilityCheckTests
         new(LineageIdentity.SuiteObject(Deployment, kind, project, name), new PackageNode(new PackageNodeKey(project, kind, name), reads ?? [], writes ?? [], NodeReports.None, models));
 
     private static DependencyNode Copy(params (string Column, string Type)[] columns) =>
-        Node("erp-copy", "sync-mapping", "erp/orders", writes: [new TableWrite(Staging, [.. columns.Select(c => new WrittenColumn(c.Column, c.Type))], ["order_id"])]);
+        Node("erp-copy", NodeKinds.SyncMapping, "erp/orders", writes: [new TableWrite(Staging, [.. columns.Select(c => new WrittenColumn(c.Column, c.Type))], ["order_id"])]);
 
     private static readonly (string, string)[] Orders = [("order_id", "bigint"), ("amount", "numeric(18,2)"), ("updated_at", "timestamptz")];
 
-    private static readonly DependencyNode Model = Node("sales-dw", "build-model", "fct_orders", reads: [new TableRead(Staging, ["order_id", "amount"])]);
+    private static readonly DependencyNode Model = Node("sales-dw", NodeKinds.BuildModel, "fct_orders", reads: [new TableRead(Staging, ["order_id", "amount"])]);
 
     [Fact]
     public void A_removed_column_a_reader_reads_is_a_finding_naming_the_reader_and_one_no_reader_reads_is_not()
     {
         var finding = Assert.Single(CompatibilityCheck.Check([Copy(Orders)], [Copy(("order_id", "bigint"), ("updated_at", "timestamptz"))], [Model]));
-        Assert.Equal((Model.Id, "sales-dw", "build-model", "fct_orders", Staging, "amount", ColumnChanges.Removed, "numeric(18,2)", (string?)null),
+        Assert.Equal((Model.Id, "sales-dw", NodeKinds.BuildModel, "fct_orders", Staging, "amount", ColumnChanges.Removed, "numeric(18,2)", (string?)null),
             (finding.Reader, finding.Project, finding.Kind, finding.Name, finding.Table, finding.Column, finding.Change, finding.TypeBefore, finding.TypeAfter));
         Assert.Contains("'fct_orders' of 'sales-dw'", finding.Text);
         Assert.Contains("'amount' of 'dw.staging.orders'", finding.Text);
@@ -50,7 +50,7 @@ public class CompatibilityCheckTests
     [Fact]
     public void A_reader_that_lists_no_columns_of_the_table_is_a_finding_for_each_changed_column()
     {
-        var whole = Node("sales-dw", "build-model", "order_count", reads: [new TableRead(Staging, [])]);
+        var whole = Node("sales-dw", NodeKinds.BuildModel, "order_count", reads: [new TableRead(Staging, [])]);
         var finding = Assert.Single(CompatibilityCheck.Check([Copy(Orders)], [Copy(("order_id", "bigint"), ("amount", "numeric(18,2)"))], [whole]));
         Assert.True(finding.WholeTable);
         Assert.Equal("updated_at", finding.Column);
@@ -62,9 +62,9 @@ public class CompatibilityCheckTests
     {
         // a semantic model's node as a Gateway group serves it: it reads the table through the same resolved id
         var semantic = new DependencyNode("dbdatakit://gateway-1a2b~prod/semantic-model/sales/retail_sales",
-            new PackageNode(new PackageNodeKey("sales", "semantic-model", "retail_sales"), [new TableRead(Staging, ["amount"])], [], NodeReports.None));
+            new PackageNode(new PackageNodeKey("sales", NodeKinds.SemanticModel, "retail_sales"), [new TableRead(Staging, ["amount"])], [], NodeReports.None));
         var findings = CompatibilityCheck.Check([Copy(Orders)], [Copy(("order_id", "bigint"))], [Model, semantic]);
-        Assert.Equal([("build-model", "fct_orders"), ("semantic-model", "retail_sales")], findings.Where(f => f.Column == "amount").Select(f => (f.Kind, f.Name)).Order());
+        Assert.Equal([(NodeKinds.BuildModel, "fct_orders"), (NodeKinds.SemanticModel, "retail_sales")], findings.Where(f => f.Column == "amount").Select(f => (f.Kind, f.Name)).Order());
         Assert.Contains(findings, f => f.Reader == semantic.Id && f.Project == "sales");
     }
 
@@ -72,10 +72,10 @@ public class CompatibilityCheckTests
     public void A_reader_of_an_entity_model_names_the_attribute_the_model_removes()
     {
         const string territory = "postgres://store.example/store.sales.territory";
-        var before = Node("model-sales", "entity-model", "sales", writes: [new TableWrite(territory, [new WrittenColumn("code", "VARCHAR(10)"), new WrittenColumn("manager", "VARCHAR(20)")], ["code"])]);
+        var before = Node("model-sales", NodeKinds.EntityModel, "sales", writes: [new TableWrite(territory, [new WrittenColumn("code", "VARCHAR(10)"), new WrittenColumn("manager", "VARCHAR(20)")], ["code"])]);
         var after = before with { Node = before.Node with { Writes = [new TableWrite(territory, [new WrittenColumn("code", "VARCHAR(10)")], ["code"])] } };
-        var app = Node("portal", "app", "sales-app", models: [new EntityModelRead(before.Id, ["territory.manager"])]);
-        var other = Node("portal", "app", "codes-only", models: [new EntityModelRead(before.Id, ["territory.code"])]);
+        var app = Node("portal", NodeKinds.App, "sales-app", models: [new EntityModelRead(before.Id, ["territory.manager"])]);
+        var other = Node("portal", NodeKinds.App, "codes-only", models: [new EntityModelRead(before.Id, ["territory.code"])]);
         var finding = Assert.Single(CompatibilityCheck.Check([before], [after], [app, other]));
         Assert.Equal((app.Id, "manager", territory), (finding.Reader, finding.Column, finding.Table));
     }
@@ -90,7 +90,7 @@ public class CompatibilityCheckTests
     [Fact]
     public void Findings_go_over_the_wire_and_back_and_another_shape_is_refused_saying_where()
     {
-        var findings = CompatibilityCheck.Check([Copy(Orders)], [Copy(("order_id", "bigint"), ("amount", "text"))], [Model, Node("sales-dw", "build-model", "order_count", reads: [new TableRead(Staging, [])])]);
+        var findings = CompatibilityCheck.Check([Copy(Orders)], [Copy(("order_id", "bigint"), ("amount", "text"))], [Model, Node("sales-dw", NodeKinds.BuildModel, "order_count", reads: [new TableRead(Staging, [])])]);
         var read = CompatibilityJson.Read(System.Text.Json.Nodes.JsonNode.Parse(CompatibilityJson.Write(findings).ToJsonString()));
         Assert.Equal(findings, read);
         var bad = Assert.Throws<LineageGraphException>(() => CompatibilityJson.Read(System.Text.Json.Nodes.JsonNode.Parse("""[{"reader":"r","project":"p","kind":"k","name":"n","table":"t","column":"c","change":"renamed"}]""")));
@@ -111,8 +111,8 @@ public class CompatibilityCheckTests
             Assert.Contains(problems, p => p.Contains("`warehouse`", StringComparison.Ordinal));
             return resolved;
         }
-        var (copyGraph, copy) = Resolve("erp-copy", "sync-mapping", null, new TableWrite(table, [new WrittenColumn("amount", "numeric(18,2)")], []));
-        var (_, model) = Resolve("sales-dw", "build-model", new TableRead(table, ["amount"]), null);
+        var (copyGraph, copy) = Resolve("erp-copy", NodeKinds.SyncMapping, null, new TableWrite(table, [new WrittenColumn("amount", "numeric(18,2)")], []));
+        var (_, model) = Resolve("sales-dw", NodeKinds.BuildModel, new TableRead(table, ["amount"]), null);
         var written = Assert.Single(copy[0].Node.Writes).Table;
         Assert.Equal($"postgres://@warehouse@erp-copy@{Deployment}/staging.orders", written);
         Assert.Equal(written, Assert.Single(copyGraph.Nodes).Id);
