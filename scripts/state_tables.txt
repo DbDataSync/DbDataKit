@@ -85,12 +85,14 @@ Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs suggestion content a sug
 Shared/src/DbDataKit.State/Knowledge/KnowledgeVectorsModule.cs vector_index derived the vectors of the knowledge's pieces
 Shared/src/DbDataKit.State/Knowledge/KnowledgeVectorsModule.cs vector_failure history a piece that could not be embedded
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_version content a published version of a definition
-Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_serving derived what each channel serves and stages
-Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_event history what was done to a definition
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs deployment_serving derived what each deployment serves and stages
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs deployment_event history what was done to a definition
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_artifact content the files of a published version
-Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_instance_status environment how far each instance is with a staged version
-Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_activation_hold ephemeral new runs held while a version is activated
-Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_staged_hold ephemeral a staged version held from activating by itself
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs deployment_instance_status environment how far each instance is with a staged version
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs deployment_activation_hold ephemeral new runs held while a version is activated
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs deployment_staged_hold ephemeral a staged version held from activating by itself
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_channel derived each channel's stable id, with its name as the label
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_deployment derived each deployment a group serves, with its lifecycle and channel id
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs entry content an app's stored values, a person's or an instance's
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs message ephemeral a message in the outbox until it is sent
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs attempt history a try to send a message

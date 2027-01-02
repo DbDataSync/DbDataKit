@@ -43,7 +43,12 @@ public sealed record ChannelOrphan(
     [property: Description("The definition's kind (integration, app, semantic-model, ...) for a version or a binding; the section (delivery or models) for a console binding; null otherwise.")] string? Kind,
     [property: Description("The definition, the app instance, the console binding's slot, or for a runner channel the channel itself.")] string Name,
     [property: Description("The slot, for a binding of a definition's slot.")] string? Slot,
-    [property: Description("What it holds, in words: the versions served and staged, what a slot is bound to, the app an instance runs.")] string Detail);
+    [property: Description("What it holds, in words: the versions served and staged, what a slot is bound to, the app an instance runs.")] string Detail)
+{
+    /// <summary>The lifecycle the channel was in: the install's one lifecycle, whose channels list does not hold the channel now.</summary>
+    [Description("The lifecycle the channel is of (an install has one, 'default'); the channel is named by its lifecycle and its name.")]
+    public string Lifecycle { get; init; } = ReleaseChannelList.DefaultLifecycle;
+}
 
 /// <summary>A server the list could not ask.</summary>
 public sealed record ChannelOrphanServer(
@@ -69,7 +74,8 @@ public sealed record ChannelOrphanInput(
     [property: Description("Its slot, as the list gives it.")] string? Slot = null,
     [property: Description("For move: the channel of the list it goes to.")] string? To = null,
     [property: Description("For a move of a Runner package into a production channel: activate it although its preflight found errors. The Runner keeps the confirmation in its record of the activation.")] bool ConfirmPreflight = false,
-    [property: Description("For a move of an agent: move it although its evaluation is below the minimum set for the new channel, or it was never evaluated. The console keeps the confirmation in its audit and in the version's note.")] bool ConfirmEvaluation = false);
+    [property: Description("For a move of an agent: move it although its evaluation is below the minimum set for the new channel, or it was never evaluated. The console keeps the confirmation in its audit and in the version's note.")] bool ConfirmEvaluation = false,
+    [property: Description("The lifecycle of the channel, as the list gives it; left out, the install's lifecycle.")] string? Lifecycle = null);
 
 /// <summary>What a move or a removal did.</summary>
 public sealed record ChannelOrphanDone([property: Description("What was done, in words.")] string Done)
@@ -146,7 +152,7 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
                 if ((string?)app["channel"] is { } channel && !list.Contains(channel))
                     items.Add(new(server.InstanceId, server.Name, channel, ChannelOrphanKinds.AppInstance, null, (string?)app["name"] ?? "", null, $"runs the app {(string?)app["app"]}"));
         }
-        return new([.. items.OrderBy(i => i.ServerName, StringComparer.Ordinal).ThenBy(i => i.Channel, StringComparer.Ordinal)
+        return new([.. items.Select(i => i with { Lifecycle = list.Lifecycle }).OrderBy(i => i.ServerName, StringComparer.Ordinal).ThenBy(i => i.Channel, StringComparer.Ordinal)
             .ThenBy(i => Order(i.What)).ThenBy(i => i.Kind, StringComparer.Ordinal).ThenBy(i => i.Name, StringComparer.Ordinal).ThenBy(i => i.Slot, StringComparer.Ordinal)], notRead);
     }
 
@@ -205,6 +211,8 @@ public sealed class ConsoleChannelOrphans(ConsoleChannels channels, ConsoleInsta
     private async Task<ChannelOrphanDone> ActAsync(ChannelOrphanInput item, string? to, string personId, CancellationToken ct)
     {
         var list = List();
+        if (item.Lifecycle is { } lifecycle && lifecycle != list.Lifecycle)
+            throw new OperationFailedException($"The install has no lifecycle '{lifecycle}'; its channels are of the lifecycle '{list.Lifecycle}'.") { Reason = OperationFailures.NotFound };
         if (list.Contains(item.Channel)) throw new OperationFailedException($"'{item.Channel}' is on the channels list; this moves and removes only what is left under a channel the list does not hold.");
         var person = Person(personId);
         var doing = to is null ? "removed" : $"moved to '{to}'";

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Lineage;
 
 namespace DbDataKit.Releases;
 
@@ -17,9 +18,14 @@ public sealed record ReleaseNeedRead(string Name, string Type);
 
 /// <summary>
 /// A definition or table the release reads and does not contain, written by the cut: its kind, the cut release that offers it and the offer's name when the cut knows
-/// them, and the columns or members the release reads of it.
+/// them, the columns or members the release reads of it, and the readers of the release that may read any of its members (<c>&lt;project&gt;/&lt;kind&gt;:&lt;name&gt;</c>, such as a
+/// dashboard with semantic SQL or an app with code), which a change to any member may break.
 /// </summary>
-public sealed record ReleaseNeed(string Name, string Kind, ReleaseReference? From, string? Offer, IReadOnlyList<ReleaseNeedRead> Reads);
+public sealed record ReleaseNeed(string Name, string Kind, ReleaseReference? From, string? Offer, IReadOnlyList<ReleaseNeedRead> Reads, IReadOnlyList<string>? AnyMember = null)
+{
+    /// <summary>The readers that may read any member; empty when every reader names the members it reads.</summary>
+    public IReadOnlyList<string> AnyMemberReaders => AnyMember ?? [];
+}
 
 /// <summary>A definition the release lets other releases use, written by hand: its kind, the included project that holds it, its name there and the columns it offers.</summary>
 public sealed record ReleaseOffer(string Name, string Kind, string Project, string Model, IReadOnlyList<string> Columns);
@@ -37,6 +43,7 @@ public sealed record ReleaseOffer(string Name, string Kind, string Project, stri
 ///   warehouse: {kind: connection}
 /// needs:                          # written by the cut
 ///   customers: {kind: build-model, from: reference-data@2.2.0, offer: customers, reads: {id: BIGINT, name: VARCHAR}}
+///   finance: {kind: semantic-model, reads: {revenue: number}, any_member: ["reports/page:board"]}
 /// offers:
 ///   orders: {kind: build-model, project: models, model: sales.orders, columns: [id, customer_id, total]}
 /// </code>
@@ -115,7 +122,7 @@ public sealed partial record ReleaseFile(
             var includes = Includes(top.GetEntry("includes"));
             var targets = Section(top, "targets", ["kind"], (entry, fields) => new ReleaseTarget(entry.Key.Value, Kind(fields, entry, "target", ReleaseKinds.Targets)));
             var parameters = Section(top, "parameters", ["kind"], (entry, fields) => new ReleaseParameter(entry.Key.Value, Kind(fields, entry, "parameter", ReleaseKinds.Parameters)));
-            var needs = Section(top, "needs", ["kind", "from", "offer", "reads"], Need);
+            var needs = Section(top, "needs", ["kind", "from", "offer", "reads", "any_member"], Need);
             var offers = Section(top, "offers", ["kind", "project", "model", "columns"], (entry, fields) => Offer(entry, fields, includes));
             return new ReleaseFile(name.Value, version, includes, targets, parameters, needs, offers);
         }
@@ -140,9 +147,14 @@ public sealed partial record ReleaseFile(
             var offer = Scalar(fields.Get("offer"), "offer");
             if (offer is not null && from is null) throw Problem(offer, $"the need '{entry.Key.Value}' names an offer but no release it comes from ('from:').");
             if (offer is not null && !IsValidEntryName(offer.Value)) throw Problem(offer, $"'{offer.Value}' is not the name of an offer.");
+            var anyMember = fields.GetEntry("any_member") is { } listed ? NameList(listed.Value, "any_member", "a list of the readers that may read any member, as <project>/<kind>:<name>") : [];
+            foreach (var reader in anyMember)
+                if (!IsReader(reader.Value)) throw Problem(reader, $"'{reader.Value}' under 'any_member' of the need '{entry.Key.Value}' is not a reader of the release: write <project>/<kind>:<name>, such as reports/page:board.");
             var reads = new List<ReleaseNeedRead>();
             switch (fields.Get("reads"))
             {
+                case null when anyMember.Count > 0:
+                    break;
                 case null:
                     throw Problem(fields, $"the need '{entry.Key.Value}' has no 'reads:', the columns or members the release reads with their types.");
                 case YamlMapping columns:
@@ -156,9 +168,12 @@ public sealed partial record ReleaseFile(
                 case var other:
                     throw Problem(other, $"'reads' of the need '{entry.Key.Value}' is a mapping of each column or member read to its type, such as {{id: BIGINT}}.");
             }
-            if (reads.Count == 0) throw Problem(fields, $"the need '{entry.Key.Value}' reads nothing; a need lists the columns or members it reads.");
-            return new ReleaseNeed(entry.Key.Value, kind, from, offer?.Value, reads);
+            if (reads.Count == 0 && anyMember.Count == 0) throw Problem(fields, $"the need '{entry.Key.Value}' reads nothing; a need lists the columns or members it reads, or the readers that may read any ('any_member').");
+            return new ReleaseNeed(entry.Key.Value, kind, from, offer?.Value, reads, [.. anyMember.Select(r => r.Value)]);
         }
+
+        // a reader as a package names a node: <project>/<kind>:<name>
+        private static bool IsReader(string text) => LineageIdentity.TryPackageReference(text, out _, out _, out _);
 
         private ReleaseOffer Offer(YamlEntry entry, YamlMapping fields, IReadOnlyList<string> includes)
         {

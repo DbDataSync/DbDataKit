@@ -51,7 +51,8 @@ public sealed partial class StateModule
         IReadOnlyList<RetentionRule>? retention = null,
         IReadOnlyList<PayloadOwner>? payloadOwners = null,
         IEnumerable<EngineFeature>? requiresFeatures = null,
-        int compatibleWithPrevious = 0)
+        int compatibleWithPrevious = 0,
+        IReadOnlyList<StateModuleBreak>? breaks = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(compatibleWithPrevious);
         CompatibleWithPrevious = compatibleWithPrevious;
@@ -68,6 +69,10 @@ public sealed partial class StateModule
         Retention = [.. retention ?? []];
         PayloadOwners = [.. payloadOwners ?? []];
         RequiresFeatures = [.. (requiresFeatures ?? []).Distinct()];
+        Breaks = [.. breaks ?? []];
+        foreach (var at in Breaks)
+            if (at.Version < 2 || at.Version > Migrations.Count)
+                throw new ArgumentException($"A break of the module '{name}' is at one of its migrations after the first (2 to {Migrations.Count}); {at.Version} is not.", nameof(breaks));
 
         foreach (var dependency in DependsOn)
         {
@@ -101,8 +106,19 @@ public sealed partial class StateModule
     /// </summary>
     public int CompatibleWithPrevious { get; }
 
+    /// <summary>
+    /// The migrations that drop what the module held and do not convert it (a clean break). Applying one to a database that already had the module gives its notice
+    /// (<see cref="StateDatabase.Notices"/>), so the service says which module lost what and what to do; a new database gets no notice.
+    /// </summary>
+    public IReadOnlyList<StateModuleBreak> Breaks { get; }
+
     /// <summary>The version a database is at when every migration of this module has been applied.</summary>
     public int Version => Migrations.Count;
 
     public override string ToString() => Name;
 }
+
+/// <summary>A migration of a module that drops what the module held and does not convert it.</summary>
+/// <param name="Version">The module's version once the migration is applied (the migration's number, from 1).</param>
+/// <param name="Notice">What was not carried over and what the administrator does about it.</param>
+public sealed record StateModuleBreak(int Version, string Notice);
