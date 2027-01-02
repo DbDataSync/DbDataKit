@@ -48,6 +48,12 @@ public sealed class RunExecutorTests : IDisposable
         _logWriter = new LogWriter(_stateDatabase);
 
         _secretStore = secretStore;
+        // every mapping here writes through 'tgt'; a table is in its connection's database, so the connection is read before anything is opened
+        _configRepository.SaveConnection(new ConnectionInput
+        {
+            Name = "tgt", DriverType = DriverIds.MsSql, Host = "127.0.0.1", Port = 1, Database = "DW",
+            AuthMode = AuthMode.IntegratedAuth, Properties = new Dictionary<string, string> { ["Connect Timeout"] = "1" },
+        }, Author);
         _executor = CreateExecutor(LocalState());
     }
 
