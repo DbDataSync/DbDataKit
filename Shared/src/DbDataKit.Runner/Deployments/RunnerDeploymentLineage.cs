@@ -157,42 +157,88 @@ public static class RunnerDeploymentLineage
     /// </summary>
     private static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes) PackageDesigns(LineageGraph graph, StateDatabase state, DefinitionPublisher publisher, string groupInstance, string kind, IEnumerable<string> packages, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
     {
-        var payloads = new PayloadStore(state);
         var definitions = new List<DependencyNode>();
+        foreach (var (name, channel, version, design, nodes) in ActiveDesigns(state, publisher, groupInstance, kind, packages, connectionOf, problems))
+        {
+            try { graph = LineageGraph.Merge([graph, design]); }
+            catch (LineageGraphException ex) // recovery: a package whose graph would close a circle is left out of the group's graph and named in the problems
+            {
+                problems.Add($"The design lineage of {name} v{version} on {channel} is left out: {ex.Message}");
+                continue;
+            }
+            definitions.AddRange(nodes);
+        }
+        return (graph, definitions);
+    }
+
+    /// <summary>
+    /// The design lineage of each channel's active version of each of <paramref name="packages"/> that carries <see cref="PackageLineage.Path"/>, resolved in that channel (<see cref="ResolveDesign"/>). A file that does not read is named in
+    /// <paramref name="problems"/> and left out.
+    /// </summary>
+    public static IEnumerable<(string Package, string Channel, int Version, LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes)> ActiveDesigns(StateDatabase state, DefinitionPublisher publisher, string groupInstance, string kind,
+        IEnumerable<string> packages, Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
+    {
         foreach (var name in packages.Order(StringComparer.Ordinal))
             foreach (var head in publisher.HeadsOf(kind, name).OrderBy(h => h.Channel, StringComparer.Ordinal))
             {
                 if (head.Active is not { } version) continue;
-                if (publisher.Artifacts(kind, name, version).FirstOrDefault(a => a.Path == PackageLineage.Path) is not { } file) continue;
-                var where = $"{name} v{version} on {head.Channel}";
-                try
-                {
-                    string text;
-                    using (var reader = new StreamReader(payloads.OpenRead(file.PayloadId))) text = reader.ReadToEnd();
-                    var bound = publisher.Bindings(head.Channel, kind, name).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
-                    // a read slot the channel leaves unbound is read through its production channel's binding, as a run of the version does
-                    if (new DefinitionStore(state).Get(kind, name, version) is { } stored)
-                        foreach (var slot in publisher.ResolveSlots(kind, name, head.Channel, stored.Content).Where(r => r.Source == SlotSource.Inherited))
-                            bound[slot.Slot] = slot.BoundTo!;
-                    var slotProblems = new List<string>();
-                    var (read, descriptions) = PackageLineage.ReadDocument(text, $"{PackageLineage.Path} of {where}");
-                    var (design, nodes) = PackageLineage.ResolveNodes(read, descriptions,
-                        slot => connectionOf is not null && bound.TryGetValue(slot, out var connection) ? Find(connectionOf, connection) : null, slotProblems, LineageIdentity.ImplicitDeployment(groupInstance, head.Channel));
-                    graph = LineageGraph.Merge([graph, design]);
-                    definitions.AddRange(nodes);
-                    problems.AddRange(slotProblems.Select(p => $"{where}: {p}"));
-                }
-                catch (Exception ex) when (ex is LineageGraphException or IOException or InvalidOperationException)
-                {
-                    problems.Add($"The design lineage of {where} is left out: {ex.Message}");
-                }
+                if (VersionDesign(state, publisher, groupInstance, kind, name, head.Channel, version, connectionOf, problems) is { } resolved)
+                    yield return (name, head.Channel, version, resolved.Graph, resolved.Nodes);
             }
-        return (graph, definitions);
+    }
+
+    /// <summary>The design lineage of a stored version of a package as <paramref name="channel"/> would serve it; null when the version carries no <see cref="PackageLineage.Path"/> or it does not read (named in <paramref name="problems"/>).</summary>
+    public static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes)? VersionDesign(StateDatabase state, DefinitionPublisher publisher, string groupInstance, string kind, string name, string channel, int version,
+        Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
+    {
+        if (publisher.Artifacts(kind, name, version).FirstOrDefault(a => a.Path == PackageLineage.Path) is not { PayloadId: { } payload }) return null;
+        var where = $"{name} v{version} on {channel}";
+        string text;
+        try
+        {
+            using var reader = new StreamReader(new PayloadStore(state).OpenRead(payload));
+            text = reader.ReadToEnd();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException) // recovery: a file that cannot be read is left out and named in the problems, as a file that does not read is
+        {
+            problems.Add($"The design lineage of {where} is left out: {ex.Message}");
+            return null;
+        }
+        return ResolveDesign(state, publisher, groupInstance, kind, name, channel, new DefinitionStore(state).Get(kind, name, version)?.Content, text, where, connectionOf, problems);
+    }
+
+    /// <summary>
+    /// The design lineage <paramref name="text"/> of a package whose manifest is <paramref name="manifest"/>, resolved as <paramref name="channel"/> serves it: a table of a slot is named by the connection the channel binds to the slot
+    /// (<paramref name="connectionOf"/> finds the runner's connection by name; a read slot the channel leaves unbound is read through its production channel's binding, as a run does), and each node takes its id in the channel's implicit
+    /// deployment. A file that does not read is null and named in <paramref name="problems"/>, with <paramref name="where"/>.
+    /// </summary>
+    public static (LineageGraph Graph, IReadOnlyList<DependencyNode> Nodes)? ResolveDesign(StateDatabase state, DefinitionPublisher publisher, string groupInstance, string kind, string name, string channel, string? manifest, string text, string where,
+        Func<string, DbDataKit.Connections.ConnectionDefinition?>? connectionOf, List<string> problems)
+    {
+        try
+        {
+            var bound = publisher.Bindings(channel, kind, name).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
+            // a read slot the channel leaves unbound is read through its production channel's binding, as a run of the version does
+            if (manifest is not null)
+                foreach (var slot in publisher.ResolveSlots(kind, name, channel, manifest).Where(r => r.Source == SlotSource.Inherited))
+                    bound[slot.Slot] = slot.BoundTo!;
+            var slotProblems = new List<string>();
+            var (read, descriptions) = PackageLineage.ReadDocument(text, $"{PackageLineage.Path} of {where}");
+            var (design, nodes) = PackageLineage.ResolveNodes(read, descriptions,
+                slot => connectionOf is not null && bound.TryGetValue(slot, out var connection) ? Find(connectionOf, connection) : null, slotProblems, LineageIdentity.ImplicitDeployment(groupInstance, channel), name);
+            problems.AddRange(slotProblems.Select(p => $"{where}: {p}"));
+            return (design, nodes);
+        }
+        catch (Exception ex) when (ex is LineageGraphException or IOException or InvalidOperationException) // recovery: the caller's graph and check go on without this package's design, which the problems name
+        {
+            problems.Add($"The design lineage of {where} is left out: {ex.Message}");
+            return null;
+        }
 
         static DbDataKit.Connections.ConnectionDefinition? Find(Func<string, DbDataKit.Connections.ConnectionDefinition?> connectionOf, string connection)
         {
             try { return connectionOf(connection); }
-            catch (InvalidDataException) { return null; }
+            catch (InvalidDataException) { return null; } // recovery: a connection whose file does not read names no table, so the slot's tables keep its name
         }
     }
 

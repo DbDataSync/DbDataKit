@@ -283,6 +283,8 @@ public static class RunnerServer
         {
             Config = groupConfig,
             ReleaseChannels = settings.ReleaseChannelsNow,
+            // the compatibility check names a package's tables by the connections the channels bind, as the lineage does
+            ConnectionOf = CatalogOf(settings, state).Find,
         };
         RunnerPublishApi.Map(app, publishing);
         // the Runner's operations for the console's MCP endpoint, as the person the console's token names, recorded in the management audit in the state

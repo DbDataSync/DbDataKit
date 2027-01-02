@@ -77,6 +77,12 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>Whether this runner prepares staged versions and activates them when every live runner is ready (plan 28a R17).</summary>
     public bool Staging { get; init; } = true;
 
+    /// <summary>
+    /// The group's instance id (<c>runner-&lt;guid&gt;</c>) its lineage ids start with. Set, a staged version that would activate by itself is first checked against the nodes the group serves, and one that breaks a reader
+    /// is held for a person's confirmation; null: an automatic activation is not checked.
+    /// </summary>
+    public Func<string>? GroupInstance { get; init; }
+
     /// <summary>What staging says of the contracts a package was built against (null: <see cref="RunnerContracts.Check(PackageManifest)"/>).</summary>
     public Func<PackageManifest, string?>? StagingContracts { get; init; }
 

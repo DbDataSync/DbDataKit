@@ -251,9 +251,10 @@ public sealed class DeploymentLineageTests
         var artifact = files.Add(DbDataKit.Lineage.PackageLineage.Path, DbDataKit.Lineage.PackageLineage.Bytes(DbDataKit.Lineage.PackageLineage.Write(design)));
         rig.Publisher.Publish(new PublishRequest(Kind, Name, "manifest", "ada", "prod", PublishMode.Serve, Artifacts: [artifact]));
 
-        // not bound yet: the tables keep the slot's name, and that is said
+        // not bound yet: the tables keep the slot's name in the package's own scope, so no other package's unbound slot of that name meets them, and that is said
         var (unbound, said, _, _) = RunnerDeploymentLineage.BuildWithDesign(rig.Database, Id, Group, Lease, _ => warehouse);
-        Assert.NotNull(unbound.Node(orders.ToString()));
+        Assert.NotNull(unbound.Node(orders.ToString().Replace("://@wh/", $"://@wh@{Name}@{LineageIdentity.ImplicitDeployment(Id, "prod")}/", StringComparison.Ordinal)));
+        Assert.Null(unbound.Node(orders.ToString()));
         Assert.Contains(said, p => p.Contains("`wh`", StringComparison.Ordinal) && p.Contains($"{Name} v1 on prod", StringComparison.Ordinal));
 
         rig.Publisher.Bind("prod", Kind, Name, "wh", "warehouse", "ada");

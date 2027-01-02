@@ -14,6 +14,8 @@ export interface PromoteBody {
   note?: string
   /** Activate a package served in a production channel although its preflight found errors, after the person read them. */
   confirmPreflight?: boolean
+  /** Go ahead although the version removes or retypes a column another definition reads, after the person read the warning. */
+  confirmCompatibility?: boolean
 }
 
 /** What a promotion answered: the version it read here, the version the target holds now (each group numbers its own), whether the target changed, and how many files were sent and how many it already had. */
