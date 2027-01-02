@@ -42,7 +42,7 @@ public sealed class StepUnitStoreTests : IDisposable
         Assert.IsType<StepBegin.Run>(steps.Begin(Chain, "download", "file-2", 2));
         Assert.IsType<StepBegin.Run>(steps.Begin(Chain, "parse", "file-1", 2));
         Assert.IsType<StepBegin.Run>(steps.Begin("another-chain", "download", "file-1", 1));
-        Assert.IsType<StepBegin.Run>(new StepStore(Open(engine), Key with { Channel = "preview" }).Begin(Chain, "download", "file-1", 1));
+        Assert.IsType<StepBegin.Run>(new StepStore(Open(engine), Key with { Deployment = "preview" }).Begin(Chain, "download", "file-1", 1));
     }
 
     [Theory]

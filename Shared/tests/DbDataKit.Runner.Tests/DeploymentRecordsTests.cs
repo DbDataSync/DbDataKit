@@ -17,8 +17,6 @@ public sealed class DeploymentRecordsTests
 {
     public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
-    private static readonly Dictionary<string, ProgressValue> NoParts = [];
-
     [Theory, MemberData(nameof(Engines))]
     public async Task The_task_refresh_of_one_package_runs_in_two_deployments_each_with_its_own_checkpoint_and_run_history(string engine)
     {
@@ -92,7 +90,7 @@ public sealed class DeploymentRecordsTests
             Behaviour = (request, _) =>
             {
                 var store = new ProgressStore(h.Database, TaskDeployments.ProgressKeyOf(h.Database, request.Task));
-                Assert.True(store.Advance("watermark", NoParts, store.GetCheckpoint("watermark")?.Version ?? 0));
+                Assert.True(store.Advance("watermark", new Dictionary<string, ProgressValue> { ["at"] = ProgressValue.OfInt(1) }, store.GetCheckpoint("watermark")?.Version ?? 0));
                 return Task.FromResult(new TaskEnd(TaskEndState.Succeeded));
             },
         };

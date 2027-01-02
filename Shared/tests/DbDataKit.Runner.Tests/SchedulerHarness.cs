@@ -104,7 +104,7 @@ internal sealed class SchedulerHarness : IDisposable
     public string Owner(string package = Package, string channel = Channel) => TaskDeployments.SchedulerOwner(package, TaskDeployments.KeyOfChannel(Database, channel));
 
     /// <summary>A second connection to the same database, on the same clock (a second loop instance).</summary>
-    public StateDatabase OpenDatabase() => _location.Open([SchedulingModule.Module, RunnerModule.Module, RunsModule.Module, DefinitionsModule.Module], StateScope.Standalone, time: Clock);
+    public StateDatabase OpenDatabase() => _location.Open([SchedulingModule.Module, RunnerModule.Module, RunsModule.Module, DefinitionsModule.Module, ProgressModule.Module], StateScope.Standalone, time: Clock);
 
     public static PackageTask Def(string name, Schedule? schedule = null, TaskLimits? limits = null, bool allowOverlap = false, string[]? requires = null) =>
         new(name, new TaskEntry("T"), schedule ?? new Schedule(), [], [], [], ProgressDeclaration.Empty, limits ?? TaskLimits.None, requires ?? [], [], allowOverlap);
