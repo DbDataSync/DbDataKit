@@ -106,6 +106,27 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_server_join_issues_only_the_kinds_a_server_joins_as()
+    {
+        // a machine's token spent by a server's join would make a host certificate for any address the join states; it is refused and spends nothing
+        var machine = await RecordAsync(HostJoinPaths.Product, machine: "vault-1.example.com");
+        var (asHost, _) = await JoinAsync(machine, product: HostJoinPaths.Product, instance: "h-1");
+        var host = SuiteName.Of(LocalSuiteIssuer.TestDomain, SuiteKinds.Host, null, "h-1");
+        var refused = await RefusedAsync(() => _client.JoinAsync(asHost, host, Ct));
+        Assert.Contains("issues only the kinds gateway, runner, workspace, proxy, not host", refused);
+        Assert.DoesNotContain(await _signer.Records.ReadAsync(book => book.Certificates.Select(c => c.Name).ToList(), Ct), n => n == host.ToString());
+        Assert.Null(await _signer.Records.ReadAsync(book => book.Tokens.Single(t => t.Verifier == asHost.TokenKey).SpentAt, Ct));
+
+        foreach (var (product, kind, group) in new[] { ("gateway", SuiteKinds.Gateway, "main"), ("runner", SuiteKinds.Runner, "main"), ("workspace", SuiteKinds.Workspace, (string?)null), ("proxy-x64", SuiteKinds.Proxy, "windows") })
+        {
+            var (join, _) = await JoinAsync(await RecordAsync(product), product: product, instance: product + "-1");
+            var issued = await _client.JoinAsync(join, SuiteName.Of(LocalSuiteIssuer.TestDomain, kind, group, product + "-1"), Ct);
+            using var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
+            Assert.Equal(kind, SuiteCertificates.NameOf(certificate)!.Kind);
+        }
+    }
+
+    [Fact]
     public async Task A_join_s_group_product_and_name_follow_the_token_and_the_console_s_expectation()
     {
         var token = await RecordAsync(group: "eu");
