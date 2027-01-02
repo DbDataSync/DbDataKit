@@ -473,8 +473,10 @@ public static class GatewayHost
         builder.Services.AddSingleton(sp => new GatewayOwnCertificate(() => options.Tls.Mode == TlsMode.None ? null : GatewayTls.Manage(options, dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
             secrets: sp.GetRequiredService<SecretsRuntime>())));
         // the slots' bindings of the group's definitions are a file of its configuration folder, which every publisher over the state reads
-        builder.Services.AddSingleton(sp => GatewayDefinitionsManagement.UseBindings(DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
-            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
+        // what opening the state did that the administrator must know (a module at an earlier release's layout, not carried over) is a warning of the log
+        builder.Services.AddSingleton(sp => GatewayDefinitionsManagement.UseBindings(LogNotices(DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
+            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.State")),
+            sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new DbDataKit.State.NotificationFeedStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId));
         builder.Services.AddSingleton<DbDataKit.Monitoring.INotificationFeed>(sp => sp.GetRequiredService<DbDataKit.State.NotificationFeedStore>());
         builder.Services.AddSingleton(sp => new DbDataGateway.Server.State.SavedQueryStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
@@ -543,6 +545,13 @@ public static class GatewayHost
                     });
             GatewayManagementHost.Listen(kestrel, options, certificate, kestrel.ApplicationServices.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Folder);
         });
+    }
+
+    /// <summary>Writes each notice of opening <paramref name="state"/> (<see cref="DbDataKit.State.StateDatabase.Notices"/>) to <paramref name="log"/> as a warning, and returns the database.</summary>
+    private static DbDataKit.State.StateDatabase LogNotices(DbDataKit.State.StateDatabase state, ILogger log)
+    {
+        foreach (var notice in state.Notices) log.LogWarning("{Notice}", notice);
+        return state;
     }
 
     /// <summary>

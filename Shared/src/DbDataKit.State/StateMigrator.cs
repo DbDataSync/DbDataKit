@@ -96,6 +96,10 @@ internal static class StateMigrator
                 });
             }
 
+            // a clean break applied to what the database already held: the service says so (a new database holds nothing to lose)
+            foreach (var at in module.Breaks.Where(b => row is not null && b.Version > from && b.Version <= module.Version))
+                database.AddNotice($"The state database {Describe(connection)} had the module '{ns.Key}' at version {from}, written by {row!.AppliedBy}; version {at.Version} does not convert it. {at.Notice}");
+
             if (row is null && module.Version == 0)
                 InTransaction(connection, dialect, single, transaction => Record(connection, database, transaction, layout, ns, scope, 0, Checksum(module, 0), appliedBy));
         }
